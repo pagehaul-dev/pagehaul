@@ -3,7 +3,7 @@
 <!-- AUTO-MANAGED: project-overview -->
 ## Project Overview
 
-Lightweight cross-platform web scraper CLI with 4-tier auto-escalation, outputting LLM-friendly Markdown/HTML/JSON. Anti-detection, CAPTCHA detection, proxy rotation, SSRF protection via DNS resolution + CIDR blocking (OWASP May 2025), DOMPurify HTML sanitization. Auto-detects installed browsers (Chrome, Chromium, Firefox, Edge) with Firefox as a lighter alternative. `--browser` flag for explicit browser selection (auto|chromium|chrome|firefox|edge). Includes HTTP server mode (`pagehaul serve` or `scrape serve`) for AI agents with rate limiting and concurrency semaphore, and MCP server mode (Model Context Protocol) over stdio for LLM agent integration. Runs on Linux, macOS, and Android/Termux with as little as 2.7GB RAM. Install with one command (`curl | bash`), use `pagehaul` as the CLI name.
+Lightweight cross-platform web scraper CLI with 4-tier auto-escalation, outputting LLM-friendly Markdown/HTML/JSON. Anti-detection, CAPTCHA detection, proxy rotation, SSRF protection via DNS resolution + CIDR blocking with per-hop redirect validation (OWASP May 2025), DOMPurify HTML sanitization. Shared tier engine (`engine.mjs`) extracted from CLI + server entry points — SPA auto-skip skips wasted HTTP-tier roundtrips, CAPTCHA stop prevents pointless escalation. Signal handling via AbortController for clean browser shutdown on SIGINT/SIGTERM. Auto-detects installed browsers (Chrome, Chromium, Firefox, Edge) with Firefox as a lighter alternative. `--browser` flag for explicit browser selection (auto|chromium|chrome|firefox|edge). Includes HTTP server mode (`pagehaul serve` or `scrape serve`) for AI agents with rate limiting and concurrency semaphore, and MCP server mode (Model Context Protocol) over stdio for LLM agent integration. Runs on Linux, macOS, and Android/Termux with as little as 2.7GB RAM. Install with one command (`curl | bash`), use `pagehaul` as the CLI name. Profiles: full (all 4 tiers, browser required) and lite (HTTP-only, no browser).
 <!-- /AUTO-MANAGED: project-overview -->
 
 ## Stack
@@ -34,10 +34,10 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 - **Tier 1** (light / Light): native fetch(), ~0MB, 15s timeout
 - **Tier 2** (balanced / Medium): Chromium + stealth, ~200MB, blocks images/fonts/analytics. Firefox via playwright-core (~150MB) when detected/selected.
 - **Tier 3** (heavy / Heavy): Chromium full, ~350MB, networkidle wait
-- **Auto mode**: tries tiers in order, escalates on quality failure. Browser detection is lazy (first scrape call, not module import) so CLI flags can override before detection runs.
+- **Auto mode**: tries tiers in order, escalates on quality failure. SPA detected by HTTP tier skips remaining HTTP tiers and jumps to first browser tier (balanced). CAPTCHA detection stops escalation immediately. Browser detection is lazy (first scrape call, not module import) so CLI flags can override before detection runs.
 
 - **Anti-detection**: 40 real browser UAs (ua.mjs), got-scraping TLS/header randomization, puppeteer-extra stealth plugin, --no-rotate-ua to disable per-request UA rotation
-- **Safety**: SSRF validation pre/post redirect (ssrf.mjs), CAPTCHA detection (captcha.mjs), opt-in robots.txt compliance via --check-robots (robots.mjs), sitemap.xml fetch mode (--sitemap)
+- **Safety**: SSRF validation pre/post redirect with per-hop DNS resolution + net.Blocklist CIDR blocking (ssrf.mjs, OWASP May 2025), CAPTCHA detection (captcha.mjs), opt-in robots.txt compliance via --check-robots (robots.mjs), sitemap.xml fetch mode (--sitemap)
 - **Proxy**: Round-robin proxy rotation from file (--proxy-list), HTTP(S) proxy (--proxy)
 - **Quality**: Text density heuristic 0-100 (threshold 40), login wall + paywall detection
 - **Output**: DOMPurify HTML sanitization (cure53), Mozilla Readability extraction, turndown HTML->Markdown, token budget (SCRAPER_MAX_TOKENS), optional screenshot (--screenshot), CSS selector extraction (--selector), metadata extraction (JSON-LD/OpenGraph/Twitter Card), table extraction
@@ -48,18 +48,18 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 
 | File | Purpose |
 |------|---------|
-| `src/scrape.mjs` | Entry point: CLI, dispatch, auto-scrape, batch, sitemap, serve subcommand (~409 lines, exports parseArgs/setVerbosity/TIER_ORDER, delegates tier logic to engine.mjs, dynamic imports for serve.mjs + robots.mjs) |
+| `src/scrape.mjs` | Entry point: CLI, dispatch, auto-scrape, batch, sitemap, serve subcommand (exports parseArgs/setVerbosity/TIER_ORDER, delegates tier logic to engine.mjs, dynamic imports for serve.mjs + robots.mjs). Features: --version flag, --quiet/--verbose verbosity, --check-robots, --tierCap enforcement, clig.dev-compliant 100ms status print before browser launch, SPA skip in auto mode |
 | `src/serve.mjs` | HTTP server: startServer, handleRequest, parseScrapeQuery, parseQuery, addCors, scrapeUrl, VERSION, checkRateLimit, RATE_MAX, acquire, release, MAX_CONCURRENT (~256 lines, SSRF validation centralised in scrapeUrl shared with MCP entry point, rate limit 30/min per-IP, concurrency semaphore max 2, delegates tier logic to engine.mjs, default bind 127.0.0.1) |
 | `src/lib/mcp.mjs` | MCP server: handleRequest, TOOLS (~140 lines, Model Context Protocol over stdio transport, JSON-RPC 2.0 methods: initialize, tools/list, tools/call, notifications/initialized, reuses scrapeUrl from serve.mjs) |
 | `src/lib/detect.mjs` | Browser detection: detectBrowsers, selectBrowser, formatBrowserList, printBrowserInfo (Chrome/Chromium/Firefox/Edge) |
 | `src/lib/ssrf.mjs` | SSRF protection: validateUrl (DNS resolution + CIDR blocking per OWASP May 2025, fail-closed, IPv6 ULA fc00::/7), validateFinalUrl, createRedirectHook (got v14 async, throws on blocked redirect) |
 | `src/lib/quality.mjs` | Content quality: scoreContent, detectLoginWall, assessContentQuality (incl CAPTCHA) |
 | `src/lib/cache.mjs` | Disk cache: getCacheKey, cacheRead, cacheWrite (LRU, 100 entries) |
-| `src/lib/fetch.mjs` | All 4 tiers: fetchUltraLight, fetchLight, scrapeBalanced, scrapeHeavy, launchScrape (lazy browser detection, Firefox engine support) |
-| `src/lib/format.mjs` | Output: DOMPurify sanitization (cure53, XSS prevention), extractReadable, htmlToMarkdown, cleanHtml, formatOutput, extractTables, addLinkFooter, extractMetadata (JSON-LD, OpenGraph, Twitter Card) |
+| `src/lib/fetch.mjs` | All 4 tiers: fetchUltraLight, fetchLight, scrapeBalanced, scrapeHeavy, launchScrape (lazy browser detection, Firefox engine support via playwright-core, undici ProxyAgent for native fetch, AbortController signal for SIGINT/SIGTERM clean shutdown, per-hop SSRF redirect validation via manual redirect loop) |
+| `src/lib/format.mjs` | Output: DOMPurify sanitization (cure53, XSS prevention — strips on* handlers, javascript: URIs, DOM clobbering, mXSS), extractReadable, htmlToMarkdown, cleanHtml, formatOutput, extractTables (structured CSV output), addLinkFooter, extractMetadata (JSON-LD, OpenGraph, Twitter Card). Readability fallback returns cleaned HTML (not flat text) preserving headings/lists/links |
 | `src/lib/retry.mjs` | Error handling: withRetry (SSL/rate-limit/OOM classification), rateLimit |
 | `src/lib/config.mjs` | Config file loading: loadConfig (cwd + ~/.scrape/config.json, defaults incl browser:'auto') |
-| `src/lib/engine.mjs` | Shared tier engine: TIER_ORDER, TIER_FETCH, autoEscalate (extracted from scrape.mjs and serve.mjs) |
+| `src/lib/engine.mjs` | Shared tier engine: TIER_ORDER, TIER_FETCH, autoEscalate (extracted from scrape.mjs and serve.mjs). SPA auto-skip (HTTP tiers jump to browser tier). CAPTCHA detection stops escalation. Retry counts: 1 for HTTP tiers, 2 for browser tiers |
 | `src/lib/captcha.mjs` | CAPTCHA detection: reCAPTCHA, hCaptcha, Cloudflare Turnstile, generic |
 | `src/lib/proxy.mjs` | Proxy rotation: loadProxyList, createRotator (round-robin from file) |
 | `src/lib/robots.mjs` | Robots.txt compliance: fetchRobotsTxt, isAllowed |
@@ -68,12 +68,12 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 | `src/.prettierrc` | Prettier config: singleQuote, trailingComma all, printWidth 100, tabWidth 2 |
 | `src/tests/scrape.test.mjs` | Core unit tests: SSRF, quality, format, CLI, UA, proxy, robots, CAPTCHA |
 | `src/tests/serve.test.mjs` | Server unit tests: parseScrapeQuery (12 cases incl defaults, SSRF urls pass through), parseQuery, addCors, rate limiting (3 cases), concurrency semaphore |
-| `src/tests/engine.test.mjs` | Tier engine tests: autoEscalate escalation, quality gates, CAPTCHA/login/SPA detection |
+| `src/tests/engine.test.mjs` | Tier engine tests: autoEscalate using mock.module (Node 22+), coverage of quality gate pass, escalation on failure, CAPTCHA detection stop, login wall escalation, SPA skip to browser tier, all-tiers-fail error, maxTierIdx respect, log callback, balanced lower quality bar |
 | `src/tests/retry.test.mjs` | Retry + rate limit tests: error classification (SSL/OOM/429), backoff, timing |
 | `src/tests/cache.test.mjs` | Cache tests: read/write round-trip, TTL expiry, LRU eviction |
 | `src/tests/format.test.mjs` | Output formatter tests: markdown/html/json, selector, front matter, link dedup |
 | `src/tests/robots-extra.test.mjs` | Sitemap fetch tests: XML parsing, error handling |
-| `src/tests/detect.test.mjs` | Browser detection tests: 22 tests covering PATH/macOS/env overrides, version parsing, selectBrowser preference |
+| `src/tests/detect.test.mjs` | Browser detection tests: PATH/macOS/env overrides, version parsing, selectBrowser preference |
 | `src/tests/mcp.test.mjs` | MCP server tests: tools/list schema, initialize handshake, tools/call error handling (unknown tool, missing URL, SSRF-blocked URL, invalid URL), notifications, unknown methods |
 | `src/tests/setup-mocks.mjs` | Shared mock declarations for engine tests (mock.module calls) |
 | `src/package.json` | Dependencies (8 runtime + 4 dev), scripts (test/lint/format) |
@@ -87,11 +87,11 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 | `scripts/scrape.sh` | Bash wrapper (sources .env, delegates to scrape.mjs) |
 | `scripts/patch-playwright.sh` | Patches playwright-core for Android platform detection |
 | `scripts/update.sh` | Updates dependencies and re-applies patches |
-| `install.sh` | Cross-platform installer: browser auto-detection, smart sudo (tries without sudo first), browser choice menu, lite profile option |
+| `install.sh` | Cross-platform installer: full/lite profiles, RAM detection (recomends lite under 4GB), browser auto-detection (Chrome/Chromium/Firefox/Edge/macOS), smart sudo (never on Termux, only for apt install chromium-browser), --dry-run/--yes/--help flags, RECOMMENDED_PROFILE override via PROFILE env var |
 | `.devcontainer/devcontainer.json` | Desktop dev container (Node 24 + Chromium) |
 | `SECURITY.md` | Security policy: threat model, mitigations (SSRF, Chromium), dependency audit, known limitations |
 | `.env.example` | Env vars: PLAYWRIGHT_BROWSERS_PATH=0, CHROMIUM_PATH (optional), PAGEHAUL_BROWSER, NODE_OPTIONS=512MB, NODE_ENV=production, PAGEHAUL_PORT=7717 |
-| `TODO.md` | Pending tasks: section 0 (5 launch blockers remaining [3 done: SSRF DNS+net.BlockList, server hardening, DOMPurify XSS]; CLI name mismatch, install script default REPO_URL, --version flag, signal handling, MCP server [R2+]), section 1 (code-level fixes: RAM ranges, config docs+XDG paths, readability fallback, process.exit, SPA skip, sitemap SSRF, playwright-core patch), section 2 (research-backed items -- R2 confirmed/changed), world-class features, version management, pre-release checklist. Updated 2026-06-24 |
+| `TODO.md` | Pending tasks: section 0 (7 of 8 launch blockers DONE: SSRF DNS+net.BlockList, CLI name mismatch, install script default REPO_URL, --version flag, server 127.0.0.1+rate limiting, DOMPurify XSS, MCP server. Remaining: signal handling). Section 1 (code-level: RAM ranges, config docs+XDG paths, readability fallback, process.exit, SPA skip, sitemap SSRF, playwright-core patch — sitemap SSRF DONE). Section 2 (research-backed items -- R2 confirmed/changed). Updated 2026-06-24 |
 | `RESEARCH-PROMPT.md` | Deep research prompt for agents: 9 topics (competitors, browser automation, content quality, security hardening, CLI best practices, platform compat, benchmarks, docs/positioning, dependency/versioning), 5-10 research loops per topic with methodology, cites, and deliverables |
 | `docs/research/RECURRING-RESEARCH.md` | Bi-weekly recurring research sweep: delta checks across 9 topics, quick sweep (30 min) and full run workflows, delta report format for round-N/ files, archive management. Next run: 2026-07-08. |
 | `docs/research/ROUND-2-PROMPT.md` | Round-2 research prompt using crawl4ai for web fetching. Same 9 topics + council consultation, with verification/challenge/deepen focus. Compares round-1 vs round-2 findings. |
@@ -218,7 +218,7 @@ cd src && npm test    # Run all unit tests (includes ESLint + Prettier check)
 ```
 
 Unit tests use Node's built-in test runner (`node:test` + `node:assert/strict`) — zero new dependencies. Engine tests use `mock.module()` (Node 22+, experimental flag required) to replace fetch/retry/quality dependencies.
-Tests cover: SSRF validation, login wall detection, content scoring, quality gate, cache keys, HTML cleaning, markdown conversion, CLI parsing, verbosity control, CAPTCHA detection, UA rotation, proxy loading/rotation, robots.txt parsing + allow/block rules, sitemap URL extraction, structured metadata extraction (JSON-LD, OpenGraph, Twitter Card), table extraction, URL normalization, all CLI flags, autoEscalate tier escalation logic, withRetry error classification (SSL/OOM/429), rateLimit timing, cache read/write/TTL/LRU, formatOutput markdown/html/json branches, browser detection (PATH/macOS paths, env var overrides, version parsing, selectBrowser preference), MCP server methods (tools/list, initialize, tools/call error handling, notifications, unknown methods), and HTTP server (parseScrapeQuery 12 cases, parseQuery, addCors 4 cases, rate limiting 3 cases, concurrency semaphore).
+Tests cover: SSRF validation, login wall detection, content scoring, quality gate, cache keys, HTML cleaning, markdown conversion, CLI parsing, verbosity control, CAPTCHA detection, UA rotation, proxy loading/rotation, robots.txt parsing + allow/block rules, sitemap URL extraction, structured metadata extraction (JSON-LD, OpenGraph, Twitter Card), table extraction, URL normalization, all CLI flags, autoEscalate tier escalation logic (quality gate pass, escalation on failure, CAPTCHA stop, login wall escalation, SPA skip to browser, all-tiers-fail, maxTierIdx, log callback, balanced lower quality bar), withRetry error classification (SSL/OOM/429), rateLimit timing, cache read/write/TTL/LRU, formatOutput markdown/html/json branches, browser detection (PATH/macOS paths, env var overrides, version parsing, selectBrowser preference), MCP server methods (tools/list, initialize, tools/call error handling, notifications, unknown methods), and HTTP server (parseScrapeQuery 12 cases, parseQuery, addCors 4 cases, rate limiting 3 cases, concurrency semaphore).
 
 For manual testing (browser tiers, batch mode, Termux-specific, server), see `TESTING.md`. It documents the full test matrix: functional (TF-*), error recovery (ER-*), content quality (CQ-*), performance (PT-*), security (ST-*), server (SV-*) tests, cross-device matrix, and quality benchmarks.
 <!-- /AUTO-MANAGED: testing -->
