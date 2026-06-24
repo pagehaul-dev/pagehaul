@@ -49,10 +49,10 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 | File | Purpose |
 |------|---------|
 | `src/scrape.mjs` | Entry point: CLI, dispatch, auto-scrape, batch, sitemap, serve subcommand (~409 lines, exports parseArgs/setVerbosity/TIER_ORDER, delegates tier logic to engine.mjs, dynamic imports for serve.mjs + robots.mjs) |
-| `src/serve.mjs` | HTTP server: startServer, parseScrapeQuery, parseQuery, addCors, handleRequest, VERSION, checkRateLimit, acquire, release (~200 lines, delegates tier logic to engine.mjs, default bind 127.0.0.1) |
+| `src/serve.mjs` | HTTP server: startServer, handleRequest, parseScrapeQuery, parseQuery, addCors, scrapeUrl, VERSION, checkRateLimit, RATE_MAX, acquire, release, MAX_CONCURRENT (~256 lines, SSRF validation centralised in scrapeUrl shared with MCP entry point, rate limit 30/min per-IP, concurrency semaphore max 2, delegates tier logic to engine.mjs, default bind 127.0.0.1) |
 | `src/lib/mcp.mjs` | MCP server: handleRequest, TOOLS (~140 lines, Model Context Protocol over stdio transport, JSON-RPC 2.0 methods: initialize, tools/list, tools/call, notifications/initialized, reuses scrapeUrl from serve.mjs) |
 | `src/lib/detect.mjs` | Browser detection: detectBrowsers, selectBrowser, formatBrowserList, printBrowserInfo (Chrome/Chromium/Firefox/Edge) |
-| `src/lib/ssrf.mjs` | SSRF protection: validateUrl, validateFinalUrl |
+| `src/lib/ssrf.mjs` | SSRF protection: validateUrl (DNS resolution + CIDR blocking per OWASP May 2025, fail-closed), validateFinalUrl, createRedirectHook |
 | `src/lib/quality.mjs` | Content quality: scoreContent, detectLoginWall, assessContentQuality (incl CAPTCHA) |
 | `src/lib/cache.mjs` | Disk cache: getCacheKey, cacheRead, cacheWrite (LRU, 100 entries) |
 | `src/lib/fetch.mjs` | All 4 tiers: fetchUltraLight, fetchLight, scrapeBalanced, scrapeHeavy, launchScrape (lazy browser detection, Firefox engine support) |
@@ -65,7 +65,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 | `src/lib/robots.mjs` | Robots.txt compliance: fetchRobotsTxt, isAllowed |
 | `src/lib/ua.mjs` | User-Agent rotation: randomUA, getUAs (40 real browser UAs) |
 | `src/tests/scrape.test.mjs` | Core unit tests: SSRF, quality, format, CLI, UA, proxy, robots, CAPTCHA |
-| `src/tests/serve.test.mjs` | Server unit tests: query parsing, CORS, SSRF, validation |
+| `src/tests/serve.test.mjs` | Server unit tests: parseScrapeQuery (12 cases incl defaults, SSRF urls pass through), parseQuery, addCors, rate limiting (3 cases), concurrency semaphore |
 | `src/tests/engine.test.mjs` | Tier engine tests: autoEscalate escalation, quality gates, CAPTCHA/login/SPA detection |
 | `src/tests/retry.test.mjs` | Retry + rate limit tests: error classification (SSL/OOM/429), backoff, timing |
 | `src/tests/cache.test.mjs` | Cache tests: read/write round-trip, TTL expiry, LRU eviction |
@@ -204,7 +204,7 @@ cd src && node --experimental-test-module-mocks --test tests/*.mjs    # Run all 
 ```
 
 Unit tests use Node's built-in test runner (`node:test` + `node:assert/strict`) — zero new dependencies. Engine tests use `mock.module()` (Node 22+, experimental flag required) to replace fetch/retry/quality dependencies.
-Tests cover: SSRF validation, login wall detection, content scoring, quality gate, cache keys, HTML cleaning, markdown conversion, CLI parsing, verbosity control, CAPTCHA detection, UA rotation, proxy loading/rotation, robots.txt parsing + allow/block rules, sitemap URL extraction, structured metadata extraction (JSON-LD, OpenGraph, Twitter Card), table extraction, URL normalization, all CLI flags, autoEscalate tier escalation logic, withRetry error classification (SSL/OOM/429), rateLimit timing, cache read/write/TTL/LRU, formatOutput markdown/html/json branches, browser detection (PATH/macOS paths, env var overrides, version parsing, selectBrowser preference), and MCP server methods (tools/list, initialize, tools/call error handling, notifications, unknown methods).
+Tests cover: SSRF validation, login wall detection, content scoring, quality gate, cache keys, HTML cleaning, markdown conversion, CLI parsing, verbosity control, CAPTCHA detection, UA rotation, proxy loading/rotation, robots.txt parsing + allow/block rules, sitemap URL extraction, structured metadata extraction (JSON-LD, OpenGraph, Twitter Card), table extraction, URL normalization, all CLI flags, autoEscalate tier escalation logic, withRetry error classification (SSL/OOM/429), rateLimit timing, cache read/write/TTL/LRU, formatOutput markdown/html/json branches, browser detection (PATH/macOS paths, env var overrides, version parsing, selectBrowser preference), MCP server methods (tools/list, initialize, tools/call error handling, notifications, unknown methods), and HTTP server (parseScrapeQuery 12 cases, parseQuery, addCors 4 cases, rate limiting 3 cases, concurrency semaphore).
 
 For manual testing (browser tiers, batch mode, Termux-specific, server), see `TESTING.md`. It documents the full test matrix: functional (TF-*), error recovery (ER-*), content quality (CQ-*), performance (PT-*), security (ST-*), server (SV-*) tests, cross-device matrix, and quality benchmarks.
 <!-- /AUTO-MANAGED: testing -->
@@ -212,6 +212,15 @@ For manual testing (browser tiers, batch mode, Termux-specific, server), see `TE
 ## Development Practices (MANDATORY)
 
 These are non-negotiable rules for all code changes to this project:
+
+### Git Workflow
+- **`main`** is stable. Feature branches: `feat/<name>`, `fix/<name>`, `refactor/<name>`. One concern per branch.
+- **Conventional commits**: `type: description` (feat, fix, refactor, docs, test, chore, perf, ci).
+- **Tests before every commit**: `cd src && node --experimental-test-module-mocks --test tests/*.mjs`
+- **One logical change per commit** — no "WIP" or "fix everything" commits.
+- **No secrets in commits** — gitleaks scans automatically. `.gitignore` excludes `.env`, `node_modules/`, logs.
+- **Session startup**: verify git repo exists (`git rev-parse --is-inside-work-tree`). If not, `git init` first.
+- **Never force-push `main`**. Never commit untested code to `main`.
 
 ### Code Quality
 - **Boring over clever** — simple, readable code. No abstract patterns, no unnecessary abstractions. If a `for` loop works, use it.
