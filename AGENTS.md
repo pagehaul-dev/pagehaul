@@ -64,6 +64,8 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 | `src/lib/proxy.mjs` | Proxy rotation: loadProxyList, createRotator (round-robin from file) |
 | `src/lib/robots.mjs` | Robots.txt compliance: fetchRobotsTxt, isAllowed |
 | `src/lib/ua.mjs` | User-Agent rotation: randomUA, getUAs (40 real browser UAs) |
+| `src/eslint.config.mjs` | ESLint flat config: @eslint/js + globals, targets .mjs with Node globals, rules (eqeqeq, prefer-const, no-var, no-redeclare), ignores node_modules/.cache/tests |
+| `src/.prettierrc` | Prettier config: singleQuote, trailingComma all, printWidth 100, tabWidth 2 |
 | `src/tests/scrape.test.mjs` | Core unit tests: SSRF, quality, format, CLI, UA, proxy, robots, CAPTCHA |
 | `src/tests/serve.test.mjs` | Server unit tests: parseScrapeQuery (12 cases incl defaults, SSRF urls pass through), parseQuery, addCors, rate limiting (3 cases), concurrency semaphore |
 | `src/tests/engine.test.mjs` | Tier engine tests: autoEscalate escalation, quality gates, CAPTCHA/login/SPA detection |
@@ -184,6 +186,18 @@ node src/scrape.mjs https://example.com --quiet | jq .
 
 # Bash wrapper (sources .env first)
 ~/scrape/scrape.sh https://example.com
+
+# Lint all source files
+npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
+
+# Auto-fix lint issues
+npx eslint --fix src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
+
+# Format all .mjs files with Prettier
+npx prettier --write '**/*.mjs' --ignore-path .gitignore
+
+# Check formatting without changes
+npx prettier --check '**/*.mjs' --ignore-path .gitignore
 ```
 <!-- /AUTO-MANAGED: commands -->
 
