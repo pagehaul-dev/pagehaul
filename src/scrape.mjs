@@ -37,6 +37,8 @@ import { TIER_ORDER, TIER_FETCH, autoEscalate } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { loadConfig } from './lib/config.mjs';
 import { loadProxyList, createRotator } from './lib/proxy.mjs';
+import { triggerShutdown } from './lib/fetch.mjs';
+import { execFileSync } from 'node:child_process';
 import { VERSION } from './serve.mjs';
 
 // ─── LOGGING ─────────────────────────────────────────────────────────────────
@@ -177,6 +179,11 @@ async function runScrape(
     `[config] tier=${tier}, format=${format}, timeout=${timeout || 'default'}, waitUntil=${waitUntil || 'default'}, proxy=${proxy || 'none'}`,
   );
 
+  // why: clig.dev — "print something in <100ms, before any network request."
+  // Users see immediate feedback before Chromium launches (500ms-2s).
+  const shortUrl = url.length > 60 ? url.slice(0, 57) + '...' : url;
+  log(`[${tier}] fetching ${shortUrl}`);
+
   const startTime = Date.now();
   let html;
 
@@ -189,10 +196,7 @@ async function runScrape(
       );
     } else {
       const fetch = TIER_FETCH[tier];
-      if (!fetch) {
-        logError(`Unknown tier: ${tier}`);
-        process.exit(1);
-      }
+      if (!fetch) throw new Error(`Unknown tier: ${tier}`);
       const opts = {};
       if (timeout) opts.timeout = Number(timeout);
       if (waitUntil) opts.waitUntil = waitUntil;
@@ -504,9 +508,21 @@ export { parseArgs, setVerbosity, TIER_ORDER };
 
 // why: guard prevents main() from running when imported by tests
 if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
+  // why: triggerShutdown aborts in-flight requests + closes tracked browsers.
+  // Falls through to process.exit after a timeout so finally blocks have time to run.
+  let _shuttingDown = false;
   const shutdown = (sig) => {
+    if (_shuttingDown) return; // avoid double-trigger from SIGINT+SIGTERM
+    _shuttingDown = true;
     logError(`\n[pagehaul] ${sig} received, shutting down...`);
-    process.exit(1);
+    triggerShutdown(logError);
+    // why: 10s force-exit — if finally blocks don't complete in time,
+    // we don't want orphan processes either. pkill is the safety net.
+    setTimeout(() => {
+      logError('[pagehaul] forced exit — running pkill safety net');
+      try { execFileSync('pkill', ['-f', 'chromium'], { timeout: 2000, stdio: 'ignore' }); } catch {}
+      process.exit(1);
+    }, 10000).unref();
   };
   process.on('SIGTERM', () => shutdown('SIGTERM'));
   process.on('SIGINT', () => shutdown('SIGINT'));

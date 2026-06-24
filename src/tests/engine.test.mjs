@@ -131,7 +131,7 @@ describe('autoEscalate', () => {
     let call = 0;
     assessContentQuality.mock.mockImplementation(() => {
       call++;
-      if (call <= 2)
+      if (call === 1)
         return {
           qualityPassed: false,
           hasRealContent: false,
@@ -140,11 +140,13 @@ describe('autoEscalate', () => {
           likelySPA: true,
           contentScore: 5,
         };
+      // why: SPA on HTTP tier skips light, jumps to balanced (first browser tier)
       return { qualityPassed: true, hasRealContent: true, captchaDetected: false };
     });
     await autoEscalate('https://example.com');
     assert.equal(fetchUltraLight.mock.callCount(), 1);
-    assert.equal(fetchLight.mock.callCount(), 1);
+    assert.equal(fetchLight.mock.callCount(), 0);
+    assert.equal(scrapeBalanced.mock.callCount(), 1);
   });
 
   it('throws when all tiers fail', async () => {
