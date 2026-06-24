@@ -32,12 +32,14 @@ export function extractReadable(html, url) {
       const $ = cheerio.load(html);
       $('script, style, nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement').remove();
       const title = $('title').text().trim() || $('h1').first().text().trim();
-      const body = $('body').text().replace(/\s+/g, ' ').trim();
+      // why: return cleaned HTML instead of flat text — turndown preserves headings, lists, links.
+      // The previous `$('body').text()` stripped all structure into a single paragraph.
+      const cleaned = $('body').html() || '';
       return {
         title,
-        content: `<div>${body}</div>`,
-        textContent: body,
-        excerpt: body.slice(0, 300),
+        content: `<div>${cleaned}</div>`,
+        textContent: $('body').text().replace(/\s+/g, ' ').trim(),
+        excerpt: $('body').text().replace(/\s+/g, ' ').trim().slice(0, 300),
       };
     } catch {
       return null;

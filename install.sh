@@ -390,6 +390,15 @@ if command -v git &> /dev/null && [ -n "$REPO_URL" ]; then
   }
 fi
 
+# why: guard — if clone failed or used placeholder URL, src/ won't exist
+# The npm install below would fail with a cryptic error without this check
+if [ ! -d "$INSTALL_DIR/src" ]; then
+  echo -e "${RED}  ERROR: src/ directory not found after clone. The default repo URL is a placeholder.${NC}"
+  echo "  Set TERMUX_SCRAPER_REPO to the actual repository URL and re-run:"
+  echo "    TERMUX_SCRAPER_REPO=https://github.com/USER/pagehaul.git bash install.sh"
+  exit 1
+fi
+
 # ─── Step 4: Install npm dependencies ─────────────────────────────────────
 
 echo -e "${YELLOW}[4/6] Installing npm packages...${NC}"
@@ -457,10 +466,10 @@ else
   echo "  Updated .env (PROFILE=$PROFILE)"
 fi
 
-chmod +x "$INSTALL_DIR/scrape.sh" "$INSTALL_DIR/update.sh" "$INSTALL_DIR/patch-playwright.sh" 2>/dev/null || true
+chmod +x "$INSTALL_DIR/scripts/scrape.sh" "$INSTALL_DIR/scripts/update.sh" "$INSTALL_DIR/scripts/patch-playwright.sh" 2>/dev/null || true
 
 if ! grep -q "alias pagehaul=" ~/.bashrc 2>/dev/null; then
-  echo "alias pagehaul='$INSTALL_DIR/scrape.sh'" >> ~/.bashrc
+  echo "alias pagehaul='$INSTALL_DIR/scripts/scrape.sh'" >> ~/.bashrc
   echo "  Added 'pagehaul' alias to ~/.bashrc"
 else
   echo "  'pagehaul' alias already exists"

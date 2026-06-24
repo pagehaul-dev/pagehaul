@@ -11,6 +11,48 @@ import { validateFinalUrl, createRedirectHook } from './ssrf.mjs';
 import { randomUA } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
 
+// why: signal handling — module-level AbortController lets the CLI signal shutdown.
+// launchScrape() checks abort.signal before each browser operation.
+// On SIGINT/SIGTERM, the handler calls triggerShutdown() which aborts in-flight
+// requests and force-closes any tracked browser instances.
+let _abortCtrl = new AbortController();
+
+/** @returns {AbortSignal} Current abort signal — checked by launchScrape */
+export function getAbortSignal() {
+  return _abortCtrl.signal;
+}
+
+// why: browser registry — tracks active browser instances so the shutdown handler
+// can close them even if the `finally` block hasn't reached yet.
+const _activeBrowsers = new Set();
+
+function _trackBrowser(b) { _activeBrowsers.add(b); }
+function _untrackBrowser(b) { _activeBrowsers.delete(b); }
+
+/**
+ * Trigger shutdown: abort in-flight requests, force-close active browsers.
+ * Call this from the CLI signal handler instead of process.exit().
+ * @param {Function} [logFn] - Logger for shutdown messages
+ */
+export function triggerShutdown(logFn = console.error) {
+  if (!_abortCtrl.signal.aborted) {
+    _abortCtrl.abort();
+  }
+  if (_activeBrowsers.size > 0) {
+    logFn(`[pagehaul] closing ${_activeBrowsers.size} active browser(s)...`);
+    for (const b of _activeBrowsers) {
+      b.close().catch(() => {});
+    }
+    _activeBrowsers.clear();
+  }
+}
+
+/** Reset the abort controller (for test isolation only). */
+export function _resetAbortController() {
+  _abortCtrl = new AbortController();
+  _activeBrowsers.clear();
+}
+
 // why: viewport emulate Android Chrome — sites serve mobile layouts
 // (smaller DOM, less JS) which saves RAM on the 2.7GB device.
 const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
@@ -131,21 +173,39 @@ export async function fetchLight(url, options = {}) {
     'Accept-Language': 'en-US,en;q=0.5',
     'Accept-Encoding': 'gzip, deflate, br',
   };
-  const fetchOpts = {
-    headers: { ...baseHeaders, ...options.customHeaders },
-    signal: AbortSignal.timeout(Number(options.timeout) || 15000),
-  };
-  // why: native fetch uses undici dispatcher for proxy (Node 18+)
-  if (options.proxy && ProxyAgent) fetchOpts.dispatcher = new ProxyAgent(options.proxy);
-  const response = await fetch(url, fetchOpts);
-  if (!response.ok) {
-    throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+
+  // why: per-hop SSRF — manual redirect loop validates each hop individually,
+  // not just the final URL. Prevents redirect chain from public IP → private IP.
+  const MAX_HOPS = 10;
+  let currentUrl = url;
+  for (let hop = 0; hop < MAX_HOPS; hop++) {
+    const fetchOpts = {
+      headers: { ...baseHeaders, ...options.customHeaders },
+      signal: AbortSignal.timeout(Number(options.timeout) || 15000),
+      redirect: 'manual',
+    };
+    // why: native fetch uses undici dispatcher for proxy (Node 18+)
+    if (options.proxy && ProxyAgent) fetchOpts.dispatcher = new ProxyAgent(options.proxy);
+    const response = await fetch(currentUrl, fetchOpts);
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location) throw new Error(`Redirect ${response.status} without Location header`);
+      // why: resolve relative redirects against current URL, then validate each hop
+      const nextUrl = new URL(location, currentUrl).href;
+      if (!(await validateFinalUrl(nextUrl))) {
+        throw new Error(`SSRF blocked: redirect hop ${hop + 1} → ${new URL(nextUrl).hostname}`);
+      }
+      currentUrl = nextUrl;
+      continue;
+    }
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+    return await response.text();
   }
-  // SSRF: validate final URL after redirects
-  if (response.url && response.url !== url && !(await validateFinalUrl(response.url))) {
-    throw new Error(`SSRF blocked: redirected to ${new URL(response.url).hostname}`);
-  }
-  return await response.text();
+  throw new Error(`Too many redirects (>${MAX_HOPS})`);
 }
 
 // ─── Shared Browser Launch ──────────────────────────────────────────────────
@@ -154,6 +214,10 @@ async function launchScrape(
   url,
   { flags, waitUntil, timeout, blockPatterns, proxy, customHeaders, screenshot, noRotateUA },
 ) {
+  // why: signal check — reject early if shutdown was signaled during escalation
+  const signal = getAbortSignal();
+  if (signal.aborted) throw new DOMException('Shutdown signal received', 'AbortError');
+
   // why: Chromium --proxy-server flag routes all traffic through the proxy.
   // Applied once to flags array, not per-request — browsers don't support per-request proxy.
   const launchFlags = proxy ? [...flags, `--proxy-server=${proxy}`] : flags;
@@ -197,6 +261,7 @@ async function launchScrape(
     let browser, context;
     try {
       browser = await engine.launch();
+      _trackBrowser(browser);
       // why: incognito context isolates cookies/localStorage between scrapes —
       // prevents state leakage in batch mode.
       context = await browser.createIncognitoBrowserContext();
@@ -262,6 +327,7 @@ async function launchScrape(
       console.error(`[browser] ${engine.name} failed: ${err.message}`);
       if (idx === engines.length - 1) throw err;
     } finally {
+      if (browser) _untrackBrowser(browser);
       if (context) {
         try {
           await context.close();

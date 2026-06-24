@@ -48,6 +48,16 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
         log(`[auto] CAPTCHA detected (${quality.captchaType}), skipping escalation`);
         return html;
       }
+      // why: SPA detected by HTTP tier — next HTTP tier can't render it either,
+      // skip to first browser tier (balanced) to avoid a wasted roundtrip.
+      if (quality.likelySPA) {
+        const nextBrowserIdx = tiers.findIndex((t) => t === 'balanced');
+        if (nextBrowserIdx > idx) {
+          log(`[auto] ${tier} SPA detected, skipping to browser tier...`);
+          idx = nextBrowserIdx - 1; // -1 because the loop will increment
+          continue;
+        }
+      }
       const reason = quality.loginWall
         ? 'login wall'
         : quality.likelySPA
