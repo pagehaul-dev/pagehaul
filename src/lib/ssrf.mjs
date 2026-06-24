@@ -112,7 +112,6 @@ export async function validateUrl(url, { checkProtocol = true } = {}) {
       for (const { address: addr } of result) {
         if (isIpBlocked(addr)) return false;
       }
-      address = result[0].address;
     } catch {
       // ENOTFOUND, ENOTIMP, etc. — fail closed
       return false;

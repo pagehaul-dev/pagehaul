@@ -68,10 +68,13 @@ describe('parseScrapeQuery', () => {
     await assert.rejects(() => parseScrapeQuery({ url: 'ftp://example.com' }), /http/);
   });
 
-  it('throws on SSRF urls', async () => {
-    await assert.rejects(() => parseScrapeQuery({ url: 'http://127.0.0.1/admin' }), /SSRF/);
-    await assert.rejects(() => parseScrapeQuery({ url: 'http://192.168.1.1/' }), /SSRF/);
-    await assert.rejects(() => parseScrapeQuery({ url: 'http://localhost/' }), /SSRF/);
+  it('parses SSRF urls (SSRF check lives in scrapeUrl, not here)', async () => {
+    // SSRF validation moved to scrapeUrl() — the shared path for all entry points.
+    // parseScrapeQuery only validates URL format and tier/format params.
+    const result = await parseScrapeQuery({ url: 'http://127.0.0.1/admin' });
+    assert.equal(result.url, 'http://127.0.0.1/admin');
+    assert.equal(result.tier, 'auto');
+    assert.equal(result.format, 'markdown');
   });
 
   it('throws on invalid tier', async () => {

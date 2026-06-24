@@ -30,7 +30,8 @@ export async function parseScrapeQuery(query) {
   let parsedUrl;
   try { parsedUrl = new URL(url); } catch { throw new Error('url must be a valid URL (http:// or https://)'); }
   if (!['http:', 'https:'].includes(parsedUrl.protocol)) throw new Error('url must use http:// or https://');
-  if (!(await validateUrl(url))) throw new Error('URL blocked by SSRF protection');
+  // ponytail: SSRF check lives in scrapeUrl() — the shared path for all entry points.
+  // This function only validates tier/format params, not URLs.
 
   const tier = (query.tier || 'auto').toLowerCase();
   if (!VALID_TIERS.includes(tier)) throw new Error(`invalid tier '${query.tier}' — use: ${VALID_TIERS.join(', ')}`);
