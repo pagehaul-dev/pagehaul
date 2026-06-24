@@ -52,7 +52,8 @@ export async function fetchRobotsTxt(baseUrl) {
 
 /**
  * Check if a URL is allowed by robots.txt rules.
- * Simple prefix matching — most-specific rule wins.
+ * Per RFC 9309: most-specific rule (longest path prefix) wins.
+ * If allow and disallow match at equal length, allow wins.
  * @param {string} url - Full URL to check
  * @param {Object} rules - Rules from fetchRobotsTxt()
  * @returns {boolean} true if allowed (default: allowed)
@@ -63,15 +64,30 @@ export function isAllowed(url, rules) {
   let path;
   try { path = new URL(url).pathname; } catch { return true; }
 
-  // Check allow rules first (more specific wins)
+  // why: RFC 9309 — longest matching prefix wins across both allow and disallow
+  let bestMatch = null;
+  let bestLen = -1;
+  let bestType = null; // 'allow' or 'disallow'
+
   for (const rule of rules.allow) {
-    if (path.startsWith(rule)) return true;
+    if (path.startsWith(rule) && rule.length > bestLen) {
+      bestLen = rule.length;
+      bestType = 'allow';
+      bestMatch = rule;
+    }
   }
-  // Check disallow rules
   for (const rule of rules.disallow) {
-    if (path.startsWith(rule)) return false;
+    if (path.startsWith(rule) && rule.length > bestLen) {
+      bestLen = rule.length;
+      bestType = 'disallow';
+      bestMatch = rule;
+    }
   }
-  return true;
+
+  // No match = allowed by default
+  if (!bestMatch) return true;
+  // Equal-length allow wins over disallow (RFC 9309 §2.1)
+  return bestType === 'allow';
 }
 
 /**

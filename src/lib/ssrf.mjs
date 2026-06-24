@@ -56,8 +56,8 @@ function isIp4Blocked(ip) {
   return false;
 }
 
-// why: IPv6 regex catches loopback (::1), ULA (fd00::/8), link-local (fe80::/10), unspecified (::)
-const BLOCKED_IPV6_RE = /^(::1$|::|0:0:0:0:0:0:0:[0-1]$|fe[89ab][0-9a-f]{1,2}:|fd[0-9a-f]{2}:)/i;
+// why: IPv6 regex catches loopback (::1), ULA (fc00::/7 = fc00::/8 + fd00::/8), link-local (fe80::/10), unspecified (::)
+const BLOCKED_IPV6_RE = /^(::1$|::|0:0:0:0:0:0:0:[0-1]$|fe[89ab][0-9a-f]{1,2}:|f[cd][0-9a-f]{2}:)/i;
 
 /**
  * Check if an IPv6 address is blocked.
@@ -104,7 +104,6 @@ export async function validateUrl(url, { checkProtocol = true } = {}) {
     if (/^(localhost|0)$/i.test(hostname)) return false;
 
     // DNS resolution — fail-closed per OWASP
-    let address;
     try {
       const result = await dns.lookup(hostname, { all: true, verbatim: true });
       if (!result || result.length === 0) return false;
@@ -138,11 +137,11 @@ export const validateFinalUrl = (url) => validateUrl(url, { checkProtocol: false
  * @returns {Function} got-scraping beforeRedirect callback
  */
 export function createRedirectHook() {
-  return async (options, response, next) => {
+  // why: got v14 (used by got-scraping v4) calls hooks as async functions without next callback
+  return async (options, response) => {
     const redirectUrl = options.href || options.url;
     if (redirectUrl && !(await validateFinalUrl(redirectUrl))) {
-      return next(new Error(`SSRF blocked: redirect to ${redirectUrl}`));
+      throw new Error(`SSRF blocked: redirect to ${redirectUrl}`);
     }
-    next();
   };
 }

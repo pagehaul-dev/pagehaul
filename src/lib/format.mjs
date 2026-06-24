@@ -65,7 +65,7 @@ export function htmlToMarkdown(html) {
 export function cleanHtml(html) {
   // why: DOMPurify (cure53, OpenSSF certified) strips event handlers, javascript: URIs,
   // DOM clobbering, and mXSS — classes of XSS that regex-based cleaning missed.
-  let cleaned = domPurify.sanitize(html, {
+  const cleaned = domPurify.sanitize(html, {
     ALLOWED_TAGS: [
       'h1','h2','h3','h4','h5','h6','p','a','img','ul','ol','li',
       'table','thead','tbody','tr','th','td',

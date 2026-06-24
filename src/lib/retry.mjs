@@ -50,8 +50,12 @@ export async function withRetry(fn, label, maxRetries = 2) {
         console.error(`[retry] ${label} non-retryable: ${msg}`);
         throw err;
       }
-      // Rate limit — exponential backoff
+      // Rate limit — exponential backoff. Throw on last attempt to avoid silent undefined return.
       if (RATE_LIMIT_RE.test(msg)) {
+        if (attempt >= maxRetries) {
+          console.error(`[retry] ${label} rate limited after ${attempt + 1} attempts, giving up`);
+          throw err;
+        }
         const delay = Math.min(2000 * Math.pow(2, attempt), 15000);
         console.error(`[retry] ${label} rate limited, backing off ${delay}ms...`);
         await new Promise(r => setTimeout(r, delay));

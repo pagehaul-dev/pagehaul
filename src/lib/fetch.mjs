@@ -6,11 +6,10 @@
 
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
-import * as fs from 'node:fs';
 import { gotScraping } from 'got-scraping';
 import { validateFinalUrl, createRedirectHook } from './ssrf.mjs';
 import { randomUA } from './ua.mjs';
-import { detectBrowsers, selectBrowser, printBrowserInfo } from './detect.mjs';
+import { selectBrowser } from './detect.mjs';
 
 // why: viewport emulate Android Chrome — sites serve mobile layouts
 // (smaller DOM, less JS) which saves RAM on the 2.7GB device.
@@ -204,7 +203,14 @@ async function launchScrape(url, { flags, waitUntil, timeout, blockPatterns, pro
           page.content(),
           new Promise((_, reject) => setTimeout(() => reject(new Error('page.content() timeout')), 8000)),
         ]).catch(() => null);
-        if (content && content.length > 100) return content;
+        if (content && content.length > 100) {
+          // SSRF: validate final URL even in navigation-failure recovery path
+          const failedUrl = page.url();
+          if (failedUrl && failedUrl !== url && !(await validateFinalUrl(failedUrl))) {
+            throw new Error(`SSRF blocked: redirected to ${new URL(failedUrl).hostname}`);
+          }
+          return content;
+        }
         throw err;
       }
 
