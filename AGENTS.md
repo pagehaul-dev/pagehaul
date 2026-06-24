@@ -91,7 +91,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 | `.devcontainer/devcontainer.json` | Desktop dev container (Node 24 + Chromium) |
 | `SECURITY.md` | Security policy: threat model, mitigations (SSRF, Chromium), dependency audit, known limitations |
 | `.env.example` | Env vars: PLAYWRIGHT_BROWSERS_PATH=0, CHROMIUM_PATH (optional), PAGEHAUL_BROWSER, NODE_OPTIONS=512MB, NODE_ENV=production, PAGEHAUL_PORT=7717 |
-| `TODO.md` | Pending tasks: section 0 (8 launch blockers from R1+R2 council: SSRF DNS+net.BlockList, CLI name mismatch, install script default REPO_URL, --version flag, signal handling, server 127.0.0.1+rate limit+auth, DOMPurify for HTML XSS [R2+], MCP server [R2+]), section 1 (code-level fixes: RAM ranges, config docs+XDG paths, readability fallback, process.exit, SPA skip, sitemap SSRF, playwright-core patch), section 2 (research-backed items -- R2 confirmed/changed), world-class features, version management, pre-release checklist. Updated 2026-06-24 after round-1 + round-2 research + council review |
+| `TODO.md` | Pending tasks: section 0 (5 launch blockers remaining [3 done: SSRF DNS+net.BlockList, server hardening, DOMPurify XSS]; CLI name mismatch, install script default REPO_URL, --version flag, signal handling, MCP server [R2+]), section 1 (code-level fixes: RAM ranges, config docs+XDG paths, readability fallback, process.exit, SPA skip, sitemap SSRF, playwright-core patch), section 2 (research-backed items -- R2 confirmed/changed), world-class features, version management, pre-release checklist. Updated 2026-06-24 |
 | `RESEARCH-PROMPT.md` | Deep research prompt for agents: 9 topics (competitors, browser automation, content quality, security hardening, CLI best practices, platform compat, benchmarks, docs/positioning, dependency/versioning), 5-10 research loops per topic with methodology, cites, and deliverables |
 | `docs/research/RECURRING-RESEARCH.md` | Bi-weekly recurring research sweep: delta checks across 9 topics, quick sweep (30 min) and full run workflows, delta report format for round-N/ files, archive management. Next run: 2026-07-08. |
 | `docs/research/ROUND-2-PROMPT.md` | Round-2 research prompt using crawl4ai for web fetching. Same 9 topics + council consultation, with verification/challenge/deepen focus. Compares round-1 vs round-2 findings. |
@@ -230,7 +230,7 @@ These are non-negotiable rules for all code changes to this project:
 ### Git Workflow
 - **`main`** is stable. Feature branches: `feat/<name>`, `fix/<name>`, `refactor/<name>`. One concern per branch.
 - **Conventional commits**: `type: description` (feat, fix, refactor, docs, test, chore, perf, ci).
-- **Tests before every commit**: `cd src && node --experimental-test-module-mocks --test tests/*.mjs`
+- **Tests before every commit**: `cd src && npm test`
 - **One logical change per commit** — no "WIP" or "fix everything" commits.
 - **No secrets in commits** — gitleaks scans automatically. `.gitignore` excludes `.env`, `node_modules/`, logs.
 - **Session startup**: verify git repo exists (`git rev-parse --is-inside-work-tree`). If not, `git init` first.
@@ -243,7 +243,7 @@ These are non-negotiable rules for all code changes to this project:
 - **No new dependencies** without explicit justification. Termux's npm ecosystem is limited; prefer stdlib or existing deps.
 
 ### Testing
-- **Run tests before marking work done**: `cd src && node --experimental-test-module-mocks --test tests/*.mjs`
+- **Run tests before marking work done**: `cd src && npm test`
 - **Add tests for new pure functions** — no network calls, no I/O. Test inputs → outputs.
 - **Tests caught a real SSRF bug** (v2.3.0). Tests aren't optional — they're the safety net.
 
@@ -268,7 +268,7 @@ confirmed active CVEs (CVE-2026-43929, CVSS 8.2) targeting our exact SSRF patter
 - **Memory budget** — assume 2.7GB RAM device. Chromium flags stay aggressive. No feature is worth OOM.
 
 ### Before Committing
-1. Tests pass: `cd src && node --experimental-test-module-mocks --test tests/*.mjs`
+1. Tests pass: `cd src && npm test`
 2. Live scrape works: `node src/scrape.mjs https://example.com --tier=ultralight`
 3. No new files exceed 300 lines
 4. New functions have JSDoc + `// why:` comments if the logic isn't obvious
