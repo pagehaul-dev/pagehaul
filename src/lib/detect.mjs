@@ -22,36 +22,60 @@ import { execFileSync } from 'node:child_process';
 // Linux names come from common package manager outputs.
 const CANDIDATES = [
   // Chromium-family (Linux)
-  { name: 'chromium-browser',  id: 'chromium',  engine: 'chromium', stealth: true },
-  { name: 'chromium',           id: 'chromium',  engine: 'chromium', stealth: true },
-  { name: 'google-chrome-stable', id: 'chrome',  engine: 'chromium', stealth: true },
-  { name: 'google-chrome',      id: 'chrome',    engine: 'chromium', stealth: true },
-  { name: 'microsoft-edge-stable', id: 'edge',   engine: 'chromium', stealth: false },
+  { name: 'chromium-browser', id: 'chromium', engine: 'chromium', stealth: true },
+  { name: 'chromium', id: 'chromium', engine: 'chromium', stealth: true },
+  { name: 'google-chrome-stable', id: 'chrome', engine: 'chromium', stealth: true },
+  { name: 'google-chrome', id: 'chrome', engine: 'chromium', stealth: true },
+  { name: 'microsoft-edge-stable', id: 'edge', engine: 'chromium', stealth: false },
   // Firefox (cross-platform)
-  { name: 'firefox',            id: 'firefox',   engine: 'firefox',  stealth: false },
+  { name: 'firefox', id: 'firefox', engine: 'firefox', stealth: false },
 ];
 
 // why: macOS has predictable application bundle paths — no `which` needed
 const MACOS_PATHS = [
-  { path: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', id: 'chrome',   engine: 'chromium', stealth: true,  name: 'Google Chrome' },
-  { path: '/Applications/Chromium.app/Contents/MacOS/Chromium',           id: 'chromium', engine: 'chromium', stealth: true,  name: 'Chromium' },
-  { path: '/Applications/Firefox.app/Contents/MacOS/firefox',             id: 'firefox',  engine: 'firefox',  stealth: false, name: 'Firefox' },
-  { path: '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge', id: 'edge',   engine: 'chromium', stealth: false, name: 'Microsoft Edge' },
+  {
+    path: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    id: 'chrome',
+    engine: 'chromium',
+    stealth: true,
+    name: 'Google Chrome',
+  },
+  {
+    path: '/Applications/Chromium.app/Contents/MacOS/Chromium',
+    id: 'chromium',
+    engine: 'chromium',
+    stealth: true,
+    name: 'Chromium',
+  },
+  {
+    path: '/Applications/Firefox.app/Contents/MacOS/firefox',
+    id: 'firefox',
+    engine: 'firefox',
+    stealth: false,
+    name: 'Firefox',
+  },
+  {
+    path: '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    id: 'edge',
+    engine: 'chromium',
+    stealth: false,
+    name: 'Microsoft Edge',
+  },
 ];
 
 // why: resource estimates guide user expectations and installer tier choices
 const RESOURCE_MAP = {
   chromium: { ram: { balanced: 200, heavy: 350 }, tier: 'medium', icon: '🟡', label: 'Medium' },
-  chrome:   { ram: { balanced: 200, heavy: 350 }, tier: 'medium', icon: '🟡', label: 'Medium' },
-  edge:     { ram: { balanced: 200, heavy: 350 }, tier: 'medium', icon: '🟡', label: 'Medium' },
-  firefox:  { ram: { balanced: 150, heavy: 250 }, tier: 'light',  icon: '🟢', label: 'Light' },
+  chrome: { ram: { balanced: 200, heavy: 350 }, tier: 'medium', icon: '🟡', label: 'Medium' },
+  edge: { ram: { balanced: 200, heavy: 350 }, tier: 'medium', icon: '🟡', label: 'Medium' },
+  firefox: { ram: { balanced: 150, heavy: 250 }, tier: 'light', icon: '🟢', label: 'Light' },
 };
 
 const DISPLAY_NAMES = {
   chromium: 'Chromium',
-  chrome:   'Google Chrome',
-  edge:     'Microsoft Edge',
-  firefox:  'Firefox',
+  chrome: 'Google Chrome',
+  edge: 'Microsoft Edge',
+  firefox: 'Firefox',
 };
 
 // why: 2s timeout prevents hanging on slow storage or hung binaries
@@ -86,11 +110,15 @@ function probeVersion(binPath) {
  */
 function which(name) {
   try {
-    return execFileSync('which', [name], {
-      timeout: VERSION_TIMEOUT,
-      encoding: 'utf8',
-      stdio: ['pipe', 'pipe', 'pipe'],
-    }).trim().split('\n')[0] || null;
+    return (
+      execFileSync('which', [name], {
+        timeout: VERSION_TIMEOUT,
+        encoding: 'utf8',
+        stdio: ['pipe', 'pipe', 'pipe'],
+      })
+        .trim()
+        .split('\n')[0] || null
+    );
   } catch {
     return null;
   }
@@ -193,10 +221,12 @@ export function selectBrowser(preferences = {}) {
   const envBrowser = process.env.PAGEHAUL_BROWSER;
   if (envBrowser && envBrowser !== 'auto') {
     const browsers = detectBrowsers();
-    const match = browsers.find(b => b.id === envBrowser);
+    const match = browsers.find((b) => b.id === envBrowser);
     if (match) return match;
     // why: warn but don't crash — user requested unavailable browser, fall through to auto
-    console.warn(`[config] PAGEHAUL_BROWSER=${envBrowser} but browser not found — falling back to auto-detect`);
+    console.warn(
+      `[config] PAGEHAUL_BROWSER=${envBrowser} but browser not found — falling back to auto-detect`,
+    );
   }
 
   const browsers = detectBrowsers();
@@ -204,7 +234,7 @@ export function selectBrowser(preferences = {}) {
 
   // why: explicit preference from --browser flag or config file
   if (preferences.prefer) {
-    const match = browsers.find(b => b.id === preferences.prefer);
+    const match = browsers.find((b) => b.id === preferences.prefer);
     if (match) return match;
   }
 
@@ -245,7 +275,9 @@ export function printBrowserInfo(options = {}) {
   }
 
   if (!options.quiet) {
-    const stealthLabel = browser.stealth ? 'available (puppeteer-extra)' : 'unavailable (Chromium-only)';
+    const stealthLabel = browser.stealth
+      ? 'available (puppeteer-extra)'
+      : 'unavailable (Chromium-only)';
     console.error(`[config] Browser: ${browser.name} (${browser.path}) ${browser.icon}`);
     console.error(`[config] Stealth: ${stealthLabel}`);
     console.error('[config] Tiers: ultralight ⚡ | light 🟢 | balanced 🟡 | heavy 🔴');

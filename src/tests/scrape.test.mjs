@@ -116,11 +116,17 @@ describe('detectLoginWall', () => {
   });
 
   it('returns false for normal content', () => {
-    assert.ok(!detectLoginWall('<html><body><h1>Hello World</h1><p>This is normal content.</p></body></html>'));
+    assert.ok(
+      !detectLoginWall(
+        '<html><body><h1>Hello World</h1><p>This is normal content.</p></body></html>',
+      ),
+    );
   });
 
   it('strips scripts before checking (no false positive from attributes)', () => {
-    assert.ok(!detectLoginWall('<script>var signInButton = true;</script><body>Normal content</body>'));
+    assert.ok(
+      !detectLoginWall('<script>var signInButton = true;</script><body>Normal content</body>'),
+    );
   });
 });
 
@@ -196,7 +202,8 @@ describe('assessContentQuality', () => {
   });
 
   it('detects likely SPA patterns', () => {
-    const html = '<!DOCTYPE html><html><body><div id="app"></div><script type="module">...</script></body></html>';
+    const html =
+      '<!DOCTYPE html><html><body><div id="app"></div><script type="module">...</script></body></html>';
     const result = assessContentQuality(html);
     assert.ok(result.likelySPA);
   });
@@ -240,7 +247,8 @@ describe('getCacheKey', () => {
 
 describe('cleanHtml', () => {
   it('removes scripts and styles', () => {
-    const html = '<html><head><style>.x{}</style></head><body><script>alert(1)</script><p>Content</p></body></html>';
+    const html =
+      '<html><head><style>.x{}</style></head><body><script>alert(1)</script><p>Content</p></body></html>';
     const cleaned = cleanHtml(html);
     assert.ok(!cleaned.includes('<script'));
     assert.ok(!cleaned.includes('<style'));
@@ -256,7 +264,8 @@ describe('cleanHtml', () => {
   });
 
   it('removes ads and cookie banners', () => {
-    const html = '<html><body><div class="ad">Ad</div><div class="cookie-consent">Cookie</div><p>Content</p></body></html>';
+    const html =
+      '<html><body><div class="ad">Ad</div><div class="cookie-consent">Cookie</div><p>Content</p></body></html>';
     const cleaned = cleanHtml(html);
     assert.ok(!cleaned.includes('class="ad"'));
     assert.ok(!cleaned.includes('cookie-consent'));
@@ -264,7 +273,8 @@ describe('cleanHtml', () => {
   });
 
   it('strips on* event handlers (XSS prevention)', () => {
-    const html = '<html><body><img src="x" onerror="alert(1)"><p onclick="steal()">Content</p></body></html>';
+    const html =
+      '<html><body><img src="x" onerror="alert(1)"><p onclick="steal()">Content</p></body></html>';
     const cleaned = cleanHtml(html);
     assert.ok(!cleaned.includes('onerror'), 'onerror should be stripped');
     assert.ok(!cleaned.includes('onclick'), 'onclick should be stripped');
@@ -498,7 +508,10 @@ describe('extractTables', () => {
     const tables = extractTables(html);
     assert.equal(tables.length, 1);
     assert.deepEqual(tables[0].headers, ['Name', 'Age']);
-    assert.deepEqual(tables[0].rows, [['Alice', '30'], ['Bob', '25']]);
+    assert.deepEqual(tables[0].rows, [
+      ['Alice', '30'],
+      ['Bob', '25'],
+    ]);
     assert.ok(tables[0].csv.includes('"Name","Age"'));
     assert.ok(tables[0].csv.includes('"Alice","30"'));
   });
@@ -556,7 +569,11 @@ describe('parseArgs (new flags)', () => {
   });
 
   it('collects repeatable --header flags into array', () => {
-    const r = parseArgs(['https://example.com', '--header=X-Api-Key: abc', '--header=Authorization: Bearer tok']);
+    const r = parseArgs([
+      'https://example.com',
+      '--header=X-Api-Key: abc',
+      '--header=Authorization: Bearer tok',
+    ]);
     assert.deepEqual(r.headers, ['X-Api-Key: abc', 'Authorization: Bearer tok']);
   });
 
@@ -586,8 +603,12 @@ describe('parseArgs (new flags)', () => {
 describe('fetchRobotsTxt', () => {
   let savedFetch;
 
-  before(() => { savedFetch = globalThis.fetch; });
-  after(() => { globalThis.fetch = savedFetch; });
+  before(() => {
+    savedFetch = globalThis.fetch;
+  });
+  after(() => {
+    globalThis.fetch = savedFetch;
+  });
 
   it('parses robots.txt content', async () => {
     // why: mock fetch to avoid network dependency — tests parsing logic, not network
@@ -598,7 +619,7 @@ describe('fetchRobotsTxt', () => {
     const rules = await fetchRobotsTxt('https://example.com/robots.txt');
     assert.ok(Array.isArray(rules.disallow));
     assert.ok(rules.disallow.length > 0);
-    assert.ok(rules.disallow.some(r => r.includes('/admin')));
+    assert.ok(rules.disallow.some((r) => r.includes('/admin')));
   });
 
   it('returns empty rules for domains without robots.txt', async () => {
@@ -626,23 +647,39 @@ describe('isAllowed', () => {
   });
 
   it('allows URL not matching any disallow', () => {
-    assert.ok(isAllowed('https://example.com/about', { disallow: ['/admin', '/private'], allow: [], sitemap: null }));
+    assert.ok(
+      isAllowed('https://example.com/about', {
+        disallow: ['/admin', '/private'],
+        allow: [],
+        sitemap: null,
+      }),
+    );
   });
 
   it('blocks URL matching disallow', () => {
-    assert.ok(!isAllowed('https://example.com/admin', { disallow: ['/admin'], allow: [], sitemap: null }));
+    assert.ok(
+      !isAllowed('https://example.com/admin', { disallow: ['/admin'], allow: [], sitemap: null }),
+    );
   });
 
   it('allow overrides disallow for same prefix', () => {
-    assert.ok(isAllowed('https://example.com/admin/public', {
-      disallow: ['/admin'],
-      allow: ['/admin/public'],
-      sitemap: null,
-    }));
+    assert.ok(
+      isAllowed('https://example.com/admin/public', {
+        disallow: ['/admin'],
+        allow: ['/admin/public'],
+        sitemap: null,
+      }),
+    );
   });
 
   it('blocks sub-paths of disallow', () => {
-    assert.ok(!isAllowed('https://example.com/admin/settings', { disallow: ['/admin'], allow: [], sitemap: null }));
+    assert.ok(
+      !isAllowed('https://example.com/admin/settings', {
+        disallow: ['/admin'],
+        allow: [],
+        sitemap: null,
+      }),
+    );
   });
 });
 
@@ -767,7 +804,8 @@ describe('createRotator', () => {
 
 describe('assessContentQuality (CAPTCHA)', () => {
   it('detects CAPTCHA in quality assessment', () => {
-    const html = '<html><body><div class="g-recaptcha"></div><p>Please verify you are human</p></body></html>';
+    const html =
+      '<html><body><div class="g-recaptcha"></div><p>Please verify you are human</p></body></html>';
     const result = assessContentQuality(html);
     assert.ok(result.captchaDetected);
     assert.equal(result.captchaType, 'reCAPTCHA');
@@ -775,7 +813,8 @@ describe('assessContentQuality (CAPTCHA)', () => {
   });
 
   it('returns captchaDetected: false for normal content', () => {
-    const html = '<!DOCTYPE html><html><body><p>Normal article content with enough text to pass the quality score threshold.</p></body></html>';
+    const html =
+      '<!DOCTYPE html><html><body><p>Normal article content with enough text to pass the quality score threshold.</p></body></html>';
     const result = assessContentQuality(html);
     assert.ok(!result.captchaDetected);
     assert.equal(result.captchaType, null);

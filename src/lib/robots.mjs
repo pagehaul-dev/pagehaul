@@ -27,7 +27,7 @@ export async function fetchRobotsTxt(baseUrl) {
     if (!res.ok) return { disallow: [], allow: [], sitemap: null };
 
     const text = await res.text();
-    const lines = text.split('\n').map(l => l.trim());
+    const lines = text.split('\n').map((l) => l.trim());
     const disallow = [];
     const allow = [];
     let sitemap = null;
@@ -62,7 +62,11 @@ export function isAllowed(url, rules) {
   if (!rules || (!rules.disallow.length && !rules.allow.length)) return true;
 
   let path;
-  try { path = new URL(url).pathname; } catch { return true; }
+  try {
+    path = new URL(url).pathname;
+  } catch {
+    return true;
+  }
 
   // why: RFC 9309 — longest matching prefix wins across both allow and disallow
   let bestMatch = null;

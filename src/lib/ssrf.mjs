@@ -27,21 +27,21 @@ function ip4InCidr(ip, rangeStart, prefixLen) {
 // why: manual CIDR check avoids a dependency — Termux has limited npm ecosystem.
 // Covers all RFC 1918, RFC 5735, CGNAT, multicast, reserved, documentation, and benchmarking ranges.
 const BLOCKED_IPV4 = [
-  { range: '0.0.0.0/8',       start: 0x00000000, prefix: 8  },
-  { range: '10.0.0.0/8',      start: 0x0A000000, prefix: 8  },
-  { range: '100.64.0.0/10',   start: 0x64400000, prefix: 10 }, // CGNAT (RFC 6598)
-  { range: '127.0.0.0/8',     start: 0x7F000000, prefix: 8  },
-  { range: '169.254.0.0/16',  start: 0xA9FE0000, prefix: 16 }, // link-local
-  { range: '172.16.0.0/12',   start: 0xAC100000, prefix: 12 },
-  { range: '192.0.0.0/24',    start: 0xC0000000, prefix: 24 }, // documentation (RFC 6890)
-  { range: '192.0.2.0/24',    start: 0xC0000200, prefix: 24 }, // TEST-NET-1
-  { range: '192.88.99.0/24',  start: 0xC0586300, prefix: 24 }, // 6to4 relay
-  { range: '192.168.0.0/16',  start: 0xC0A80000, prefix: 16 },
-  { range: '198.18.0.0/15',   start: 0xC6120000, prefix: 15 }, // benchmarking (RFC 2544)
-  { range: '198.51.100.0/24', start: 0xC6336400, prefix: 24 }, // TEST-NET-2
-  { range: '203.0.113.0/24',  start: 0xCB007100, prefix: 24 }, // TEST-NET-3
-  { range: '224.0.0.0/4',     start: 0xE0000000, prefix: 4  }, // multicast
-  { range: '240.0.0.0/4',     start: 0xF0000000, prefix: 4  }, // reserved
+  { range: '0.0.0.0/8', start: 0x00000000, prefix: 8 },
+  { range: '10.0.0.0/8', start: 0x0a000000, prefix: 8 },
+  { range: '100.64.0.0/10', start: 0x64400000, prefix: 10 }, // CGNAT (RFC 6598)
+  { range: '127.0.0.0/8', start: 0x7f000000, prefix: 8 },
+  { range: '169.254.0.0/16', start: 0xa9fe0000, prefix: 16 }, // link-local
+  { range: '172.16.0.0/12', start: 0xac100000, prefix: 12 },
+  { range: '192.0.0.0/24', start: 0xc0000000, prefix: 24 }, // documentation (RFC 6890)
+  { range: '192.0.2.0/24', start: 0xc0000200, prefix: 24 }, // TEST-NET-1
+  { range: '192.88.99.0/24', start: 0xc0586300, prefix: 24 }, // 6to4 relay
+  { range: '192.168.0.0/16', start: 0xc0a80000, prefix: 16 },
+  { range: '198.18.0.0/15', start: 0xc6120000, prefix: 15 }, // benchmarking (RFC 2544)
+  { range: '198.51.100.0/24', start: 0xc6336400, prefix: 24 }, // TEST-NET-2
+  { range: '203.0.113.0/24', start: 0xcb007100, prefix: 24 }, // TEST-NET-3
+  { range: '224.0.0.0/4', start: 0xe0000000, prefix: 4 }, // multicast
+  { range: '240.0.0.0/4', start: 0xf0000000, prefix: 4 }, // reserved
 ];
 
 /**
@@ -138,7 +138,7 @@ export const validateFinalUrl = (url) => validateUrl(url, { checkProtocol: false
  */
 export function createRedirectHook() {
   // why: got v14 (used by got-scraping v4) calls hooks as async functions without next callback
-  return async (options, response) => {
+  return async (options, _response) => {
     const redirectUrl = options.href || options.url;
     if (redirectUrl && !(await validateFinalUrl(redirectUrl))) {
       throw new Error(`SSRF blocked: redirect to ${redirectUrl}`);

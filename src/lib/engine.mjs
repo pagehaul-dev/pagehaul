@@ -34,7 +34,7 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
     try {
       const fetchFn = TIER_FETCH[tier];
       // why: HTTP tiers (ultralight/light) get 1 retry, browser tiers get 2
-      const retries = (tier === 'ultralight' || tier === 'light') ? 1 : 2;
+      const retries = tier === 'ultralight' || tier === 'light' ? 1 : 2;
       const html = await withRetry(() => fetchFn(url, options), tier, retries);
 
       const quality = assessContentQuality(html);
@@ -48,7 +48,11 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
         log(`[auto] CAPTCHA detected (${quality.captchaType}), skipping escalation`);
         return html;
       }
-      const reason = quality.loginWall ? 'login wall' : quality.likelySPA ? 'SPA' : `low score (${quality.contentScore})`;
+      const reason = quality.loginWall
+        ? 'login wall'
+        : quality.likelySPA
+          ? 'SPA'
+          : `low score (${quality.contentScore})`;
       log(`[auto] ${tier} ${reason}${isLast ? '' : ', escalating...'}`);
     } catch (err) {
       log(`[auto] ${tier} failed (${err.message})${isLast ? '' : ', escalating...'}`);

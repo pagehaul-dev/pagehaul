@@ -15,7 +15,9 @@ describe('cacheRead/cacheWrite', () => {
   after(() => {
     // Clean up test cache files
     for (const file of testFiles) {
-      try { fs.unlinkSync(file); } catch {}
+      try {
+        fs.unlinkSync(file);
+      } catch {}
     }
   });
 
@@ -83,11 +85,11 @@ describe('cacheRead/cacheWrite', () => {
     }
 
     // Verify only 100 entries remain
-    const remaining = entries.filter(f => fs.existsSync(f));
+    const remaining = entries.filter((f) => fs.existsSync(f));
     assert.ok(remaining.length <= 100);
   });
 
-  it('cacheWrite on invalid path doesn\'t throw (silent failure)', () => {
+  it("cacheWrite on invalid path doesn't throw (silent failure)", () => {
     // This should not throw even if there's an issue
     assert.doesNotThrow(() => {
       cacheWrite('https://silent-fail-test.com', 'ultralight', 'markdown', 'content');

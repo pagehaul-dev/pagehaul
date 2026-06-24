@@ -14,8 +14,12 @@ export const _withRetry = mock.fn((fn) => fn());
 export const _rateLimit = mock.fn(async () => {});
 
 export const assessContentQuality = mock.fn(() => ({
-  qualityPassed: true, hasRealContent: true, captchaDetected: false,
-  loginWall: false, likelySPA: false, contentScore: 80,
+  qualityPassed: true,
+  hasRealContent: true,
+  captchaDetected: false,
+  loginWall: false,
+  likelySPA: false,
+  contentScore: 80,
 }));
 export const detectLoginWall = mock.fn(() => false);
 export const scoreContent = mock.fn(() => 80);

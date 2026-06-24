@@ -18,7 +18,8 @@ mock.module('node:fs', {
   },
 });
 
-const { detectBrowsers, selectBrowser, formatBrowserList, printBrowserInfo, _resetDetectionCache } = await import('../lib/detect.mjs');
+const { detectBrowsers, selectBrowser, formatBrowserList, printBrowserInfo, _resetDetectionCache } =
+  await import('../lib/detect.mjs');
 
 beforeEach(() => {
   execSyncMock.mock.resetCalls();
@@ -155,7 +156,8 @@ describe('detectBrowsers', () => {
   it('version parsing from --version output', () => {
     execSyncMock.mock.mockImplementation((cmd, args) => {
       if (args[0] === 'chromium-browser') return '/usr/bin/chromium-browser';
-      if (args[0] === '--version') return 'Chromium 120.0.6099.210 built on Ubuntu, running on Ubuntu 22.04\n';
+      if (args[0] === '--version')
+        return 'Chromium 120.0.6099.210 built on Ubuntu, running on Ubuntu 22.04\n';
       return null;
     });
     const result = detectBrowsers();

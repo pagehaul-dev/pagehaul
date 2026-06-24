@@ -16,7 +16,7 @@ export async function rateLimit() {
   if (now < _nextAllowedTime) {
     const wait = _nextAllowedTime - now;
     console.error(`[rate-limit] waiting ${wait}ms...`);
-    await new Promise(r => setTimeout(r, wait));
+    await new Promise((r) => setTimeout(r, wait));
   }
   _nextAllowedTime = Date.now() + DEFAULT_RATE_LIMIT_MS;
 }
@@ -58,7 +58,7 @@ export async function withRetry(fn, label, maxRetries = 2) {
         }
         const delay = Math.min(2000 * Math.pow(2, attempt), 15000);
         console.error(`[retry] ${label} rate limited, backing off ${delay}ms...`);
-        await new Promise(r => setTimeout(r, delay));
+        await new Promise((r) => setTimeout(r, delay));
         continue;
       }
       // OOM — bail immediately, Chromium is toast
@@ -68,8 +68,10 @@ export async function withRetry(fn, label, maxRetries = 2) {
       }
       if (attempt < maxRetries) {
         const delay = (attempt + 1) * 1000;
-        console.error(`[retry] ${label} attempt ${attempt + 1} failed: ${err.message}. retrying in ${delay}ms...`);
-        await new Promise(r => setTimeout(r, delay));
+        console.error(
+          `[retry] ${label} attempt ${attempt + 1} failed: ${err.message}. retrying in ${delay}ms...`,
+        );
+        await new Promise((r) => setTimeout(r, delay));
       } else {
         throw err;
       }

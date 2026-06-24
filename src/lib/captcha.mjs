@@ -11,19 +11,20 @@
 const PATTERNS = [
   {
     name: 'reCAPTCHA',
-    test: html => /g-recaptcha|recaptcha\/api\.js|google\.com\/recaptcha/i.test(html),
+    test: (html) => /g-recaptcha|recaptcha\/api\.js|google\.com\/recaptcha/i.test(html),
   },
   {
     name: 'hCaptcha',
-    test: html => /h-captcha|hcaptcha\.com/i.test(html),
+    test: (html) => /h-captcha|hcaptcha\.com/i.test(html),
   },
   {
     name: 'Cloudflare Turnstile',
-    test: html => /cf-turnstile|challenges\.cloudflare\.com|challenge-platform/i.test(html),
+    test: (html) => /cf-turnstile|challenges\.cloudflare\.com|challenge-platform/i.test(html),
   },
   {
     name: 'Generic CAPTCHA',
-    test: html => /captcha|verify you are (a )?human|prove you.{0,10}human|bot.?check/i.test(html),
+    test: (html) =>
+      /captcha|verify you are (a )?human|prove you.{0,10}human|bot.?check/i.test(html),
   },
 ];
 

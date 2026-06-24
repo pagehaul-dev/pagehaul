@@ -42,7 +42,9 @@ export function normalizeUrl(url) {
  * @returns {string} Cache key safe for filenames
  */
 export function getCacheKey(url, tier, format) {
-  return Buffer.from(`${normalizeUrl(url)}|${tier}|${format}`).toString('base64url').slice(0, 64);
+  return Buffer.from(`${normalizeUrl(url)}|${tier}|${format}`)
+    .toString('base64url')
+    .slice(0, 64);
 }
 
 /**
@@ -81,12 +83,17 @@ export function cacheWrite(url, tier, format, content) {
     fs.mkdirSync(CACHE_DIR, { recursive: true });
     fs.writeFileSync(path.join(CACHE_DIR, getCacheKey(url, tier, format)), content, 'utf8');
     // LRU eviction: if too many entries, delete oldest
-    const entries = fs.readdirSync(CACHE_DIR)
-      .filter(f => f !== '.gitkeep')
-      .map(f => ({ name: f, mtime: fs.statSync(path.join(CACHE_DIR, f)).mtimeMs }))
+    const entries = fs
+      .readdirSync(CACHE_DIR)
+      .filter((f) => f !== '.gitkeep')
+      .map((f) => ({ name: f, mtime: fs.statSync(path.join(CACHE_DIR, f)).mtimeMs }))
       .sort((a, b) => a.mtime - b.mtime);
     while (entries.length > MAX_CACHE_ENTRIES) {
-      try { fs.unlinkSync(path.join(CACHE_DIR, entries.shift().name)); } catch {}
+      try {
+        fs.unlinkSync(path.join(CACHE_DIR, entries.shift().name));
+      } catch {}
     }
-  } catch { /* cache write failure is non-fatal */ }
+  } catch {
+    /* cache write failure is non-fatal */
+  }
 }

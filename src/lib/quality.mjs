@@ -40,7 +40,7 @@ const LOGIN_WALL_PATTERNS = [
 export function detectLoginWall(html) {
   // Strip tags/scripts to avoid false positives from attributes/metadata
   const text = html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]*>/g, ' ');
-  return LOGIN_WALL_PATTERNS.some(p => p.test(text));
+  return LOGIN_WALL_PATTERNS.some((p) => p.test(text));
 }
 
 /**
@@ -78,7 +78,7 @@ export function assessContentQuality(html) {
   const hasHtmlTag = lower.includes('<html');
   const hasBodyTag = lower.includes('<body');
   const hasRealContent = length > MIN_VALID_HTML_LENGTH;
-  const hasSPA_pattern = SPA_PATTERNS.some(p => p.test(html));
+  const hasSPA_pattern = SPA_PATTERNS.some((p) => p.test(html));
   const hasEmptyBody = /<body[^>]*>\s*<\/body>/i.test(html);
   const loginWall = detectLoginWall(html);
   const captcha = detectCaptcha(html);

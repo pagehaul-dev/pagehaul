@@ -39,28 +39,48 @@ describe('MCP initialize', () => {
 
 describe('MCP tools/call', () => {
   it('returns error for unknown tool', async () => {
-    const res = await handleRequest({ jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'unknown', arguments: {} } });
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'unknown', arguments: {} },
+    });
     const parsed = JSON.parse(res);
     assert.ok(parsed.error);
     assert.equal(parsed.error.code, -32602);
   });
 
   it('returns error for missing url', async () => {
-    const res = await handleRequest({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'scrape', arguments: {} } });
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 3,
+      method: 'tools/call',
+      params: { name: 'scrape', arguments: {} },
+    });
     const parsed = JSON.parse(res);
     assert.ok(parsed.result.isError);
     assert.ok(parsed.result.content[0].text.includes('url parameter is required'));
   });
 
   it('returns isError for SSRF-blocked url', async () => {
-    const res = await handleRequest({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'scrape', arguments: { url: 'http://127.0.0.1/admin' } } });
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 4,
+      method: 'tools/call',
+      params: { name: 'scrape', arguments: { url: 'http://127.0.0.1/admin' } },
+    });
     const parsed = JSON.parse(res);
     assert.ok(parsed.result.isError);
     assert.ok(parsed.result.content[0].text.includes('Error'));
   });
 
   it('returns isError for invalid url', async () => {
-    const res = await handleRequest({ jsonrpc: '2.0', id: 5, method: 'tools/call', params: { name: 'scrape', arguments: { url: 'not-a-url' } } });
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 5,
+      method: 'tools/call',
+      params: { name: 'scrape', arguments: { url: 'not-a-url' } },
+    });
     const parsed = JSON.parse(res);
     assert.ok(parsed.result.isError);
   });
