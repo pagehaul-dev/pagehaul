@@ -33,7 +33,12 @@ export function extractReadable(html, url) {
       $('script, style, nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement').remove();
       const title = $('title').text().trim() || $('h1').first().text().trim();
       const body = $('body').text().replace(/\s+/g, ' ').trim();
-      return { title, content: `<div>${body}</div>`, textContent: body, excerpt: body.slice(0, 300) };
+      return {
+        title,
+        content: `<div>${body}</div>`,
+        textContent: body,
+        excerpt: body.slice(0, 300),
+      };
     } catch {
       return null;
     }
@@ -67,20 +72,70 @@ export function cleanHtml(html) {
   // DOM clobbering, and mXSS — classes of XSS that regex-based cleaning missed.
   const cleaned = domPurify.sanitize(html, {
     ALLOWED_TAGS: [
-      'h1','h2','h3','h4','h5','h6','p','a','img','ul','ol','li',
-      'table','thead','tbody','tr','th','td',
-      'blockquote','pre','code','em','strong','span','div',
-      'section','article','figure','figcaption',
-      'details','summary','br','hr','sup','sub','small','del','ins','mark',
+      'h1',
+      'h2',
+      'h3',
+      'h4',
+      'h5',
+      'h6',
+      'p',
+      'a',
+      'img',
+      'ul',
+      'ol',
+      'li',
+      'table',
+      'thead',
+      'tbody',
+      'tr',
+      'th',
+      'td',
+      'blockquote',
+      'pre',
+      'code',
+      'em',
+      'strong',
+      'span',
+      'div',
+      'section',
+      'article',
+      'figure',
+      'figcaption',
+      'details',
+      'summary',
+      'br',
+      'hr',
+      'sup',
+      'sub',
+      'small',
+      'del',
+      'ins',
+      'mark',
     ],
-    ALLOWED_ATTR: ['href','src','alt','title','width','height','class','id','colspan','rowspan','start','type','value'],
+    ALLOWED_ATTR: [
+      'href',
+      'src',
+      'alt',
+      'title',
+      'width',
+      'height',
+      'class',
+      'id',
+      'colspan',
+      'rowspan',
+      'start',
+      'type',
+      'value',
+    ],
     ALLOW_DATA_ATTR: false,
   });
   // why: cheerio content cleanup removes non-semantic elements DOMPurify keeps.
   // DOMPurify handles security; cheerio handles content filtering (ads, cookies, nav).
   const $ = cheerio.load(cleaned);
-  $('nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement, ' +
-    '.cookie-consent, .popup, .modal, #cookie-notice, [role="navigation"]').remove();
+  $(
+    'nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement, ' +
+      '.cookie-consent, .popup, .modal, #cookie-notice, [role="navigation"]',
+  ).remove();
   return $.html();
 }
 
@@ -94,7 +149,9 @@ export function extractMetadata(html) {
   const $ = cheerio.load(html);
   const jsonLd = [];
   $('script[type="application/ld+json"]').each((_, el) => {
-    try { jsonLd.push(JSON.parse($(el).html())); } catch {}
+    try {
+      jsonLd.push(JSON.parse($(el).html()));
+    } catch {}
   });
 
   const openGraph = {};
@@ -144,7 +201,11 @@ export function extractTables(html) {
     if (hasTbody) {
       $table.find('tbody tr').each((_, row) => {
         const cells = [];
-        $(row).find('td').each((_, cell) => { cells.push($(cell).text().trim()); });
+        $(row)
+          .find('td')
+          .each((_, cell) => {
+            cells.push($(cell).text().trim());
+          });
         if (cells.length) rows.push(cells);
       });
     } else {
@@ -153,12 +214,18 @@ export function extractTables(html) {
         // Skip the header row we already captured
         if (headers.length > 0 && i === 0 && $(row).find('th').length > 0) return;
         const cells = [];
-        $(row).find('td, th').each((_, cell) => { cells.push($(cell).text().trim()); });
+        $(row)
+          .find('td, th')
+          .each((_, cell) => {
+            cells.push($(cell).text().trim());
+          });
         if (cells.length) rows.push(cells);
       });
     }
 
-    const csvRows = [headers, ...rows].map(r => r.map(c => `"${c.replace(/"/g, '""')}"`).join(','));
+    const csvRows = [headers, ...rows].map((r) =>
+      r.map((c) => `"${c.replace(/"/g, '""')}"`).join(','),
+    );
     tables.push({ headers, rows, csv: csvRows.join('\n') });
   });
   return tables;
@@ -173,12 +240,13 @@ function buildFrontMatter(article, metadata) {
   if (metadata.openGraph.site_name) lines.push(`site: "${metadata.openGraph.site_name}"`);
   if (metadata.openGraph.type) lines.push(`type: "${metadata.openGraph.type}"`);
   if (metadata.openGraph.url) lines.push(`url: "${metadata.openGraph.url}"`);
-  if (metadata.openGraph.description) lines.push(`description: "${metadata.openGraph.description}"`);
+  if (metadata.openGraph.description)
+    lines.push(`description: "${metadata.openGraph.description}"`);
   if (metadata.openGraph.image) lines.push(`image: "${metadata.openGraph.image}"`);
   if (metadata.twitterCard.card) lines.push(`twitter_card: "${metadata.twitterCard.card}"`);
   if (metadata.jsonLd.length > 0) {
     lines.push('structured_data:');
-    metadata.jsonLd.forEach(ld => {
+    metadata.jsonLd.forEach((ld) => {
       lines.push(`  - type: "${ld['@type'] || 'unknown'}"`);
       if (ld.headline) lines.push(`    headline: "${ld.headline.replace(/"/g, '\\"')}"`);
     });
@@ -225,19 +293,23 @@ export function formatOutput(html, url, format, { selector, showMetadata } = {})
         }
       });
       const tables = extractTables(html);
-      return JSON.stringify({
-        url,
-        title,
-        description,
-        content: article?.textContent || $('body').text().replace(/\s+/g, ' ').trim(),
-        excerpt: article?.excerpt || '',
-        htmlLength: html.length,
-        textLength: (article?.textContent || '').length,
-        linkCount: links.length,
-        links: links.slice(0, 50),
-        metadata,
-        tables: tables.map(t => ({ headers: t.headers, rows: t.rows, csv: t.csv })),
-      }, null, 2);
+      return JSON.stringify(
+        {
+          url,
+          title,
+          description,
+          content: article?.textContent || $('body').text().replace(/\s+/g, ' ').trim(),
+          excerpt: article?.excerpt || '',
+          htmlLength: html.length,
+          textLength: (article?.textContent || '').length,
+          linkCount: links.length,
+          links: links.slice(0, 50),
+          metadata,
+          tables: tables.map((t) => ({ headers: t.headers, rows: t.rows, csv: t.csv })),
+        },
+        null,
+        2,
+      );
     }
     case 'html':
       return cleanHtml(html);
@@ -263,7 +335,11 @@ export function formatOutput(html, url, format, { selector, showMetadata } = {})
         const href = $(el).attr('href');
         if (!href || href.startsWith('#') || /^javascript:/i.test(href) || seen.has(href)) return;
         let resolved;
-        try { resolved = new URL(href, url).href; } catch { resolved = href; }
+        try {
+          resolved = new URL(href, url).href;
+        } catch {
+          resolved = href;
+        }
         seen.add(resolved);
         const text = $(el).text().trim().slice(0, 80) || resolved;
         urlList.push(`- [${text}](${resolved})`);

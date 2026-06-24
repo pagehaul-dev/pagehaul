@@ -4,6 +4,7 @@ src/.cache/
 .env
 *.log
 .DS_Store
+coverage/
 
 # Claude Code auto-memory
 .claude/auto-memory/dirty-files*

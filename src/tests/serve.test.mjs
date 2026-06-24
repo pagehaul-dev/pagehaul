@@ -1,6 +1,16 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseScrapeQuery, parseQuery, addCors, VERSION, checkRateLimit, acquire, release, RATE_MAX, MAX_CONCURRENT } from '../serve.mjs';
+import {
+  parseScrapeQuery,
+  parseQuery,
+  addCors,
+  VERSION,
+  checkRateLimit,
+  acquire,
+  release,
+  RATE_MAX,
+  MAX_CONCURRENT,
+} from '../serve.mjs';
 
 // ─── parseQuery ──────────────────────────────────────────────────────────────
 
@@ -78,11 +88,17 @@ describe('parseScrapeQuery', () => {
   });
 
   it('throws on invalid tier', async () => {
-    await assert.rejects(() => parseScrapeQuery({ url: 'https://example.com', tier: 'turbo' }), /invalid tier/);
+    await assert.rejects(
+      () => parseScrapeQuery({ url: 'https://example.com', tier: 'turbo' }),
+      /invalid tier/,
+    );
   });
 
   it('throws on invalid format', async () => {
-    await assert.rejects(() => parseScrapeQuery({ url: 'https://example.com', format: 'xml' }), /invalid format/);
+    await assert.rejects(
+      () => parseScrapeQuery({ url: 'https://example.com', format: 'xml' }),
+      /invalid format/,
+    );
   });
 
   it('lowercases tier and format', async () => {
@@ -109,7 +125,9 @@ describe('addCors', () => {
     const headers = {};
     return {
       headers,
-      setHeader(k, v) { headers[k] = v; },
+      setHeader(k, v) {
+        headers[k] = v;
+      },
     };
   }
 

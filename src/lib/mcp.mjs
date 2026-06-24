@@ -15,35 +15,41 @@
 
 import { scrapeUrl, VERSION } from '../serve.mjs';
 
-const TOOLS = [{
-  name: 'scrape',
-  description: 'Scrape a URL and return its content as Markdown, HTML, or JSON. Handles anti-bot detection, JavaScript rendering, and content extraction automatically.',
-  inputSchema: {
-    type: 'object',
-    properties: {
-      url: {
-        type: 'string',
-        format: 'uri',
-        description: 'URL to scrape (http:// or https://)',
+const TOOLS = [
+  {
+    name: 'scrape',
+    description:
+      'Scrape a URL and return its content as Markdown, HTML, or JSON. Handles anti-bot detection, JavaScript rendering, and content extraction automatically.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: {
+          type: 'string',
+          format: 'uri',
+          description: 'URL to scrape (http:// or https://)',
+        },
+        tier: {
+          type: 'string',
+          enum: ['auto', 'ultralight', 'light', 'balanced', 'heavy'],
+          description:
+            'Scraping tier. "auto" (default) tries lightweight methods first and escalates. "ultralight" uses got-scraping with anti-detection. "light" uses native fetch. "balanced" and "heavy" use a headless browser.',
+        },
+        format: {
+          type: 'string',
+          enum: ['markdown', 'html', 'json'],
+          description:
+            'Output format. "markdown" (default) returns clean Markdown. "html" returns sanitized HTML. "json" returns structured data with title, text, links, and metadata.',
+        },
+        selector: {
+          type: 'string',
+          description:
+            'CSS selector to scope extraction to a specific element (e.g., "article", ".main-content").',
+        },
       },
-      tier: {
-        type: 'string',
-        enum: ['auto', 'ultralight', 'light', 'balanced', 'heavy'],
-        description: 'Scraping tier. "auto" (default) tries lightweight methods first and escalates. "ultralight" uses got-scraping with anti-detection. "light" uses native fetch. "balanced" and "heavy" use a headless browser.',
-      },
-      format: {
-        type: 'string',
-        enum: ['markdown', 'html', 'json'],
-        description: 'Output format. "markdown" (default) returns clean Markdown. "html" returns sanitized HTML. "json" returns structured data with title, text, links, and metadata.',
-      },
-      selector: {
-        type: 'string',
-        description: 'CSS selector to scope extraction to a specific element (e.g., "article", ".main-content").',
-      },
+      required: ['url'],
     },
-    required: ['url'],
   },
-}];
+];
 
 // ─── JSON-RPC 2.0 helpers ─────────────────────────────────────────────────────
 
@@ -90,7 +96,12 @@ async function handleRequest(msg) {
       });
     }
     try {
-      const { content, tier } = await scrapeUrl(args.url, args.tier || 'auto', args.format || 'markdown', { selector: args.selector });
+      const { content, tier } = await scrapeUrl(
+        args.url,
+        args.tier || 'auto',
+        args.format || 'markdown',
+        { selector: args.selector },
+      );
       return rpcResult(id, {
         content: [{ type: 'text', text: content }],
         // why: metadata helps the agent decide if it needs to retry with a different tier
@@ -127,7 +138,11 @@ process.stdin.on('data', async (chunk) => {
     if (!trimmed) continue;
 
     let msg;
-    try { msg = JSON.parse(trimmed); } catch { continue; }
+    try {
+      msg = JSON.parse(trimmed);
+    } catch {
+      continue;
+    }
 
     // why: notifications have no id — don't send a response
     const response = await handleRequest(msg);

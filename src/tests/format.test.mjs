@@ -1,6 +1,12 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { formatOutput, extractReadable, cleanHtml, htmlToMarkdown, extractMetadata } from '../lib/format.mjs';
+import {
+  formatOutput,
+  extractReadable,
+  cleanHtml,
+  htmlToMarkdown,
+  extractMetadata,
+} from '../lib/format.mjs';
 
 // Realistic article HTML fixture
 const ARTICLE_HTML = `
@@ -54,7 +60,8 @@ describe('extractReadable', () => {
   });
 
   it('falls back to cheerio extraction on malformed HTML', () => {
-    const malformed = '<html><body><p>No proper article structure but has content</p></body></html>';
+    const malformed =
+      '<html><body><p>No proper article structure but has content</p></body></html>';
     const result = extractReadable(malformed, 'https://example.com');
     // Should still return something via fallback
     assert.ok(result);
@@ -96,13 +103,17 @@ describe('formatOutput', () => {
   });
 
   it('markdown with showMetadata: includes YAML front matter', () => {
-    const result = formatOutput(ARTICLE_HTML, 'https://example.com', 'markdown', { showMetadata: true });
+    const result = formatOutput(ARTICLE_HTML, 'https://example.com', 'markdown', {
+      showMetadata: true,
+    });
     assert.ok(result.startsWith('---'));
     assert.ok(result.includes('title:'));
   });
 
   it('markdown with selector: scopes to matching element only', () => {
-    const result = formatOutput(ARTICLE_HTML, 'https://example.com', 'markdown', { selector: 'article' });
+    const result = formatOutput(ARTICLE_HTML, 'https://example.com', 'markdown', {
+      selector: 'article',
+    });
     // Should only contain article content, not full page
     assert.ok(result.includes('first paragraph'));
     // Should not contain table (outside article)
@@ -123,8 +134,8 @@ describe('formatOutput', () => {
     // JSON includes all valid links (no dedup in JSON branch)
     assert.equal(parsed.links.length, 2);
     // Should not include #anchor or javascript:
-    assert.ok(!parsed.links.some(l => l.href.startsWith('#')));
-    assert.ok(!parsed.links.some(l => l.href.startsWith('javascript:')));
+    assert.ok(!parsed.links.some((l) => l.href.startsWith('#')));
+    assert.ok(!parsed.links.some((l) => l.href.startsWith('javascript:')));
   });
 
   it('minimal HTML: returns fallback content', () => {

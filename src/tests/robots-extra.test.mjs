@@ -7,13 +7,18 @@ const originalFetch = globalThis.fetch;
 describe('fetchSitemap', () => {
   let savedFetch;
 
-  before(() => { savedFetch = globalThis.fetch; });
-  after(() => { globalThis.fetch = savedFetch; });
+  before(() => {
+    savedFetch = globalThis.fetch;
+  });
+  after(() => {
+    globalThis.fetch = savedFetch;
+  });
 
   it('returns URLs from valid sitemap XML', async () => {
     globalThis.fetch = async () => ({
       ok: true,
-      text: async () => `<urlset><url><loc>https://example.com/p1</loc></url><url><loc>https://example.com/p2</loc></url></urlset>`,
+      text: async () =>
+        `<urlset><url><loc>https://example.com/p1</loc></url><url><loc>https://example.com/p2</loc></url></urlset>`,
     });
     const urls = await fetchSitemap('https://example.com/sitemap.xml');
     assert.deepEqual(urls, ['https://example.com/p1', 'https://example.com/p2']);
@@ -26,7 +31,9 @@ describe('fetchSitemap', () => {
   });
 
   it('returns empty array on network error', async () => {
-    globalThis.fetch = async () => { throw new Error('network fail'); };
+    globalThis.fetch = async () => {
+      throw new Error('network fail');
+    };
     const urls = await fetchSitemap('https://example.com/sitemap.xml');
     assert.deepEqual(urls, []);
   });

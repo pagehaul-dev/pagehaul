@@ -6,7 +6,7 @@
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { validateUrl } from './lib/ssrf.mjs';
-import { TIER_ORDER, TIER_FETCH, autoEscalate } from './lib/engine.mjs';
+import { TIER_FETCH, autoEscalate } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { cacheRead, cacheWrite } from './lib/cache.mjs';
 import { withRetry } from './lib/retry.mjs';
@@ -28,16 +28,23 @@ export async function parseScrapeQuery(query) {
   if (!url) throw new Error('url parameter required');
 
   let parsedUrl;
-  try { parsedUrl = new URL(url); } catch { throw new Error('url must be a valid URL (http:// or https://)'); }
-  if (!['http:', 'https:'].includes(parsedUrl.protocol)) throw new Error('url must use http:// or https://');
+  try {
+    parsedUrl = new URL(url);
+  } catch {
+    throw new Error('url must be a valid URL (http:// or https://)');
+  }
+  if (!['http:', 'https:'].includes(parsedUrl.protocol))
+    throw new Error('url must use http:// or https://');
   // ponytail: SSRF check lives in scrapeUrl() — the shared path for all entry points.
   // This function only validates tier/format params, not URLs.
 
   const tier = (query.tier || 'auto').toLowerCase();
-  if (!VALID_TIERS.includes(tier)) throw new Error(`invalid tier '${query.tier}' — use: ${VALID_TIERS.join(', ')}`);
+  if (!VALID_TIERS.includes(tier))
+    throw new Error(`invalid tier '${query.tier}' — use: ${VALID_TIERS.join(', ')}`);
 
   const format = (query.format || 'markdown').toLowerCase();
-  if (!VALID_FORMATS.includes(format)) throw new Error(`invalid format '${query.format}' — use: ${VALID_FORMATS.join(', ')}`);
+  if (!VALID_FORMATS.includes(format))
+    throw new Error(`invalid format '${query.format}' — use: ${VALID_FORMATS.join(', ')}`);
 
   const selector = query.selector || undefined;
   return { url, tier, format, selector };
@@ -58,7 +65,7 @@ async function scrapeUrl(url, tier, format, { selector } = {}) {
   } else {
     const fetchFn = TIER_FETCH[tier];
     if (!fetchFn) throw new Error(`Unknown tier: ${tier}`);
-    const retries = (tier === 'ultralight' || tier === 'light') ? 1 : 2;
+    const retries = tier === 'ultralight' || tier === 'light' ? 1 : 2;
     html = await withRetry(() => fetchFn(url), tier, retries);
   }
   return { content: formatOutput(html, url, format, { selector }), tier };
@@ -97,13 +104,13 @@ function parseQuery(urlStr) {
 
 // ─── RATE LIMITING (sliding window, per-IP) ──────────────────────────────────
 // why: prevents a single client from OOMing the device with rapid scrape requests.
-const RATE_WINDOW = 60_000;  // 1 minute window
-const RATE_MAX = 30;         // max requests per window
-const _ipHits = new Map();   // ip -> [timestamps]
+const RATE_WINDOW = 60_000; // 1 minute window
+const RATE_MAX = 30; // max requests per window
+const _ipHits = new Map(); // ip -> [timestamps]
 
 function checkRateLimit(ip) {
   const now = Date.now();
-  const hits = (_ipHits.get(ip) || []).filter(t => now - t < RATE_WINDOW);
+  const hits = (_ipHits.get(ip) || []).filter((t) => now - t < RATE_WINDOW);
   hits.push(now);
   _ipHits.set(ip, hits);
   return hits.length <= RATE_MAX;
@@ -120,13 +127,19 @@ let _active = 0;
 const _queue = [];
 
 async function acquire() {
-  if (_active < MAX_CONCURRENT) { _active++; return; }
-  await new Promise(resolve => _queue.push(resolve));
+  if (_active < MAX_CONCURRENT) {
+    _active++;
+    return;
+  }
+  await new Promise((resolve) => _queue.push(resolve));
 }
 
 function release() {
   _active--;
-  if (_queue.length) { _active++; _queue.shift()(); }
+  if (_queue.length) {
+    _active++;
+    _queue.shift()();
+  }
 }
 
 // why: exports for testing — not part of public API
@@ -170,10 +183,18 @@ async function handleScrape(req, res) {
 
     const cached = cacheRead(params.url, params.tier, params.format);
     if (cached) {
-      return jsonRes(res, 200, { ok: true, tier: params.tier, format: params.format, content: cached, cached: true });
+      return jsonRes(res, 200, {
+        ok: true,
+        tier: params.tier,
+        format: params.format,
+        content: cached,
+        cached: true,
+      });
     }
 
-    const { content, tier } = await scrapeUrl(params.url, params.tier, params.format, { selector: params.selector });
+    const { content, tier } = await scrapeUrl(params.url, params.tier, params.format, {
+      selector: params.selector,
+    });
     cacheWrite(params.url, tier, params.format, content);
     jsonRes(res, 200, { ok: true, tier, format: params.format, content });
   } catch (err) {
@@ -189,7 +210,10 @@ async function handleRequest(req, res) {
   addCors(req, res);
 
   // why: CORS preflight — agents on localhost may send OPTIONS
-  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    return res.end();
+  }
   if (req.method !== 'GET') return jsonRes(res, 405, { ok: false, error: 'Method not allowed' });
 
   const path = req.url.split('?')[0];
@@ -248,7 +272,7 @@ export { parseQuery, addCors, handleRequest, scrapeUrl, VERSION };
 
 // why: guard prevents startServer from running when imported by scrape.mjs or tests
 if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
-  startServer().catch(err => {
+  startServer().catch((err) => {
     console.error(`Fatal: ${err.message}`);
     process.exit(1);
   });

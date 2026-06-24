@@ -18,8 +18,12 @@ mock.module('../lib/retry.mjs', {
 });
 
 const assessContentQuality = mock.fn(() => ({
-  qualityPassed: true, hasRealContent: true, captchaDetected: false,
-  loginWall: false, likelySPA: false, contentScore: 80,
+  qualityPassed: true,
+  hasRealContent: true,
+  captchaDetected: false,
+  loginWall: false,
+  likelySPA: false,
+  contentScore: 80,
 }));
 
 mock.module('../lib/quality.mjs', {
@@ -46,8 +50,12 @@ const reset = () => {
   _withRetry.mock.resetCalls();
   assessContentQuality.mock.resetCalls();
   assessContentQuality.mock.mockImplementation(() => ({
-    qualityPassed: true, hasRealContent: true, captchaDetected: false,
-    loginWall: false, likelySPA: false, contentScore: 80,
+    qualityPassed: true,
+    hasRealContent: true,
+    captchaDetected: false,
+    loginWall: false,
+    likelySPA: false,
+    contentScore: 80,
   }));
 };
 
@@ -65,7 +73,15 @@ describe('autoEscalate', () => {
     let call = 0;
     assessContentQuality.mock.mockImplementation(() => {
       call++;
-      if (call === 1) return { qualityPassed: false, hasRealContent: false, captchaDetected: false, loginWall: false, likelySPA: false, contentScore: 10 };
+      if (call === 1)
+        return {
+          qualityPassed: false,
+          hasRealContent: false,
+          captchaDetected: false,
+          loginWall: false,
+          likelySPA: false,
+          contentScore: 10,
+        };
       return { qualityPassed: true, hasRealContent: true, captchaDetected: false };
     });
     await autoEscalate('https://example.com');
@@ -76,8 +92,13 @@ describe('autoEscalate', () => {
   it('returns on CAPTCHA detection (stops escalation)', async () => {
     reset();
     assessContentQuality.mock.mockImplementation(() => ({
-      qualityPassed: false, hasRealContent: false, captchaDetected: true, captchaType: 'reCAPTCHA',
-      loginWall: false, likelySPA: false, contentScore: 5,
+      qualityPassed: false,
+      hasRealContent: false,
+      captchaDetected: true,
+      captchaType: 'reCAPTCHA',
+      loginWall: false,
+      likelySPA: false,
+      contentScore: 5,
     }));
     const html = await autoEscalate('https://example.com');
     assert.ok(html.includes('Good content'));
@@ -89,7 +110,15 @@ describe('autoEscalate', () => {
     let call = 0;
     assessContentQuality.mock.mockImplementation(() => {
       call++;
-      if (call === 1) return { qualityPassed: false, hasRealContent: false, captchaDetected: false, loginWall: true, likelySPA: false, contentScore: 15 };
+      if (call === 1)
+        return {
+          qualityPassed: false,
+          hasRealContent: false,
+          captchaDetected: false,
+          loginWall: true,
+          likelySPA: false,
+          contentScore: 15,
+        };
       return { qualityPassed: true, hasRealContent: true, captchaDetected: false };
     });
     await autoEscalate('https://example.com');
@@ -102,7 +131,15 @@ describe('autoEscalate', () => {
     let call = 0;
     assessContentQuality.mock.mockImplementation(() => {
       call++;
-      if (call <= 2) return { qualityPassed: false, hasRealContent: false, captchaDetected: false, loginWall: false, likelySPA: true, contentScore: 5 };
+      if (call <= 2)
+        return {
+          qualityPassed: false,
+          hasRealContent: false,
+          captchaDetected: false,
+          loginWall: false,
+          likelySPA: true,
+          contentScore: 5,
+        };
       return { qualityPassed: true, hasRealContent: true, captchaDetected: false };
     });
     await autoEscalate('https://example.com');
@@ -112,18 +149,34 @@ describe('autoEscalate', () => {
 
   it('throws when all tiers fail', async () => {
     reset();
-    fetchUltraLight.mock.mockImplementation(() => { throw new Error('fail'); });
-    fetchLight.mock.mockImplementation(() => { throw new Error('fail'); });
-    scrapeBalanced.mock.mockImplementation(() => { throw new Error('fail'); });
-    scrapeHeavy.mock.mockImplementation(() => { throw new Error('fail'); });
-    await assert.rejects(() => autoEscalate('https://example.com'), { message: /All tiers failed/ });
+    fetchUltraLight.mock.mockImplementation(() => {
+      throw new Error('fail');
+    });
+    fetchLight.mock.mockImplementation(() => {
+      throw new Error('fail');
+    });
+    scrapeBalanced.mock.mockImplementation(() => {
+      throw new Error('fail');
+    });
+    scrapeHeavy.mock.mockImplementation(() => {
+      throw new Error('fail');
+    });
+    await assert.rejects(() => autoEscalate('https://example.com'), {
+      message: /All tiers failed/,
+    });
   });
 
   it('respects maxTierIdx (stops at light)', async () => {
     reset();
-    fetchUltraLight.mock.mockImplementation(() => { throw new Error('fail'); });
-    fetchLight.mock.mockImplementation(() => { throw new Error('fail'); });
-    await assert.rejects(() => autoEscalate('https://example.com', {}, { maxTierIdx: 1 }), { message: /All tiers failed/ });
+    fetchUltraLight.mock.mockImplementation(() => {
+      throw new Error('fail');
+    });
+    fetchLight.mock.mockImplementation(() => {
+      throw new Error('fail');
+    });
+    await assert.rejects(() => autoEscalate('https://example.com', {}, { maxTierIdx: 1 }), {
+      message: /All tiers failed/,
+    });
     assert.equal(scrapeBalanced.mock.callCount(), 0);
     assert.equal(scrapeHeavy.mock.callCount(), 0);
   });
@@ -141,8 +194,23 @@ describe('autoEscalate', () => {
     let call = 0;
     assessContentQuality.mock.mockImplementation(() => {
       call++;
-      if (call <= 2) return { qualityPassed: false, hasRealContent: false, captchaDetected: false, loginWall: false, likelySPA: false, contentScore: 10 };
-      return { qualityPassed: false, hasRealContent: true, captchaDetected: false, loginWall: false, likelySPA: false, contentScore: 30 };
+      if (call <= 2)
+        return {
+          qualityPassed: false,
+          hasRealContent: false,
+          captchaDetected: false,
+          loginWall: false,
+          likelySPA: false,
+          contentScore: 10,
+        };
+      return {
+        qualityPassed: false,
+        hasRealContent: true,
+        captchaDetected: false,
+        loginWall: false,
+        likelySPA: false,
+        contentScore: 30,
+      };
     });
     await autoEscalate('https://example.com');
     assert.equal(scrapeBalanced.mock.callCount(), 1);
@@ -164,9 +232,15 @@ describe('autoEscalate', () => {
   it('throws when all tiers return low quality', async () => {
     reset();
     assessContentQuality.mock.mockImplementation(() => ({
-      qualityPassed: false, hasRealContent: false, captchaDetected: false,
-      loginWall: false, likelySPA: false, contentScore: 5,
+      qualityPassed: false,
+      hasRealContent: false,
+      captchaDetected: false,
+      loginWall: false,
+      likelySPA: false,
+      contentScore: 5,
     }));
-    await assert.rejects(() => autoEscalate('https://example.com'), { message: /All tiers failed/ });
+    await assert.rejects(() => autoEscalate('https://example.com'), {
+      message: /All tiers failed/,
+    });
   });
 });

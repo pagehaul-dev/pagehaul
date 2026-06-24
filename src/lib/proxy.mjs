@@ -17,14 +17,18 @@ export function loadProxyList(source) {
 
   // If source looks like a file path, try reading it
   if (fs.existsSync(source)) {
-    return fs.readFileSync(source, 'utf8')
+    return fs
+      .readFileSync(source, 'utf8')
       .split('\n')
-      .map(l => l.trim())
-      .filter(l => l && !l.startsWith('#'));
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith('#'));
   }
 
   // Otherwise treat as comma-separated list
-  return source.split(',').map(s => s.trim()).filter(Boolean);
+  return source
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 /**

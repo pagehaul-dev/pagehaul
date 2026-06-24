@@ -48,9 +48,15 @@ let _verbose = false;
 
 // why: two functions instead of three — log respects --quiet, logError always prints.
 // logVerbose was a one-liner wrapper adding nothing; callers now use log with level param.
-function log(msg) { if (!_quiet) console.error(msg); }
-function logVerbose(msg) { if (_verbose && !_quiet) console.error(msg); }
-function logError(msg) { console.error(msg); }
+function log(msg) {
+  if (!_quiet) console.error(msg);
+}
+function logVerbose(msg) {
+  if (_verbose && !_quiet) console.error(msg);
+}
+function logError(msg) {
+  console.error(msg);
+}
 
 /**
  * Set verbosity level for log output.
@@ -113,7 +119,26 @@ function parseArgs(args) {
  * @param {number} [opts.maxTierIdx] - Maximum tier index allowed (from profile cap)
  * @returns {Promise<string>} Formatted output
  */
-async function runScrape(url, tier, format, { out, noCache, noRateLimit, timeout, waitUntil, proxy, maxTierIdx, selector, showMetadata, customHeaders, screenshot, noRotateUA, checkRobots } = {}) {
+async function runScrape(
+  url,
+  tier,
+  format,
+  {
+    out,
+    noCache,
+    noRateLimit,
+    timeout,
+    waitUntil,
+    proxy,
+    maxTierIdx,
+    selector,
+    showMetadata,
+    customHeaders,
+    screenshot,
+    noRotateUA,
+    checkRobots,
+  } = {},
+) {
   if (!url || !url.startsWith('http')) {
     throw new Error('Provide a valid URL (http:// or https://)');
   }
@@ -133,7 +158,9 @@ async function runScrape(url, tier, format, { out, noCache, noRateLimit, timeout
 
   // why: tier cap enforcement — PROFILE=lite in .env or --tierCap in config
   if (maxTierIdx !== undefined && tier !== 'auto' && TIER_ORDER.indexOf(tier) > maxTierIdx) {
-    throw new Error(`Tier '${tier}' exceeds profile cap (max: ${TIER_ORDER[maxTierIdx]}). Use --tier=auto.`);
+    throw new Error(
+      `Tier '${tier}' exceeds profile cap (max: ${TIER_ORDER[maxTierIdx]}). Use --tier=auto.`,
+    );
   }
 
   if (!noCache) {
@@ -146,17 +173,26 @@ async function runScrape(url, tier, format, { out, noCache, noRateLimit, timeout
 
   if (!noRateLimit) await rateLimit();
 
-  logVerbose(`[config] tier=${tier}, format=${format}, timeout=${timeout || 'default'}, waitUntil=${waitUntil || 'default'}, proxy=${proxy || 'none'}`);
+  logVerbose(
+    `[config] tier=${tier}, format=${format}, timeout=${timeout || 'default'}, waitUntil=${waitUntil || 'default'}, proxy=${proxy || 'none'}`,
+  );
 
   const startTime = Date.now();
   let html;
 
   try {
     if (tier === 'auto') {
-      html = await autoEscalate(url, { timeout, waitUntil, proxy, customHeaders, screenshot, noRotateUA }, { log, maxTierIdx });
+      html = await autoEscalate(
+        url,
+        { timeout, waitUntil, proxy, customHeaders, screenshot, noRotateUA },
+        { log, maxTierIdx },
+      );
     } else {
       const fetch = TIER_FETCH[tier];
-      if (!fetch) { logError(`Unknown tier: ${tier}`); process.exit(1); }
+      if (!fetch) {
+        logError(`Unknown tier: ${tier}`);
+        process.exit(1);
+      }
       const opts = {};
       if (timeout) opts.timeout = Number(timeout);
       if (waitUntil) opts.waitUntil = waitUntil;
@@ -164,9 +200,10 @@ async function runScrape(url, tier, format, { out, noCache, noRateLimit, timeout
       if (customHeaders) opts.customHeaders = customHeaders;
       if (screenshot) opts.screenshot = screenshot;
       if (noRotateUA) opts.noRotateUA = noRotateUA;
-      html = (tier === 'ultralight' || tier === 'light')
-        ? await withRetry(() => fetch(url, opts), tier)
-        : await withRetry(() => fetch(url, opts), tier, 1);
+      html =
+        tier === 'ultralight' || tier === 'light'
+          ? await withRetry(() => fetch(url, opts), tier)
+          : await withRetry(() => fetch(url, opts), tier, 1);
     }
     log(`[${tier}] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s, ${html.length} chars`);
   } catch (err) {
@@ -197,36 +234,72 @@ async function runScrape(url, tier, format, { out, noCache, noRateLimit, timeout
  * @param {string} file - Path to file containing URLs (one per line)
  * @param {Object} opts - Batch options (same as runScrape, plus concurrency)
  */
-async function runBatch(file, { tier, format, noCache, noRateLimit, timeout, waitUntil, proxy, concurrency, maxTierIdx, selector, showMetadata, customHeaders, screenshot, noRotateUA, rotator, checkRobots }) {
+async function runBatch(
+  file,
+  {
+    tier,
+    format,
+    noCache,
+    noRateLimit,
+    timeout,
+    waitUntil,
+    proxy,
+    concurrency,
+    maxTierIdx,
+    selector,
+    showMetadata,
+    customHeaders,
+    screenshot,
+    noRotateUA,
+    rotator,
+    checkRobots,
+  },
+) {
   if (!fs.existsSync(file)) {
     logError(`Batch file not found: ${file}`);
     process.exit(1);
   }
 
-  const urls = fs.readFileSync(file, 'utf8')
+  const urls = fs
+    .readFileSync(file, 'utf8')
     .split('\n')
-    .map(l => l.trim())
-    .filter(l => l && !l.startsWith('#'));
+    .map((l) => l.trim())
+    .filter((l) => l && !l.startsWith('#'));
 
   // why: cap at 4 — 2.7GB RAM can't handle more concurrent Chromium instances
   const maxConcurrent = Math.min(Number(concurrency) || 1, 4);
 
-  log(`Processing ${urls.length} URLs with tier=${tier}, format=${format}, concurrency=${maxConcurrent}...`);
+  log(
+    `Processing ${urls.length} URLs with tier=${tier}, format=${format}, concurrency=${maxConcurrent}...`,
+  );
 
   const batchStart = Date.now();
   let doneCount = 0;
 
   for (let i = 0; i < urls.length; i += maxConcurrent) {
     const chunk = urls.slice(i, i + maxConcurrent);
-    const scrapeOpts = { noCache, noRateLimit, timeout, waitUntil, proxy, maxTierIdx, selector, showMetadata, customHeaders, screenshot, noRotateUA, checkRobots };
+    const scrapeOpts = {
+      noCache,
+      noRateLimit,
+      timeout,
+      waitUntil,
+      proxy,
+      maxTierIdx,
+      selector,
+      showMetadata,
+      customHeaders,
+      screenshot,
+      noRotateUA,
+      checkRobots,
+    };
 
     const results = await Promise.allSettled(
-      chunk.map(async url => {
+      chunk.map(async (url) => {
         if (!(await validateUrl(url))) return { blocked: true, url };
         // why: proxy-list rotation — each URL gets the next proxy in round-robin
         const urlOpts = rotator ? { ...scrapeOpts, proxy: rotator.next() } : scrapeOpts;
         return runScrape(url, tier, format, urlOpts);
-      })
+      }),
     );
 
     for (let j = 0; j < results.length; j++) {
@@ -251,12 +324,14 @@ async function runBatch(file, { tier, format, noCache, noRateLimit, timeout, wai
       const elapsed = (Date.now() - batchStart) / 1000;
       const avg = elapsed / doneCount;
       const remaining = (urls.length - doneCount) * avg;
-      logVerbose(`[${doneCount}/${urls.length}] avg ${avg.toFixed(1)}s, ~${remaining.toFixed(0)}s remaining`);
+      logVerbose(
+        `[${doneCount}/${urls.length}] avg ${avg.toFixed(1)}s, ~${remaining.toFixed(0)}s remaining`,
+      );
     }
 
     // why: rate limit between chunks, not within — concurrent requests in a chunk
     // already share the rate limit window
-    if (i + maxConcurrent < urls.length) await new Promise(r => setTimeout(r, 1000));
+    if (i + maxConcurrent < urls.length) await new Promise((r) => setTimeout(r, 1000));
   }
 }
 
@@ -352,7 +427,9 @@ async function main() {
   // why: --sitemap is a standalone mode — fetch URLs from sitemap, no scraping
   if (merged.sitemap) {
     const { fetchSitemap } = await import('./lib/robots.mjs');
-    const urls = await fetchSitemap(typeof merged.sitemap === 'string' ? merged.sitemap : merged.url);
+    const urls = await fetchSitemap(
+      typeof merged.sitemap === 'string' ? merged.sitemap : merged.url,
+    );
     for (const u of urls) process.stdout.write(u + '\n');
     process.exit(0);
   }
@@ -367,7 +444,7 @@ async function main() {
   // why: merge config headers with CLI headers; CLI wins on key collision
   const configHeaders = config.headers || {};
   const cliHeaders = {};
-  for (const h of (merged.headers || [])) {
+  for (const h of merged.headers || []) {
     const idx = h.indexOf(':');
     if (idx > 0) cliHeaders[h.slice(0, idx).trim()] = h.slice(idx + 1).trim();
   }
@@ -375,7 +452,12 @@ async function main() {
   const hasCustomHeaders = Object.keys(customHeaders).length > 0;
 
   // why: --screenshot can be bare flag (true) or --screenshot=<dir>
-  const screenshot = merged.screenshot === true ? true : (typeof merged.screenshot === 'string' ? merged.screenshot : undefined);
+  const screenshot =
+    merged.screenshot === true
+      ? true
+      : typeof merged.screenshot === 'string'
+        ? merged.screenshot
+        : undefined;
   const noRotateUA = merged['no-rotate-ua'] || undefined;
 
   if (batchFile) {
@@ -430,7 +512,7 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGHUP', () => shutdown('SIGHUP'));
 
-  main().catch(err => {
+  main().catch((err) => {
     logError(`Fatal: ${err.message}`);
     process.exit(1);
   });

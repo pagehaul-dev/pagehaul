@@ -19,7 +19,7 @@ export default defineConfig([
       'no-constant-condition': 'warn',
       'no-empty': ['warn', { allowEmptyCatch: true }],
       'no-redeclare': 'error',
-      'eqeqeq': ['error', 'always', { null: 'ignore' }],
+      eqeqeq: ['error', 'always', { null: 'ignore' }],
       'no-throw-literal': 'error',
       'prefer-const': 'error',
       'no-var': 'error',
@@ -27,10 +27,6 @@ export default defineConfig([
     },
   },
   {
-    ignores: [
-      'node_modules/**',
-      '.cache/**',
-      'tests/**/*.mjs',
-    ],
+    ignores: ['node_modules/**', '.cache/**', 'tests/**/*.mjs'],
   },
 ]);

@@ -14,7 +14,8 @@ import { selectBrowser } from './detect.mjs';
 // why: viewport emulate Android Chrome — sites serve mobile layouts
 // (smaller DOM, less JS) which saves RAM on the 2.7GB device.
 const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
-const DEFAULT_USER_AGENT = 'Mozilla/5.0 (Linux; Android 14; Redmi 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+const DEFAULT_USER_AGENT =
+  'Mozilla/5.0 (Linux; Android 14; Redmi 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 
 // why: detection-based browser selection — lazy (runs on first scrape, not module load)
 // so the --browser CLI flag can set PAGEHAUL_BROWSER env var before detection runs.
@@ -28,7 +29,11 @@ function getDetectedBrowser() {
 // Only triggered when balanced/heavy tiers need a browser.
 function getChromiumPath() {
   const browser = getDetectedBrowser();
-  return browser?.path || process.env.CHROMIUM_PATH || '/data/data/com.termux/files/usr/bin/chromium-browser';
+  return (
+    browser?.path ||
+    process.env.CHROMIUM_PATH ||
+    '/data/data/com.termux/files/usr/bin/chromium-browser'
+  );
 }
 
 const CHROMIUM_BASE_FLAGS = [
@@ -60,11 +65,18 @@ const CHROMIUM_BASE_FLAGS = [
 
 // why: shared Chromium flags — both tiers block new windows and limit disk cache.
 // Balanced adds aggressive cache flags for lower RAM on 2.7GB devices.
-const CHROMIUM_COMMON_FLAGS = ['--block-new-web-contents', '--disk-cache-size=1', '--media-cache-size=1'];
+const CHROMIUM_COMMON_FLAGS = [
+  '--block-new-web-contents',
+  '--disk-cache-size=1',
+  '--media-cache-size=1',
+];
 
 const CHROMIUM_BALANCED_EXTRA = [
-  '--disable-default-apps', '--aggressive-cache-discard', '--disable-cache',
-  '--disable-application-cache', '--disable-offline-autofill',
+  '--disable-default-apps',
+  '--aggressive-cache-discard',
+  '--disable-cache',
+  '--disable-application-cache',
+  '--disable-offline-autofill',
 ];
 
 // why: silent failure is OK — puppeteer-extra is optional. If unavailable,
@@ -75,14 +87,18 @@ try {
   const StealthPlugin = require('puppeteer-extra-plugin-stealth');
   puppeteer.use(StealthPlugin());
   puppeteerExtra = puppeteer;
-} catch { /* puppeteer-extra unavailable, playwright-only mode */ }
+} catch {
+  /* puppeteer-extra unavailable, playwright-only mode */
+}
 
 // why: undici is bundled with Node 18+, no new dependency needed.
 // ProxyAgent is used by both got-scraping and native fetch via the dispatcher option.
 let ProxyAgent = null;
 try {
   ({ ProxyAgent } = require('undici'));
-} catch { /* undici unavailable — proxy support disabled */ }
+} catch {
+  /* undici unavailable — proxy support disabled */
+}
 
 // ─── Tier 0: UltraLight ─────────────────────────────────────────────────────
 
@@ -111,7 +127,7 @@ export async function fetchLight(url, options = {}) {
   const ua = options.noRotateUA ? DEFAULT_USER_AGENT : randomUA();
   const baseHeaders = {
     'User-Agent': ua,
-    'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     'Accept-Language': 'en-US,en;q=0.5',
     'Accept-Encoding': 'gzip, deflate, br',
   };
@@ -134,12 +150,13 @@ export async function fetchLight(url, options = {}) {
 
 // ─── Shared Browser Launch ──────────────────────────────────────────────────
 
-async function launchScrape(url, { flags, waitUntil, timeout, blockPatterns, proxy, customHeaders, screenshot, noRotateUA }) {
+async function launchScrape(
+  url,
+  { flags, waitUntil, timeout, blockPatterns, proxy, customHeaders, screenshot, noRotateUA },
+) {
   // why: Chromium --proxy-server flag routes all traffic through the proxy.
   // Applied once to flags array, not per-request — browsers don't support per-request proxy.
-  const launchFlags = proxy
-    ? [...flags, `--proxy-server=${proxy}`]
-    : flags;
+  const launchFlags = proxy ? [...flags, `--proxy-server=${proxy}`] : flags;
 
   // why: Firefox engine uses playwright-core only — puppeteer-extra stealth plugin
   // relies on CDP which Firefox deprecated. Firefox has a naturally smaller fingerprint.
@@ -159,7 +176,8 @@ async function launchScrape(url, { flags, waitUntil, timeout, blockPatterns, pro
   } else if (puppeteerExtra) {
     engines.push({
       name: 'puppeteer-extra',
-      launch: () => puppeteerExtra.launch({ executablePath: chromiumPath, headless: true, args: launchFlags }),
+      launch: () =>
+        puppeteerExtra.launch({ executablePath: chromiumPath, headless: true, args: launchFlags }),
     });
   }
   engines.push({
@@ -190,7 +208,7 @@ async function launchScrape(url, { flags, waitUntil, timeout, blockPatterns, pro
       await page.setExtraHTTPHeaders(headers);
 
       for (const pattern of blockPatterns) {
-        await page.route(pattern, r => r.abort());
+        await page.route(pattern, (r) => r.abort());
       }
 
       try {
@@ -201,13 +219,17 @@ async function launchScrape(url, { flags, waitUntil, timeout, blockPatterns, pro
         // the scraper stalls indefinitely.
         const content = await Promise.race([
           page.content(),
-          new Promise((_, reject) => setTimeout(() => reject(new Error('page.content() timeout')), 8000)),
+          new Promise((_, reject) =>
+            setTimeout(() => reject(new Error('page.content() timeout')), 8000),
+          ),
         ]).catch(() => null);
         if (content && content.length > 100) {
           // SSRF: validate final URL even in navigation-failure recovery path
           const failedUrl = page.url();
           if (failedUrl && failedUrl !== url && !(await validateFinalUrl(failedUrl))) {
-            throw new Error(`SSRF blocked: redirected to ${new URL(failedUrl).hostname}`);
+            throw new Error(`SSRF blocked: redirected to ${new URL(failedUrl).hostname}`, {
+              cause: err,
+            });
           }
           return content;
         }
@@ -230,7 +252,9 @@ async function launchScrape(url, { flags, waitUntil, timeout, blockPatterns, pro
           const filePath = `${dir}/${domain}-${Date.now()}.png`;
           await page.screenshot({ path: filePath, fullPage: true });
           console.error(`[screenshot] saved ${filePath}`);
-        } catch { /* screenshot failure is non-fatal */ }
+        } catch {
+          /* screenshot failure is non-fatal */
+        }
       }
 
       return html;
@@ -238,8 +262,16 @@ async function launchScrape(url, { flags, waitUntil, timeout, blockPatterns, pro
       console.error(`[browser] ${engine.name} failed: ${err.message}`);
       if (idx === engines.length - 1) throw err;
     } finally {
-      if (context) { try { await context.close(); } catch {} }
-      if (browser) { try { await browser.close(); } catch {} }
+      if (context) {
+        try {
+          await context.close();
+        } catch {}
+      }
+      if (browser) {
+        try {
+          await browser.close();
+        } catch {}
+      }
     }
   }
 }
@@ -248,7 +280,14 @@ async function launchScrape(url, { flags, waitUntil, timeout, blockPatterns, pro
 
 /** Tier 2: Chromium + memory flags, ~200MB RAM. Blocks images/fonts/analytics. @returns {Promise<string>} Rendered HTML */
 export async function scrapeBalanced(url, options = {}) {
-  const { waitUntil = 'domcontentloaded', timeout = 25000, proxy, customHeaders, screenshot, noRotateUA } = options;
+  const {
+    waitUntil = 'domcontentloaded',
+    timeout = 25000,
+    proxy,
+    customHeaders,
+    screenshot,
+    noRotateUA,
+  } = options;
   return launchScrape(url, {
     flags: [...CHROMIUM_BASE_FLAGS, ...CHROMIUM_COMMON_FLAGS, ...CHROMIUM_BALANCED_EXTRA],
     waitUntil,
@@ -260,7 +299,10 @@ export async function scrapeBalanced(url, options = {}) {
     blockPatterns: [
       '**/*.{png,jpg,jpeg,gif,webp,svg,ico,woff,woff2,ttf,otf,eot}',
       '**/*.{mp4,webm,ogg,mp3,wav,flac}',
-      '**/analytics/**', '**/tracking/**', '**/pixel/**', '**/beacon/**',
+      '**/analytics/**',
+      '**/tracking/**',
+      '**/pixel/**',
+      '**/beacon/**',
     ],
   });
 }
@@ -269,7 +311,14 @@ export async function scrapeBalanced(url, options = {}) {
 
 /** Tier 3: Chromium full + networkidle, ~350MB RAM. For SPAs and complex JS sites. @returns {Promise<string>} Rendered HTML */
 export async function scrapeHeavy(url, options = {}) {
-  const { waitUntil = 'networkidle', timeout = 45000, proxy, customHeaders, screenshot, noRotateUA } = options;
+  const {
+    waitUntil = 'networkidle',
+    timeout = 45000,
+    proxy,
+    customHeaders,
+    screenshot,
+    noRotateUA,
+  } = options;
   return launchScrape(url, {
     flags: [...CHROMIUM_BASE_FLAGS, ...CHROMIUM_COMMON_FLAGS],
     waitUntil,
@@ -278,9 +327,6 @@ export async function scrapeHeavy(url, options = {}) {
     customHeaders,
     screenshot,
     noRotateUA,
-    blockPatterns: [
-      '**/*.{mp4,webm,ogg,mp3,wav,flac}',
-      '**/analytics/**', '**/tracking/**',
-    ],
+    blockPatterns: ['**/*.{mp4,webm,ogg,mp3,wav,flac}', '**/analytics/**', '**/tracking/**'],
   });
 }
