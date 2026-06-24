@@ -214,7 +214,7 @@ npx prettier --check '**/*.mjs' --ignore-path .gitignore
 ## Testing
 
 ```bash
-cd src && node --experimental-test-module-mocks --test tests/*.mjs    # Run all unit tests
+cd src && npm test    # Run all unit tests (includes ESLint + Prettier check)
 ```
 
 Unit tests use Node's built-in test runner (`node:test` + `node:assert/strict`) — zero new dependencies. Engine tests use `mock.module()` (Node 22+, experimental flag required) to replace fetch/retry/quality dependencies.

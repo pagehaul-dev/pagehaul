@@ -17,7 +17,7 @@ This project uses git for version control. Claude manages git operations for thi
 ### Commits
 - Conventional commits: `type: description` (feat, fix, refactor, docs, test, chore, perf, ci).
 - One logical change per commit. No "everything at once" commits after a debugging session.
-- Run tests before every commit: `cd src && node --experimental-test-module-mocks --test tests/*.mjs`
+- Run tests before every commit: `cd src && npm test` (includes ESLint + Prettier check via CI)
 - No secrets, no `.env`, no credentials in commits. Gitleaks runs automatically.
 
 ### Workflow
