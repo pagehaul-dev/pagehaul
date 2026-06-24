@@ -10,7 +10,11 @@
   "scripts": {
     "start": "node scrape.mjs",
     "mcp": "node lib/mcp.mjs",
-    "test": "node --experimental-test-module-mocks --test tests/*.mjs"
+    "test": "node --experimental-test-module-mocks --test tests/*.mjs",
+    "lint": "eslint lib/ serve.mjs scrape.mjs pagehaul.mjs",
+    "lint:fix": "eslint --fix lib/ serve.mjs scrape.mjs pagehaul.mjs",
+    "format": "prettier --write '**/*.mjs' --ignore-path .gitignore",
+    "format:check": "prettier --check '**/*.mjs' --ignore-path .gitignore"
   },
   "keywords": [
     "web-scraper",
@@ -35,5 +39,12 @@
     "puppeteer-extra": "^3.3.6",
     "puppeteer-extra-plugin-stealth": "^2.11.2",
     "turndown": "^7.2.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.5.0",
+    "eslint-config-prettier": "^10.1.8",
+    "globals": "^17.7.0",
+    "prettier": "^3.8.4"
   }
 }
