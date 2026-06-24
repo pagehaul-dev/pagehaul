@@ -52,7 +52,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 | `src/serve.mjs` | HTTP server: startServer, handleRequest, parseScrapeQuery, parseQuery, addCors, scrapeUrl, VERSION, checkRateLimit, RATE_MAX, acquire, release, MAX_CONCURRENT (~256 lines, SSRF validation centralised in scrapeUrl shared with MCP entry point, rate limit 30/min per-IP, concurrency semaphore max 2, delegates tier logic to engine.mjs, default bind 127.0.0.1) |
 | `src/lib/mcp.mjs` | MCP server: handleRequest, TOOLS (~140 lines, Model Context Protocol over stdio transport, JSON-RPC 2.0 methods: initialize, tools/list, tools/call, notifications/initialized, reuses scrapeUrl from serve.mjs) |
 | `src/lib/detect.mjs` | Browser detection: detectBrowsers, selectBrowser, formatBrowserList, printBrowserInfo (Chrome/Chromium/Firefox/Edge) |
-| `src/lib/ssrf.mjs` | SSRF protection: validateUrl (DNS resolution + CIDR blocking per OWASP May 2025, fail-closed), validateFinalUrl, createRedirectHook |
+| `src/lib/ssrf.mjs` | SSRF protection: validateUrl (DNS resolution + CIDR blocking per OWASP May 2025, fail-closed, IPv6 ULA fc00::/7), validateFinalUrl, createRedirectHook (got v14 async, throws on blocked redirect) |
 | `src/lib/quality.mjs` | Content quality: scoreContent, detectLoginWall, assessContentQuality (incl CAPTCHA) |
 | `src/lib/cache.mjs` | Disk cache: getCacheKey, cacheRead, cacheWrite (LRU, 100 entries) |
 | `src/lib/fetch.mjs` | All 4 tiers: fetchUltraLight, fetchLight, scrapeBalanced, scrapeHeavy, launchScrape (lazy browser detection, Firefox engine support) |
