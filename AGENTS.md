@@ -105,6 +105,8 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 | `docs/plans/01-repositioning.md` | Plan: Reposition pagehaul from Termux-first to VPS/agent-first — README rewrite, Docker, systemd, npm global install, env config, health endpoint |
 | `docs/plans/02-crawl-mode.md` | Plan: Add `--crawl` mode for recursive page discovery and fetching — BFS queue, cheerio link extraction, depth limits, output modes |
 | `docs/plans/03-structured-extraction.md` | Plan: Add `--extract` for structured JSON extraction — CSS selectors, XPath, or LLM-assisted (Anthropic/OpenAI) |
+| `docs/plans/04-mcp-improvement.md` | Plan: Upgrade MCP server to multi-tool — scrape (upgraded), crawl, extract, info tools, structured error handling, resource listing, fix mock.module leak |
+| `docs/plans/README.md` | Master plan index: execution order (01->02->03->04), dependency chain, cross-cutting concerns, ~16 day estimate |
 <!-- /AUTO-MANAGED: key-files -->
 
 <!-- AUTO-MANAGED: commands -->
