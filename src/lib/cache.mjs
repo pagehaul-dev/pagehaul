@@ -1,0 +1,92 @@
+// ─── DISK CACHE ──────────────────────────────────────────────────────────────
+// 5-minute TTL cache with LRU eviction at 100 entries.
+// Cache key = base64url(normalizedUrl|tier|format) truncated to 64 chars.
+
+import * as fs from 'fs';
+import * as path from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const CACHE_DIR = path.join(__dirname, '..', '.cache');
+const CACHE_TTL_MS = 5 * 60 * 1000;
+const MAX_CACHE_ENTRIES = 100;
+
+/**
+ * Normalize URL for cache deduplication.
+ * Strips fragments, trailing slashes/question marks, sorts query params,
+ * removes www. prefix, lowercases hostname.
+ * @param {string} url - Raw URL string
+ * @returns {string} Normalized URL
+ */
+export function normalizeUrl(url) {
+  try {
+    const u = new URL(url);
+    u.hostname = u.hostname.replace(/^www\./, '').toLowerCase();
+    u.searchParams.sort();
+    u.hash = '';
+    let result = u.href;
+    result = result.replace(/\/+$/, '').replace(/\?+$/, '');
+    return result;
+  } catch {
+    return url;
+  }
+}
+
+/**
+ * Generate a deterministic cache key from URL, tier, and format.
+ * Normalizes URL first (strip fragment, sort params, remove www).
+ * Base64url-encodes the composite string, truncated to 64 chars.
+ * @param {string} url - The scraped URL
+ * @param {string} tier - The tier used (ultralight|light|balanced|heavy|auto)
+ * @param {string} format - The output format (markdown|html|json)
+ * @returns {string} Cache key safe for filenames
+ */
+export function getCacheKey(url, tier, format) {
+  return Buffer.from(`${normalizeUrl(url)}|${tier}|${format}`).toString('base64url').slice(0, 64);
+}
+
+/**
+ * Read from disk cache. Returns null on miss or expired entry.
+ * Cache entries older than 5 minutes are auto-deleted.
+ * @param {string} url - The scraped URL
+ * @param {string} tier - The tier used
+ * @param {string} format - The output format
+ * @returns {string|null} Cached content or null
+ */
+export function cacheRead(url, tier, format) {
+  try {
+    const cacheFile = path.join(CACHE_DIR, getCacheKey(url, tier, format));
+    const stat = fs.statSync(cacheFile);
+    if (Date.now() - stat.mtimeMs > CACHE_TTL_MS) {
+      fs.unlinkSync(cacheFile);
+      return null;
+    }
+    return fs.readFileSync(cacheFile, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Write scraped content to disk cache.
+ * Creates the cache directory if needed. Evicts oldest entries when count exceeds 100.
+ * Write failures are silently ignored (cache is non-critical).
+ * @param {string} url - The scraped URL
+ * @param {string} tier - The tier used
+ * @param {string} format - The output format
+ * @param {string} content - The formatted output to cache
+ */
+export function cacheWrite(url, tier, format, content) {
+  try {
+    fs.mkdirSync(CACHE_DIR, { recursive: true });
+    fs.writeFileSync(path.join(CACHE_DIR, getCacheKey(url, tier, format)), content, 'utf8');
+    // LRU eviction: if too many entries, delete oldest
+    const entries = fs.readdirSync(CACHE_DIR)
+      .filter(f => f !== '.gitkeep')
+      .map(f => ({ name: f, mtime: fs.statSync(path.join(CACHE_DIR, f)).mtimeMs }))
+      .sort((a, b) => a.mtime - b.mtime);
+    while (entries.length > MAX_CACHE_ENTRIES) {
+      try { fs.unlinkSync(path.join(CACHE_DIR, entries.shift().name)); } catch {}
+    }
+  } catch { /* cache write failure is non-fatal */ }
+}

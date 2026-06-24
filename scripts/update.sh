@@ -1,0 +1,26 @@
+#!/bin/bash
+# Full maintenance: update + re-patch + verify
+set -e
+SCRAPE_DIR="$HOME/scrape"
+cd "$SCRAPE_DIR"
+
+echo "[1/4] Updating playwright-core..."
+npm update playwright-core 2>&1 | tail -3
+
+echo "[2/4] Re-patching for Android platform..."
+bash "$SCRAPE_DIR/patch-playwright.sh"
+
+echo "[3/4] Verifying Chromium..."
+CHROMIUM_PATH='/data/data/com.termux/files/usr/bin/chromium-browser'
+if [ -x "$CHROMIUM_PATH" ]; then
+  VERSION=$("$CHROMIUM_PATH" --version 2>/dev/null)
+  echo "  Chromium: $VERSION"
+else
+  echo "  WARNING: Chromium not found at $CHROMIUM_PATH"
+fi
+
+echo "[4/4] Cleaning cache..."
+rm -rf "$SCRAPE_DIR/src/.cache"
+
+echo ""
+echo "Done. Test with: node ~/scrape/scrape.mjs https://news.ycombinator.com"

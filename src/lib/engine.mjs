@@ -1,0 +1,58 @@
+// ─── SHARED TIER ENGINE ─────────────────────────────────────────────────────
+// why: scrape.mjs and serve.mjs both need TIER_ORDER, TIER_FETCH, and the
+// auto-escalation loop. Extracting here avoids duplicating ~60 lines.
+
+import { fetchUltraLight, fetchLight, scrapeBalanced, scrapeHeavy } from './fetch.mjs';
+import { assessContentQuality } from './quality.mjs';
+import { withRetry } from './retry.mjs';
+
+export const TIER_ORDER = ['ultralight', 'light', 'balanced', 'heavy'];
+
+export const TIER_FETCH = {
+  ultralight: fetchUltraLight,
+  light: fetchLight,
+  balanced: scrapeBalanced,
+  heavy: scrapeHeavy,
+};
+
+/**
+ * Auto-detect the best tier by escalating through TIER_ORDER up to maxTierIdx.
+ * Stops at the first tier that produces acceptable content.
+ * @param {string} url - URL to scrape
+ * @param {Object} [options] - Options forwarded to all tiers (timeout, waitUntil, proxy)
+ * @param {Object} [opts] - Engine options
+ * @param {Function} [opts.log] - Logger function (msg) => void
+ * @param {number} [opts.maxTierIdx=3] - Maximum tier index to attempt
+ * @returns {Promise<string>} Raw HTML from the first successful tier
+ */
+export async function autoEscalate(url, options = {}, { log = () => {}, maxTierIdx = 3 } = {}) {
+  const tiers = TIER_ORDER.slice(0, maxTierIdx + 1);
+
+  for (let idx = 0; idx < tiers.length; idx++) {
+    const tier = tiers[idx];
+    const isLast = idx === tiers.length - 1;
+    try {
+      const fetchFn = TIER_FETCH[tier];
+      // why: HTTP tiers (ultralight/light) get 1 retry, browser tiers get 2
+      const retries = (tier === 'ultralight' || tier === 'light') ? 1 : 2;
+      const html = await withRetry(() => fetchFn(url, options), tier, retries);
+
+      const quality = assessContentQuality(html);
+      // why: lower bar for balanced — browser already rendered, hasRealContent (500+ chars) suffices
+      if (quality.qualityPassed || (tier === 'balanced' && quality.hasRealContent)) {
+        log(`[auto] ${tier} OK — ${html.length} chars, score ${quality.contentScore}`);
+        return html;
+      }
+      // why: CAPTCHA detected — escalating won't help, site is actively challenging us
+      if (quality.captchaDetected) {
+        log(`[auto] CAPTCHA detected (${quality.captchaType}), skipping escalation`);
+        return html;
+      }
+      const reason = quality.loginWall ? 'login wall' : quality.likelySPA ? 'SPA' : `low score (${quality.contentScore})`;
+      log(`[auto] ${tier} ${reason}${isLast ? '' : ', escalating...'}`);
+    } catch (err) {
+      log(`[auto] ${tier} failed (${err.message})${isLast ? '' : ', escalating...'}`);
+    }
+  }
+  throw new Error(`All tiers failed for ${url}`);
+}

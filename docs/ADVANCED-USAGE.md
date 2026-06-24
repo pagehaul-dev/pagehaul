@@ -1,0 +1,205 @@
+# Advanced Usage — pagehaul
+
+## HTTP Server Mode
+
+The HTTP server lets AI agents scrape via HTTP instead of the command line. Useful when your agent framework supports REST APIs but not shell commands.
+
+### Starting the Server
+
+```bash
+pagehaul serve                          # Default port 7717
+pagehaul serve --port=8888              # Custom port
+PAGEHAUL_PORT=8888 scrape serve       # Via env var
+node src/serve.mjs                    # Direct invocation
+```
+
+### Endpoints
+
+| Method | Path | Parameters | Description |
+|--------|------|------------|-------------|
+| GET | `/` | — | Server info, version, available endpoints |
+| GET | `/health` | — | Health check (`{"ok":true}`) |
+| GET | `/scrape` | `url` (required) | Scrape a URL |
+| GET | `/scrape` | `url`, `tier` | Specify tier: auto, ultralight, light, balanced, heavy |
+| GET | `/scrape` | `url`, `format` | Output format: markdown, html, json |
+| GET | `/scrape` | `url`, `selector` | CSS selector to scope extraction |
+
+### Response Format
+
+**Success:**
+```json
+{
+  "ok": true,
+  "tier": "ultralight",
+  "format": "markdown",
+  "content": "# Example Domain\n\nThis domain is for use..."
+}
+```
+
+**Error:**
+```json
+{
+  "ok": false,
+  "error": "url parameter required"
+}
+```
+
+### Configuration
+
+Port can be configured three ways (in order of priority):
+1. `--port` flag: `scrape serve --port=8888`
+2. `PAGEHAUL_PORT` env var
+3. Default: `7717`
+
+### Security
+
+- Binds to `0.0.0.0` (all interfaces) on localhost
+- SSRF protection: all incoming URLs pass through `validateUrl()` — blocks private IPs, localhost, non-HTTP schemes
+- CORS: only allows `localhost` and `127.0.0.1` origins
+- No authentication (single-user, device-local use)
+- See SECURITY.md for full threat model
+
+---
+
+## Custom Configuration
+
+### Environment Variables
+
+The `.env` file supports these variables:
+
+```bash
+# Optional: Override auto-detected browser path (auto-detected by default)
+# CHROMIUM_PATH=/usr/bin/google-chrome-stable
+# CHROMIUM_PATH=/usr/bin/firefox
+
+# Required: Use system browser, don't download Playwright's own
+PLAYWRIGHT_BROWSERS_PATH=0
+
+# Optional: Explicitly select browser (default: auto)
+# Options: auto, chromium, chrome, firefox, edge
+# PAGEHAUL_BROWSER=firefox
+
+# Recommended: Reduce Node.js memory overhead
+NODE_ENV=production
+
+# Recommended: Cap Node heap to avoid OOM (512MB for 2.7GB devices)
+NODE_OPTIONS=--max-old-space-size=512
+
+# Optional: HTTP server port (default 7717)
+PAGEHAUL_PORT=7717
+```
+
+### Rate Limiting
+
+The default inter-request delay is 1500ms. To change it, edit the `DEFAULT_RATE_LIMIT_MS` constant near the top of `scrape.mjs`:
+
+```javascript
+const DEFAULT_RATE_LIMIT_MS = 3000; // 3 seconds between scrapes
+```
+
+Or bypass rate limiting entirely:
+```bash
+pagehaul https://example.com --no-rate-limit
+```
+
+### Caching
+
+Disable cache for a single scrape:
+```bash
+pagehaul https://example.com --no-cache
+```
+
+Clear entire cache:
+```bash
+rm -rf ~/scrape/.cache
+```
+
+Change cache TTL (in scraper config section):
+```javascript
+const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes instead of 5
+```
+
+## Custom User Agents
+
+UA rotation is built-in — 40 real browser UAs are randomly selected per request. To disable rotation:
+```bash
+pagehaul https://example.com --no-rotate-ua
+```
+
+## Custom Viewport
+
+The default viewport is 1280x720. To change it, edit `DEFAULT_VIEWPORT` in `src/lib/fetch.mjs`:
+
+```javascript
+// Mobile viewport
+const DEFAULT_VIEWPORT = { width: 375, height: 812 }; // iPhone X size
+
+// Tablet viewport
+const DEFAULT_VIEWPORT = { width: 768, height: 1024 };
+
+// Desktop viewport (default)
+const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
+```
+
+## Proxy Configuration
+
+### Single proxy (CLI flag)
+```bash
+pagehaul https://example.com --proxy=http://proxy.example.com:8080
+```
+
+### Proxy rotation in batch mode
+```bash
+echo -e "http://proxy1:8080\nhttp://proxy2:8080" > proxies.txt
+pagehaul --batch urls.txt --proxy-list=proxies.txt
+```
+
+### Environment variables
+```bash
+export HTTP_PROXY=http://proxy.example.com:8080
+export HTTPS_PROXY=http://proxy.example.com:8080
+pagehaul https://example.com --tier=ultralight
+```
+
+## Custom CSS Extraction
+
+Use the `--selector` flag to scope extraction to a CSS selector:
+
+```bash
+# Extract only the article element
+pagehaul https://example.com --selector=article
+
+# Extract specific section
+pagehaul https://example.com --selector=.content-body
+```
+
+## Scheduled Scraping (via Cron)
+
+If you have `cronie` or `termux-services` installed:
+
+```bash
+# Every day at 6 AM
+echo "0 6 * * * cd ~/scrape && node scrape.mjs --batch urls.txt --tier=ultralight --format=json --out=/tmp/daily-report.json" | crontab -
+```
+
+## Integration with AI Agents
+
+### Hermes Agent
+```bash
+# In Hermes, use terminal() to call the scraper
+terminal("~/scrape/scrape.sh https://example.com --tier=auto --format=markdown", timeout=60)
+```
+
+### Claude Code
+```bash
+# Claude Code on Android via Termux
+claude -p "Scrape https://example.com and summarize the content" --tool "terminal('~/scrape/scrape.sh https://example.com --tier=auto --format=markdown', timeout=60)"
+```
+
+### Custom Script
+```bash
+#!/bin/bash
+# scrape-and-summarize.sh
+CONTENT=$(~/scrape/scrape.sh "$1" --tier=auto --format=markdown 2>/dev/null)
+echo "$CONTENT" | head -100  # First 100 lines
+```

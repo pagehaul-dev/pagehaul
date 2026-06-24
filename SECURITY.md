@@ -1,0 +1,88 @@
+# Security Policy & Considerations — pagehaul
+
+## Supported Versions
+
+| Version | Supported |
+|---------|-----------|
+| >= 1.4 | ✅ |
+| >= 1.0 | ✅ (limited support) |
+| < 1.0 | ❌ (archive-only) |
+
+## Reporting a Vulnerability
+
+Open a GitHub issue with label `security` or email [placeholder@email.com]. Do NOT post exploitable PoCs publicly.
+
+---
+
+## Threat Model
+
+This scraper runs CLI commands on your Linux, macOS, or Android/Termux device. The threats are:
+
+1. **Malicious URL injection** — A crafted URL could exploit the shell wrapper
+2. **Remote code execution via WebSocket** — (N/A, no WebSocket)
+3. **Data exfiltration via scraped content being sent to malicious servers** — (scraper fetches URLs you provide; only your input dictates destinations)
+4. **Chromium browser process escaping sandbox** — Chromium runs in headless mode with sandbox disabled (`--no-sandbox` due to Termux constraints). This is a known limitation.
+
+### HTTP Server Mode Threats
+
+When running `scrape serve`, an HTTP server listens on port 7717 (configurable). Additional threats:
+
+5. **SSRF via query parameters** — An attacker could craft `GET /scrape?url=http://127.0.0.1/admin` to scan internal services. **Mitigated** by `validateUrl()` in `serve.mjs` — all incoming URLs pass through the same SSRF checks as CLI mode. Private IPs, localhost, and non-HTTP schemes are blocked.
+6. **Cross-origin requests** — External websites could call the server via JavaScript. **Mitigated** by CORS headers that only allow `localhost` and `127.0.0.1` origins. External origins receive no CORS headers and are blocked by browser same-origin policy.
+7. **Denial of service** — Many concurrent scrape requests could exhaust memory (Chromium ~350MB per instance). **Mitigated** by: no batch mode in server v1 (one URL per request), Node.js heap capped at 512MB via `NODE_OPTIONS`, and rate limiting.
+8. **No authentication** — The server has no auth. **Acceptable** because: binds to `0.0.0.0` on localhost, target audience is single user on their own phone, and the device is not typically network-accessible. If LAN access is needed, use a firewall to restrict port 7717.
+
+## Mitigations in Place
+
+### Input Sanitization
+- URL validation: must start with `http://` or `https://`
+- No `eval()` or dynamic code execution from URL parameters
+- `--out` path is relative to working directory (no absolute path overwrite without explicit intent)
+
+### Browser Security
+- `--no-sandbox` is necessary on Termux (Android doesn't support user namespaces)
+- All other security flags are set:
+  - `--disable-setuid-sandbox`
+  - `--disable-hang-monitor`
+  - `--disable-popup-blocking`
+  - `--mute-audio` (prevents audio-based exploits)
+- No extensions loaded
+- No persistent profile (fresh every launch)
+- **Firefox alternative**: When Firefox is detected or selected via `--browser`, Chromium sandbox issues are avoided entirely. Firefox uses playwright's built-in fingerprinting instead of puppeteer-extra stealth.
+- **Browser auto-detection**: `lib/detect.mjs` scans PATH and macOS `/Applications/` for installed browsers. Results are cached after first call.
+- **`--browser` flag**: Explicitly selects browser: `auto|chromium|chrome|firefox|edge`. Default: auto (detect best available). Can also set via `PAGEHAUL_BROWSER` env var.
+
+### Playwright/Puppeteer
+- Uses system browser (Chromium, Chrome, Firefox, or Edge — not downloaded by Playwright), reducing supply-chain risk
+- `PLAYWRIGHT_BROWSERS_PATH=0` prevents Playwright from downloading untrusted browser binaries
+- Android platform patch is minimal (single `process.platform` check override)
+
+### npm Dependencies
+- Dependencies are pinned in `package.json`
+- Run `npm audit` before each release
+- Known deprecations are tracked but not critical:
+  - `glob@7` — widely used, no known vulnerability
+  - `rimraf` pre-v4 — only used in transitive deps
+  - `whatwg-encoding` — only used by jsdom if installed
+
+### Data Handling
+- No telemetry, no analytics, no data collection
+- Cache is stored locally in `src/.cache/`
+- No network calls beyond the URLs you explicitly provide
+- No API keys, no account system, no auth tokens stored
+
+## Known Limitations (Will Not Fix)
+
+1. **Browser runs without sandbox on Termux** — this is an Android/Termux limitation with Chromium. Firefox via playwright does not have this issue. Do not run this scraper on untrusted or shared devices.
+2. **npm dependencies** — we rely on third-party packages. Each has its own attack surface.
+3. **No WebView sandboxing** — the scraper is CLI-based, not a sandboxed app. For sandboxed web scraping, use the native Android app version.
+
+## Dependency Security
+
+Run these checks before releases:
+```bash
+cd ~/scrape
+npm audit
+npm outdated
+grep -c 'version' node_modules/*/package.json | sort -t: -k2 -rn | head -5
+```

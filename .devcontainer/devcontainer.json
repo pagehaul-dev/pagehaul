@@ -1,0 +1,8 @@
+{
+  "name": "pagehaul Dev",
+  "image": "mcr.microsoft.com/devcontainers/javascript-node:24",
+  "postCreateCommand": "cd src && npm install",
+  "features": {
+    "ghcr.io/devcontainers/features/chromium:1": {}
+  }
+}

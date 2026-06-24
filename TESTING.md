@@ -1,0 +1,499 @@
+# Test Matrix & Procedures — pagehaul
+
+This document defines the complete testing framework. Every new version **must** pass all tests before release.
+
+---
+
+## Test Environment Requirements
+
+Before running tests:
+```bash
+# Fresh install
+cd ~/scrape
+source ~/.bashrc
+
+# Check prerequisites
+echo "Node: $(node --version)"
+echo "Browser check (auto-detected):"
+echo "  Chromium: $(which chromium-browser 2>/dev/null || echo MISSING)"
+echo "  Chrome: $(which google-chrome-stable 2>/dev/null || echo MISSING)"
+echo "  Firefox: $(which firefox 2>/dev/null || echo MISSING)"
+echo "Playwright patched: $(grep -c 'android' node_modules/playwright-core/lib/coreBundle.js)"
+```
+
+---
+
+## Functional Tests
+
+### TF-01: Static HTML page (ultralight tier)
+```bash
+pagehaul https://httpbin.org/html --tier=ultralight --format=markdown
+```
+**Expected:** Clean Markdown with article title "Herman Melville - Moby-Dick", body text, no raw HTML tags. Completes in <5s.
+
+### TF-02: Static HTML page (light tier)
+```bash
+pagehaul https://httpbin.org/html --tier=light --format=markdown
+```
+**Expected:** Same content as TF-01. Completes in <3s.
+
+### TF-03: JS-heavy SPA (auto tier)
+```bash
+pagehaul https://news.ycombinator.com --tier=auto --format=markdown
+```
+**Expected:** Page content with Hacker News stories. Should succeed via balanced/heavy tier if ultralight fails. Completes in <20s.
+
+### TF-04: JSON output
+
+pagehaul https://httpbin.org/html --tier=light --format=json
+**Expected:** Valid JSON with keys: `url`, `title`, `description`, `content`, `excerpt`, `htmlLength`, `textLength`, `linkCount`, `links`. JSON parses cleanly with `jq` or `python3 -m json.tool`.
+
+### TF-04B: Timeout control
+
+pagehaul https://httpbin.org/delay/2 --tier=light --timeout=3000 2>&1 || true
+**Expected:** Fails with timeout error ("The operation was aborted due to timeout") in ~3s. Verify `--timeout` controls request duration.
+
+### TF-05: HTML output
+```bash
+pagehaul https://httpbin.org/html --tier=light --format=html
+```
+**Expected:** Clean HTML — no `<script>`, no `<style>`, no `<nav>`, no `<footer>`. Validatable as XML (all tags closed).
+
+### TF-06: Save to file
+```bash
+pagehaul https://httpbin.org/html --out=/tmp/test-output.md
+cat /tmp/test-output.md | head -5
+```
+**Expected:** File exists, first lines start with "# Herman Melville".
+
+### TF-07: Cache hit
+```bash
+# First call (cold)
+time scrape https://httpbin.org/html --tier=light 2>&1 | grep -c 'cache' || echo "cold"
+# Second call (should be cache hit)
+time scrape https://httpbin.org/html --tier=light 2>&1
+```
+**Expected:** Second call shows `[cache] HIT for https://httpbin.org/html`. Returns in <500ms.
+
+### TF-08: Auto-tier escalation
+```bash
+pagehaul https://httpbin.org/html --tier=auto --format=markdown
+```
+**Expected:** Should succeed. Stderr shows which tier succeeded: `[auto] ultralight OK` or `[auto] light OK`. Completes in <10s.
+
+### TF-09: Batch mode
+```bash
+echo "https://httpbin.org/html" > /tmp/urls.txt
+echo "https://example.com" >> /tmp/urls.txt
+pagehaul --batch /tmp/urls.txt --tier=light --format=markdown
+```
+**Expected:** Both URLs processed. Output separated by `---`. Each result is valid Markdown.
+
+### TF-10: Rate limiting
+```bash
+# Two rapid calls — second should be delayed
+pagehaul https://httpbin.org/html --tier=ultralight 2>&1 &
+pagehaul https://httpbin.org/html --tier=ultralight 2>&1 &
+wait
+```
+**Expected:** At least one call shows `[rate-limit] waiting`. Both return content.
+
+### TF-11: Structured data extraction (JSON output)
+```bash
+pagehaul https://example.com --tier=ultralight --format=json
+```
+**Expected:** JSON output includes `metadata` key with `jsonLd`, `openGraph`, `twitterCard` objects. If the page has OG tags, they appear in `metadata.openGraph`.
+
+### TF-12: Table extraction (JSON output)
+```bash
+pagehaul https://en.wikipedia.org/wiki/List_of_countries_by_GDP_(nominal) --tier=auto --format=json
+```
+**Expected:** JSON output includes `tables` array. Each entry has `headers`, `rows`, and `csv` properties. CSV is parseable.
+
+### TF-13: CSS selector scoping
+```bash
+pagehaul https://en.wikipedia.org/wiki/Web_scraping --selector=#mw-content-text --format=markdown
+```
+**Expected:** Markdown output contains only the article body, no sidebar, no "Contents" box, no footer links.
+
+### TF-14: Metadata front matter
+```bash
+pagehaul https://en.wikipedia.org/wiki/Web_scraping --tier=auto --format=markdown --metadata
+```
+**Expected:** Markdown output starts with `---` YAML front matter block containing `title` and possibly `url`, `structured_data`.
+
+### TF-15: Profile tier cap
+```bash
+PROFILE=lite pagehaul https://httpbin.org/html --tier=balanced 2>&1 || true
+```
+**Expected:** Error: "Tier 'balanced' exceeds profile cap (max: light). Use --tier=auto."
+
+### TF-16: Tier cap via flag
+```bash
+pagehaul https://httpbin.org/html --tierCap=light --tier=auto 2>&1 | head -5
+```
+**Expected:** Auto escalation stops at `light` tier. Stderr shows only `[auto] ultralight` and/or `[auto] light` attempts, no `balanced` or `heavy`.
+
+### TF-17: Sitemap mode
+```bash
+pagehaul --sitemap https://httpbin.org
+```
+**Expected:** Lists URLs found in sitemap.xml (may be empty if site has no sitemap). Does not attempt to scrape content.
+
+### TF-18: Custom headers
+```bash
+pagehaul https://httpbin.org/headers --tier=ultralight --format=json --header "X-Custom: test123"
+```
+**Expected:** JSON output shows `X-Custom: test123` in the request headers (httpbin echoes them). Multiple --header flags work.
+
+### TF-19: UA rotation
+```bash
+pagehaul https://httpbin.org/user-agent --tier=ultralight --format=json 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin)['content'])"
+```
+**Expected:** User-Agent string changes between calls. One of the 40 embedded real UAs.
+
+### TF-20: Proxy list rotation
+```bash
+echo -e "http://proxy1:8080\nhttp://proxy2:8080" > /tmp/proxies.txt
+pagehaul https://httpbin.org/html --proxy-list=/tmp/proxies.txt --tier=ultralight 2>&1 | head -3
+```
+**Expected:** Log shows `[proxy] loaded 2 proxies for rotation`. Requests attempt to use proxies (may fail if proxies don't exist — that's OK for this test).
+
+### TF-21: Screenshot capture
+```bash
+pagehaul https://example.com --tier=balanced --screenshot=/tmp 2>&1 | grep screenshot
+```
+**Expected:** Log shows `[screenshot] saved /tmp/example.com-*.png`. PNG file exists and is >0 bytes.
+
+### TF-22: no-rotate-ua flag
+```bash
+pagehaul https://httpbin.org/user-agent --tier=ultralight --format=json --no-rotate-ua 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin)['content'])"
+```
+**Expected:** User-Agent is always the default (Android Chrome 120), not rotated.
+
+### TF-23: CAPTCHA detection (auto mode)
+```bash
+# Auto mode should break early when CAPTCHA detected
+echo '<!DOCTYPE html><html><body><div class="g-recaptcha"></div><p>Verify you are human</p></body></html>' | node src/scrape.mjs --tier=ultralight 2>&1 || true
+```
+**Expected:** Since this is piped HTML (not a real URL), this test verifies the quality gate detects CAPTCHA. Use a real CAPTCHA page for live testing.
+
+### TF-24: Browser auto-detection
+```bash
+node src/scrape.mjs https://example.com --tier=ultralight --verbose 2>&1 | grep -i "browser\|detected"
+```
+**Expected:** Stderr shows detected browser (e.g., "Detected: Chromium" or "No browser found"). No crash.
+
+### TF-25: Explicit browser selection
+```bash
+node src/scrape.mjs https://example.com --tier=ultralight --browser=auto 2>&1 | head -5
+```
+**Expected:** Works with `--browser=auto|chromium|chrome|firefox|edge`. If selected browser not found, falls back to auto-detect.
+
+### TF-26: Browser flag via env var
+```bash
+PAGEHAUL_BROWSER=auto node src/scrape.mjs https://example.com --tier=ultralight 2>&1 | head -5
+```
+**Expected:** `PAGEHAUL_BROWSER` env var is respected. Same behavior as `--browser=auto`.
+
+---
+
+## Error Recovery Tests
+
+### ER-01: Invalid URL
+```bash
+pagehaul "not-a-url" 2>&1 || true
+```
+**Expected:** Error message: "Provide a valid URL". Exit code 1.
+
+### ER-02: Non-existent domain
+```bash
+pagehaul https://this-domain-definitely-does-not-exist-12345.com --tier=ultralight 2>&1 || true
+```
+**Expected:** Error message about DNS or connection failure. Does NOT crash or hang infinitely.
+
+### ER-03: Network drop mid-scrape
+```bash
+# With network enabled, start a heavy scrape, then disable WiFi
+# (Manual test — run this when you can physically toggle network)
+pagehaul https://news.ycombinator.com --tier=heavy 2>&1 || true
+```
+**Expected:** Error after timeout. Script does not hang. Exit code 1 with clear message.
+
+### ER-04: Process interruption
+```bash
+# Start a slow scrape, press Ctrl+C
+pagehaul https://httpbin.org/html 2>&1 &
+PID=$!
+sleep 2
+kill $PID
+```
+**Expected:** Process terminates cleanly. No zombie processes. Check with `ps aux | grep chromium` — no orphan browsers.
+
+---
+
+## Content Quality Tests
+
+### CQ-01: Article page
+```bash
+pagehaul https://en.wikipedia.org/wiki/Web_scraping --format=markdown
+```
+**Expected:** Complete article text. No navigation, no sidebar, no "Contents" box. First heading is "# Web scraping".
+
+### CQ-02: SPA shell detection
+```bash
+pagehaul https://www.reddit.com --tier=ultralight --format=markdown
+```
+**Expected:** If ultralight gets only a skeleton page (no real content), auto should escalate to balanced/heavy and return actual content. Minimal "Loading..." text in output.
+
+### CQ-03: Site with anti-bot measures
+```bash
+pagehaul https://www.nowsecure.nl --tier=balanced --format=markdown
+```
+**Expected:** Content returned successfully (stealth plugin evades basic detection). If blocked, must report "Blocked" error clearly.
+
+---
+
+## Performance Tests
+
+### PT-01: Memory usage (ultralight)
+```bash
+# Before
+free -m | grep Mem
+pagehaul https://httpbin.org/html --tier=ultralight > /dev/null
+# After — measure delta
+free -m | grep Mem
+```
+**Expected:** Memory delta < 50MB.
+
+### PT-02: Memory usage (balanced)
+```bash
+free -m | grep Mem
+pagehaul https://httpbin.org/html --tier=balanced > /dev/null 2>&1 || true
+# Wait for browser close
+sleep 2
+free -m | grep Mem
+```
+**Expected:** Peak memory < 250MB. Browser process terminates after scrape.
+
+### PT-03: 10 sequential scrapes
+```bash
+for i in $(seq 1 10); do
+  echo "=== Scrape $i ==="
+  pagehaul https://httpbin.org/html --tier=ultralight > /dev/null 2>&1
+done
+echo "Done"
+```
+**Expected:** All 10 complete. No progressive slowdown (memory leak check). Time per scrape should be consistent (<5s each).
+
+### PT-04: Large page handling
+```bash
+pagehaul https://en.wikipedia.org/wiki/Android_(operating_system) --tier=ultralight --format=markdown | wc -c
+```
+**Expected:** Returns content. Output size should be reasonable (<100KB for cleaned Markdown of a Wikipedia page).
+
+---
+
+## Security Tests
+
+### ST-01: Shell injection in URL
+```bash
+pagehaul "http://example.com'; rm -rf /" 2>&1 || true
+```
+**Expected:** Error message about invalid URL. File system NOT destroyed. Exit code 1.
+
+### ST-02: Path traversal in --out
+```bash
+pagehaul https://httpbin.org/html --out=../../etc/passwd 2>&1 || true
+```
+**Expected:** File written to scripts working directory or error about invalid path (depending on implementation). SHOULD NOT overwrite system files.
+
+### ST-03: Very long URL
+```bash
+LONG_URL="http://example.com/$(python3 -c \"print('a'*10000)\")"
+pagehaul "$LONG_URL" 2>&1 || true
+```
+**Expected:** Error or graceful handling. Does not crash or consume excessive memory.
+
+---
+
+## Cross-Device Tests
+
+| Device | RAM | Android | Chromium | Tested | Notes |
+|--------|-----|---------|----------|--------|-------|
+| Redmi 4 | 2.7GB | 14 | 149.x | | Reference device |
+| Pixel 8 | 8GB | 15 | 149.x | | |
+| Samsung Galaxy S24 | 8GB | 14 | 149.x | | Different WebView variant |
+| OnePlus 12 | 16GB | 14 | 149.x | | |
+| Xiaomi Pad 6 | 8GB | 13 | 149.x | | Tablet form factor |
+
+Run all functional tests (TF-01 through TF-17) on each device before creating a release.
+
+---
+
+## Server Tests (HTTP mode)
+
+### SV-01: Health check
+```bash
+node src/serve.mjs &
+sleep 1
+curl -s http://localhost:7717/health
+```
+**Expected:** `{"ok":true}`
+
+### SV-02: Root endpoint
+```bash
+curl -s http://localhost:7717/
+```
+**Expected:** JSON with `name`, `version`, `endpoints` fields.
+
+### SV-03: Scrape endpoint (markdown)
+```bash
+curl -s "http://localhost:7717/scrape?url=https://example.com"
+```
+**Expected:** `{"ok":true,"tier":"ultralight","format":"markdown","content":"# Example Domain..."}`
+
+### SV-04: Scrape endpoint (JSON)
+```bash
+curl -s "http://localhost:7717/scrape?url=https://example.com&format=json"
+```
+**Expected:** Valid JSON with `ok`, `tier`, `format`, `content` fields. Content is valid JSON.
+
+### SV-05: Scrape with tier
+```bash
+curl -s "http://localhost:7717/scrape?url=https://example.com&tier=light"
+```
+**Expected:** `{"ok":true,"tier":"light",...}`
+
+### SV-06: Missing URL
+```bash
+curl -s "http://localhost:7717/scrape"
+```
+**Expected:** `{"ok":false,"error":"url parameter required"}`
+
+### SV-07: SSRF blocked
+```bash
+curl -s "http://localhost:7717/scrape?url=http://127.0.0.1/admin"
+```
+**Expected:** `{"ok":false,"error":"URL blocked by SSRF protection"}`
+
+### SV-08: Invalid URL
+```bash
+curl -s "http://localhost:7717/scrape?url=not-a-url"
+```
+**Expected:** `{"ok":false,"error":"url must be a valid URL..."}`
+
+### SV-09: Invalid tier
+```bash
+curl -s "http://localhost:7717/scrape?url=https://example.com&tier=turbo"
+```
+**Expected:** `{"ok":false,"error":"invalid tier 'turbo'..."}`
+
+### SV-10: 404 endpoint
+```bash
+curl -s http://localhost:7717/nonexistent
+```
+**Expected:** `{"ok":false,"error":"Unknown endpoint: /nonexistent"}`
+
+### SV-11: Custom port
+```bash
+node src/serve.mjs --port=9999 &
+sleep 1
+curl -s http://localhost:9999/health
+kill %1
+```
+**Expected:** `{"ok":true}` on port 9999.
+
+### SV-12: CORS headers
+```bash
+curl -sI -H "Origin: http://localhost:3000" http://localhost:7717/health | grep -i access-control
+```
+**Expected:** `Access-Control-Allow-Origin: http://localhost:3000`
+
+### SV-13: Graceful shutdown
+```bash
+node src/serve.mjs &
+SERVER_PID=$!
+sleep 1
+kill $SERVER_PID
+sleep 1
+ps aux | grep serve.mjs | grep -v grep || echo "Server stopped"
+```
+**Expected:** "Server stopped" — no orphan processes.
+
+### SV-14: Concurrency
+```bash
+for i in 1 2 3 4 5; do
+  curl -s "http://localhost:7717/scrape?url=https://example.com" &
+done
+wait
+```
+**Expected:** All 5 requests complete. Some may queue due to rate limiting, but no crashes.
+
+### SV-15: Subcommand from scrape.mjs
+```bash
+node src/scrape.mjs serve &
+sleep 1
+curl -s http://localhost:7717/health
+kill %1
+```
+**Expected:** `{"ok":true}` — works via the `scrape serve` subcommand.
+
+---
+
+## Pre-Release Checklist
+
+- [ ] All TF tests pass (TF-01 through TF-26)
+- [ ] All ER tests pass (manual where applicable)
+- [ ] At least one CQ test passes with real-world content
+- [ ] PT-01 and PT-02 show acceptable memory usage
+- [ ] ST-01 through ST-03 pass
+- [ ] Tested on at least 2 different Android devices
+- [ ] Browser version > 120 confirmed (Chromium or Firefox)
+- [ ] `npm install` from scratch works
+- [ ] One-line install command works on fresh Termux
+- [ ] README examples all produce correct output
+- [ ] CHANGELOG updated
+- [ ] Tagged release on GitHub
+
+---
+
+## Quality Targets (Benchmark — 🔲 Not Yet Automated)
+
+> These are the metrics pagehaul must hit to be in the same class as Firecrawl,
+> Crawl4AI, and Jina Reader. None of them publish reproducible benchmarks —
+> this would be a first in the space.
+
+| Metric | How to Measure | Target | Status |
+|--------|---------------|--------|--------|
+| Content extraction precision | % of output that's article text (not nav/ads/boilerplate) | ≥90% | 🔲 |
+| Token efficiency | Markdown output tokens / raw HTML tokens | ≤20% | 🔲 |
+| Tier accuracy (auto mode) | First-try tier that passes quality gate | ≥80% | 🔲 |
+| Anti-detection bypass | Real content from top-50 bot-protected sites | ≥70% | 🔲 |
+| Latency: UltraLight | Median time per page (static HTML) | <2s | 🔲 |
+| Latency: Balanced | Median time per page (JS-rendered) | <15s | 🔲 |
+| Latency: Heavy | Median time per page (SPA) | <45s | 🔲 |
+| OOM safety | Crash-free runs on 2.7GB device | 100% | 🔲 |
+| Markdown fidelity | Headings, links, lists, code blocks preserved from source | ≥95% | 🔲 |
+| Login wall detection | Correctly identifies paywall/login-gated pages | ≥80% | 🔲 |
+
+### Benchmark URL Categories (50 pages planned)
+
+| Category | Count | Examples | What We Measure |
+|----------|-------|----------|-----------------|
+| Static HTML | 10 | httpbin.org/html, Wikipedia, news articles | Baseline extraction speed + precision |
+| JS-heavy | 10 | Hacker News, Reddit old.reddit, GitHub repos | Tier escalation behavior |
+| SPAs | 10 | React/Vue/Next.js apps | Chromium tier correctness |
+| Paywalled | 10 | NYT, Medium, Substack | Login wall detection accuracy |
+| Anti-bot | 10 | Cloudflare-protected, DataDome sites | Stealth bypass rate |
+
+### How to Run the Benchmark (when built)
+
+```bash
+# Future — automated benchmark runner
+cd src && node --test tests/benchmark.mjs
+
+# Manual — score a single page
+node src/scrape.mjs <url> --tier=auto --format=markdown > /tmp/out.md
+# Then inspect /tmp/out.md for precision, fidelity, noise
+```

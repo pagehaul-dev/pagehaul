@@ -1,0 +1,9 @@
+node_modules/
+.cache/
+src/.cache/
+.env
+*.log
+.DS_Store
+
+# Claude Code auto-memory
+.claude/auto-memory/dirty-files*

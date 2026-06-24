@@ -1,0 +1,39 @@
+{
+  "name": "pagehaul",
+  "version": "1.4.0",
+  "description": "Lightweight web scraper CLI — outputs LLM-friendly Markdown, HTML, or JSON. Runs anywhere, even on your phone.",
+  "type": "module",
+  "main": "scrape.mjs",
+  "bin": {
+    "pagehaul": "./pagehaul.mjs"
+  },
+  "scripts": {
+    "start": "node scrape.mjs",
+    "mcp": "node lib/mcp.mjs",
+    "test": "node --experimental-test-module-mocks --test tests/*.mjs"
+  },
+  "keywords": [
+    "web-scraper",
+    "crawler",
+    "llm",
+    "markdown",
+    "cli",
+    "termux",
+    "android",
+    "lightweight",
+    "playwright",
+    "puppeteer"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "@mozilla/readability": "^0.6.0",
+    "cheerio": "^1.2.0",
+    "dompurify": "^3.4.11",
+    "got-scraping": "^4.2.1",
+    "jsdom": "^25.0.0",
+    "playwright-core": "^1.60.0",
+    "puppeteer-extra": "^3.3.6",
+    "puppeteer-extra-plugin-stealth": "^2.11.2",
+    "turndown": "^7.2.4"
+  }
+}
