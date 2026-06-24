@@ -91,7 +91,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 | `.devcontainer/devcontainer.json` | Desktop dev container (Node 24 + Chromium) |
 | `SECURITY.md` | Security policy: threat model, mitigations (SSRF, Chromium), dependency audit, known limitations |
 | `.env.example` | Env vars: PLAYWRIGHT_BROWSERS_PATH=0, CHROMIUM_PATH (optional), PAGEHAUL_BROWSER, NODE_OPTIONS=512MB, NODE_ENV=production, PAGEHAUL_PORT=7717 |
-| `TODO.md` | Pending tasks: section 0 (all 8 launch blockers DONE: SSRF DNS+net.BlockList, CLI name mismatch, install script default REPO_URL, --version flag, server 127.0.0.1+rate limiting, DOMPurify XSS, MCP server, signal handling). Section 1 (code-level: RAM ranges, config docs+XDG paths, readability fallback, process.exit, SPA skip, sitemap SSRF, playwright-core patch — sitemap SSRF DONE, readability fallback DONE). Section 2 (research-backed items -- R2 confirmed/changed). Updated 2026-06-24 |
+| `TODO.md` | Pending tasks: section 0 (all 8 launch blockers DONE), section 1 (all items DONE except RAM ranges, config docs+XDG, playwright-core patch), section 2 (research-backed items — R2 confirmed/changed), section 7 (Tomorrow's priorities: reposisioning, crawl mode, structured extraction, MCP upgrade — ~16 days). Audit report completed at `docs/plans/05-audit-report.md`. Updated 2026-06-24 |
 | `RESEARCH-PROMPT.md` | Deep research prompt for agents: 9 topics (competitors, browser automation, content quality, security hardening, CLI best practices, platform compat, benchmarks, docs/positioning, dependency/versioning), 5-10 research loops per topic with methodology, cites, and deliverables |
 | `docs/research/RECURRING-RESEARCH.md` | Bi-weekly recurring research sweep: delta checks across 9 topics, quick sweep (30 min) and full run workflows, delta report format for round-N/ files, archive management. Next run: 2026-07-08. |
 | `docs/research/ROUND-2-PROMPT.md` | Round-2 research prompt using crawl4ai for web fetching. Same 9 topics + council consultation, with verification/challenge/deepen focus. Compares round-1 vs round-2 findings. |
@@ -106,7 +106,8 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 | `docs/plans/02-crawl-mode.md` | Plan: Add `--crawl` mode for recursive page discovery and fetching — BFS queue, cheerio link extraction, depth limits, output modes |
 | `docs/plans/03-structured-extraction.md` | Plan: Add `--extract` for structured JSON extraction — CSS selectors, XPath, or LLM-assisted (Anthropic/OpenAI) |
 | `docs/plans/04-mcp-improvement.md` | Plan: Upgrade MCP server to multi-tool — scrape (upgraded), crawl, extract, info tools, structured error handling, resource listing, fix mock.module leak |
-| `docs/plans/README.md` | Master plan index: execution order (01->02->03->04), dependency chain, cross-cutting concerns, ~16 day estimate |
+| `docs/plans/05-audit-report.md` | Plan: Comprehensive codebase audit — security + functional + architectural (3-pass parallel). 2 CRITICAL, 12 HIGH, 26 MEDIUM, 14 LOW findings. Sprint 1-3 remediation plan. Completed 2026-06-24 |
+| `docs/plans/README.md` | Master plan index: execution order (01->02->03->04->05), dependency chain, cross-cutting concerns, ~16 day estimate |
 <!-- /AUTO-MANAGED: key-files -->
 
 <!-- AUTO-MANAGED: commands -->
