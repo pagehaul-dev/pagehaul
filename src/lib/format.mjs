@@ -1,0 +1,280 @@
+// ─── CONTENT PROCESSING + OUTPUT FORMATTERS ──────────────────────────────────
+// Extracts readable article content, converts to markdown/HTML/JSON.
+// Uses Mozilla Readability for article extraction, turndown for HTML→Markdown.
+
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const cheerio = require('cheerio');
+const { Readability } = require('@mozilla/readability');
+const TurndownService = require('turndown');
+
+const MAX_TOKENS = parseInt(process.env.SCRAPER_MAX_TOKENS || '0', 10); // 0 = unlimited
+
+// why: DOMPurify (cure53, 0 deps, OpenSSF certified) replaces regex-based cleanHtml.
+// Regex missed: on* event handlers, javascript: URIs, DOM clobbering, mXSS.
+const DOMPurify = require('dompurify');
+const domPurify = DOMPurify(new (require('jsdom').JSDOM)('').window);
+
+/**
+ * Extract readable article content from HTML using Mozilla Readability.
+ * Falls back to cheerio text extraction if Readability fails.
+ * @param {string} html - Raw HTML content
+ * @param {string} url - Source URL (used by JSDOM for base URL resolution)
+ * @returns {Object|null} Parsed article with title, content, textContent, excerpt — or null
+ */
+export function extractReadable(html, url) {
+  try {
+    const doc = new (require('jsdom').JSDOM)(html, { url });
+    const reader = new Readability(doc.window.document);
+    return reader.parse();
+  } catch {
+    try {
+      const $ = cheerio.load(html);
+      $('script, style, nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement').remove();
+      const title = $('title').text().trim() || $('h1').first().text().trim();
+      const body = $('body').text().replace(/\s+/g, ' ').trim();
+      return { title, content: `<div>${body}</div>`, textContent: body, excerpt: body.slice(0, 300) };
+    } catch {
+      return null;
+    }
+  }
+}
+
+/**
+ * Convert HTML to Markdown using turndown.
+ * Uses ATX headings, fenced code blocks, asterisk emphasis, dash bullets.
+ * @param {string} html - Cleaned HTML to convert
+ * @returns {string} Markdown text
+ */
+export function htmlToMarkdown(html) {
+  const turndownService = new TurndownService({
+    headingStyle: 'atx',
+    codeBlockStyle: 'fenced',
+    emDelimiter: '*',
+    bulletListMarker: '-',
+  });
+  return turndownService.turndown(html);
+}
+
+/**
+ * Strip non-content elements from HTML (scripts, styles, nav, ads, cookie banners).
+ * Used for --format=html output and as fallback when Readability fails.
+ * @param {string} html - Raw HTML to clean
+ * @returns {string} Cleaned HTML with only content elements
+ */
+export function cleanHtml(html) {
+  // why: DOMPurify (cure53, OpenSSF certified) strips event handlers, javascript: URIs,
+  // DOM clobbering, and mXSS — classes of XSS that regex-based cleaning missed.
+  let cleaned = domPurify.sanitize(html, {
+    ALLOWED_TAGS: [
+      'h1','h2','h3','h4','h5','h6','p','a','img','ul','ol','li',
+      'table','thead','tbody','tr','th','td',
+      'blockquote','pre','code','em','strong','span','div',
+      'section','article','figure','figcaption',
+      'details','summary','br','hr','sup','sub','small','del','ins','mark',
+    ],
+    ALLOWED_ATTR: ['href','src','alt','title','width','height','class','id','colspan','rowspan','start','type','value'],
+    ALLOW_DATA_ATTR: false,
+  });
+  // why: cheerio content cleanup removes non-semantic elements DOMPurify keeps.
+  // DOMPurify handles security; cheerio handles content filtering (ads, cookies, nav).
+  const $ = cheerio.load(cleaned);
+  $('nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement, ' +
+    '.cookie-consent, .popup, .modal, #cookie-notice, [role="navigation"]').remove();
+  return $.html();
+}
+
+/**
+ * Extract structured metadata from HTML.
+ * Pulls JSON-LD scripts, OpenGraph meta tags, and Twitter Card meta tags.
+ * @param {string} html - Raw HTML content
+ * @returns {Object} Metadata object with jsonLd, openGraph, twitterCard arrays/maps
+ */
+export function extractMetadata(html) {
+  const $ = cheerio.load(html);
+  const jsonLd = [];
+  $('script[type="application/ld+json"]').each((_, el) => {
+    try { jsonLd.push(JSON.parse($(el).html())); } catch {}
+  });
+
+  const openGraph = {};
+  $('meta[property^="og:"]').each((_, el) => {
+    const prop = $(el).attr('property').replace('og:', '');
+    openGraph[prop] = $(el).attr('content') || '';
+  });
+
+  const twitterCard = {};
+  $('meta[name^="twitter:"]').each((_, el) => {
+    const name = $(el).attr('name').replace('twitter:', '');
+    twitterCard[name] = $(el).attr('content') || '';
+  });
+
+  return { jsonLd, openGraph, twitterCard };
+}
+
+/**
+ * Extract tables from HTML as structured data with CSV output.
+ * @param {string} html - Raw HTML content
+ * @returns {Array<Object>} Array of table objects: { headers: string[], rows: string[][], csv: string }
+ */
+export function extractTables(html) {
+  const $ = cheerio.load(html);
+  const tables = [];
+  $('table').each((_, table) => {
+    const $table = $(table);
+    const headers = [];
+    const hasThead = $table.find('thead').length > 0;
+    const hasTbody = $table.find('tbody').length > 0;
+
+    if (hasThead) {
+      $table.find('thead th, thead td').each((_, cell) => {
+        headers.push($(cell).text().trim());
+      });
+    } else {
+      // No thead — first row with th elements is the header
+      const firstRow = $table.find('tr').first();
+      if (firstRow.find('th').length > 0) {
+        firstRow.find('th').each((_, cell) => {
+          headers.push($(cell).text().trim());
+        });
+      }
+    }
+
+    const rows = [];
+    if (hasTbody) {
+      $table.find('tbody tr').each((_, row) => {
+        const cells = [];
+        $(row).find('td').each((_, cell) => { cells.push($(cell).text().trim()); });
+        if (cells.length) rows.push(cells);
+      });
+    } else {
+      const allRows = $table.find('tr');
+      allRows.each((i, row) => {
+        // Skip the header row we already captured
+        if (headers.length > 0 && i === 0 && $(row).find('th').length > 0) return;
+        const cells = [];
+        $(row).find('td, th').each((_, cell) => { cells.push($(cell).text().trim()); });
+        if (cells.length) rows.push(cells);
+      });
+    }
+
+    const csvRows = [headers, ...rows].map(r => r.map(c => `"${c.replace(/"/g, '""')}"`).join(','));
+    tables.push({ headers, rows, csv: csvRows.join('\n') });
+  });
+  return tables;
+}
+
+// ─── YAML FRONT MATTER ───────────────────────────────────────────────────────
+
+function buildFrontMatter(article, metadata) {
+  const lines = ['---'];
+  if (article?.title) lines.push(`title: "${article.title.replace(/"/g, '\\"')}"`);
+  if (article?.byline) lines.push(`author: "${article.byline.replace(/"/g, '\\"')}"`);
+  if (metadata.openGraph.site_name) lines.push(`site: "${metadata.openGraph.site_name}"`);
+  if (metadata.openGraph.type) lines.push(`type: "${metadata.openGraph.type}"`);
+  if (metadata.openGraph.url) lines.push(`url: "${metadata.openGraph.url}"`);
+  if (metadata.openGraph.description) lines.push(`description: "${metadata.openGraph.description}"`);
+  if (metadata.openGraph.image) lines.push(`image: "${metadata.openGraph.image}"`);
+  if (metadata.twitterCard.card) lines.push(`twitter_card: "${metadata.twitterCard.card}"`);
+  if (metadata.jsonLd.length > 0) {
+    lines.push('structured_data:');
+    metadata.jsonLd.forEach(ld => {
+      lines.push(`  - type: "${ld['@type'] || 'unknown'}"`);
+      if (ld.headline) lines.push(`    headline: "${ld.headline.replace(/"/g, '\\"')}"`);
+    });
+  }
+  lines.push('---');
+  return lines.join('\n');
+}
+
+/**
+ * Format scraped HTML into the requested output format.
+ * - markdown: Readability extraction + turndown conversion + link footer
+ * - html: cleaned HTML via cheerio
+ * - json: structured object with title, content, meta, links, metadata, tables
+ * Respects SCRAPER_MAX_TOKENS env var for truncation (~4 chars/token).
+ * @param {string} html - Raw scraped HTML
+ * @param {string} url - Source URL (used for link resolution and Readability)
+ * @param {string} format - Output format: 'markdown' | 'html' | 'json'
+ * @param {Object} [opts] - Options
+ * @param {string} [opts.selector] - CSS selector to scope extraction
+ * @param {boolean} [opts.showMetadata] - Include YAML front matter in markdown
+ * @returns {string} Formatted output ready for stdout or file
+ */
+export function formatOutput(html, url, format, { selector, showMetadata } = {}) {
+  // why: CSS selector scoping — extracts only matching element's HTML before processing
+  if (selector) {
+    const $ = cheerio.load(html);
+    const scoped = $(selector).html();
+    if (scoped) html = `<div>${scoped}</div>`;
+  }
+
+  const metadata = extractMetadata(html);
+
+  switch (format) {
+    case 'json': {
+      const article = extractReadable(html, url);
+      const $ = cheerio.load(html);
+      const title = article?.title || $('title').text().trim() || '';
+      const description = $('meta[name="description"]').attr('content') || '';
+      const links = [];
+      $('a[href]').each((i, el) => {
+        const href = $(el).attr('href');
+        if (href && !href.startsWith('#') && !href.startsWith('javascript:')) {
+          links.push({ text: $(el).text().trim().slice(0, 100), href });
+        }
+      });
+      const tables = extractTables(html);
+      return JSON.stringify({
+        url,
+        title,
+        description,
+        content: article?.textContent || $('body').text().replace(/\s+/g, ' ').trim(),
+        excerpt: article?.excerpt || '',
+        htmlLength: html.length,
+        textLength: (article?.textContent || '').length,
+        linkCount: links.length,
+        links: links.slice(0, 50),
+        metadata,
+        tables: tables.map(t => ({ headers: t.headers, rows: t.rows, csv: t.csv })),
+      }, null, 2);
+    }
+    case 'html':
+      return cleanHtml(html);
+    case 'markdown':
+    default: {
+      const article = extractReadable(html, url);
+      const $ = cheerio.load(html);
+      let markdown = '';
+      // why: --metadata adds YAML front matter for LLM context; off by default
+      if (showMetadata) markdown += buildFrontMatter(article, metadata) + '\n\n';
+      if (article?.content) {
+        const body = htmlToMarkdown(article.content);
+        const header = `# ${article.title}\n\n`;
+        const meta = article.byline ? `*By ${article.byline}*\n\n` : '';
+        markdown += header + meta + body;
+      } else {
+        markdown += htmlToMarkdown(cleanHtml(html));
+      }
+      // Link footer: deduplicated URLs (like Jina Reader's X-With-Links-Summary)
+      const seen = new Set();
+      const urlList = [];
+      $('a[href]').each((i, el) => {
+        const href = $(el).attr('href');
+        if (!href || href.startsWith('#') || /^javascript:/i.test(href) || seen.has(href)) return;
+        let resolved;
+        try { resolved = new URL(href, url).href; } catch { resolved = href; }
+        seen.add(resolved);
+        const text = $(el).text().trim().slice(0, 80) || resolved;
+        urlList.push(`- [${text}](${resolved})`);
+      });
+      if (urlList.length > 0) {
+        markdown += `\n\n---\n\n## Links\n\n${urlList.join('\n')}`;
+      }
+      if (MAX_TOKENS > 0 && markdown.length > MAX_TOKENS * 4) {
+        markdown = markdown.slice(0, MAX_TOKENS * 4) + '\n\n[truncated to token budget]';
+      }
+      return markdown;
+    }
+  }
+}

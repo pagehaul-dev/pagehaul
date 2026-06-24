@@ -1,0 +1,52 @@
+// ─── CONFIG FILE SUPPORT ─────────────────────────────────────────────────────
+// Loads scrape.config.json from project dir or ~/.scrape/config.json.
+// CLI flags always override config file values.
+// Why: every customization previously required editing scrape.mjs source code.
+
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+const DEFAULTS = {
+  tier: 'auto',
+  format: 'markdown',
+  timeout: null,
+  waitUntil: null,
+  proxy: null,
+  concurrency: 1,
+  tierCap: null,
+  noCache: false,
+  noRateLimit: false,
+  verbose: false,
+  quiet: false,
+  headers: {},
+  browser: 'auto',
+};
+
+/**
+ * Load config from file, merged with defaults.
+ * Search order: scrape.config.json in cwd, then ~/.scrape/config.json.
+ * Returns a plain object — no validation beyond what JSON.parse provides.
+ */
+export function loadConfig(startDir = process.cwd()) {
+  const candidates = [
+    path.join(startDir, 'scrape.config.json'),
+    path.join(process.env.HOME || '', '.scrape', 'config.json'),
+  ];
+
+  for (const candidate of candidates) {
+    try {
+      const raw = fs.readFileSync(candidate, 'utf8');
+      const parsed = JSON.parse(raw);
+      // why: spread defaults first so config keys override, but missing
+      // keys fall back to defaults. Silently ignores unknown keys.
+      return { ...DEFAULTS, ...parsed };
+    } catch (err) {
+      // ENOENT = file doesn't exist (normal), other errors = malformed JSON
+      if (err.code !== 'ENOENT') {
+        console.warn(`[config] WARNING: failed to parse ${candidate}: ${err.message}`);
+      }
+    }
+  }
+
+  return { ...DEFAULTS };
+}

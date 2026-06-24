@@ -1,0 +1,74 @@
+// ─── RETRY + RATE LIMITING ───────────────────────────────────────────────────
+// Classifies errors (SSL=non-retryable, 429=exponential backoff, OOM=bail)
+// and applies delay-based rate limiting between scrapes.
+
+const DEFAULT_RATE_LIMIT_MS = 1500;
+
+let _nextAllowedTime = 0;
+
+/**
+ * Rate-limit scrapes to 1.5s minimum between requests.
+ * Blocks if called too soon after the previous scrape.
+ * @returns {Promise<void>} Resolves when safe to proceed
+ */
+export async function rateLimit() {
+  const now = Date.now();
+  if (now < _nextAllowedTime) {
+    const wait = _nextAllowedTime - now;
+    console.error(`[rate-limit] waiting ${wait}ms...`);
+    await new Promise(r => setTimeout(r, wait));
+  }
+  _nextAllowedTime = Date.now() + DEFAULT_RATE_LIMIT_MS;
+}
+
+// why: max 2 retries default — on a 2.7GB RAM device, 3+ retries risk OOM
+// from accumulated Chromium/process state. The auto-tier system handles
+// escalation as the real "retry across strategies".
+/**
+ * Retry a function with error classification and backoff.
+ * - SSL/DNS errors: immediate throw (non-retryable)
+ * - 429/rate-limit: exponential backoff (2s, 4s, 8s... capped at 15s)
+ * - OOM: immediate abort (Chromium state is unrecoverable)
+ * - Other errors: linear backoff (1s, 2s...)
+ * @param {Function} fn - Async function to retry
+ * @param {string} label - Label for log messages (e.g. 'ultralight', 'balanced')
+ * @param {number} maxRetries - Maximum retry attempts (default: 2)
+ * @returns {Promise<*>} Result of fn, or throws after all retries exhausted
+ */
+export async function withRetry(fn, label, maxRetries = 2) {
+  const NON_RETRYABLE_RE = /SSL|CERT|ENOTFOUND|ECONNREFUSED|self[- ]signed|certificate/i;
+  const RATE_LIMIT_RE = /429|rate.?limit|too many requests/i;
+  const OOM_RE = /out of memory|OOM|heap\s+(size|limit|exceed|out|overflow)|killed|ENOMEM/i;
+
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      return await fn();
+    } catch (err) {
+      const msg = err?.message ?? String(err);
+      // SSL/DNS errors — don't retry, they won't self-heal
+      if (NON_RETRYABLE_RE.test(msg)) {
+        console.error(`[retry] ${label} non-retryable: ${msg}`);
+        throw err;
+      }
+      // Rate limit — exponential backoff
+      if (RATE_LIMIT_RE.test(msg)) {
+        const delay = Math.min(2000 * Math.pow(2, attempt), 15000);
+        console.error(`[retry] ${label} rate limited, backing off ${delay}ms...`);
+        await new Promise(r => setTimeout(r, delay));
+        continue;
+      }
+      // OOM — bail immediately, Chromium is toast
+      if (OOM_RE.test(msg)) {
+        console.error(`[retry] ${label} OOM detected, aborting`);
+        throw err;
+      }
+      if (attempt < maxRetries) {
+        const delay = (attempt + 1) * 1000;
+        console.error(`[retry] ${label} attempt ${attempt + 1} failed: ${err.message}. retrying in ${delay}ms...`);
+        await new Promise(r => setTimeout(r, delay));
+      } else {
+        throw err;
+      }
+    }
+  }
+}

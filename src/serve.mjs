@@ -1,0 +1,254 @@
+// ─── HTTP SERVER MODE ────────────────────────────────────────────────────────
+// Lightweight HTTP API wrapping the scraper library. No new dependencies.
+// why: agents (Hermes, Claude Code, OpenAI) prefer HTTP over shell-out.
+// Usage: node src/serve.mjs [--port=7717] or scrape serve [--port=7717]
+
+import { createServer } from 'node:http';
+import { fileURLToPath } from 'node:url';
+import { validateUrl } from './lib/ssrf.mjs';
+import { TIER_ORDER, TIER_FETCH, autoEscalate } from './lib/engine.mjs';
+import { formatOutput } from './lib/format.mjs';
+import { cacheRead, cacheWrite } from './lib/cache.mjs';
+import { withRetry } from './lib/retry.mjs';
+
+const VERSION = '1.4.0';
+const VALID_TIERS = ['auto', 'ultralight', 'light', 'balanced', 'heavy'];
+const VALID_FORMATS = ['markdown', 'html', 'json'];
+
+// ─── QUERY PARSER ────────────────────────────────────────────────────────────
+
+/**
+ * Parse and validate scrape query parameters.
+ * @param {Object} query - Parsed URL search params
+ * @returns {Object} Validated { url, tier, format, selector }
+ * @throws {Error} On missing url, invalid tier/format, or SSRF block
+ */
+export async function parseScrapeQuery(query) {
+  const url = query.url;
+  if (!url) throw new Error('url parameter required');
+
+  let parsedUrl;
+  try { parsedUrl = new URL(url); } catch { throw new Error('url must be a valid URL (http:// or https://)'); }
+  if (!['http:', 'https:'].includes(parsedUrl.protocol)) throw new Error('url must use http:// or https://');
+  if (!(await validateUrl(url))) throw new Error('URL blocked by SSRF protection');
+
+  const tier = (query.tier || 'auto').toLowerCase();
+  if (!VALID_TIERS.includes(tier)) throw new Error(`invalid tier '${query.tier}' — use: ${VALID_TIERS.join(', ')}`);
+
+  const format = (query.format || 'markdown').toLowerCase();
+  if (!VALID_FORMATS.includes(format)) throw new Error(`invalid format '${query.format}' — use: ${VALID_FORMATS.join(', ')}`);
+
+  const selector = query.selector || undefined;
+  return { url, tier, format, selector };
+}
+
+// ─── SCRAPE ORCHESTRATION ────────────────────────────────────────────────────
+// why: delegates to shared engine.mjs — autoEscalate handles quality checks.
+// Server does its own caching via cacheRead/Write in handler, no rate limit
+// (concurrent requests from agents would race on module-level limiter).
+
+async function scrapeUrl(url, tier, format, { selector } = {}) {
+  // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
+  // route through scrapeUrl, so one check covers all entry points.
+  if (!(await validateUrl(url))) throw new Error(`URL blocked by SSRF protection — ${url}`);
+  let html;
+  if (tier === 'auto') {
+    html = await autoEscalate(url, {});
+  } else {
+    const fetchFn = TIER_FETCH[tier];
+    if (!fetchFn) throw new Error(`Unknown tier: ${tier}`);
+    const retries = (tier === 'ultralight' || tier === 'light') ? 1 : 2;
+    html = await withRetry(() => fetchFn(url), tier, retries);
+  }
+  return { content: formatOutput(html, url, format, { selector }), tier };
+}
+
+// ─── RESPONSE HELPERS ────────────────────────────────────────────────────────
+
+function jsonRes(res, status, body) {
+  const data = JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(data),
+  });
+  res.end(data);
+}
+
+function addCors(req, res) {
+  const origin = req.headers.origin;
+  // why: allow localhost origins — agents run on the same device
+  if (origin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+  }
+}
+
+function parseQuery(urlStr) {
+  try {
+    return Object.fromEntries(new URL(urlStr, 'http://x').searchParams);
+  } catch {
+    return {};
+  }
+}
+
+// ─── ROUTE HANDLERS ──────────────────────────────────────────────────────────
+
+// ─── RATE LIMITING (sliding window, per-IP) ──────────────────────────────────
+// why: prevents a single client from OOMing the device with rapid scrape requests.
+const RATE_WINDOW = 60_000;  // 1 minute window
+const RATE_MAX = 30;         // max requests per window
+const _ipHits = new Map();   // ip -> [timestamps]
+
+function checkRateLimit(ip) {
+  const now = Date.now();
+  const hits = (_ipHits.get(ip) || []).filter(t => now - t < RATE_WINDOW);
+  hits.push(now);
+  _ipHits.set(ip, hits);
+  return hits.length <= RATE_MAX;
+}
+
+// why: exports for testing — not part of public API
+export { checkRateLimit, RATE_MAX };
+
+// ─── CONCURRENCY SEMAPHORE ───────────────────────────────────────────────────
+// why: limits concurrent browser scrapes to 2. Each Chromium instance costs ~200-350MB RAM.
+// On a 2.7GB device, 3+ concurrent scrapes trigger OOM kills.
+const MAX_CONCURRENT = 2;
+let _active = 0;
+const _queue = [];
+
+async function acquire() {
+  if (_active < MAX_CONCURRENT) { _active++; return; }
+  await new Promise(resolve => _queue.push(resolve));
+}
+
+function release() {
+  _active--;
+  if (_queue.length) { _active++; _queue.shift()(); }
+}
+
+// why: exports for testing — not part of public API
+export { acquire, release, MAX_CONCURRENT };
+
+function handleRoot(_req, res) {
+  jsonRes(res, 200, {
+    name: 'pagehaul',
+    version: VERSION,
+    endpoints: {
+      'GET /': 'Server info (this page)',
+      'GET /health': 'Health check',
+      'GET /scrape?url=<url>&tier=<tier>&format=<format>&selector=<css>': 'Scrape a URL',
+    },
+    defaults: { tier: 'auto', format: 'markdown' },
+  });
+}
+
+function handleHealth(_req, res) {
+  jsonRes(res, 200, { ok: true });
+}
+
+async function handleScrape(req, res) {
+  // why: per-IP rate limit prevents OOM from rapid-fire scrape requests
+  const ip = req.socket?.remoteAddress || 'unknown';
+  if (!checkRateLimit(ip)) {
+    return jsonRes(res, 429, { ok: false, error: 'Rate limit exceeded. Try again shortly.' });
+  }
+
+  // why: semaphore limits concurrent browser scrapes to prevent OOM on 2.7GB devices
+  await acquire();
+  try {
+    const query = parseQuery(req.url);
+
+    let params;
+    try {
+      params = await parseScrapeQuery(query);
+    } catch (err) {
+      return jsonRes(res, 400, { ok: false, error: err.message });
+    }
+
+    const cached = cacheRead(params.url, params.tier, params.format);
+    if (cached) {
+      return jsonRes(res, 200, { ok: true, tier: params.tier, format: params.format, content: cached, cached: true });
+    }
+
+    const { content, tier } = await scrapeUrl(params.url, params.tier, params.format, { selector: params.selector });
+    cacheWrite(params.url, tier, params.format, content);
+    jsonRes(res, 200, { ok: true, tier, format: params.format, content });
+  } catch (err) {
+    jsonRes(res, 500, { ok: false, error: err.message });
+  } finally {
+    release();
+  }
+}
+
+// ─── REQUEST ROUTER ──────────────────────────────────────────────────────────
+
+async function handleRequest(req, res) {
+  addCors(req, res);
+
+  // why: CORS preflight — agents on localhost may send OPTIONS
+  if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
+  if (req.method !== 'GET') return jsonRes(res, 405, { ok: false, error: 'Method not allowed' });
+
+  const path = req.url.split('?')[0];
+
+  if (path === '/' || path === '') return handleRoot(req, res);
+  if (path === '/health') return handleHealth(req, res);
+  if (path === '/scrape') return handleScrape(req, res);
+
+  jsonRes(res, 404, { ok: false, error: `Unknown endpoint: ${path}` });
+}
+
+// ─── SERVER LIFECYCLE ────────────────────────────────────────────────────────
+
+/**
+ * Start the HTTP server.
+ * @param {Object} [opts] - Server options
+ * @param {number} [opts.port=7717] - Port to listen on
+ * @param {string} [opts.host='127.0.0.1'] - Bind address (default: localhost-only)
+ */
+export async function startServer({ port = 7717, host } = {}) {
+  // why: read env vars — allows persistent config without flags
+  port = Number(process.env.PAGEHAUL_PORT) || port;
+  host = host || process.env.PAGEHAUL_HOST || '127.0.0.1';
+
+  const server = createServer(async (req, res) => {
+    try {
+      await handleRequest(req, res);
+    } catch (err) {
+      // why: catch-all — never let an unhandled error kill the server process
+      console.error(`[serve] unhandled: ${err.message}`);
+      if (!res.headersSent) jsonRes(res, 500, { ok: false, error: 'Internal server error' });
+    }
+  });
+
+  const shutdown = () => {
+    console.error(`\n[serve] shutting down...`);
+    server.close(() => process.exit(0));
+    // why: force-kill after 3s — Chromium may be mid-scrape, don't hang
+    setTimeout(() => process.exit(1), 3000);
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+
+  return new Promise((resolve) => {
+    server.listen(port, host, () => {
+      console.error(`pagehaul server v${VERSION} listening on http://${host}:${port}`);
+      console.error(`  GET http://localhost:${port}/scrape?url=<url>`);
+      console.error(`  GET http://localhost:${port}/health`);
+      console.error(`  Ctrl+C to stop`);
+      resolve(server);
+    });
+  });
+}
+
+export { parseQuery, addCors, handleRequest, scrapeUrl, VERSION };
+
+// why: guard prevents startServer from running when imported by scrape.mjs or tests
+if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
+  startServer().catch(err => {
+    console.error(`Fatal: ${err.message}`);
+    process.exit(1);
+  });
+}

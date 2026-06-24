@@ -1,0 +1,160 @@
+# Frequently Asked Questions — pagehaul
+
+## General
+
+### What is this?
+A 4-tier web scraping CLI that runs anywhere — Linux, macOS, Android/Termux. It fetches any URL, renders JavaScript if needed, and outputs clean Markdown or JSON — designed for AI agents and CLI power users. 8 dependencies. Zero infrastructure. Free and private.
+
+### Why not just use curl or wget?
+`curl` and `wget` don't render JavaScript. Over 60% of modern websites require JS execution to display content. Our scraper automatically escalates from HTTP to full browser rendering as needed.
+
+### Why not crawl4ai or firecrawl?
+crawl4ai and firecrawl are great but heavier. pagehaul has 8 dependencies vs 20-30+, installs in seconds, uses ~0MB idle RAM, and runs on a phone with 2.7GB RAM. No API keys, no cloud services, no accounts. See the README comparison table for hard numbers.
+
+### Do I need an API key?
+No. There are no API keys, no subscriptions, no accounts. It runs entirely on your device.
+
+### Is this legal?
+Web scraping legality depends on the target website's terms of service and your jurisdiction. This tool is a developer utility — what you do with it is your responsibility. We do not endorse scraping copyrighted content or bypassing paywalls.
+
+## Installation
+
+### Do I need Chromium?
+Not necessarily. pagehaul auto-detects any installed browser — Chromium, Chrome, Firefox, or Edge. If you have a browser installed, the installer will detect it and offer to use it. Chromium is only needed for the "balanced" and "heavy" tiers (JS rendering). Firefox is a lighter alternative (~150-250MB vs Chromium's ~200-350MB). The "ultralight" and "light" tiers don't need any browser at all.
+
+### Can I choose which browser to use?
+Yes. Use `--browser=auto|chromium|chrome|firefox|edge` or set `PAGEHAUL_BROWSER=firefox` in your `.env` file. Default is `auto` — pagehaul picks the best available browser.
+
+### The install script fails on npm install
+Try:
+```bash
+pkg install -y nodejs
+npm cache clean --force
+cd ~/scrape && npm install
+```
+If it still fails, check your internet connection and disk space (>500MB free).
+
+### Do I need root?
+No. Termux runs in userspace. No root required. The installer only uses sudo for `apt install chromium-browser` on non-Termux systems, and prompts before doing so.
+
+## Usage
+
+### Which tier should I use?
+**Use `--tier=auto` (default).** It tries each tier in order and stops at the first that returns good content. This is always the fastest option.
+
+| If you know the page type | Use |
+|---|---|
+| Static HTML blog post | `--tier=ultralight` or `--tier=light` |
+| News site with server-rendered content | `--tier=ultralight` |
+| React/Vue app | `--tier=balanced` |
+| Cloudflare-protected or login page | `--tier=heavy` |
+
+### Why is Markdown the default output format?
+LLMs consume Markdown much more efficiently than raw HTML. Markdown is 5-10x smaller than the equivalent HTML, saving tokens and reducing costs. You can still get raw HTML with `--format=html`.
+
+### How do I process 100 URLs?
+Create a text file with one URL per line:
+```bash
+echo "https://example.com" > urls.txt
+echo "https://httpbin.org/html" >> urls.txt
+pagehaul --batch urls.txt --tier=auto --format=markdown
+```
+Each URL is rate-limited (1.5s between requests) to avoid being blocked.
+
+## Performance
+
+### Will this drain my battery?
+- `ultralight` tier: minimal battery impact (~30MB RAM, <3s per page)
+- `light` tier: negligible impact (~0MB RAM, <2s per page)
+- `balanced`/`heavy` tiers: moderate impact (~150-350MB RAM depending on browser, 15-45s). Firefox (~150-250MB) is lighter than Chromium (~200-350MB).
+For extended use, stick to `ultralight`. It handles most pages.
+
+### What about RAM on my 2.7GB device?
+- `ultralight` and `light`: safe — <50MB RAM
+- `balanced` with Firefox: better option (~150MB). Preferred on low-end devices.
+- `balanced` with Chromium: somewhat risky (~200MB). Works if other apps aren't running.
+- `heavy` with Chromium: risky (~350MB). Only use for pages that absolutely need it.
+The script caps Node heap at 512MB to prevent OOM crashes. Use `--browser=firefox` on low-end devices.
+
+### Can I run this on a tablet?
+Yes. Works on any Android device with Termux. Performance depends on RAM.
+
+## Troubleshooting
+
+### "Unsupported platform: android"
+Run the patch script:
+```bash
+bash ~/scrape/patch-playwright.sh
+```
+This happens after every `npm update playwright-core`. The Android platform check must be re-applied.
+
+### "Chromium not found" or "No browser found"
+pagehaul auto-detects browsers. If none are found:
+1. **Linux**: Install a browser: `sudo apt install chromium-browser` or `sudo apt install firefox`
+2. **macOS**: Chrome or Firefox should already be installed at `/Applications/`
+3. **Android/Termux**: `pkg install chromium -y` then re-patch playwright-core
+You can also set `CHROMIUM_PATH=/path/to/browser` in your `.env` file.
+
+### The output is just "Loading..."
+The page is an SPA that renders content entirely in the browser. Use `--tier=balanced` or `--tier=heavy` to force browser rendering.
+
+### npm update broke everything
+Run the update script:
+```bash
+~/scrape/update.sh
+```
+This re-patches playwright-core, verifies browsers, and cleans the cache.
+
+## Security
+
+### Is it safe to run npm modules from the internet?
+We pin specific versions and audit dependencies before releases. See SECURITY.md for the full threat model.
+
+### Does this send my data anywhere?
+No. Zero telemetry. Zero analytics. Zero data collection. The only network traffic is the URLs you explicitly provide.
+
+### Can other apps access my scraped data?
+The cache is stored in `~/scrape/.cache/` — readable by any app on your device (standard Termux file permissions). If you're concerned, clear the cache after use: `rm -rf ~/scrape/.cache`.
+
+## HTTP Server
+
+### How do I run the server?
+```bash
+pagehaul serve
+# or
+node src/scrape.mjs serve
+# or
+node src/serve.mjs
+```
+The server starts on port 7717 by default. Change it with `--port=8888` or `PAGEHAUL_PORT=8888`.
+
+### How do agents connect to the server?
+Any AI tool that can make HTTP requests can call:
+```
+GET http://localhost:7717/scrape?url=<url>&tier=auto&format=markdown
+```
+This returns JSON: `{"ok":true,"tier":"ultralight","format":"markdown","content":"..."}`.
+See `docs/ADVANCED-USAGE.md` for Hermes, Claude Code, and OpenAI integration examples.
+
+### Is the server secure?
+The server binds to localhost only, has no authentication, and blocks SSRF (private IPs, localhost) via the same `validateUrl()` used in CLI mode. It's designed for single-user, device-local use. See SECURITY.md for the full threat model.
+
+### Why port 7717?
+It's uncommon — not used by Scrapy (6800), Chrome DevTools (9222), or common dev servers (3000/5000/8000/8080). Configurable via `--port` or `PAGEHAUL_PORT` env var.
+
+## Comparison
+
+### How does this compare to crawl4ai?
+crawl4ai is a Python library with heavier dependencies (Docker, multiple AI models). pagehaul is a single CLI with 8 npm dependencies, runs on a phone with 2.7GB RAM, and has 0MB idle footprint. crawl4ai requires Docker or a server; pagehaul runs in any terminal.
+
+### How does this compare to firecrawl?
+Firecrawl is a cloud-hosted service with API rate limits and pricing tiers. pagehaul runs locally, is free, has no rate limits, and keeps your data on your device. Firecrawl requires an API key and a network connection to their servers.
+
+### How does this compare to ScrapingBee?
+ScrapingBee costs $49/mo for 5,000 API calls. This is free and unlimited. ScrapingBee works on any device. This keeps data local. This has no latency (localhost).
+
+### How does this compare to the Android app version?
+The Android app (coming soon) is the same engine packaged as a native app. No Termux needed. No command line. Just install from Play Store and your AI agent can use it via HTTP API.
+
+### How does this compare to running Playwright on a server?
+Servers have more RAM, faster CPUs, and no battery limits. A server Playwright setup can handle 100+ concurrent scrapes. This handles 1-10. But a server costs $5-50/mo, needs setup, and your data leaves your control. This is free, zero-setup, and private.
