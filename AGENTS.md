@@ -40,7 +40,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 - **Safety**: SSRF validation pre/post redirect (ssrf.mjs), CAPTCHA detection (captcha.mjs), opt-in robots.txt compliance via --check-robots (robots.mjs), sitemap.xml fetch mode (--sitemap)
 - **Proxy**: Round-robin proxy rotation from file (--proxy-list), HTTP(S) proxy (--proxy)
 - **Quality**: Text density heuristic 0-100 (threshold 40), login wall + paywall detection
-- **Output**: Mozilla Readability extraction, turndown HTML->Markdown, token budget (SCRAPER_MAX_TOKENS), optional screenshot (--screenshot), CSS selector extraction (--selector)
+- **Output**: DOMPurify HTML sanitization (cure53), Mozilla Readability extraction, turndown HTML->Markdown, token budget (SCRAPER_MAX_TOKENS), optional screenshot (--screenshot), CSS selector extraction (--selector), metadata extraction (JSON-LD/OpenGraph/Twitter Card), table extraction
 <!-- /AUTO-MANAGED: architecture -->
 
 <!-- AUTO-MANAGED: key-files -->
@@ -56,7 +56,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 | `src/lib/quality.mjs` | Content quality: scoreContent, detectLoginWall, assessContentQuality (incl CAPTCHA) |
 | `src/lib/cache.mjs` | Disk cache: getCacheKey, cacheRead, cacheWrite (LRU, 100 entries) |
 | `src/lib/fetch.mjs` | All 4 tiers: fetchUltraLight, fetchLight, scrapeBalanced, scrapeHeavy, launchScrape (lazy browser detection, Firefox engine support) |
-| `src/lib/format.mjs` | Output: extractReadable, htmlToMarkdown, cleanHtml, formatOutput, extractTables, addLinkFooter, extractMetadata (JSON-LD, OpenGraph, Twitter Card) |
+| `src/lib/format.mjs` | Output: DOMPurify sanitization (cure53, XSS prevention), extractReadable, htmlToMarkdown, cleanHtml, formatOutput, extractTables, addLinkFooter, extractMetadata (JSON-LD, OpenGraph, Twitter Card) |
 | `src/lib/retry.mjs` | Error handling: withRetry (SSL/rate-limit/OOM classification), rateLimit |
 | `src/lib/config.mjs` | Config file loading: loadConfig (cwd + ~/.scrape/config.json, defaults incl browser:'auto') |
 | `src/lib/engine.mjs` | Shared tier engine: TIER_ORDER, TIER_FETCH, autoEscalate (extracted from scrape.mjs and serve.mjs) |
@@ -74,7 +74,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 | `src/tests/detect.test.mjs` | Browser detection tests: 22 tests covering PATH/macOS/env overrides, version parsing, selectBrowser preference |
 | `src/tests/mcp.test.mjs` | MCP server tests: tools/list schema, initialize handshake, tools/call error handling (unknown tool, missing URL, SSRF-blocked URL, invalid URL), notifications, unknown methods |
 | `src/tests/setup-mocks.mjs` | Shared mock declarations for engine tests (mock.module calls) |
-| `src/package.json` | Dependencies (8 packages) |
+| `src/package.json` | Dependencies (8 runtime + 4 dev), scripts (test/lint/format) |
 | `ARCHITECTURE.md` | Full architecture doc: module structure, data flow, content pipeline, deps |
 | `QUICKSTART.md` | 10-step quick start guide: install → first scrape → HTTP server |
 | `README.md` | Project overview: features, tiers, output formats, AI agent usage, project structure |
