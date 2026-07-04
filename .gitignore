@@ -8,3 +8,6 @@ coverage/
 
 # Claude Code auto-memory
 .claude/auto-memory/dirty-files*
+
+# Session state (auto-generated per-session, never committed)
+CLAUDE-SESSION.md
