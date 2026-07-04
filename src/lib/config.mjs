@@ -18,7 +18,7 @@ const DEFAULTS = {
   noRateLimit: false,
   verbose: false,
   quiet: false,
-  headers: {},
+  headers: [],
   browser: 'auto',
 };
 
