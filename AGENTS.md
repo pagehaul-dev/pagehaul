@@ -11,7 +11,7 @@ Lightweight cross-platform web scraper CLI with 4-tier auto-escalation, outputti
 | Layer | Tech |
 |-------|------|
 | Runtime | Node.js (ES modules, `.mjs`) |
-| HTTP | got-scraping (anti-detection), native fetch() |
+| HTTP | impit (TLS fingerprint impersonation, replaces got-scraping), native fetch() |
 | Browser | puppeteer-extra + stealth plugin (primary), playwright-core (fallback) |
 | HTML | cheerio (cleanup), @mozilla/readability (article extraction) |
 | Markdown | turndown (HTML → Markdown) |
@@ -25,22 +25,25 @@ Three entry points sharing the same library pipeline:
 ```
 CLI: scrape.sh → scrape.mjs → [Config] → [SSRF Check] → [Rate Limit] → [Cache Check] → [Tier 0..3] → [Captcha Detect] → [Content Quality] → [formatOutput] → [Cache Write] → stdout
 HTTP: scrape serve / node serve.mjs → [parseQuery] → [SSRF Check] → [Rate Limit] → [Cache Check] → [Tier 0..3] → [Captcha Detect] → [Content Quality] → [formatOutput] → [Cache Write] → JSON response
-MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrape] → [scrapeUrl] → [Content: formatOutput] → JSON-RPC response over stdout
+MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, crawl, extract, map)] → [tools/call] → scrape (via scrapeUrl), crawl (via crawl.mjs BFS), extract (via extractStructured, NOT scrapeUrl), map (via fetchSitemap + SSRF validate) → JSON-RPC response over stdout
 ```
 
 - **Config**: `scrape.config.json` in cwd or `~/.scrape/config.json` (CLI always wins)
 
-- **Tier 0** (ultralight / Instant): got-scraping, ~30MB, 20s timeout
+- **Tier 0** (ultralight / Instant): impit (formerly got-scraping), ~30MB, 20s timeout
 - **Tier 1** (light / Light): native fetch(), ~0MB, 15s timeout
 - **Tier 2** (balanced / Medium): Chromium + stealth, ~200MB, blocks images/fonts/analytics. Firefox via playwright-core (~150MB) when detected/selected.
 - **Tier 3** (heavy / Heavy): Chromium full, ~350MB, networkidle wait
 - **Auto mode**: tries tiers in order, escalates on quality failure. SPA detected by HTTP tier skips remaining HTTP tiers and jumps to first browser tier (balanced). CAPTCHA detection stops escalation immediately. Browser detection is lazy (first scrape call, not module import) so CLI flags can override before detection runs.
 
-- **Anti-detection**: 40 real browser UAs (ua.mjs), got-scraping TLS/header randomization, puppeteer-extra stealth plugin, --no-rotate-ua to disable per-request UA rotation
+- **Anti-detection**: 40 real browser UAs (ua.mjs), impit TLS/header randomization/impersonation (JA4+), puppeteer-extra stealth plugin, rebrowser-patches (CDP detection fix, Chromium only), --no-rotate-ua to disable per-request UA rotation
 - **Safety**: SSRF validation pre/post redirect with per-hop DNS resolution + net.Blocklist CIDR blocking (ssrf.mjs, OWASP May 2025), CAPTCHA detection (captcha.mjs), opt-in robots.txt compliance via --check-robots (robots.mjs), sitemap.xml fetch mode (--sitemap)
 - **Proxy**: Round-robin proxy rotation from file (--proxy-list), HTTP(S) proxy (--proxy)
 - **Quality**: Text density heuristic 0-100 (threshold 40), login wall + paywall detection
 - **Output**: DOMPurify HTML sanitization (cure53), Mozilla Readability extraction, turndown HTML->Markdown, token budget (SCRAPER_MAX_TOKENS), optional screenshot (--screenshot), CSS selector extraction (--selector), metadata extraction (JSON-LD/OpenGraph/Twitter Card), table extraction
+- **Extraction** (Plan 06): Multi-field CSS extraction via --extract spec (field=selector|attr format, max 37 keys, max depth 5). extractStructured() in extract.mjs returns JSON with source attribution. Bypasses scrapeUrl() — fetches HTML directly via fetchLight + validateUrl.
+- **Crawl** (Plan 06): BFS deep crawl via --crawl, --crawl-depth, --crawl-max-pages. crawl() async generator in crawl.mjs yields {url, html, depth, links} raw HTML. HTTP tiers only (no browser). SSRF validation on every discovered link before BFS queue entry. Rate-limited (default 1000ms delay), same-domain by default.
+- **Browser pool** (Plan 06): createBrowserPool()/closeBrowserPool() in fetch.mjs for batch mode. Reuses one Chromium with incognito contexts (~250MB peak vs N*200MB). Bypasses launchScrape() entirely. Single-URL scrapes still use launchScrape().
 <!-- /AUTO-MANAGED: architecture -->
 
 <!-- AUTO-MANAGED: key-files -->
@@ -50,12 +53,14 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 |------|---------|
 | `src/scrape.mjs` | Entry point: CLI, dispatch, auto-scrape, batch, sitemap, serve subcommand (exports parseArgs/setVerbosity/TIER_ORDER, delegates tier logic to engine.mjs, dynamic imports for serve.mjs + robots.mjs). Features: --version flag, --quiet/--verbose verbosity, --check-robots, --tierCap enforcement, clig.dev-compliant 100ms status print before browser launch, SPA skip in auto mode, signal handling (SIGINT/SIGTERM -> triggerShutdown from fetch.mjs + 10s force-exit pkill safety net, double-trigger guard), process.exit replaced with thrown Error for unknown tier |
 | `src/serve.mjs` | HTTP server: startServer, handleRequest, parseScrapeQuery, parseQuery, addCors, scrapeUrl, VERSION, checkRateLimit, RATE_MAX, acquire, release, MAX_CONCURRENT (~256 lines, SSRF validation centralised in scrapeUrl shared with MCP entry point, rate limit 30/min per-IP, concurrency semaphore max 2, delegates tier logic to engine.mjs, default bind 127.0.0.1) |
-| `src/lib/mcp.mjs` | MCP server: handleRequest, TOOLS (~140 lines, Model Context Protocol over stdio transport, JSON-RPC 2.0 methods: initialize, tools/list, tools/call, notifications/initialized, reuses scrapeUrl from serve.mjs) |
+| `src/lib/mcp.mjs` | MCP server: handleRequest, TOOLS (~300 lines after Plan 06 expansion to 4 tools: scrape, crawl, extract, map. Model Context Protocol over stdio transport, JSON-RPC 2.0 methods: initialize, tools/list, tools/call, notifications/initialized. Crawl tool wraps crawl.mjs async generator, extract tool wraps extractStructured with direct fetchLight (not scrapeUrl), map tool wraps fetchSitemap with SSRF validation on every discovered URL. All tools have outputSchema annotations.) |
 | `src/lib/detect.mjs` | Browser detection: detectBrowsers, selectBrowser, formatBrowserList, printBrowserInfo (Chrome/Chromium/Firefox/Edge) |
 | `src/lib/ssrf.mjs` | SSRF protection: validateUrl (DNS resolution + CIDR blocking per OWASP May 2025, fail-closed, IPv6 ULA fc00::/7), validateFinalUrl, createRedirectHook (got v14 async, throws on blocked redirect) |
 | `src/lib/quality.mjs` | Content quality: scoreContent, detectLoginWall, assessContentQuality (incl CAPTCHA) |
 | `src/lib/cache.mjs` | Disk cache: getCacheKey, cacheRead, cacheWrite (LRU, 100 entries) |
-| `src/lib/fetch.mjs` | All 4 tiers: fetchUltraLight, fetchLight, scrapeBalanced, scrapeHeavy, launchScrape (lazy browser detection, Firefox engine support via playwright-core, undici ProxyAgent for native fetch, AbortController signal for SIGINT/SIGTERM clean shutdown, per-hop SSRF redirect validation via manual redirect loop) |
+| `src/lib/crawl.mjs` | BFS crawl engine (Plan 06, NEW): crawl() async generator yields {url, html, depth, links} raw HTML. SSRF validation on every discovered link before BFS queue entry. HTTP tiers only (no browser). Same-domain scoping, delay-based rate limiting. Uses cheerio for link extraction, fetchLight/fetchUltraLight, validateUrl. |
+| `src/lib/extract.mjs` | Structured extraction (Plan 06, NEW): parseExtractSpec() parses field=selector|attr specs, extractStructured() runs multi-field CSS extraction via cheerio with source attribution (selector path + offset). Max 37 fields, max depth 5. Fetches HTML directly via fetchLight + validateUrl (NOT via scrapeUrl). |
+| `src/lib/fetch.mjs` | All 4 tiers: fetchUltraLight, fetchLight, scrapeBalanced, scrapeHeavy, launchScrape (lazy browser detection, Firefox engine support via playwright-core, undici ProxyAgent for native fetch, AbortController signal for SIGINT/SIGTERM clean shutdown, per-hop SSRF redirect validation via manual redirect loop). Plan 06 additions: impit import (replaces got-scraping), rebrowser-patches CDP fix (Chromium only), native markdown detection via Accept: text/markdown header + \x00MD: prefix marker, createBrowserPool()/closeBrowserPool() for batch mode reuse. |
 | `src/lib/format.mjs` | Output: DOMPurify sanitization (cure53, XSS prevention — strips on* handlers, javascript: URIs, DOM clobbering, mXSS), extractReadable, htmlToMarkdown, cleanHtml, formatOutput, extractTables (structured CSV output), addLinkFooter, extractMetadata (JSON-LD, OpenGraph, Twitter Card). Readability fallback returns cleaned HTML (not flat text) preserving headings/lists/links |
 | `src/lib/retry.mjs` | Error handling: withRetry (SSL/rate-limit/OOM classification), rateLimit |
 | `src/lib/config.mjs` | Config file loading: loadConfig (cwd + ~/.scrape/config.json, defaults incl browser:'auto') |
@@ -91,7 +96,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 | `.devcontainer/devcontainer.json` | Desktop dev container (Node 24 + Chromium) |
 | `SECURITY.md` | Security policy: threat model, mitigations (SSRF, Chromium), dependency audit, known limitations |
 | `.env.example` | Env vars: PLAYWRIGHT_BROWSERS_PATH=0, CHROMIUM_PATH (optional), PAGEHAUL_BROWSER, NODE_OPTIONS=512MB, NODE_ENV=production, PAGEHAUL_PORT=7717 |
-| `TODO.md` | Pending tasks: section 0 (all 8 launch blockers DONE), section 1 (all items DONE except RAM ranges, config docs+XDG, playwright-core patch), section 2 (research-backed items — R2 confirmed/changed), section 7 (Tomorrow's priorities: repositioning, crawl mode, structured extraction, MCP upgrade — ~16 days). Audit report at `docs/plans/05-audit-report.md`. Research-driven plan at `docs/plans/06-research-driven-improvement.md`. Updated 2026-06-24 |
+| `TODO.md` | Pending tasks: section 0 (all 8 launch blockers DONE), section 1 (all items DONE except RAM ranges, config docs+XDG, playwright-core patch), section 2 (research-backed items — R2 confirmed/changed), section 7 (Priorities: repositioning, crawl mode, structured extraction, MCP upgrade, browser pool — ~16 days, Plan 06). Audit report at `docs/plans/05-audit-report.md`. Active plan: `plan.md` (Plan 06 — 9-task execution plan). Updated 2026-07-04 |
 | `RESEARCH-PROMPT.md` | Deep research prompt for agents: 9 topics (competitors, browser automation, content quality, security hardening, CLI best practices, platform compat, benchmarks, docs/positioning, dependency/versioning), 5-10 research loops per topic with methodology, cites, and deliverables |
 | `docs/research/RECURRING-RESEARCH.md` | Bi-weekly recurring research sweep: delta checks across 9 topics, quick sweep (30 min) and full run workflows, delta report format for round-N/ files, archive management. Next run: 2026-07-08. |
 | `docs/research/ROUND-2-PROMPT.md` | Round-2 research prompt using crawl4ai for web fetching. Same 9 topics + council consultation, with verification/challenge/deepen focus. Compares round-1 vs round-2 findings. |
@@ -109,6 +114,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list] → [tools/call scrap
 | `docs/plans/04-mcp-improvement.md` | Plan: Upgrade MCP server to multi-tool — scrape (upgraded), crawl, extract, info tools, structured error handling, resource listing, fix mock.module leak |
 | `docs/plans/05-audit-report.md` | Plan: Comprehensive codebase audit — security + functional + architectural (3-pass parallel). 2 CRITICAL, 12 HIGH, 26 MEDIUM, 14 LOW findings. Sprint 1-3 remediation plan. Completed 2026-06-24 |
 | `docs/plans/06-research-driven-improvement.md` | Plan: Research-driven re-prioritization from competitive analysis of 24 tools. 6 patterns: impit migration (CRITICAL), rebrowser-patches, native markdown detection, structured extraction, deep crawl, MCP expansion. Sprint 1-3 plan (~17d). Created 2026-07-04 |
+| `plan.md` | Active execution plan (Plan 06 — research-driven improvements): 9 tasks across 3 sprints. Goal: strengthen moat via impit migration, rebrowser-patches, native markdown, browser pool, structured extraction, deep crawl, MCP expansion, README repositioning. Critical path: Task 2 (impit) -> Task 5 (pool) -> Task 8 (MCP). Created 2026-07-04, actively executing. |
 | `docs/plans/README.md` | Master plan index: execution order (01->02->03->04->05->06), dependency chain, cross-cutting concerns, ~17 day estimate |
 <!-- /AUTO-MANAGED: key-files -->
 
@@ -290,12 +296,18 @@ confirmed active CVEs (CVE-2026-43929, CVSS 8.2) targeting our exact SSRF patter
 - `PLAYWRIGHT_BROWSERS_PATH=0` prevents Playwright from downloading its own Chromium
 - `CHROMIUM_PATH` env var must point to Termux chromium-binary; Chromium not found emits a warning at import time
 - Cache key = base64url of `url|tier|format`, truncated to 64 chars — cache is tier+format specific
-- `PAGEHAUL_PORT` env var sets the server port (fallback to `--port` flag, then 7717)
+- `PAGEHAULT_PORT` env var sets the server port (fallback to `--port` flag, then 7717)
 - Puppeteer-extra loaded via try/catch — silently falls back to playwright-core if unavailable
-- Undici ProxyAgent loaded via try/catch — proxy support silently disabled if undici is unavailable (Node < 18)
+- Undici ProxyAgent loaded via try/catch — proxy support silently disabled if undici is unavailable (Node &lt; 18)
 - Proxy env var `SCRAPER_PROXY` used as fallback when no --proxy or --proxy-list is given
 - `--proxy-list` creates a round-robin rotator; each URL in a batch chunk gets the next proxy
 - `robots.txt` is opt-in via `--check-robots` flag — not checked by default (unlike what earlier docs said)
 - MCP server runs over stdio — no HTTP server, no network port. It imports `scrapeUrl` from `serve.mjs` but does not start the HTTP server.
 - MCP test file (`mcp.test.mjs`) imports `handleRequest` directly — tests exercise the JSON-RPC handler without needing a transport layer.
+- impit (Plan 06): Verify `hooks.beforeRedirect` compatibility with SSRF module. If incompatible, fall back to manual redirect loop (same pattern as fetchLight line 174). ARM64 fallback: keep got-scraping if impit native compilation fails.
+- rebrowser-patches (Plan 06): APPLY TO CHROMIUM ONLY. Applying to Firefox (Marionette, not CDP) is at best a no-op, at worst a crash. Verify export name via `import('rebrowser-patches').then(m => console.log(Object.keys(m)))`.
+- Native markdown (Plan 06): `Accept: text/markdown` header falls through to normal pipeline if server ignores it. Return type preserved via `\x00MD:` prefix marker — formatOutput checks prefix, strips it, returns text as-is. No interface change needed.
+- Browser pool (Plan 06): Pool reuses one Chromium with incognito contexts. Bypasses `launchScrape()` entirely. Single-URL scrapes still use `launchScrape()`. Pool must be closed in signal handler alongside `triggerShutdown()` — pool close is idempotent.
+- Crawl (Plan 06): SSRF validation on EVERY discovered link before BFS queue entry (defense-in-depth — not just at fetch time). HTTP tiers only (no browser, saves RAM on 2.7GB devices). Returns raw HTML, not formatted (saves Readability overhead).
+- Extract (Plan 06): Bypasses `scrapeUrl()` — fetches HTML directly via `fetchLight` + `validateUrl()`. Different return type (JSON object with fields, not formatted string). Uses separate cache key: `format: 'extract'`.
 <!-- /AUTO-MANAGED: gotchas -->
