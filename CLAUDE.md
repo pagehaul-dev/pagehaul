@@ -112,3 +112,49 @@ Raise the coalesce threshold to **8 tool calls** for this project. Pagehaul sess
 - Raw CLI commands containing credentials — use placeholder notation (`$PROXY_URL`)
 - Files that don't exist yet — reference the plan phase instead
 - Duplicate TODO.md content — reference sections by number
+
+## Emergency Protocols
+
+> Rules for recovering when implementation goes wrong during plan execution.
+> Applies to subagent-driven-development and any multi-task execution.
+
+### Build Fails
+
+1. Do NOT blindly fix — diagnose first
+2. Check if the error is pre-existing or introduced by your changes: `git stash && cd src && npm test && git stash pop`
+3. If pre-existing → note it, continue with your task
+4. If introduced → use `build-error-resolver` agent to fix only what you broke
+5. Re-run gate: `cd src && npm test`
+6. Never fix unrelated issues during a task — log them for later
+
+### Test Fails
+
+1. Check if the test is wrong or the code is wrong
+2. If the test asserts correct behavior → fix the code
+3. If the test is outdated/wrong → update the test with documented rationale
+4. Never delete a failing test to make the gate pass
+5. If the failure is flaky (passes on retry) → quarantine it, don't ignore it
+
+### Subagent Gets Stuck
+
+1. Re-dispatch with more context (exact file contents, interfaces, examples)
+2. If still stuck, break into smaller tasks (≤200 words per task spec)
+3. If still stuck after 2 attempts, escalate to human — do not force through
+4. Never let a subagent "wing it" because it's stuck
+
+### Scope Creep Detected
+
+1. Stop implementing immediately
+2. Document what you found (new file, new dependency, unexpected coupling)
+3. Ask: "This wasn't in the plan. Should I add it, or defer it?"
+4. Continue with the original plan unless directed otherwise
+5. Scope creep during execution is the #1 cause of unfinished plans
+
+### Context Loss After Compaction
+
+1. Read `CLAUDE-SESSION.md` for session state
+2. Read `.superpowers/sdd/progress.md` for task-level progress
+3. Run `git log --oneline` to verify what's been committed
+4. Re-run the last completed task's verify command to confirm state
+5. Resume at the first incomplete task — do NOT re-dispatch completed tasks
+6. If ledger is missing, re-read the plan and re-run all verify commands sequentially — first failure = resume point
