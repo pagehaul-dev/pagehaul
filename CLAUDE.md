@@ -53,3 +53,62 @@ Security is not optional, not deferred, not "nice to have" — it is a launch bl
 - Proxy credentials must never appear in logs or error messages.
 - Every new function handling URLs, HTML, or user input gets a security review before merge.
 - No `eval()`, `Function()`, or dynamic code execution — this is a hard boundary.
+
+## Session State
+
+Maintain `CLAUDE-SESSION.md` in project root per the global `session-template.md` format.
+The file is in `.gitignore` — session-local state, never committed to the repo.
+
+### Project-specific recovery steps
+
+On session start or after compaction, read `CLAUDE-SESSION.md` and follow these steps:
+
+1. Read the current plan file (`docs/plans/XX-*.md`) referenced in CLAUDE-SESSION.md for full phase context.
+2. Read TODO.md for the section referenced in CLAUDE-SESSION.md — do not re-summarize it.
+3. Check `git status` and `git branch --show-current` for uncommitted work.
+4. Run `cd src && npm test` to confirm baseline.
+5. Run `node src/scrape.mjs https://example.com --tier=ultralight` to confirm a live scrape works.
+6. If the session was changing browser-tier code: also test `node src/scrape.mjs https://example.com --tier=balanced`
+7. If the session modified `ssrf.mjs`, `format.mjs`, `fetch.mjs`, `serve.mjs`, or proxy code: re-read security findings in CLAUDE.md "Active vulnerabilities" section.
+8. Check whether the MCP server or HTTP server was running and needs restarting.
+
+### Active files conventions
+
+Prefix the entry point that drove each change:
+
+- `[CLI]` — changes driven by `scrape.mjs`
+- `[HTTP]` — changes driven by `serve.mjs`
+- `[MCP]` — changes driven by `mcp.mjs`
+- `[shared]` — changes affecting all entry points
+
+Example: `[shared] src/lib/ssrf.mjs — redirect hook SSRF validation`
+
+### Security-reviewed tracking
+
+After editing any file that handles URLs, HTML, or user input, add a `Security Reviewed:` line:
+
+```
+Security Reviewed: YES (hash: <commit-hash>)
+```
+
+If the line is missing or the hash does not match HEAD, the first recovery step should be a security review.
+
+### When to update
+
+All standard triggers from the global template apply. Additionally:
+
+- After crossing a security boundary (SSRF, DOMPurify, bind address, proxy code)
+- After switching between entry points (CLI → HTTP → MCP)
+- After a live scrape verification passes or fails
+- After spawning an agent that returns research changing a design decision
+
+### Coalesce window
+
+Raise the coalesce threshold to **8 tool calls** for this project. Pagehaul sessions are dense (architecture reading, focused edits, test loops) — the default 5-call window updates too frequently.
+
+### What NOT to write
+
+- Proxy credentials, env var values, API keys, or private IPs in any field
+- Raw CLI commands containing credentials — use placeholder notation (`$PROXY_URL`)
+- Files that don't exist yet — reference the plan phase instead
+- Duplicate TODO.md content — reference sections by number
