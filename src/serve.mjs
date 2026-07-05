@@ -10,6 +10,8 @@ import { TIER_FETCH, autoEscalate } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { cacheRead, cacheWrite } from './lib/cache.mjs';
 import { withRetry } from './lib/retry.mjs';
+import { extractStructured } from './lib/extract.mjs';
+import { fetchLight, fetchUltraLight } from './lib/fetch.mjs';
 
 const VERSION = '1.4.0';
 const VALID_TIERS = ['auto', 'ultralight', 'light', 'balanced', 'heavy'];
@@ -153,6 +155,7 @@ function handleRoot(_req, res) {
       'GET /': 'Server info (this page)',
       'GET /health': 'Health check',
       'GET /scrape?url=<url>&tier=<tier>&format=<format>&selector=<css>': 'Scrape a URL',
+      'GET /extract?url=<url>&extract=<spec>': 'Structured extraction (e.g. extract=title=h1|text)',
     },
     defaults: { tier: 'auto', format: 'markdown' },
   });
@@ -204,6 +207,36 @@ async function handleScrape(req, res) {
   }
 }
 
+async function handleExtract(req, res) {
+  // why: no rate limit or semaphore — extraction uses HTTP-only tiers (no browser),
+  // so OOM is not a risk from this endpoint.
+  const query = parseQuery(req.url);
+
+  const url = query.url;
+  if (!url) return jsonRes(res, 400, { ok: false, error: 'url parameter required' });
+  const extractSpec = query.extract;
+  if (!extractSpec) return jsonRes(res, 400, { ok: false, error: 'extract parameter required' });
+
+  if (!(await validateUrl(url))) {
+    return jsonRes(res, 400, { ok: false, error: `URL blocked by SSRF protection — ${url}` });
+  }
+
+  const cached = cacheRead(url, 'light', 'extract');
+  if (cached) return jsonRes(res, 200, { ok: true, content: JSON.parse(cached), cached: true });
+
+  let html;
+  try {
+    html = await fetchLight(url, { timeout: Number(query.timeout) || 15000 });
+  } catch {
+    // ponytail: fallback to ultralight if light fails
+    html = await fetchUltraLight(url, { timeout: Number(query.timeout) || 15000 });
+  }
+
+  const result = extractStructured(html, extractSpec, url);
+  cacheWrite(url, 'light', 'extract', JSON.stringify(result));
+  jsonRes(res, 200, { ok: true, content: result });
+}
+
 // ─── REQUEST ROUTER ──────────────────────────────────────────────────────────
 
 async function handleRequest(req, res) {
@@ -221,6 +254,7 @@ async function handleRequest(req, res) {
   if (path === '/' || path === '') return handleRoot(req, res);
   if (path === '/health') return handleHealth(req, res);
   if (path === '/scrape') return handleScrape(req, res);
+  if (path === '/extract') return handleExtract(req, res);
 
   jsonRes(res, 404, { ok: false, error: `Unknown endpoint: ${path}` });
 }
@@ -261,6 +295,7 @@ export async function startServer({ port = 7717, host } = {}) {
     server.listen(port, host, () => {
       console.error(`pagehaul server v${VERSION} listening on http://${host}:${port}`);
       console.error(`  GET http://localhost:${port}/scrape?url=<url>`);
+      console.error(`  GET http://localhost:${port}/extract?url=<url>&extract=<spec>`);
       console.error(`  GET http://localhost:${port}/health`);
       console.error(`  Ctrl+C to stop`);
       resolve(server);

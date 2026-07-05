@@ -37,7 +37,8 @@ import { TIER_ORDER, TIER_FETCH, autoEscalate } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { loadConfig } from './lib/config.mjs';
 import { loadProxyList, createRotator } from './lib/proxy.mjs';
-import { triggerShutdown, createBrowserPool, extractFromContext, closeBrowserPool, BALANCED_BLOCK_PATTERNS, HEAVY_BLOCK_PATTERNS } from './lib/fetch.mjs';
+import { triggerShutdown, createBrowserPool, extractFromContext, closeBrowserPool, BALANCED_BLOCK_PATTERNS, HEAVY_BLOCK_PATTERNS, fetchLight, fetchUltraLight } from './lib/fetch.mjs';
+import { extractStructured } from './lib/extract.mjs';
 import { execFileSync } from 'node:child_process';
 import { VERSION } from './serve.mjs';
 
@@ -96,8 +97,13 @@ function parseArgs(args) {
       out['no-rotate-ua'] = true;
       continue;
     }
-    const [key, val] = arg.replace(/^--/, '').split('=');
-    out[key] = val === undefined ? true : val;
+    // ponytail: split on first = only, so values containing = (e.g. --extract=title=h1|text) work
+    const eqIdx = arg.indexOf('=');
+    if (eqIdx === -1) {
+      out[arg.slice(2)] = true;
+    } else {
+      out[arg.slice(2, eqIdx)] = arg.slice(eqIdx + 1);
+    }
   }
   if (headers.length > 0) out.headers = headers;
   return { url, ...out };
@@ -388,6 +394,7 @@ Verbose: --verbose  Tier selection + timing
 Quiet:   --quiet  Clean stderr for piping
 Extract: --selector=<css>  Scope extraction to CSS selector
 Meta:    --metadata  Include YAML front matter in markdown
+Structured: --extract=<spec>  Multi-field extraction (e.g. "title=h1|text,price=.price|text")
 Robots:  --check-robots  Respect robots.txt before scraping
 Sitemap: --sitemap  Fetch and list sitemap URLs (no scrape)
 Cap:     --tierCap=<tier>  Max tier for auto mode (default: all)
@@ -504,6 +511,43 @@ async function main() {
       rotator,
       checkRobots: merged['check-robots'],
     });
+    process.exit(0);
+  }
+
+  // why: --extract is a separate mode — fetches HTML via HTTP tiers (no browser), runs
+  // extractStructured(), outputs JSON. Separate cache key space (format: 'extract') so
+  // extract results don't collide with markdown cache.
+  if (merged.extract) {
+    if (!merged.url) throw new Error('URL is required for extraction');
+
+    if (!(await validateUrl(merged.url))) {
+      throw new Error(`URL blocked by SSRF protection — ${merged.url}`);
+    }
+
+    if (!merged['no-cache'] && !merged.noCache) {
+      const cached = cacheRead(merged.url, 'light', 'extract');
+      if (cached) {
+        log(`[cache] HIT for ${merged.url}`);
+        process.stdout.write(cached);
+        process.exit(0);
+      }
+    }
+
+    log(`[extract] fetching ${merged.url}`);
+    const startTime = Date.now();
+    let html;
+    try {
+      html = await fetchLight(merged.url, { timeout: merged.timeout });
+    } catch {
+      // ponytail: fallback to ultralight if light fails (e.g. anti-bot pages)
+      html = await fetchUltraLight(merged.url, { timeout: merged.timeout });
+    }
+    log(`[extract] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s, ${html.length} chars`);
+
+    const result = extractStructured(html, merged.extract, merged.url);
+    const json = JSON.stringify(result, null, 2);
+    cacheWrite(merged.url, 'light', 'extract', json);
+    process.stdout.write(json);
     process.exit(0);
   }
 
