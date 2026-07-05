@@ -37,7 +37,7 @@ import { TIER_ORDER, TIER_FETCH, autoEscalate } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { loadConfig } from './lib/config.mjs';
 import { loadProxyList, createRotator } from './lib/proxy.mjs';
-import { triggerShutdown } from './lib/fetch.mjs';
+import { triggerShutdown, createBrowserPool, extractFromContext, closeBrowserPool, BALANCED_BLOCK_PATTERNS, HEAVY_BLOCK_PATTERNS } from './lib/fetch.mjs';
 import { execFileSync } from 'node:child_process';
 import { VERSION } from './serve.mjs';
 
@@ -277,65 +277,86 @@ async function runBatch(
     `Processing ${urls.length} URLs with tier=${tier}, format=${format}, concurrency=${maxConcurrent}...`,
   );
 
+  // why: pool only activates when tier is explicitly balanced or heavy (not auto).
+  // Proxy rotation is not supported in pooled mode — --proxy-list falls through to runScrape.
+  const usePool = (tier === 'balanced' || tier === 'heavy') && !rotator;
+  let pool = null;
+  if (usePool) {
+    pool = await createBrowserPool({ proxy });
+  }
+
   const batchStart = Date.now();
   let doneCount = 0;
 
-  for (let i = 0; i < urls.length; i += maxConcurrent) {
-    const chunk = urls.slice(i, i + maxConcurrent);
-    const scrapeOpts = {
-      noCache,
-      noRateLimit,
-      timeout,
-      waitUntil,
-      proxy,
-      maxTierIdx,
-      selector,
-      showMetadata,
-      customHeaders,
-      screenshot,
-      noRotateUA,
-      checkRobots,
-    };
+  try {
+    for (let i = 0; i < urls.length; i += maxConcurrent) {
+      const chunk = urls.slice(i, i + maxConcurrent);
+      const scrapeOpts = {
+        noCache, noRateLimit, timeout, waitUntil, proxy, maxTierIdx,
+        selector, showMetadata, customHeaders, screenshot, noRotateUA, checkRobots,
+      };
 
-    const results = await Promise.allSettled(
-      chunk.map(async (url) => {
-        if (!(await validateUrl(url))) return { blocked: true, url };
-        // why: proxy-list rotation — each URL gets the next proxy in round-robin
-        const urlOpts = rotator ? { ...scrapeOpts, proxy: rotator.next() } : scrapeOpts;
-        return runScrape(url, tier, format, urlOpts);
-      }),
-    );
+      const results = await Promise.allSettled(
+        chunk.map(async (url) => {
+          if (!(await validateUrl(url))) return { blocked: true, url };
 
-    for (let j = 0; j < results.length; j++) {
-      const r = results[j];
-      doneCount++;
+          if (pool) {
+            // why: pool reuses one browser with incognito contexts per URL
+            const ctx = await pool.borrow();
+            try {
+              const { content } = await extractFromContext(ctx, url, {
+                waitUntil: waitUntil || (tier === 'heavy' ? 'networkidle' : 'domcontentloaded'),
+                timeout: Number(timeout) || (tier === 'heavy' ? 45000 : 25000),
+                blockPatterns: tier === 'balanced' ? BALANCED_BLOCK_PATTERNS : HEAVY_BLOCK_PATTERNS,
+                customHeaders,
+                screenshot,
+                noRotateUA,
+              });
+              return formatOutput(content, url, format, { selector, showMetadata });
+            } finally {
+              await pool.return(ctx);
+            }
+          }
 
-      if (r.status === 'rejected') {
-        logError(`ERROR [${doneCount}/${urls.length}]: ${r.reason.message}`);
-        continue;
-      }
-
-      if (r.value?.blocked) {
-        log(`[${doneCount}/${urls.length}] SSRF blocked: ${r.value.url}`);
-        continue;
-      }
-
-      // why: index check preserves \n separator between outputs (no leading separator)
-      const isFirst = i === 0 && j === 0;
-      process.stdout.write(isFirst ? r.value : '\n---\n' + r.value);
-
-      // why: progress with ETA only shown under verbose, not --quiet
-      const elapsed = (Date.now() - batchStart) / 1000;
-      const avg = elapsed / doneCount;
-      const remaining = (urls.length - doneCount) * avg;
-      logVerbose(
-        `[${doneCount}/${urls.length}] avg ${avg.toFixed(1)}s, ~${remaining.toFixed(0)}s remaining`,
+          // why: proxy-list rotation — each URL gets the next proxy in round-robin
+          const urlOpts = rotator ? { ...scrapeOpts, proxy: rotator.next() } : scrapeOpts;
+          return runScrape(url, tier, format, urlOpts);
+        }),
       );
-    }
 
-    // why: rate limit between chunks, not within — concurrent requests in a chunk
-    // already share the rate limit window
-    if (i + maxConcurrent < urls.length) await new Promise((r) => setTimeout(r, 1000));
+      for (let j = 0; j < results.length; j++) {
+        const r = results[j];
+        doneCount++;
+
+        if (r.status === 'rejected') {
+          logError(`ERROR [${doneCount}/${urls.length}]: ${r.reason.message}`);
+          continue;
+        }
+
+        if (r.value?.blocked) {
+          log(`[${doneCount}/${urls.length}] SSRF blocked: ${r.value.url}`);
+          continue;
+        }
+
+        // why: index check preserves \n separator between outputs (no leading separator)
+        const isFirst = i === 0 && j === 0;
+        process.stdout.write(isFirst ? r.value : '\n---\n' + r.value);
+
+        // why: progress with ETA only shown under verbose, not --quiet
+        const elapsed = (Date.now() - batchStart) / 1000;
+        const avg = elapsed / doneCount;
+        const remaining = (urls.length - doneCount) * avg;
+        logVerbose(
+          `[${doneCount}/${urls.length}] avg ${avg.toFixed(1)}s, ~${remaining.toFixed(0)}s remaining`,
+        );
+      }
+
+      // why: rate limit between chunks, not within — concurrent requests in a chunk
+      // already share the rate limit window
+      if (i + maxConcurrent < urls.length) await new Promise((r) => setTimeout(r, 1000));
+    }
+  } finally {
+    if (pool) await pool.close();
   }
 }
 
@@ -511,10 +532,12 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
   // why: triggerShutdown aborts in-flight requests + closes tracked browsers.
   // Falls through to process.exit after a timeout so finally blocks have time to run.
   let _shuttingDown = false;
-  const shutdown = (sig) => {
+  const shutdown = async (sig) => {
     if (_shuttingDown) return; // avoid double-trigger from SIGINT+SIGTERM
     _shuttingDown = true;
     logError(`\n[pagehaul] ${sig} received, shutting down...`);
+    // why: close browser pool first (idempotent), then fall through to triggerShutdown
+    await closeBrowserPool();
     triggerShutdown(logError);
     // why: 10s force-exit — if finally blocks don't complete in time,
     // we don't want orphan processes either. pkill is the safety net.
