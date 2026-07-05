@@ -5,6 +5,7 @@
 // Tier 3: Chromium full, networkidle wait (~350MB RAM)
 
 import { createRequire } from 'module';
+import { execFileSync } from 'child_process';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
 import { validateFinalUrl } from './ssrf.mjs';
@@ -278,6 +279,20 @@ async function launchScrape(
       return chromium.launch({ executablePath: chromiumPath, headless: true, args: launchFlags });
     },
   });
+
+  // ponytail: rebrowser-patches is CLI-only (no JS API) — apply via execFileSync at runtime.
+  // --forward makes patching idempotent; already-applied patches silently no-op.
+  if (!isFirefox) {
+    try {
+      execFileSync(
+        process.execPath,
+        [require.resolve('rebrowser-patches/scripts/patcher.js'), 'patch', '--packageName', 'playwright-core'],
+        { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore', timeout: 15000 },
+      );
+    } catch {
+      /* patch failure is non-fatal */
+    }
+  }
 
   for (let idx = 0; idx < engines.length; idx++) {
     const engine = engines[idx];
