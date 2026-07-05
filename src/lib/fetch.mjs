@@ -281,7 +281,7 @@ async function launchScrape(
   });
 
   // ponytail: rebrowser-patches is CLI-only (no JS API) — apply via execFileSync at runtime.
-  // --forward makes patching idempotent; already-applied patches silently no-op.
+  // patch is idempotent — already-applied patches silently no-op.
   if (!isFirefox) {
     try {
       execFileSync(
@@ -289,8 +289,9 @@ async function launchScrape(
         [require.resolve('rebrowser-patches/scripts/patcher.js'), 'patch', '--packageName', 'playwright-core'],
         { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore', timeout: 15000 },
       );
-    } catch {
-      /* patch failure is non-fatal */
+    } catch (e) {
+      /* ponytail: patch failure is non-fatal — protects scrapes from incompatible playwright-core versions */
+      console.warn?.('[pagehaul] rebrowser-patches failed (non-fatal):', e.message);
     }
   }
 
