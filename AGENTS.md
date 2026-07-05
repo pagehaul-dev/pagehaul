@@ -25,7 +25,7 @@ Three entry points sharing the same library pipeline:
 ```
 CLI: scrape.sh → scrape.mjs → [Config] → [SSRF Check] → [Rate Limit] → [Cache Check] → [Tier 0..3] → [Captcha Detect] → [Content Quality] → [formatOutput] → [Cache Write] → stdout
 CLI batch (pooled): scrape.sh → scrape.mjs → [Config] → [SSRF Check] → [Browser Pool → extractFromContext (per URL)] → [formatOutput] → stdout
-HTTP: scrape serve / node serve.mjs → [parseQuery] → [SSRF Check] → [Rate Limit] → [Cache Check] → [Tier 0..3] → [Captcha Detect] → [Content Quality] → [formatOutput] → [Cache Write] → JSON response
+HTTP: scrape serve / node serve.mjs → [/scrape] parseQuery/SSRF/RateLimit/Cache/Tiers/formatOutput → JSON, [/extract] parseQuery/SSRF/Cache/fetchLight→fetchUltraLight fallback/extractStructured → JSON (separate cache key), [/health /]
 MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, crawl, extract, map)] → [tools/call] → scrape (via scrapeUrl), crawl (via crawl.mjs BFS), extract (via extractStructured, NOT scrapeUrl), map (via fetchSitemap + SSRF validate) → JSON-RPC response over stdout
 ```
 
@@ -53,7 +53,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | File | Purpose |
 |------|---------|
 | `src/scrape.mjs` | Entry point: CLI, dispatch, auto-scrape, batch, sitemap, serve subcommand (exports parseArgs/setVerbosity/TIER_ORDER, delegates tier logic to engine.mjs, dynamic imports for serve.mjs + robots.mjs). Features: --version flag, --quiet/--verbose verbosity, --check-robots, --tierCap enforcement, clig.dev-compliant 100ms status print before browser launch, SPA skip in auto mode, signal handling (SIGINT/SIGTERM -> triggerShutdown from fetch.mjs + 10s force-exit pkill safety net, double-trigger guard), process.exit replaced with thrown Error for unknown tier |
-| `src/serve.mjs` | HTTP server: startServer, handleRequest, parseScrapeQuery, parseQuery, addCors, scrapeUrl, VERSION, checkRateLimit, RATE_MAX, acquire, release, MAX_CONCURRENT (~256 lines, SSRF validation centralised in scrapeUrl shared with MCP entry point, rate limit 30/min per-IP, concurrency semaphore max 2, delegates tier logic to engine.mjs, default bind 127.0.0.1) |
+| `src/serve.mjs` | HTTP server: startServer, handleRequest, parseScrapeQuery, parseQuery, addCors, scrapeUrl, VERSION, checkRateLimit, RATE_MAX, acquire, release, MAX_CONCURRENT (~315 lines, SSRF validation centralised in scrapeUrl shared with MCP entry point, rate limit 30/min per-IP, concurrency semaphore max 2, delegates tier logic to engine.mjs, default bind 127.0.0.1). Routes: /scrape (full tier pipeline), /extract (structured extraction via fetchLight→fetchUltraLight fallback + extractStructured, separate cache key, no rate limit/semaphore — HTTP-only, no browser OOM risk), /health, /. |
 | `src/lib/mcp.mjs` | MCP server: handleRequest, TOOLS (~300 lines after Plan 06 expansion to 4 tools: scrape, crawl, extract, map. Model Context Protocol over stdio transport, JSON-RPC 2.0 methods: initialize, tools/list, tools/call, notifications/initialized. Crawl tool wraps crawl.mjs async generator, extract tool wraps extractStructured with direct fetchLight (not scrapeUrl), map tool wraps fetchSitemap with SSRF validation on every discovered URL. All tools have outputSchema annotations.) |
 | `src/lib/detect.mjs` | Browser detection: detectBrowsers, selectBrowser, formatBrowserList, printBrowserInfo (Chrome/Chromium/Firefox/Edge) |
 | `src/lib/ssrf.mjs` | SSRF protection: validateUrl (DNS resolution + CIDR blocking per OWASP May 2025, fail-closed, IPv6 ULA fc00::/7), validateFinalUrl, createRedirectHook (legacy) |
@@ -141,6 +141,7 @@ node src/scrape.mjs serve --port=7717
 curl http://localhost:7717/scrape?url=https://example.com
 curl http://localhost:7717/scrape?url=https://example.com\&tier=light\&format=json
 curl http://localhost:7717/scrape?url=https://example.com\&selector=article
+curl http://localhost:7717/extract?url=https://example.com\&extract=title=h1|text
 curl http://localhost:7717/health
 curl http://localhost:7717/
 
@@ -310,5 +311,5 @@ confirmed active CVEs (CVE-2026-43929, CVSS 8.2) targeting our exact SSRF patter
 - Native markdown (Plan 06): `Accept: text/markdown` header falls through to normal pipeline if server ignores it. Return type preserved via `\x00MD:` prefix marker — formatOutput checks prefix, strips it, returns text as-is. No interface change needed.
 - Browser pool (Plan 06): Pool reuses one Chromium with incognito contexts. Bypasses `launchScrape()` entirely. Single-URL scrapes still use `launchScrape()`. Pool must be closed in signal handler alongside `triggerShutdown()` — pool close is idempotent.
 - Crawl (Plan 06): SSRF validation on EVERY discovered link before BFS queue entry (defense-in-depth — not just at fetch time). HTTP tiers only (no browser, saves RAM on 2.7GB devices). Returns raw HTML, not formatted (saves Readability overhead).
-- Extract (Plan 06): Bypasses `scrapeUrl()` — fetches HTML directly via `fetchLight` + `validateUrl()`. Different return type (JSON object with fields, not formatted string). Uses separate cache key: `format: 'extract'`.
+- Extract (Plan 06): Bypasses `scrapeUrl()` — fetches HTML directly via `fetchLight` + `validateUrl()` (CLI `--extract` and HTTP `/extract` both use the same pattern). Different return type (JSON object with fields, not formatted string). Uses separate cache key: `format: 'extract'`. HTTP `/extract` has no rate limit or concurrency semaphore — HTTP-only tiers only, no browser OOM risk.
 <!-- /AUTO-MANAGED: gotchas -->
