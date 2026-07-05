@@ -30,7 +30,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 
 - **Config**: `scrape.config.json` in cwd or `~/.scrape/config.json` (CLI always wins)
 
-- **Tier 0** (ultralight / Instant): impit (formerly got-scraping), ~30MB, 20s timeout
+- **Tier 0** (ultralight / Instant): impit (replaces got-scraping), ~30MB, 20s timeout
 - **Tier 1** (light / Light): native fetch(), ~0MB, 15s timeout
 - **Tier 2** (balanced / Medium): Chromium + stealth, ~200MB, blocks images/fonts/analytics. Firefox via playwright-core (~150MB) when detected/selected.
 - **Tier 3** (heavy / Heavy): Chromium full, ~350MB, networkidle wait
