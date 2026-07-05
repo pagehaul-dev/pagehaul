@@ -193,7 +193,7 @@ export async function fetchLight(url, options = {}) {
   const ua = options.noRotateUA ? DEFAULT_USER_AGENT : randomUA();
   const baseHeaders = {
     'User-Agent': ua,
-    Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+    Accept: 'text/markdown, text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     'Accept-Language': 'en-US,en;q=0.5',
     'Accept-Encoding': 'gzip, deflate, br',
   };
@@ -227,7 +227,14 @@ export async function fetchLight(url, options = {}) {
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
-    return await response.text();
+    const textRd = await response.text();
+    const ct = response.headers.get('content-type') || '';
+    // ponytail: \x00MD: prefix — native markdown skips Readability+Turndown pipeline.
+    // Readability expects HTML; feeding it markdown mangles the output.
+    if (ct.includes('text/markdown') || ct.includes('text/x-markdown')) {
+      return '\x00MD:' + textRd;
+    }
+    return textRd;
   }
   throw new Error(`Too many redirects (>${MAX_HOPS})`);
 }
