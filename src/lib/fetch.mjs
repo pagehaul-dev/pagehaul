@@ -1,13 +1,13 @@
 // ─── FETCH TIERS ─────────────────────────────────────────────────────────────
-// Tier 0: got-scraping (anti-detection HTTP, ~30MB RAM)
+// Tier 0: impit (anti-detection HTTP, ~30MB RAM)
 // Tier 1: native fetch() (instant, ~0 RAM, for static HTML)
 // Tier 2: Chromium + stealth, memory-optimized (~200MB RAM)
 // Tier 3: Chromium full, networkidle wait (~350MB RAM)
 
 import { createRequire } from 'module';
 const require = createRequire(import.meta.url);
-import { gotScraping } from 'got-scraping';
-import { validateFinalUrl, createRedirectHook } from './ssrf.mjs';
+import { Impit } from 'impit';
+import { validateFinalUrl } from './ssrf.mjs';
 import { randomUA } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
 
@@ -144,22 +144,45 @@ try {
 
 // ─── Tier 0: UltraLight ─────────────────────────────────────────────────────
 
-/** Tier 0: got-scraping anti-detection HTTP, ~30MB RAM. @returns {Promise<string>} Raw HTML */
+/** Tier 0: impit anti-detection HTTP, ~30MB RAM. @returns {Promise<string>} Raw HTML */
 export async function fetchUltraLight(url, options = {}) {
-  const gotOpts = {
-    timeout: { request: Number(options.timeout) || 20000 },
-    responseType: 'text',
-    // why: validate every redirect hop per OWASP — hostname may resolve to private IP mid-chain
-    hooks: { beforeRedirect: [createRedirectHook()] },
+  // ponytail: manual redirect loop — impit is Fetch-API-compatible with no beforeRedirect hook
+  const opts = {
+    browser: 'chrome124',
+    timeout: Number(options.timeout) || 20000,
+    followRedirects: false,
   };
-  // why: got-scraping accepts undici dispatcher for proxy support (v4+)
-  if (options.proxy && ProxyAgent) gotOpts.dispatcher = new ProxyAgent(options.proxy);
-  const response = await gotScraping.get(url, gotOpts);
-  // SSRF: final URL check (belt-and-suspenders after hook)
-  if (response.url && response.url !== url && !(await validateFinalUrl(response.url))) {
-    throw new Error(`SSRF blocked: redirected to ${new URL(response.url).hostname}`);
+  if (options.proxy) opts.proxyUrl = options.proxy;
+  const impit = new Impit(opts);
+
+  const MAX_HOPS = 10;
+  let currentUrl = url;
+  for (let hop = 0; hop < MAX_HOPS; hop++) {
+    const response = await impit.fetch(currentUrl);
+
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location) throw new Error(`Redirect ${response.status} without Location header`);
+      const nextUrl = new URL(location, currentUrl).href;
+      if (!(await validateFinalUrl(nextUrl))) {
+        throw new Error(`SSRF blocked: redirect hop ${hop + 1} → ${new URL(nextUrl).hostname}`);
+      }
+      currentUrl = nextUrl;
+      continue;
+    }
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+    }
+
+    // SSRF: final URL check (belt-and-suspenders)
+    if (response.url && response.url !== url && !(await validateFinalUrl(response.url))) {
+      throw new Error(`SSRF blocked: redirected to ${new URL(response.url).hostname}`);
+    }
+
+    return await response.text();
   }
-  return response.body;
+  throw new Error(`Too many redirects (>${MAX_HOPS})`);
 }
 
 // ─── Tier 1: Light ──────────────────────────────────────────────────────────
