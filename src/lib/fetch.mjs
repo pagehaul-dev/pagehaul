@@ -122,6 +122,22 @@ const CHROMIUM_BALANCED_EXTRA = [
   '--disable-offline-autofill',
 ];
 
+// why: exported for use by both scrapeBalanced/scrapeHeavy and pool path in scrape.mjs
+export const BALANCED_BLOCK_PATTERNS = [
+  '**/*.{png,jpg,jpeg,gif,webp,svg,ico,woff,woff2,ttf,otf,eot}',
+  '**/*.{mp4,webm,ogg,mp3,wav,flac}',
+  '**/analytics/**',
+  '**/tracking/**',
+  '**/pixel/**',
+  '**/beacon/**',
+];
+
+export const HEAVY_BLOCK_PATTERNS = [
+  '**/*.{mp4,webm,ogg,mp3,wav,flac}',
+  '**/analytics/**',
+  '**/tracking/**',
+];
+
 // why: silent failure is OK — puppeteer-extra is optional. If unavailable,
 // we fall through to playwright. No need to warn on every invocation.
 let puppeteerExtra = null;
@@ -241,20 +257,7 @@ export async function fetchLight(url, options = {}) {
 
 // ─── Shared Browser Launch ──────────────────────────────────────────────────
 
-async function launchScrape(
-  url,
-  { flags, waitUntil, timeout, blockPatterns, proxy, customHeaders, screenshot, noRotateUA },
-) {
-  // why: signal check — reject early if shutdown was signaled during escalation
-  const signal = getAbortSignal();
-  if (signal.aborted) throw new DOMException('Shutdown signal received', 'AbortError');
-
-  // why: Chromium --proxy-server flag routes all traffic through the proxy.
-  // Applied once to flags array, not per-request — browsers don't support per-request proxy.
-  const launchFlags = proxy ? [...flags, `--proxy-server=${proxy}`] : flags;
-
-  // why: Firefox engine uses playwright-core only — puppeteer-extra stealth plugin
-  // relies on CDP which Firefox deprecated. Firefox has a naturally smaller fingerprint.
+function _buildBrowserEngines(launchFlags = []) {
   const browser = getDetectedBrowser();
   const isFirefox = browser?.engine === 'firefox';
   const chromiumPath = getChromiumPath();
@@ -287,6 +290,107 @@ async function launchScrape(
     },
   });
 
+  return { engines, isFirefox };
+}
+
+/**
+ * Extract content from a URL using a borrowed browser context.
+ * Factored out of launchScrape() — used by both standalone and pool paths.
+ * @param {BrowserContext} context - Incognito browser context
+ * @param {string} url - URL to fetch
+ * @param {Object} [opts] - Options
+ * @param {string} [opts.waitUntil='domcontentloaded']
+ * @param {number} [opts.timeout=25000]
+ * @param {string[]} [opts.blockPatterns=[]]
+ * @param {Object} [opts.customHeaders={}]
+ * @param {boolean|string} [opts.screenshot]
+ * @param {boolean} [opts.noRotateUA]
+ * @returns {Promise<{content: string, finalUrl: string}>}
+ */
+export async function extractFromContext(context, url, opts = {}) {
+  const {
+    waitUntil = 'domcontentloaded',
+    timeout = 25000,
+    blockPatterns = [],
+    customHeaders = {},
+    screenshot,
+    noRotateUA,
+  } = opts;
+
+  const page = await context.newPage();
+  await page.setViewportSize(DEFAULT_VIEWPORT);
+
+  const ua = noRotateUA ? DEFAULT_USER_AGENT : randomUA();
+  const headers = { 'User-Agent': ua, ...customHeaders };
+  await page.setExtraHTTPHeaders(headers);
+
+  for (const pattern of blockPatterns) {
+    await page.route(pattern, (r) => r.abort());
+  }
+
+  try {
+    await page.goto(url, { waitUntil, timeout });
+  } catch (err) {
+    // why: 8s timeout — Chromium on low-RAM Android sometimes hangs on
+    // page.content() extraction after a navigation failure. Without this,
+    // the scraper stalls indefinitely.
+    const content = await Promise.race([
+      page.content(),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('page.content() timeout')), 8000),
+      ),
+    ]).catch(() => null);
+    if (content && content.length > 100) {
+      // SSRF: validate final URL even in navigation-failure recovery path
+      const failedUrl = page.url();
+      if (failedUrl && failedUrl !== url && !(await validateFinalUrl(failedUrl))) {
+        throw new Error(`SSRF blocked: redirected to ${new URL(failedUrl).hostname}`, {
+          cause: err,
+        });
+      }
+      return { content, finalUrl: failedUrl };
+    }
+    throw err;
+  }
+
+  // SSRF: validate final URL after browser navigation
+  const resolvedUrl = page.url();
+  if (resolvedUrl !== url && !(await validateFinalUrl(resolvedUrl))) {
+    throw new Error(`SSRF blocked: redirected to ${new URL(resolvedUrl).hostname}`);
+  }
+
+  const html = await page.content();
+
+  // why: opt-in screenshot for debugging — saves full-page PNG after content is captured
+  if (screenshot) {
+    try {
+      const dir = typeof screenshot === 'string' ? screenshot : '.';
+      const domain = new URL(url).hostname.replace(/^www\./, '');
+      const filePath = `${dir}/${domain}-${Date.now()}.png`;
+      await page.screenshot({ path: filePath, fullPage: true });
+      console.error(`[screenshot] saved ${filePath}`);
+    } catch {
+      /* screenshot failure is non-fatal */
+    }
+  }
+
+  return { content: html, finalUrl: resolvedUrl };
+}
+
+async function launchScrape(
+  url,
+  { flags, waitUntil, timeout, blockPatterns, proxy, customHeaders, screenshot, noRotateUA },
+) {
+  // why: signal check — reject early if shutdown was signaled during escalation
+  const signal = getAbortSignal();
+  if (signal.aborted) throw new DOMException('Shutdown signal received', 'AbortError');
+
+  // why: Chromium --proxy-server flag routes all traffic through the proxy.
+  // Applied once to flags array, not per-request — browsers don't support per-request proxy.
+  const launchFlags = proxy ? [...flags, `--proxy-server=${proxy}`] : flags;
+
+  const { engines, isFirefox } = _buildBrowserEngines(launchFlags);
+
   // ponytail: rebrowser-patches is CLI-only (no JS API) — apply via execFileSync at runtime.
   // patch is idempotent — already-applied patches silently no-op.
   if (!isFirefox) {
@@ -311,78 +415,22 @@ async function launchScrape(
       // why: incognito context isolates cookies/localStorage between scrapes —
       // prevents state leakage in batch mode.
       context = await browser.createIncognitoBrowserContext();
-      const page = await context.newPage();
-      await page.setViewportSize(DEFAULT_VIEWPORT);
 
-      const ua = noRotateUA ? DEFAULT_USER_AGENT : randomUA();
-      const headers = { 'User-Agent': ua, ...customHeaders };
-      await page.setExtraHTTPHeaders(headers);
+      const { content } = await extractFromContext(context, url, {
+        waitUntil, timeout, blockPatterns, customHeaders, screenshot, noRotateUA,
+      });
 
-      for (const pattern of blockPatterns) {
-        await page.route(pattern, (r) => r.abort());
-      }
-
-      try {
-        await page.goto(url, { waitUntil, timeout });
-      } catch (err) {
-        // why: 8s timeout — Chromium on low-RAM Android sometimes hangs on
-        // page.content() extraction after a navigation failure. Without this,
-        // the scraper stalls indefinitely.
-        const content = await Promise.race([
-          page.content(),
-          new Promise((_, reject) =>
-            setTimeout(() => reject(new Error('page.content() timeout')), 8000),
-          ),
-        ]).catch(() => null);
-        if (content && content.length > 100) {
-          // SSRF: validate final URL even in navigation-failure recovery path
-          const failedUrl = page.url();
-          if (failedUrl && failedUrl !== url && !(await validateFinalUrl(failedUrl))) {
-            throw new Error(`SSRF blocked: redirected to ${new URL(failedUrl).hostname}`, {
-              cause: err,
-            });
-          }
-          return content;
-        }
-        throw err;
-      }
-
-      // SSRF: validate final URL after browser navigation
-      const resolvedUrl = page.url();
-      if (resolvedUrl !== url && !(await validateFinalUrl(resolvedUrl))) {
-        throw new Error(`SSRF blocked: redirected to ${new URL(resolvedUrl).hostname}`);
-      }
-
-      const html = await page.content();
-
-      // why: opt-in screenshot for debugging — saves full-page PNG after content is captured
-      if (screenshot) {
-        try {
-          const dir = typeof screenshot === 'string' ? screenshot : '.';
-          const domain = new URL(url).hostname.replace(/^www\./, '');
-          const filePath = `${dir}/${domain}-${Date.now()}.png`;
-          await page.screenshot({ path: filePath, fullPage: true });
-          console.error(`[screenshot] saved ${filePath}`);
-        } catch {
-          /* screenshot failure is non-fatal */
-        }
-      }
-
-      return html;
+      return content;
     } catch (err) {
       console.error(`[browser] ${engine.name} failed: ${err.message}`);
       if (idx === engines.length - 1) throw err;
     } finally {
       if (browser) _untrackBrowser(browser);
       if (context) {
-        try {
-          await context.close();
-        } catch {}
+        try { await context.close(); } catch {}
       }
       if (browser) {
-        try {
-          await browser.close();
-        } catch {}
+        try { await browser.close(); } catch {}
       }
     }
   }
@@ -408,14 +456,7 @@ export async function scrapeBalanced(url, options = {}) {
     customHeaders,
     screenshot,
     noRotateUA,
-    blockPatterns: [
-      '**/*.{png,jpg,jpeg,gif,webp,svg,ico,woff,woff2,ttf,otf,eot}',
-      '**/*.{mp4,webm,ogg,mp3,wav,flac}',
-      '**/analytics/**',
-      '**/tracking/**',
-      '**/pixel/**',
-      '**/beacon/**',
-    ],
+    blockPatterns: BALANCED_BLOCK_PATTERNS,
   });
 }
 
@@ -439,6 +480,97 @@ export async function scrapeHeavy(url, options = {}) {
     customHeaders,
     screenshot,
     noRotateUA,
-    blockPatterns: ['**/*.{mp4,webm,ogg,mp3,wav,flac}', '**/analytics/**', '**/tracking/**'],
+    blockPatterns: HEAVY_BLOCK_PATTERNS,
   });
+}
+
+// ─── Browser Pool ─────────────────────────────────────────────────────────────
+
+let _poolBrowser = null;
+
+/**
+ * Create a browser pool that reuses one Chromium instance with incognito contexts.
+ * Pool manages its own browser lifecycle — bypasses launchScrape() entirely.
+ * Pool only activates when tier is explicitly balanced or heavy (not auto).
+ * Proxy rotation is NOT supported in pooled mode (single --proxy-server at launch).
+ * @param {Object} [opts] - Pool options
+ * @param {string} [opts.proxy] - Proxy URL (applied to browser launch, NOT rotatable)
+ * @returns {Object} Pool with { borrow, return, close }
+ */
+export async function createBrowserPool(opts = {}) {
+  const { proxy } = opts;
+  const signal = getAbortSignal();
+  if (signal.aborted) throw new DOMException('Shutdown signal received', 'AbortError');
+
+  // why: balanced base flags — pool supports both balanced and heavy tiers via extractFromContext opts
+  const baseFlags = [...CHROMIUM_BASE_FLAGS, ...CHROMIUM_COMMON_FLAGS];
+  const launchFlags = proxy ? [...baseFlags, `--proxy-server=${proxy}`] : baseFlags;
+
+  const { engines, isFirefox } = _buildBrowserEngines(launchFlags);
+
+  // ponytail: rebrowser-patches applied once at pool creation (same as launchScrape)
+  if (!isFirefox) {
+    try {
+      execFileSync(
+        process.execPath,
+        [require.resolve('rebrowser-patches/scripts/patcher.js'), 'patch', '--packageName', 'playwright-core'],
+        { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore', timeout: 15000 },
+      );
+    } catch (e) {
+      console.warn?.('[pagehaul] rebrowser-patches failed (non-fatal):', e.message);
+    }
+  }
+
+  // ponytail: try each engine until one launches — no re-launch on crash (2.7GB RAM constraint)
+  for (const engine of engines) {
+    try {
+      const browserInstance = await engine.launch();
+      _trackBrowser(browserInstance);
+      _poolBrowser = browserInstance;
+
+      // why: crash detection — sets _poolBrowser to null so borrow() fails fast
+      browserInstance.on('disconnected', () => {
+        _untrackBrowser(browserInstance);
+        _poolBrowser = null;
+      });
+
+      return {
+        /** Borrow an incognito browser context. Throws if pool has crashed. */
+        borrow: async () => {
+          if (!_poolBrowser) throw new Error('Browser pool closed or crashed');
+          return _poolBrowser.createIncognitoBrowserContext();
+        },
+        /** Return (close) a borrowed context. Idempotent, safe to call with null. */
+        return: async (ctx) => {
+          if (ctx) {
+            try { await ctx.close(); } catch {}
+          }
+        },
+        /** Close the shared browser instance. Idempotent. */
+        close: async () => {
+          if (_poolBrowser) {
+            _untrackBrowser(_poolBrowser);
+            try { await _poolBrowser.close(); } catch {}
+            _poolBrowser = null;
+          }
+        },
+      };
+    } catch (err) {
+      console.error(`[pool] ${engine.name} failed: ${err.message}`);
+    }
+  }
+
+  throw new Error('No browser engine available for pool');
+}
+
+/**
+ * Close all pooled browsers. Integrates with existing signal handler.
+ * Idempotent — safe to call multiple times.
+ */
+export async function closeBrowserPool() {
+  if (_poolBrowser) {
+    _untrackBrowser(_poolBrowser);
+    try { await _poolBrowser.close(); } catch {}
+    _poolBrowser = null;
+  }
 }
