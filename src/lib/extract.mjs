@@ -1,0 +1,97 @@
+// ─── STRUCTURED EXTRACTION ────────────────────────────────────────────────────
+// Multi-field CSS selector extraction with source attribution.
+// Consumes: cheerio (existing dep), raw HTML.
+// Max 37 keys (ScrapeGraphAI-100k constraint), max depth 5.
+// Format: --extract 'title=h1|text,price=.price|text'
+
+import { createRequire } from 'module';
+const require = createRequire(import.meta.url);
+const cheerio = require('cheerio');
+
+const MAX_FIELDS = 37;
+
+/**
+ * Parse --extract spec string into structured extraction plan.
+ * @param {string} spec - e.g. "title=h1|text,price=.price|text"
+ * @returns {Array<{field: string, selector: string, attr: string}>}
+ * @throws {Error} If spec is invalid or exceeds 37 fields
+ */
+export function parseExtractSpec(spec) {
+  if (!spec || typeof spec !== 'string') {
+    throw new Error('Extract spec must be a non-empty string');
+  }
+
+  const parts = spec.split(',');
+  if (parts.length > MAX_FIELDS) {
+    throw new Error(`Extract spec exceeds ${MAX_FIELDS} fields (got ${parts.length})`);
+  }
+
+  return parts.map((part, i) => {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx < 0) throw new Error(`Invalid field at position ${i}: "${part}" — expected field=selector|attr`);
+
+    const field = part.slice(0, eqIdx).trim();
+    const rest = part.slice(eqIdx + 1);
+    const pipeIdx = rest.lastIndexOf('|');
+
+    let selector, attr;
+    if (pipeIdx === -1) {
+      selector = rest.trim();
+      attr = 'text';
+    } else {
+      selector = rest.slice(0, pipeIdx).trim();
+      attr = rest.slice(pipeIdx + 1).trim() || 'text';
+    }
+
+    if (!field) throw new Error(`Empty field name at position ${i}`);
+    if (!selector) throw new Error(`Empty selector for field "${field}"`);
+
+    return { field, selector, attr };
+  });
+}
+
+/**
+ * Extract structured data from HTML using CSS selectors.
+ * Returns plain object with field names as keys (not a class instance).
+ * @param {string} html - Raw HTML
+ * @param {string} spec - Extraction spec string (e.g. "title=h1|text")
+ * @param {string} url - Source URL (for attribution)
+ * @returns {Object} Extracted data with source attribution
+ */
+export function extractStructured(html, spec, url) {
+  if (!html) throw new Error('HTML content is required');
+  if (!spec) throw new Error('Extract spec is required');
+
+  const plan = parseExtractSpec(spec);
+  const $ = cheerio.load(html);
+  const fields = {};
+
+  for (const { field, selector, attr } of plan) {
+    const el = $(selector).first();
+    if (el.length === 0) {
+      fields[field] = { value: null, selector, offset: -1 };
+      continue;
+    }
+
+    let value;
+    if (attr === 'text') {
+      value = el.text().replace(/\s+/g, ' ').trim();
+    } else if (attr === 'html') {
+      value = $.html(el).trim();
+    } else {
+      value = el.attr(attr) || null;
+    }
+
+    // ponytail: offset via indexOf in raw HTML — finds first occurrence of element's outer HTML.
+    // Exact offset for multi-match requires parsing each match position.
+    const outer = $.html(el);
+    const offset = html.indexOf(outer);
+
+    fields[field] = { value, selector, offset };
+  }
+
+  return {
+    fields,
+    meta: { url, fieldCount: plan.length },
+  };
+}

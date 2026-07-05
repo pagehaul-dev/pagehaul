@@ -12,6 +12,7 @@ import { randomUA, getUAs } from '../lib/ua.mjs';
 import { detectCaptcha } from '../lib/captcha.mjs';
 import { loadProxyList, createRotator } from '../lib/proxy.mjs';
 import { fetchRobotsTxt, isAllowed } from '../lib/robots.mjs';
+import { parseExtractSpec, extractStructured } from '../lib/extract.mjs';
 
 // ─── SSRF Protection ────────────────────────────────────────────────────────
 
@@ -596,9 +597,134 @@ describe('parseArgs (new flags)', () => {
     const r = parseArgs(['--no-rotate-ua']);
     assert.equal(r['no-rotate-ua'], true);
   });
+
+  it('parses --extract=<spec>', () => {
+    const r = parseArgs(['https://example.com', '--extract=title=h1|text']);
+    assert.equal(r.extract, 'title=h1|text');
+  });
 });
 
-// ─── Robots.txt ──────────────────────────────────────────────────────────────
+// ─── Structured Extraction ────────────────────────────────────────────────────
+
+describe('parseExtractSpec', () => {
+  it('parses single field with text attr', () => {
+    const plans = parseExtractSpec('title=h1|text');
+    assert.equal(plans.length, 1);
+    assert.equal(plans[0].field, 'title');
+    assert.equal(plans[0].selector, 'h1');
+    assert.equal(plans[0].attr, 'text');
+  });
+
+  it('parses multiple comma-separated fields', () => {
+    const plans = parseExtractSpec('title=h1|text,price=.price|text,link=a.link|href');
+    assert.equal(plans.length, 3);
+    assert.equal(plans[2].field, 'link');
+    assert.equal(plans[2].selector, 'a.link');
+    assert.equal(plans[2].attr, 'href');
+  });
+
+  it('defaults attr to text when omitted', () => {
+    const plans = parseExtractSpec('title=h1');
+    assert.equal(plans[0].attr, 'text');
+  });
+
+  it('parses html attr', () => {
+    const plans = parseExtractSpec('content=article|html');
+    assert.equal(plans[0].attr, 'html');
+  });
+
+  it('parses custom attrs like src, alt', () => {
+    const plans = parseExtractSpec('img=img.hero|src,alt=img.hero|alt');
+    assert.equal(plans[0].attr, 'src');
+    assert.equal(plans[1].attr, 'alt');
+  });
+
+  it('throws on empty spec', () => {
+    assert.throws(() => parseExtractSpec(''), /non-empty/);
+    assert.throws(() => parseExtractSpec(null), /non-empty/);
+  });
+
+  it('throws on > 37 fields', () => {
+    const many = Array.from({ length: 38 }, (_, i) => `f${i}=.x|text`).join(',');
+    assert.throws(() => parseExtractSpec(many), /exceeds 37/);
+  });
+
+  it('throws on malformed field (no =)', () => {
+    assert.throws(() => parseExtractSpec('badfield'), /Invalid field/);
+  });
+
+  it('throws on empty field name', () => {
+    assert.throws(() => parseExtractSpec('=|text'), /Empty field/);
+  });
+
+  it('throws on empty selector', () => {
+    assert.throws(() => parseExtractSpec('x=|text'), /Empty selector/);
+  });
+});
+
+describe('extractStructured', () => {
+  const html = `<!DOCTYPE html><html><head><title>Test Page</title></head><body>
+<h1>Main Title</h1>
+<p class="desc">A short description.</p>
+<p class="price">$19.99</p>
+<a class="link" href="https://example.com/buy">Buy now</a>
+<img class="hero" src="/img.png" alt="Hero image">
+<article><h2>Nested</h2><span>deep</span></article>
+</body></html>`;
+
+  it('extracts text content from h1', () => {
+    const result = extractStructured(html, 'title=h1|text', 'https://example.com');
+    assert.equal(result.fields.title.value, 'Main Title');
+    assert.equal(result.fields.title.selector, 'h1');
+    assert.ok(typeof result.fields.title.offset === 'number');
+  });
+
+  it('extracts href attribute', () => {
+    const result = extractStructured(html, 'link=a.link|href', 'https://example.com');
+    assert.equal(result.fields.link.value, 'https://example.com/buy');
+  });
+
+  it('extracts html content', () => {
+    const result = extractStructured(html, 'content=article|html', 'https://example.com');
+    assert.ok(result.fields.content.value.includes('<h2>Nested</h2>'));
+  });
+
+  it('extracts src and alt attributes', () => {
+    const result = extractStructured(html, 'src=img.hero|src,alt=img.hero|alt', 'https://example.com');
+    assert.equal(result.fields.src.value, '/img.png');
+    assert.equal(result.fields.alt.value, 'Hero image');
+  });
+
+  it('extracts multiple fields', () => {
+    const result = extractStructured(html,
+      'title=h1|text,price=p.price|text,link=a.link|href',
+      'https://example.com');
+    assert.equal(result.fields.title.value, 'Main Title');
+    assert.equal(result.fields.price.value, '$19.99');
+    assert.equal(result.fields.link.value, 'https://example.com/buy');
+    assert.equal(result.meta.fieldCount, 3);
+    assert.equal(result.meta.url, 'https://example.com');
+  });
+
+  it('returns null for missing selector', () => {
+    const result = extractStructured(html, 'missing=.does-not-exist|text', 'https://example.com');
+    assert.equal(result.fields.missing.value, null);
+    assert.equal(result.fields.missing.offset, -1);
+  });
+
+  it('throws on missing html', () => {
+    assert.throws(() => extractStructured(null, 'x=y', 'u'), /HTML/);
+  });
+
+  it('throws on missing spec', () => {
+    assert.throws(() => extractStructured('<html></html>', null, 'u'), /spec/);
+  });
+
+  it('handles nested selectors', () => {
+    const result = extractStructured(html, 'nested=article span|text', 'https://example.com');
+    assert.equal(result.fields.nested.value, 'deep');
+  });
+});
 
 describe('fetchRobotsTxt', () => {
   let savedFetch;
