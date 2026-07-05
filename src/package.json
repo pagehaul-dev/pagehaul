@@ -41,6 +41,7 @@
     "playwright-core": "^1.60.0",
     "puppeteer-extra": "^3.3.6",
     "puppeteer-extra-plugin-stealth": "^2.11.2",
+    "rebrowser-patches": "^1.0.19",
     "turndown": "^7.2.4"
   },
   "devDependencies": {
