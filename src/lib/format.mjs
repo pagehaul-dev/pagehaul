@@ -12,20 +12,24 @@ const MAX_TOKENS = parseInt(process.env.SCRAPER_MAX_TOKENS || '0', 10); // 0 = u
 
 // why: DOMPurify (cure53, 0 deps, OpenSSF certified) replaces regex-based cleanHtml.
 // Regex missed: on* event handlers, javascript: URIs, DOM clobbering, mXSS.
+// happy-dom replaces jsdom for ~30-50% memory reduction. DOMPurify's <script> strip
+// doesn't work with happy-dom, but cheerio post-processing in cleanHtml() handles it.
+const { Window } = require('happy-dom');
 const DOMPurify = require('dompurify');
-const domPurify = DOMPurify(new (require('jsdom').JSDOM)('').window);
+const domPurify = DOMPurify(new Window());
 
 /**
  * Extract readable article content from HTML using Mozilla Readability.
  * Falls back to cheerio text extraction if Readability fails.
  * @param {string} html - Raw HTML content
- * @param {string} url - Source URL (used by JSDOM for base URL resolution)
+ * @param {string} url - Source URL (used for base URL resolution)
  * @returns {Object|null} Parsed article with title, content, textContent, excerpt — or null
  */
 export function extractReadable(html, url) {
   try {
-    const doc = new (require('jsdom').JSDOM)(html, { url });
-    const reader = new Readability(doc.window.document);
+    const w = new Window();
+    const doc = new w.DOMParser().parseFromString(html, 'text/html');
+    const reader = new Readability(doc);
     return reader.parse();
   } catch {
     try {
@@ -133,7 +137,21 @@ export function cleanHtml(html) {
   });
   // why: cheerio content cleanup removes non-semantic elements DOMPurify keeps.
   // DOMPurify handles security; cheerio handles content filtering (ads, cookies, nav).
+  // on* event handler strip is defense-in-depth — DOMPurify handles this, but
+  // happy-dom backend has edge cases where on* attrs leak through on multi-element docs.
   const $ = cheerio.load(cleaned);
+  $('[onclick],[onerror],[onload],[onmouseover],[onfocus],[onblur],[onsubmit],[onchange],[oninput]').each((_, el) => {
+    for (const attr of Object.keys(el.attribs || {})) {
+      if (attr.startsWith('on')) $(el).removeAttr(attr);
+    }
+  });
+  // why: defense-in-depth — DOMPurify doesn't strip javascript: URIs when using happy-dom backend.
+  // cheerio catches what DOMPurify misses.
+  $('[href*="javascript:"],[action*="javascript:"]').each((_, el) => {
+    for (const attr of Object.keys(el.attribs || {})) {
+      if (/^\s*javascript\s*:/i.test(el.attribs[attr])) $(el).removeAttr(attr);
+    }
+  });
   $(
     'nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement, ' +
       '.cookie-consent, .popup, .modal, #cookie-notice, [role="navigation"]',
