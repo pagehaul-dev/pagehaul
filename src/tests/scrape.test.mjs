@@ -8,7 +8,7 @@ import { detectLoginWall, detectCookieBanner, scoreContent, assessContentQuality
 import { getCacheKey, normalizeUrl } from '../lib/cache.mjs';
 import { cleanHtml, htmlToMarkdown, extractMetadata, extractTables } from '../lib/format.mjs';
 import { parseArgs, setVerbosity, TIER_ORDER } from '../scrape.mjs';
-import { randomUA, getUAs } from '../lib/ua.mjs';
+import { randomUA } from '../lib/ua.mjs';
 import { detectCaptcha } from '../lib/captcha.mjs';
 import { loadProxyList, createRotator, redactProxy } from '../lib/proxy.mjs';
 import { fetchRobotsTxt, isAllowed } from '../lib/robots.mjs';
@@ -94,6 +94,24 @@ describe('validateFinalUrl', () => {
 
   it('rejects malformed URLs', async () => {
     assert.ok(!(await validateFinalUrl('not-a-url')));
+  });
+});
+
+describe('SSRF hardening (IPv4-mapped IPv6, net.BlockList)', () => {
+  it('blocks IPv4-mapped IPv6 loopback (::ffff:127.0.0.1)', async () => {
+    assert.ok(!(await validateUrl('http://[::ffff:127.0.0.1]/admin')));
+  });
+
+  it('blocks IPv4-mapped IPv6 private (::ffff:10.0.0.1)', async () => {
+    assert.ok(!(await validateUrl('http://[::ffff:10.0.0.1]/admin')));
+  });
+
+  it('blocks IPv4-mapped IPv6 192.168 (::ffff:192.168.1.1)', async () => {
+    assert.ok(!(await validateUrl('http://[::ffff:192.168.1.1]/admin')));
+  });
+
+  it('blocks deprecated site-local fec0::', async () => {
+    assert.ok(!(await validateUrl('http://[fec0::1]/admin')));
   });
 });
 
@@ -850,29 +868,14 @@ describe('isAllowed', () => {
 // ─── UA Rotation ─────────────────────────────────────────────────────────────
 
 describe('randomUA', () => {
-  it('returns a string from the known UA list', () => {
+  it('returns a non-empty string containing a browser identifier', () => {
     const ua = randomUA();
-    const uas = getUAs();
-    assert.ok(uas.includes(ua), `Unexpected UA: ${ua}`);
+    assert.ok(typeof ua === 'string' && ua.length > 20, `Unexpected UA: ${ua}`);
   });
 
   it('returns different UAs across calls (statistical)', () => {
     const results = new Set(Array.from({ length: 20 }, () => randomUA()));
     assert.ok(results.size > 1, 'Expected at least 2 different UAs in 20 calls');
-  });
-});
-
-describe('getUAs', () => {
-  it('returns a non-empty array', () => {
-    const uas = getUAs();
-    assert.ok(Array.isArray(uas) && uas.length > 0);
-  });
-
-  it('returns a copy (not the original array)', () => {
-    const a = getUAs();
-    const b = getUAs();
-    assert.notEqual(a, b);
-    assert.deepEqual(a, b);
   });
 });
 

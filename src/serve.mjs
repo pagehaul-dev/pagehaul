@@ -86,12 +86,18 @@ function jsonRes(res, status, body) {
 
 function addCors(req, res) {
   const origin = req.headers.origin;
-  // why: allow localhost origins — agents run on the same device
-  if (origin && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) {
+  // why: allow localhost/loopback origins — agents run on the same device (IPv4 + IPv6)
+  if (origin && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
   }
+
+  // Security headers (defense-in-depth)
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
 }
 
 function parseQuery(urlStr) {
@@ -115,6 +121,14 @@ function checkRateLimit(ip) {
   const hits = (_ipHits.get(ip) || []).filter((t) => now - t < RATE_WINDOW);
   hits.push(now);
   _ipHits.set(ip, hits);
+
+  // ponytail: prune stale entries every ~100 calls (not every call — pruning is O(n) over all IPs)
+  if (Math.random() < 0.01) {
+    for (const [key, ts] of _ipHits) {
+      if (ts.every((t) => now - t >= RATE_WINDOW)) _ipHits.delete(key);
+    }
+  }
+
   return hits.length <= RATE_MAX;
 }
 
@@ -202,6 +216,9 @@ async function handleScrape(req, res) {
     cacheWrite(params.url, tier, params.format, content);
     jsonRes(res, 200, { ok: true, tier, format: params.format, content });
   } catch (err) {
+    // ponytail: log with redacted URL — never echo credentials in error output
+    const redacted = params?.url ? new URL(params.url).origin + '/...' : 'unknown';
+    console.error(`[serve] scrape error: ${err.message} (url: ${redacted})`);
     jsonRes(res, 500, { ok: false, error: err.message });
   } finally {
     release();
@@ -311,11 +328,21 @@ export async function startServer({ port = 7717, host } = {}) {
     }
   });
 
-  const shutdown = () => {
+  // ponytail: maxConnections=20 cap prevents OOM from connection flood
+  server.maxConnections = 20;
+
+  // why: async shutdown — close browser pool BEFORE server so pending scrapes drain cleanly
+  let shuttingDown = false;
+  const shutdown = async () => {
+    if (shuttingDown) return;
+    shuttingDown = true;
     console.error(`\n[serve] shutting down...`);
+    try {
+      const { closeBrowserPool } = await import('./lib/fetch.mjs');
+      await closeBrowserPool();
+    } catch { /* ponytail: pool may not be initialized */ }
     server.close(() => process.exit(0));
-    // why: force-kill after 3s — Chromium may be mid-scrape, don't hang
-    setTimeout(() => process.exit(1), 3000);
+    setTimeout(() => process.exit(1), 5000);
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);

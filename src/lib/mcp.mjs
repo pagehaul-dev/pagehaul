@@ -180,8 +180,10 @@ const TOOL_HANDLERS = {
         _meta: { tier, format: args.format || 'markdown' },
       });
     } catch (err) {
+      let redacted = 'unknown';
+      try { redacted = new URL(args.url).origin + '/...'; } catch {}
       return rpcResult(id, {
-        content: [{ type: 'text', text: `Error scraping ${args.url}: ${err.message}` }],
+        content: [{ type: 'text', text: `Error scraping ${redacted}: ${err.message}` }],
         isError: true,
       });
     }
@@ -214,8 +216,10 @@ const TOOL_HANDLERS = {
         content: [{ type: 'text', text: JSON.stringify(results) }],
       });
     } catch (err) {
+      let redacted = 'unknown';
+      try { redacted = new URL(args.url).origin + '/...'; } catch {}
       return rpcResult(id, {
-        content: [{ type: 'text', text: `Error crawling ${args.url}: ${err.message}` }],
+        content: [{ type: 'text', text: `Error crawling ${redacted}: ${err.message}` }],
         isError: true,
       });
     }
@@ -254,8 +258,10 @@ const TOOL_HANDLERS = {
         content: [{ type: 'text', text: JSON.stringify(result) }],
       });
     } catch (err) {
+      let redacted = 'unknown';
+      try { redacted = new URL(args.url).origin + '/...'; } catch {}
       return rpcResult(id, {
-        content: [{ type: 'text', text: `Error extracting from ${args.url}: ${err.message}` }],
+        content: [{ type: 'text', text: `Error extracting from ${redacted}: ${err.message}` }],
         isError: true,
       });
     }
@@ -285,8 +291,10 @@ const TOOL_HANDLERS = {
         content: [{ type: 'text', text: JSON.stringify(validated) }],
       });
     } catch (err) {
+      let redacted = 'unknown';
+      try { redacted = new URL(args.url).origin + '/...'; } catch {}
       return rpcResult(id, {
-        content: [{ type: 'text', text: `Error mapping ${args.url}: ${err.message}` }],
+        content: [{ type: 'text', text: `Error mapping ${redacted}: ${err.message}` }],
         isError: true,
       });
     }
@@ -332,5 +340,18 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
     }
   });
 
-  process.stdin.on('end', () => process.exit(0));
+  // why: graceful shutdown — close browser pool before exit to prevent orphaned Chromium processes
+  let _shuttingDown = false;
+  const gracefulShutdown = async () => {
+    if (_shuttingDown) return;
+    _shuttingDown = true;
+    try {
+      const { closeBrowserPool } = await import('../lib/fetch.mjs');
+      await closeBrowserPool();
+    } catch { /* ponytail: pool may not be initialized */ }
+    process.exit(0);
+  };
+  process.on('SIGTERM', gracefulShutdown);
+  process.on('SIGINT', gracefulShutdown);
+  process.stdin.on('end', gracefulShutdown);
 }
