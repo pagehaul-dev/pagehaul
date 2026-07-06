@@ -44,3 +44,22 @@ export function createRotator(proxies) {
     count: proxies.length,
   };
 }
+
+/**
+ * Redact credentials from a proxy URL for safe logging.
+ * "http://user:pass@host:port" → "http://***:***@host:port"
+ * @param {string} proxyUrl - Proxy URL that may contain credentials
+ * @returns {string} Redacted URL safe for log output
+ */
+export function redactProxy(proxyUrl) {
+  if (!proxyUrl) return 'none';
+  try {
+    const u = new URL(proxyUrl);
+    if (u.username || u.password) {
+      u.username = '***';
+      u.password = '***';
+      return u.href;
+    }
+  } catch {}
+  return proxyUrl;
+}
