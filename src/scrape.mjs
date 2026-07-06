@@ -369,47 +369,47 @@ async function runBatch(
 // ─── HELPERS ──────────────────────────────────────────────────────────────────
 
 function printHelp() {
-  console.log(`pagehaul — 4-tier web scraper (Termux-optimized)
+  console.log(`pagehaul — 4-tier web scraper
 
 Usage: pagehaul <url> [options]
 
-Flags:   --version  Show version number
-
-Tiers:   --tier=ultralight|light|balanced|heavy|auto (default: auto)
-Browser: --browser=auto|chromium|chrome|firefox|edge (default: auto)
-Formats: --format=markdown|html|json (default: markdown)
-Output:  --out=<file>  Save to file
-Batch:   --batch=<file>  Process URL list (one per line)
-Proxy:   --proxy=<url>
-ProxyL:  --proxy-list=<file>  Rotate proxies from file (one per line)
-Concur:  --concurrency=<n>  Batch parallelism (max: 4)
-Timeout: --timeout=<ms>  Request timeout
-Wait:    --wait-until=domcontentloaded|load|networkidle
-Header:  --header="Key: Value"  Custom HTTP header (repeatable)
-NoUA:    --no-rotate-ua  Disable per-request UA rotation
-Screen:  --screenshot[=<dir>]  Save full-page PNG (Chromium tiers)
-Cache:   --no-cache  Skip 5-min disk cache
-Pacing:  --no-rate-limit  Skip 1.5s rate limit
-Verbose: --verbose  Tier selection + timing
-Quiet:   --quiet  Clean stderr for piping
-Extract: --selector=<css>  Scope extraction to CSS selector
-Meta:    --metadata  Include YAML front matter in markdown
-Structured: --extract=<spec>  Multi-field extraction (e.g. "title=h1|text,price=.price|text")
-Robots:  --check-robots  Respect robots.txt before scraping
-Sitemap: --sitemap  Fetch and list sitemap URLs (no scrape)
-Cap:     --tierCap=<tier>  Max tier for auto mode (default: all)
-Crawl:   --crawl              BFS deep crawl mode (JSONL to stdout)
-CrawlD:  --crawl-depth=<n>    Max crawl depth (default: 2)
-CrawlP:  --crawl-max-pages=<n> Max pages to crawl (default: 50)
-
 Examples:
-  pagehaul https://example.com
+  pagehaul https://example.com                              # auto-detect tier, markdown
   pagehaul https://example.com --tier=ultralight --format=json
-  pagehaul https://example.com --selector=article
-  pagehaul https://example.com --header "X-Api-Key: abc123"
-  pagehaul https://example.com --proxy-list=proxies.txt
-  pagehaul https://example.com --screenshot
+  pagehaul https://example.com --selector=article           # extract specific element
   pagehaul --batch urls.txt --concurrency=3 --out=results.md
+  pagehaul https://example.com --screenshot                 # save full-page PNG
+
+Options:
+  --tier=<tier>       ultralight|light|balanced|heavy|auto (default: auto)
+  --format=<fmt>      markdown|html|json (default: markdown)
+  --browser=<name>    auto|chromium|chrome|firefox|edge (default: auto)
+  --out=<file>        Save output to file
+  --timeout=<ms>      Request timeout (default: 15000)
+  --quiet             Suppress non-error output
+  --verbose           Show tier selection and timing
+  --version           Show version number
+
+Advanced:
+  --batch=<file>            Process URL list (one per line)
+  --concurrency=<n>         Batch parallelism (max: 4)
+  --proxy=<url>             Proxy URL (http:// or socks5://)
+  --proxy-list=<file>       Rotate proxies from file (one per line)
+  --header="Key: Value"     Custom HTTP header (repeatable)
+  --no-rotate-ua            Disable per-request UA rotation
+  --selector=<css>          Scope extraction to CSS selector
+  --extract=<spec>          Multi-field extraction (e.g. "title=h1|text,price=.price|text")
+  --metadata                Include YAML front matter in markdown
+  --screenshot[=<dir>]      Save full-page PNG (Chromium tiers)
+  --wait-until=<event>      domcontentloaded|load|networkidle
+  --no-cache                Skip 5-min disk cache
+  --no-rate-limit           Skip 1.5s rate limit between scrapes
+  --check-robots            Respect robots.txt before scraping
+  --sitemap                 Fetch and list sitemap URLs (no scrape)
+  --tierCap=<tier>          Max tier for auto mode (default: all)
+  --crawl                   BFS deep crawl mode (JSONL to stdout)
+  --crawl-depth=<n>         Max crawl depth (default: 2)
+  --crawl-max-pages=<n>     Max pages to crawl (default: 50)
 
 Full docs: https://github.com/YOURNAME/pagehaul`);
 }
