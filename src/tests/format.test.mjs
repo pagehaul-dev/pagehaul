@@ -73,6 +73,20 @@ describe('extractReadable', () => {
     // Should handle gracefully (null or minimal object)
     assert.ok(result === null || (result && typeof result === 'object'));
   });
+
+  it('strips cookie banners and popups before extraction', () => {
+    const withBanner = `
+      <html><body>
+        <div id="onetrust-banner-sdk" class="cookie-banner">Accept cookies?</div>
+        <div class="modal" role="dialog">Subscribe now!</div>
+        <article><h1>Real Article</h1><p>The actual content that matters.</p></article>
+      </body></html>`;
+    const result = extractReadable(withBanner, 'https://example.com');
+    assert.ok(result);
+    assert.ok(result.title.includes('Real Article') || result.textContent.includes('actual content'));
+    assert.ok(!result.textContent.includes('Accept cookies'));
+    assert.ok(!result.textContent.includes('Subscribe now'));
+  });
 });
 
 describe('formatOutput', () => {
