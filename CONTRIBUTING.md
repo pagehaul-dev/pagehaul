@@ -5,7 +5,7 @@
 1. Fork the repo
 2. Create a feature branch: `git checkout -b feat/my-feature`
 3. Make changes
-4. Run unit tests: `cd src && node --experimental-test-module-mocks --test tests/*.mjs`
+4. Run unit tests: `cd src && npm test`
 5. Commit: `git commit -m "feat: description"`
 6. Push: `git push origin feat/my-feature`
 7. Open a Pull Request
@@ -27,7 +27,7 @@ test: add batch mode test case
 
 - **JavaScript**: ES2022 module syntax (`import`/`export`)
 - **Indentation**: 2 spaces
-- **No semicolons** (unless required for ASI ambiguity)
+- **Semicolons**: Yes (enforced by Prettier)
 - **Naming**: camelCase for variables/functions, PascalCase for classes
 - **Error handling**: Always catch and report via `console.error`. Never `throw` strings — always `throw new Error(...)`
 - **Async**: Use `async/await`. No raw `.then()` chains
@@ -46,8 +46,14 @@ Before submitting:
 ## Testing Your Changes
 
 ```bash
-# Run the full unit test suite (200 tests)
-cd src && node --experimental-test-module-mocks --test tests/*.mjs
+# Run the full unit test suite (222 tests, with coverage)
+cd src && npm test
+
+# Lint check
+cd src && npm run lint
+
+# Format check
+cd src && npm run format:check
 
 # Live smoke test (requires network)
 node src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
