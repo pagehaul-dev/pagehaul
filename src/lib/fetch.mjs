@@ -6,6 +6,8 @@
 
 import { createRequire } from 'module';
 import { execFileSync } from 'child_process';
+import { realpathSync, existsSync } from 'node:fs';
+import * as path from 'node:path';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
 import { validateFinalUrl } from './ssrf.mjs';
@@ -112,11 +114,7 @@ const CHROMIUM_BASE_FLAGS = [
 function _needsNoSandbox() {
   if (process.platform === 'android') return true;
   // why: explicit Termux check — some Android devices report as 'linux'
-  try {
-    const { existsSync } = require('node:fs');
-    if (existsSync('/data/data/com.termux')) return true;
-  } catch { /* ignore */ }
-  return false;
+  return existsSync('/data/data/com.termux');
 }
 
 let _effectiveBaseFlags = null;
@@ -331,7 +329,8 @@ function _buildBrowserEngines(launchFlags = []) {
       name: 'playwright-firefox',
       launch: async () => {
         const { firefox } = require('playwright-core');
-        return firefox.launch({ executablePath: browser.path, headless: true });
+        // ponytail: Firefox accepts --proxy-server via args in Playwright
+        return firefox.launch({ executablePath: browser.path, headless: true, args: launchFlags });
       },
     });
   } else if (puppeteerExtra) {
@@ -346,7 +345,7 @@ function _buildBrowserEngines(launchFlags = []) {
     launch: async () => {
       if (isFirefox) {
         const { firefox } = require('playwright-core');
-        return firefox.launch({ executablePath: browser.path, headless: true });
+        return firefox.launch({ executablePath: browser.path, headless: true, args: launchFlags });
       }
       const { chromium } = require('playwright-core');
       return chromium.launch({ executablePath: chromiumPath, headless: true, args: launchFlags });
@@ -428,10 +427,19 @@ export async function extractFromContext(context, url, opts = {}) {
   if (screenshot) {
     try {
       const dir = typeof screenshot === 'string' ? screenshot : '.';
-      const domain = new URL(url).hostname.replace(/^www\./, '');
-      const filePath = `${dir}/${domain}-${Date.now()}.png`;
-      await page.screenshot({ path: filePath, fullPage: true });
-      console.error(`[screenshot] saved ${filePath}`);
+      // Security: resolve symlinks and validate directory is within safe boundaries
+      const resolved = path.resolve(dir);
+      const real = realpathSync(resolved);
+      const cwd = process.cwd();
+      const home = process.env.HOME || '';
+      if (!real.startsWith(cwd) && !real.startsWith(home)) {
+        console.error(`[screenshot] blocked: ${real} is outside cwd/home`);
+      } else {
+        const domain = new URL(url).hostname.replace(/^www\./, '');
+        const filePath = `${real}/${domain}-${Date.now()}.png`;
+        await page.screenshot({ path: filePath, fullPage: true });
+        console.error(`[screenshot] saved ${filePath}`);
+      }
     } catch {
       /* screenshot failure is non-fatal */
     }
