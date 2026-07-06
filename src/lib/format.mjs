@@ -19,6 +19,29 @@ const DOMPurify = require('dompurify');
 const domPurify = DOMPurify(new Window());
 
 /**
+ * Strip non-content elements before Readability extraction.
+ * Readability handles <nav>/<aside> natively but not CMP-specific selectors,
+ * popups, ad containers, or cookie banners that obscure the main content.
+ * @param {string} html - Raw HTML
+ * @returns {string} Cleaned HTML
+ */
+function _preCleanHtml(html) {
+  const $ = cheerio.load(html);
+  // why: CMP-specific selectors — Readability doesn't know about OneTrust, CookieBot, etc.
+  $(
+    '.cookie-consent, .cookie-banner, .cookie-bar, #cookie-notice, #onetrust-banner-sdk, ' +
+    '[aria-label*="cookie" i], [aria-label*="consent" i]'
+  ).remove();
+  // why: popups/modals block content extraction — Readability can't see through overlays
+  $('.popup, .modal, .overlay, [role="dialog"]').remove();
+  // why: ad containers — DOMPurify strips scripts but not entire ad blocks
+  $('.ad, .ads, .advertisement, .ad-container').remove();
+  // why: script/style/noscript — Readability doesn't need these, and they slow parsing
+  $('script, style, noscript').remove();
+  return $.html();
+}
+
+/**
  * Extract readable article content from HTML using Mozilla Readability.
  * Falls back to cheerio text extraction if Readability fails.
  * @param {string} html - Raw HTML content
@@ -27,8 +50,9 @@ const domPurify = DOMPurify(new Window());
  */
 export function extractReadable(html, url) {
   try {
+    const cleaned = _preCleanHtml(html);
     const w = new Window();
-    const doc = new w.DOMParser().parseFromString(html, 'text/html');
+    const doc = new w.DOMParser().parseFromString(cleaned, 'text/html');
     const reader = new Readability(doc);
     return reader.parse();
   } catch {
