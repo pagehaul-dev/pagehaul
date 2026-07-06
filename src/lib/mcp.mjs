@@ -67,6 +67,8 @@ const TOOLS = [
         url: { type: 'string', format: 'uri', description: 'Seed URL to start crawling from' },
         maxDepth: { type: 'number', default: 2, description: 'Maximum link-follow depth' },
         maxPages: { type: 'number', default: 50, description: 'Maximum pages to fetch' },
+        delay: { type: 'number', default: 1000, description: 'Delay between requests in milliseconds' },
+        checkRobots: { type: 'boolean', default: false, description: 'Respect robots.txt directives' },
       },
       required: ['url'],
     },
@@ -155,12 +157,6 @@ async function handleRequest(msg) {
     if (!handler) {
       return rpcError(id, -32602, `Unknown tool: ${name}`);
     }
-    if (!args?.url) {
-      return rpcResult(id, {
-        content: [{ type: 'text', text: 'Error: url parameter is required' }],
-        isError: true,
-      });
-    }
     return handler(args, id);
   }
 
@@ -195,9 +191,13 @@ const TOOL_HANDLERS = {
     try {
       const { crawl } = await import('../lib/crawl.mjs');
       const results = [];
+      const maxPages = Math.min(args.maxPages ?? 50, 200);
+      const maxDepth = Math.min(args.maxDepth ?? 2, 10);
       for await (const page of crawl(args.url, {
-        maxDepth: args.maxDepth ?? 2,
-        maxPages: args.maxPages ?? 50,
+        maxDepth,
+        maxPages,
+        delay: args.delay ?? 1000,
+        checkRobots: args.checkRobots ?? false,
       })) {
         results.push(page);
       }
@@ -235,7 +235,8 @@ const TOOL_HANDLERS = {
       let html;
       try {
         html = await fetchLight(args.url);
-      } catch {
+      } catch (e) {
+        console.error('[extract] light tier failed:', e.message);
         // ponytail: fallback to ultralight if light fails
         html = await fetchUltraLight(args.url);
       }
