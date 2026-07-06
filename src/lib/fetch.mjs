@@ -79,8 +79,10 @@ function getChromiumPath() {
   );
 }
 
+// why: --no-sandbox is mandatory on Termux/Android (no sandboxing available)
+// but on desktop Linux/macOS, the Chromium sandbox provides security isolation.
+// We only add --no-sandbox when the platform can't support it.
 const CHROMIUM_BASE_FLAGS = [
-  '--no-sandbox',
   '--disable-gpu',
   '--disable-dev-shm-usage',
   '--disable-extensions',
@@ -88,7 +90,6 @@ const CHROMIUM_BASE_FLAGS = [
   '--disable-background-timer-throttling',
   '--disable-backgrounding-occluded-windows',
   '--disable-renderer-backgrounding',
-  '--disable-setuid-sandbox',
   '--no-first-run',
   '--no-default-browser-check',
   '--disable-hang-monitor',
@@ -105,6 +106,32 @@ const CHROMIUM_BASE_FLAGS = [
   '--hide-scrollbars',
   '--mute-audio',
 ];
+
+// why: detect sandbox support — Termux/Android lacks the kernel features
+// needed for Chromium sandboxing. Desktop Linux/macOS sandbox works fine.
+function _needsNoSandbox() {
+  if (process.platform === 'android') return true;
+  // why: explicit Termux check — some Android devices report as 'linux'
+  try {
+    const { existsSync } = require('node:fs');
+    if (existsSync('/data/data/com.termux')) return true;
+  } catch { /* ignore */ }
+  return false;
+}
+
+let _effectiveBaseFlags = null;
+function _getEffectiveBaseFlags() {
+  if (_effectiveBaseFlags === null) {
+    const needsNoSandbox = _needsNoSandbox();
+    _effectiveBaseFlags = needsNoSandbox
+      ? ['--no-sandbox', '--disable-setuid-sandbox', ...CHROMIUM_BASE_FLAGS]
+      : [...CHROMIUM_BASE_FLAGS];
+  }
+  return _effectiveBaseFlags;
+}
+
+// why: exported for testing
+export function _resetFlagsCache() { _effectiveBaseFlags = null; }
 
 // why: shared Chromium flags — both tiers block new windows and limit disk cache.
 // Balanced adds aggressive cache flags for lower RAM on 2.7GB devices.
@@ -449,7 +476,7 @@ export async function scrapeBalanced(url, options = {}) {
     noRotateUA,
   } = options;
   return launchScrape(url, {
-    flags: [...CHROMIUM_BASE_FLAGS, ...CHROMIUM_COMMON_FLAGS, ...CHROMIUM_BALANCED_EXTRA],
+    flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS, ...CHROMIUM_BALANCED_EXTRA],
     waitUntil,
     timeout,
     proxy,
@@ -473,7 +500,7 @@ export async function scrapeHeavy(url, options = {}) {
     noRotateUA,
   } = options;
   return launchScrape(url, {
-    flags: [...CHROMIUM_BASE_FLAGS, ...CHROMIUM_COMMON_FLAGS],
+    flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS],
     waitUntil,
     timeout,
     proxy,
@@ -503,7 +530,7 @@ export async function createBrowserPool(opts = {}) {
   if (signal.aborted) throw new DOMException('Shutdown signal received', 'AbortError');
 
   // why: balanced base flags — pool supports both balanced and heavy tiers via extractFromContext opts
-  const baseFlags = [...CHROMIUM_BASE_FLAGS, ...CHROMIUM_COMMON_FLAGS];
+  const baseFlags = [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS];
   const launchFlags = proxy ? [...baseFlags, `--proxy-server=${proxy}`] : baseFlags;
 
   const { engines, isFirefox } = _buildBrowserEngines(launchFlags);
