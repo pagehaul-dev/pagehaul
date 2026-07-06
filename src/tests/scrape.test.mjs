@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { validateUrl, validateFinalUrl } from '../lib/ssrf.mjs';
-import { detectLoginWall, scoreContent, assessContentQuality } from '../lib/quality.mjs';
+import { detectLoginWall, detectCookieBanner, scoreContent, assessContentQuality } from '../lib/quality.mjs';
 import { getCacheKey, normalizeUrl } from '../lib/cache.mjs';
 import { cleanHtml, htmlToMarkdown, extractMetadata, extractTables } from '../lib/format.mjs';
 import { parseArgs, setVerbosity, TIER_ORDER } from '../scrape.mjs';
@@ -128,6 +128,44 @@ describe('detectLoginWall', () => {
     assert.ok(
       !detectLoginWall('<script>var signInButton = true;</script><body>Normal content</body>'),
     );
+  });
+});
+
+describe('detectCookieBanner', () => {
+  it('detects OneTrust banner', () => {
+    assert.ok(detectCookieBanner('<div id="onetrust-banner-sdk">Accept cookies</div>'));
+  });
+
+  it('detects CookieBot dialog', () => {
+    assert.ok(detectCookieBanner('<div id="CybotCookiebotDialog">We use cookies</div>'));
+  });
+
+  it('detects Osano consent', () => {
+    assert.ok(detectCookieBanner('<div id="osano-cm-dialog">Cookie consent</div>'));
+  });
+
+  it('detects TrustArc tracker', () => {
+    assert.ok(detectCookieBanner('<div id="truste-consent-track">Privacy settings</div>'));
+  });
+
+  it('detects Quantcast Choice', () => {
+    assert.ok(detectCookieBanner('<div class="qc-cmp2-container">Consent</div>'));
+  });
+
+  it('detects Didomi', () => {
+    assert.ok(detectCookieBanner('<div id="didomi-host">Cookie notice</div>'));
+  });
+
+  it('detects Complianz', () => {
+    assert.ok(detectCookieBanner('<div id="cmplz-cookiebanner-container">Accept</div>'));
+  });
+
+  it('returns false for normal page content', () => {
+    assert.ok(!detectCookieBanner('<html><body><p>Real article content</p></body></html>'));
+  });
+
+  it('returns false for empty input', () => {
+    assert.ok(!detectCookieBanner(''));
   });
 });
 
