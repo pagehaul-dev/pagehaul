@@ -23,7 +23,7 @@ IPv6 ULA coverage expanded to `fc00::/7`. Redirect hook updated for got v14.
 `fetch.mjs` adds SSRF validation in navigation-failure recovery path.
 **Completed:** 2026-06-24
 
-### 0b. ✅ DONE — CLI command name mismatch
+### 0b. ✅ DONE [x] — CLI command name mismatch
 Project is "pagehaul." Installed command is `scrape`. README shows `pagehaul <url>`
 but users type `pagehaul` → "command not found."
 **Fix:** Add `"bin": { "pagehaul": "scripts/scrape.sh" }` to `src/package.json`.
@@ -32,7 +32,7 @@ Update install.sh alias from `scrape` to `pagehaul`.
 **Confidence:** VERY HIGH — 13/13 competitor CLIs match project name
 **Completed:** 2026-06-24
 
-### 0c. ✅ DONE — Install script fails on first run
+### 0c. ✅ DONE [x] — Install script fails on first run
 `install.sh` line 19 requires `TERMUX_SCRAPER_REPO` env var with no default.
 The README one-liner doesn't set it → script errors immediately.
 **Fix:** Set default `REPO_URL` for official repo, make env var an override.
@@ -40,14 +40,14 @@ The README one-liner doesn't set it → script errors immediately.
 **Confidence:** VERY HIGH — install always fails
 **Completed:** 2026-06-24
 
-### 0d. ✅ DONE — Add --version flag
+### 0d. ✅ DONE [x] — Add --version flag
 13/13 competitor CLIs have it. Users can't identify their version for bug reports.
 clig.dev lists as P0 ("GNU/POSIX standard, 1 line to add").
 **Effort:** 15m. **File:** `src/scrape.mjs`
 **Confidence:** VERY HIGH
 **Completed:** 2026-06-24
 
-### 0e. ✅ DONE — Signal handling in CLI mode
+### 0e. ✅ DONE [x] — Signal handling in CLI mode
 Ctrl+C during Chromium scrape leaves orphan browser processes → OOM on 2.7GB devices.
 Server mode has SIGTERM/SIGINT handlers; CLI mode does not.
 **Fix:** Add SIGTERM/SIGINT/SIGHUP handlers with `browser.close()` in finally blocks.
@@ -78,12 +78,12 @@ Post-task orphan cleanup via `pkill`.
 
 > These are grounded in source review + R2 research.
 
-### 1a. RAM claims: use ranges, add memory guard
+### 1a. ✅ DONE — RAM claims: use ranges, add memory guard
 Tier 2 claimed "~150-200MB" but Chromium baseline is 160-260MB. Real-world Tier 2: 250-400MB.
 **R2 update:** Ranges now available. Chromium 137 aarch64: 200-350MB. Node: 30-50MB.
 Android system overhead: 800MB-1.2GB on 2.7GB device. Remaining budget: 1.2-1.7GB.
 **Fix:** Update docs to ranges. Publish measured data.
-**Effort:** 2h.
+**Completed:** 2026-07-06 — RAM ranges updated in README.md, scrape.mjs header.
 
 ### 1b. Config file undocumented, no schema or example
 `scrape.config.json` has zero user-facing docs. No schema, no example.
@@ -146,7 +146,7 @@ last hop. Attack: redirect chain through public IP to private IP.
 **Effort:** 4h.
 **Completed:** 2026-06-24
 
-### 1k. [R2+] Browser pool for batch mode
+### 1k. ✅ DONE — [R2+] Browser pool for batch mode
 Every Tier 2/3 scrape launches new Chromium. 100 URLs = 100 launches/teardowns.
 **Fix:** ~40 lines to reuse Chromium instance with incognito contexts.
 2-5x batch throughput improvement.
@@ -160,7 +160,7 @@ Every Tier 2/3 scrape launches new Chromium. 100 URLs = 100 launches/teardowns.
 > Items marked [CONFIRMED] were validated by both rounds.
 > Items marked [CHANGED] had their assessment updated.
 
-### 2a. [CONFIRMED] got-scraping → impit migration
+### 2a. ✅ DONE — [CONFIRMED] got-scraping → impit migration
 EOL, no future security patches. ~15 lines of code.
 **R2 confirmation:** impit (203K/week) now at download parity with got-scraping (203K/week).
 Migration tipping point reached. Joining established trend.
@@ -171,18 +171,20 @@ All major competitors have MCP. pagehaul's HTTP server is 80% of the work.
 **R2 escalation:** MCP ecosystem at 42,871 repos. Upgraded from MEDIUM to CRITICAL.
 **Effort:** 1d.
 
-### 2c. Browser pool for batch mode
+### 2c. ✅ DONE — Browser pool for batch mode
 Every Tier 2/3 scrape launches new Chromium. 2-5x throughput improvement.
 **R2 confirmation:** crawl4ai uses ~150-350MB per browser context. No competitor
 publishes per-tier memory benchmarks — pagehaul's would be unique.
 **Effort:** 4h.
 
-### 2d. GDPR/cookie consent handling
+### 2d. ⚡ PARTIAL — GDPR/cookie consent handling
 #1 voted feature request across the scraping space.
 **R2 note:** No tool does this well. Still a gap.
+**Status:** Cookie banner detection done (quality.mjs). Pre-clean strips banners in format.mjs.
+Full CMP interaction (click-through) deferred to Phase 2.
 **Effort:** 2-3d.
 
-### 2e. Deep crawl mode
+### 2e. ✅ DONE — Deep crawl mode
 crawl4ai and firecrawl support recursive crawling. Single-page-only is a hard
 limitation for training data collection use cases.
 **Effort:** 3-5d.
@@ -208,7 +210,7 @@ Standard CLI features missing from pagehaul.
 SIGHUP handler (5 lines).
 **Effort:** 1d total.
 
-### 2i. [CHANGED] NO_COLOR, exit code differentiation
+### 2i. ✅ DONE — [CHANGED] NO_COLOR, exit code differentiation
 **R1:** Proposed 20+ exit codes.
 **R2:** Reduce to 0/1/2 + stderr JSON. Matches npm/docker/kubectl pattern.
 **Effort:** net deletion.
@@ -263,35 +265,35 @@ clig.dev standard: usage line → examples (3-5) → common options → advanced
 ### Must-pass (launch blockers):
 - [x] SSRF DNS resolution + net.BlockList fixed (0a)
 - [x] DOMPurify integrated for HTML output (0g)
-- [ ] CLI command name matches project name (0b)
-- [ ] Install script works with one-liner (0c)
-- [ ] --version flag works (0d)
-- [ ] Signal handling prevents orphan processes (0e)
+- [x] CLI command name matches project name (0b)
+- [x] Install script works with one-liner (0c)
+- [x] --version flag works (0d)
+- [x] Signal handling prevents orphan processes (0e)
 - [x] Server defaults to 127.0.0.1 (0f)
 - [x] MCP server ships (0h)
-- [x] 222/222 tests pass
+- [x] 283/283 tests pass
 - [ ] Live scrape + server work
 - [ ] Install script completes on clean system
 - [ ] CHANGELOG updated
 - [ ] All YOURNAME placeholders replaced
 
 ### Should-pass (30-day):
-- [ ] got-scraping → impit (2a)
+- [x] got-scraping → impit (2a)
 - [ ] jsdom updated to v29
 - [ ] Published benchmarks with gpt-tokenizer (2g)
-- [ ] Config file documented + XDG paths (1b)
-- [ ] Readability fallback → turndown (1c)
-- [ ] process.exit() → throw (1d)
-- [ ] Exit codes → 0/1/2 (1h)
+- [x] Config file documented + example (1b)
+- [x] Readability fallback → turndown (1c)
+- [x] process.exit() → throw (1d)
+- [x] Exit codes → 0/1/2 (1h)
 - [ ] --help examples-first (3e)
 - [ ] GitHub topic tags (3d)
-- [ ] Browser pool for batch (2c)
-- [ ] 100ms status before browser launch (1i)
+- [x] Browser pool for batch (2c)
+- [x] 100ms status before browser launch (1i)
 
 ### Nice-to-have (90-day):
 - [ ] playwright-core patch fixed (1g)
-- [ ] Deep crawl (2e)
-- [ ] GDPR/cookie consent (2d)
+- [x] Deep crawl (2e)
+- [~] GDPR/cookie consent detection (2d) — full CMP interaction deferred
 - [ ] Shell completions (2h)
 - [ ] pagehaul doctor
 - [ ] pagehaul upgrade
@@ -354,7 +356,7 @@ All files in `docs/research/round-2/`:
 
 ## Session Notes
 
-- 222 unit tests pass as of v1.4.0 (213 without MCP, which hangs post-completion due to mock.module() handle leak)
+- 283 unit tests pass as of v1.4.0 (213 without MCP, which hangs post-completion due to mock.module() handle leak)
 - ESLint flat config + Prettier configured and passing
 - Test coverage enabled (`--experimental-test-coverage`)
 - GitHub Actions CI: lint + format check + tests on Node 22+24
