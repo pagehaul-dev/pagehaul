@@ -36,7 +36,7 @@ import { rateLimit, withRetry } from './lib/retry.mjs';
 import { TIER_ORDER, TIER_FETCH, autoEscalate } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { loadConfig } from './lib/config.mjs';
-import { loadProxyList, createRotator } from './lib/proxy.mjs';
+import { loadProxyList, createRotator, redactProxy } from './lib/proxy.mjs';
 import { triggerShutdown, createBrowserPool, extractFromContext, closeBrowserPool, BALANCED_BLOCK_PATTERNS, HEAVY_BLOCK_PATTERNS, fetchLight, fetchUltraLight } from './lib/fetch.mjs';
 import { extractStructured } from './lib/extract.mjs';
 import { execFileSync } from 'node:child_process';
@@ -182,7 +182,7 @@ async function runScrape(
   if (!noRateLimit) await rateLimit();
 
   logVerbose(
-    `[config] tier=${tier}, format=${format}, timeout=${timeout || 'default'}, waitUntil=${waitUntil || 'default'}, proxy=${proxy || 'none'}`,
+    `[config] tier=${tier}, format=${format}, timeout=${timeout || 'default'}, waitUntil=${waitUntil || 'default'}, proxy=${redactProxy(proxy)}`,
   );
 
   // why: clig.dev — "print something in <100ms, before any network request."

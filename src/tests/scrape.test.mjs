@@ -10,7 +10,7 @@ import { cleanHtml, htmlToMarkdown, extractMetadata, extractTables } from '../li
 import { parseArgs, setVerbosity, TIER_ORDER } from '../scrape.mjs';
 import { randomUA, getUAs } from '../lib/ua.mjs';
 import { detectCaptcha } from '../lib/captcha.mjs';
-import { loadProxyList, createRotator } from '../lib/proxy.mjs';
+import { loadProxyList, createRotator, redactProxy } from '../lib/proxy.mjs';
 import { fetchRobotsTxt, isAllowed } from '../lib/robots.mjs';
 import { parseExtractSpec, extractStructured } from '../lib/extract.mjs';
 
@@ -923,6 +923,29 @@ describe('createRotator', () => {
     const rot = createRotator(null);
     assert.equal(rot.count, 0);
     assert.equal(rot.next(), null);
+  });
+});
+
+describe('redactProxy', () => {
+  it('redacts credentials from proxy URL', () => {
+    assert.equal(redactProxy('http://user:pass@host:8080'), 'http://***:***@host:8080/');
+  });
+
+  it('returns URL unchanged when no credentials', () => {
+    assert.equal(redactProxy('http://host:8080'), 'http://host:8080');
+  });
+
+  it('returns "none" for null/undefined', () => {
+    assert.equal(redactProxy(null), 'none');
+    assert.equal(redactProxy(undefined), 'none');
+  });
+
+  it('returns raw string if not a valid URL', () => {
+    assert.equal(redactProxy('not-a-url'), 'not-a-url');
+  });
+
+  it('redacts both fields when username is empty but password exists', () => {
+    assert.equal(redactProxy('http://:pass@host:8080'), 'http://***:***@host:8080/');
   });
 });
 
