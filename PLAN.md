@@ -57,8 +57,8 @@ Fully working 4-tier scraper with auto-escalation, cache, rate limiting, SSRF pr
 - **Status**: Done — 71 tests covering SSRF, login wall, content scoring, quality gate, cache, HTML cleaning, markdown conversion, CLI parsing, verbosity, tier order, URL normalization, metadata extraction, table extraction, new CLI flags
 
 ### 2. Install.sh placeholder URL
-- **What**: `YOURNAME` in GitHub URL needs to be replaced with actual repo owner
-- **Status**: 🔲 Open — user handles manually before publishing
+- **What**: GitHub URL placeholder has been replaced with `light-0x01`
+- **Status**: ✅ Done
 
 ### 3. ✅ update.sh cache path
 - **Status**: Already correct — false positive in original PLAN.md
@@ -135,6 +135,6 @@ Fully working 4-tier scraper with auto-escalation, cache, rate limiting, SSRF pr
 | page.content() no timeout in error path | MEDIUM | ✅ Fixed |
 | Dead options parameter in HTTP tier functions | LOW | ✅ Fixed |
 | Relative URLs in link footer | LOW | ✅ Fixed |
-| install.sh placeholder YOURNAME URL | MEDIUM | 🔲 Open |
+| install.sh placeholder YOURNAME URL | MEDIUM | ✅ Fixed |
 | update.sh wrong cache path | LOW | ✅ Already correct |
 | --timeout/--wait-until not wired through runScrape | MEDIUM | ✅ Fixed |
