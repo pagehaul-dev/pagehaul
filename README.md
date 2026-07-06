@@ -5,17 +5,17 @@
 Scrape any website from your terminal or let your AI agent fetch the web. Clean Markdown for LLMs. 10 dependencies. MIT license. Zero infrastructure.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/YOURNAME/pagehaul/main/install.sh | bash
-```
-
-<details>
-<summary>🔒 Verified install (recommended)</summary>
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/YOURNAME/pagehaul/main/install-verified.sh | bash
+curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install-verified.sh | bash
 ```
 
 This downloads `install.sh`, verifies its SHA-256 checksum, then runs it. Prevents supply chain tampering.
+
+<details>
+<summary>Manual install (without integrity check)</summary>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh | bash
+```
 
 </details>
 
@@ -56,7 +56,7 @@ Works on any Linux VPS, macOS, or Termux/Android.
 
 ```bash
 # One-line install (VPS, laptop, or phone)
-curl -fsSL https://raw.githubusercontent.com/YOURNAME/pagehaul/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install-verified.sh | bash
 
 # Scrape a page (auto-detect tier, Markdown output)
 pagehaul https://httpbin.org/html
@@ -66,6 +66,12 @@ pagehaul https://example.com --tier=ultralight --format=json
 
 # Save to file
 pagehaul https://example.com --out=page.md
+
+# Deep crawl a site (BFS, outputs JSONL)
+pagehaul https://example.com --crawl --crawl-depth=3 --crawl-max-pages=100
+
+# Extract structured data (CSS selectors)
+pagehaul https://example.com --extract='title=h1|text,price=.price|text'
 
 # Process a list of URLs
 pagehaul --batch urls.txt
@@ -154,9 +160,25 @@ pagehaul serve &
 curl "http://localhost:7717/scrape?url=https://example.com"
 curl "http://localhost:7717/scrape?url=https://example.com&tier=light&format=json"
 curl "http://localhost:7717/scrape?url=https://example.com&selector=article"
+curl "http://localhost:7717/crawl?url=https://example.com&depth=3&maxPages=100"
+curl "http://localhost:7717/extract?url=https://example.com&extract=title=h1|text,price=.price|text"
 ```
 
-**Option 2: Terminal call (direct CLI)**
+**Option 2: MCP server (for Claude Desktop, Cline, etc.)**
+Add to your MCP client config:
+```json
+{
+  "mcpServers": {
+    "pagehaul": {
+      "command": "node",
+      "args": ["/home/user/scrape/src/lib/mcp.mjs"]
+    }
+  }
+}
+```
+The MCP server provides 4 tools: `scrape`, `crawl`, `extract`, and `map`.
+
+**Option 3: Terminal call (direct CLI)**
 ```bash
 # In your agent, call the scraper via terminal:
 terminal("pagehaul https://example.com --tier=auto --format=markdown", timeout=60)
@@ -175,18 +197,26 @@ pagehaul runs on anything with Node.js — a $5 VPS, your laptop, or an old phon
 **On a Linux VPS:**
 ```bash
 # Install, start the MCP server, and your agent talks to the web
-curl -fsSL https://raw.githubusercontent.com/YOURNAME/pagehaul/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh | bash
 pagehaul serve
 ```
 Fits comfortably on a 2.7GB RAM VPS ($5/mo on most providers). The MCP server + HTTP API let Claude, Codex, Cline, and other agents fetch any page.
 
 **On Android / Termux:**
 ```bash
-# Same install, same commands
-curl -fsSL https://raw.githubusercontent.com/YOURNAME/pagehaul/main/install.sh | bash
+# Install F-Droid Termux (canonical distribution)
+# Then run:
+pkg update -y && pkg install -y nodejs
+curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh | bash
+
+# Lite profile recommended for most phones (HTTP-only, ~10-50MB RAM)
+# Full profile needs Chromium: pkg install -y x11-repo chromium
+
+# Start scraping
+source ~/.bashrc
 pagehaul https://example.com
 ```
-HTTP-only tiers use ~10-50MB RAM, auto-detects your installed browser, memory-capped at 512MB. Zero cloud dependency — works offline on cached content.
+HTTP-only tiers use ~10-50MB RAM, auto-detects your installed browser, memory-capped at 512MB. Zero cloud dependency — works offline on cached content. See [CROSS-DEVICE.md](CROSS-DEVICE.md) for device-specific notes.
 
 ---
 
@@ -264,6 +294,9 @@ pagehaul https://example.com --browser=firefox
 | **Browser auto-detection** | Finds Chrome, Chromium, Firefox, Edge on Linux/macOS |
 | **--browser flag** | Explicitly choose browser: `auto|chromium|chrome|firefox|edge` |
 | **robots.txt** | Opt-in compliance via `--check-robots`, sitemap fetch via `--sitemap` |
+| **Deep crawl** | BFS crawl via `--crawl` — configurable depth, page limit, same-domain scoping |
+| **Structured extraction** | Multi-field CSS extraction via `--extract` — field=selector\|attr format |
+| **MCP server** | Model Context Protocol over stdio — 4 tools: scrape, crawl, extract, map |
 
 ---
 
@@ -294,7 +327,10 @@ pagehaul/
 │   │   ├── captcha.mjs         # CAPTCHA detection (reCAPTCHA, hCaptcha, Turnstile)
 │   │   ├── config.mjs          # Config file loading (scrape.config.json)
 │   │   ├── robots.mjs          # Robots.txt compliance + sitemap parsing
-│   │   └── proxy.mjs           # Proxy list loading + round-robin rotation
+│   │   ├── proxy.mjs           # Proxy list loading + round-robin rotation
+│   │   ├── crawl.mjs           # BFS deep crawl engine
+│   │   ├── extract.mjs         # Structured CSS extraction
+│   │   └── mcp.mjs             # MCP server (stdio, 4 tools)
 │   ├── tests/
 │   │   ├── scrape.test.mjs       # Core unit tests (SSRF, quality, format, CLI, UA, proxy, robots, CAPTCHA)
 │   │   ├── serve.test.mjs        # Server tests (query parsing, CORS, SSRF)
@@ -304,6 +340,8 @@ pagehaul/
 │   │   ├── format.test.mjs       # Output (markdown/html/json, selector, front matter, link dedup)
 │   │   ├── robots-extra.test.mjs # Sitemap fetch (XML parsing, error handling)
 │   │   ├── detect.test.mjs       # Browser detection (PATH, macOS, env overrides)
+│   │   ├── mcp.test.mjs          # MCP server (tools/list, tools/call, errors)
+│   │   ├── crawl.test.mjs        # BFS crawl engine (depth, dedup, SSRF)
 │   │   └── setup-mocks.mjs       # Shared mock declarations for engine tests
 │   └── package.json            # Dependencies
 ├── LICENSE                     # MIT
@@ -332,5 +370,5 @@ MIT — do whatever you want with it.
 ## Links
 
 - **Android App** (coming soon): Native app with the same engine — no Termux needed. Play Store link when available.
-- **GitHub Issues**: [Report bugs](https://github.com/YOURNAME/pagehaul/issues)
-- **Discussions**: [Ask questions](https://github.com/YOURNAME/pagehaul/discussions)
+- **GitHub Issues**: [Report bugs](https://github.com/light-0x01/pagehaul/issues)
+- **Discussions**: [Ask questions](https://github.com/light-0x01/pagehaul/discussions)
