@@ -36,9 +36,11 @@ export function loadConfig(startDir = process.cwd()) {
   for (const candidate of candidates) {
     try {
       const raw = fs.readFileSync(candidate, 'utf8');
-      const parsed = JSON.parse(raw);
-      // why: spread defaults first so config keys override, but missing
-      // keys fall back to defaults. Silently ignores unknown keys.
+      // ponytail: JSON reviver strips prototype-polluting keys — defense-in-depth.
+      // The spread is safe, but Object.assign or future refactors may not be.
+      const parsed = JSON.parse(raw, (k, v) =>
+        ['__proto__', 'constructor', 'prototype'].includes(k) ? undefined : v,
+      );
       return { ...DEFAULTS, ...parsed };
     } catch (err) {
       // ENOENT = file doesn't exist (normal), other errors = malformed JSON

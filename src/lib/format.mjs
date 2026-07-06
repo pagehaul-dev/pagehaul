@@ -57,7 +57,11 @@ export function extractReadable(html, url) {
     return reader.parse();
   } catch {
     try {
-      const $ = cheerio.load(html);
+      // ponytail: re-clean in fallback path — `cleaned` from outer try is scoped out.
+      // Readability's error means the DOM was malformed, so cheerio fallback gets
+      // the same pre-clean treatment for nav/cookie/ad removal.
+      const cleanedHtml = _preCleanHtml(html);
+      const $ = cheerio.load(cleanedHtml);
       $('script, style, nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement').remove();
       const title = $('title').text().trim() || $('h1').first().text().trim();
       // why: return cleaned HTML instead of flat text — turndown preserves headings, lists, links.
@@ -163,8 +167,9 @@ export function cleanHtml(html) {
   // DOMPurify handles security; cheerio handles content filtering (ads, cookies, nav).
   // on* event handler strip is defense-in-depth — DOMPurify handles this, but
   // happy-dom backend has edge cases where on* attrs leak through on multi-element docs.
+  // ponytail: universal strip — covers all ~100+ on* handlers, not just the 9 common ones.
   const $ = cheerio.load(cleaned);
-  $('[onclick],[onerror],[onload],[onmouseover],[onfocus],[onblur],[onsubmit],[onchange],[oninput]').each((_, el) => {
+  $('*').each((_, el) => {
     for (const attr of Object.keys(el.attribs || {})) {
       if (attr.startsWith('on')) $(el).removeAttr(attr);
     }
@@ -192,10 +197,15 @@ export function cleanHtml(html) {
 export function extractMetadata(html) {
   const $ = cheerio.load(html);
   const jsonLd = [];
+  // ponytail: rate-limited warning — JSON-LD parse errors are common on malformed sites,
+  // logging every one would flood stderr in batch mode
+  let _jsonLdWarnCount = 0;
   $('script[type="application/ld+json"]').each((_, el) => {
     try {
       jsonLd.push(JSON.parse($(el).html()));
-    } catch {}
+    } catch (e) {
+      if (++_jsonLdWarnCount <= 3) console.warn('[format] JSON-LD parse error:', e.message);
+    }
   });
 
   const openGraph = {};
@@ -377,13 +387,11 @@ export function formatOutput(html, url, format, { selector, showMetadata } = {})
       const urlList = [];
       $('a[href]').each((i, el) => {
         const href = $(el).attr('href');
-        if (!href || href.startsWith('#') || /^javascript:/i.test(href) || seen.has(href)) return;
+        if (!href || href.startsWith('#') || /^javascript:/i.test(href)) return;
+        // ponytail: compute resolved BEFORE dedup check — raw hrefs like /path vs /path/ miss each other
         let resolved;
-        try {
-          resolved = new URL(href, url).href;
-        } catch {
-          resolved = href;
-        }
+        try { resolved = new URL(href, url).href; } catch { resolved = href; }
+        if (seen.has(resolved)) return;
         seen.add(resolved);
         const text = $(el).text().trim().slice(0, 80) || resolved;
         urlList.push(`- [${text}](${resolved})`);

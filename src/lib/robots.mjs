@@ -45,7 +45,9 @@ export async function fetchRobotsTxt(baseUrl) {
     const result = { disallow, allow, sitemap };
     _robotsCache.set(domain, result);
     return result;
-  } catch {
+  } catch (err) {
+    // ponytail: log fetch failure — silent failure makes robots.txt debugging impossible
+    console.warn('[robots] fetch failed for', baseUrl, err.message);
     return { disallow: [], allow: [], sitemap: null };
   }
 }
@@ -118,7 +120,8 @@ export async function fetchSitemap(url) {
       urls.push(match[1].trim());
     }
     return urls;
-  } catch {
+  } catch (err) {
+    console.warn('[robots] sitemap fetch failed:', err.message);
     return [];
   }
 }
