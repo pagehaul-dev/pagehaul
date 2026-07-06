@@ -60,7 +60,7 @@ export async function parseScrapeQuery(query) {
 async function scrapeUrl(url, tier, format, { selector } = {}) {
   // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
   // route through scrapeUrl, so one check covers all entry points.
-  if (!(await validateUrl(url))) throw new Error(`URL blocked by SSRF protection — ${url}`);
+  if (!(await validateUrl(url))) throw new Error(`URL blocked by SSRF protection — ${(url || '').split('?')[0]}/...`);
   let html;
   if (tier === 'auto') {
     html = await autoEscalate(url, {});
