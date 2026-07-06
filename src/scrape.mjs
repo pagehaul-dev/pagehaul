@@ -29,6 +29,8 @@
  */
 
 import * as fs from 'fs';
+import * as path from 'node:path';
+import * as os from 'node:os';
 import { fileURLToPath } from 'url';
 import { validateUrl } from './lib/ssrf.mjs';
 import { cacheRead, cacheWrite } from './lib/cache.mjs';
@@ -59,6 +61,16 @@ function logVerbose(msg) {
 }
 function logError(msg) {
   console.error(msg);
+}
+
+// ponytail: redact sensitive info from URLs for error messages — never echo credentials or query params
+function redactUrl(url) {
+  try {
+    const u = new URL(url);
+    u.search = '';
+    if (u.password || u.username) { u.username = ''; u.password = ''; }
+    return u.href;
+  } catch { return url; }
 }
 
 /**
@@ -152,7 +164,7 @@ async function runScrape(
   }
 
   if (!(await validateUrl(url))) {
-    throw new Error(`URL blocked by SSRF protection — ${url}`);
+    throw new Error(`URL blocked by SSRF protection — ${redactUrl(url)}`);
   }
 
   // why: --check-robots fetches robots.txt and skips disallowed URLs
@@ -160,7 +172,7 @@ async function runScrape(
     const { fetchRobotsTxt, isAllowed } = await import('./lib/robots.mjs');
     const rules = await fetchRobotsTxt(url);
     if (!isAllowed(url, rules)) {
-      throw new Error(`Blocked by robots.txt — ${url}`);
+      throw new Error(`Blocked by robots.txt — ${redactUrl(url)}`);
     }
   }
 
@@ -210,9 +222,11 @@ async function runScrape(
       if (customHeaders) opts.customHeaders = customHeaders;
       if (screenshot) opts.screenshot = screenshot;
       if (noRotateUA) opts.noRotateUA = noRotateUA;
+      // why: HTTP tiers get more retries (2) — transient failures are common and cheap to retry.
+      // Browser tiers get fewer retries (1) — each retry launches a new Chromium instance (~200MB RAM).
       html =
         tier === 'ultralight' || tier === 'light'
-          ? await withRetry(() => fetch(url, opts), tier)
+          ? await withRetry(() => fetch(url, opts), tier, 2)
           : await withRetry(() => fetch(url, opts), tier, 1);
     }
     log(`[${tier}] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s, ${html.length} chars`);
@@ -225,6 +239,15 @@ async function runScrape(
   if (!noCache) cacheWrite(url, tier, format, output);
 
   if (out) {
+    // Security: resolve symlinks and validate output path stays within safe boundaries
+    const resolvedOut = path.resolve(out);
+    let realOut;
+    try { realOut = fs.realpathSync(resolvedOut); } catch { realOut = resolvedOut; }
+    const cwd = process.cwd();
+    const home = os.homedir();
+    if (!realOut.startsWith(cwd) && !realOut.startsWith(home)) {
+      throw new Error(`Output path outside working directory: ${out}`);
+    }
     fs.writeFileSync(out, output, 'utf8');
     log(`[saved to: ${out}]`);
   }
@@ -462,6 +485,11 @@ async function main() {
   // why: --sitemap is a standalone mode — fetch URLs from sitemap, no scraping
   if (merged.sitemap) {
     const { fetchSitemap } = await import('./lib/robots.mjs');
+    // Security: validate sitemap URL before fetching — prevents SSRF via --sitemap
+    const sitemapUrl = typeof merged.sitemap === 'string' ? merged.sitemap : merged.url;
+    if (!(await validateUrl(sitemapUrl))) {
+      throw new Error(`Sitemap URL blocked by SSRF protection — ${redactUrl(sitemapUrl)}`);
+    }
     const urls = await fetchSitemap(
       typeof merged.sitemap === 'string' ? merged.sitemap : merged.url,
     );
@@ -477,7 +505,16 @@ async function main() {
   if (rotator) log(`[proxy] loaded ${rotator.count} proxies for rotation`);
 
   // why: merge config headers with CLI headers; CLI wins on key collision
-  const configHeaders = config.headers || {};
+  // ponytail: normalize config.headers — defaults to [] (array) but spread as object.
+  // Array spread produces { "0": "Key: Value" } — silently breaks custom headers.
+  const configHeaders = Array.isArray(config.headers)
+    ? Object.fromEntries(
+        config.headers.map((h) => {
+          const i = h.indexOf(':');
+          return i > 0 ? [h.slice(0, i).trim(), h.slice(i + 1).trim()] : [h, ''];
+        }),
+      )
+    : config.headers || {};
   const cliHeaders = {};
   for (const h of merged.headers || []) {
     const idx = h.indexOf(':');
@@ -524,7 +561,7 @@ async function main() {
     if (!merged.url) throw new Error('URL is required for extraction');
 
     if (!(await validateUrl(merged.url))) {
-      throw new Error(`URL blocked by SSRF protection — ${merged.url}`);
+      throw new Error(`URL blocked by SSRF protection — ${redactUrl(merged.url)}`);
     }
 
     if (!merged['no-cache'] && !merged.noCache) {
@@ -557,6 +594,10 @@ async function main() {
   // why: --crawl activates BFS crawl mode — JSONL output, separate from runScrape.
   // Generic parser auto-captures --crawl, --crawl-depth, --crawl-max-pages.
   if (merged.crawl) {
+    // Security: validate seed URL before crawling — prevents SSRF via --crawl
+    if (!(await validateUrl(merged.url))) {
+      throw new Error(`Crawl seed URL blocked by SSRF protection — ${redactUrl(merged.url)}`);
+    }
     const { crawl } = await import('./lib/crawl.mjs');
     const depth = parseInt(merged['crawl-depth'] || '2', 10);
     const maxPages = parseInt(merged['crawl-max-pages'] || '50', 10);
