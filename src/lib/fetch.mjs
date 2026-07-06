@@ -10,7 +10,7 @@ import { realpathSync, existsSync } from 'node:fs';
 import * as path from 'node:path';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
-import { validateFinalUrl } from './ssrf.mjs';
+import { validateFinalUrl, clearDnsCache } from './ssrf.mjs';
 import { randomUA } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
 
@@ -59,6 +59,9 @@ export function _resetAbortController() {
 // why: viewport emulate Android Chrome — sites serve mobile layouts
 // (smaller DOM, less JS) which saves RAM on the 2.7GB device.
 const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
+
+// ponytail: 50MB body cap — prevents OOM on 2.7GB device from large HTML/JSON responses
+const MAX_BODY_SIZE = 50 * 1024 * 1024;
 const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Linux; Android 14; Redmi 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 
@@ -240,6 +243,10 @@ async function _fetchUltraLightImpl(url, options = {}) {
       throw new Error(`SSRF blocked: redirected to ${new URL(response.url).hostname}`);
     }
 
+    // ponytail: Content-Length upfront check — prevents OOM for known-size responses
+    const cl = parseInt(response.headers.get('content-length') || '0', 10);
+    if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit (${cl} bytes)`);
+
     return await response.text();
   }
   throw new Error(`Too many redirects (>${MAX_HOPS})`);
@@ -304,6 +311,11 @@ async function _fetchLightImpl(url, options = {}) {
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
+
+    // ponytail: Content-Length upfront check — prevents OOM for known-size responses
+    const cl = parseInt(response.headers.get('content-length') || '0', 10);
+    if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit (${cl} bytes)`);
+
     const textRd = await response.text();
     const ct = response.headers.get('content-type') || '';
     // ponytail: \x00MD: prefix — native markdown skips Readability+Turndown pipeline.
@@ -391,6 +403,10 @@ export async function extractFromContext(context, url, opts = {}) {
   }
 
   try {
+    // why: TOCTOU mitigation — clear DNS cache for this host so re-validation
+    // actually resolves fresh, narrowing the window between validate and navigate.
+    clearDnsCache();
+    await validateFinalUrl(url);
     await page.goto(url, { waitUntil, timeout });
   } catch (err) {
     // why: 8s timeout — Chromium on low-RAM Android sometimes hangs on
@@ -440,8 +456,9 @@ export async function extractFromContext(context, url, opts = {}) {
         await page.screenshot({ path: filePath, fullPage: true });
         console.error(`[screenshot] saved ${filePath}`);
       }
-    } catch {
-      /* screenshot failure is non-fatal */
+    } catch (e) {
+      // ponytail: log screenshot failure — non-fatal but worth knowing about
+      console.error(`[screenshot] failed: ${e.message}`);
     }
   }
 
