@@ -1,12 +1,12 @@
 #!/usr/bin/env node
 /**
- * pagehaul v1.2.0 — 4-Tier Intelligent Scraper for Termux
+ * pagehaul v1.4.0 — 4-Tier Intelligent Scraper for Termux
  *
  * TIER SYSTEM:
- *   --tier=ultralight → got-scraping (anti-detection HTTP, ~30MB RAM)
- *   --tier=light      → Node fetch() (instant, ~0 RAM, for static HTML)
- *   --tier=balanced   → Chromium, memory-optimized (~200MB RAM)
- *   --tier=heavy      → Chromium, full features (~350MB RAM)
+ *   --tier=ultralight → got-scraping (anti-detection HTTP, ~30-50MB RAM)
+ *   --tier=light      → Node fetch() (instant, ~10MB RAM, for static HTML)
+ *   --tier=balanced   → Chromium, memory-optimized (~200-350MB RAM)
+ *   --tier=heavy      → Chromium, full features (~300-450MB RAM)
  *   --tier=auto       → Auto-detect (default) — tries each, escalates on failure
  *
  * ANTI-DETECTION:
