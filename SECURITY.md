@@ -27,7 +27,7 @@ This scraper runs CLI commands on your Linux, macOS, or Android/Termux device. T
 
 When running `scrape serve`, an HTTP server listens on port 7717 (configurable). Additional threats:
 
-5. **SSRF via query parameters** — An attacker could craft `GET /scrape?url=http://127.0.0.1/admin` to scan internal services. **Mitigated** by `validateUrl()` in `serve.mjs` — all incoming URLs pass through the same SSRF checks as CLI mode. Private IPs, localhost, and non-HTTP schemes are blocked.
+5. **SSRF via query parameters** — An attacker could craft `GET /scrape?url=http://127.0.0.1/admin` to scan internal services. **Mitigated** by `validateUrl()` in `serve.mjs` — all incoming URLs pass through DNS resolution + `net.BlockList` CIDR checking (OWASP May 2025 compliant). Private IPs, localhost, non-HTTP schemes, IPv4-mapped IPv6, and DNS rebinding (30s cache window) are all blocked. Fail-closed: DNS errors default to blocked.
 6. **Cross-origin requests** — External websites could call the server via JavaScript. **Mitigated** by CORS headers that only allow `localhost` and `127.0.0.1` origins. External origins receive no CORS headers and are blocked by browser same-origin policy.
 7. **Denial of service** — Many concurrent scrape requests could exhaust memory (Chromium ~350MB per instance). **Mitigated** by: no batch mode in server v1 (one URL per request), Node.js heap capped at 512MB via `NODE_OPTIONS`, and rate limiting.
 8. **No authentication** — The server has no auth. **Acceptable** because: binds to `0.0.0.0` on localhost, target audience is single user on their own phone, and the device is not typically network-accessible. If LAN access is needed, use a firewall to restrict port 7717.
@@ -64,6 +64,14 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
   - `glob@7` — widely used, no known vulnerability
   - `rimraf` pre-v4 — only used in transitive deps
   - `whatwg-encoding` — only used by jsdom if installed
+
+### Dependency Supply Chain
+
+- **`npm ci` in CI and install script**: Both `.github/workflows/ci.yml` and `install.sh` use `npm ci` (not `npm install`) to install from the lockfile, preventing silent dependency resolution changes.
+- **`npm audit` in CI**: Every push runs `npm audit --omit=dev` to catch known vulnerabilities in production dependencies.
+- **Installer integrity**: `install.sh.sha256` provides a SHA-256 checksum for the installer script. The verified installer (`install-verified.sh`) downloads `install.sh`, verifies this checksum, and aborts on mismatch — preventing supply chain tampering.
+- **Single-maintainer dependency monitoring**: `impit` and `rebrowser-patches` are maintained by single developers. These are monitored via `npm audit` and checked during dependency update cycles.
+- **Manual update workflow**: To update a dependency, run `npm update <pkg>` then regenerate the installer checksum: `sha256sum install.sh > install.sh.sha256`. All updates are reviewed before merge.
 
 ### Data Handling
 - No telemetry, no analytics, no data collection
