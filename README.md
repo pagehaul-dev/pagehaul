@@ -1,8 +1,8 @@
 # pagehaul
 
-> **Lightweight web scraper CLI — runs anywhere, even on your phone**
+> **Lightweight web scraper for AI agents and servers. Runs on 2.7GB RAM.**
 
-Scrape any website from your terminal. Outputs clean Markdown for LLMs. 8 dependencies. Zero infrastructure. Free and private.
+Scrape any website from your terminal or let your AI agent fetch the web. Clean Markdown for LLMs. 10 dependencies. MIT license. Zero infrastructure.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/YOURNAME/pagehaul/main/install.sh | bash
@@ -19,19 +19,32 @@ pagehaul https://example.com --tier=auto --format=markdown
 
 ## Why pagehaul
 
-- **Cross-platform** — Linux, macOS, Termux/Android. One command to install.
-- **8 dependencies** vs 33-50+ for alternatives
+**The only scraper that runs on a $5 VPS and your phone — same code, same config.**
+
+| | pagehaul |
+|---|----------|
+| **Minimum RAM** | 2.7 GB (includes OS) |
+| **Dependencies** | 10 npm packages |
+| **License** | MIT — no AGPL restrictions |
+| **Scraping tiers** | 4-tier auto-escalation (HTTP → browser, as needed) |
+| **Agent integration** | MCP server + HTTP API — plug into Claude, Codex, Cline |
+| **Deploy targets** | Linux VPS, macOS, Termux/Android |
+
+- **10 dependencies** vs 33-50+ for alternatives — installs in seconds
 - **0MB idle** — HTTP tiers handle 70% of pages, no browser needed
-- **Free & private** — no API keys, no subscriptions, no data leaves your machine
+- **Runs anywhere** — $5 VPS, laptop, or Termux/Android. Same install, same CLI
 - **Clean Markdown output** — LLM-ready, 5-10x token savings vs raw HTML
-- **HTTP server mode** — agents call `GET http://localhost:7717/scrape?url=...`
+- **MIT license** — no AGPL restrictions, use it in commercial projects
+- **Private** — no API keys, no subscriptions, no data leaves your machine
 
 ---
 
 ## Quick Start
 
+Works on any Linux VPS, macOS, or Termux/Android.
+
 ```bash
-# One-line install
+# One-line install (VPS, laptop, or phone)
 curl -fsSL https://raw.githubusercontent.com/YOURNAME/pagehaul/main/install.sh | bash
 
 # Scrape a page (auto-detect tier, Markdown output)
@@ -64,7 +77,7 @@ pagehaul uses a 4-tier system. Each tier trades resource usage for capability:
 
 | Tier | Method | RAM | Time | Best For |
 |------|--------|-----|------|----------|
-| ⚡ `ultralight` | got-scraping (anti-detection HTTP) | ~30MB | <3s | 70% of pages — static + many JS-heavy |
+| ⚡ `ultralight` | impit (TLS fingerprint HTTP) | ~30MB | <3s | 70% of pages — static + many JS-heavy |
 | 🟢 `light` | Native fetch() | ~0MB | <2s | Simple static HTML |
 | 🟡 `balanced` | Chromium + puppeteer-extra stealth | ~200MB | 8-15s | JS-rendered pages, Cloudflare sites |
 | 🔴 `heavy` | Chromium full (networkidle) | ~350MB | 15-45s | Complex SPAs, auth pages |
@@ -109,23 +122,25 @@ read_file("/tmp/page.md")
 
 ---
 
-## On Android / Termux
+## Deploy Anywhere
 
-Running AI agents on your phone? pagehaul gives them web access. Hermes, Claude Code, Codex — call `scrape serve` and your agents can read any page. No cloud, no API keys, no rate limits.
+pagehaul runs on anything with Node.js — a $5 VPS, your laptop, or an old phone.
 
+**On a Linux VPS:**
 ```bash
-# Install in Termux
+# Install, start the MCP server, and your agent talks to the web
 curl -fsSL https://raw.githubusercontent.com/YOURNAME/pagehaul/main/install.sh | bash
+pagehaul serve
+```
+Fits comfortably on a 2.7GB RAM VPS ($5/mo on most providers). The MCP server + HTTP API let Claude, Codex, Cline, and other agents fetch any page.
 
-# Start scraping — works on devices with as little as 2.7GB RAM
+**On Android / Termux:**
+```bash
+# Same install, same commands
+curl -fsSL https://raw.githubusercontent.com/YOURNAME/pagehaul/main/install.sh | bash
 pagehaul https://example.com
 ```
-
-**Why Termux users love pagehaul:**
-- HTTP-only tiers use ~5MB RAM — your phone stays usable
-- Zero cloud dependency — works offline on cached content
-- Auto-detects your installed browser (Chrome, Firefox) or installs Chromium
-- Memory-capped at 512MB — won't OOM kill your other apps
+HTTP-only tiers use ~5MB RAM, auto-detects your installed browser, memory-capped at 512MB. Zero cloud dependency — works offline on cached content.
 
 ---
 
@@ -162,13 +177,15 @@ pagehaul https://example.com --browser=firefox
 
 | | pagehaul | crawl4ai | firecrawl |
 |---|---|---|---|
-| **Dependencies** | 8 npm packages | 33 Python packages | 50+ npm + Docker |
+| **Dependencies** | 10 npm packages | 33 Python packages | 50+ npm + Docker |
 | **Install size** | 5-60 MB | 1.4 GB (Docker) | 3-4 GB (5 containers) |
 | **Min RAM** | 2.7 GB | 4 GB | 8 GB |
 | **Idle RAM** | 0 MB (HTTP tiers) | 300 MB | 500 MB |
 | **Browser strategy** | On-demand, auto-escalate | Always-on pool | Always-on pool |
+| **Anti-detection** | impit TLS fingerprint + stealth plugin | LLM-based JS rewriting | Premium proxy network |
 | **External services** | None | Redis | Redis + RabbitMQ + PostgreSQL |
-| **Mobile support** | ✅ Android/Termux | ❌ | ❌ |
+| **VPS support** | ✅ $5 VPS, laptop, phone | ✅ 4GB+ VPS | ❌ 8GB+ required |
+| **Agent integration** | MCP server + HTTP API | Python SDK | REST API + webhooks |
 | **License** | MIT | Apache-2.0 | AGPL-3.0 |
 
 ---
@@ -177,8 +194,8 @@ pagehaul https://example.com --browser=firefox
 
 | Feature | Description |
 |---------|-------------|
-| **4-tier auto-escalation** | got-scraping → fetch() → Chromium+stealth → Chromium full. Stops at first success |
-| **Anti-detection** | got-scraping TLS/header randomization + puppeteer-extra stealth plugin |
+| **4-tier auto-escalation** | impit (TLS fingerprint HTTP) → fetch() → Chromium+stealth → Chromium full. Stops at first success |
+| **Anti-detection** | impit TLS fingerprinting + puppeteer-extra stealth plugin |
 | **UA rotation** | 40 real Chrome/Firefox/Edge user agents, random per request |
 | **CAPTCHA detection** | Detects reCAPTCHA, hCaptcha, Cloudflare Turnstile, generic CAPTCHA |
 | **Proxy rotation** | Round-robin from file or env var, per-URL in batch mode |
@@ -224,7 +241,7 @@ pagehaul/
 │   │   ├── ssrf.mjs            # SSRF protection (validateUrl, validateFinalUrl)
 │   │   ├── quality.mjs         # Content quality (score, login wall, CAPTCHA, quality gate)
 │   │   ├── cache.mjs           # Disk cache (LRU, 100 entries, 5min TTL)
-│   │   ├── fetch.mjs           # All 4 tiers (got-scraping, fetch, Chromium/Firefox)
+│   │   ├── fetch.mjs           # All 4 tiers (impit, fetch, Chromium/Firefox)
 │   │   ├── format.mjs          # Output (Readability, Turndown, link footer)
 │   │   ├── retry.mjs           # Error handling (classification, rate limit)
 │   │   ├── ua.mjs              # UA rotation (40 real browser user agents)
