@@ -190,6 +190,24 @@ try {
 
 /** Tier 0: impit anti-detection HTTP, ~30MB RAM. @returns {Promise<string>} Raw HTML */
 export async function fetchUltraLight(url, options = {}) {
+  try {
+    return await _fetchUltraLightImpl(url, options);
+  } catch (err) {
+    // why: proxy fallback — if proxy fails, retry without proxy. SSRF protection
+    // runs before fetch functions, so direct connection is safe.
+    if (options.proxy) {
+      try {
+        return await _fetchUltraLightImpl(url, { ...options, proxy: undefined });
+      } catch {
+        throw err; // throw original error if direct also fails
+      }
+    }
+    throw err;
+  }
+}
+
+/** Internal implementation — called with or without proxy for fallback. */
+async function _fetchUltraLightImpl(url, options = {}) {
   // ponytail: manual redirect loop — impit is Fetch-API-compatible with no beforeRedirect hook
   const opts = {
     browser: 'chrome124',
@@ -233,6 +251,24 @@ export async function fetchUltraLight(url, options = {}) {
 
 /** Tier 1: native fetch(), ~0MB RAM. Fastest for static HTML. @returns {Promise<string>} Raw HTML */
 export async function fetchLight(url, options = {}) {
+  try {
+    return await _fetchLightImpl(url, options);
+  } catch (err) {
+    // why: proxy fallback — if proxy fails, retry without proxy. SSRF protection
+    // runs before fetch functions, so direct connection is safe.
+    if (options.proxy) {
+      try {
+        return await _fetchLightImpl(url, { ...options, proxy: undefined });
+      } catch {
+        throw err; // throw original error if direct also fails
+      }
+    }
+    throw err;
+  }
+}
+
+/** Internal implementation — called with or without proxy for fallback. */
+async function _fetchLightImpl(url, options = {}) {
   const ua = options.noRotateUA ? DEFAULT_USER_AGENT : randomUA();
   const baseHeaders = {
     'User-Agent': ua,
