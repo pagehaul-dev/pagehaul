@@ -42,7 +42,7 @@ pagehaul https://example.com --tier=auto --format=markdown
 | **Deploy targets** | Linux VPS, macOS, Termux/Android |
 
 - **10 dependencies** vs 33-50+ for alternatives — installs in seconds
-- **0MB idle** — HTTP tiers handle 70% of pages, no browser needed
+- **~10-50MB idle** — HTTP tiers handle 70% of pages, no browser needed
 - **Runs anywhere** — $5 VPS, laptop, or Termux/Android. Same install, same CLI
 - **Clean Markdown output** — LLM-ready, 5-10x token savings vs raw HTML
 - **MIT license** — no AGPL restrictions, use it in commercial projects
@@ -88,10 +88,10 @@ pagehaul uses a 4-tier system. Each tier trades resource usage for capability:
 
 | Tier | Method | RAM | Time | Best For |
 |------|--------|-----|------|----------|
-| ⚡ `ultralight` | impit (TLS fingerprint HTTP) | ~30MB | <3s | 70% of pages — static + many JS-heavy |
-| 🟢 `light` | Native fetch() | ~0MB | <2s | Simple static HTML |
-| 🟡 `balanced` | Chromium + puppeteer-extra stealth | ~200MB | 8-15s | JS-rendered pages, Cloudflare sites |
-| 🔴 `heavy` | Chromium full (networkidle) | ~350MB | 15-45s | Complex SPAs, auth pages |
+| ⚡ `ultralight` | impit (TLS fingerprint HTTP) | ~30-50MB | <3s | 70% of pages — static + many JS-heavy |
+| 🟢 `light` | Native fetch() | ~10MB | <2s | Simple static HTML |
+| 🟡 `balanced` | Chromium + puppeteer-extra stealth | ~200-350MB | 8-15s | JS-rendered pages, Cloudflare sites |
+| 🔴 `heavy` | Chromium full (networkidle) | ~300-450MB | 15-45s | Complex SPAs, auth pages |
 | 🔄 `auto` | Escalates ultralight → heavy | Variable | Variable | Default — best for most cases |
 
 Auto mode tries each tier in order and stops at the first one that passes the quality gate (text density ≥ 40, no login wall, no CAPTCHA).
@@ -151,7 +151,7 @@ Fits comfortably on a 2.7GB RAM VPS ($5/mo on most providers). The MCP server + 
 curl -fsSL https://raw.githubusercontent.com/YOURNAME/pagehaul/main/install.sh | bash
 pagehaul https://example.com
 ```
-HTTP-only tiers use ~5MB RAM, auto-detects your installed browser, memory-capped at 512MB. Zero cloud dependency — works offline on cached content.
+HTTP-only tiers use ~10-50MB RAM, auto-detects your installed browser, memory-capped at 512MB. Zero cloud dependency — works offline on cached content.
 
 ---
 
@@ -191,7 +191,7 @@ pagehaul https://example.com --browser=firefox
 | **Dependencies** | 10 npm packages | 33 Python packages | 50+ npm + Docker |
 | **Install size** | 5-60 MB | 1.4 GB (Docker) | 3-4 GB (5 containers) |
 | **Min RAM** | 2.7 GB | 4 GB | 8 GB |
-| **Idle RAM** | 0 MB (HTTP tiers) | 300 MB | 500 MB |
+| **Idle RAM** | ~10-50 MB (HTTP tiers) | 300 MB | 500 MB |
 | **Browser strategy** | On-demand, auto-escalate | Always-on pool | Always-on pool |
 | **Anti-detection** | impit TLS fingerprint + stealth plugin | LLM-based JS rewriting | Premium proxy network |
 | **External services** | None | Redis | Redis + RabbitMQ + PostgreSQL |
