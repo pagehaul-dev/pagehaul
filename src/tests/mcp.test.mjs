@@ -127,6 +127,18 @@ describe('MCP tools/call', () => {
     assert.ok(parsed.result.content[0].text.includes('blocked by SSRF protection'));
   });
 
+  it('returns isError for SSRF-blocked url (crawl)', async () => {
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 10,
+      method: 'tools/call',
+      params: { name: 'crawl', arguments: { url: 'http://127.0.0.1/admin' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.includes('blocked by SSRF protection'));
+  });
+
   it('returns error for missing spec (extract)', async () => {
     const res = await handleRequest({
       jsonrpc: '2.0',

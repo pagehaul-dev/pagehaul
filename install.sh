@@ -4,6 +4,10 @@ set -e
 # pagehaul — One-line Installer
 # Usage: TERMUX_SCRAPER_REPO=https://github.com/YOU/pagehaul.git curl -fsSL <url>/install.sh | bash
 #
+# RECOMMENDED (with integrity check):
+#   curl -fsSL <url>/install-verified.sh | bash
+# This downloads install.sh, verifies its SHA-256 hash, then runs it.
+#
 # Profiles:
 #   PROFILE=full (default) — all 4 tiers, browser required (~60MB)
 #   PROFILE=lite  — HTTP-only tiers (ultralight+light), no browser (~5MB)

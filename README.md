@@ -8,6 +8,17 @@ Scrape any website from your terminal or let your AI agent fetch the web. Clean 
 curl -fsSL https://raw.githubusercontent.com/YOURNAME/pagehaul/main/install.sh | bash
 ```
 
+<details>
+<summary>🔒 Verified install (recommended)</summary>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/YOURNAME/pagehaul/main/install-verified.sh | bash
+```
+
+This downloads `install.sh`, verifies its SHA-256 checksum, then runs it. Prevents supply chain tampering.
+
+</details>
+
 Then:
 ```bash
 pagehaul https://example.com --tier=auto --format=markdown
