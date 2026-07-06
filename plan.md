@@ -570,7 +570,7 @@ const TOOLS = [
 
 ---
 
-### Task 9: Reposition README for VPS/agent-first
+### Task 9: Reposition README for VPS/agent-first ✅ DONE (commit e4aff81)
 
 **Files to modify:**
 - `README.md` -- rewrite hero section, positioning, and install instructions

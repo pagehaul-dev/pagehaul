@@ -89,7 +89,7 @@ describe('MCP tools/call', () => {
     });
     const parsed = JSON.parse(res);
     assert.ok(parsed.result.isError);
-    assert.ok(parsed.result.content[0].text.includes('url parameter is required'));
+    assert.ok(parsed.result.content[0].text.includes('blocked by SSRF protection'));
   });
 
   it('returns isError for SSRF-blocked url (scrape)', async () => {
@@ -124,7 +124,7 @@ describe('MCP tools/call', () => {
     });
     const parsed = JSON.parse(res);
     assert.ok(parsed.result.isError);
-    assert.ok(parsed.result.content[0].text.includes('url parameter is required'));
+    assert.ok(parsed.result.content[0].text.includes('blocked by SSRF protection'));
   });
 
   it('returns error for missing spec (extract)', async () => {
@@ -148,7 +148,7 @@ describe('MCP tools/call', () => {
     });
     const parsed = JSON.parse(res);
     assert.ok(parsed.result.isError);
-    assert.ok(parsed.result.content[0].text.includes('url parameter is required'));
+    assert.ok(parsed.result.content[0].text.includes('blocked by SSRF protection'));
   });
 
   it('returns isError for SSRF-blocked url (map)', async () => {

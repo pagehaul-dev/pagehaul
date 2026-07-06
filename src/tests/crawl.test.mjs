@@ -209,6 +209,7 @@ describe('crawl BFS engine', () => {
     });
     const result = (await gen.next()).value;
     assert.ok(result.links.some((l) => l.includes('example.com/safe')), 'Safe links should be present');
+    assert.ok(!result.links.some(l => l.includes('127.0.0.1')), 'SSRF link should be filtered from output');
   });
 
   it('throws on SSRF-blocked seed URL', async () => {

@@ -243,6 +243,10 @@ async function handleCrawl(req, res) {
   const url = query.url;
   if (!url) return jsonRes(res, 400, { ok: false, error: 'url parameter required' });
 
+  if (!(await validateUrl(url))) {
+    return jsonRes(res, 400, { ok: false, error: `URL blocked by SSRF protection — ${url}` });
+  }
+
   const depth = parseInt(query.depth || '2', 10);
   const maxPages = parseInt(query.maxPages || '50', 10);
   const delay = parseInt(query.delay || '1000', 10);
