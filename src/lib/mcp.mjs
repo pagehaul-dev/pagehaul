@@ -15,6 +15,10 @@
 
 import { scrapeUrl, VERSION } from '../serve.mjs';
 
+// why: lazy imports in each handler — crawl, fetch, extract, robots, ssrf modules
+// are imported dynamically when first called, not at module load time. This avoids
+// test runner hangs caused by static imports of heavy dependencies (cheerio, etc.).
+
 const TOOLS = [
   {
     name: 'scrape',
@@ -48,6 +52,67 @@ const TOOLS = [
       },
       required: ['url'],
     },
+    outputSchema: {
+      type: 'object',
+      properties: { content: { type: 'string' }, tier: { type: 'string' } },
+    },
+  },
+  {
+    name: 'crawl',
+    description:
+      'BFS crawl starting from a seed URL, returns pages with raw HTML, depth, and discovered links.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', format: 'uri', description: 'Seed URL to start crawling from' },
+        maxDepth: { type: 'number', default: 2, description: 'Maximum link-follow depth' },
+        maxPages: { type: 'number', default: 50, description: 'Maximum pages to fetch' },
+      },
+      required: ['url'],
+    },
+    outputSchema: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          url: { type: 'string' },
+          html: { type: 'string' },
+          depth: { type: 'number' },
+        },
+      },
+    },
+  },
+  {
+    name: 'extract',
+    description:
+      'Extract structured data from a URL using CSS selectors. Returns field values with source attribution.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', format: 'uri', description: 'URL to extract data from' },
+        spec: {
+          type: 'string',
+          description: 'Extraction spec in field=selector|attr format, comma-separated (e.g. "title=h1|text,price=.price|text")',
+        },
+      },
+      required: ['url', 'spec'],
+    },
+    outputSchema: {
+      type: 'object',
+      properties: { fields: { type: 'object' }, meta: { type: 'object' } },
+    },
+  },
+  {
+    name: 'map',
+    description: 'Get sitemap URLs for a domain. URLs are validated against SSRF protection.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: { type: 'string', format: 'uri', description: 'URL of the sitemap.xml (or any page on the domain for auto-detection)' },
+      },
+      required: ['url'],
+    },
+    outputSchema: { type: 'array', items: { type: 'string' } },
   },
 ];
 
@@ -86,7 +151,8 @@ async function handleRequest(msg) {
   // why: tool execution — the core entry point
   if (method === 'tools/call') {
     const { name, arguments: args } = params || {};
-    if (name !== 'scrape') {
+    const handler = TOOL_HANDLERS[name];
+    if (!handler) {
       return rpcError(id, -32602, `Unknown tool: ${name}`);
     }
     if (!args?.url) {
@@ -95,6 +161,16 @@ async function handleRequest(msg) {
         isError: true,
       });
     }
+    return handler(args, id);
+  }
+
+  return rpcError(id, -32601, `Method not found: ${method}`);
+}
+
+// ─── Tool handlers ───────────────────────────────────────────────────────────
+
+const TOOL_HANDLERS = {
+  scrape: async (args, id) => {
     try {
       const { content, tier } = await scrapeUrl(
         args.url,
@@ -113,43 +189,132 @@ async function handleRequest(msg) {
         isError: true,
       });
     }
-  }
+  },
 
-  return rpcError(id, -32601, `Method not found: ${method}`);
-}
+  crawl: async (args, id) => {
+    try {
+      const { crawl } = await import('../lib/crawl.mjs');
+      const results = [];
+      for await (const page of crawl(args.url, {
+        maxDepth: args.maxDepth ?? 2,
+        maxPages: args.maxPages ?? 50,
+      })) {
+        results.push(page);
+      }
+      return rpcResult(id, {
+        content: [{ type: 'text', text: JSON.stringify(results) }],
+      });
+    } catch (err) {
+      return rpcResult(id, {
+        content: [{ type: 'text', text: `Error crawling ${args.url}: ${err.message}` }],
+        isError: true,
+      });
+    }
+  },
 
-export { handleRequest, TOOLS };
+  extract: async (args, id) => {
+    if (!args.spec) {
+      return rpcResult(id, {
+        content: [{ type: 'text', text: 'Error: spec parameter is required (field=selector|attr format)' }],
+        isError: true,
+      });
+    }
+    try {
+      const [{ validateUrl }, { fetchLight, fetchUltraLight }, { extractStructured }] =
+        await Promise.all([
+          import('../lib/ssrf.mjs'),
+          import('../lib/fetch.mjs'),
+          import('../lib/extract.mjs'),
+        ]);
+      if (!(await validateUrl(args.url))) {
+        return rpcResult(id, {
+          content: [{ type: 'text', text: `URL blocked by SSRF protection — ${args.url}` }],
+          isError: true,
+        });
+      }
+      let html;
+      try {
+        html = await fetchLight(args.url);
+      } catch {
+        // ponytail: fallback to ultralight if light fails
+        html = await fetchUltraLight(args.url);
+      }
+      const result = extractStructured(html, args.spec, args.url);
+      return rpcResult(id, {
+        content: [{ type: 'text', text: JSON.stringify(result) }],
+      });
+    } catch (err) {
+      return rpcResult(id, {
+        content: [{ type: 'text', text: `Error extracting from ${args.url}: ${err.message}` }],
+        isError: true,
+      });
+    }
+  },
+
+  map: async (args, id) => {
+    try {
+      const [{ validateUrl }, { fetchSitemap }] = await Promise.all([
+        import('../lib/ssrf.mjs'),
+        import('../lib/robots.mjs'),
+      ]);
+      const sitemapUrls = await fetchSitemap(args.url);
+      // Security: every URL from the sitemap must be SSRF-validated before inclusion
+      const validated = [];
+      for (const u of sitemapUrls) {
+        if (await validateUrl(u)) {
+          validated.push(u);
+        }
+      }
+      return rpcResult(id, {
+        content: [{ type: 'text', text: JSON.stringify(validated) }],
+      });
+    } catch (err) {
+      return rpcResult(id, {
+        content: [{ type: 'text', text: `Error mapping ${args.url}: ${err.message}` }],
+        isError: true,
+      });
+    }
+  },
+};
+
+export { handleRequest, TOOLS, TOOL_HANDLERS };
 
 // ─── Stdio transport ──────────────────────────────────────────────────────────
 // why: MCP stdio transport reads newline-delimited JSON-RPC from stdin,
 // writes responses to stdout. No HTTP server needed.
+// Guard: only attach listeners when run as main entry point — prevents
+// event loop hang when imported by tests or other modules.
 
-let _buffer = '';
+import { fileURLToPath } from 'node:url';
 
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', async (chunk) => {
-  _buffer += chunk;
-  // why: MCP messages are newline-delimited — process one at a time
-  const lines = _buffer.split('\n');
-  _buffer = lines.pop(); // keep incomplete line in buffer
+if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
+  let _buffer = '';
 
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
+  process.stdin.setEncoding('utf8');
+  process.stdin.on('data', async (chunk) => {
+    _buffer += chunk;
+    // why: MCP messages are newline-delimited — process one at a time
+    const lines = _buffer.split('\n');
+    _buffer = lines.pop(); // keep incomplete line in buffer
 
-    let msg;
-    try {
-      msg = JSON.parse(trimmed);
-    } catch {
-      continue;
+    for (const line of lines) {
+      const trimmed = line.trim();
+      if (!trimmed) continue;
+
+      let msg;
+      try {
+        msg = JSON.parse(trimmed);
+      } catch {
+        continue;
+      }
+
+      // why: notifications have no id — don't send a response
+      const response = await handleRequest(msg);
+      if (response !== null) {
+        process.stdout.write(response + '\n');
+      }
     }
+  });
 
-    // why: notifications have no id — don't send a response
-    const response = await handleRequest(msg);
-    if (response !== null) {
-      process.stdout.write(response + '\n');
-    }
-  }
-});
-
-process.stdin.on('end', () => process.exit(0));
+  process.stdin.on('end', () => process.exit(0));
+}

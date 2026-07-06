@@ -1,25 +1,55 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest, TOOLS } from '../lib/mcp.mjs';
-import { validateUrl } from '../lib/ssrf.mjs';
 
 // ─── tools/list ───────────────────────────────────────────────────────────────
 
 describe('MCP tools/list', () => {
-  it('returns scrape tool with correct schema', async () => {
+  it('returns 4 tools with correct schemas', async () => {
     const res = await handleRequest({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
     const parsed = JSON.parse(res);
     assert.equal(parsed.id, 1);
-    assert.equal(parsed.result.tools.length, 1);
-    assert.equal(parsed.result.tools[0].name, 'scrape');
+    assert.equal(parsed.result.tools.length, 4);
+
+    const names = parsed.result.tools.map((t) => t.name);
+    assert.deepEqual(names, ['scrape', 'crawl', 'extract', 'map']);
+
+    // Scrape tool has correct input schema
     assert.ok(parsed.result.tools[0].inputSchema.properties.url);
     assert.ok(parsed.result.tools[0].inputSchema.required.includes('url'));
+
+    // All tools have outputSchema
+    for (const tool of parsed.result.tools) {
+      assert.ok(tool.outputSchema, `${tool.name} missing outputSchema`);
+    }
   });
 
-  it('TOOLS export is an array', () => {
+  it('TOOLS export has 4 tools', () => {
     assert.ok(Array.isArray(TOOLS));
-    assert.equal(TOOLS.length, 1);
+    assert.equal(TOOLS.length, 4);
     assert.equal(TOOLS[0].name, 'scrape');
+    assert.equal(TOOLS[1].name, 'crawl');
+    assert.equal(TOOLS[2].name, 'extract');
+    assert.equal(TOOLS[3].name, 'map');
+  });
+
+  it('crawl tool has correct input schema', () => {
+    const crawl = TOOLS[1];
+    assert.equal(crawl.inputSchema.required[0], 'url');
+    assert.ok(crawl.inputSchema.properties.maxDepth);
+    assert.ok(crawl.inputSchema.properties.maxPages);
+  });
+
+  it('extract tool has correct input schema', () => {
+    const extract = TOOLS[2];
+    assert.ok(extract.inputSchema.required.includes('url'));
+    assert.ok(extract.inputSchema.required.includes('spec'));
+    assert.ok(extract.inputSchema.properties.spec);
+  });
+
+  it('map tool has correct input schema', () => {
+    const map = TOOLS[3];
+    assert.equal(map.inputSchema.required[0], 'url');
   });
 });
 
@@ -50,7 +80,7 @@ describe('MCP tools/call', () => {
     assert.equal(parsed.error.code, -32602);
   });
 
-  it('returns error for missing url', async () => {
+  it('returns error for missing url (scrape)', async () => {
     const res = await handleRequest({
       jsonrpc: '2.0',
       id: 3,
@@ -62,7 +92,7 @@ describe('MCP tools/call', () => {
     assert.ok(parsed.result.content[0].text.includes('url parameter is required'));
   });
 
-  it('returns isError for SSRF-blocked url', async () => {
+  it('returns isError for SSRF-blocked url (scrape)', async () => {
     const res = await handleRequest({
       jsonrpc: '2.0',
       id: 4,
@@ -74,7 +104,7 @@ describe('MCP tools/call', () => {
     assert.ok(parsed.result.content[0].text.includes('Error'));
   });
 
-  it('returns isError for invalid url', async () => {
+  it('returns isError for invalid url (scrape)', async () => {
     const res = await handleRequest({
       jsonrpc: '2.0',
       id: 5,
@@ -83,6 +113,42 @@ describe('MCP tools/call', () => {
     });
     const parsed = JSON.parse(res);
     assert.ok(parsed.result.isError);
+  });
+
+  it('returns error for missing url (crawl)', async () => {
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 6,
+      method: 'tools/call',
+      params: { name: 'crawl', arguments: {} },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.includes('url parameter is required'));
+  });
+
+  it('returns error for missing spec (extract)', async () => {
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 7,
+      method: 'tools/call',
+      params: { name: 'extract', arguments: { url: 'https://example.com' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.includes('spec parameter is required'));
+  });
+
+  it('returns error for missing url (map)', async () => {
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 8,
+      method: 'tools/call',
+      params: { name: 'map', arguments: {} },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.includes('url parameter is required'));
   });
 });
 
