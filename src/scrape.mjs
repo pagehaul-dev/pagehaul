@@ -398,6 +398,9 @@ Structured: --extract=<spec>  Multi-field extraction (e.g. "title=h1|text,price=
 Robots:  --check-robots  Respect robots.txt before scraping
 Sitemap: --sitemap  Fetch and list sitemap URLs (no scrape)
 Cap:     --tierCap=<tier>  Max tier for auto mode (default: all)
+Crawl:   --crawl              BFS deep crawl mode (JSONL to stdout)
+CrawlD:  --crawl-depth=<n>    Max crawl depth (default: 2)
+CrawlP:  --crawl-max-pages=<n> Max pages to crawl (default: 50)
 
 Examples:
   pagehaul https://example.com
@@ -548,6 +551,30 @@ async function main() {
     const json = JSON.stringify(result, null, 2);
     cacheWrite(merged.url, 'light', 'extract', json);
     process.stdout.write(json);
+    process.exit(0);
+  }
+
+  // why: --crawl activates BFS crawl mode — JSONL output, separate from runScrape.
+  // Generic parser auto-captures --crawl, --crawl-depth, --crawl-max-pages.
+  if (merged.crawl) {
+    const { crawl } = await import('./lib/crawl.mjs');
+    const depth = parseInt(merged['crawl-depth'] || '2', 10);
+    const maxPages = parseInt(merged['crawl-max-pages'] || '50', 10);
+    log(`[crawl] maxDepth=${depth}, maxPages=${maxPages}, seed=${merged.url}`);
+    try {
+      for await (const result of crawl(merged.url, {
+        maxDepth: depth,
+        maxPages,
+        delay: Number(merged.delay) || 1000,
+        checkRobots: merged['check-robots'],
+        log,
+      })) {
+        process.stdout.write(JSON.stringify(result) + '\n');
+      }
+    } catch (err) {
+      logError(`[crawl] error: ${err.message}`);
+      process.exit(1);
+    }
     process.exit(0);
   }
 

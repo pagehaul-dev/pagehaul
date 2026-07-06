@@ -155,6 +155,7 @@ function handleRoot(_req, res) {
       'GET /': 'Server info (this page)',
       'GET /health': 'Health check',
       'GET /scrape?url=<url>&tier=<tier>&format=<format>&selector=<css>': 'Scrape a URL',
+      'GET /crawl?url=<url>&depth=<n>&maxPages=<n>': 'BFS deep crawl (streaming JSONL)',
       'GET /extract?url=<url>&extract=<spec>': 'Structured extraction (e.g. extract=title=h1|text)',
     },
     defaults: { tier: 'auto', format: 'markdown' },
@@ -237,6 +238,29 @@ async function handleExtract(req, res) {
   jsonRes(res, 200, { ok: true, content: result });
 }
 
+async function handleCrawl(req, res) {
+  const query = parseQuery(req.url);
+  const url = query.url;
+  if (!url) return jsonRes(res, 400, { ok: false, error: 'url parameter required' });
+
+  const depth = parseInt(query.depth || '2', 10);
+  const maxPages = parseInt(query.maxPages || '50', 10);
+  const delay = parseInt(query.delay || '1000', 10);
+
+  // why: streaming JSONL via chunked transfer encoding — each result written as it yields
+  res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+  try {
+    const { crawl } = await import('./lib/crawl.mjs');
+    for await (const result of crawl(url, { maxDepth: depth, maxPages, delay })) {
+      res.write(JSON.stringify(result) + '\n');
+    }
+  } catch (err) {
+    res.write(JSON.stringify({ $error: err.message }) + '\n');
+  } finally {
+    res.end();
+  }
+}
+
 // ─── REQUEST ROUTER ──────────────────────────────────────────────────────────
 
 async function handleRequest(req, res) {
@@ -254,6 +278,7 @@ async function handleRequest(req, res) {
   if (path === '/' || path === '') return handleRoot(req, res);
   if (path === '/health') return handleHealth(req, res);
   if (path === '/scrape') return handleScrape(req, res);
+  if (path === '/crawl') return handleCrawl(req, res);
   if (path === '/extract') return handleExtract(req, res);
 
   jsonRes(res, 404, { ok: false, error: `Unknown endpoint: ${path}` });
@@ -295,6 +320,7 @@ export async function startServer({ port = 7717, host } = {}) {
     server.listen(port, host, () => {
       console.error(`pagehaul server v${VERSION} listening on http://${host}:${port}`);
       console.error(`  GET http://localhost:${port}/scrape?url=<url>`);
+      console.error(`  GET http://localhost:${port}/crawl?url=<url>&depth=2&maxPages=50`);
       console.error(`  GET http://localhost:${port}/extract?url=<url>&extract=<spec>`);
       console.error(`  GET http://localhost:${port}/health`);
       console.error(`  Ctrl+C to stop`);
