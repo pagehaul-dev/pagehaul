@@ -27,7 +27,7 @@ CLI: scrape.sh → scrape.mjs → [Config] → [SSRF Check] → [Rate Limit] →
 CLI batch (pooled): scrape.sh → scrape.mjs → [Config] → [SSRF Check] → [Browser Pool → extractFromContext (per URL)] → [formatOutput] → stdout
 CLI crawl: scrape.sh → scrape.mjs --crawl → [crawl.mjs BFS] → [validateUrl per link] → [fetchLight→fetchUltraLight per page] → [JSONL per page to stdout]
 HTTP: scrape serve / node serve.mjs → [/scrape] parseQuery/SSRF/RateLimit/Cache/Tiers/formatOutput → JSON, [/extract] parseQuery/SSRF/Cache/fetchLight→fetchUltraLight fallback/extractStructured → JSON (separate cache key), [/crawl] parseQuery/SSRF/RateLimit/crawl.mjs BFS → streaming JSONL (chunked transfer), [/health /]
-MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, crawl, extract, map)] → [tools/call] → scrape (via scrapeUrl), crawl (via crawl.mjs BFS), extract (via extractStructured, NOT scrapeUrl), map (via fetchSitemap + SSRF validate) → JSON-RPC response over stdout
+MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, crawl, extract, map)] → [tools/call] → scrape (via scrapeUrl, per-handler SSRF validate), crawl (via crawl.mjs BFS, maxPages capped 200, maxDepth capped 10, delay+checkRobots options), extract (via extractStructured + spec validation, per-handler SSRF validate, error log on light failure), map (via fetchSitemap + per-handler SSRF validate on input + per-URL) → JSON-RPC response over stdout
 ```
 
 - **Config**: `scrape.config.json` in cwd or `~/.scrape/config.json` (CLI always wins)
