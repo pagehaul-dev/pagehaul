@@ -31,6 +31,20 @@ const LOGIN_WALL_PATTERNS = [
   /access\s*denied.*log\s*in/i,
 ];
 
+// why: raw HTML attribute values (no CSS #/. prefixes) for fixed-string matching.
+// Each pattern targets the id or class attribute value in the actual HTML source.
+const COOKIE_BANNER_MARKERS = [
+  'onetrust-banner-sdk',           // OneTrust
+  'cybotcookiebotdialog',          // CookieBot (case-insensitive via toLowerCase)
+  'osano-cm-dialog',               // Osano
+  'truste-consent-track',          // TrustArc
+  'qc-cmp2-container',            // Quantcast Choice
+  'didomi-host',                   // Didomi
+  'cmplz-cookiebanner-container',  // Complianz
+  'cc-window',                     // Cookie Consent by Insites
+  'cookie-law-info-bar',           // Cookie Law Info
+];
+
 /**
  * Detect login walls, captchas, and paywalls in HTML content.
  * Strips scripts before checking to avoid false positives from attribute values.
@@ -41,6 +55,17 @@ export function detectLoginWall(html) {
   // Strip tags/scripts to avoid false positives from attributes/metadata
   const text = html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]*>/g, ' ');
   return LOGIN_WALL_PATTERNS.some((p) => p.test(text));
+}
+
+/**
+ * Detect cookie consent banners from known CMP providers.
+ * Uses fixed-string selector matching (fast, no regex needed).
+ * @param {string} html - Raw HTML to check
+ * @returns {boolean} True if a cookie consent banner is detected
+ */
+export function detectCookieBanner(html) {
+  const lower = html.toLowerCase();
+  return COOKIE_BANNER_MARKERS.some((marker) => lower.includes(marker));
 }
 
 /**
@@ -82,6 +107,7 @@ export function assessContentQuality(html) {
   const hasEmptyBody = /<body[^>]*>\s*<\/body>/i.test(html);
   const loginWall = detectLoginWall(html);
   const captcha = detectCaptcha(html);
+  const cookieBanner = detectCookieBanner(html);
   const contentScore = hasRealContent ? scoreContent(html) : 0;
 
   return {
@@ -95,10 +121,12 @@ export function assessContentQuality(html) {
     loginWall,
     captchaDetected: captcha.detected,
     captchaType: captcha.type,
+    cookieBannerDetected: cookieBanner,
     contentScore,
     likelyBroken: !hasDoctype && !hasHtmlTag && !hasRealContent,
     likelySPA: hasSPA_pattern || (hasEmptyBody && !hasRealContent),
-    // Quality gate: need decent content score (40+), no login wall, no CAPTCHA
+    // why: cookie banner does NOT auto-escalate — browser won't help (needs JS click).
+    // cheerio post-processing in cleanHtml() handles removal.
     qualityPassed: contentScore >= 40 && !loginWall && !hasEmptyBody && !captcha.detected,
   };
 }
