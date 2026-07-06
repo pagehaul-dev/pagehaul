@@ -2,90 +2,165 @@
 // Validates URLs against private/internal IP ranges to prevent server-side
 // request forgery. Runs at input AND after redirects in all tiers.
 //
-// Security: resolves DNS before checking IPs (OWASP May 2025 mandate).
-// CVE-2026-43929 bypassed regex-only checks via hostname→private-IP resolution.
+// Defense-in-depth: net.BlockList (Node.js built-in) + dns.lookup() with
+// IPv4-mapped IPv6 blocking (::ffff:0.0.0.0/96) + 30s DNS result cache.
 // Fail-closed: ENOTFOUND returns false.
 
 import { promises as dns } from 'node:dns';
+import * as net from 'node:net';
 
-// ─── BLOCKED IP RANGES (synchronous, built at module load) ───────────────────
+// ─── BLOCKED IP RANGES (built at module load via net.BlockList) ──────────────
+// Covers all RFC 1918, RFC 5735, RFC 5737, RFC 6598, RFC 6890, CGNAT,
+// multicast, reserved, documentation, benchmarking, loopback, link-local,
+// ULA, and IPv4-mapped IPv6 equivalents.
+//
+// why: Two separate BlockLists because net.BlockList.check() with an IPv6
+// subnet covering ::ffff:0.0.0.0/96 incorrectly blocks ALL IPv4
+// SocketAddresses. Workaround: check IPv4-mapped IPv6 by extracting the
+// embedded IPv4 and checking against the IPv4 list.
+const BLOCK_LIST_V4 = new net.BlockList();
+const BLOCK_LIST_V6 = new net.BlockList();
 
-/**
- * Check if an IPv4 address is within a CIDR range.
- * @param {string} ip - Dotted-decimal IPv4 address
- * @param {number} rangeStart - Network start as 32-bit int
- * @param {number} prefixLen - CIDR prefix length (0-32)
- * @returns {boolean}
- */
-function ip4InCidr(ip, rangeStart, prefixLen) {
-  const parts = ip.split('.').map(Number);
-  const ipInt = ((parts[0] << 24) | (parts[1] << 16) | (parts[2] << 8) | parts[3]) >>> 0;
-  const mask = prefixLen === 0 ? 0 : (~0 << (32 - prefixLen)) >>> 0;
-  return (ipInt & mask) === (rangeStart & mask);
+// IPv4 ranges
+for (const [ip, prefix] of [
+  ['0.0.0.0', 8],       // "This" network (RFC 1122)
+  ['10.0.0.0', 8],      // Private (RFC 1918)
+  ['100.64.0.0', 10],   // CGNAT (RFC 6598)
+  ['127.0.0.0', 8],     // Loopback (RFC 1122)
+  ['169.254.0.0', 16],  // Link-local (RFC 3927)
+  ['172.16.0.0', 12],   // Private (RFC 1918)
+  ['192.0.0.0', 24],    // IETF Protocol (RFC 6890)
+  ['192.0.2.0', 24],    // TEST-NET-1 (RFC 5737)
+  ['192.88.99.0', 24],  // 6to4 relay (RFC 3068)
+  ['192.168.0.0', 16],  // Private (RFC 1918)
+  ['198.18.0.0', 15],   // Benchmarking (RFC 2544)
+  ['198.51.100.0', 24], // TEST-NET-2 (RFC 5737)
+  ['203.0.113.0', 24],  // TEST-NET-3 (RFC 5737)
+  ['224.0.0.0', 4],     // Multicast (RFC 5771)
+  ['240.0.0.0', 4],     // Reserved (RFC 1112)
+]) {
+  BLOCK_LIST_V4.addSubnet(ip, prefix, 'ipv4');
 }
 
-// why: manual CIDR check avoids a dependency — Termux has limited npm ecosystem.
-// Covers all RFC 1918, RFC 5735, CGNAT, multicast, reserved, documentation, and benchmarking ranges.
-const BLOCKED_IPV4 = [
-  { range: '0.0.0.0/8', start: 0x00000000, prefix: 8 },
-  { range: '10.0.0.0/8', start: 0x0a000000, prefix: 8 },
-  { range: '100.64.0.0/10', start: 0x64400000, prefix: 10 }, // CGNAT (RFC 6598)
-  { range: '127.0.0.0/8', start: 0x7f000000, prefix: 8 },
-  { range: '169.254.0.0/16', start: 0xa9fe0000, prefix: 16 }, // link-local
-  { range: '172.16.0.0/12', start: 0xac100000, prefix: 12 },
-  { range: '192.0.0.0/24', start: 0xc0000000, prefix: 24 }, // documentation (RFC 6890)
-  { range: '192.0.2.0/24', start: 0xc0000200, prefix: 24 }, // TEST-NET-1
-  { range: '192.88.99.0/24', start: 0xc0586300, prefix: 24 }, // 6to4 relay
-  { range: '192.168.0.0/16', start: 0xc0a80000, prefix: 16 },
-  { range: '198.18.0.0/15', start: 0xc6120000, prefix: 15 }, // benchmarking (RFC 2544)
-  { range: '198.51.100.0/24', start: 0xc6336400, prefix: 24 }, // TEST-NET-2
-  { range: '203.0.113.0/24', start: 0xcb007100, prefix: 24 }, // TEST-NET-3
-  { range: '224.0.0.0/4', start: 0xe0000000, prefix: 4 }, // multicast
-  { range: '240.0.0.0/4', start: 0xf0000000, prefix: 4 }, // reserved
-];
-
-/**
- * Check if an IPv4 address is blocked.
- * @param {string} ip - Dotted-decimal IPv4
- * @returns {boolean} True if blocked (private/internal/reserved)
- */
-function isIp4Blocked(ip) {
-  for (const { start, prefix } of BLOCKED_IPV4) {
-    if (ip4InCidr(ip, start, prefix)) return true;
-  }
-  return false;
-}
-
-// why: IPv6 regex catches loopback (::1), ULA (fc00::/7 = fc00::/8 + fd00::/8), link-local (fe80::/10), unspecified (::)
-const BLOCKED_IPV6_RE = /^(::1$|::|0:0:0:0:0:0:0:[0-1]$|fe[89ab][0-9a-f]{1,2}:|f[cd][0-9a-f]{2}:)/i;
-
-/**
- * Check if an IPv6 address is blocked.
- * @param {string} ip - IPv6 address
- * @returns {boolean} True if blocked
- */
-function isIp6Blocked(ip) {
-  // Normalize: remove brackets, lowercase
-  const clean = ip.replace(/^\[|\]$/g, '').toLowerCase();
-  return BLOCKED_IPV6_RE.test(clean);
+// IPv6 ranges (no ::ffff:0.0.0.0/96 — handled manually in isBlocked)
+for (const [ip, prefix] of [
+  ['::1', 128],         // Loopback
+  ['::', 128],          // Unspecified
+  ['fc00::', 7],        // ULA (RFC 4193, fc00::/7 = fc00::/8 + fd00::/8)
+  ['fe80::', 10],       // Link-local (RFC 4291)
+  ['fec0::', 10],       // Deprecated site-local
+]) {
+  BLOCK_LIST_V6.addSubnet(ip, prefix, 'ipv6');
 }
 
 /**
  * Check if an IP address is blocked (private/internal/reserved).
- * @param {string} ip - IPv4 or IPv6 address string
+ * Handles IPv4, IPv6, and IPv4-mapped IPv6 (::ffff:x.x.x.x) correctly.
+ * @param {string} ip - IP address string
+ * @param {number} family - 4 or 6 (from dns.lookup result)
  * @returns {boolean} True if blocked
  */
-function isIpBlocked(ip) {
-  if (ip.includes(':')) return isIp6Blocked(ip);
-  return isIp4Blocked(ip);
+function isBlocked(ip, family) {
+  // IPv4-mapped IPv6: extract embedded IPv4 and check against IPv4 list
+  // why: net.BlockList with ::ffff:0.0.0.0/96 incorrectly blocks ALL IPv4
+  // SocketAddresses, so we extract the embedded address and check explicitly.
+  if (family === 6 && ip.toLowerCase().startsWith('::ffff:')) {
+    const embeddedV4 = ip.slice(7);
+    return BLOCK_LIST_V4.check(new net.SocketAddress({ address: embeddedV4, family: 'ipv4' }));
+  }
+  if (family === 4) {
+    return BLOCK_LIST_V4.check(new net.SocketAddress({ address: ip, family: 'ipv4' }));
+  }
+  return BLOCK_LIST_V6.check(new net.SocketAddress({ address: ip, family: 'ipv6' }));
 }
 
-// ─── URL VALIDATION (async with DNS resolution) ─────────────────────────────
+// ─── DNS RESULT CACHE ────────────────────────────────────────────────────────
+// Reduces redundant lookups in crawl mode (50+ same-domain links).
+// 30s TTL shrinks TOCTOU window from indefinite to 30 seconds.
+// LRU eviction at 100 entries (matches pagehaul's disk cache pattern).
+
+const DNS_CACHE = new Map();
+const DNS_CACHE_TTL = 5_000; // ponytail: 5s TOCTOU window — 30s was too wide for SSRF mitigation
+const DNS_CACHE_MAX = 100;
+const DNS_FAIL_TTL = 2_000; // ponytail: 2s — failed lookups resolve fast, shorter cache = faster DNS fix propagation
+
+/**
+ * Get cached DNS result for a hostname.
+ * @param {string} hostname
+ * @returns {string[]|undefined} Cached addresses, or undefined on miss/expiry
+ */
+function dnsCacheGet(hostname) {
+  const entry = DNS_CACHE.get(hostname);
+  if (!entry) return undefined;
+  if (Date.now() - entry.timestamp > (entry.failed ? DNS_FAIL_TTL : DNS_CACHE_TTL)) {
+    DNS_CACHE.delete(hostname);
+    return undefined;
+  }
+  // LRU: move to end (most recently used)
+  DNS_CACHE.delete(hostname);
+  DNS_CACHE.set(hostname, entry);
+  return entry.addresses;
+}
+
+/**
+ * Cache DNS result for a hostname.
+ * @param {string} hostname
+ * @param {string[]} addresses - Resolved addresses (empty = failure)
+ */
+function dnsCacheSet(hostname, addresses) {
+  if (DNS_CACHE.has(hostname)) DNS_CACHE.delete(hostname);
+  if (DNS_CACHE.size >= DNS_CACHE_MAX) {
+    // Evict oldest (first entry)
+    const oldest = DNS_CACHE.keys().next().value;
+    DNS_CACHE.delete(oldest);
+  }
+  DNS_CACHE.set(hostname, { addresses, timestamp: Date.now(), failed: addresses.length === 0 });
+}
+
+// ─── DNS RESOLUTION + VALIDATION ─────────────────────────────────────────────
+
+/**
+ * Resolve DNS and validate all addresses against the block list.
+ * Uses DNS cache to deduplicate lookups and reduce TOCTOU window.
+ * Fail-closed: DNS errors return null (blocked).
+ * @param {string} hostname
+ * @returns {Promise<string[]|null>} Array of safe addresses, or null if blocked
+ */
+async function resolveAndCheck(hostname) {
+  const cached = dnsCacheGet(hostname);
+  if (cached !== undefined) return cached.length > 0 ? cached : null;
+
+  let results;
+  try {
+    results = await dns.lookup(hostname, { all: true, verbatim: true });
+  } catch {
+    dnsCacheSet(hostname, []);
+    return null;
+  }
+
+  if (!results || results.length === 0) {
+    dnsCacheSet(hostname, []);
+    return null;
+  }
+
+  for (const { address, family } of results) {
+    if (isBlocked(address, family)) {
+      dnsCacheSet(hostname, []);
+      return null;
+    }
+  }
+
+  const addresses = results.map(r => r.address);
+  dnsCacheSet(hostname, addresses);
+  return addresses;
+}
+
+// ─── URL VALIDATION (public API) ─────────────────────────────────────────────
 
 /**
  * Validate a URL against SSRF attacks.
- * Resolves DNS before checking IPs (OWASP May 2025 mandate).
- * Fail-closed: DNS lookup failures return false.
+ * Layers: protocol check → hostname fast-path → DNS resolve → BlockList check.
+ * Fail-closed: any error returns false.
  * @param {string} url - The URL to validate
  * @param {Object} [opts] - Options
  * @param {boolean} [opts.checkProtocol=true] - Whether to enforce http/https protocol
@@ -103,45 +178,25 @@ export async function validateUrl(url, { checkProtocol = true } = {}) {
     // why: localhost is always unsafe — check before DNS to avoid lookup overhead
     if (/^(localhost|0)$/i.test(hostname)) return false;
 
-    // DNS resolution — fail-closed per OWASP
-    try {
-      const result = await dns.lookup(hostname, { all: true, verbatim: true });
-      if (!result || result.length === 0) return false;
-      // Check ALL resolved addresses — if ANY is blocked, reject (TOCTOU defense)
-      for (const { address: addr } of result) {
-        if (isIpBlocked(addr)) return false;
-      }
-    } catch {
-      // ENOTFOUND, ENOTIMP, etc. — fail closed
-      return false;
-    }
-
-    return true;
+    // Resolve + validate all addresses
+    const result = await resolveAndCheck(hostname);
+    return result !== null;
   } catch {
-    return false;
+    return false; // fail-closed
   }
 }
 
 /**
- * Validate a URL after redirect (no protocol enforcement — redirects already passed protocol check).
+ * Validate a URL after redirect (no protocol enforcement).
  * @param {string} url - The redirected URL
  * @returns {Promise<boolean>} True if safe, false if blocked
  */
 export const validateFinalUrl = (url) => validateUrl(url, { checkProtocol: false });
 
-// ─── REDIRECT HOOK (for got-scraping beforeRedirect) ────────────────────────
-
 /**
- * Create a beforeRedirect hook that validates each redirect hop.
- * Usage: gotOpts.hooks = { beforeRedirect: [createRedirectHook()] }
- * @returns {Function} got-scraping beforeRedirect callback
+ * Clear the DNS result cache. Call after SSRF bypass is mitigated or for testing.
+ * @returns {void}
  */
-export function createRedirectHook() {
-  // why: got v14 (used by got-scraping v4) calls hooks as async functions without next callback
-  return async (options, _response) => {
-    const redirectUrl = options.href || options.url;
-    if (redirectUrl && !(await validateFinalUrl(redirectUrl))) {
-      throw new Error(`SSRF blocked: redirect to ${redirectUrl}`);
-    }
-  };
+export function clearDnsCache() {
+  DNS_CACHE.clear();
 }

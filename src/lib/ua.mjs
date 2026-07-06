@@ -53,11 +53,5 @@ export function randomUA() {
   return UAS[Math.floor(Math.random() * UAS.length)];
 }
 
-/**
- * Get the full list of available User-Agent strings.
- * Useful for testing or custom rotation strategies.
- * @returns {string[]} Copy of the UA list
- */
-export function getUAs() {
-  return [...UAS];
-}
+// ponytail: getUAs() removed — callers can use randomUA() or access UAS via the module
+// if needed for testing, use randomUA() in a loop to sample from the list.
