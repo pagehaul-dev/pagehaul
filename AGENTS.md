@@ -13,7 +13,8 @@ Lightweight web scraper CLI built for AI agents and servers, with 4-tier auto-es
 | Runtime | Node.js (ES modules, `.mjs`) |
 | HTTP | impit (TLS fingerprint impersonation, replaces got-scraping), native fetch() |
 | Browser | puppeteer-extra + stealth plugin (primary), playwright-core (fallback) |
-| HTML | cheerio (cleanup), @mozilla/readability (article extraction) |
+| HTML | happy-dom (DOMPurify + Readability DOM backend, replaces jsdom), cheerio (cleanup), @mozilla/readability (article extraction) |
+| Sanitization | DOMPurify (cure53, XSS prevention — on* handlers, javascript: URIs, DOM clobbering, mXSS) |
 | Markdown | turndown (HTML → Markdown) |
 | Shell | Bash (wrapper scripts, installer) |
 
@@ -63,7 +64,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | `src/lib/crawl.mjs` | BFS crawl engine (Task 7, DONE): crawl() async generator yields {url, html, depth, links} raw HTML. SSRF validation on every discovered link before BFS queue entry (defense-in-depth) AND SSRF-blocked URLs filtered from links array before yielding (fix ee1a966). HTTP tiers only (no browser, fetchLight→fetchUltraLight fallback). Same-domain scoping, delay-based rate limiting (default 1000ms). Wired into CLI (--crawl), HTTP (/crawl streaming JSONL), and MCP (crawl tool). 231/231 tests pass. |
 | `src/lib/extract.mjs` | Structured extraction (Plan 06): parseExtractSpec() parses field=selector|attr specs, extractStructured() runs multi-field CSS extraction via cheerio with source attribution (selector path + offset). Max 37 fields, max depth 5. Fetches HTML directly via fetchLight + validateUrl (NOT via scrapeUrl). |
 | `src/lib/fetch.mjs` | All 4 tiers: fetchUltraLight (impit, per-hop SSRF via manual redirect loop), fetchLight (native fetch, per-hop SSRF via manual redirect loop), scrapeBalanced, scrapeHeavy, launchScrape (lazy browser detection, Firefox engine support via playwright-core, undici ProxyAgent for native fetch, AbortController signal for SIGINT/SIGTERM clean shutdown). Plan 06 additions: impit, rebrowser-patches CDP fix (Chromium only), native markdown detection via Accept: text/markdown header + \x00MD: prefix marker, _buildBrowserEngines() refactor, extractFromContext() for shared extraction, createBrowserPool()/closeBrowserPool() with borrow/return/close lifecycle, BALANCED_BLOCK_PATTERNS/HEAVY_BLOCK_PATTERNS exports for pool path. |
-| `src/lib/format.mjs` | Output: DOMPurify sanitization (cure53, XSS prevention — strips on* handlers, javascript: URIs, DOM clobbering, mXSS), extractReadable, htmlToMarkdown, cleanHtml, formatOutput, extractTables (structured CSV output), addLinkFooter, extractMetadata (JSON-LD, OpenGraph, Twitter Card). Readability fallback returns cleaned HTML (not flat text) preserving headings/lists/links |
+| `src/lib/format.mjs` | Output: DOMPurify sanitization (cure53, XSS prevention — strips on* handlers, javascript: URIs, DOM clobbering, mXSS), happy-dom replaces jsdom (~30-50% memory reduction), extractReadable, htmlToMarkdown, cleanHtml (defense-in-depth: cheerio strips on* handlers + javascript: URIs that DOMPurify misses with happy-dom backend), formatOutput, extractTables (structured CSV output), addLinkFooter, extractMetadata (JSON-LD, OpenGraph, Twitter Card). Readability fallback returns cleaned HTML (not flat text) preserving headings/lists/links |
 | `src/lib/retry.mjs` | Error handling: withRetry (SSL/rate-limit/OOM classification), rateLimit |
 | `src/lib/config.mjs` | Config file loading: loadConfig (cwd + ~/.scrape/config.json, defaults incl browser:'auto') |
 | `src/lib/engine.mjs` | Shared tier engine: TIER_ORDER, TIER_FETCH, autoEscalate (extracted from scrape.mjs and serve.mjs). SPA auto-skip (HTTP tiers jump to browser tier). CAPTCHA detection stops escalation. Retry counts: 1 for HTTP tiers, 2 for browser tiers |
@@ -240,7 +241,7 @@ npx prettier --check '**/*.mjs' --ignore-path .gitignore
 ## Coding Rules
 
 - **ES modules** — always `.mjs` extension, `import`/`export` syntax
-- **CJS interop** — use `createRequire(import.meta.url)` for packages without ESM exports (cheerio, Readability, turndown, jsdom, puppeteer-extra)
+- **CJS interop** — use `createRequire(import.meta.url)` for packages without ESM exports (cheerio, Readability, turndown, happy-dom, puppeteer-extra)
 - **Error handling** — every tier catches errors and falls through; never crash on one tier's failure
 - **Memory budget** — assume 2.7GB RAM device; Chromium flags must stay aggressive
 - **No telemetry, no eval, no eval-like constructs** — security boundary
@@ -312,7 +313,7 @@ confirmed active CVEs (CVE-2026-43929, CVSS 8.2) targeting our exact SSRF patter
 <!-- AUTO-MANAGED: gotchas -->
 ## Gotchas
 
-- `jsdom` must be in `package.json` — used by `extractReadable()` for Readability
+- `happy-dom` replaces jsdom (~30-50% memory reduction) — provides `Window` + `DOMParser` for DOMPurify and Readability. DOMPurify's `<script>` strip doesn't work with happy-dom, but cheerio post-processing in `cleanHtml()` handles it.
 - `patch-playwright.sh` must be re-run after every `npm update playwright-core` — patches `process.platform` check to accept `"android"`
 - `--no-sandbox` is mandatory on Android/Termux — no workaround exists
 - `PLAYWRIGHT_BROWSERS_PATH=0` prevents Playwright from downloading its own Chromium
