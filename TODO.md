@@ -275,7 +275,7 @@ clig.dev standard: usage line → examples (3-5) → common options → advanced
 - [ ] Live scrape + server work
 - [ ] Install script completes on clean system
 - [ ] CHANGELOG updated
-- [ ] All YOURNAME placeholders replaced
+- [x] All YOURNAME placeholders replaced
 
 ### Should-pass (30-day):
 - [x] got-scraping → impit (2a)

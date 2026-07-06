@@ -15,7 +15,7 @@ pkg install nodejs -y
 ## Step 2: Download pagehaul
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/YOURNAME/pagehaul/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh | bash
 ```
 
 On Termux, you'll see a menu asking to choose between **full** (all features, needs a browser) and **lite** (HTTP-only, smaller). On Linux/macOS, the installer detects your existing browser automatically.

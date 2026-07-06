@@ -395,7 +395,7 @@ if command -v git &> /dev/null && [ -n "$REPO_URL" ]; then
 fi
 
 # why: guard — if clone failed or used placeholder URL, src/ won't exist
-# The npm install below would fail with a cryptic error without this check
+# The npm ci below would fail with a cryptic error without this check
 if [ ! -d "$INSTALL_DIR/src" ]; then
   echo -e "${RED}  ERROR: src/ directory not found after clone. The default repo URL is a placeholder.${NC}"
   echo "  Set TERMUX_SCRAPER_REPO to the actual repository URL and re-run:"
@@ -407,7 +407,7 @@ fi
 
 echo -e "${YELLOW}[4/6] Installing npm packages...${NC}"
 cd "$INSTALL_DIR/src"
-npm install --loglevel=error 2>&1 | tail -3
+npm ci --loglevel=error 2>&1 | tail -3
 
 # ─── Step 5: Apply platform patch (full profile only) ──────────────────────
 
