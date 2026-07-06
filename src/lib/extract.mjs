@@ -45,6 +45,10 @@ export function parseExtractSpec(spec) {
 
     if (!field) throw new Error(`Empty field name at position ${i}`);
     if (!selector) throw new Error(`Empty selector for field "${field}"`);
+    // Security: reject prototype-polluting field names — prevents Object prototype pollution
+    if (['__proto__', 'constructor', 'prototype'].includes(field)) {
+      throw new Error(`Invalid field name: "${field}" (reserved)`);
+    }
 
     return { field, selector, attr };
   });

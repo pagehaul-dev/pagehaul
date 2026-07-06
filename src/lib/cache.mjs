@@ -83,17 +83,22 @@ export function cacheWrite(url, tier, format, content) {
     fs.mkdirSync(CACHE_DIR, { recursive: true });
     fs.writeFileSync(path.join(CACHE_DIR, getCacheKey(url, tier, format)), content, 'utf8');
     // LRU eviction: if too many entries, delete oldest
+    // ponytail: race condition fix — statSync/unlinkSync can throw if concurrent
+    // process deletes the file between readdirSync and statSync
     const entries = fs
       .readdirSync(CACHE_DIR)
       .filter((f) => f !== '.gitkeep')
-      .map((f) => ({ name: f, mtime: fs.statSync(path.join(CACHE_DIR, f)).mtimeMs }))
+      .map((f) => {
+        try { return { name: f, mtime: fs.statSync(path.join(CACHE_DIR, f)).mtimeMs }; }
+        catch { return null; }
+      })
+      .filter(Boolean)
       .sort((a, b) => a.mtime - b.mtime);
     while (entries.length > MAX_CACHE_ENTRIES) {
-      try {
-        fs.unlinkSync(path.join(CACHE_DIR, entries.shift().name));
-      } catch {}
+      try { fs.unlinkSync(path.join(CACHE_DIR, entries.shift().name)); }
+      catch { /* already deleted by concurrent process */ }
     }
-  } catch {
-    /* cache write failure is non-fatal */
+  } catch (err) {
+    console.warn('[cache] write failed:', err.message);
   }
 }
