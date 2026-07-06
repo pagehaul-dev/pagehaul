@@ -302,6 +302,35 @@ clig.dev standard: usage line → examples (3-5) → common options → advanced
 
 ---
 
+## 7. TOMORROW'S TOP PRIORITY (2026-06-25)
+
+> Execute these plans in order. Full details in `docs/plans/`.
+> Total estimated effort: ~16 days.
+
+### 7a. Reposition: Termux-first → VPS/Agent-first (3-4d)
+Rewrite README, docs, branding. Add Docker, systemd, npm global install.
+**Plan:** `docs/plans/01-repositioning.md`
+
+### 7b. Add --crawl mode (4d)
+Recursive page discovery via BFS + cheerio link extraction.
+**Plan:** `docs/plans/02-crawl-mode.md`
+
+### 7c. Add --extract structured extraction (4d)
+CSS selectors, XPath, LLM-assisted extraction. Zero new deps.
+**Plan:** `docs/plans/03-structured-extraction.md`
+
+### 7d. Upgrade MCP server (4d)
+Multi-tool: scrape (upgraded), crawl, extract, info. Fix test hanging.
+**Plan:** `docs/plans/04-mcp-improvement.md`
+
+### 7e. ✅ DONE — Codebase Audit — Comprehensive Stress Test
+3-pass parallel audit (security + functional + architectural) completed.
+**Report:** `docs/plans/05-audit-report.md`
+**Findings:** 2 CRITICAL, 12 HIGH, 26 MEDIUM, 14 LOW
+**Sprint 1 (Immediate):** SSRF sitemap bypass, cache key collision, server shutdown orphan, proxy credential leakage, retry count inversion
+
+---
+
 ## 6. Round 2 Research Archive
 
 All files in `docs/research/round-2/`:

@@ -121,6 +121,7 @@ export async function* crawl(seedUrl, opts = {}) {
     });
 
     // Validate discovered links and enqueue for BFS
+    const ssrfBlocked = new Set();
     for (const link of links) {
       const n = norm(link);
       if (visited.has(n)) continue;
@@ -128,6 +129,7 @@ export async function* crawl(seedUrl, opts = {}) {
       // SSRF check on every discovered link (defense-in-depth)
       if (!(await validateUrl(link))) {
         log(`[crawl] SSRF blocked: ${link}`);
+        ssrfBlocked.add(n);
         continue;
       }
       if (depth + 1 <= maxDepth) {
@@ -135,7 +137,7 @@ export async function* crawl(seedUrl, opts = {}) {
       }
     }
 
-    yield { url, html, depth, links };
+    yield { url, html, depth, links: links.filter(l => !ssrfBlocked.has(norm(l))) };
 
     // Delay between requests (not after the last page)
     if (head < queue.length && pagesFetched < maxPages) {
