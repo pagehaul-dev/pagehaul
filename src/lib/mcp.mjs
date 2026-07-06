@@ -189,7 +189,16 @@ const TOOL_HANDLERS = {
 
   crawl: async (args, id) => {
     try {
-      const { crawl } = await import('../lib/crawl.mjs');
+      const [{ validateUrl }, { crawl }] = await Promise.all([
+        import('../lib/ssrf.mjs'),
+        import('../lib/crawl.mjs'),
+      ]);
+      if (!(await validateUrl(args.url))) {
+        return rpcResult(id, {
+          content: [{ type: 'text', text: `URL blocked by SSRF protection — ${args.url}` }],
+          isError: true,
+        });
+      }
       const results = [];
       const maxPages = Math.min(args.maxPages ?? 50, 200);
       const maxDepth = Math.min(args.maxDepth ?? 2, 10);
