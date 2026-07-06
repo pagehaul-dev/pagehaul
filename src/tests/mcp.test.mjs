@@ -150,6 +150,18 @@ describe('MCP tools/call', () => {
     assert.ok(parsed.result.isError);
     assert.ok(parsed.result.content[0].text.includes('url parameter is required'));
   });
+
+  it('returns isError for SSRF-blocked url (map)', async () => {
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 9,
+      method: 'tools/call',
+      params: { name: 'map', arguments: { url: 'http://127.0.0.1/sitemap.xml' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.includes('blocked by SSRF protection'));
+  });
 });
 
 // ─── notifications ────────────────────────────────────────────────────────────

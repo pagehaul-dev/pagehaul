@@ -257,6 +257,12 @@ const TOOL_HANDLERS = {
         import('../lib/ssrf.mjs'),
         import('../lib/robots.mjs'),
       ]);
+      if (!(await validateUrl(args.url))) {
+        return rpcResult(id, {
+          content: [{ type: 'text', text: `URL blocked by SSRF protection — ${args.url}` }],
+          isError: true,
+        });
+      }
       const sitemapUrls = await fetchSitemap(args.url);
       // Security: every URL from the sitemap must be SSRF-validated before inclusion
       const validated = [];
