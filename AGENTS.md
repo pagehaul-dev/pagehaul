@@ -130,6 +130,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | `plan.md` | Active execution plan (Plan 06 — research-driven improvements): 9 tasks across 3 sprints. Goal: strengthen moat via impit migration, rebrowser-patches, native markdown, browser pool, structured extraction, deep crawl, MCP expansion, README repositioning. Critical path: Task 2 (impit) -> Task 5 (pool) -> Task 8 (MCP). All 9 tasks DONE (config fix, impit+rebrowser+markdown, browser pool, structured extraction, crawl, MCP expansion, README repositioning). Created 2026-07-04. |
 | `docs/plans/README.md` | Master plan index: execution order (01->02->03->04->05->06), dependency chain, cross-cutting concerns, ~17 day estimate |
 | `docs/superpowers/specs/2026-07-06-ssrf-hardening-design.md` | SSRF hardening design spec (Approach A — Defense-in-Depth): replaces custom CIDR with net.BlockList + SocketAddress, adds DNS result cache (30s TTL, 100-entry LRU), fixes IPv4-mapped IPv6 bypass. 5-layer architecture. Status: Approved. Drives ssrf.mjs rewrite. |
+| `docs/superpowers/specs/2026-07-06-ssrf-hardening-plan.md` | SSRF hardening implementation plan (9 steps): net.BlockList initialization, DNS cache (Map LRU 30s TTL), resolveAndCheck(), rewrite validateUrl/validateFinalUrl/createRedirectHook, remove old functions, add 4 IPv4-mapped IPv6 tests, update docs. Drives ssrf.mjs rewrite. |
 <!-- /AUTO-MANAGED: key-files -->
 
 <!-- AUTO-MANAGED: commands -->
