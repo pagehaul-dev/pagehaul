@@ -228,7 +228,7 @@ describe('autoEscalate', () => {
     await autoEscalate('https://example.com');
     assert.equal(retryArgs.length, 1);
     assert.equal(retryArgs[0].tier, 'ultralight');
-    assert.equal(retryArgs[0].retries, 1);
+    assert.equal(retryArgs[0].retries, 2); // HTTP tiers get 2 retries (cheap, transient failures common)
   });
 
   it('throws when all tiers return low quality', async () => {
