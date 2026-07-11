@@ -77,11 +77,16 @@ function getDetectedBrowser() {
 // Only triggered when balanced/heavy tiers need a browser.
 function getChromiumPath() {
   const browser = getDetectedBrowser();
-  return (
+  const p =
     browser?.path ||
     process.env.CHROMIUM_PATH ||
-    '/data/data/com.termux/files/usr/bin/chromium-browser'
-  );
+    '/data/data/com.termux/files/usr/bin/chromium-browser';
+  // ponytail: validate binary exists — avoids cryptic launch failures
+  if (!existsSync(p)) {
+    console.warn(`[pagehaul] chromium not found at ${p} — browser tiers will fail`);
+    return null;
+  }
+  return p;
 }
 
 // why: --no-sandbox is mandatory on Termux/Android (no sandboxing available)
