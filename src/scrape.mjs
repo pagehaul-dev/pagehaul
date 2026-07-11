@@ -233,9 +233,9 @@ async function runScrape(
     const resolvedOut = path.resolve(out);
     let realOut;
     try { realOut = fs.realpathSync(resolvedOut); } catch { realOut = resolvedOut; }
-    const cwd = process.cwd();
-    const home = os.homedir();
-    if (!realOut.startsWith(cwd) && !realOut.startsWith(home)) {
+    const cwd = process.cwd() + path.sep;
+    const home = os.homedir() + path.sep;
+    if (!realOut.startsWith(cwd) && realOut !== cwd.slice(0, -1) && !realOut.startsWith(home) && realOut !== home.slice(0, -1)) {
       throw new Error(`Output path outside working directory: ${out}`);
     }
     fs.writeFileSync(realOut, output, 'utf8');
