@@ -236,7 +236,7 @@ async function handleExtract(req, res) {
   if (!extractSpec) return jsonRes(res, 400, { ok: false, error: 'extract parameter required' });
 
   if (!(await validateUrl(url))) {
-    return jsonRes(res, 400, { ok: false, error: `URL blocked by SSRF protection — ${url}` });
+    return jsonRes(res, 400, { ok: false, error: `URL blocked by SSRF protection — ${redactUrl(url)}` });
   }
 
   const cached = cacheRead(url, 'light', 'extract');
@@ -261,7 +261,7 @@ async function handleCrawl(req, res) {
   if (!url) return jsonRes(res, 400, { ok: false, error: 'url parameter required' });
 
   if (!(await validateUrl(url))) {
-    return jsonRes(res, 400, { ok: false, error: `URL blocked by SSRF protection — ${url}` });
+    return jsonRes(res, 400, { ok: false, error: `URL blocked by SSRF protection — ${redactUrl(url)}` });
   }
 
   const depth = parseInt(query.depth || '2', 10);
