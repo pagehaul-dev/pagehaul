@@ -396,7 +396,8 @@ export function formatOutput(html, url, format, { selector, showMetadata } = {})
         try { resolved = new URL(href, url).href; } catch { resolved = href; }
         if (seen.has(resolved)) return;
         seen.add(resolved);
-        const text = $(el).text().trim().slice(0, 80) || resolved;
+        // ponytail: strip newlines — they break [text](url) markdown syntax
+        const text = $(el).text().replace(/[\r\n]+/g, ' ').trim().slice(0, 80) || resolved;
         urlList.push(`- [${text}](${resolved})`);
       });
       if (urlList.length > 0) {
