@@ -178,7 +178,7 @@ export { acquire, release, MAX_CONCURRENT };
 function handleRoot(_req, res) {
   jsonRes(res, 200, {
     name: 'pagehaul',
-    version: VERSION,
+    // ponytail: no version — leaks implementation detail to unauthenticated callers
     endpoints: {
       'GET /': 'Server info (this page)',
       'GET /health': 'Health check',
