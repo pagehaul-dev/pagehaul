@@ -213,7 +213,8 @@ export function redactUrl(url) {
   try {
     const u = new URL(url);
     u.search = '';
+    u.hash = '';
     if (u.password || u.username) { u.username = ''; u.password = ''; }
     return u.href;
-  } catch { return url; }
+  } catch { return '[invalid URL]'; }
 }
