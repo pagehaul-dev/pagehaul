@@ -462,7 +462,8 @@ export async function extractFromContext(context, url, opts = {}) {
         console.error(`[screenshot] blocked: ${real} is outside cwd/home`);
       } else {
         const domain = new URL(url).hostname.replace(/^www\./, '');
-        const filePath = `${real}/${domain}-${Date.now()}.png`;
+        // ponytail: random suffix prevents collision from concurrent screenshots
+        const filePath = `${real}/${domain}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;
         await page.screenshot({ path: filePath, fullPage: true });
         console.error(`[screenshot] saved ${filePath}`);
       }
