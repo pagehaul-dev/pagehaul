@@ -10,7 +10,7 @@ Lightweight web scraper CLI built for AI agents and servers, with 4-tier auto-es
 |-------|------|
 | Runtime | Node.js (ES modules, `.mjs`) |
 | HTTP | impit (TLS fingerprint impersonation, replaces got-scraping), native fetch |
-| Browser | puppeteer-extra + stealth plugin (primary, DEPRECATED — see `src/lib/fetch.mjs` for removal criteria), playwright-core (fallback) |
+| Browser | puppeteer-extra + stealth plugin (primary, DEPRECATED — see `src/lib/browser.mjs` for removal criteria), playwright-core (fallback) |
 | HTML | happy-dom (DOMPurify + Readability DOM backend, replaces jsdom), cheerio (cleanup), @mozilla/readability (article extraction) |
 | Sanitization | DOMPurify (cure53, XSS prevention — on* handlers, javascript: URIs, DOM clobbering, mXSS) |
 | Markdown | turndown (HTML → Markdown) |
@@ -43,17 +43,20 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 - **Output**: DOMPurify HTML sanitization (cure53), Mozilla Readability extraction (with pre-clean that strips cookie banners, popups, modals, ads, nav, and scripts before extraction), turndown HTML->Markdown, token budget (SCRAPER_MAX_TOKENS), optional screenshot (--screenshot), CSS selector extraction (--selector), metadata extraction (JSON-LD/OpenGraph/Twitter Card), table extraction
 - **Extraction**: Multi-field CSS extraction via --extract spec (field=selector|attr format, max 37 keys, max depth 5). extractStructured in extract.mjs returns JSON with source attribution. Bypasses scrapeUrl — fetches HTML directly via fetchLight + validateUrl.
 - **Crawl**: BFS deep crawl via --crawl, --crawl-depth, --crawl-max-pages. crawl async generator in crawl.mjs yields {url, html, depth, links} raw HTML. HTTP tiers only (no browser). SSRF validation on every discovered link before BFS queue entry AND SSRF-blocked URLs filtered from links array before yielding. Rate-limited (default 1000ms delay), same-domain by default.
-- **Browser pool**: createBrowserPool/closeBrowserPool in fetch.mjs for batch mode. Reuses one Chromium with incognito contexts (~250MB peak vs N*200MB), bypasses launchScrape entirely. Pool path in runBatch for balanced/heavy tiers when no proxy rotator is active. extractFromContext factored out of launchScrape for pool reuse. Signal handler calls closeBrowserPool before triggerShutdown. Pool restart TTL + mutex prevents concurrent close/restart races when URLs finish near-simultaneously.
+- **Browser pool**: createBrowserPool/closeBrowserPool in browser-pool.mjs for batch mode. Reuses one Chromium with incognito contexts (~250MB peak vs N*200MB), bypasses launchScrape entirely. Pool path in runBatch for balanced/heavy tiers when no proxy rotator is active. extractFromContext factored out of launchScrape for pool reuse. Signal handler calls closeBrowserPool before triggerShutdown. Pool restart TTL + mutex prevents concurrent close/restart races when URLs finish near-simultaneously.
 
 ## Key Files
 
 | File | Role |
 |------|------|
-| `src/scrape.mjs` | CLI entry, dispatch, batch, crawl, serve subcommand |
+| `src/scrape.mjs` | CLI entry, dispatch, batch, crawl, serve subcommand (delegates CLI parsing to args.mjs) |
 | `src/serve.mjs` | HTTP server: /scrape, /crawl, /extract, /health. Version removed from / (SEC-020), in-flight dedup for concurrent identical scrapes (SEC-017), _ipHits rate limiter capped at 1000 (SEC-016), /crawl maxPages capped at 200 (SEC-007), retry count inversion fixed. Security sweep additions: SSRF validation before cache lookup, isNaN guards on query params, generic 500 error responses (no path/schema leak), Content-Security-Policy header on HTML responses, semaphore timeout for stuck requests |
+| `src/lib/args.mjs` | CLI argument parsing: parseArgs, printHelp. Extracted from scrape.mjs |
 | `src/lib/mcp.mjs` | MCP server (4 tools) over stdio. Generic error responses hide internals from clients (SEC-027), readline sequential stdin processing eliminates buffer race condition (SEC-009), Number coercion + isNaN guards on crawl params to reject non-numeric depth/maxPages |
 | `src/lib/engine.mjs` | Tier engine: autoEscalate, TIER_ORDER |
-| `src/lib/fetch.mjs` | All 4 fetch tiers + browser pool |
+| `src/lib/fetch.mjs` | HTTP tiers (ultralight, light) + re-exports browser and pool modules |
+| `src/lib/browser.mjs` | Browser tiers (balanced, heavy): launchScrape, extractFromContext, scrapeBalanced, scrapeHeavy |
+| `src/lib/browser-pool.mjs` | Browser pool: createBrowserPool, closeBrowserPool (reuses one Chromium with incognito contexts) |
 | `src/lib/ssrf.mjs` | SSRF protection (DNS + net.BlockList) |
 | `src/lib/format.mjs` | DOMPurify + Readability + turndown output |
 | `src/lib/crawl.mjs` | BFS crawl engine (async generator) |
@@ -110,13 +113,13 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - Extract (Plan 06): Bypasses `scrapeUrl` — fetches HTML directly via `fetchLight` + `validateUrl` (CLI `--extract` and HTTP `/extract` both use the same pattern). Different return type (JSON object with fields, not formatted string). Uses separate cache key: `format: 'extract'`. HTTP `/extract` has no rate limit or concurrency semaphore — HTTP-only tiers only, no browser OOM risk.
 - Cookie consent banner detection (quality.mjs): detectCookieBanner checks 9 CMP providers via fixed-string matching (not regex). Case-insensitive, no false-positives from script attribute values. Does NOT trigger auto-escalation — browser tiers can't click cookie accept buttons either.
 - RAM benchmark (benchmark/bench.mjs): Run with `node benchmark/bench.mjs [--url=<url>] [--iterations=<n>]`. Uses process.memoryUsage for RSS measurement, calls forceGC before each measurement. Browser tiers use CDP Performance.getMetrics for JSHeapUsedSize. Defaults: https://httpbin.org/html, 3 iterations.
-- SSRF page.route interceptor (SEC-004, fetch.mjs): `extractFromContext` registers `page.route('**/*', ...)` LIFO after block patterns so SSRF validation runs first (higher priority). Validates every outbound Chromium request via `validateFinalUrl` before connecting — aborts with 'accessdenied' on SSRF-blocked URLs. Prevents redirect-hop SSRF bypass in browser tiers.
-- PID-tracked cleanup (SEC-018, fetch.mjs + scrape.mjs): `_activeBrowsers` Set tracks live Chromium instances via `_trackBrowser`/`_untrackBrowser`. On SIGINT/SIGTERM, `closeBrowserPool` closes the pool browser, then `triggerShutdown` iterates `_activeBrowsers` calling `browser.close` on each. pkill fallback narrowed from `'chromium'` to `'chromium.*--headless'` to avoid killing Electron apps.
+- SSRF page.route interceptor (SEC-004, browser.mjs): `extractFromContext` registers `page.route('**/*', ...)` LIFO after block patterns so SSRF validation runs first (higher priority). Validates every outbound Chromium request via `validateFinalUrl` before connecting — aborts with 'accessdenied' on SSRF-blocked URLs. Prevents redirect-hop SSRF bypass in browser tiers.
+- PID-tracked cleanup (SEC-018, browser.mjs + scrape.mjs): `_activeBrowsers` Set tracks live Chromium instances via `_trackBrowser`/`_untrackBrowser`. On SIGINT/SIGTERM, `closeBrowserPool` closes the pool browser, then `triggerShutdown` iterates `_activeBrowsers` calling `browser.close` on each. pkill fallback narrowed from `'chromium'` to `'chromium.*--headless'` to avoid killing Electron apps.
 - Cache security (SEC-011/SEC-012/SEC-013/SEC-028, cache.mjs): SHA-256 hash keys replace base64url (prevents filename collision/sniffing), files 0o600/dir 0o700 permissions, one-time startup sweep clears expired files accumulated across restarts, credential stripping in `normalizeUrl` removes username/password.
-- Proxy credential stripping (SEC-026, fetch.mjs): `--proxy-server` flag strips username/password before passing to Chromium — visible in `ps aux` process listings. Both `launchScrape` and `createBrowserPool` apply the same sanitization.
-- Screenshot path safety (SEC-015/SEC-025, fetch.mjs): `realpathSync` + `path.sep` suffix on `startsWith` prefix check prevents path traversal. Random 6-char suffix on filenames prevents concurrent-collision overwrites.
-- CHROMIUM_PATH validation (SEC-023, fetch.mjs): Binary path validated via `existsSync` before launch with explicit warning — prevents cryptic Chromium launch failures from missing binaries.
-- Browser pool mutex (SEC-024, fetch.mjs): `_urlCount++` moved inside `mutex.run` — prevents TOCTOU race between count check and context creation at TTL boundary.
+- Proxy credential stripping (SEC-026, browser.mjs + browser-pool.mjs): `--proxy-server` flag strips username/password before passing to Chromium — visible in `ps aux` process listings. Both `launchScrape` (browser.mjs) and `createBrowserPool` (browser-pool.mjs) apply the same sanitization.
+- Screenshot path safety (SEC-015/SEC-025, browser.mjs): `realpathSync` + `path.sep` suffix on `startsWith` prefix check prevents path traversal. Random 6-char suffix on filenames prevents concurrent-collision overwrites.
+- CHROMIUM_PATH validation (SEC-023, browser.mjs): Binary path validated via `existsSync` before launch with explicit warning — prevents cryptic Chromium launch failures from missing binaries.
+- Browser pool mutex (SEC-024, browser-pool.mjs): `_urlCount++` moved inside `mutex.run` — prevents TOCTOU race between count check and context creation at TTL boundary.
 - YAML front matter injection (SEC-021/SEC-022, format.mjs): `_yv` helper escapes backslashes, double quotes, and newlines in YAML double-quoted strings. Markdown link text newlines stripped to prevent markdown syntax breakage.
 - javascript: URI defense (SEC-019, format.mjs): `cleanHtml` now checks all URIs case-insensitively (`/javascript:/i` instead of `/^javascript:/`) — catches `JavaScript:`, `JAVASCRIPT:`, etc.
 - MCP generic errors (SEC-027, mcp.mjs): `_mcpError` helper logs detailed error server-side, returns generic message to client — prevents internal path/schema leaks. Applied to all 4 tool handlers.
@@ -132,7 +135,7 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - Generic 500 errors (SEC-037, serve.mjs): All caught exceptions in request handlers return `{error: "Internal server error"}` — no path names, file references, or stack traces leaked to clients.
 - Content-Security-Policy header (SEC-038, serve.mjs): Default CSP added to all HTML responses — `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:`. Prevents inline script injection in HTML error pages.
 - Body size enforcement (SEC-039, fetch.mjs): `response.text` body checked against 50MB cap after full read — prevents OOM on large responses where `Content-Length` header is absent. Streaming check (SEC-005) handles the `Content-Length` present case.
-- Pool crash auto-restart (fetch.mjs): `createBrowserPool` replaces crashed browser instance automatically on borrow — pool is non-recoverable only after restart also crashes.
+- Pool crash auto-restart (browser-pool.mjs): `createBrowserPool` replaces crashed browser instance automatically on borrow — pool is non-recoverable only after restart also crashes.
 - TurndownService singleton (format.mjs): `htmlToMarkdown` reuses a module-level `TurndownService` instance instead of creating one per call — avoids ~5-10ms setup overhead per conversion.
 - `_preCleanHtml` dedup (format.mjs): `extractReadable` and `htmlToMarkdown` share a single `_preCleanHtml` call instead of each running their own — strips cookie banners/popups/modals once.
 - Crawl norm lowercase (crawl.mjs): `norm` normalizes URLs to lowercase hostname — prevents same-domain check false negatives from case-sensitive hostname comparisons.
