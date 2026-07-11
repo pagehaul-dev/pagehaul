@@ -206,12 +206,14 @@ const TOOL_HANDLERS = {
         });
       }
       const results = [];
-      const maxPages = Math.min(args.maxPages ?? 50, 200);
-      const maxDepth = Math.min(args.maxDepth ?? 2, 10);
+      // why: isNaN guards — Math.min(NaN, 200) = NaN, which propagates into crawl.mjs
+      const maxPages = Math.min(Number(args.maxPages) || 50, 200);
+      const maxDepth = Math.min(Number(args.maxDepth) || 2, 10);
+      const delay = Number(args.delay) || 1000;
       for await (const page of crawl(args.url, {
         maxDepth,
         maxPages,
-        delay: args.delay ?? 1000,
+        delay,
         checkRobots: args.checkRobots ?? false,
       })) {
         results.push(page);
