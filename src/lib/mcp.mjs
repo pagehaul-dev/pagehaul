@@ -14,6 +14,7 @@
  */
 
 import { scrapeUrl, VERSION } from '../serve.mjs';
+import { redactUrl } from './ssrf.mjs';
 
 // why: lazy imports in each handler — crawl, fetch, extract, robots, ssrf modules
 // are imported dynamically when first called, not at module load time. This avoids
@@ -181,7 +182,7 @@ const TOOL_HANDLERS = {
       });
     } catch (err) {
       let redacted = 'unknown';
-      try { redacted = new URL(args.url).origin + '/...'; } catch {}
+      try { redacted = redactUrl(args.url); } catch {}
       return rpcResult(id, {
         content: [{ type: 'text', text: `Error scraping ${redacted}: ${err.message}` }],
         isError: true,
@@ -197,7 +198,7 @@ const TOOL_HANDLERS = {
       ]);
       if (!(await validateUrl(args.url))) {
         return rpcResult(id, {
-          content: [{ type: 'text', text: `URL blocked by SSRF protection — ${args.url}` }],
+          content: [{ type: 'text', text: `URL blocked by SSRF protection — ${redactUrl(args.url)}` }],
           isError: true,
         });
       }
@@ -217,7 +218,7 @@ const TOOL_HANDLERS = {
       });
     } catch (err) {
       let redacted = 'unknown';
-      try { redacted = new URL(args.url).origin + '/...'; } catch {}
+      try { redacted = redactUrl(args.url); } catch {}
       return rpcResult(id, {
         content: [{ type: 'text', text: `Error crawling ${redacted}: ${err.message}` }],
         isError: true,
@@ -241,7 +242,7 @@ const TOOL_HANDLERS = {
         ]);
       if (!(await validateUrl(args.url))) {
         return rpcResult(id, {
-          content: [{ type: 'text', text: `URL blocked by SSRF protection — ${args.url}` }],
+          content: [{ type: 'text', text: `URL blocked by SSRF protection — ${redactUrl(args.url)}` }],
           isError: true,
         });
       }
@@ -259,7 +260,7 @@ const TOOL_HANDLERS = {
       });
     } catch (err) {
       let redacted = 'unknown';
-      try { redacted = new URL(args.url).origin + '/...'; } catch {}
+      try { redacted = redactUrl(args.url); } catch {}
       return rpcResult(id, {
         content: [{ type: 'text', text: `Error extracting from ${redacted}: ${err.message}` }],
         isError: true,
@@ -275,7 +276,7 @@ const TOOL_HANDLERS = {
       ]);
       if (!(await validateUrl(args.url))) {
         return rpcResult(id, {
-          content: [{ type: 'text', text: `URL blocked by SSRF protection — ${args.url}` }],
+          content: [{ type: 'text', text: `URL blocked by SSRF protection — ${redactUrl(args.url)}` }],
           isError: true,
         });
       }
@@ -292,7 +293,7 @@ const TOOL_HANDLERS = {
       });
     } catch (err) {
       let redacted = 'unknown';
-      try { redacted = new URL(args.url).origin + '/...'; } catch {}
+      try { redacted = redactUrl(args.url); } catch {}
       return rpcResult(id, {
         content: [{ type: 'text', text: `Error mapping ${redacted}: ${err.message}` }],
         isError: true,

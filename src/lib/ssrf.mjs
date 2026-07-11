@@ -200,3 +200,20 @@ export const validateFinalUrl = (url) => validateUrl(url, { checkProtocol: false
 export function clearDnsCache() {
   DNS_CACHE.clear();
 }
+
+// ─── URL REDACTION ──────────────────────────────────────────────────────────
+// Never log raw URLs — they may contain API keys, tokens, or PII in
+// query strings or userinfo. Strip sensitive parts before logging.
+/**
+ * Redact sensitive info from URL for logging — strips query params and credentials.
+ * @param {string} url - URL to redact
+ * @returns {string} Redacted URL (origin + pathname only)
+ */
+export function redactUrl(url) {
+  try {
+    const u = new URL(url);
+    u.search = '';
+    if (u.password || u.username) { u.username = ''; u.password = ''; }
+    return u.href;
+  } catch { return url; }
+}
