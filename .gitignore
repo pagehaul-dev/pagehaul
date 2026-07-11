@@ -2,12 +2,40 @@ node_modules/
 .cache/
 src/.cache/
 .env
+.env.local
 *.log
+*.tgz
 .DS_Store
 coverage/
+dist/
+build/
+
+# IDE
+.idea/
+.vscode/
+
+# Code intelligence (tool-generated, never commit)
+.codegraph/
 
 # Claude Code auto-memory
 .claude/auto-memory/dirty-files*
+.claude/skills/
 
 # Session state (auto-generated per-session, never committed)
 CLAUDE-SESSION.md
+
+# Execution state (ephemeral, never commit)
+.execution/
+
+# Git hooks (local only)
+.githooks/
+
+# Kilo AI agent state (private, never commit)
+.kilo/
+
+# Private knowledge vault (local only, never published)
+.vault/
+
+# User-local agent artifacts
+.agents/
+skills-lock.json
