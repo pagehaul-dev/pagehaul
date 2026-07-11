@@ -118,6 +118,8 @@ const RATE_WINDOW = 60_000; // 1 minute window
 const RATE_MAX = 30; // max requests per window
 const _ipHits = new Map(); // ip -> [timestamps]
 
+const RATE_MAP_MAX = 1000;
+
 function checkRateLimit(ip) {
   const now = Date.now();
   const hits = (_ipHits.get(ip) || []).filter((t) => now - t < RATE_WINDOW);
@@ -128,6 +130,11 @@ function checkRateLimit(ip) {
   if (Math.random() < 0.01) {
     for (const [key, ts] of _ipHits) {
       if (ts.every((t) => now - t >= RATE_WINDOW)) _ipHits.delete(key);
+    }
+    // why: cap map size — prevents unbounded growth from spoofed/rotating IPs
+    if (_ipHits.size > RATE_MAP_MAX) {
+      const sorted = [..._ipHits.entries()].sort((a, b) => Math.min(...a[1]) - Math.min(...b[1]));
+      for (let i = 0; i < sorted.length - RATE_MAP_MAX; i++) _ipHits.delete(sorted[i][0]);
     }
   }
 
