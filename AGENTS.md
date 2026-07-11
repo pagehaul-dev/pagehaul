@@ -42,7 +42,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 - **Quality**: Text density heuristic 0-100 (threshold 40), login wall + paywall detection, cookie consent banner detection (9 CMP providers: OneTrust, CookieBot, Osano, TrustArc, Quantcast, Didomi, Complianz, Cookie Consent by Insites, Cookie Law Info), SPA pattern recognition
 - **Output**: DOMPurify HTML sanitization (cure53), Mozilla Readability extraction (with pre-clean that strips cookie banners, popups, modals, ads, nav, and scripts before extraction), turndown HTML->Markdown, token budget (SCRAPER_MAX_TOKENS), optional screenshot (--screenshot), CSS selector extraction (--selector), metadata extraction (JSON-LD/OpenGraph/Twitter Card), table extraction
 - **Extraction**: Multi-field CSS extraction via --extract spec (field=selector|attr format, max 37 keys, max depth 5). extractStructured in extract.mjs returns JSON with source attribution. Bypasses scrapeUrl — fetches HTML directly via fetchLight + validateUrl.
-- **Crawl**: BFS deep crawl via --crawl, --crawl-depth, --crawl-max-pages. crawl async generator in crawl.mjs yields {url, html, depth, links} raw HTML. HTTP tiers only (no browser). SSRF validation on every discovered link before BFS queue entry AND SSRF-blocked URLs filtered from links array before yielding. Rate-limited (default 1000ms delay), same-domain by default. 510/510 tests pass.
+- **Crawl**: BFS deep crawl via --crawl, --crawl-depth, --crawl-max-pages. crawl async generator in crawl.mjs yields {url, html, depth, links} raw HTML. HTTP tiers only (no browser). SSRF validation on every discovered link before BFS queue entry AND SSRF-blocked URLs filtered from links array before yielding. Rate-limited (default 1000ms delay), same-domain by default.
 - **Browser pool**: createBrowserPool/closeBrowserPool in fetch.mjs for batch mode. Reuses one Chromium with incognito contexts (~250MB peak vs N*200MB), bypasses launchScrape entirely. Pool path in runBatch for balanced/heavy tiers when no proxy rotator is active. extractFromContext factored out of launchScrape for pool reuse. Signal handler calls closeBrowserPool before triggerShutdown. Pool restart TTL + mutex prevents concurrent close/restart races when URLs finish near-simultaneously.
 
 ## Key Files
@@ -50,8 +50,8 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | File | Role |
 |------|------|
 | `src/scrape.mjs` | CLI entry, dispatch, batch, crawl, serve subcommand |
-| `src/serve.mjs` | HTTP server: /scrape, /crawl, /extract, /health. Version removed from / (SEC-020), in-flight dedup for concurrent identical scrapes (SEC-017), _ipHits rate limiter capped at 1000 (SEC-016), /crawl maxPages capped at 200 (SEC-007), retry count inversion fixed |
-| `src/lib/mcp.mjs` | MCP server (4 tools) over stdio. Generic error responses hide internals from clients (SEC-027), readline sequential stdin processing eliminates buffer race condition (SEC-009) |
+| `src/serve.mjs` | HTTP server: /scrape, /crawl, /extract, /health. Version removed from / (SEC-020), in-flight dedup for concurrent identical scrapes (SEC-017), _ipHits rate limiter capped at 1000 (SEC-016), /crawl maxPages capped at 200 (SEC-007), retry count inversion fixed. Security sweep additions: SSRF validation before cache lookup, isNaN guards on query params, generic 500 error responses (no path/schema leak), Content-Security-Policy header on HTML responses, semaphore timeout for stuck requests |
+| `src/lib/mcp.mjs` | MCP server (4 tools) over stdio. Generic error responses hide internals from clients (SEC-027), readline sequential stdin processing eliminates buffer race condition (SEC-009), Number coercion + isNaN guards on crawl params to reject non-numeric depth/maxPages |
 | `src/lib/engine.mjs` | Tier engine: autoEscalate, TIER_ORDER |
 | `src/lib/fetch.mjs` | All 4 fetch tiers + browser pool |
 | `src/lib/ssrf.mjs` | SSRF protection (DNS + net.BlockList) |
@@ -64,7 +64,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 510+ unit tests
+cd src && npm test                    # Lint + format + 301 unit tests
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -126,3 +126,14 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - Rate limiter map cap (SEC-016, serve.mjs): `_ipHits` Map capped at 1000 entries — prevents unbounded growth from spoofed/rotating IPs. Stale-IP pruning at ~1% probability per request.
 - Crawl maxPages cap (SEC-007, serve.mjs): `/crawl` endpoint caps `maxPages` at 200 regardless of client value — prevents runaway crawl loops. MCP crawl handler also caps at 200.
 - Starting fresh cache directory cleanup (cache.mjs): On first `cacheWrite`, one-time `_sweepExpired` removes any files older than TTL in `.cache/` — prevents stale entries from old versions from lingering indefinitely.
+- redactUrl hash stripping (SEC-034, ssrf.mjs): `redactUrl` strips URL hash fragments before returning — prevents fragment-based URL parsing bypasses in downstream consumers. Returns `'[invalid URL]'` on `new URL` parse failure instead of raw string.
+- SSRF validation-before-cache (SEC-035, serve.mjs): SSRF `validateUrl` runs before cache lookup — prevents cache serving on SSRF-blocked URLs that match a cache key.
+- Query param type guards (SEC-036, serve.mjs + mcp.mjs): `isNaN` guards on server query params (port, timeout, concurrency, depth, maxPages) reject non-numeric values that would crash or confuse downstream parsers. MCP crawl handler also applies `Number` coercion + isNaN guards.
+- Generic 500 errors (SEC-037, serve.mjs): All caught exceptions in request handlers return `{error: "Internal server error"}` — no path names, file references, or stack traces leaked to clients.
+- Content-Security-Policy header (SEC-038, serve.mjs): Default CSP added to all HTML responses — `default-src 'self'; style-src 'self' 'unsafe-inline'; img-src data:`. Prevents inline script injection in HTML error pages.
+- Body size enforcement (SEC-039, fetch.mjs): `response.text` body checked against 50MB cap after full read — prevents OOM on large responses where `Content-Length` header is absent. Streaming check (SEC-005) handles the `Content-Length` present case.
+- Pool crash auto-restart (fetch.mjs): `createBrowserPool` replaces crashed browser instance automatically on borrow — pool is non-recoverable only after restart also crashes.
+- TurndownService singleton (format.mjs): `htmlToMarkdown` reuses a module-level `TurndownService` instance instead of creating one per call — avoids ~5-10ms setup overhead per conversion.
+- `_preCleanHtml` dedup (format.mjs): `extractReadable` and `htmlToMarkdown` share a single `_preCleanHtml` call instead of each running their own — strips cookie banners/popups/modals once.
+- Crawl norm lowercase (crawl.mjs): `norm` normalizes URLs to lowercase hostname — prevents same-domain check false negatives from case-sensitive hostname comparisons.
+- CLI maxPages cap (scrape.mjs): `--crawl-max-pages` capped at 200 — prevents runaway crawl on CLI, matches existing server and MCP cap.
