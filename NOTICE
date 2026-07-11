@@ -1,0 +1,23 @@
+This product includes software developed by the following projects:
+
+  playwright-core
+  Copyright (c) Microsoft Corporation
+  Licensed under the Apache License, Version 2.0
+
+  @mozilla/readability
+  Copyright (c) Mozilla Foundation
+  Licensed under the Apache License, Version 2.0
+
+  dompurify
+  Copyright (c) Cure53
+  Licensed under the Mozilla Public License, Version 2.0 OR Apache License, Version 2.0
+
+  impit
+  Copyright (c) Apify
+  Licensed under the Apache License, Version 2.0
+
+---
+
+This product is licensed under the MIT License.
+
+Copyright (c) 2026 PageHaul Contributors

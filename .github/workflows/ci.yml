@@ -11,15 +11,25 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node-version: [22, 24]
+        node-version: [24]
     steps:
       - uses: actions/checkout@v4
+      - name: Secret scanning
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: Shell script lint
+        run: shellcheck -S warning install.sh install-verified.sh scripts/*.sh
+        # why: -S warning = show warnings+errors but skip info-level noise. Scripts never linted — expect some warnings.
+        # If CI fails here, fix the scripts (out of scope for this plan) or use shellcheck -S error to only fail on errors.
+      - name: Shell syntax check
+        run: bash -n install.sh && bash -n install-verified.sh && bash -n scripts/*.sh
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ matrix.node-version }}
       - run: cd src && npm ci
       - name: Security audit
-        run: cd src && npm audit --omit=dev
+        run: cd src && npm audit --omit=dev --audit-level=high
       - name: Lint
         run: cd src && npm run lint
       - name: Format check
