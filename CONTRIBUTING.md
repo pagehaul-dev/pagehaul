@@ -32,6 +32,19 @@ test: add batch mode test case
 - **Error handling**: Always catch and report via `console.error`. Never `throw` strings — always `throw new Error(...)`
 - **Async**: Use `async/await`. No raw `.then()` chains
 
+## File Map
+
+| What you're working on | Look at |
+|----------------------|---------|
+| Adding a fetch tier | `src/lib/fetch.mjs` (HTTP) or `src/lib/browser.mjs` (browser) |
+| Adding a CLI flag | `src/lib/args.mjs` → `parseArgs()` |
+| Adding an MCP tool | `src/lib/mcp.mjs` → `TOOLS` array + `TOOL_HANDLERS` |
+| Changing output format | `src/lib/format.mjs` → `formatOutput()` |
+| Fixing SSRF | `src/lib/ssrf.mjs` → `validateUrl()` |
+| Fixing browser detection | `src/lib/detect.mjs` |
+| Fixing crawl behavior | `src/lib/crawl.mjs` |
+| Adding a test | `src/tests/` — use Node's built-in `node:test` |
+
 ## Pull Request Checklist
 
 Before submitting:
