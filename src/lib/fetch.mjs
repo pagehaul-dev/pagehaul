@@ -683,7 +683,9 @@ export async function createBrowserPool(opts = {}) {
         });
       }
       if (!_poolBrowser) throw new Error('Browser pool closed or crashed');
-      _urlCount++;
+      // ponytail: counter inside mutex-protected path — prevents TOCTOU between
+      // count check and context creation if borrows overlap at TTL boundary
+      await mutex.run(async () => { _urlCount++; });
       return _poolBrowser.createIncognitoBrowserContext();
     },
     /** Return (close) a borrowed context. Idempotent, safe to call with null. */
