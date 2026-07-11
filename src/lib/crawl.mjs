@@ -3,7 +3,7 @@
 // HTTP tiers only — no browser overhead. Returns raw HTML per page.
 // Defaults: maxDepth=2, maxPages=50, delay=1000ms
 
-import { validateUrl } from './ssrf.mjs';
+import { validateUrl, redactUrl } from './ssrf.mjs';
 import { fetchLight, fetchUltraLight } from './fetch.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import * as cheerio from 'cheerio';
@@ -41,7 +41,7 @@ export async function* crawl(seedUrl, opts = {}) {
 
   // Validate seed URL before starting
   if (!(await validateUrl(seedUrl))) {
-    throw new Error(`Seed URL blocked by SSRF protection — ${seedUrl}`);
+    throw new Error(`Seed URL blocked by SSRF protection — ${redactUrl(seedUrl)}`);
   }
 
   const seedHost = new URL(seedUrl).hostname;
@@ -61,7 +61,7 @@ export async function* crawl(seedUrl, opts = {}) {
 
     // SSRF: defense-in-depth — validate before every fetch
     if (!(await validateUrl(url))) {
-      log(`[crawl] SSRF blocked: ${url}`);
+      log(`[crawl] SSRF blocked: ${redactUrl(url)}`);
       continue;
     }
 
@@ -70,12 +70,12 @@ export async function* crawl(seedUrl, opts = {}) {
       try {
         const rules = await fetchRobotsTxt(url);
         if (!isAllowed(url, rules)) {
-          log(`[crawl] robots.txt blocked: ${url}`);
+          log(`[crawl] robots.txt blocked: ${redactUrl(url)}`);
           continue;
         }
       } catch {
         // ponytail: robots.txt failure is non-fatal — continue crawling
-        log(`[crawl] robots.txt fetch failed for ${url}, continuing`);
+        log(`[crawl] robots.txt fetch failed for ${redactUrl(url)}, continuing`);
       }
     }
 
@@ -88,7 +88,7 @@ export async function* crawl(seedUrl, opts = {}) {
         // ponytail: fallback to ultralight if light fails (e.g. anti-bot pages)
         html = await _fetchUltraLight(url);
       } catch (err) {
-        log(`[crawl] fetch failed: ${url} — ${err.message}`);
+        log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message}`);
         continue;
       }
     }
@@ -128,7 +128,7 @@ export async function* crawl(seedUrl, opts = {}) {
       visited.add(n);
       // SSRF check on every discovered link (defense-in-depth)
       if (!(await validateUrl(link))) {
-        log(`[crawl] SSRF blocked: ${link}`);
+        log(`[crawl] SSRF blocked: ${redactUrl(link)}`);
         ssrfBlocked.add(n);
         continue;
       }

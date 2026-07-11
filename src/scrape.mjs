@@ -32,7 +32,7 @@ import * as fs from 'fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { fileURLToPath } from 'url';
-import { validateUrl } from './lib/ssrf.mjs';
+import { validateUrl, redactUrl } from './lib/ssrf.mjs';
 import { cacheRead, cacheWrite } from './lib/cache.mjs';
 import { rateLimit, withRetry } from './lib/retry.mjs';
 import { TIER_ORDER, TIER_FETCH, autoEscalate } from './lib/engine.mjs';
@@ -61,16 +61,6 @@ function logVerbose(msg) {
 }
 function logError(msg) {
   console.error(msg);
-}
-
-// ponytail: redact sensitive info from URLs for error messages — never echo credentials or query params
-function redactUrl(url) {
-  try {
-    const u = new URL(url);
-    u.search = '';
-    if (u.password || u.username) { u.username = ''; u.password = ''; }
-    return u.href;
-  } catch { return url; }
 }
 
 /**
@@ -186,7 +176,7 @@ async function runScrape(
   if (!noCache) {
     const cached = cacheRead(url, tier, format);
     if (cached) {
-      log(`[cache] HIT for ${url}`);
+      log(`[cache] HIT for ${redactUrl(url)}`);
       return cached;
     }
   }
@@ -567,13 +557,13 @@ async function main() {
     if (!merged['no-cache'] && !merged.noCache) {
       const cached = cacheRead(merged.url, 'light', 'extract');
       if (cached) {
-        log(`[cache] HIT for ${merged.url}`);
+        log(`[cache] HIT for ${redactUrl(merged.url)}`);
         process.stdout.write(cached);
         process.exit(0);
       }
     }
 
-    log(`[extract] fetching ${merged.url}`);
+    log(`[extract] fetching ${redactUrl(merged.url)}`);
     const startTime = Date.now();
     let html;
     try {
@@ -601,7 +591,7 @@ async function main() {
     const { crawl } = await import('./lib/crawl.mjs');
     const depth = parseInt(merged['crawl-depth'] || '2', 10);
     const maxPages = parseInt(merged['crawl-max-pages'] || '50', 10);
-    log(`[crawl] maxDepth=${depth}, maxPages=${maxPages}, seed=${merged.url}`);
+    log(`[crawl] maxDepth=${depth}, maxPages=${maxPages}, seed=${redactUrl(merged.url)}`);
     try {
       for await (const result of crawl(merged.url, {
         maxDepth: depth,

@@ -5,7 +5,7 @@
 
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { validateUrl } from './lib/ssrf.mjs';
+import { validateUrl, redactUrl } from './lib/ssrf.mjs';
 import { TIER_FETCH, autoEscalate } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { cacheRead, cacheWrite } from './lib/cache.mjs';
@@ -60,7 +60,7 @@ export async function parseScrapeQuery(query) {
 async function scrapeUrl(url, tier, format, { selector } = {}) {
   // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
   // route through scrapeUrl, so one check covers all entry points.
-  if (!(await validateUrl(url))) throw new Error(`URL blocked by SSRF protection — ${(url || '').split('?')[0]}/...`);
+  if (!(await validateUrl(url))) throw new Error(`URL blocked by SSRF protection — ${redactUrl(url)}`);
   let html;
   if (tier === 'auto') {
     html = await autoEscalate(url, {});
@@ -217,7 +217,7 @@ async function handleScrape(req, res) {
     jsonRes(res, 200, { ok: true, tier, format: params.format, content });
   } catch (err) {
     // ponytail: log with redacted URL — never echo credentials in error output
-    const redacted = params?.url ? new URL(params.url).origin + '/...' : 'unknown';
+    const redacted = params?.url ? redactUrl(params.url) : 'unknown';
     console.error(`[serve] scrape error: ${err.message} (url: ${redacted})`);
     jsonRes(res, 500, { ok: false, error: err.message });
   } finally {

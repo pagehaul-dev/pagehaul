@@ -5,6 +5,7 @@
 import { fetchUltraLight, fetchLight, scrapeBalanced, scrapeHeavy } from './fetch.mjs';
 import { assessContentQuality } from './quality.mjs';
 import { withRetry } from './retry.mjs';
+import { redactUrl } from './ssrf.mjs';
 
 export const TIER_ORDER = ['ultralight', 'light', 'balanced', 'heavy'];
 
@@ -68,5 +69,5 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
       log(`[auto] ${tier} failed (${err.message})${isLast ? '' : ', escalating...'}`);
     }
   }
-  throw new Error(`All tiers failed for ${url}`);
+  throw new Error(`All tiers failed for ${redactUrl(url)}`);
 }
