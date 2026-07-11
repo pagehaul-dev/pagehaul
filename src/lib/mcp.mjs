@@ -14,11 +14,12 @@
  */
 
 import { scrapeUrl, VERSION } from '../serve.mjs';
-import { redactUrl } from './ssrf.mjs';
+import { validateUrl, redactUrl } from './ssrf.mjs';
 
-// why: lazy imports in each handler — crawl, fetch, extract, robots, ssrf modules
+// why: lazy imports in each handler — crawl, fetch, extract, robots modules
 // are imported dynamically when first called, not at module load time. This avoids
 // test runner hangs caused by static imports of heavy dependencies (cheerio, etc.).
+// ssrf.mjs (validateUrl, redactUrl) is imported statically — it has no heavy deps.
 
 const TOOLS = [
   {
@@ -172,6 +173,14 @@ const _mcpError = (action, redacted, err) => {
   return { content: [{ type: 'text', text: `Error ${action} ${redacted}` }], isError: true };
 };
 
+async function _ssrfGuard(url, id) {
+  if (await validateUrl(url)) return null;
+  return rpcResult(id, {
+    content: [{ type: 'text', text: `URL blocked by SSRF protection — ${redactUrl(url)}` }],
+    isError: true,
+  });
+}
+
 const TOOL_HANDLERS = {
   scrape: async (args, id) => {
     try {
@@ -195,16 +204,9 @@ const TOOL_HANDLERS = {
 
   crawl: async (args, id) => {
     try {
-      const [{ validateUrl }, { crawl }] = await Promise.all([
-        import('../lib/ssrf.mjs'),
-        import('../lib/crawl.mjs'),
-      ]);
-      if (!(await validateUrl(args.url))) {
-        return rpcResult(id, {
-          content: [{ type: 'text', text: `URL blocked by SSRF protection — ${redactUrl(args.url)}` }],
-          isError: true,
-        });
-      }
+      const { crawl } = await import('../lib/crawl.mjs');
+      const blocked = await _ssrfGuard(args.url, id);
+      if (blocked) return blocked;
       const results = [];
       // why: isNaN guards — Math.min(NaN, 200) = NaN, which propagates into crawl.mjs
       const maxPages = Math.min(Number(args.maxPages) || 50, 200);
@@ -236,18 +238,13 @@ const TOOL_HANDLERS = {
       });
     }
     try {
-      const [{ validateUrl }, { fetchLight, fetchUltraLight }, { extractStructured }] =
+      const [{ fetchLight, fetchUltraLight }, { extractStructured }] =
         await Promise.all([
-          import('../lib/ssrf.mjs'),
           import('../lib/fetch.mjs'),
           import('../lib/extract.mjs'),
         ]);
-      if (!(await validateUrl(args.url))) {
-        return rpcResult(id, {
-          content: [{ type: 'text', text: `URL blocked by SSRF protection — ${redactUrl(args.url)}` }],
-          isError: true,
-        });
-      }
+      const blocked = await _ssrfGuard(args.url, id);
+      if (blocked) return blocked;
       let html;
       try {
         html = await fetchLight(args.url);
@@ -269,16 +266,9 @@ const TOOL_HANDLERS = {
 
   map: async (args, id) => {
     try {
-      const [{ validateUrl }, { fetchSitemap }] = await Promise.all([
-        import('../lib/ssrf.mjs'),
-        import('../lib/robots.mjs'),
-      ]);
-      if (!(await validateUrl(args.url))) {
-        return rpcResult(id, {
-          content: [{ type: 'text', text: `URL blocked by SSRF protection — ${redactUrl(args.url)}` }],
-          isError: true,
-        });
-      }
+      const { fetchSitemap } = await import('../lib/robots.mjs');
+      const blocked = await _ssrfGuard(args.url, id);
+      if (blocked) return blocked;
       const sitemapUrls = await fetchSitemap(args.url);
       // Security: every URL from the sitemap must be SSRF-validated before inclusion
       const validated = [];
