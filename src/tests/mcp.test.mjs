@@ -89,7 +89,8 @@ describe('MCP tools/call', () => {
     });
     const parsed = JSON.parse(res);
     assert.ok(parsed.result.isError);
-    assert.ok(parsed.result.content[0].text.includes('blocked by SSRF protection'));
+    // ponytail: generic error — err.message logged server-side, not exposed to client
+    assert.ok(parsed.result.content[0].text.includes('Error'));
   });
 
   it('returns isError for SSRF-blocked url (scrape)', async () => {

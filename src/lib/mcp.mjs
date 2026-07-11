@@ -166,6 +166,12 @@ async function handleRequest(msg) {
 
 // ─── Tool handlers ───────────────────────────────────────────────────────────
 
+// ponytail: generic error responses — err.message may leak internal paths/details
+const _mcpError = (action, redacted, err) => {
+  console.error(`[mcp] ${action} failed: ${err.message} (url: ${redacted})`);
+  return { content: [{ type: 'text', text: `Error ${action} ${redacted}` }], isError: true };
+};
+
 const TOOL_HANDLERS = {
   scrape: async (args, id) => {
     try {
@@ -183,10 +189,7 @@ const TOOL_HANDLERS = {
     } catch (err) {
       let redacted = 'unknown';
       try { redacted = redactUrl(args.url); } catch {}
-      return rpcResult(id, {
-        content: [{ type: 'text', text: `Error scraping ${redacted}: ${err.message}` }],
-        isError: true,
-      });
+      return rpcResult(id, _mcpError('scraping', redacted, err));
     }
   },
 
@@ -219,10 +222,7 @@ const TOOL_HANDLERS = {
     } catch (err) {
       let redacted = 'unknown';
       try { redacted = redactUrl(args.url); } catch {}
-      return rpcResult(id, {
-        content: [{ type: 'text', text: `Error crawling ${redacted}: ${err.message}` }],
-        isError: true,
-      });
+      return rpcResult(id, _mcpError('crawling', redacted, err));
     }
   },
 
@@ -250,7 +250,7 @@ const TOOL_HANDLERS = {
       try {
         html = await fetchLight(args.url);
       } catch (e) {
-        console.error('[extract] light tier failed:', e.message);
+        console.error('[extract] light tier failed, falling back to ultralight');
         // ponytail: fallback to ultralight if light fails
         html = await fetchUltraLight(args.url);
       }
@@ -261,10 +261,7 @@ const TOOL_HANDLERS = {
     } catch (err) {
       let redacted = 'unknown';
       try { redacted = redactUrl(args.url); } catch {}
-      return rpcResult(id, {
-        content: [{ type: 'text', text: `Error extracting from ${redacted}: ${err.message}` }],
-        isError: true,
-      });
+      return rpcResult(id, _mcpError('extracting from', redacted, err));
     }
   },
 
@@ -294,10 +291,7 @@ const TOOL_HANDLERS = {
     } catch (err) {
       let redacted = 'unknown';
       try { redacted = redactUrl(args.url); } catch {}
-      return rpcResult(id, {
-        content: [{ type: 'text', text: `Error mapping ${redacted}: ${err.message}` }],
-        isError: true,
-      });
+      return rpcResult(id, _mcpError('mapping', redacted, err));
     }
   },
 };
