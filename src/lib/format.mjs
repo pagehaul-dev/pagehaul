@@ -49,19 +49,18 @@ function _preCleanHtml(html) {
  * @returns {Object|null} Parsed article with title, content, textContent, excerpt — or null
  */
 export function extractReadable(html, url) {
+  // why: extract before try — catch reuses `cleaned` instead of re-parsing the full HTML.
+  // Readability's error means the DOM was malformed; cheerio fallback gets the same
+  // pre-clean treatment for nav/cookie/ad removal without a redundant parse+serialize.
+  const cleaned = _preCleanHtml(html);
   try {
-    const cleaned = _preCleanHtml(html);
     const w = new Window();
     const doc = new w.DOMParser().parseFromString(cleaned, 'text/html');
     const reader = new Readability(doc);
     return reader.parse();
   } catch {
     try {
-      // ponytail: re-clean in fallback path — `cleaned` from outer try is scoped out.
-      // Readability's error means the DOM was malformed, so cheerio fallback gets
-      // the same pre-clean treatment for nav/cookie/ad removal.
-      const cleanedHtml = _preCleanHtml(html);
-      const $ = cheerio.load(cleanedHtml);
+      const $ = cheerio.load(cleaned);
       $('script, style, nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement').remove();
       const title = $('title').text().trim() || $('h1').first().text().trim();
       // why: return cleaned HTML instead of flat text — turndown preserves headings, lists, links.
@@ -85,14 +84,15 @@ export function extractReadable(html, url) {
  * @param {string} html - Cleaned HTML to convert
  * @returns {string} Markdown text
  */
+const _turndown = new TurndownService({
+  headingStyle: 'atx',
+  codeBlockStyle: 'fenced',
+  emDelimiter: '*',
+  bulletListMarker: '-',
+});
+
 export function htmlToMarkdown(html) {
-  const turndownService = new TurndownService({
-    headingStyle: 'atx',
-    codeBlockStyle: 'fenced',
-    emDelimiter: '*',
-    bulletListMarker: '-',
-  });
-  return turndownService.turndown(html);
+  return _turndown.turndown(html);
 }
 
 /**
@@ -294,17 +294,17 @@ function buildFrontMatter(article, metadata) {
   const lines = ['---'];
   if (article?.title) lines.push(`title: "${_yv(article.title)}"`);
   if (article?.byline) lines.push(`author: "${_yv(article.byline)}"`);
-  if (metadata.openGraph.site_name) lines.push(`site: "${metadata.openGraph.site_name}"`);
-  if (metadata.openGraph.type) lines.push(`type: "${metadata.openGraph.type}"`);
-  if (metadata.openGraph.url) lines.push(`url: "${metadata.openGraph.url}"`);
+  if (metadata.openGraph.site_name) lines.push(`site: "${_yv(metadata.openGraph.site_name)}"`);
+  if (metadata.openGraph.type) lines.push(`type: "${_yv(metadata.openGraph.type)}"`);
+  if (metadata.openGraph.url) lines.push(`url: "${_yv(metadata.openGraph.url)}"`);
   if (metadata.openGraph.description)
     lines.push(`description: "${_yv(metadata.openGraph.description)}"`);
-  if (metadata.openGraph.image) lines.push(`image: "${metadata.openGraph.image}"`);
-  if (metadata.twitterCard.card) lines.push(`twitter_card: "${metadata.twitterCard.card}"`);
+  if (metadata.openGraph.image) lines.push(`image: "${_yv(metadata.openGraph.image)}"`);
+  if (metadata.twitterCard.card) lines.push(`twitter_card: "${_yv(metadata.twitterCard.card)}"`);
   if (metadata.jsonLd.length > 0) {
     lines.push('structured_data:');
     metadata.jsonLd.forEach((ld) => {
-      lines.push(`  - type: "${ld['@type'] || 'unknown'}"`);
+      lines.push(`  - type: "${_yv(ld['@type'] || 'unknown')}"`);
       if (ld.headline) lines.push(`    headline: "${_yv(ld.headline)}"`);
     });
   }
