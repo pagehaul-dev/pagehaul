@@ -50,15 +50,15 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | File | Role |
 |------|------|
 | `src/scrape.mjs` | CLI entry, dispatch, batch, crawl, serve subcommand |
-| `src/serve.mjs` | HTTP server: /scrape, /crawl, /extract, /health |
-| `src/lib/mcp.mjs` | MCP server (4 tools) over stdio |
+| `src/serve.mjs` | HTTP server: /scrape, /crawl, /extract, /health. Version removed from / (SEC-020), in-flight dedup for concurrent identical scrapes (SEC-017), _ipHits rate limiter capped at 1000 (SEC-016), /crawl maxPages capped at 200 (SEC-007), retry count inversion fixed |
+| `src/lib/mcp.mjs` | MCP server (4 tools) over stdio. Generic error responses hide internals from clients (SEC-027), readline sequential stdin processing eliminates buffer race condition (SEC-009) |
 | `src/lib/engine.mjs` | Tier engine: autoEscalate, TIER_ORDER |
 | `src/lib/fetch.mjs` | All 4 fetch tiers + browser pool |
 | `src/lib/ssrf.mjs` | SSRF protection (DNS + net.BlockList) |
 | `src/lib/format.mjs` | DOMPurify + Readability + turndown output |
 | `src/lib/crawl.mjs` | BFS crawl engine (async generator) |
 | `src/lib/extract.mjs` | Structured CSS extraction |
-| `SECURITY.md` | Security policy: threat model, mitigations (SSRF, Chromium), dependency audit, known limitations |
+| `SECURITY.md` | Security policy: threat model, mitigations (SSRF, Chromium), dependency audit, known limitations, reverse proxy patterns for LAN/TLS, supply chain hardening documentation |
 | `.env.example` | Env vars: PLAYWRIGHT_BROWSERS_PATH=0, CHROMIUM_PATH (optional), PAGEHAUL_BROWSER, NODE_OPTIONS=512MB, NODE_ENV=production, PAGEHAUL_PORT=7717 |
 
 ## Commands
@@ -113,3 +113,17 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - Stealth benchmark (scripts/benchmark-stealth.mjs): Run with `node scripts/benchmark-stealth.mjs [--urls-file <path>]`. Tests 20 default URLs (with/without stealth evasions), outputs JSON report to stdout. <5% delta confirmed → puppeteer-extra removed (SEC-008, commit f1669b8). Script kept for future browser engine evaluations.
 - SSRF page.route interceptor (SEC-004, fetch.mjs): `extractFromContext` registers `page.route('**/*', ...)` LIFO after block patterns so SSRF validation runs first (higher priority). Validates every outbound Chromium request via `validateFinalUrl` before connecting — aborts with 'accessdenied' on SSRF-blocked URLs. Prevents redirect-hop SSRF bypass in browser tiers.
 - PID-tracked cleanup (SEC-018, scrape.mjs): Signal handler collects PIDs from both `getTrackedPids` (active browsers from fetch.mjs) and module-local `_trackedPids` (pool browsers), kills each with `process.kill(pid, 'SIGKILL')` before falling through to pkill. pkill fallback narrowed from `'chromium'` to `'chromium.*--headless'` to avoid killing Electron apps.
+- Cache security (SEC-011/SEC-012/SEC-013/SEC-028, cache.mjs): SHA-256 hash keys replace base64url (prevents filename collision/sniffing), files 0o600/dir 0o700 permissions, one-time startup sweep clears expired files accumulated across restarts, credential stripping in `normalizeUrl` removes username/password.
+- Proxy credential stripping (SEC-026, fetch.mjs): `--proxy-server` flag strips username/password before passing to Chromium — visible in `ps aux` process listings. Both `launchScrape` and `createBrowserPool` apply the same sanitization.
+- Screenshot path safety (SEC-015/SEC-025, fetch.mjs): `realpathSync` + `path.sep` suffix on `startsWith` prefix check prevents path traversal. Random 6-char suffix on filenames prevents concurrent-collision overwrites.
+- CHROMIUM_PATH validation (SEC-023, fetch.mjs): Binary path validated via `existsSync` before launch with explicit warning — prevents cryptic Chromium launch failures from missing binaries.
+- Browser pool mutex (SEC-024, fetch.mjs): `_urlCount++` moved inside `mutex.run` — prevents TOCTOU race between count check and context creation at TTL boundary.
+- YAML front matter injection (SEC-021/SEC-022, format.mjs): `_yv` helper escapes backslashes, double quotes, and newlines in YAML double-quoted strings. Markdown link text newlines stripped to prevent markdown syntax breakage.
+- javascript: URI defense (SEC-019, format.mjs): `cleanHtml` now checks all URIs case-insensitively (`/javascript:/i` instead of `/^javascript:/`) — catches `JavaScript:`, `JAVASCRIPT:`, etc.
+- MCP generic errors (SEC-027, mcp.mjs): `_mcpError` helper logs detailed error server-side, returns generic message to client — prevents internal path/schema leaks. Applied to all 4 tool handlers.
+- MCP stdin processing (SEC-009, mcp.mjs): `readline` replaces raw `stdin.on('data')` — processes lines sequentially, eliminates the `_buffer` race condition from concurrent data events.
+- Server info leak fix (SEC-020, serve.mjs): `GET /` endpoint no longer exposes version number — only endpoint listing and defaults. Unauthenticated callers get no implementation detail.
+- In-flight request dedup (SEC-017, serve.mjs): `_inflight` Map deduplicates identical concurrent scrape requests (keyed by `url|tier|format|selector`) — second caller waits for the first instead of launching a duplicate Chromium (~200-350MB RAM savings).
+- Rate limiter map cap (SEC-016, serve.mjs): `_ipHits` Map capped at 1000 entries — prevents unbounded growth from spoofed/rotating IPs. Stale-IP pruning at ~1% probability per request.
+- Crawl maxPages cap (SEC-007, serve.mjs): `/crawl` endpoint caps `maxPages` at 200 regardless of client value — prevents runaway crawl loops. MCP crawl handler also caps at 200.
+- Starting fresh cache directory cleanup (cache.mjs): On first `cacheWrite`, one-time `_sweepExpired` removes any files older than TTL in `.cache/` — prevents stale entries from old versions from lingering indefinitely.
