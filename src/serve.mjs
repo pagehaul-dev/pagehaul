@@ -144,6 +144,11 @@ function checkRateLimit(ip) {
 // why: exports for testing — not part of public API
 export { checkRateLimit, RATE_MAX };
 
+// ─── IN-FLIGHT DEDUP ────────────────────────────────────────────────────────
+// why: prevents duplicate Chromium launches for identical concurrent requests.
+// Keyed by "url|tier|format|selector" — second request waits for the first.
+const _inflight = new Map();
+
 // ─── CONCURRENCY SEMAPHORE ───────────────────────────────────────────────────
 // why: limits concurrent browser scrapes to 2. Each Chromium instance costs ~200-350MB RAM.
 // On a 2.7GB device, 3+ concurrent scrapes trigger OOM kills.
@@ -219,10 +224,20 @@ async function handleScrape(req, res) {
       });
     }
 
-    const { content, tier } = await scrapeUrl(params.url, params.tier, params.format, {
-      selector: params.selector,
-    });
-    cacheWrite(params.url, tier, params.format, content);
+    // why: in-flight dedup — if an identical scrape is already running, wait for it
+    // instead of launching a second Chromium instance for the same URL+tier+format.
+    const dedupKey = `${params.url}|${params.tier}|${params.format}|${params.selector || ''}`;
+    let inflightPromise = _inflight.get(dedupKey);
+    if (!inflightPromise) {
+      inflightPromise = scrapeUrl(params.url, params.tier, params.format, {
+        selector: params.selector,
+      }).then(({ content, tier }) => {
+        cacheWrite(params.url, tier, params.format, content);
+        return { content, tier };
+      }).finally(() => { _inflight.delete(dedupKey); });
+      _inflight.set(dedupKey, inflightPromise);
+    }
+    const { content, tier } = await inflightPromise;
     jsonRes(res, 200, { ok: true, tier, format: params.format, content });
   } catch (err) {
     // ponytail: log with redacted URL — never echo credentials in error output
