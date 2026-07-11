@@ -287,22 +287,25 @@ export function extractTables(html) {
 
 // ─── YAML FRONT MATTER ───────────────────────────────────────────────────────
 
+// ponytail: escape for YAML double-quoted strings — quotes, backslashes, newlines
+const _yv = (s) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ');
+
 function buildFrontMatter(article, metadata) {
   const lines = ['---'];
-  if (article?.title) lines.push(`title: "${article.title.replace(/"/g, '\\"')}"`);
-  if (article?.byline) lines.push(`author: "${article.byline.replace(/"/g, '\\"')}"`);
+  if (article?.title) lines.push(`title: "${_yv(article.title)}"`);
+  if (article?.byline) lines.push(`author: "${_yv(article.byline)}"`);
   if (metadata.openGraph.site_name) lines.push(`site: "${metadata.openGraph.site_name}"`);
   if (metadata.openGraph.type) lines.push(`type: "${metadata.openGraph.type}"`);
   if (metadata.openGraph.url) lines.push(`url: "${metadata.openGraph.url}"`);
   if (metadata.openGraph.description)
-    lines.push(`description: "${metadata.openGraph.description}"`);
+    lines.push(`description: "${_yv(metadata.openGraph.description)}"`);
   if (metadata.openGraph.image) lines.push(`image: "${metadata.openGraph.image}"`);
   if (metadata.twitterCard.card) lines.push(`twitter_card: "${metadata.twitterCard.card}"`);
   if (metadata.jsonLd.length > 0) {
     lines.push('structured_data:');
     metadata.jsonLd.forEach((ld) => {
       lines.push(`  - type: "${ld['@type'] || 'unknown'}"`);
-      if (ld.headline) lines.push(`    headline: "${ld.headline.replace(/"/g, '\\"')}"`);
+      if (ld.headline) lines.push(`    headline: "${_yv(ld.headline)}"`);
     });
   }
   lines.push('---');
