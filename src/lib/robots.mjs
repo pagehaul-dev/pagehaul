@@ -2,6 +2,8 @@
 // Lightweight robots.txt parser and sitemap.xml fetcher.
 // Uses native fetch() — no dependencies.
 
+import { validateUrl } from './ssrf.mjs';
+
 // ─── DOMAIN CACHE ─────────────────────────────────────────────────────────────
 // why: batch mode scrapes many URLs per domain — fetching robots.txt once per domain
 // avoids redundant network calls. Entries never expire within a process lifetime.
@@ -20,6 +22,7 @@ export async function fetchRobotsTxt(baseUrl) {
     const domain = url.host;
     if (_robotsCache.has(domain)) return _robotsCache.get(domain);
     const robotsUrl = `${url.protocol}//${domain}/robots.txt`;
+    if (!(await validateUrl(robotsUrl))) return { disallow: [], allow: [], sitemap: null };
     const res = await fetch(robotsUrl, {
       signal: AbortSignal.timeout(5000),
       headers: { 'User-Agent': 'pagehaul/1.0' },
@@ -104,6 +107,7 @@ export function isAllowed(url, rules) {
  */
 export async function fetchSitemap(url) {
   try {
+    if (!(await validateUrl(url))) return [];
     // Try to fetch as sitemap directly
     const res = await fetch(url, {
       signal: AbortSignal.timeout(10000),
