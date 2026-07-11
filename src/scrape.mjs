@@ -353,7 +353,7 @@ async function runBatch(
         }
 
         if (r.value?.blocked) {
-          log(`[${doneCount}/${urls.length}] SSRF blocked: ${r.value.url}`);
+          log(`[${doneCount}/${urls.length}] SSRF blocked: ${redactUrl(r.value.url)}`);
           continue;
         }
 
