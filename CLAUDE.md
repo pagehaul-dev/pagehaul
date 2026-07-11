@@ -1,160 +1,56 @@
-Read AGENTS.md in this directory for project context.
+# CLAUDE.md — pagehaul
 
-## Git Workflow — MANDATORY
+## Identity
 
-This project uses git for version control. Claude manages git operations for this project.
+Lightweight web scraper CLI for AI agents and servers. 4-tier auto-escalation (ultralight→light→balanced→heavy), LLM-friendly Markdown/HTML/JSON output. Runs on $5 VPS, laptop, or Android/Termux (2.7GB RAM min). 8 npm dependencies, ~10-50MB idle RAM. MIT license.
 
-### Session Startup
-- Every session: verify git repo exists (`git rev-parse --is-inside-work-tree`). If not, `git init` + initial commit before any work.
-- Check `git status` at session start to understand current state.
+## Architecture
 
-### Branching
-- **`main`** = stable, deployable. Never commit untested code directly.
-- **Feature branches**: `feat/<name>`, `fix/<name>`, `refactor/<name>` — one concern per branch.
-- Branch off `main`, merge back via commit (no rebase on shared branches).
-- Delete merged branches to keep the repo clean.
-
-### Commits
-- Conventional commits: `type: description` (feat, fix, refactor, docs, test, chore, perf, ci).
-- One logical change per commit. No "everything at once" commits after a debugging session.
-- Run tests before every commit: `cd src && npm test` (includes ESLint + Prettier check via CI)
-- No secrets, no `.env`, no credentials in commits. Gitleaks runs automatically.
-
-### Workflow
-1. Create branch: `git checkout -b feat/<name>`
-2. Work in small commits
-3. Run tests
-4. Commit with clear message
-5. When ready: merge to `main` (or create PR if remote exists)
-
-### Rules
-- Never `git push --force` on `main`.
-- Never commit `node_modules/`, `.env`, or build artifacts.
-- `.gitignore` is the source of truth for excluded files.
-- If `.gitignore` is missing an exclusion, add it — don't work around it.
-
-## Security — NON-NEGOTIABLE
-
-This project is public and handles arbitrary URLs from untrusted sources.
-Security is not optional, not deferred, not "nice to have" — it is a launch blocker.
-
-### Security status (hardened 2026-07-06)
-- **SSRF protection**: `validateUrl()` in `src/lib/ssrf.mjs` uses `net.BlockList` (Node.js
-  built-in) + `dns.lookup()` with 30s DNS cache. Handles IPv4, IPv6, IPv4-mapped IPv6,
-  DNS rebinding (30s TOCTOU window). OWASP May 2025 compliant.
-- **XSS in HTML output**: `cleanHtml()` strips `<script>` but not `on*` event handlers,
-  `javascript:` URIs, DOM clobbering, or mXSS. **Fix: DOMPurify (0 deps, cure53).**
-- **Server 0.0.0.0 bind with no auth**: Any LAN host can OOM the device. **Fix: default 127.0.0.1.**
-
-### Security rules
-- All URL validation goes through `src/lib/ssrf.mjs`. Never skip SSRF checks.
-- Never write `process.env` secrets to files, logs, or error output.
-- HTML output MUST be sanitized through DOMPurify (post-fix). Never trust raw HTML.
-- Proxy credentials must never appear in logs or error messages.
-- Every new function handling URLs, HTML, or user input gets a security review before merge.
-- No `eval()`, `Function()`, or dynamic code execution — this is a hard boundary.
-
-## Session State
-
-Maintain `CLAUDE-SESSION.md` in project root per the global `session-template.md` format.
-The file is in `.gitignore` — session-local state, never committed to the repo.
-
-### Project-specific recovery steps
-
-On session start or after compaction, read `CLAUDE-SESSION.md` and follow these steps:
-
-1. Read the current plan file (`docs/plans/XX-*.md`) referenced in CLAUDE-SESSION.md for full phase context.
-2. Read TODO.md for the section referenced in CLAUDE-SESSION.md — do not re-summarize it.
-3. Check `git status` and `git branch --show-current` for uncommitted work.
-4. Run `cd src && npm test` to confirm baseline.
-5. Run `node src/scrape.mjs https://example.com --tier=ultralight` to confirm a live scrape works.
-6. If the session was changing browser-tier code: also test `node src/scrape.mjs https://example.com --tier=balanced`
-7. If the session modified `ssrf.mjs`, `format.mjs`, `fetch.mjs`, `serve.mjs`, or proxy code: re-read security findings in CLAUDE.md "Active vulnerabilities" section.
-8. Check whether the MCP server or HTTP server was running and needs restarting.
-
-### Active files conventions
-
-Prefix the entry point that drove each change:
-
-- `[CLI]` — changes driven by `scrape.mjs`
-- `[HTTP]` — changes driven by `serve.mjs`
-- `[MCP]` — changes driven by `mcp.mjs`
-- `[shared]` — changes affecting all entry points
-
-Example: `[shared] src/lib/ssrf.mjs — redirect hook SSRF validation`
-
-### Security-reviewed tracking
-
-After editing any file that handles URLs, HTML, or user input, add a `Security Reviewed:` line:
+Three entry points sharing one pipeline: CLI (`scrape.mjs`), HTTP (`serve.mjs`), MCP (`lib/mcp.mjs`). Business logic lives in `src/lib/`. Entry points dispatch to the shared tier engine. Config: CLI flags > `scrape.config.json` > `~/.scrape/config.json` > defaults.
 
 ```
-Security Reviewed: YES (hash: <commit-hash>)
+CLI: scrape.sh → scrape.mjs → engine.mjs → [Tier 0..3] → format.mjs → stdout
+HTTP: serve.mjs → [/scrape|/crawl|/extract|/health] → shared pipeline
+MCP: lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 ```
 
-If the line is missing or the hash does not match HEAD, the first recovery step should be a security review.
+## Hard Rules
 
-### When to update
+- **SSRF**: All URL validation through `src/lib/ssrf.mjs`. Never bypass.
+- **XSS**: HTML output MUST use DOMPurify. `cleanHtml` is defense-in-depth only.
+- **No eval**: No `eval`, `Function`, or dynamic code execution.
+- **Server bind**: Default 127.0.0.1. Never 0.0.0.0 without `--host`.
+- **Memory**: 2.7GB RAM budget. No feature is worth OOM.
+- **Deps**: No new npm dependencies without justification.
+- **Secrets**: No secrets in code — env vars only. Proxy credentials never in logs.
+- **URL redaction**: All URLs in logs and error messages MUST use `redactUrl` from `src/lib/ssrf.mjs`. Never log raw URLs — they may contain API keys, tokens, or PII in query strings or userinfo.
+- **SPDX headers**: Every new source file MUST include `// SPDX-License-Identifier: MIT` as its first line. All existing source files already have this header.
 
-All standard triggers from the global template apply. Additionally:
+## Commands
 
-- After crossing a security boundary (SSRF, DOMPurify, bind address, proxy code)
-- After switching between entry points (CLI → HTTP → MCP)
-- After a live scrape verification passes or fails
-- After spawning an agent that returns research changing a design decision
+```bash
+cd src && npm test                    # Lint + format + 510+ unit tests
+cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
+cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
+node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
+```
 
-### Coalesce window
+## Critical Gotchas
+- `happy-dom` replaces jsdom — DOMPurify `<script>` strip doesn't work with it. cheerio `cleanHtml` strips `<script>, <style>, <noscript>, <iframe>, <object>, <embed>` tags plus `on*` handlers and `javascript:` URIs.
+- `--no-sandbox` is mandatory on Android/Termux (no workaround).
+- rebrowser-patches: **Chromium only.** Applying to Firefox crashes.
+- MCP server runs over **stdio only** — no HTTP port, no network listener.
+- impit proxy fallback: retry without proxy on failure (dual try/catch). Errors throw original proxy error.
+- SSRF validation runs on **every** link before BFS queue entry AND filters blocked URLs from yielded links.
+- **redactUrl** lives in `ssrf.mjs`, not locally. All entry points import it from there. Never define ad-hoc URL redaction in entry points.
+- **Retry counts**: HTTP tiers (ultralight/light) get 2 retries (fast, cheap). Browser tiers (balanced/heavy) get 1 retry (each launches Chromium ~200MB). WARNING: `serve.mjs` still uses HTTP=1, browser=2 — the old pattern from before the alignment fix.
+- **pagehaul.mjs** now imports `{ main }` from `scrape.mjs` and calls it directly (no longer a bare side-effect import). Provides proper error catching and `process.exit(1)`.
+- **Mock registry** (`src/tests/mock-registry.mjs`) replaces `mock.module` removed in Node.js 24. Source modules call `getMock` at call time (not import time) — mock values must be registered BEFORE the source module is imported in tests. `engine.mjs` uses a `Proxy` on `TIER_FETCH` for mock-aware tier lookup; `extract.mjs` uses a `_realExtractStructured` private function wrapped by public `extractStructured` with mock check. New modules needing testability should follow the same call-time mock check pattern.
 
-Raise the coalesce threshold to **8 tool calls** for this project. Pagehaul sessions are dense (architecture reading, focused edits, test loops) — the default 5-call window updates too frequently.
+## References
 
-### What NOT to write
-
-- Proxy credentials, env var values, API keys, or private IPs in any field
-- Raw CLI commands containing credentials — use placeholder notation (`$PROXY_URL`)
-- Files that don't exist yet — reference the plan phase instead
-- Duplicate TODO.md content — reference sections by number
-
-## Emergency Protocols
-
-> Rules for recovering when implementation goes wrong during plan execution.
-> Applies to subagent-driven-development and any multi-task execution.
-
-### Build Fails
-
-1. Do NOT blindly fix — diagnose first
-2. Check if the error is pre-existing or introduced by your changes: `git stash && cd src && npm test && git stash pop`
-3. If pre-existing → note it, continue with your task
-4. If introduced → use `build-error-resolver` agent to fix only what you broke
-5. Re-run gate: `cd src && npm test`
-6. Never fix unrelated issues during a task — log them for later
-
-### Test Fails
-
-1. Check if the test is wrong or the code is wrong
-2. If the test asserts correct behavior → fix the code
-3. If the test is outdated/wrong → update the test with documented rationale
-4. Never delete a failing test to make the gate pass
-5. If the failure is flaky (passes on retry) → quarantine it, don't ignore it
-
-### Subagent Gets Stuck
-
-1. Re-dispatch with more context (exact file contents, interfaces, examples)
-2. If still stuck, break into smaller tasks (≤200 words per task spec)
-3. If still stuck after 2 attempts, escalate to human — do not force through
-4. Never let a subagent "wing it" because it's stuck
-
-### Scope Creep Detected
-
-1. Stop implementing immediately
-2. Document what you found (new file, new dependency, unexpected coupling)
-3. Ask: "This wasn't in the plan. Should I add it, or defer it?"
-4. Continue with the original plan unless directed otherwise
-5. Scope creep during execution is the #1 cause of unfinished plans
-
-### Context Loss After Compaction
-
-1. Read `CLAUDE-SESSION.md` for session state
-2. Read `.superpowers/sdd/progress.md` for task-level progress
-3. Run `git log --oneline` to verify what's been committed
-4. Re-run the last completed task's verify command to confirm state
-5. Resume at the first incomplete task — do NOT re-dispatch completed tasks
-6. If ledger is missing, re-read the plan and re-run all verify commands sequentially — first failure = resume point
+- `AGENTS.md` — full architecture, all commands, key files, development practices, emergency protocols, testing coverage, all gotchas
+- `SECURITY.md` — threat model and mitigations
+- `TESTING.md` — full test matrix
+- `CONTRIBUTING.md` — fork workflow, dev setup, PR checklist, release process
+- `THIRD_PARTY_LICENSES.md` — third-party dependency licenses (Apache-2.0 attributions)
