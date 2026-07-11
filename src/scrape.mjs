@@ -645,7 +645,7 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
     // we don't want orphan processes either. pkill is the safety net.
     setTimeout(() => {
       logError('[pagehaul] forced exit — running pkill safety net');
-      try { execFileSync('pkill', ['-f', 'chromium'], { timeout: 2000, stdio: 'ignore' }); } catch {}
+      try { execFileSync('pkill', ['-f', 'chromium.*--headless'], { timeout: 2000, stdio: 'ignore' }); } catch {}
       process.exit(1);
     }, 10000).unref();
   };
