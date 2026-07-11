@@ -23,6 +23,8 @@ export function normalizeUrl(url) {
   try {
     const u = new URL(url);
     u.hostname = u.hostname.replace(/^www\./, '').toLowerCase();
+    u.username = '';
+    u.password = '';
     u.searchParams.sort();
     u.hash = '';
     let result = u.href;
