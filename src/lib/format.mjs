@@ -176,7 +176,7 @@ export function cleanHtml(html) {
   });
   // why: defense-in-depth — DOMPurify doesn't strip javascript: URIs when using happy-dom backend.
   // cheerio catches what DOMPurify misses.
-  $('[href*="javascript:"],[action*="javascript:"]').each((_, el) => {
+  $('[href*=":"],[action*=":"]').each((_, el) => {
     for (const attr of Object.keys(el.attribs || {})) {
       if (/^\s*javascript\s*:/i.test(el.attribs[attr])) $(el).removeAttr(attr);
     }
@@ -342,7 +342,7 @@ export function formatOutput(html, url, format, { selector, showMetadata } = {})
       const links = [];
       $('a[href]').each((i, el) => {
         const href = $(el).attr('href');
-        if (href && !href.startsWith('#') && !href.startsWith('javascript:')) {
+        if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
           links.push({ text: $(el).text().trim().slice(0, 100), href });
         }
       });
