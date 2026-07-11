@@ -35,7 +35,9 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
     try {
       const fetchFn = TIER_FETCH[tier];
       // why: HTTP tiers (ultralight/light) get 1 retry, browser tiers get 2
-      const retries = tier === 'ultralight' || tier === 'light' ? 1 : 2;
+      // why: HTTP tiers get more retries (2) — transient failures are common and cheap to retry.
+      // Browser tiers get fewer retries (1) — each retry launches a new Chromium instance (~200MB RAM).
+      const retries = tier === 'ultralight' || tier === 'light' ? 2 : 1;
       const html = await withRetry(() => fetchFn(url, options), tier, retries);
 
       const quality = assessContentQuality(html);

@@ -67,7 +67,9 @@ async function scrapeUrl(url, tier, format, { selector } = {}) {
   } else {
     const fetchFn = TIER_FETCH[tier];
     if (!fetchFn) throw new Error(`Unknown tier: ${tier}`);
-    const retries = tier === 'ultralight' || tier === 'light' ? 1 : 2;
+    // why: HTTP tiers get more retries (2) — transient failures are common and cheap to retry.
+    // Browser tiers get fewer retries (1) — each retry launches a new Chromium instance (~200MB RAM).
+    const retries = tier === 'ultralight' || tier === 'light' ? 2 : 1;
     html = await withRetry(() => fetchFn(url), tier, retries);
   }
   return { content: formatOutput(html, url, format, { selector }), tier };
