@@ -10,7 +10,7 @@ import { realpathSync, existsSync } from 'node:fs';
 import * as path from 'node:path';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
-import { validateFinalUrl, clearDnsCache } from './ssrf.mjs';
+import { validateFinalUrl, clearDnsCache, redactUrl } from './ssrf.mjs';
 import { randomUA } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
 
@@ -406,7 +406,9 @@ export async function extractFromContext(context, url, opts = {}) {
     // why: TOCTOU mitigation — clear DNS cache for this host so re-validation
     // actually resolves fresh, narrowing the window between validate and navigate.
     clearDnsCache();
-    await validateFinalUrl(url);
+    if (!(await validateFinalUrl(url))) {
+      throw new Error(`SSRF blocked: ${redactUrl(url)}`);
+    }
     await page.goto(url, { waitUntil, timeout });
   } catch (err) {
     // why: 8s timeout — Chromium on low-RAM Android sometimes hangs on
