@@ -180,6 +180,5 @@ export {
   extractFromContext,
   scrapeBalanced,
   scrapeHeavy,
-  createBrowserPool,
-  closeBrowserPool,
 } from './browser.mjs';
+export { createBrowserPool, closeBrowserPool } from './browser-pool.mjs';

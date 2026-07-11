@@ -27,8 +27,8 @@ export function getAbortSignal() {
 // can close them even if the `finally` block hasn't reached yet.
 const _activeBrowsers = new Set();
 
-function _trackBrowser(b) { _activeBrowsers.add(b); }
-function _untrackBrowser(b) { _activeBrowsers.delete(b); }
+export function _trackBrowser(b) { _activeBrowsers.add(b); }
+export function _untrackBrowser(b) { _activeBrowsers.delete(b); }
 
 /**
  * Trigger shutdown: abort in-flight requests, force-close active browsers.
@@ -125,7 +125,7 @@ function _needsNoSandbox() {
 }
 
 let _effectiveBaseFlags = null;
-function _getEffectiveBaseFlags() {
+export function _getEffectiveBaseFlags() {
   if (_effectiveBaseFlags === null) {
     const needsNoSandbox = _needsNoSandbox();
     _effectiveBaseFlags = needsNoSandbox
@@ -140,7 +140,7 @@ export function _resetFlagsCache() { _effectiveBaseFlags = null; }
 
 // why: shared Chromium flags — both tiers block new windows and limit disk cache.
 // Balanced adds aggressive cache flags for lower RAM on 2.7GB devices.
-const CHROMIUM_COMMON_FLAGS = [
+export const CHROMIUM_COMMON_FLAGS = [
   '--block-new-web-contents',
   '--disk-cache-size=1',
   '--media-cache-size=1',
@@ -184,7 +184,7 @@ try {
 
 // ─── Shared Browser Launch ──────────────────────────────────────────────────
 
-function _buildBrowserEngines(launchFlags = []) {
+export function _buildBrowserEngines(launchFlags = []) {
   const browser = getDetectedBrowser();
   const isFirefox = browser?.engine === 'firefox';
   const chromiumPath = getChromiumPath();
@@ -432,151 +432,3 @@ export async function scrapeHeavy(url, options = {}) {
   });
 }
 
-// ─── Browser Pool ─────────────────────────────────────────────────────────────
-
-let _poolBrowser = null;
-
-// why: mutex prevents borrow() race during close+re-launch. Without this,
-// two concurrent borrows could both see a stale _poolBrowser, or one could
-// borrow while the other is closing it.
-function _createMutex() {
-  let _lock = Promise.resolve();
-  return {
-    /** Run fn exclusively — queued behind any prior holder. */
-    run: (fn) => {
-      const next = _lock.then(() => fn());
-      _lock = next.catch(() => {});
-      return next;
-    },
-  };
-}
-
-/**
- * Create a browser pool that reuses one Chromium instance with incognito contexts.
- * Pool manages its own browser lifecycle — bypasses launchScrape() entirely.
- * Pool only activates when tier is explicitly balanced or heavy (not auto).
- * Proxy rotation is NOT supported in pooled mode (single --proxy-server at launch).
- * @param {Object} [opts] - Pool options
- * @param {string} [opts.proxy] - Proxy URL (applied to browser launch, NOT rotatable)
- * @param {number} [opts.maxUrls=50] - Restart browser after this many URLs (prevents memory leak)
- * @returns {Object} Pool with { borrow, return, close }
- */
-export async function createBrowserPool(opts = {}) {
-  const { proxy, maxUrls = 50 } = opts;
-  const signal = getAbortSignal();
-  if (signal.aborted) throw new DOMException('Shutdown signal received', 'AbortError');
-
-  // why: balanced base flags — pool supports both balanced and heavy tiers via extractFromContext opts
-  const baseFlags = [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS];
-  // ponytail: strip credentials — same as launchScrape
-  let poolProxyClean = proxy;
-  if (proxy) try { const pu = new URL(proxy); pu.username = ''; pu.password = ''; poolProxyClean = pu.href; } catch {}
-  const launchFlags = proxy ? [...baseFlags, `--proxy-server=${poolProxyClean}`] : baseFlags;
-
-  const { engines, isFirefox } = _buildBrowserEngines(launchFlags);
-  const mutex = _createMutex();
-  let _urlCount = 0;
-
-  // why: rebrowser-patches applied once at pool creation (same as launchScrape)
-  if (!isFirefox) {
-    try {
-      execFileSync(
-        process.execPath,
-        [require.resolve('rebrowser-patches/scripts/patcher.js'), 'patch', '--packageName', 'playwright-core'],
-        { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore', timeout: 15000 },
-      );
-    } catch (e) {
-      console.warn?.('[pagehaul] rebrowser-patches failed (non-fatal):', e.message);
-    }
-  }
-
-  // why: launch helper — extracted so borrow() can re-launch after TTL restart
-  async function _launchBrowser() {
-    for (const engine of engines) {
-      try {
-        const browserInstance = await engine.launch();
-        _trackBrowser(browserInstance);
-        _poolBrowser = browserInstance;
-
-        // why: crash detection — sets _poolBrowser to null so borrow() fails fast
-        browserInstance.on('disconnected', () => {
-          _untrackBrowser(browserInstance);
-          _poolBrowser = null;
-        });
-
-        return true;
-      } catch (err) {
-        console.error(`[pool] ${engine.name} failed: ${err.message}`);
-      }
-    }
-    return false;
-  }
-
-  if (!(await _launchBrowser())) {
-    throw new Error('No browser engine available for pool');
-  }
-
-  return {
-    /** Borrow an incognito browser context. Throws if pool has crashed. */
-    borrow: async () => {
-      // why: TTL restart — close browser and re-launch after maxUrls to prevent memory leak.
-      // Mutex ensures only one borrow triggers the restart; others wait.
-      if (_urlCount >= maxUrls) {
-        await mutex.run(async () => {
-          // double-check after acquiring lock — another borrow may have already restarted
-          if (_urlCount >= maxUrls && _poolBrowser) {
-            _untrackBrowser(_poolBrowser);
-            try { await _poolBrowser.close(); } catch {}
-            _poolBrowser = null;
-            _urlCount = 0;
-            if (!(await _launchBrowser())) {
-              throw new Error('Browser pool failed to restart after TTL');
-            }
-          }
-        });
-      }
-      if (!_poolBrowser) {
-        // why: auto-restart after crash — prevents total batch failure when Chromium OOMs or segfaults
-        await mutex.run(async () => {
-          if (!_poolBrowser) {
-            _urlCount = 0;
-            if (!(await _launchBrowser())) {
-              throw new Error('Browser pool crashed and failed to restart');
-            }
-          }
-        });
-        if (!_poolBrowser) throw new Error('Browser pool crashed and failed to restart');
-      }
-      // ponytail: counter inside mutex-protected path — prevents TOCTOU between
-      // count check and context creation if borrows overlap at TTL boundary
-      await mutex.run(async () => { _urlCount++; });
-      return _poolBrowser.createIncognitoBrowserContext();
-    },
-    /** Return (close) a borrowed context. Idempotent, safe to call with null. */
-    return: async (ctx) => {
-      if (ctx) {
-        try { await ctx.close(); } catch {}
-      }
-    },
-    /** Close the shared browser instance. Idempotent. */
-    close: async () => {
-      if (_poolBrowser) {
-        _untrackBrowser(_poolBrowser);
-        try { await _poolBrowser.close(); } catch {}
-        _poolBrowser = null;
-      }
-    },
-  };
-}
-
-/**
- * Close all pooled browsers. Integrates with existing signal handler.
- * Idempotent — safe to call multiple times.
- */
-export async function closeBrowserPool() {
-  if (_poolBrowser) {
-    _untrackBrowser(_poolBrowser);
-    try { await _poolBrowser.close(); } catch {}
-    _poolBrowser = null;
-  }
-}
