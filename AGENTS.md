@@ -95,7 +95,7 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - `--no-sandbox` is mandatory on Android/Termux — no workaround exists
 - `PLAYWRIGHT_BROWSERS_PATH=0` prevents Playwright from downloading its own Chromium
 - `CHROMIUM_PATH` env var must point to Termux chromium-binary; Chromium not found emits a warning at import time
-- Cache key = base64url of `url|tier|format`, truncated to 64 chars — cache is tier+format specific
+- Cache key = SHA-256 hash of normalized `url|tier|format`, hex-encoded, truncated to 64 chars — cache is tier+format specific
 - `PAGEHAULT_PORT` env var sets the server port (fallback to `--port` flag, then 7717)
 - Undici ProxyAgent loaded via try/catch — proxy support silently disabled if undici is unavailable (Node &lt; 18)
 - Proxy env var `SCRAPER_PROXY` used as fallback when no --proxy or --proxy-list is given

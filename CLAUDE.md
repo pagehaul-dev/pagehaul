@@ -43,7 +43,7 @@ node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
 - impit proxy fallback: retry without proxy on failure (dual try/catch). Errors throw original proxy error.
 - SSRF validation runs on **every** link before BFS queue entry AND filters blocked URLs from yielded links.
 - **redactUrl** lives in `ssrf.mjs`, not locally. All entry points import it from there. Never define ad-hoc URL redaction in entry points.
-- **Retry counts**: HTTP tiers (ultralight/light) get 2 retries (fast, cheap). Browser tiers (balanced/heavy) get 1 retry (each launches Chromium ~200MB). WARNING: `serve.mjs` still uses HTTP=1, browser=2 — the old pattern from before the alignment fix.
+- **Retry counts**: HTTP tiers (ultralight/light) get 2 retries (fast, cheap). Browser tiers (balanced/heavy) get 1 retry (each launches Chromium ~200MB).
 - **pagehaul.mjs** now imports `{ main }` from `scrape.mjs` and calls it directly (no longer a bare side-effect import). Provides proper error catching and `process.exit(1)`.
 - **Mock registry** (`src/tests/mock-registry.mjs`) replaces `mock.module` removed in Node.js 24. Source modules call `getMock` at call time (not import time) — mock values must be registered BEFORE the source module is imported in tests. `engine.mjs` uses a `Proxy` on `TIER_FETCH` for mock-aware tier lookup; `extract.mjs` uses a `_realExtractStructured` private function wrapped by public `extractStructured` with mock check. New modules needing testability should follow the same call-time mock check pattern.
 
