@@ -311,18 +311,15 @@ export { handleRequest, TOOLS, TOOL_HANDLERS };
 // event loop hang when imported by tests or other modules.
 
 import { fileURLToPath } from 'node:url';
+import { createInterface } from 'node:readline';
 
 if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
-  let _buffer = '';
+  // why: readline processes lines sequentially — eliminates the _buffer race condition
+  // where concurrent data events could interleave handleRequest() calls
+  const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
 
-  process.stdin.setEncoding('utf8');
-  process.stdin.on('data', async (chunk) => {
-    _buffer += chunk;
-    // why: MCP messages are newline-delimited — process one at a time
-    const lines = _buffer.split('\n');
-    _buffer = lines.pop(); // keep incomplete line in buffer
-
-    for (const line of lines) {
+  (async () => {
+    for await (const line of rl) {
       const trimmed = line.trim();
       if (!trimmed) continue;
 
@@ -339,7 +336,9 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
         process.stdout.write(response + '\n');
       }
     }
-  });
+    // readline closes when stdin ends — trigger graceful shutdown
+    gracefulShutdown();
+  })();
 
   // why: graceful shutdown — close browser pool before exit to prevent orphaned Chromium processes
   let _shuttingDown = false;
@@ -354,5 +353,4 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
   };
   process.on('SIGTERM', gracefulShutdown);
   process.on('SIGINT', gracefulShutdown);
-  process.stdin.on('end', gracefulShutdown);
 }
