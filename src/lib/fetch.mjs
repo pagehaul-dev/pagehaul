@@ -10,7 +10,7 @@ import { realpathSync, existsSync } from 'node:fs';
 import * as path from 'node:path';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
-import { validateFinalUrl, clearDnsCache, redactUrl } from './ssrf.mjs';
+import { validateFinalUrl, redactUrl } from './ssrf.mjs';
 import { randomUA } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
 
@@ -255,7 +255,10 @@ async function _fetchUltraLightImpl(url, options = {}) {
     const cl = parseInt(response.headers.get('content-length') || '0', 10);
     if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit (${cl} bytes)`);
 
-    return await response.text();
+    const text = await response.text();
+    // why: enforce limit after read — CL may be absent or mismatched
+    if (text.length > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
+    return text;
   }
   throw new Error(`Too many redirects (>${MAX_HOPS})`);
 }
@@ -325,6 +328,8 @@ async function _fetchLightImpl(url, options = {}) {
     if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit (${cl} bytes)`);
 
     const textRd = await response.text();
+    // why: enforce limit after read — CL may be absent or mismatched
+    if (textRd.length > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
     const ct = response.headers.get('content-type') || '';
     // ponytail: \x00MD: prefix — native markdown skips Readability+Turndown pipeline.
     // Readability expects HTML; feeding it markdown mangles the output.
@@ -411,9 +416,9 @@ export async function extractFromContext(context, url, opts = {}) {
   }
 
   try {
-    // why: TOCTOU mitigation — clear DNS cache for this host so re-validation
-    // actually resolves fresh, narrowing the window between validate and navigate.
-    clearDnsCache();
+    // why: skip clearDnsCache — the 5s TTL in ssrf.mjs already handles TOCTOU.
+    // Clearing the global cache before every browser nav destroyed DNS results
+    // for ALL concurrent operations (HTTP tiers, crawl link validation, etc.).
     if (!(await validateFinalUrl(url))) {
       throw new Error(`SSRF blocked: ${redactUrl(url)}`);
     }
@@ -689,7 +694,18 @@ export async function createBrowserPool(opts = {}) {
           }
         });
       }
-      if (!_poolBrowser) throw new Error('Browser pool closed or crashed');
+      if (!_poolBrowser) {
+        // why: auto-restart after crash — prevents total batch failure when Chromium OOMs or segfaults
+        await mutex.run(async () => {
+          if (!_poolBrowser) {
+            _urlCount = 0;
+            if (!(await _launchBrowser())) {
+              throw new Error('Browser pool crashed and failed to restart');
+            }
+          }
+        });
+        if (!_poolBrowser) throw new Error('Browser pool crashed and failed to restart');
+      }
       // ponytail: counter inside mutex-protected path — prevents TOCTOU between
       // count check and context creation if borrows overlap at TTL boundary
       await mutex.run(async () => { _urlCount++; });
