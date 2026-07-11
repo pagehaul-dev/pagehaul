@@ -80,8 +80,8 @@ export function cacheRead(url, tier, format) {
  */
 export function cacheWrite(url, tier, format, content) {
   try {
-    fs.mkdirSync(CACHE_DIR, { recursive: true });
-    fs.writeFileSync(path.join(CACHE_DIR, getCacheKey(url, tier, format)), content, 'utf8');
+    fs.mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(path.join(CACHE_DIR, getCacheKey(url, tier, format)), content, { encoding: 'utf8', mode: 0o600 });
     // LRU eviction: if too many entries, delete oldest
     // ponytail: race condition fix — statSync/unlinkSync can throw if concurrent
     // process deletes the file between readdirSync and statSync
