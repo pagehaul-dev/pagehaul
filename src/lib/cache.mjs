@@ -5,6 +5,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { fileURLToPath } from 'url';
+import { createHash } from 'node:crypto';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CACHE_DIR = path.join(__dirname, '..', '.cache');
@@ -42,9 +43,7 @@ export function normalizeUrl(url) {
  * @returns {string} Cache key safe for filenames
  */
 export function getCacheKey(url, tier, format) {
-  return Buffer.from(`${normalizeUrl(url)}|${tier}|${format}`)
-    .toString('base64url')
-    .slice(0, 64);
+  return createHash('sha256').update(`${normalizeUrl(url)}|${tier}|${format}`).digest('hex').slice(0, 64);
 }
 
 /**
