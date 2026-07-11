@@ -486,7 +486,10 @@ async function launchScrape(
 
   // why: Chromium --proxy-server flag routes all traffic through the proxy.
   // Applied once to flags array, not per-request — browsers don't support per-request proxy.
-  const launchFlags = proxy ? [...flags, `--proxy-server=${proxy}`] : flags;
+  // ponytail: strip credentials — `--proxy-server` is visible in process listings (ps aux)
+  let proxyClean = proxy;
+  if (proxy) try { const pu = new URL(proxy); pu.username = ''; pu.password = ''; proxyClean = pu.href; } catch {}
+  const launchFlags = proxy ? [...flags, `--proxy-server=${proxyClean}`] : flags;
 
   const { engines, isFirefox } = _buildBrowserEngines(launchFlags);
 
@@ -619,7 +622,10 @@ export async function createBrowserPool(opts = {}) {
 
   // why: balanced base flags — pool supports both balanced and heavy tiers via extractFromContext opts
   const baseFlags = [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS];
-  const launchFlags = proxy ? [...baseFlags, `--proxy-server=${proxy}`] : baseFlags;
+  // ponytail: strip credentials — same as launchScrape
+  let poolProxyClean = proxy;
+  if (proxy) try { const pu = new URL(proxy); pu.username = ''; pu.password = ''; poolProxyClean = pu.href; } catch {}
+  const launchFlags = proxy ? [...baseFlags, `--proxy-server=${poolProxyClean}`] : baseFlags;
 
   const { engines, isFirefox } = _buildBrowserEngines(launchFlags);
   const mutex = _createMutex();
