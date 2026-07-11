@@ -238,7 +238,7 @@ async function runScrape(
     if (!realOut.startsWith(cwd) && !realOut.startsWith(home)) {
       throw new Error(`Output path outside working directory: ${out}`);
     }
-    fs.writeFileSync(out, output, 'utf8');
+    fs.writeFileSync(realOut, output, 'utf8');
     log(`[saved to: ${out}]`);
   }
 
