@@ -1,6 +1,6 @@
 // ─── DISK CACHE ──────────────────────────────────────────────────────────────
 // 5-minute TTL cache with LRU eviction at 100 entries.
-// Cache key = base64url(normalizedUrl|tier|format) truncated to 64 chars.
+// Cache key = SHA-256(normalizedUrl|tier|format) hex-encoded, truncated to 64 chars.
 
 import * as fs from 'fs';
 import * as path from 'path';
@@ -11,6 +11,23 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const CACHE_DIR = path.join(__dirname, '..', '.cache');
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 100;
+
+// ponytail: one-time startup sweep — removes expired files accumulated across restarts
+let _sweepDone = false;
+function _sweepExpired() {
+  if (_sweepDone) return;
+  _sweepDone = true;
+  try {
+    const now = Date.now();
+    for (const f of fs.readdirSync(CACHE_DIR)) {
+      if (f === '.gitkeep') continue;
+      try {
+        const stat = fs.statSync(path.join(CACHE_DIR, f));
+        if (now - stat.mtimeMs > CACHE_TTL_MS) fs.unlinkSync(path.join(CACHE_DIR, f));
+      } catch { /* file deleted between readdir and stat */ }
+    }
+  } catch { /* cache dir doesn't exist yet */ }
+}
 
 /**
  * Normalize URL for cache deduplication.
@@ -80,6 +97,7 @@ export function cacheRead(url, tier, format) {
  * @param {string} content - The formatted output to cache
  */
 export function cacheWrite(url, tier, format, content) {
+  _sweepExpired();
   try {
     fs.mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 });
     fs.writeFileSync(path.join(CACHE_DIR, getCacheKey(url, tier, format)), content, { encoding: 'utf8', mode: 0o600 });
