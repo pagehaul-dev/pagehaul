@@ -267,7 +267,7 @@ async function handleCrawl(req, res) {
   }
 
   const depth = parseInt(query.depth || '2', 10);
-  const maxPages = parseInt(query.maxPages || '50', 10);
+  const maxPages = Math.min(parseInt(query.maxPages || '50', 10), 200);
   const delay = parseInt(query.delay || '1000', 10);
 
   // why: streaming JSONL via chunked transfer encoding — each result written as it yields
