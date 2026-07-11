@@ -8,10 +8,17 @@ import { fetchLight, fetchUltraLight } from './fetch.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import * as cheerio from 'cheerio';
 
-// ponytail: simple URL normalizer for dedup — strips fragment and trailing slash.
-// Replace with URL canonicalization library if false positives matter.
+// ponytail: simple URL normalizer for dedup — strips fragment, trailing slash,
+// lowercases hostname to prevent duplicate crawls for case-variant URLs.
 function norm(url) {
-  return url.replace(/#.*$/, '').replace(/\/$/, '');
+  try {
+    const u = new URL(url);
+    u.hash = '';
+    u.hostname = u.hostname.toLowerCase();
+    return u.href.replace(/\/$/, '');
+  } catch {
+    return url.replace(/#.*$/, '').replace(/\/$/, '');
+  }
 }
 
 /**

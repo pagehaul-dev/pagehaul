@@ -590,7 +590,7 @@ async function main() {
     }
     const { crawl } = await import('./lib/crawl.mjs');
     const depth = parseInt(merged['crawl-depth'] || '2', 10);
-    const maxPages = parseInt(merged['crawl-max-pages'] || '50', 10);
+    const maxPages = Math.min(parseInt(merged['crawl-max-pages'] || '50', 10), 200);
     log(`[crawl] maxDepth=${depth}, maxPages=${maxPages}, seed=${redactUrl(merged.url)}`);
     try {
       for await (const result of crawl(merged.url, {
