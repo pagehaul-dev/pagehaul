@@ -79,6 +79,45 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - No network calls beyond the URLs you explicitly provide
 - No API keys, no account system, no auth tokens stored
 
+## LAN / TLS Access via Reverse Proxy
+
+The server binds to `127.0.0.1` by default. To expose it on a LAN with TLS, use a reverse proxy — **not** `--host 0.0.0.0`:
+
+### Nginx
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name scrape.local;
+
+    ssl_certificate     /etc/ssl/scrape.crt;
+    ssl_certificate_key /etc/ssl/scrape.key;
+
+    location / {
+        proxy_pass http://127.0.0.1:7717;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_read_timeout 60s;
+    }
+}
+```
+
+### Caddy (automatic TLS on LAN)
+
+```
+scrape.local {
+    tls internal
+    reverse_proxy 127.0.0.1:7717
+}
+```
+
+**Why reverse proxy instead of `--host 0.0.0.0`:**
+- TLS termination at the proxy, not the Node.js process
+- Access control (IP allowlists, basic auth) at the proxy layer
+- Rate limiting and request filtering before hitting the scraper
+- No changes to pagehaul configuration required
+
 ## Known Limitations (Will Not Fix)
 
 1. **Browser runs without sandbox on Termux** — this is an Android/Termux limitation with Chromium. Firefox via playwright does not have this issue. Do not run this scraper on untrusted or shared devices.
