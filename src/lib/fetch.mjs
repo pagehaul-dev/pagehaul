@@ -451,9 +451,9 @@ export async function extractFromContext(context, url, opts = {}) {
       // Security: resolve symlinks and validate directory is within safe boundaries
       const resolved = path.resolve(dir);
       const real = realpathSync(resolved);
-      const cwd = process.cwd();
-      const home = process.env.HOME || '';
-      if (!real.startsWith(cwd) && !real.startsWith(home)) {
+      const cwd = process.cwd() + path.sep;
+      const home = (process.env.HOME || '') + path.sep;
+      if (!real.startsWith(cwd) && real !== cwd.slice(0, -1) && !real.startsWith(home) && real !== home.slice(0, -1)) {
         console.error(`[screenshot] blocked: ${real} is outside cwd/home`);
       } else {
         const domain = new URL(url).hostname.replace(/^www\./, '');
