@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { validateUrl, redactUrl } from './lib/ssrf.mjs';
 import { TIER_FETCH, autoEscalate } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
-import { cacheRead, cacheWrite } from './lib/cache.mjs';
+import { cacheRead, cacheWrite, normalizeUrl } from './lib/cache.mjs';
 import { withRetry } from './lib/retry.mjs';
 import { extractStructured } from './lib/extract.mjs';
 import { fetchLight, fetchUltraLight } from './lib/fetch.mjs';
@@ -100,6 +100,8 @@ function addCors(req, res) {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  // why: CSP blocks script execution in any HTML response — defense-in-depth against XSS
+  res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
 }
 
 function parseQuery(urlStr) {
@@ -156,12 +158,18 @@ const MAX_CONCURRENT = 2;
 let _active = 0;
 const _queue = [];
 
-async function acquire() {
+async function acquire(timeout = 30000) {
   if (_active < MAX_CONCURRENT) {
     _active++;
     return;
   }
-  await new Promise((resolve) => _queue.push(resolve));
+  // why: timeout prevents permanent DoS from slow scrapes filling the queue
+  // release() handles _active++ when waking a queued waiter
+  const wait = new Promise((resolve) => _queue.push(resolve));
+  const timer = new Promise((_, reject) =>
+    setTimeout(() => reject(new Error('semaphore timeout — too many concurrent scrapes')), timeout),
+  );
+  await Promise.race([wait, timer]);
 }
 
 function release() {
@@ -202,7 +210,9 @@ async function handleScrape(req, res) {
   }
 
   // why: semaphore limits concurrent browser scrapes to prevent OOM on 2.7GB devices
-  await acquire();
+  try { await acquire(); } catch {
+    return jsonRes(res, 429, { ok: false, error: 'Too many concurrent scrapes — try again shortly.' });
+  }
   try {
     const query = parseQuery(req.url);
 
@@ -211,6 +221,12 @@ async function handleScrape(req, res) {
       params = await parseScrapeQuery(query);
     } catch (err) {
       return jsonRes(res, 400, { ok: false, error: err.message });
+    }
+
+    // why: SSRF validation BEFORE cache read — prevents serving cached content for internal URLs
+    // that may have been cached by a prior version without SSRF checks.
+    if (!(await validateUrl(params.url))) {
+      return jsonRes(res, 400, { ok: false, error: `URL blocked by SSRF protection — ${redactUrl(params.url)}` });
     }
 
     const cached = cacheRead(params.url, params.tier, params.format);
@@ -226,7 +242,7 @@ async function handleScrape(req, res) {
 
     // why: in-flight dedup — if an identical scrape is already running, wait for it
     // instead of launching a second Chromium instance for the same URL+tier+format.
-    const dedupKey = `${params.url}|${params.tier}|${params.format}|${params.selector || ''}`;
+    const dedupKey = `${normalizeUrl(params.url)}|${params.tier}|${params.format}|${params.selector || ''}`;
     let inflightPromise = _inflight.get(dedupKey);
     if (!inflightPromise) {
       inflightPromise = scrapeUrl(params.url, params.tier, params.format, {
@@ -243,7 +259,9 @@ async function handleScrape(req, res) {
     // ponytail: log with redacted URL — never echo credentials in error output
     const redacted = params?.url ? redactUrl(params.url) : 'unknown';
     console.error(`[serve] scrape error: ${err.message} (url: ${redacted})`);
-    jsonRes(res, 500, { ok: false, error: err.message });
+    // why: generic error to client — prevents leaking internal hostnames from SSRF redirect blocks,
+    // implementation details, or upstream response status codes.
+    jsonRes(res, 500, { ok: false, error: 'Scrape failed (details logged server-side)' });
   } finally {
     release();
   }
@@ -280,6 +298,11 @@ async function handleExtract(req, res) {
 }
 
 async function handleCrawl(req, res) {
+  const ip = req.socket?.remoteAddress || 'unknown';
+  if (!checkRateLimit(ip)) {
+    return jsonRes(res, 429, { ok: false, error: 'Rate limit exceeded. Try again shortly.' });
+  }
+
   const query = parseQuery(req.url);
   const url = query.url;
   if (!url) return jsonRes(res, 400, { ok: false, error: 'url parameter required' });
@@ -288,9 +311,14 @@ async function handleCrawl(req, res) {
     return jsonRes(res, 400, { ok: false, error: `URL blocked by SSRF protection — ${redactUrl(url)}` });
   }
 
-  const depth = parseInt(query.depth || '2', 10);
-  const maxPages = Math.min(parseInt(query.maxPages || '50', 10), 200);
-  const delay = parseInt(query.delay || '1000', 10);
+  // why: isNaN guards prevent NaN propagation (parseInt on non-numeric strings returns NaN)
+  // Math.min(NaN, 200) = NaN, and setTimeout(fn, NaN) = setTimeout(fn, 0) = no delay
+  let depth = parseInt(query.depth || '2', 10);
+  let maxPages = Math.min(parseInt(query.maxPages || '50', 10), 200);
+  let delay = parseInt(query.delay || '1000', 10);
+  if (isNaN(depth) || depth < 0) depth = 2;
+  if (isNaN(maxPages) || maxPages < 1) maxPages = 50;
+  if (isNaN(delay) || delay < 0) delay = 1000;
 
   // why: streaming JSONL via chunked transfer encoding — each result written as it yields
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
@@ -362,8 +390,9 @@ export async function startServer({ port = 7717, host } = {}) {
     shuttingDown = true;
     console.error(`\n[serve] shutting down...`);
     try {
-      const { closeBrowserPool } = await import('./lib/fetch.mjs');
+      const { closeBrowserPool, triggerShutdown } = await import('./lib/fetch.mjs');
       await closeBrowserPool();
+      triggerShutdown();
     } catch { /* ponytail: pool may not be initialized */ }
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(1), 5000);
