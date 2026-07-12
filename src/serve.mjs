@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── HTTP SERVER MODE ────────────────────────────────────────────────────────
 // Lightweight HTTP API wrapping the scraper library. No new dependencies.
 // why: agents (Hermes, Claude Code, OpenAI) prefer HTTP over shell-out.

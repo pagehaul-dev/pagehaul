@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── BFS CRAWL ENGINE ─────────────────────────────────────────────────────────
 // Sequential same-domain crawl with SSRF validation on every link.
 // HTTP tiers only — no browser overhead. Returns raw HTML per page.

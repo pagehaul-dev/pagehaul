@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── CAPTCHA / CHALLENGE DETECTION ───────────────────────────────────────────
 // Detects common CAPTCHA and bot-challenge systems in HTML content.
 // Reports what was found — does NOT attempt to solve (that requires paid services).

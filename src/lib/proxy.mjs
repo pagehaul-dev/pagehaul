@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── PROXY ROTATION ──────────────────────────────────────────────────────────
 // Round-robin proxy selection from a file or env var.
 // Builds on existing --proxy single-URL support to enable per-request rotation.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── USER-AGENT ROTATION ─────────────────────────────────────────────────────
 // Embedded list of real Chrome/Firefox/Edge UAs (2024-2025 versions).
 // Random selection per request defeats basic UA fingerprinting.

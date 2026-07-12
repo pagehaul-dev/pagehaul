@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── CONTENT PROCESSING + OUTPUT FORMATTERS ──────────────────────────────────
 // Extracts readable article content, converts to markdown/HTML/JSON.
 // Uses Mozilla Readability for article extraction, turndown for HTML→Markdown.

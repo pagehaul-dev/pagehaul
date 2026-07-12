@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── RETRY + RATE LIMITING ───────────────────────────────────────────────────
 // Classifies errors (SSL=non-retryable, 429=exponential backoff, OOM=bail)
 // and applies delay-based rate limiting between scrapes.

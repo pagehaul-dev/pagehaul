@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── SSRF PROTECTION ──────────────────────────────────────────────────────────
 // Validates URLs against private/internal IP ranges to prevent server-side
 // request forgery. Runs at input AND after redirects in all tiers.
