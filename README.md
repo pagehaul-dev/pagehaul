@@ -216,7 +216,7 @@ curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh
 source ~/.bashrc
 pagehaul https://example.com
 ```
-HTTP-only tiers use ~10-50MB RAM, auto-detects your installed browser, memory-capped at 512MB. Zero cloud dependency — works offline on cached content. See [CROSS-DEVICE.md](CROSS-DEVICE.md) for device-specific notes.
+HTTP-only tiers use ~10-50MB RAM, auto-detects your installed browser, memory-capped at 512MB. Zero cloud dependency — works offline on cached content. See [docs/CROSS-DEVICE.md](docs/CROSS-DEVICE.md) for device-specific notes.
 
 ---
 
@@ -342,7 +342,6 @@ pagehaul/
 │   │   ├── detect.test.mjs       # Browser detection (PATH, macOS, env overrides)
 │   │   ├── mcp.test.mjs          # MCP server (tools/list, tools/call, errors)
 │   │   ├── crawl.test.mjs        # BFS crawl engine (depth, dedup, SSRF)
-│   │   └── setup-mocks.mjs       # Shared mock declarations for engine tests
 │   └── package.json            # Dependencies
 ├── LICENSE                     # MIT
 ├── README.md                   # This file
