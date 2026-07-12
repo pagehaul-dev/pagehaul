@@ -165,9 +165,16 @@ async function acquire(timeout = 30000) {
   }
   // why: timeout prevents permanent DoS from slow scrapes filling the queue
   // release() handles _active++ when waking a queued waiter
-  const wait = new Promise((resolve) => _queue.push(resolve));
+  let resolve;
+  const wait = new Promise((r) => { resolve = r; _queue.push(resolve); });
   const timer = new Promise((_, reject) =>
-    setTimeout(() => reject(new Error('semaphore timeout — too many concurrent scrapes')), timeout),
+    setTimeout(() => {
+      // why: remove orphaned resolver — without this, a later release() invokes
+      // the stale resolver, permanently incrementing _active without work
+      const idx = _queue.indexOf(resolve);
+      if (idx !== -1) _queue.splice(idx, 1);
+      reject(new Error('semaphore timeout — too many concurrent scrapes'));
+    }, timeout),
   );
   await Promise.race([wait, timer]);
 }
