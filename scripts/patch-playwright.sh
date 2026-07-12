@@ -6,6 +6,6 @@ if [ ! -f "$FILE" ]; then
   echo "ERROR: coreBundle.js not found at $FILE"
   exit 1
 fi
-sed -i 's/if (process.platform === "linux")/if (process.platform === "linux" || process.platform === "android")/g' "$FILE"
+sed -i.bak 's/if (process.platform === "linux")/if (process.platform === "linux" || process.platform === "android")/g' "$FILE" && rm -f "$FILE.bak"
 COUNT=$(grep -c 'process.platform === "linux" || process.platform === "android"' "$FILE")
 echo "Patched $COUNT occurrences"
