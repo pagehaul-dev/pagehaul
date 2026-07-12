@@ -55,7 +55,7 @@ export function normalizeUrl(url) {
 /**
  * Generate a deterministic cache key from URL, tier, and format.
  * Normalizes URL first (strip fragment, sort params, remove www).
- * Base64url-encodes the composite string, truncated to 64 chars.
+ * Hex-encodes the SHA-256 hash, truncated to 64 chars.
  * @param {string} url - The scraped URL
  * @param {string} tier - The tier used (ultralight|light|balanced|heavy|auto)
  * @param {string} format - The output format (markdown|html|json)
