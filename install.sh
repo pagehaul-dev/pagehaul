@@ -141,8 +141,11 @@ TOTAL_RAM_MB=0
 if command -v free &> /dev/null; then
   TOTAL_RAM_MB=$(free -m 2>/dev/null | awk '/Mem:/{print $2}' || echo 0)
 elif [ -f /proc/meminfo ]; then
-  # Fallback for systems without free(1)
+  # why: fallback for systems without free(1)
   TOTAL_RAM_MB=$(awk '/MemTotal:/{printf "%d", $2/1024}' /proc/meminfo || echo 0)
+elif command -v sysctl &> /dev/null; then
+  # why: macOS fallback — sysctl -n hw.memsize returns bytes
+  TOTAL_RAM_MB=$(($(sysctl -n hw.memsize 2>/dev/null || echo 0) / 1024 / 1024))
 fi
 
 echo "  Detected RAM: ${TOTAL_RAM_MB:-unknown} MB"
