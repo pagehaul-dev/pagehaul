@@ -340,7 +340,9 @@ async function handleCrawl(req, res) {
       res.write(JSON.stringify(result) + '\n');
     }
   } catch (err) {
-    res.write(JSON.stringify({ $error: err.message }) + '\n');
+    // ponytail: generic error — err.message may leak internal paths/details
+    console.error(`[serve] crawl error: ${err.message} (url: ${redactUrl(url)})`);
+    res.write(JSON.stringify({ $error: 'Crawl failed (details logged server-side)' }) + '\n');
   } finally {
     res.end();
   }
