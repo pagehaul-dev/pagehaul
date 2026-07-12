@@ -415,7 +415,7 @@ echo -e "${YELLOW}[5/6] Platform setup...${NC}"
 if [ "$PROFILE" = "full" ]; then
   PATCH_FILE="$INSTALL_DIR/src/node_modules/playwright-core/lib/coreBundle.js"
   if [ -f "$PATCH_FILE" ]; then
-    sed -i 's/if (process.platform === "linux")/if (process.platform === "linux" || process.platform === "android")/g' "$PATCH_FILE"
+    sed -i.bak 's/if (process.platform === "linux")/if (process.platform === "linux" || process.platform === "android")/g' "$PATCH_FILE" && rm -f "$PATCH_FILE.bak"
     COUNT=$(grep -c 'process.platform === "linux" || process.platform === "android"' "$PATCH_FILE")
     echo "  Patched $COUNT occurrences"
   else
@@ -456,13 +456,13 @@ EOF
 else
   # why: update PROFILE and CHROMIUM_PATH in existing .env without touching other vars
   if grep -q "^PROFILE=" "$INSTALL_DIR/.env"; then
-    sed -i "s/^PROFILE=.*/PROFILE=$PROFILE/" "$INSTALL_DIR/.env"
+    sed -i.bak "s/^PROFILE=.*/PROFILE=$PROFILE/" "$INSTALL_DIR/.env" && rm -f "$INSTALL_DIR/.env.bak"
   else
     echo "PROFILE=$PROFILE" >> "$INSTALL_DIR/.env"
   fi
   if [ -n "$ENV_CHROMIUM_PATH" ]; then
     if grep -q "^CHROMIUM_PATH=" "$INSTALL_DIR/.env"; then
-      sed -i "s|^CHROMIUM_PATH=.*|CHROMIUM_PATH=$ENV_CHROMIUM_PATH|" "$INSTALL_DIR/.env"
+      sed -i.bak "s|^CHROMIUM_PATH=.*|CHROMIUM_PATH=$ENV_CHROMIUM_PATH|" "$INSTALL_DIR/.env" && rm -f "$INSTALL_DIR/.env.bak"
     else
       echo "CHROMIUM_PATH=$ENV_CHROMIUM_PATH" >> "$INSTALL_DIR/.env"
     fi
