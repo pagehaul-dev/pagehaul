@@ -1,5 +1,33 @@
 # Changelog — pagehaul
 
+## [Unreleased]
+
+### Security
+- **Per-hop SSRF validation for robots.mjs redirects** — OWASP-mandated redirect chain validation. Each hop re-validates scheme, DNS, and IP classification. Prevents redirect-based SSRF bypass.
+- **Rate limiting on /extract endpoint** — Sliding-window rate limit (30/min/IP) on the /extract endpoint. Previously only /scrape was rate-limited.
+- **Orphaned semaphore cleanup on timeout** — HTTP server cleans up orphaned concurrency semaphore entries when requests timeout. Prevents semaphore leak that could block all concurrent requests.
+- **MCP 120s timeout on tool handlers** — Added 120-second timeout to MCP tool handler invocations. Prevents indefinite hangs when upstream fetch stalls.
+- **Error message redaction in /crawl endpoint** — Crawl endpoint error responses now strip internal details (file paths, stack traces) to prevent information leakage.
+- **Crawl depth cap at 10** — Server-side /crawl endpoint now caps maxDepth at 10 to match MCP handler limit. Prevents unbounded recursion.
+
+### Fixed
+- **Deterministic rate-limit map pruning** — Replaced probabilistic `Math.random() < 0.01` sweep with deterministic counter-based pruning (every 100 requests). Predictable memory behavior in long-running servers.
+- **Non-HTTP URL error recovery guard** — `extractFromContext` error path now handles non-HTTP URLs gracefully instead of producing empty hostname in error messages.
+- **robotsCache memory leak** — Added max-size cap (200 entries) with oldest-first eviction to the robots.txt cache. Prevents unbounded memory growth in long-running servers.
+- **macOS sed compatibility** — `sed -i` in shell scripts now uses `.bak` suffix for BSD sed compatibility on macOS.
+- **Shell safety improvements** — `install.sh` now uses `set -euo pipefail`. `install-verified.sh` adds macOS `shasum` fallback for `sha256sum`.
+- **macOS RAM detection** — `install.sh` now detects RAM via `sysctl hw.memsize` on macOS when `/proc/meminfo` is unavailable.
+
+### Changed
+- **Code readability improvements** — Renamed `_yv` → `_escapeYamlValue` (format.mjs) and `hasSPA_pattern` → `hasSpaPattern` (quality.mjs) for clarity.
+
+### Removed
+- **Unused test helper** — Removed `setup-mocks.mjs` (zero imports anywhere).
+
+### Docs
+- **Fixed 6 misleading/stale comments** across source files.
+- **Synced CLAUDE.md root shadow** with vault source.
+
 ## [1.4.0] — 2026-06-23
 
 ### Added
