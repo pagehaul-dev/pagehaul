@@ -2,11 +2,39 @@
 // Lightweight robots.txt parser and sitemap.xml fetcher.
 // Uses native fetch() — no dependencies.
 
-import { validateUrl } from './ssrf.mjs';
+import { validateUrl, validateFinalUrl, redactUrl } from './ssrf.mjs';
 
 // ─── DOMAIN CACHE ─────────────────────────────────────────────────────────────
 // why: batch mode scrapes many URLs per domain — fetching robots.txt once per domain
 // avoids redundant network calls. Entries never expire within a process lifetime.
+
+// ─── SAFE FETCH WITH PER-HOP SSRF VALIDATION ─────────────────────────────────
+// why: fetch() follows redirects automatically without re-checking SSRF per hop.
+// An attacker-controlled redirect chain can reach 169.254.169.254 (cloud metadata).
+// This mirrors the redirect loop in fetchLight/fetchUltraLight (fetch.mjs).
+
+const MAX_HOPS = 10;
+
+async function _safeFetchWithRedirects(url, opts = {}) {
+  let currentUrl = url;
+  for (let hop = 0; hop < MAX_HOPS; hop++) {
+    const res = await fetch(currentUrl, { ...opts, redirect: 'manual' });
+
+    if (res.status >= 300 && res.status < 400) {
+      const location = res.headers.get('location');
+      if (!location) throw new Error(`Redirect ${res.status} without Location header`);
+      const nextUrl = new URL(location, currentUrl).href;
+      if (!(await validateFinalUrl(nextUrl))) {
+        throw new Error(`SSRF blocked: redirect hop ${hop + 1} → ${redactUrl(nextUrl)}`);
+      }
+      currentUrl = nextUrl;
+      continue;
+    }
+
+    return res;
+  }
+  throw new Error(`Too many redirects (>${MAX_HOPS})`);
+}
 
 const _robotsCache = new Map();
 
@@ -23,7 +51,7 @@ export async function fetchRobotsTxt(baseUrl) {
     if (_robotsCache.has(domain)) return _robotsCache.get(domain);
     const robotsUrl = `${url.protocol}//${domain}/robots.txt`;
     if (!(await validateUrl(robotsUrl))) return { disallow: [], allow: [], sitemap: null };
-    const res = await fetch(robotsUrl, {
+    const res = await _safeFetchWithRedirects(robotsUrl, {
       signal: AbortSignal.timeout(5000),
       headers: { 'User-Agent': 'pagehaul/1.0' },
     });
@@ -50,7 +78,7 @@ export async function fetchRobotsTxt(baseUrl) {
     return result;
   } catch (err) {
     // ponytail: log fetch failure — silent failure makes robots.txt debugging impossible
-    console.warn('[robots] fetch failed for', baseUrl, err.message);
+    console.warn('[robots] fetch failed for', redactUrl(baseUrl), err.message);
     return { disallow: [], allow: [], sitemap: null };
   }
 }
@@ -109,7 +137,7 @@ export async function fetchSitemap(url) {
   try {
     if (!(await validateUrl(url))) return [];
     // Try to fetch as sitemap directly
-    const res = await fetch(url, {
+    const res = await _safeFetchWithRedirects(url, {
       signal: AbortSignal.timeout(10000),
       headers: { 'User-Agent': 'pagehaul/1.0' },
     });
@@ -125,7 +153,7 @@ export async function fetchSitemap(url) {
     }
     return urls;
   } catch (err) {
-    console.warn('[robots] sitemap fetch failed:', err.message);
+    console.warn('[robots] sitemap fetch failed:', redactUrl(url), err.message);
     return [];
   }
 }
