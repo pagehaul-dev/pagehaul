@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * pagehaul MCP server — Model Context Protocol tool over stdio.
+ * pagehaul MCP server — Model Context Protocol tools over stdio.
  *
- * Exposes a single `scrape` tool for LLM agents (Claude, GPT, etc.)
+ * Exposes 4 tools (scrape, crawl, extract, map) for LLM agents (Claude, GPT, etc.)
  * via JSON-RPC 2.0 over stdin/stdout (MCP stdio transport).
  *
  * Usage:

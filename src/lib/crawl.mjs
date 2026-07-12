@@ -56,8 +56,6 @@ export async function* crawl(seedUrl, opts = {}) {
   // BFS state
   const visited = new Set();
   const queue = [{ url: seedUrl, depth: 0 }];
-  // ponytail: O(n²) shift for BFS queue — fine for default 50 pages, replace with
-  // linked-list or index pointer if maxPages grows past 10k.
   let head = 0;
   let pagesFetched = 0;
 
