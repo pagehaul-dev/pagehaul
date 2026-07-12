@@ -20,7 +20,7 @@ set -euo pipefail
 #   - Non-Termux, no browser: sudo ONLY for apt install chromium-browser
 #   - User declines sudo: offers lite profile or manual install
 
-REPO_URL="${TERMUX_SCRAPER_REPO:-https://github.com/user/pagehaul.git}"
+REPO_URL="${TERMUX_SCRAPER_REPO:-https://github.com/light-0x01/pagehaul.git}"
 INSTALL_DIR="$HOME/scrape"
 RED='\033[0;31m'
 GREEN='\033[0;32m'
