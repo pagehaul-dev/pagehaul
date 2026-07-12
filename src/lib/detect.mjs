@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── BROWSER DETECTION MODULE ─────────────────────────────────────────────────
 // Detects installed browsers on the system, classifies resource usage,
 // and selects the best option for the current environment.

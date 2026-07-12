@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── ROBOTS.TXT + SITEMAP.XML ────────────────────────────────────────────────
 // Lightweight robots.txt parser and sitemap.xml fetcher.
 // Uses native fetch() — no dependencies.

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── DISK CACHE ──────────────────────────────────────────────────────────────
 // 5-minute TTL cache with LRU eviction at 100 entries.
 // Cache key = SHA-256(normalizedUrl|tier|format) hex-encoded, truncated to 64 chars.

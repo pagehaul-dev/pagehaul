@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── CONTENT QUALITY ASSESSMENT ──────────────────────────────────────────────
 // Determines whether scraped HTML contains real content or is broken/SPA/paywalled.
 // Used by auto-mode to decide whether to escalate tiers.

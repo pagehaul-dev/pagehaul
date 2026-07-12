@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── CONFIG FILE SUPPORT ─────────────────────────────────────────────────────
 // Loads scrape.config.json from project dir or ~/.scrape/config.json.
 // CLI flags always override config file values.

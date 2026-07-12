@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── SHARED TIER ENGINE ─────────────────────────────────────────────────────
 // why: scrape.mjs and serve.mjs both need TIER_ORDER, TIER_FETCH, and the
 // auto-escalation loop. Extracting here avoids duplicating ~60 lines.

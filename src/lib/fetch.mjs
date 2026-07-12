@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── FETCH TIERS ─────────────────────────────────────────────────────────────
 // Tier 0: impit (anti-detection HTTP, ~30MB RAM)
 // Tier 1: native fetch() (instant, ~0 RAM, for static HTML)

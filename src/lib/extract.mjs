@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 // ─── STRUCTURED EXTRACTION ────────────────────────────────────────────────────
 // Multi-field CSS selector extraction with source attribution.
 // Consumes: cheerio (existing dep), raw HTML.
