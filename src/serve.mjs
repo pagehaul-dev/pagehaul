@@ -268,8 +268,13 @@ async function handleScrape(req, res) {
 }
 
 async function handleExtract(req, res) {
-  // why: no rate limit or semaphore — extraction uses HTTP-only tiers (no browser),
-  // so OOM is not a risk from this endpoint.
+  // why: rate limit prevents abuse as a free proxy to DDoS upstream targets.
+  // No semaphore needed — extraction uses HTTP-only tiers (no browser, no OOM risk).
+  const ip = req.socket?.remoteAddress || 'unknown';
+  if (!checkRateLimit(ip)) {
+    return jsonRes(res, 429, { ok: false, error: 'Rate limit exceeded — 30 requests/minute' });
+  }
+
   const query = parseQuery(req.url);
 
   const url = query.url;
