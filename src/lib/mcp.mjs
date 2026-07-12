@@ -159,11 +159,23 @@ async function handleRequest(msg) {
     if (!handler) {
       return rpcError(id, -32602, `Unknown tool: ${name}`);
     }
-    return handler(args, id);
+    return _withTimeout(handler(args, id));
   }
 
   return rpcError(id, -32601, `Method not found: ${method}`);
 }
+
+// ─── TIMEOUT WRAPPER ──────────────────────────────────────────────────────────
+// why: MCP tool calls run in stdio transport — a stuck handler blocks ALL subsequent
+// requests (readline is sequential). 120s matches the browser tier's default timeout.
+const _withTimeout = (promise, ms = 120000) => {
+  return Promise.race([
+    promise,
+    new Promise((_, reject) =>
+      setTimeout(() => reject(new Error(`Tool timed out after ${ms / 1000}s`)), ms),
+    ),
+  ]);
+};
 
 // ─── Tool handlers ───────────────────────────────────────────────────────────
 
@@ -288,7 +300,7 @@ const TOOL_HANDLERS = {
   },
 };
 
-export { handleRequest, TOOLS, TOOL_HANDLERS };
+export { handleRequest, TOOLS, TOOL_HANDLERS, _withTimeout };
 
 // ─── Stdio transport ──────────────────────────────────────────────────────────
 // why: MCP stdio transport reads newline-delimited JSON-RPC from stdin,
