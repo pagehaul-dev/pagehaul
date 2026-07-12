@@ -78,7 +78,7 @@ Advanced:
   --crawl-depth=<n>         Max crawl depth (default: 2)
   --crawl-max-pages=<n>     Max pages to crawl (default: 50)
 
-Full docs: https://github.com/YOURNAME/pagehaul`);
+Full docs: https://github.com/light-0x01/pagehaul`);
 }
 
 export { parseArgs, printHelp };
