@@ -38,7 +38,7 @@ const TOOLS = [
           type: 'string',
           enum: ['auto', 'ultralight', 'light', 'balanced', 'heavy'],
           description:
-            'Scraping tier. "auto" (default) tries lightweight methods first and escalates. "ultralight" uses got-scraping with anti-detection. "light" uses native fetch. "balanced" and "heavy" use a headless browser.',
+            'Scraping tier. "auto" (default) tries lightweight methods first and escalates. "ultralight" uses impit with anti-detection. "light" uses native fetch. "balanced" and "heavy" use a headless browser.',
         },
         format: {
           type: 'string',
