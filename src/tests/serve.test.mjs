@@ -204,4 +204,21 @@ describe('concurrency semaphore', () => {
     await acquire();
     release();
   });
+
+  it('cleans up orphaned resolver on timeout — subsequent cycles work', async () => {
+    // Fill semaphore to max
+    await acquire();
+    await acquire();
+
+    // Third acquire will queue and timeout quickly
+    await assert.rejects(() => acquire(1), /semaphore timeout/);
+
+    // Release the two held slots
+    release();
+    release();
+
+    // Semaphore should still work — no orphan blocking
+    await acquire();
+    release();
+  });
 });
