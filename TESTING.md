@@ -9,7 +9,7 @@ This document defines the complete testing framework. Every new version **must**
 Before running tests:
 ```bash
 # Fresh install
-cd ~/scrape
+cd pagehaul/src
 source ~/.bashrc
 
 # Check prerequisites
@@ -507,6 +507,6 @@ Unit test coverage reports show lower line coverage for entry points (`scrape.mj
 - **`scrape.mjs`** and **`serve.mjs`** are thin dispatch layers — they parse CLI args or HTTP queries, call shared library functions, and format output. Coverage tests for dispatch logic were removed during a plan complexity cleanup to avoid testing glue code that adds no business logic.
 - **`src/lib/`** modules have ≥85% line coverage. Business logic (SSRF validation, tier escalation, content extraction, format output) is thoroughly tested.
 - **`fetch.mjs`** has lower line coverage because browser-tier functions (`scrapeBalanced`, `scrapeHeavy`, `launchScrape`, `extractFromContext`) require a real Chromium instance — they are tested manually via the TF/PT test procedures above, not in unit tests.
-- **`browser-pool.mjs`** pool lifecycle (borrow/return/close, TTL restart, crash recovery) is tested via `fetch.test.mjs` re-exports and manual TF-14/TF-15 procedures.
+- **`browser-pool.mjs`** pool lifecycle (borrow/return/close, TTL restart, crash recovery) is tested manually via the TF/PT test procedures above, not in unit tests.
 
 The re-export barrel pattern (`fetch.mjs` re-exports from `browser.mjs` and `browser-pool.mjs`) means existing test imports continue to work without changes. Tests may import browser functions from either `fetch.mjs` (via re-exports) or `browser.mjs` directly — both paths resolve to the same implementation.

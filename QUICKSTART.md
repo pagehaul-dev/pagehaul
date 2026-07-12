@@ -117,7 +117,7 @@ pagehaul serve
 You'll see:
 
 ```
-pagehaul server v1.4.0 listening on http://localhost:7717
+pagehaul server listening on http://localhost:7717
   GET http://localhost:7717/scrape?url=<url>
   GET http://localhost:7717/health
   Ctrl+C to stop

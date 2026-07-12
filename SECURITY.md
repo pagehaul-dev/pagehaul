@@ -128,7 +128,7 @@ scrape.local {
 
 Run these checks before releases:
 ```bash
-cd ~/scrape
+cd pagehaul/src
 npm audit
 npm outdated
 grep -c 'version' node_modules/*/package.json | sort -t: -k2 -rn | head -5
