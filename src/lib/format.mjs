@@ -288,24 +288,24 @@ export function extractTables(html) {
 // ─── YAML FRONT MATTER ───────────────────────────────────────────────────────
 
 // ponytail: escape for YAML double-quoted strings — quotes, backslashes, newlines
-const _yv = (s) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ');
+const _escapeYamlValue = (s) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ');
 
 function buildFrontMatter(article, metadata) {
   const lines = ['---'];
-  if (article?.title) lines.push(`title: "${_yv(article.title)}"`);
-  if (article?.byline) lines.push(`author: "${_yv(article.byline)}"`);
-  if (metadata.openGraph.site_name) lines.push(`site: "${_yv(metadata.openGraph.site_name)}"`);
-  if (metadata.openGraph.type) lines.push(`type: "${_yv(metadata.openGraph.type)}"`);
-  if (metadata.openGraph.url) lines.push(`url: "${_yv(metadata.openGraph.url)}"`);
+  if (article?.title) lines.push(`title: "${_escapeYamlValue(article.title)}"`);
+  if (article?.byline) lines.push(`author: "${_escapeYamlValue(article.byline)}"`);
+  if (metadata.openGraph.site_name) lines.push(`site: "${_escapeYamlValue(metadata.openGraph.site_name)}"`);
+  if (metadata.openGraph.type) lines.push(`type: "${_escapeYamlValue(metadata.openGraph.type)}"`);
+  if (metadata.openGraph.url) lines.push(`url: "${_escapeYamlValue(metadata.openGraph.url)}"`);
   if (metadata.openGraph.description)
-    lines.push(`description: "${_yv(metadata.openGraph.description)}"`);
-  if (metadata.openGraph.image) lines.push(`image: "${_yv(metadata.openGraph.image)}"`);
-  if (metadata.twitterCard.card) lines.push(`twitter_card: "${_yv(metadata.twitterCard.card)}"`);
+    lines.push(`description: "${_escapeYamlValue(metadata.openGraph.description)}"`);
+  if (metadata.openGraph.image) lines.push(`image: "${_escapeYamlValue(metadata.openGraph.image)}"`);
+  if (metadata.twitterCard.card) lines.push(`twitter_card: "${_escapeYamlValue(metadata.twitterCard.card)}"`);
   if (metadata.jsonLd.length > 0) {
     lines.push('structured_data:');
     metadata.jsonLd.forEach((ld) => {
-      lines.push(`  - type: "${_yv(ld['@type'] || 'unknown')}"`);
-      if (ld.headline) lines.push(`    headline: "${_yv(ld.headline)}"`);
+      lines.push(`  - type: "${_escapeYamlValue(ld['@type'] || 'unknown')}"`);
+      if (ld.headline) lines.push(`    headline: "${_escapeYamlValue(ld.headline)}"`);
     });
   }
   lines.push('---');

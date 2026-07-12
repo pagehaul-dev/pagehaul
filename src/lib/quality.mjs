@@ -103,7 +103,7 @@ export function assessContentQuality(html) {
   const hasHtmlTag = lower.includes('<html');
   const hasBodyTag = lower.includes('<body');
   const hasRealContent = length > MIN_VALID_HTML_LENGTH;
-  const hasSPA_pattern = SPA_PATTERNS.some((p) => p.test(html));
+  const hasSpaPattern = SPA_PATTERNS.some((p) => p.test(html));
   const hasEmptyBody = /<body[^>]*>\s*<\/body>/i.test(html);
   const loginWall = detectLoginWall(html);
   const captcha = detectCaptcha(html);
@@ -116,7 +116,7 @@ export function assessContentQuality(html) {
     hasHtmlTag,
     hasBodyTag,
     hasRealContent,
-    hasSPA_pattern,
+    hasSpaPattern,
     hasEmptyBody,
     loginWall,
     captchaDetected: captcha.detected,
@@ -124,7 +124,7 @@ export function assessContentQuality(html) {
     cookieBannerDetected: cookieBanner,
     contentScore,
     likelyBroken: !hasDoctype && !hasHtmlTag && !hasRealContent,
-    likelySPA: hasSPA_pattern || (hasEmptyBody && !hasRealContent),
+    likelySPA: hasSpaPattern || (hasEmptyBody && !hasRealContent),
     // why: cookie banner does NOT auto-escalate — browser won't help (needs JS click).
     // cheerio post-processing in cleanHtml() handles removal.
     qualityPassed: contentScore >= 40 && !loginWall && !hasEmptyBody && !captcha.detected,
