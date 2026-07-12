@@ -278,7 +278,9 @@ export async function extractFromContext(context, url, opts = {}) {
       // SSRF: validate final URL even in navigation-failure recovery path
       const failedUrl = page.url();
       if (failedUrl && failedUrl !== url && !(await validateFinalUrl(failedUrl))) {
-        throw new Error(`SSRF blocked: redirected to ${new URL(failedUrl).hostname}`, {
+        let hostname = '(unknown)';
+        try { hostname = new URL(failedUrl).hostname || '(empty)'; } catch {}
+        throw new Error(`SSRF blocked: redirected to ${hostname}`, {
           cause: err,
         });
       }
