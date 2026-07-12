@@ -1,5 +1,5 @@
 #!/bin/bash
-set -e
+set -euo pipefail
 
 # pagehaul — One-line Installer
 # Usage: TERMUX_SCRAPER_REPO=https://github.com/YOU/pagehaul.git curl -fsSL <url>/install.sh | bash
