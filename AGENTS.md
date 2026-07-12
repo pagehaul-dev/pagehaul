@@ -50,9 +50,9 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | File | Role |
 |------|------|
 | `src/scrape.mjs` | CLI entry, dispatch, batch, crawl, serve subcommand (delegates CLI parsing to args.mjs) |
-| `src/serve.mjs` | HTTP server: /scrape, /crawl, /extract, /health. Version removed from / (SEC-020), in-flight dedup for concurrent identical scrapes (SEC-017), _ipHits rate limiter capped at 1000 (SEC-016), /crawl maxPages capped at 200 (SEC-007), retry count inversion fixed. Security sweep additions: SSRF validation before cache lookup, isNaN guards on query params, generic 500 error responses (no path/schema leak), Content-Security-Policy header on HTML responses, semaphore timeout for stuck requests |
+| `src/serve.mjs` | HTTP server: /scrape, /crawl, /extract, /health. Version removed from / (SEC-020), in-flight dedup for concurrent identical scrapes (SEC-017), _ipHits rate limiter capped at 1000 (SEC-016), /crawl maxPages capped at 200 (SEC-007), /crawl depth capped at 10 to match MCP handler, /crawl error messages redacted server-side, retry count inversion fixed. Security sweep additions: SSRF validation before cache lookup, isNaN guards on query params, generic 500 error responses (no path/schema leak), Content-Security-Policy header on HTML responses, semaphore timeout for stuck requests |
 | `src/lib/args.mjs` | CLI argument parsing: parseArgs, printHelp. Extracted from scrape.mjs |
-| `src/lib/mcp.mjs` | MCP server (4 tools) over stdio. Generic error responses hide internals from clients (SEC-027), readline sequential stdin processing eliminates buffer race condition (SEC-009), Number coercion + isNaN guards on crawl params to reject non-numeric depth/maxPages |
+| `src/lib/mcp.mjs` | MCP server (4 tools) over stdio. Generic error responses hide internals from clients (SEC-027), readline sequential stdin processing eliminates buffer race condition (SEC-009), Number coercion + isNaN guards on crawl params to reject non-numeric depth/maxPages, _withTimeout (120s) prevents stuck handlers from blocking subsequent requests |
 | `src/lib/engine.mjs` | Tier engine: autoEscalate, TIER_ORDER |
 | `src/lib/fetch.mjs` | HTTP tiers (ultralight, light) + re-exports browser and pool modules |
 | `src/lib/browser.mjs` | Browser tiers (balanced, heavy): launchScrape, extractFromContext, scrapeBalanced, scrapeHeavy |
@@ -140,3 +140,4 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - `_preCleanHtml` dedup (format.mjs): `extractReadable` and `htmlToMarkdown` share a single `_preCleanHtml` call instead of each running their own — strips cookie banners/popups/modals once.
 - Crawl norm lowercase (crawl.mjs): `norm` normalizes URLs to lowercase hostname — prevents same-domain check false negatives from case-sensitive hostname comparisons.
 - CLI maxPages cap (scrape.mjs): `--crawl-max-pages` capped at 200 — prevents runaway crawl on CLI, matches existing server and MCP cap.
+- MCP handler timeout (mcp.mjs): `_withTimeout` wraps every tool handler with a 120s timeout (matches browser tier timeout). A stuck handler (e.g. hung HTTP request) no longer blocks all subsequent requests on the stdio transport. Exported for testing.

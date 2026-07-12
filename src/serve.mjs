@@ -121,6 +121,19 @@ const RATE_MAX = 30; // max requests per window
 const _ipHits = new Map(); // ip -> [timestamps]
 
 const RATE_MAP_MAX = 1000;
+let _sweepCounter = 0;
+
+// why: deterministic pruning (every 100 calls) instead of Math.random() — same effective rate, testable
+function _pruneRateLimits(now) {
+  for (const [key, ts] of _ipHits) {
+    if (ts.every((t) => now - t >= RATE_WINDOW)) _ipHits.delete(key);
+  }
+  // why: cap map size — prevents unbounded growth from spoofed/rotating IPs
+  if (_ipHits.size > RATE_MAP_MAX) {
+    const sorted = [..._ipHits.entries()].sort((a, b) => Math.min(...a[1]) - Math.min(...b[1]));
+    for (let i = 0; i < sorted.length - RATE_MAP_MAX; i++) _ipHits.delete(sorted[i][0]);
+  }
+}
 
 function checkRateLimit(ip) {
   const now = Date.now();
@@ -128,17 +141,7 @@ function checkRateLimit(ip) {
   hits.push(now);
   _ipHits.set(ip, hits);
 
-  // ponytail: prune stale entries every ~100 calls (not every call — pruning is O(n) over all IPs)
-  if (Math.random() < 0.01) {
-    for (const [key, ts] of _ipHits) {
-      if (ts.every((t) => now - t >= RATE_WINDOW)) _ipHits.delete(key);
-    }
-    // why: cap map size — prevents unbounded growth from spoofed/rotating IPs
-    if (_ipHits.size > RATE_MAP_MAX) {
-      const sorted = [..._ipHits.entries()].sort((a, b) => Math.min(...a[1]) - Math.min(...b[1]));
-      for (let i = 0; i < sorted.length - RATE_MAP_MAX; i++) _ipHits.delete(sorted[i][0]);
-    }
-  }
+  if (++_sweepCounter % 100 === 0) _pruneRateLimits(now);
 
   return hits.length <= RATE_MAX;
 }
