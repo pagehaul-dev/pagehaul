@@ -37,6 +37,7 @@ async function _safeFetchWithRedirects(url, opts = {}) {
 }
 
 const _robotsCache = new Map();
+const MAX_ROBOTS_CACHE = 200;
 
 /**
  * Fetch and parse robots.txt for a given URL.
@@ -75,6 +76,10 @@ export async function fetchRobotsTxt(baseUrl) {
 
     const result = { disallow, allow, sitemap };
     _robotsCache.set(domain, result);
+    // why: cap cache size — prevents unbounded growth in long-running HTTP/MCP servers
+    if (_robotsCache.size > MAX_ROBOTS_CACHE) {
+      _robotsCache.delete(_robotsCache.keys().next().value);
+    }
     return result;
   } catch (err) {
     // ponytail: log fetch failure — silent failure makes robots.txt debugging impossible
