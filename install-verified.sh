@@ -34,8 +34,18 @@ if ! curl -fsSL "${BASE_URL}/install.sh.sha256" -o "$TMPDIR/install.sh.sha256"; 
 fi
 
 # why: SHA-256 verification — rejects any tampered script
+# why: shasum is the macOS equivalent of sha256sum (BSD coreutils)
 echo "Verifying integrity..."
-if ! (cd "$TMPDIR" && sha256sum -c install.sh.sha256); then
+VERIFY_CMD=""
+if command -v sha256sum &>/dev/null; then
+  VERIFY_CMD="sha256sum -c"
+elif command -v shasum &>/dev/null; then
+  VERIFY_CMD="shasum -a 256 -c"
+else
+  echo -e "${RED}Neither sha256sum nor shasum found. Cannot verify integrity.${NC}"
+  exit 1
+fi
+if ! (cd "$TMPDIR" && $VERIFY_CMD install.sh.sha256); then
   echo -e "${RED}Integrity check FAILED — script may have been tampered with.${NC}"
   echo "Do NOT run the script. Report this at: https://github.com/user/pagehaul/issues"
   exit 1
