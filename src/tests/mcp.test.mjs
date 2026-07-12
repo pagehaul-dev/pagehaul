@@ -1,6 +1,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleRequest, TOOLS } from '../lib/mcp.mjs';
+import { handleRequest, TOOLS, _withTimeout } from '../lib/mcp.mjs';
 
 // ─── tools/list ───────────────────────────────────────────────────────────────
 
@@ -194,5 +194,30 @@ describe('MCP unknown methods', () => {
     const parsed = JSON.parse(res);
     assert.ok(parsed.error);
     assert.equal(parsed.error.code, -32601);
+  });
+});
+
+// ─── _withTimeout ─────────────────────────────────────────────────────────────
+
+describe('_withTimeout', () => {
+  it('resolves if promise finishes before timeout', async () => {
+    const result = await _withTimeout(Promise.resolve('ok'), 1000);
+    assert.equal(result, 'ok');
+  });
+
+  it('rejects if promise exceeds timeout', async () => {
+    const slow = new Promise(() => {}); // never resolves
+    await assert.rejects(() => _withTimeout(slow, 50), /timed out/);
+  });
+
+  it('rejects with timeout message after expiry', async () => {
+    const slow = new Promise(() => {});
+    await assert.rejects(
+      () => _withTimeout(slow, 30),
+      (err) => {
+        assert.equal(err.message, 'Tool timed out after 0.03s');
+        return true;
+      },
+    );
   });
 });
