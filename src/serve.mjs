@@ -329,6 +329,8 @@ async function handleCrawl(req, res) {
   let maxPages = Math.min(parseInt(query.maxPages || '50', 10), 200);
   let delay = parseInt(query.delay || '1000', 10);
   if (isNaN(depth) || depth < 0) depth = 2;
+  // why: cap at 10 — matches MCP crawl handler. Each depth level multiplies pages exponentially.
+  if (depth > 10) depth = 10;
   if (isNaN(maxPages) || maxPages < 1) maxPages = 50;
   if (isNaN(delay) || delay < 0) delay = 1000;
 
