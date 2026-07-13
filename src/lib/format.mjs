@@ -176,6 +176,9 @@ export function cleanHtml(html) {
   // happy-dom backend has edge cases where on* attrs leak through on multi-element docs.
   // ponytail: universal strip — covers all ~100+ on* handlers, not just the 9 common ones.
   const $ = cheerio.load(cleaned);
+  // why: strip dangerous tags DOMPurify+happy-dom may not fully remove — same set as _preCleanHtml()
+  // but _preCleanHtml() only runs before Readability, not in the cleanHtml() HTML-output pipeline.
+  $('script, style, noscript, iframe, object, embed').remove();
   $('*').each((_, el) => {
     for (const attr of Object.keys(el.attribs || {})) {
       if (attr.startsWith('on')) $(el).removeAttr(attr);
