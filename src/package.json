@@ -4,6 +4,9 @@
   "description": "Lightweight web scraper CLI — outputs LLM-friendly Markdown, HTML, or JSON. Runs anywhere, even on your phone.",
   "type": "module",
   "main": "scrape.mjs",
+  "exports": {
+    ".": "./lib/index.mjs"
+  },
   "bin": {
     "pagehaul": "./pagehaul.mjs"
   },
