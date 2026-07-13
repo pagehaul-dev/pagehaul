@@ -10,7 +10,7 @@
 
 ## Reporting a Vulnerability
 
-Open a GitHub issue with label `security` or email [placeholder@email.com]. Do NOT post exploitable PoCs publicly.
+Open a GitHub issue with label `security` or email light-0x01@users.noreply.github.com. Do NOT post exploitable PoCs publicly.
 
 ---
 
