@@ -260,6 +260,17 @@ export async function extractFromContext(context, url, opts = {}) {
     await page.route(pattern, (r) => r.abort());
   }
 
+  // why: SSRF interceptor — Playwright applies routes LIFO, so registering
+  // AFTER block patterns means this fires FIRST on every request (sub-resources,
+  // redirects, navigation). Validates every URL before Chromium connects.
+  await page.route('**/*', async (route) => {
+    const reqUrl = route.request().url();
+    if (!(await validateFinalUrl(reqUrl))) {
+      return route.abort('blockedbyclient');
+    }
+    return route.continue();
+  });
+
   try {
     // why: skip clearDnsCache — the 5s TTL in ssrf.mjs already handles TOCTOU.
     // Clearing the global cache before every browser nav destroyed DNS results
