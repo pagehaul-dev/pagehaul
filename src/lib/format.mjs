@@ -92,6 +92,12 @@ const _turndown = new TurndownService({
   bulletListMarker: '-',
 });
 
+// why: strip data: URI links — they can embed arbitrary HTML/JS and pass through to markdown output
+_turndown.addRule('stripDataUri', {
+  filter: (node) => node.tagName === 'A' && /^data:/i.test(node.getAttribute('href') || ''),
+  replacement: () => '',
+});
+
 export function htmlToMarkdown(html) {
   return _turndown.turndown(html);
 }
@@ -289,7 +295,8 @@ export function extractTables(html) {
 // ─── YAML FRONT MATTER ───────────────────────────────────────────────────────
 
 // ponytail: escape for YAML double-quoted strings — quotes, backslashes, newlines
-const _escapeYamlValue = (s) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n]+/g, ' ');
+// why: \x85=NEL, \u2028=LINE SEPARATOR, \u2029=PARAGRAPH SEPARATOR — all break YAML double-quoted strings
+const _escapeYamlValue = (s) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n\x85\u2028\u2029]+/g, ' ');
 
 function buildFrontMatter(article, metadata) {
   const lines = ['---'];
@@ -379,9 +386,12 @@ export function formatOutput(html, url, format, { selector, showMetadata } = {})
       // why: --metadata adds YAML front matter for LLM context; off by default
       if (showMetadata) markdown += buildFrontMatter(article, metadata) + '\n\n';
       if (article?.content) {
-        const body = htmlToMarkdown(article.content);
-        const header = `# ${article.title}\n\n`;
-        const meta = article.byline ? `*By ${article.byline}*\n\n` : '';
+        // why: sanitize Readability output the same as fallback path — article.content may contain residual unsafe HTML
+        const _sanitizeMd = (s) => s.replace(/[()[\]]/g, '\\$&');
+        const body = htmlToMarkdown(cleanHtml(article.content));
+        const header = `# ${_sanitizeMd(article.title || '')}\n\n`;
+        const meta = article.byline
+          ? `*By ${_sanitizeMd(article.byline)}*\n\n` : '';
         markdown += header + meta + body;
       } else {
         markdown += htmlToMarkdown(cleanHtml(html));

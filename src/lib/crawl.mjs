@@ -63,6 +63,11 @@ export async function* crawl(seedUrl, opts = {}) {
   visited.add(norm(seedUrl));
 
   while (head < queue.length && pagesFetched < maxPages) {
+    // why: safety ceiling — prevents unbounded memory growth from dedup set on link-heavy sites
+    if (visited.size > 50000) {
+      log('[crawl] dedup ceiling reached (50K unique URLs), stopping discovery');
+      break;
+    }
     const { url, depth } = queue[head++];
 
     // SSRF: defense-in-depth — validate before every fetch

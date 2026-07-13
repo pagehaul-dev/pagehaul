@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -13,9 +16,9 @@ jobs:
       matrix:
         node-version: [24]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - name: Secret scanning
-        uses: gitleaks/gitleaks-action@v2
+        uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Shell script lint
@@ -24,12 +27,12 @@ jobs:
         # If CI fails here, fix the scripts (out of scope for this plan) or use shellcheck -S error to only fail on errors.
       - name: Shell syntax check
         run: bash -n install.sh && bash -n install-verified.sh && bash -n scripts/*.sh
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: ${{ matrix.node-version }}
       - run: cd src && npm ci
       - name: Security audit
-        run: cd src && npm audit --omit=dev --audit-level=high
+        run: cd src && npm audit --omit=dev --audit-level=moderate
       - name: Lint
         run: cd src && npm run lint
       - name: Format check

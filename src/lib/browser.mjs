@@ -114,6 +114,7 @@ const CHROMIUM_BASE_FLAGS = [
   '--disable-logging',
   '--hide-scrollbars',
   '--mute-audio',
+  '--js-flags=--max-old-space-size=256',
 ];
 
 // why: detect sandbox support — Termux/Android lacks the kernel features
@@ -169,6 +170,9 @@ export const HEAVY_BLOCK_PATTERNS = [
   '**/analytics/**',
   '**/tracking/**',
 ];
+
+// why: cache rebrowser-patches result — patch is idempotent, execFileSync blocks 1-5s per call
+let _patchApplied = false;
 
 // why: silent failure is OK — puppeteer-extra is optional. If unavailable,
 // we fall through to playwright. No need to warn on every invocation.
@@ -297,6 +301,12 @@ export async function extractFromContext(context, url, opts = {}) {
 
   const html = await page.content();
 
+  // why: 50MB DOM cap — matches HTTP tier MAX_BODY_SIZE, prevents OOM during serialization
+  const MAX_BODY_SIZE = 50 * 1024 * 1024;
+  if (html.length > MAX_BODY_SIZE) throw new Error(
+    `DOM exceeds 50MB limit (${(html.length / 1024 / 1024).toFixed(1)}MB)`
+  );
+
   // why: opt-in screenshot for debugging — saves full-page PNG after content is captured
   if (screenshot) {
     try {
@@ -342,14 +352,15 @@ async function launchScrape(
   const { engines, isFirefox } = _buildBrowserEngines(launchFlags);
 
   // ponytail: rebrowser-patches is CLI-only (no JS API) — apply via execFileSync at runtime.
-  // patch is idempotent — already-applied patches silently no-op.
-  if (!isFirefox) {
+  // patch is idempotent — already-applied patches silently no-op. _patchApplied caches per-process.
+  if (!isFirefox && !_patchApplied) {
     try {
       execFileSync(
         process.execPath,
         [require.resolve('rebrowser-patches/scripts/patcher.js'), 'patch', '--packageName', 'playwright-core'],
         { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore', timeout: 15000 },
       );
+      _patchApplied = true;
     } catch (e) {
       /* ponytail: patch failure is non-fatal — protects scrapes from incompatible playwright-core versions */
       console.warn?.('[pagehaul] rebrowser-patches failed (non-fatal):', e.message);

@@ -133,7 +133,12 @@ async function resolveAndCheck(hostname) {
 
   let results;
   try {
-    results = await dns.lookup(hostname, { all: true, verbatim: true });
+    // why: 5s timeout — prevents slow DNS server from stalling entire crawl
+    const DNS_TIMEOUT = 5000;
+    results = await Promise.race([
+      dns.lookup(hostname, { all: true, verbatim: true }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('DNS lookup timeout')), DNS_TIMEOUT)),
+    ]);
   } catch {
     dnsCacheSet(hostname, []);
     return null;

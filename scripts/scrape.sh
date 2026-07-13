@@ -1,4 +1,5 @@
 #!/bin/bash
+set -euo pipefail
 # Scrape wrapper — sources env vars, then runs the scraper
 SCRAPE_DIR="$HOME/scrape"
 
