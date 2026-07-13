@@ -193,16 +193,15 @@ export function _buildBrowserEngines(launchFlags = []) {
   const isFirefox = browser?.engine === 'firefox';
   const chromiumPath = getChromiumPath();
 
+  // ponytail: shared Firefox launcher — deduplicates primary + fallback paths
+  const launchFirefox = async () => {
+    const { firefox } = require('playwright-core');
+    return firefox.launch({ executablePath: browser.path, headless: true, args: launchFlags });
+  };
+
   const engines = [];
   if (isFirefox) {
-    engines.push({
-      name: 'playwright-firefox',
-      launch: async () => {
-        const { firefox } = require('playwright-core');
-        // ponytail: Firefox accepts --proxy-server via args in Playwright
-        return firefox.launch({ executablePath: browser.path, headless: true, args: launchFlags });
-      },
-    });
+    engines.push({ name: 'playwright-firefox', launch: launchFirefox });
   } else if (puppeteerExtra) {
     engines.push({
       name: 'puppeteer-extra',
@@ -212,14 +211,12 @@ export function _buildBrowserEngines(launchFlags = []) {
   }
   engines.push({
     name: isFirefox ? 'playwright-firefox-fallback' : 'playwright',
-    launch: async () => {
-      if (isFirefox) {
-        const { firefox } = require('playwright-core');
-        return firefox.launch({ executablePath: browser.path, headless: true, args: launchFlags });
-      }
-      const { chromium } = require('playwright-core');
-      return chromium.launch({ executablePath: chromiumPath, headless: true, args: launchFlags });
-    },
+    launch: isFirefox
+      ? launchFirefox
+      : async () => {
+          const { chromium } = require('playwright-core');
+          return chromium.launch({ executablePath: chromiumPath, headless: true, args: launchFlags });
+        },
   });
 
   return { engines, isFirefox };
@@ -394,7 +391,7 @@ async function launchScrape(
 
       return content;
     } catch (err) {
-      console.error(`[browser] ${engine.name} failed: ${err.message}`);
+      console.error(`[browser] ${engine.name} failed: ${err.message} (url: ${redactUrl(url)})`);
       if (idx === engines.length - 1) throw err;
     } finally {
       if (browser) _untrackBrowser(browser);

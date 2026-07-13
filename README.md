@@ -28,6 +28,20 @@ Then:
 pagehaul https://example.com --tier=auto --format=markdown
 ```
 
+<details>
+<summary>Example output</summary>
+
+```markdown
+# Example Domain
+
+This domain is for use in illustrative examples in documents. You may use this
+domain in literature without prior coordination or asking for permission.
+
+More information... [https://www.iana.org/domains/example](https://www.iana.org/domains/example)
+```
+
+</details>
+
 **New here?** See the [QUICKSTART.md](QUICKSTART.md) — 10 steps from zero to your first scrape.
 
 ---
