@@ -224,7 +224,10 @@ const TOOL_HANDLERS = {
       // why: isNaN guards — Math.min(NaN, 200) = NaN, which propagates into crawl.mjs
       const maxPages = Math.min(Number(args.maxPages) || 50, 50);
       const maxDepth = Math.min(Number(args.maxDepth) || 2, 10);
-      const delay = Number(args.delay) || 1000;
+      // why: isNaN guard — Number("-100") = -100 (truthy), bypasses || 1000 fallback.
+      // Minimum 1000ms prevents SSRF amplification via rapid-fire requests.
+      let delay = Number(args.delay) || 1000;
+      if (isNaN(delay) || delay < 1000) delay = 1000;
       for await (const page of crawl(args.url, {
         maxDepth,
         maxPages,
