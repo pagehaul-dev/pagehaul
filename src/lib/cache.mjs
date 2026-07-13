@@ -9,22 +9,22 @@ import { fileURLToPath } from 'url';
 import { createHash } from 'node:crypto';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const CACHE_DIR = path.join(__dirname, '..', '.cache');
+const DEFAULT_CACHE_DIR = path.join(__dirname, '..', '.cache');
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 100;
 
-// ponytail: one-time startup sweep — removes expired files accumulated across restarts
-let _sweepDone = false;
-function _sweepExpired() {
-  if (_sweepDone) return;
-  _sweepDone = true;
+// ponytail: one-time startup sweep per directory — removes expired files accumulated across restarts
+const _sweepDone = new Set();
+function _sweepExpired(cacheDir) {
+  if (_sweepDone.has(cacheDir)) return;
+  _sweepDone.add(cacheDir);
   try {
     const now = Date.now();
-    for (const f of fs.readdirSync(CACHE_DIR)) {
+    for (const f of fs.readdirSync(cacheDir)) {
       if (f === '.gitkeep') continue;
       try {
-        const stat = fs.statSync(path.join(CACHE_DIR, f));
-        if (now - stat.mtimeMs > CACHE_TTL_MS) fs.unlinkSync(path.join(CACHE_DIR, f));
+        const stat = fs.statSync(path.join(cacheDir, f));
+        if (now - stat.mtimeMs > CACHE_TTL_MS) fs.unlinkSync(path.join(cacheDir, f));
       } catch { /* file deleted between readdir and stat */ }
     }
   } catch { /* cache dir doesn't exist yet */ }
@@ -74,9 +74,12 @@ export function getCacheKey(url, tier, format, selector) {
  * @param {string} tier - The tier used
  * @param {string} format - The output format
  * @param {string} [selector] - Optional CSS selector for scoped extraction
+ * @param {Object} [opts] - Options
+ * @param {string} [opts.cacheDir] - Custom cache directory (default: .cache relative to module)
  * @returns {string|null} Cached content or null
  */
-export function cacheRead(url, tier, format, selector) {
+export function cacheRead(url, tier, format, selector, { cacheDir } = {}) {
+  const CACHE_DIR = cacheDir || DEFAULT_CACHE_DIR;
   try {
     const cacheFile = path.join(CACHE_DIR, getCacheKey(url, tier, format, selector));
     const stat = fs.statSync(cacheFile);
@@ -99,9 +102,12 @@ export function cacheRead(url, tier, format, selector) {
  * @param {string} format - The output format
  * @param {string} content - The formatted output to cache
  * @param {string} [selector] - Optional CSS selector for scoped extraction
+ * @param {Object} [opts] - Options
+ * @param {string} [opts.cacheDir] - Custom cache directory (default: .cache relative to module)
  */
-export function cacheWrite(url, tier, format, content, selector) {
-  _sweepExpired();
+export function cacheWrite(url, tier, format, content, selector, { cacheDir } = {}) {
+  const CACHE_DIR = cacheDir || DEFAULT_CACHE_DIR;
+  _sweepExpired(CACHE_DIR);
   try {
     fs.mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 });
     fs.writeFileSync(path.join(CACHE_DIR, getCacheKey(url, tier, format, selector)), content, { encoding: 'utf8', mode: 0o600 });

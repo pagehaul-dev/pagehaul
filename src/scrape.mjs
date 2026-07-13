@@ -345,6 +345,107 @@ async function runBatch(
   }
 }
 
+// ─── MODE HANDLERS ────────────────────────────────────────────────────────────
+// why: extracted from main() for library reusability and to keep main() under 120 lines.
+// Each handler is a self-contained mode that can be invoked programmatically or from CLI.
+
+/**
+ * Start the HTTP server mode.
+ * @param {Object} merged - Merged config+CLI args
+ */
+async function runServer(merged) {
+  const { startServer } = await import('./serve.mjs');
+  const port = merged.port || process.env.PAGEHAUL_PORT || 7717;
+  await startServer({ port });
+}
+
+/**
+ * Fetch and output URLs from a sitemap.
+ * @param {Object} merged - Merged config+CLI args
+ */
+async function runSitemap(merged) {
+  const { fetchSitemap } = await import('./lib/robots.mjs');
+  const sitemapUrl = typeof merged.sitemap === 'string' ? merged.sitemap : merged.url;
+  // Security: validate sitemap URL before fetching — prevents SSRF via --sitemap
+  if (!(await validateUrl(sitemapUrl))) {
+    throw new Error(`Sitemap URL blocked by SSRF protection — ${redactUrl(sitemapUrl)}`);
+  }
+  const urls = await fetchSitemap(sitemapUrl);
+  for (const u of urls) process.stdout.write(u + '\n');
+}
+
+/**
+ * Run structured extraction mode — fetches HTML via HTTP tiers, runs extractStructured(), outputs JSON.
+ * @param {Object} merged - Merged config+CLI args
+ */
+async function runExtract(merged) {
+  if (!merged.url) throw new Error('URL is required for extraction');
+  if (!(await validateUrl(merged.url))) {
+    throw new Error(`URL blocked by SSRF protection — ${redactUrl(merged.url)}`);
+  }
+
+  const noCache = merged['no-cache'] || merged.noCache;
+  if (!noCache) {
+    const cached = cacheRead(merged.url, 'light', 'extract');
+    if (cached) {
+      log(`[cache] HIT for ${redactUrl(merged.url)}`);
+      process.stdout.write(cached);
+      return;
+    }
+  }
+
+  log(`[extract] fetching ${redactUrl(merged.url)}`);
+  const startTime = Date.now();
+  const result = await fetchAndExtract(merged.url, merged.extract, { timeout: merged.timeout });
+  log(`[extract] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
+  const json = JSON.stringify(result, null, 2);
+  cacheWrite(merged.url, 'light', 'extract', json);
+  process.stdout.write(json);
+}
+
+/**
+ * Run BFS crawl mode — streams JSONL results to stdout.
+ * @param {Object} merged - Merged config+CLI args
+ */
+async function runCrawl(merged) {
+  // Security: validate seed URL before crawling — prevents SSRF via --crawl
+  if (!(await validateUrl(merged.url))) {
+    throw new Error(`Crawl seed URL blocked by SSRF protection — ${redactUrl(merged.url)}`);
+  }
+  const { crawl } = await import('./lib/crawl.mjs');
+  // why: isNaN guards — parseInt on non-numeric strings returns NaN, which propagates to crawl.mjs
+  let depth = parseInt(merged['crawl-depth'] || '2', 10);
+  if (isNaN(depth) || depth < 0) depth = 2;
+  if (depth > 10) depth = 10;
+  let maxPages = parseInt(merged['crawl-max-pages'] || '50', 10);
+  if (isNaN(maxPages) || maxPages < 1) maxPages = 50;
+  maxPages = Math.min(maxPages, 200);
+  // why: minimum 1000ms delay — prevents SSRF amplification (rapid-fire requests)
+  let delay = Number(merged.delay) || 1000;
+  if (isNaN(delay) || delay < 1000) delay = 1000;
+  log(`[crawl] maxDepth=${depth}, maxPages=${maxPages}, seed=${redactUrl(merged.url)}`);
+  try {
+    for await (const result of crawl(merged.url, {
+      maxDepth: depth,
+      maxPages,
+      delay,
+      checkRobots: merged['check-robots'],
+      log,
+    })) {
+      process.stdout.write(JSON.stringify(result) + '\n');
+    }
+  } catch (err) {
+    logError(`[crawl] error: ${err.message}`);
+    process.exit(1);
+  }
+}
+
+// ─── MAIN DISPATCH ────────────────────────────────────────────────────────────
+
+/**
+ * Parse CLI args, merge with config, and dispatch to the appropriate mode handler.
+ * Thin dispatcher — each mode handler owns its own logic.
+ */
 async function main() {
   const args = process.argv.slice(2);
 
@@ -378,12 +479,7 @@ async function main() {
   printBrowserInfo({ quiet: merged.quiet });
 
   // why: 'serve' subcommand — parseArgs captures it as url; start HTTP server mode
-  if (merged.url === 'serve') {
-    const { startServer } = await import('./serve.mjs');
-    const port = merged.port || process.env.PAGEHAUL_PORT || 7717;
-    await startServer({ port });
-    return;
-  }
+  if (merged.url === 'serve') return runServer(merged);
 
   // why: PROFILE env var (set by installer) determines tier cap.
   // 'lite' = only HTTP tiers (0-1), 'full' or unset = all tiers (0-3).
@@ -391,19 +487,7 @@ async function main() {
   const maxTierIdx = tierCap ? TIER_ORDER.indexOf(tierCap) : 3;
 
   // why: --sitemap is a standalone mode — fetch URLs from sitemap, no scraping
-  if (merged.sitemap) {
-    const { fetchSitemap } = await import('./lib/robots.mjs');
-    // Security: validate sitemap URL before fetching — prevents SSRF via --sitemap
-    const sitemapUrl = typeof merged.sitemap === 'string' ? merged.sitemap : merged.url;
-    if (!(await validateUrl(sitemapUrl))) {
-      throw new Error(`Sitemap URL blocked by SSRF protection — ${redactUrl(sitemapUrl)}`);
-    }
-    const urls = await fetchSitemap(
-      typeof merged.sitemap === 'string' ? merged.sitemap : merged.url,
-    );
-    for (const u of urls) process.stdout.write(u + '\n');
-    process.exit(0);
-  }
+  if (merged.sitemap) return runSitemap(merged);
 
   // why: --batch <file> is a special positional arg — parseArgs captures it as { batch: '<file>' }
   const batchFile = merged.batch && merged.batch !== true ? merged.batch : null;
@@ -462,70 +546,8 @@ async function main() {
     process.exit(0);
   }
 
-  // why: --extract is a separate mode — fetches HTML via HTTP tiers (no browser), runs
-  // extractStructured(), outputs JSON. Separate cache key space (format: 'extract') so
-  // extract results don't collide with markdown cache.
-  if (merged.extract) {
-    if (!merged.url) throw new Error('URL is required for extraction');
-
-    if (!(await validateUrl(merged.url))) {
-      throw new Error(`URL blocked by SSRF protection — ${redactUrl(merged.url)}`);
-    }
-
-    if (!merged['no-cache'] && !merged.noCache) {
-      const cached = cacheRead(merged.url, 'light', 'extract');
-      if (cached) {
-        log(`[cache] HIT for ${redactUrl(merged.url)}`);
-        process.stdout.write(cached);
-        process.exit(0);
-      }
-    }
-
-    log(`[extract] fetching ${redactUrl(merged.url)}`);
-    const startTime = Date.now();
-    const result = await fetchAndExtract(merged.url, merged.extract, { timeout: merged.timeout });
-    log(`[extract] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
-    const json = JSON.stringify(result, null, 2);
-    cacheWrite(merged.url, 'light', 'extract', json);
-    process.stdout.write(json);
-    process.exit(0);
-  }
-
-  // why: --crawl activates BFS crawl mode — JSONL output, separate from runScrape.
-  // Generic parser auto-captures --crawl, --crawl-depth, --crawl-max-pages.
-  if (merged.crawl) {
-    // Security: validate seed URL before crawling — prevents SSRF via --crawl
-    if (!(await validateUrl(merged.url))) {
-      throw new Error(`Crawl seed URL blocked by SSRF protection — ${redactUrl(merged.url)}`);
-    }
-    const { crawl } = await import('./lib/crawl.mjs');
-    // why: isNaN guards — parseInt on non-numeric strings returns NaN, which propagates to crawl.mjs
-    let depth = parseInt(merged['crawl-depth'] || '2', 10);
-    if (isNaN(depth) || depth < 0) depth = 2;
-    if (depth > 10) depth = 10;
-    let maxPages = parseInt(merged['crawl-max-pages'] || '50', 10);
-    if (isNaN(maxPages) || maxPages < 1) maxPages = 50;
-    maxPages = Math.min(maxPages, 200);
-    // why: minimum 1000ms delay — prevents SSRF amplification (rapid-fire requests)
-    let delay = Number(merged.delay) || 1000;
-    if (isNaN(delay) || delay < 1000) delay = 1000;
-    log(`[crawl] maxDepth=${depth}, maxPages=${maxPages}, seed=${redactUrl(merged.url)}`);
-    try {
-      for await (const result of crawl(merged.url, {
-        maxDepth: depth,
-        maxPages,
-        delay,
-        checkRobots: merged['check-robots'],
-        log,
-      })) {
-        process.stdout.write(JSON.stringify(result) + '\n');
-      }
-    } catch (err) {
-      logError(`[crawl] error: ${err.message}`);
-      process.exit(1);
-    }
-    process.exit(0);
-  }
+  if (merged.extract) return runExtract(merged);
+  if (merged.crawl) return runCrawl(merged);
 
   const result = await runScrape(merged.url, merged.tier || 'auto', merged.format || 'markdown', {
     out: merged.out,

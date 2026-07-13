@@ -4,6 +4,9 @@
   "description": "Lightweight web scraper CLI — outputs LLM-friendly Markdown, HTML, or JSON. Runs anywhere, even on your phone.",
   "type": "module",
   "main": "scrape.mjs",
+  "exports": {
+    ".": "./lib/index.mjs"
+  },
   "bin": {
     "pagehaul": "./pagehaul.mjs"
   },
@@ -35,7 +38,7 @@
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
     "cheerio": "^1.2.0",
-    "dompurify": "^3.4.11",
+    "dompurify": "^3.4.12",
     "happy-dom": "^20.10.6",
     "impit": "^0.14.2",
     "playwright-core": "^1.60.0",
@@ -44,10 +47,10 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
-    "eslint": "^10.5.0",
+    "eslint": "^10.7.0",
     "eslint-config-prettier": "^10.1.8",
     "globals": "^17.7.0",
-    "prettier": "^3.8.4"
+    "prettier": "^3.9.5"
   },
   "optionalDependencies": {
     "puppeteer-extra": "^3.3.6",
