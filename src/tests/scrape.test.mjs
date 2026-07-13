@@ -114,6 +114,16 @@ describe('SSRF hardening (IPv4-mapped IPv6, net.BlockList)', () => {
   it('blocks deprecated site-local fec0::', async () => {
     assert.ok(!(await validateUrl('http://[fec0::1]/admin')));
   });
+
+  it('blocks Teredo tunneling (2001::/32)', async () => {
+    // why: Teredo embeds private IPv4 in the lower 32 bits
+    assert.ok(!(await validateUrl('http://[2001:0000:4136:e378:8000:63bf:3fff:fdd2]/admin')));
+  });
+
+  it('blocks 6to4 tunneling (2002::/16)', async () => {
+    // why: 6to4 embeds public IPv4 in the lower 32 bits, but relay 192.88.99.0/24 is already blocked
+    assert.ok(!(await validateUrl('http://[2002:c0a8:0101::]/admin')));
+  });
 });
 
 // ─── Login Wall Detection ───────────────────────────────────────────────────
