@@ -46,7 +46,7 @@ import { fetchLight, fetchUltraLight } from './lib/fetch.mjs';
 import { extractStructured } from './lib/extract.mjs';
 import { execFileSync } from 'node:child_process';
 import { parseArgs, printHelp } from './lib/args.mjs';
-import { VERSION } from './serve.mjs';
+import { VERSION } from './lib/version.mjs';
 
 // ─── LOGGING ─────────────────────────────────────────────────────────────────
 // why: --quiet suppresses all stderr except errors; --verbose adds detail.
