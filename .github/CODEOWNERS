@@ -1,0 +1,7 @@
+# Default owner for everything
+* @light-0x01
+
+# Security-sensitive paths require explicit review
+src/lib/ssrf.mjs @light-0x01
+src/lib/browser.mjs @light-0x01
+src/lib/browser-pool.mjs @light-0x01
