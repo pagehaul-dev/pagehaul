@@ -170,16 +170,3 @@ async function _fetchLightImpl(url, options = {}) {
   throw new Error(`Too many redirects (>${MAX_HOPS})`);
 }
 
-// Re-export browser functions for backward compatibility.
-// New code should import directly from './browser.mjs'.
-export {
-  getAbortSignal,
-  triggerShutdown,
-  _resetAbortController,
-  BALANCED_BLOCK_PATTERNS,
-  HEAVY_BLOCK_PATTERNS,
-  extractFromContext,
-  scrapeBalanced,
-  scrapeHeavy,
-} from './browser.mjs';
-export { createBrowserPool, closeBrowserPool } from './browser-pool.mjs';
