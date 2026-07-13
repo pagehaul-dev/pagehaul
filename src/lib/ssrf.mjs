@@ -50,6 +50,8 @@ for (const [ip, prefix] of [
   ['fc00::', 7],        // ULA (RFC 4193, fc00::/7 = fc00::/8 + fd00::/8)
   ['fe80::', 10],       // Link-local (RFC 4291)
   ['fec0::', 10],       // Deprecated site-local
+  ['2001::', 32],       // Teredo tunneling (RFC 4380) — embeds private IPv4
+  ['2002::', 16],       // 6to4 tunneling (RFC 3056) — embeds private IPv4
 ]) {
   BLOCK_LIST_V6.addSubnet(ip, prefix, 'ipv6');
 }
@@ -131,12 +133,18 @@ async function resolveAndCheck(hostname) {
   const cached = dnsCacheGet(hostname);
   if (cached !== undefined) return cached.length > 0 ? cached : null;
 
+  // why: strip brackets from IPv6 hostnames — new URL('http://[2001:db8::1]/')
+  // returns hostname '[2001:db8::1]' with brackets, which breaks dns.lookup().
+  const lookupHost = hostname.startsWith('[') && hostname.endsWith(']')
+    ? hostname.slice(1, -1)
+    : hostname;
+
   let results;
   try {
     // why: 5s timeout — prevents slow DNS server from stalling entire crawl
     const DNS_TIMEOUT = 5000;
     results = await Promise.race([
-      dns.lookup(hostname, { all: true, verbatim: true }),
+      dns.lookup(lookupHost, { all: true, verbatim: true }),
       new Promise((_, reject) => setTimeout(() => reject(new Error('DNS lookup timeout')), DNS_TIMEOUT)),
     ]);
   } catch {
