@@ -42,8 +42,7 @@ import { loadConfig } from './lib/config.mjs';
 import { loadProxyList, createRotator, redactProxy } from './lib/proxy.mjs';
 import { triggerShutdown, extractFromContext, BALANCED_BLOCK_PATTERNS, HEAVY_BLOCK_PATTERNS } from './lib/browser.mjs';
 import { createBrowserPool, closeBrowserPool } from './lib/browser-pool.mjs';
-import { fetchLight, fetchUltraLight } from './lib/fetch.mjs';
-import { extractStructured } from './lib/extract.mjs';
+import { extractStructured, fetchAndExtract } from './lib/extract.mjs';
 import { execFileSync } from 'node:child_process';
 import { parseArgs, printHelp } from './lib/args.mjs';
 import { VERSION } from './lib/version.mjs';
@@ -484,16 +483,8 @@ async function main() {
 
     log(`[extract] fetching ${redactUrl(merged.url)}`);
     const startTime = Date.now();
-    let html;
-    try {
-      html = await fetchLight(merged.url, { timeout: merged.timeout });
-    } catch {
-      // ponytail: fallback to ultralight if light fails (e.g. anti-bot pages)
-      html = await fetchUltraLight(merged.url, { timeout: merged.timeout });
-    }
-    log(`[extract] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s, ${html.length} chars`);
-
-    const result = extractStructured(html, merged.extract, merged.url);
+    const result = await fetchAndExtract(merged.url, merged.extract, { timeout: merged.timeout });
+    log(`[extract] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
     const json = JSON.stringify(result, null, 2);
     cacheWrite(merged.url, 'light', 'extract', json);
     process.stdout.write(json);

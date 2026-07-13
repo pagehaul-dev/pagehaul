@@ -11,8 +11,7 @@ import { TIER_FETCH, autoEscalate } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { cacheRead, cacheWrite, normalizeUrl } from './lib/cache.mjs';
 import { withRetry } from './lib/retry.mjs';
-import { extractStructured } from './lib/extract.mjs';
-import { fetchLight, fetchUltraLight } from './lib/fetch.mjs';
+import { extractStructured, fetchAndExtract } from './lib/extract.mjs';
 import { VERSION } from './lib/version.mjs';
 const VALID_TIERS = ['auto', 'ultralight', 'light', 'balanced', 'heavy'];
 const VALID_FORMATS = ['markdown', 'html', 'json'];
@@ -306,15 +305,7 @@ async function handleExtract(req, res) {
   const cached = cacheRead(url, 'light', 'extract');
   if (cached) return jsonRes(res, 200, { ok: true, content: JSON.parse(cached), cached: true });
 
-  let html;
-  try {
-    html = await fetchLight(url, { timeout: Number(query.timeout) || 15000 });
-  } catch {
-    // ponytail: fallback to ultralight if light fails
-    html = await fetchUltraLight(url, { timeout: Number(query.timeout) || 15000 });
-  }
-
-  const result = extractStructured(html, extractSpec, url);
+  const result = await fetchAndExtract(url, extractSpec, { timeout: Number(query.timeout) || 15000 });
   cacheWrite(url, 'light', 'extract', JSON.stringify(result));
   jsonRes(res, 200, { ok: true, content: result });
 }

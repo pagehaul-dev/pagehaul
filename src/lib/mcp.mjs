@@ -255,22 +255,10 @@ const TOOL_HANDLERS = {
       });
     }
     try {
-      const [{ fetchLight, fetchUltraLight }, { extractStructured }] =
-        await Promise.all([
-          import('../lib/fetch.mjs'),
-          import('../lib/extract.mjs'),
-        ]);
+      const { fetchAndExtract } = await import('../lib/extract.mjs');
       const blocked = await _ssrfGuard(args.url, id);
       if (blocked) return blocked;
-      let html;
-      try {
-        html = await fetchLight(args.url);
-      } catch (e) {
-        console.error('[extract] light tier failed, falling back to ultralight');
-        // ponytail: fallback to ultralight if light fails
-        html = await fetchUltraLight(args.url);
-      }
-      const result = extractStructured(html, args.spec, args.url);
+      const result = await fetchAndExtract(args.url, args.spec);
       return rpcResult(id, {
         content: [{ type: 'text', text: JSON.stringify(result) }],
       });
