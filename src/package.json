@@ -1,6 +1,6 @@
 {
   "name": "pagehaul",
-  "version": "1.4.0",
+  "version": "1.5.0",
   "description": "Lightweight web scraper CLI — outputs LLM-friendly Markdown, HTML, or JSON. Runs anywhere, even on your phone.",
   "type": "module",
   "main": "scrape.mjs",
