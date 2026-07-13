@@ -499,14 +499,22 @@ async function main() {
       throw new Error(`Crawl seed URL blocked by SSRF protection — ${redactUrl(merged.url)}`);
     }
     const { crawl } = await import('./lib/crawl.mjs');
-    const depth = parseInt(merged['crawl-depth'] || '2', 10);
-    const maxPages = Math.min(parseInt(merged['crawl-max-pages'] || '50', 10), 200);
+    // why: isNaN guards — parseInt on non-numeric strings returns NaN, which propagates to crawl.mjs
+    let depth = parseInt(merged['crawl-depth'] || '2', 10);
+    if (isNaN(depth) || depth < 0) depth = 2;
+    if (depth > 10) depth = 10;
+    let maxPages = parseInt(merged['crawl-max-pages'] || '50', 10);
+    if (isNaN(maxPages) || maxPages < 1) maxPages = 50;
+    maxPages = Math.min(maxPages, 200);
+    // why: minimum 1000ms delay — prevents SSRF amplification (rapid-fire requests)
+    let delay = Number(merged.delay) || 1000;
+    if (isNaN(delay) || delay < 1000) delay = 1000;
     log(`[crawl] maxDepth=${depth}, maxPages=${maxPages}, seed=${redactUrl(merged.url)}`);
     try {
       for await (const result of crawl(merged.url, {
         maxDepth: depth,
         maxPages,
-        delay: Number(merged.delay) || 1000,
+        delay,
         checkRobots: merged['check-robots'],
         log,
       })) {

@@ -122,6 +122,7 @@ export function cacheWrite(url, tier, format, content, selector) {
       catch { /* already deleted by concurrent process */ }
     }
   } catch (err) {
-    console.warn('[cache] write failed:', err.message);
+    // ponytail: generic message — err.message may leak cache directory path
+    console.warn('[cache] write failed:', err.code || 'write error');
   }
 }

@@ -222,9 +222,13 @@ const TOOL_HANDLERS = {
       const blocked = await _ssrfGuard(args.url, id);
       if (blocked) return blocked;
       const results = [];
-      // why: isNaN guards — Math.min(NaN, 200) = NaN, which propagates into crawl.mjs
-      const maxPages = Math.min(Number(args.maxPages) || 50, 50);
-      const maxDepth = Math.min(Number(args.maxDepth) || 2, 10);
+      // why: isNaN + negative guards — Number("-100") = -100 (truthy), bypasses || fallback
+      let maxPages = Number(args.maxPages) || 50;
+      if (isNaN(maxPages) || maxPages < 1) maxPages = 50;
+      maxPages = Math.min(maxPages, 50);
+      let maxDepth = Number(args.maxDepth) || 2;
+      if (isNaN(maxDepth) || maxDepth < 0) maxDepth = 2;
+      if (maxDepth > 10) maxDepth = 10;
       // why: isNaN guard — Number("-100") = -100 (truthy), bypasses || 1000 fallback.
       // Minimum 1000ms prevents SSRF amplification via rapid-fire requests.
       let delay = Number(args.delay) || 1000;
