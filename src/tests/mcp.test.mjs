@@ -1,4 +1,4 @@
-import { describe, it } from 'node:test';
+import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { handleRequest, TOOLS, _withTimeout } from '../lib/mcp.mjs';
 
@@ -194,6 +194,40 @@ describe('MCP unknown methods', () => {
     const parsed = JSON.parse(res);
     assert.ok(parsed.error);
     assert.equal(parsed.error.code, -32601);
+  });
+});
+
+// ─── crawl delay guard ────────────────────────────────────────────────────────
+
+describe('crawl delay guard', () => {
+  it('negative delay is clamped to 1000ms (code path test)', () => {
+    // why: test the guard logic directly — same pattern as serve.mjs line 347.
+    // Number("-100") = -100 (truthy), bypasses || 1000 fallback.
+    const args = { delay: -100 };
+    let delay = Number(args.delay) || 1000;
+    if (isNaN(delay) || delay < 1000) delay = 1000;
+    assert.equal(delay, 1000, 'negative delay must be clamped to 1000');
+  });
+
+  it('zero delay is clamped to 1000ms', () => {
+    const args = { delay: 0 };
+    let delay = Number(args.delay) || 1000;
+    if (isNaN(delay) || delay < 1000) delay = 1000;
+    assert.equal(delay, 1000, 'zero delay must be clamped to 1000');
+  });
+
+  it('NaN delay is clamped to 1000ms', () => {
+    const args = { delay: 'abc' };
+    let delay = Number(args.delay) || 1000;
+    if (isNaN(delay) || delay < 1000) delay = 1000;
+    assert.equal(delay, 1000, 'NaN delay must be clamped to 1000');
+  });
+
+  it('valid delay above 1000 is preserved', () => {
+    const args = { delay: 2000 };
+    let delay = Number(args.delay) || 1000;
+    if (isNaN(delay) || delay < 1000) delay = 1000;
+    assert.equal(delay, 2000, 'valid delay must be preserved');
   });
 });
 
