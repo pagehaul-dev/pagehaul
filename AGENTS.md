@@ -93,7 +93,8 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 
 ## Gotchas
 
-- `happy-dom` replaces jsdom (~30-50% memory reduction) — provides `Window` + `DOMParser` for DOMPurify and Readability. DOMPurify's `<script>` strip doesn't work with happy-dom. `cleanHtml` relies on DOMPurify ALLOWED_TAGS which is insufficient with happy-dom — `_preCleanHtml` (runs before Readability only) does cheerio `.remove` for script/style/noscript. P0-2 pending: add cheerio tag stripping to `cleanHtml`.
+- `happy-dom` replaces jsdom (~30-50% memory reduction) — provides `Window` + `DOMParser` for DOMPurify and Readability. DOMPurify's `<script>` strip doesn't work with happy-dom. `cleanHtml` uses cheerio defense-in-depth: strips script/style/noscript/iframe/object/embed tags, on* handlers, and javascript: URIs. `_preCleanHtml` (runs before Readability only) does the same tag stripping for the markdown pipeline.
+- SSRF browser interceptor (browser.mjs): `page.route('**/*')` registered AFTER block patterns — Playwright applies routes LIFO, so this fires FIRST on every request (sub-resources, redirects, navigation). Uses `validateFinalUrl` for IP validation. Block patterns (ads/trackers) become dead code since the interceptor catches everything first, but they remain for defense-in-depth if the interceptor is ever removed.
 - `patch-playwright.sh` must be re-run after every `npm update playwright-core` — patches `process.platform` check to accept `"android"`
 - `--no-sandbox` is mandatory on Android/Termux — no workaround exists
 - `PLAYWRIGHT_BROWSERS_PATH=0` prevents Playwright from downloading its own Chromium
