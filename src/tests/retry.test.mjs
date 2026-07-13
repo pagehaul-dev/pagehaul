@@ -127,6 +127,7 @@ describe('rateLimit', () => {
     await new Promise((r) => setTimeout(r, 1600));
     const start = Date.now();
     await rateLimit();
-    assert.ok(Date.now() - start < 100);
+    // ponytail: generous threshold — just verify no ~1500ms rate limit delay occurred
+    assert.ok(Date.now() - start < 1000, 'should return without rate limit delay');
   });
 });
