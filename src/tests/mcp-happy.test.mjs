@@ -1,0 +1,286 @@
+// SPDX-License-Identifier: MIT
+/**
+ * MCP happy-path tool tests — all 4 tools with valid inputs.
+ * Separate file because mock.module() must run before import,
+ * and this file's mocks conflict with the error-path tests in mcp.test.mjs.
+ */
+import { describe, it, mock } from 'node:test';
+import assert from 'node:assert/strict';
+
+// ─── Mocks (BEFORE dynamic import) ────────────────────────────────────────────
+
+const _mockScrapeUrl = mock.fn(async (url, tier, format) => ({
+  content: `# Hello from ${url} (${tier}/${format})`,
+  tier: tier || 'auto',
+}));
+
+mock.module('../serve.mjs', {
+  exports: {
+    scrapeUrl: _mockScrapeUrl,
+    VERSION: '0.0.0-test',
+    parseQuery: () => ({}),
+    parseScrapeQuery: async () => ({}),
+    addCors: () => {},
+    checkRateLimit: () => true,
+    acquire: async () => {},
+    release: () => {},
+    RATE_MAX: 30,
+    MAX_CONCURRENT: 2,
+  },
+});
+
+const _mockValidateUrl = mock.fn(async (url) => {
+  // Block SSRF targets, allow everything else
+  if (url && /127\.0\.0\.1|localhost|169\.254|0\.0\.0\.0/.test(url)) return false;
+  return true;
+});
+
+const _mockCrawlResults = [{ url: 'https://example.com', html: '<h1>Page 1</h1>', depth: 0 }];
+
+const _mockCrawl = mock.fn(async function* () {
+  yield* _mockCrawlResults;
+});
+
+const _mockExtractResult = { fields: { title: 'Example' }, meta: { url: 'https://example.com' } };
+
+const _mockFetchSitemap = mock.fn(async () => [
+  'https://example.com/page1',
+  'https://example.com/page2',
+]);
+
+mock.module('../lib/ssrf.mjs', {
+  exports: { validateUrl: _mockValidateUrl, redactUrl: (u) => u },
+});
+
+mock.module('../lib/extract.mjs', {
+  exports: { fetchAndExtract: mock.fn(async () => _mockExtractResult) },
+});
+
+mock.module('../lib/crawl.mjs', {
+  exports: { crawl: _mockCrawl },
+});
+
+mock.module('../lib/robots.mjs', {
+  exports: { fetchSitemap: _mockFetchSitemap },
+});
+
+// Dynamic import AFTER mocks
+const { handleRequest, TOOLS } = await import('../lib/mcp.mjs');
+
+// ─── Helpers ──────────────────────────────────────────────────────────────────
+
+function _resetMocks() {
+  _mockScrapeUrl.mock.resetCalls();
+  _mockValidateUrl.mock.resetCalls();
+  _mockCrawl.mock.resetCalls();
+  _mockFetchSitemap.mock.resetCalls();
+  _mockValidateUrl.mock.mockImplementation(async (url) => {
+    if (url && /127\.0\.0\.1|localhost|169\.254|0\.0\.0\.0/.test(url)) return false;
+    return true;
+  });
+}
+
+// ─── Scrape tool ──────────────────────────────────────────────────────────────
+
+describe('MCP scrape tool (happy path)', () => {
+  it('scrapes a valid URL', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0', id: 1,
+      method: 'tools/call',
+      params: { name: 'scrape', arguments: { url: 'https://example.com' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.content[0].text.includes('Hello'));
+    assert.equal(_mockScrapeUrl.mock.callCount(), 1);
+  });
+
+  it('passes tier and format to scrapeUrl', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0', id: 2,
+      method: 'tools/call',
+      params: { name: 'scrape', arguments: { url: 'https://example.com', tier: 'heavy', format: 'json' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.content[0].text.includes('heavy/json'));
+  });
+
+  it('passes selector to scrapeUrl', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0', id: 3,
+      method: 'tools/call',
+      params: { name: 'scrape', arguments: { url: 'https://example.com', selector: 'article' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.content);
+    assert.equal(_mockScrapeUrl.mock.calls[0].arguments[3].selector, 'article');
+  });
+
+  it('returns _meta with tier and format', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0', id: 4,
+      method: 'tools/call',
+      params: { name: 'scrape', arguments: { url: 'https://example.com', format: 'html' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result._meta);
+    assert.equal(parsed.result._meta.format, 'html');
+  });
+
+  it('returns isError on scrapeUrl failure', async () => {
+    _resetMocks();
+    _mockScrapeUrl.mock.mockImplementation(async () => { throw new Error('fetch failed'); });
+    const res = await handleRequest({
+      jsonrpc: '2.0', id: 5,
+      method: 'tools/call',
+      params: { name: 'scrape', arguments: { url: 'https://example.com' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.includes('Error'));
+  });
+});
+
+// ─── Crawl tool ───────────────────────────────────────────────────────────────
+
+describe('MCP crawl tool (happy path)', () => {
+  it('crawls a valid URL', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0', id: 10,
+      method: 'tools/call',
+      params: { name: 'crawl', arguments: { url: 'https://example.com' } },
+    });
+    const parsed = JSON.parse(res);
+    const results = JSON.parse(parsed.result.content[0].text);
+    assert.equal(results.length, 1);
+    assert.equal(results[0].url, 'https://example.com');
+  });
+
+  it('passes maxDepth and maxPages', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0', id: 11,
+      method: 'tools/call',
+      params: { name: 'crawl', arguments: { url: 'https://example.com', maxDepth: 3, maxPages: 10 } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.content);
+  });
+
+  it('clamps negative delay to 1000ms', async () => {
+    _resetMocks();
+    await handleRequest({
+      jsonrpc: '2.0', id: 12,
+      method: 'tools/call',
+      params: { name: 'crawl', arguments: { url: 'https://example.com', delay: -100 } },
+    });
+    assert.equal(_mockCrawl.mock.callCount(), 1);
+    const opts = _mockCrawl.mock.calls[0].arguments[1];
+    assert.equal(opts.delay, 1000);
+  });
+
+  it('blocks SSRF URLs', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0', id: 13,
+      method: 'tools/call',
+      params: { name: 'crawl', arguments: { url: 'http://127.0.0.1/admin' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.includes('blocked by SSRF protection'));
+    assert.equal(_mockCrawl.mock.callCount(), 0);
+  });
+});
+
+// ─── Extract tool ─────────────────────────────────────────────────────────────
+
+describe('MCP extract tool (happy path)', () => {
+  it('extracts data from a valid URL', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0', id: 20,
+      method: 'tools/call',
+      params: { name: 'extract', arguments: { url: 'https://example.com', spec: 'title=h1|text' } },
+    });
+    const parsed = JSON.parse(res);
+    const result = JSON.parse(parsed.result.content[0].text);
+    assert.ok(result.fields);
+    assert.equal(result.fields.title, 'Example');
+  });
+
+  it('requires spec parameter', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0', id: 21,
+      method: 'tools/call',
+      params: { name: 'extract', arguments: { url: 'https://example.com' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.includes('spec parameter is required'));
+  });
+
+  it('blocks SSRF URLs', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0', id: 22,
+      method: 'tools/call',
+      params: { name: 'extract', arguments: { url: 'http://127.0.0.1/admin', spec: 'x=div' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.includes('blocked by SSRF protection'));
+  });
+});
+
+// ─── Map tool ─────────────────────────────────────────────────────────────────
+
+describe('MCP map tool (happy path)', () => {
+  it('fetches sitemap URLs', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0', id: 30,
+      method: 'tools/call',
+      params: { name: 'map', arguments: { url: 'https://example.com/sitemap.xml' } },
+    });
+    const parsed = JSON.parse(res);
+    const urls = JSON.parse(parsed.result.content[0].text);
+    assert.equal(urls.length, 2);
+    assert.equal(urls[0], 'https://example.com/page1');
+  });
+
+  it('filters SSRF-blocked sitemap URLs', async () => {
+    _resetMocks();
+    _mockFetchSitemap.mock.mockImplementation(async () => [
+      'https://example.com/ok',
+      'http://127.0.0.1/admin',
+      'https://example.com/also-ok',
+    ]);
+    const res = await handleRequest({
+      jsonrpc: '2.0', id: 31,
+      method: 'tools/call',
+      params: { name: 'map', arguments: { url: 'https://example.com/sitemap.xml' } },
+    });
+    const parsed = JSON.parse(res);
+    const urls = JSON.parse(parsed.result.content[0].text);
+    assert.equal(urls.length, 2);
+    assert.ok(!urls.includes('http://127.0.0.1/admin'));
+  });
+
+  it('blocks SSRF seed URL', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0', id: 32,
+      method: 'tools/call',
+      params: { name: 'map', arguments: { url: 'http://127.0.0.1/sitemap.xml' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.includes('blocked by SSRF protection'));
+  });
+});
