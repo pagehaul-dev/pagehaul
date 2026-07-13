@@ -29,6 +29,7 @@ mock.module('../lib/engine.mjs', {
     },
     autoEscalate: _mockAutoEscalate,
     TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'],
+    getRetryCount: (tier) => tier === 'ultralight' || tier === 'light' ? 2 : 1,
   },
 });
 mock.module('../lib/retry.mjs', {

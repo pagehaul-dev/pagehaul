@@ -7,7 +7,7 @@
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { validateUrl, redactUrl } from './lib/ssrf.mjs';
-import { TIER_FETCH, autoEscalate } from './lib/engine.mjs';
+import { TIER_FETCH, autoEscalate, getRetryCount } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { cacheRead, cacheWrite, normalizeUrl } from './lib/cache.mjs';
 import { withRetry } from './lib/retry.mjs';
@@ -66,9 +66,7 @@ async function scrapeUrl(url, tier, format, { selector } = {}) {
   } else {
     const fetchFn = TIER_FETCH[tier];
     if (!fetchFn) throw new Error(`Unknown tier: ${tier}`);
-    // why: HTTP tiers get more retries (2) — transient failures are common and cheap to retry.
-    // Browser tiers get fewer retries (1) — each retry launches a new Chromium instance (~200MB RAM).
-    const retries = tier === 'ultralight' || tier === 'light' ? 2 : 1;
+    const retries = getRetryCount(tier);
     html = await withRetry(() => fetchFn(url), tier, retries);
   }
   return { content: formatOutput(html, url, format, { selector }), tier };

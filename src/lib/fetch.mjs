@@ -24,24 +24,30 @@ try {
   /* undici unavailable — proxy support disabled */
 }
 
-// ─── Tier 0: UltraLight ─────────────────────────────────────────────────────
+// ─── Proxy Fallback Wrapper ──────────────────────────────────────────────────
+// why: deduplicated — both fetchUltraLight and fetchLight retry without proxy on failure.
+// SSRF protection runs before fetch functions, so direct connection is safe.
 
-/** Tier 0: impit anti-detection HTTP, ~30MB RAM. @returns {Promise<string>} Raw HTML */
-export async function fetchUltraLight(url, options = {}) {
+async function _withProxyFallback(impl, url, options) {
   try {
-    return await _fetchUltraLightImpl(url, options);
+    return await impl(url, options);
   } catch (err) {
-    // why: proxy fallback — if proxy fails, retry without proxy. SSRF protection
-    // runs before fetch functions, so direct connection is safe.
     if (options.proxy) {
       try {
-        return await _fetchUltraLightImpl(url, { ...options, proxy: undefined });
+        return await impl(url, { ...options, proxy: undefined });
       } catch {
-        throw err; // throw original error if direct also fails
+        throw err;
       }
     }
     throw err;
   }
+}
+
+// ─── Tier 0: UltraLight ─────────────────────────────────────────────────────
+
+/** Tier 0: impit anti-detection HTTP, ~30MB RAM. @returns {Promise<string>} Raw HTML */
+export function fetchUltraLight(url, options = {}) {
+  return _withProxyFallback(_fetchUltraLightImpl, url, options);
 }
 
 /** Internal implementation — called with or without proxy for fallback. */
@@ -95,21 +101,8 @@ async function _fetchUltraLightImpl(url, options = {}) {
 // ─── Tier 1: Light ──────────────────────────────────────────────────────────
 
 /** Tier 1: native fetch(), ~0MB RAM. Fastest for static HTML. @returns {Promise<string>} Raw HTML */
-export async function fetchLight(url, options = {}) {
-  try {
-    return await _fetchLightImpl(url, options);
-  } catch (err) {
-    // why: proxy fallback — if proxy fails, retry without proxy. SSRF protection
-    // runs before fetch functions, so direct connection is safe.
-    if (options.proxy) {
-      try {
-        return await _fetchLightImpl(url, { ...options, proxy: undefined });
-      } catch {
-        throw err; // throw original error if direct also fails
-      }
-    }
-    throw err;
-  }
+export function fetchLight(url, options = {}) {
+  return _withProxyFallback(_fetchLightImpl, url, options);
 }
 
 /** Internal implementation — called with or without proxy for fallback. */

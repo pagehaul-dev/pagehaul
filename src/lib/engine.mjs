@@ -19,6 +19,15 @@ export const TIER_FETCH = {
 };
 
 /**
+ * Get retry count for a tier. HTTP tiers get 2 (fast, cheap), browser tiers get 1 (expensive).
+ * @param {string} tier
+ * @returns {number}
+ */
+export function getRetryCount(tier) {
+  return tier === 'ultralight' || tier === 'light' ? 2 : 1;
+}
+
+/**
  * Auto-detect the best tier by escalating through TIER_ORDER up to maxTierIdx.
  * Stops at the first tier that produces acceptable content.
  * @param {string} url - URL to scrape
@@ -36,9 +45,7 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
     const isLast = idx === tiers.length - 1;
     try {
       const fetchFn = TIER_FETCH[tier];
-      // why: HTTP tiers get more retries (2) — transient failures are common and cheap to retry.
-      // Browser tiers get fewer retries (1) — each retry launches a new Chromium instance (~200MB RAM).
-      const retries = tier === 'ultralight' || tier === 'light' ? 2 : 1;
+      const retries = getRetryCount(tier);
       const html = await withRetry(() => fetchFn(url, options), tier, retries);
 
       const quality = assessContentQuality(html);
