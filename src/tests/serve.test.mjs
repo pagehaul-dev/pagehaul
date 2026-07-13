@@ -1,6 +1,48 @@
-import { describe, it } from 'node:test';
+import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import {
+
+// ─── scrapeUrl mock setup ────────────────────────────────────────────────────
+// why: scrapeUrl is defined inside serve.mjs — it depends on TIER_FETCH, autoEscalate,
+// withRetry, validateUrl, formatOutput. We mock these at module level before import.
+// mock.module MUST run before the dynamic import of serve.mjs.
+
+const _mockValidateUrl = mock.fn(async () => true);
+const _mockAutoEscalate = mock.fn(async () => '<html><body>auto content</body></html>');
+const _mockWithRetry = mock.fn(async (fn) => fn());
+const _mockFormatOutput = mock.fn((html, url, format) => `[${format}] ${html.slice(0, 50)}`);
+
+const _mockFetchUltralight = mock.fn(async () => '<html><body>ultralight</body></html>');
+const _mockFetchLight = mock.fn(async () => '<html><body>light</body></html>');
+const _mockFetchBalanced = mock.fn(async () => '<html><body>balanced</body></html>');
+const _mockFetchHeavy = mock.fn(async () => '<html><body>heavy</body></html>');
+
+mock.module('../lib/ssrf.mjs', {
+  exports: { validateUrl: _mockValidateUrl, redactUrl: (u) => u },
+});
+mock.module('../lib/engine.mjs', {
+  exports: {
+    TIER_FETCH: {
+      ultralight: _mockFetchUltralight,
+      light: _mockFetchLight,
+      balanced: _mockFetchBalanced,
+      heavy: _mockFetchHeavy,
+    },
+    autoEscalate: _mockAutoEscalate,
+    TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'],
+  },
+});
+mock.module('../lib/retry.mjs', {
+  exports: { withRetry: _mockWithRetry, rateLimit: mock.fn(async () => {}) },
+});
+mock.module('../lib/format.mjs', {
+  exports: { formatOutput: _mockFormatOutput },
+});
+mock.module('../lib/cache.mjs', {
+  exports: { cacheRead: () => null, cacheWrite: () => {}, normalizeUrl: (u) => u },
+});
+
+// Dynamic import AFTER mocks — serve.mjs binds to the mocked modules
+const {
   parseScrapeQuery,
   parseQuery,
   addCors,
@@ -10,7 +52,23 @@ import {
   release,
   RATE_MAX,
   MAX_CONCURRENT,
-} from '../serve.mjs';
+  scrapeUrl,
+} = await import('../serve.mjs');
+
+const _resetScrapeMocks = () => {
+  _mockValidateUrl.mock.resetCalls();
+  _mockValidateUrl.mock.mockImplementation(async () => true);
+  _mockAutoEscalate.mock.resetCalls();
+  _mockAutoEscalate.mock.mockImplementation(async () => '<html><body>auto content</body></html>');
+  _mockWithRetry.mock.resetCalls();
+  _mockWithRetry.mock.mockImplementation(async (fn) => fn());
+  _mockFormatOutput.mock.resetCalls();
+  _mockFormatOutput.mock.mockImplementation((html, url, format) => `[${format}] ${html.slice(0, 50)}`);
+  _mockFetchUltralight.mock.resetCalls();
+  _mockFetchLight.mock.resetCalls();
+  _mockFetchBalanced.mock.resetCalls();
+  _mockFetchHeavy.mock.resetCalls();
+};
 
 // ─── parseQuery ──────────────────────────────────────────────────────────────
 
@@ -220,5 +278,71 @@ describe('concurrency semaphore', () => {
     // Semaphore should still work — no orphan blocking
     await acquire();
     release();
+  });
+});
+
+// ─── scrapeUrl ───────────────────────────────────────────────────────────────
+
+describe('scrapeUrl', () => {
+  it('scrapes with specific tier via TIER_FETCH', async () => {
+    _resetScrapeMocks();
+    const result = await scrapeUrl('https://example.com', 'light', 'markdown');
+    assert.equal(result.tier, 'light');
+    assert.ok(result.content.includes('light'));
+    assert.equal(_mockFetchLight.mock.callCount(), 1);
+    assert.equal(_mockAutoEscalate.mock.callCount(), 0);
+  });
+
+  it('uses autoEscalate when tier is auto', async () => {
+    _resetScrapeMocks();
+    const result = await scrapeUrl('https://example.com', 'auto', 'html');
+    assert.equal(result.tier, 'auto');
+    assert.equal(_mockAutoEscalate.mock.callCount(), 1);
+    assert.equal(_mockFetchLight.mock.callCount(), 0);
+    assert.equal(_mockFetchUltralight.mock.callCount(), 0);
+  });
+
+  it('blocks SSRF URLs', async () => {
+    _resetScrapeMocks();
+    _mockValidateUrl.mock.mockImplementation(async () => false);
+    await assert.rejects(
+      () => scrapeUrl('http://127.0.0.1/admin', 'light', 'markdown'),
+      /SSRF protection/,
+    );
+  });
+
+  it('throws on unknown tier', async () => {
+    _resetScrapeMocks();
+    await assert.rejects(
+      () => scrapeUrl('https://example.com', 'turbo', 'markdown'),
+      /Unknown tier/,
+    );
+  });
+
+  it('passes selector to formatOutput', async () => {
+    _resetScrapeMocks();
+    await scrapeUrl('https://example.com', 'light', 'markdown', { selector: 'article' });
+    assert.equal(_mockFormatOutput.mock.callCount(), 1);
+    const args = _mockFormatOutput.mock.calls[0].arguments;
+    assert.equal(args[3].selector, 'article');
+  });
+
+  it('HTTP tiers get 2 retries, browser tiers get 1', async () => {
+    _resetScrapeMocks();
+    await scrapeUrl('https://example.com', 'ultralight', 'markdown');
+    assert.equal(_mockWithRetry.mock.callCount(), 1);
+    assert.equal(_mockWithRetry.mock.calls[0].arguments[2], 2);
+
+    _resetScrapeMocks();
+    await scrapeUrl('https://example.com', 'balanced', 'markdown');
+    assert.equal(_mockWithRetry.mock.callCount(), 1);
+    assert.equal(_mockWithRetry.mock.calls[0].arguments[2], 1);
+  });
+
+  it('formats output correctly', async () => {
+    _resetScrapeMocks();
+    _mockFormatOutput.mock.mockImplementation((html, url, format) => `FORMATTED:${format}`);
+    const result = await scrapeUrl('https://example.com', 'light', 'json');
+    assert.equal(result.content, 'FORMATTED:json');
   });
 });
