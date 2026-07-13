@@ -3,7 +3,8 @@
 // why: scrape.mjs and serve.mjs both need TIER_ORDER, TIER_FETCH, and the
 // auto-escalation loop. Extracting here avoids duplicating ~60 lines.
 
-import { fetchUltraLight, fetchLight, scrapeBalanced, scrapeHeavy } from './fetch.mjs';
+import { fetchUltraLight, fetchLight } from './fetch.mjs';
+import { scrapeBalanced, scrapeHeavy } from './browser.mjs';
 import { assessContentQuality } from './quality.mjs';
 import { withRetry } from './retry.mjs';
 import { redactUrl } from './ssrf.mjs';

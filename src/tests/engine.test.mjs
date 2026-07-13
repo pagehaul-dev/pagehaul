@@ -9,7 +9,11 @@ const scrapeBalanced = mock.fn(() => '<html><body><p>Good content</p></body></ht
 const scrapeHeavy = mock.fn(() => '<html><body><p>Good content</p></body></html>');
 
 mock.module('../lib/fetch.mjs', {
-  exports: { fetchUltraLight, fetchLight, scrapeBalanced, scrapeHeavy },
+  exports: { fetchUltraLight, fetchLight },
+});
+
+mock.module('../lib/browser.mjs', {
+  exports: { scrapeBalanced, scrapeHeavy },
 });
 
 const _withRetry = mock.fn((fn) => fn());

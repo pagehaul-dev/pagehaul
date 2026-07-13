@@ -349,7 +349,7 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
     if (_shuttingDown) return;
     _shuttingDown = true;
     try {
-      const { closeBrowserPool } = await import('../lib/fetch.mjs');
+      const { closeBrowserPool } = await import('../lib/browser-pool.mjs');
       await closeBrowserPool();
     } catch { /* ponytail: pool may not be initialized */ }
     process.exit(0);

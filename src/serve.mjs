@@ -417,7 +417,8 @@ export async function startServer({ port = 7717, host } = {}) {
     shuttingDown = true;
     console.error(`\n[serve] shutting down...`);
     try {
-      const { closeBrowserPool, triggerShutdown } = await import('./lib/fetch.mjs');
+      const { closeBrowserPool } = await import('./lib/browser-pool.mjs');
+      const { triggerShutdown } = await import('./lib/browser.mjs');
       await closeBrowserPool();
       triggerShutdown();
     } catch { /* ponytail: pool may not be initialized */ }
