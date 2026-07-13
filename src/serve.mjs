@@ -11,7 +11,7 @@ import { TIER_FETCH, autoEscalate, getRetryCount } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { cacheRead, cacheWrite, normalizeUrl } from './lib/cache.mjs';
 import { withRetry } from './lib/retry.mjs';
-import { extractStructured, fetchAndExtract } from './lib/extract.mjs';
+import { fetchAndExtract } from './lib/extract.mjs';
 import { VERSION } from './lib/version.mjs';
 const VALID_TIERS = ['auto', 'ultralight', 'light', 'balanced', 'heavy'];
 const VALID_FORMATS = ['markdown', 'html', 'json'];

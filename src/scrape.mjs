@@ -42,7 +42,7 @@ import { loadConfig } from './lib/config.mjs';
 import { loadProxyList, createRotator, redactProxy } from './lib/proxy.mjs';
 import { triggerShutdown, extractFromContext, BALANCED_BLOCK_PATTERNS, HEAVY_BLOCK_PATTERNS } from './lib/browser.mjs';
 import { createBrowserPool, closeBrowserPool } from './lib/browser-pool.mjs';
-import { extractStructured, fetchAndExtract } from './lib/extract.mjs';
+import { fetchAndExtract } from './lib/extract.mjs';
 import { execFileSync } from 'node:child_process';
 import { parseArgs, printHelp } from './lib/args.mjs';
 import { VERSION } from './lib/version.mjs';
