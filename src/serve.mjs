@@ -13,8 +13,7 @@ import { cacheRead, cacheWrite, normalizeUrl } from './lib/cache.mjs';
 import { withRetry } from './lib/retry.mjs';
 import { extractStructured } from './lib/extract.mjs';
 import { fetchLight, fetchUltraLight } from './lib/fetch.mjs';
-
-const VERSION = '1.4.0';
+import { VERSION } from './lib/version.mjs';
 const VALID_TIERS = ['auto', 'ultralight', 'light', 'balanced', 'heavy'];
 const VALID_FORMATS = ['markdown', 'html', 'json'];
 

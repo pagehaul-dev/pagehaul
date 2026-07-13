@@ -14,7 +14,8 @@
  *   { "command": "node", "args": ["src/lib/mcp.mjs"] }
  */
 
-import { scrapeUrl, VERSION } from '../serve.mjs';
+import { scrapeUrl } from '../serve.mjs';
+import { VERSION } from './version.mjs';
 import { validateUrl, redactUrl } from './ssrf.mjs';
 
 // why: lazy imports in each handler — crawl, fetch, extract, robots modules
