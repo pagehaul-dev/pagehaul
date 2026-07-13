@@ -49,13 +49,13 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 
 | File | Role |
 |------|------|
-| `src/scrape.mjs` | CLI entry, dispatch, batch, crawl, serve subcommand (delegates CLI parsing to args.mjs) |
-| `src/serve.mjs` | HTTP server: /scrape, /crawl, /extract, /health. Version removed from / (SEC-020), in-flight dedup for concurrent identical scrapes (SEC-017), _ipHits rate limiter capped at 1000 (SEC-016), /crawl maxPages capped at 50 (SEC-007), /crawl depth capped at 10, /crawl error messages redacted, retry count inversion fixed, IPv6-mapped IPv4 normalized via normalizeIp for consistent rate limiting, selector-aware cache key, minimum 1000ms crawl delay (SSRF amplification prevention), non-loopback TLS warning. Security sweep: SSRF validation before cache lookup, isNaN guards on query params, generic 500 errors (no path/schema leak), Content-Security-Policy header, semaphore timeout |
+| `src/scrape.mjs` | CLI entry, dispatch, batch, crawl, serve subcommand (delegates CLI parsing to args.mjs). Crawl params (depth, maxPages, delay) guarded with isNaN + range checks |
+| `src/serve.mjs` | HTTP server: /scrape, /crawl, /extract, /health. Exports scrapeUrl (shared orchestration for MCP and HTTP), acquire/release/MAX_CONCURRENT for semaphore testing. Version removed from / (SEC-020), in-flight dedup for concurrent identical scrapes (SEC-017), _ipHits rate limiter capped at 1000 (SEC-016), /crawl maxPages capped at 50 (SEC-007), /crawl depth capped at 10, /crawl error messages redacted, retry count inversion fixed, IPv6-mapped IPv4 normalized via normalizeIp for consistent rate limiting, selector-aware cache key, minimum 1000ms crawl delay (SSRF amplification prevention), non-loopback TLS warning. Security sweep: SSRF validation before cache lookup, isNaN guards on query params, generic 500 errors (no path/schema leak), Content-Security-Policy header, semaphore timeout |
 | `src/lib/args.mjs` | CLI argument parsing: parseArgs, printHelp. Extracted from scrape.mjs |
-| `src/lib/mcp.mjs` | MCP server (4 tools) over stdio. Generic error responses hide internals from clients (SEC-027), readline sequential stdin processing eliminates buffer race condition (SEC-009), Number coercion + isNaN guards on crawl params to reject non-numeric depth/maxPages, _withTimeout (120s) prevents stuck handlers from blocking subsequent requests |
-| `src/lib/engine.mjs` | Tier engine: autoEscalate, TIER_ORDER |
-| `src/lib/fetch.mjs` | HTTP tiers (ultralight, light) + re-exports browser and pool modules |
-| `src/lib/browser.mjs` | Browser tiers (balanced, heavy): launchScrape, extractFromContext, scrapeBalanced, scrapeHeavy |
+| `src/lib/mcp.mjs` | MCP server (4 tools) over stdio. Generic error responses hide internals from clients (SEC-027), readline sequential stdin processing eliminates buffer race condition (SEC-009), Number coercion + isNaN + range guards on crawl params to reject non-numeric/negative depth/maxPages/delay, _withTimeout (120s) prevents stuck handlers from blocking subsequent requests |
+| `src/lib/engine.mjs` | Tier engine: autoEscalate, TIER_ORDER, TIER_FETCH, getRetryCount |
+| `src/lib/fetch.mjs` | HTTP tiers (ultralight, light) + re-exports browser and pool modules. Deduplicated proxy fallback via shared _withProxyFallback wrapper |
+| `src/lib/browser.mjs` | Browser tiers (balanced, heavy): launchScrape, extractFromContext, scrapeBalanced, scrapeHeavy. Deduplicated Firefox launcher, URL redaction in error messages |
 | `src/lib/browser-pool.mjs` | Browser pool: createBrowserPool, closeBrowserPool (reuses one Chromium with incognito contexts) |
 | `src/lib/ssrf.mjs` | SSRF protection (DNS + net.BlockList) |
 | `src/lib/format.mjs` | DOMPurify + Readability + turndown output |
@@ -67,7 +67,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 273 unit tests
+cd src && npm test                    # Lint + format + 341 unit tests
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -159,3 +159,11 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - CI permissions (ci.yml): `permissions: contents: read` at workflow level — least-privilege GITHUB_TOKEN scoping.
 - CI audit level (ci.yml): `npm audit --audit-level=moderate` (was `high`) — blocks on moderate CVEs for tighter supply chain security.
 - scrape.sh strict mode (scripts/scrape.sh): Added `set -euo pipefail` — fails fast on pipeline errors, unset variables, and failed commands.
+- Crawl param type guards (SEC-036, scrape.mjs + mcp.mjs): isNaN + negative/range guards added to crawl params (depth, maxPages, delay). `Number(args.maxPages) || 50` previously passed through negative values. Minimum 1000ms delay enforced in CLI crawl path to prevent SSRF amplification.
+- Cache path leak fix (cache.mjs): `console.warn('[cache] write failed:', err.message)` changed to `err.code || 'write error'` — prevents cache directory path from leaking in error output.
+- Browser URL redaction (browser.mjs): Error messages in `launchScrape` now include `redactUrl(url)` — browser engine failure messages no longer expose raw URLs with potential credentials/PII.
+- Firefox launcher dedup (browser.mjs): Shared `launchFirefox` function extracted — used by both primary and fallback engine slots instead of duplicated inline launch code.
+- Proxy fallback dedup (fetch.mjs): `_withProxyFallback(impl, url, options)` wrapper extracts the retry-without-proxy-on-failure pattern used by both `fetchUltraLight` and `fetchLight`. Eliminates duplicate try/catch blocks.
+- getRetryCount extracted (engine.mjs): Retry count logic moved from inline in `autoEscalate` to exported `getRetryCount(tier)` function — used by both serve.mjs and scrape.mjs. HTTP tiers get 2 retries, browser tiers get 1.
+- CI matrix expansion (ci.yml): Test matrix expanded to Node 22+24 with macOS runner. Code coverage upload via codecov on Ubuntu + Node 24.
+- CODEOWNERS (CODEOWNERS): Security-sensitive paths (`ssrf.mjs`, `browser.mjs`, `browser-pool.mjs`) require explicit owner review.
