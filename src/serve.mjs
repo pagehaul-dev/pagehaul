@@ -213,9 +213,16 @@ function handleHealth(_req, res) {
   jsonRes(res, 200, { ok: true });
 }
 
+// why: normalize IPv6-mapped IPv4 — ::ffff:127.0.0.1 and 127.0.0.1 must share rate limit
+function normalizeIp(addr) {
+  if (!addr || addr === 'unknown') return 'unknown';
+  if (addr.startsWith('::ffff:')) return addr.slice(7);
+  return addr;
+}
+
 async function handleScrape(req, res) {
   // why: per-IP rate limit prevents OOM from rapid-fire scrape requests
-  const ip = req.socket?.remoteAddress || 'unknown';
+  const ip = normalizeIp(req.socket?.remoteAddress || 'unknown');
   if (!checkRateLimit(ip)) {
     return jsonRes(res, 429, { ok: false, error: 'Rate limit exceeded. Try again shortly.' });
   }
@@ -224,10 +231,10 @@ async function handleScrape(req, res) {
   try { await acquire(); } catch {
     return jsonRes(res, 429, { ok: false, error: 'Too many concurrent scrapes — try again shortly.' });
   }
+  let params;
   try {
     const query = parseQuery(req.url);
 
-    let params;
     try {
       params = await parseScrapeQuery(query);
     } catch (err) {
@@ -240,7 +247,7 @@ async function handleScrape(req, res) {
       return jsonRes(res, 400, { ok: false, error: `URL blocked by SSRF protection — ${redactUrl(params.url)}` });
     }
 
-    const cached = cacheRead(params.url, params.tier, params.format);
+    const cached = cacheRead(params.url, params.tier, params.format, params.selector);
     if (cached) {
       return jsonRes(res, 200, {
         ok: true,
@@ -259,7 +266,7 @@ async function handleScrape(req, res) {
       inflightPromise = scrapeUrl(params.url, params.tier, params.format, {
         selector: params.selector,
       }).then(({ content, tier }) => {
-        cacheWrite(params.url, tier, params.format, content);
+        cacheWrite(params.url, tier, params.format, content, params.selector);
         return { content, tier };
       }).finally(() => { _inflight.delete(dedupKey); });
       _inflight.set(dedupKey, inflightPromise);
@@ -330,13 +337,14 @@ async function handleCrawl(req, res) {
   // why: isNaN guards prevent NaN propagation (parseInt on non-numeric strings returns NaN)
   // Math.min(NaN, 200) = NaN, and setTimeout(fn, NaN) = setTimeout(fn, 0) = no delay
   let depth = parseInt(query.depth || '2', 10);
-  let maxPages = Math.min(parseInt(query.maxPages || '50', 10), 200);
+  let maxPages = Math.min(parseInt(query.maxPages || '50', 10), 50);
   let delay = parseInt(query.delay || '1000', 10);
   if (isNaN(depth) || depth < 0) depth = 2;
   // why: cap at 10 — matches MCP crawl handler. Each depth level multiplies pages exponentially.
   if (depth > 10) depth = 10;
   if (isNaN(maxPages) || maxPages < 1) maxPages = 50;
-  if (isNaN(delay) || delay < 0) delay = 1000;
+  // why: minimum 1000ms delay — prevents SSRF amplification (200 requests with delay=0)
+  if (isNaN(delay) || delay < 1000) delay = 1000;
 
   // why: streaming JSONL via chunked transfer encoding — each result written as it yields
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
@@ -423,6 +431,10 @@ export async function startServer({ port = 7717, host } = {}) {
   return new Promise((resolve) => {
     server.listen(port, host, () => {
       console.error(`pagehaul server v${VERSION} listening on http://${host}:${port}`);
+      // why: warn on non-loopback — traffic is unencrypted HTTP with no TLS
+      if (host !== '127.0.0.1' && host !== '::1' && host !== 'localhost') {
+        console.error(`  ⚠ WARNING: Binding to ${host} — traffic is unencrypted. Use a reverse proxy for TLS.`);
+      }
       console.error(`  GET http://localhost:${port}/scrape?url=<url>`);
       console.error(`  GET http://localhost:${port}/crawl?url=<url>&depth=2&maxPages=50`);
       console.error(`  GET http://localhost:${port}/extract?url=<url>&extract=<spec>`);

@@ -141,7 +141,7 @@ async function runScrape(
   }
 
   if (!noCache) {
-    const cached = cacheRead(url, tier, format);
+    const cached = cacheRead(url, tier, format, selector);
     if (cached) {
       log(`[cache] HIT for ${redactUrl(url)}`);
       return cached;
@@ -193,7 +193,7 @@ async function runScrape(
   }
 
   const output = formatOutput(html, url, format, { selector, showMetadata });
-  if (!noCache) cacheWrite(url, tier, format, output);
+  if (!noCache) cacheWrite(url, tier, format, output, selector);
 
   if (out) {
     // Security: resolve symlinks and validate output path stays within safe boundaries

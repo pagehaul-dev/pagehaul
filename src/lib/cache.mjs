@@ -60,10 +60,11 @@ export function normalizeUrl(url) {
  * @param {string} url - The scraped URL
  * @param {string} tier - The tier used (ultralight|light|balanced|heavy|auto)
  * @param {string} format - The output format (markdown|html|json)
+ * @param {string} [selector] - Optional CSS selector for scoped extraction
  * @returns {string} Cache key safe for filenames
  */
-export function getCacheKey(url, tier, format) {
-  return createHash('sha256').update(`${normalizeUrl(url)}|${tier}|${format}`).digest('hex').slice(0, 64);
+export function getCacheKey(url, tier, format, selector) {
+  return createHash('sha256').update(`${normalizeUrl(url)}|${tier}|${format}|${selector || ''}`).digest('hex').slice(0, 64);
 }
 
 /**
@@ -72,11 +73,12 @@ export function getCacheKey(url, tier, format) {
  * @param {string} url - The scraped URL
  * @param {string} tier - The tier used
  * @param {string} format - The output format
+ * @param {string} [selector] - Optional CSS selector for scoped extraction
  * @returns {string|null} Cached content or null
  */
-export function cacheRead(url, tier, format) {
+export function cacheRead(url, tier, format, selector) {
   try {
-    const cacheFile = path.join(CACHE_DIR, getCacheKey(url, tier, format));
+    const cacheFile = path.join(CACHE_DIR, getCacheKey(url, tier, format, selector));
     const stat = fs.statSync(cacheFile);
     if (Date.now() - stat.mtimeMs > CACHE_TTL_MS) {
       fs.unlinkSync(cacheFile);
@@ -96,12 +98,13 @@ export function cacheRead(url, tier, format) {
  * @param {string} tier - The tier used
  * @param {string} format - The output format
  * @param {string} content - The formatted output to cache
+ * @param {string} [selector] - Optional CSS selector for scoped extraction
  */
-export function cacheWrite(url, tier, format, content) {
+export function cacheWrite(url, tier, format, content, selector) {
   _sweepExpired();
   try {
     fs.mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(path.join(CACHE_DIR, getCacheKey(url, tier, format)), content, { encoding: 'utf8', mode: 0o600 });
+    fs.writeFileSync(path.join(CACHE_DIR, getCacheKey(url, tier, format, selector)), content, { encoding: 'utf8', mode: 0o600 });
     // LRU eviction: if too many entries, delete oldest
     // ponytail: race condition fix — statSync/unlinkSync can throw if concurrent
     // process deletes the file between readdirSync and statSync

@@ -222,7 +222,7 @@ const TOOL_HANDLERS = {
       if (blocked) return blocked;
       const results = [];
       // why: isNaN guards — Math.min(NaN, 200) = NaN, which propagates into crawl.mjs
-      const maxPages = Math.min(Number(args.maxPages) || 50, 200);
+      const maxPages = Math.min(Number(args.maxPages) || 50, 50);
       const maxDepth = Math.min(Number(args.maxDepth) || 2, 10);
       const delay = Number(args.delay) || 1000;
       for await (const page of crawl(args.url, {
