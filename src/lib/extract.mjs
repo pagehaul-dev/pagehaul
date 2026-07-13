@@ -12,6 +12,27 @@ const cheerio = require('cheerio');
 const MAX_FIELDS = 37;
 
 /**
+ * Fetch a URL via HTTP tiers (light → ultralight fallback) and extract structured data.
+ * Deduplicates the identical fetch+extract pattern across CLI, HTTP, and MCP entry points.
+ * @param {string} url - URL to fetch and extract from
+ * @param {string} spec - Extraction spec string (e.g. "title=h1|text")
+ * @param {Object} [opts] - Options
+ * @param {number} [opts.timeout] - Fetch timeout in ms (default: 15000)
+ * @returns {Promise<Object>} Extracted data with source attribution
+ */
+export async function fetchAndExtract(url, spec, { timeout } = {}) {
+  const { fetchLight, fetchUltraLight } = await import('./fetch.mjs');
+  let html;
+  try {
+    html = await fetchLight(url, { timeout: timeout || 15000 });
+  } catch {
+    // ponytail: fallback to ultralight if light fails (e.g. anti-bot pages)
+    html = await fetchUltraLight(url, { timeout: timeout || 15000 });
+  }
+  return extractStructured(html, spec, url);
+}
+
+/**
  * Parse --extract spec string into structured extraction plan.
  * @param {string} spec - e.g. "title=h1|text,price=.price|text"
  * @returns {Array<{field: string, selector: string, attr: string}>}
