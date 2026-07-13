@@ -323,11 +323,110 @@ function buildFrontMatter(article, metadata) {
   return lines.join('\n');
 }
 
+// ─── PER-FORMAT FUNCTIONS ─────────────────────────────────────────────────────
+
+/**
+ * Format as JSON — structured object with title, content, meta, links, tables.
+ * @param {string} html - Raw or scoped HTML
+ * @param {string} url - Source URL
+ * @param {Object} metadata - Extracted metadata
+ * @returns {string} JSON string
+ */
+function formatJson(html, url, metadata) {
+  const article = extractReadable(html, url);
+  const $ = cheerio.load(html);
+  const title = article?.title || $('title').text().trim() || '';
+  const description = $('meta[name="description"]').attr('content') || '';
+  const links = [];
+  $('a[href]').each((i, el) => {
+    const href = $(el).attr('href');
+    if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
+      links.push({ text: $(el).text().trim().slice(0, 100), href });
+    }
+  });
+  const tables = extractTables(html);
+  return JSON.stringify(
+    {
+      url,
+      title,
+      description,
+      content: article?.textContent || $('body').text().replace(/\s+/g, ' ').trim(),
+      excerpt: article?.excerpt || '',
+      htmlLength: html.length,
+      textLength: (article?.textContent || '').length,
+      linkCount: links.length,
+      links: links.slice(0, 50),
+      metadata,
+      tables: tables.map((t) => ({ headers: t.headers, rows: t.rows, csv: t.csv })),
+    },
+    null,
+    2,
+  );
+}
+
+/**
+ * Format as cleaned HTML via DOMPurify + cheerio.
+ * @param {string} html - Raw HTML
+ * @returns {string} Sanitized HTML
+ */
+function formatHtml(html) {
+  return cleanHtml(html);
+}
+
+/**
+ * Format as Markdown — Readability extraction + turndown conversion + link footer.
+ * Respects SCRAPER_MAX_TOKENS env var for truncation (~4 chars/token).
+ * @param {string} html - Raw or scoped HTML
+ * @param {string} url - Source URL
+ * @param {Object} metadata - Extracted metadata
+ * @param {Object} [opts] - Options
+ * @param {boolean} [opts.showMetadata] - Include YAML front matter
+ * @returns {string} Markdown text
+ */
+function formatMarkdown(html, url, metadata, { showMetadata } = {}) {
+  const article = extractReadable(html, url);
+  const $ = cheerio.load(html);
+  let markdown = '';
+  // why: --metadata adds YAML front matter for LLM context; off by default
+  if (showMetadata) markdown += buildFrontMatter(article, metadata) + '\n\n';
+  if (article?.content) {
+    // why: sanitize Readability output the same as fallback path — article.content may contain residual unsafe HTML
+    const _sanitizeMd = (s) => s.replace(/[()[\]]/g, '\\$&');
+    const body = htmlToMarkdown(cleanHtml(article.content));
+    const header = `# ${_sanitizeMd(article.title || '')}\n\n`;
+    const meta = article.byline
+      ? `*By ${_sanitizeMd(article.byline)}*\n\n` : '';
+    markdown += header + meta + body;
+  } else {
+    markdown += htmlToMarkdown(cleanHtml(html));
+  }
+  // Link footer: deduplicated URLs (like Jina Reader's X-With-Links-Summary)
+  const seen = new Set();
+  const urlList = [];
+  $('a[href]').each((i, el) => {
+    const href = $(el).attr('href');
+    if (!href || href.startsWith('#') || /^javascript:/i.test(href)) return;
+    // ponytail: compute resolved BEFORE dedup check — raw hrefs like /path vs /path/ miss each other
+    let resolved;
+    try { resolved = new URL(href, url).href; } catch { resolved = href; }
+    if (seen.has(resolved)) return;
+    seen.add(resolved);
+    // ponytail: strip newlines — they break [text](url) markdown syntax
+    const text = $(el).text().replace(/[\r\n]+/g, ' ').trim().slice(0, 80) || resolved;
+    urlList.push(`- [${text}](${resolved})`);
+  });
+  if (urlList.length > 0) {
+    markdown += `\n\n---\n\n## Links\n\n${urlList.join('\n')}`;
+  }
+  if (MAX_TOKENS > 0 && markdown.length > MAX_TOKENS * 4) {
+    markdown = markdown.slice(0, MAX_TOKENS * 4) + '\n\n[truncated to token budget]';
+  }
+  return markdown;
+}
+
 /**
  * Format scraped HTML into the requested output format.
- * - markdown: Readability extraction + turndown conversion + link footer
- * - html: cleaned HTML via cheerio
- * - json: structured object with title, content, meta, links, metadata, tables
+ * Dispatches to formatMarkdown, formatHtml, or formatJson.
  * Respects SCRAPER_MAX_TOKENS env var for truncation (~4 chars/token).
  * @param {string} html - Raw scraped HTML
  * @param {string} url - Source URL (used for link resolution and Readability)
@@ -347,80 +446,7 @@ export function formatOutput(html, url, format, { selector, showMetadata } = {})
 
   const metadata = extractMetadata(html);
 
-  switch (format) {
-    case 'json': {
-      const article = extractReadable(html, url);
-      const $ = cheerio.load(html);
-      const title = article?.title || $('title').text().trim() || '';
-      const description = $('meta[name="description"]').attr('content') || '';
-      const links = [];
-      $('a[href]').each((i, el) => {
-        const href = $(el).attr('href');
-        if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
-          links.push({ text: $(el).text().trim().slice(0, 100), href });
-        }
-      });
-      const tables = extractTables(html);
-      return JSON.stringify(
-        {
-          url,
-          title,
-          description,
-          content: article?.textContent || $('body').text().replace(/\s+/g, ' ').trim(),
-          excerpt: article?.excerpt || '',
-          htmlLength: html.length,
-          textLength: (article?.textContent || '').length,
-          linkCount: links.length,
-          links: links.slice(0, 50),
-          metadata,
-          tables: tables.map((t) => ({ headers: t.headers, rows: t.rows, csv: t.csv })),
-        },
-        null,
-        2,
-      );
-    }
-    case 'html':
-      return cleanHtml(html);
-    case 'markdown':
-    default: {
-      const article = extractReadable(html, url);
-      const $ = cheerio.load(html);
-      let markdown = '';
-      // why: --metadata adds YAML front matter for LLM context; off by default
-      if (showMetadata) markdown += buildFrontMatter(article, metadata) + '\n\n';
-      if (article?.content) {
-        // why: sanitize Readability output the same as fallback path — article.content may contain residual unsafe HTML
-        const _sanitizeMd = (s) => s.replace(/[()[\]]/g, '\\$&');
-        const body = htmlToMarkdown(cleanHtml(article.content));
-        const header = `# ${_sanitizeMd(article.title || '')}\n\n`;
-        const meta = article.byline
-          ? `*By ${_sanitizeMd(article.byline)}*\n\n` : '';
-        markdown += header + meta + body;
-      } else {
-        markdown += htmlToMarkdown(cleanHtml(html));
-      }
-      // Link footer: deduplicated URLs (like Jina Reader's X-With-Links-Summary)
-      const seen = new Set();
-      const urlList = [];
-      $('a[href]').each((i, el) => {
-        const href = $(el).attr('href');
-        if (!href || href.startsWith('#') || /^javascript:/i.test(href)) return;
-        // ponytail: compute resolved BEFORE dedup check — raw hrefs like /path vs /path/ miss each other
-        let resolved;
-        try { resolved = new URL(href, url).href; } catch { resolved = href; }
-        if (seen.has(resolved)) return;
-        seen.add(resolved);
-        // ponytail: strip newlines — they break [text](url) markdown syntax
-        const text = $(el).text().replace(/[\r\n]+/g, ' ').trim().slice(0, 80) || resolved;
-        urlList.push(`- [${text}](${resolved})`);
-      });
-      if (urlList.length > 0) {
-        markdown += `\n\n---\n\n## Links\n\n${urlList.join('\n')}`;
-      }
-      if (MAX_TOKENS > 0 && markdown.length > MAX_TOKENS * 4) {
-        markdown = markdown.slice(0, MAX_TOKENS * 4) + '\n\n[truncated to token budget]';
-      }
-      return markdown;
-    }
-  }
+  return { markdown: formatMarkdown, html: formatHtml, json: formatJson }[format || 'markdown'](
+    html, url, metadata, { showMetadata },
+  );
 }
