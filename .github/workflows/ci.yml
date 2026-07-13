@@ -11,10 +11,14 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       matrix:
-        node-version: [24]
+        os: [ubuntu-latest]
+        node-version: [22, 24]
+        include:
+          - os: macos-latest
+            node-version: 24
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - name: Secret scanning
@@ -23,8 +27,6 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Shell script lint
         run: shellcheck -S warning install.sh install-verified.sh scripts/*.sh
-        # why: -S warning = show warnings+errors but skip info-level noise. Scripts never linted — expect some warnings.
-        # If CI fails here, fix the scripts (out of scope for this plan) or use shellcheck -S error to only fail on errors.
       - name: Shell syntax check
         run: bash -n install.sh && bash -n install-verified.sh && bash -n scripts/*.sh
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
@@ -39,3 +41,9 @@ jobs:
         run: cd src && npm run format:check
       - name: Test
         run: cd src && npm test
+      - name: Upload coverage
+        if: matrix.os == 'ubuntu-latest' && matrix.node-version == 24
+        uses: codecov/codecov-action@13d1a1a838f66b7d0918c6b0f2f6d8c93c570752
+        with:
+          directory: src/coverage
+          fail_ci_if_error: false

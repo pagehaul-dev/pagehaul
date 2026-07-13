@@ -1,5 +1,9 @@
 # pagehaul
 
+[![CI](https://github.com/light-0x01/pagehaul/actions/workflows/ci.yml/badge.svg)](https://github.com/light-0x01/pagehaul/actions/workflows/ci.yml)
+[![npm version](https://img.shields.io/npm/v/pagehaul.svg)](https://www.npmjs.com/package/pagehaul)
+[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+
 > **Lightweight web scraper for AI agents and servers. Runs on 2.7GB RAM.**
 
 Scrape any website from your terminal or let your AI agent fetch the web. Clean Markdown for LLMs. 10 dependencies. MIT license. Zero infrastructure.
