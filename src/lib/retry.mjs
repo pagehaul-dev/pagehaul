@@ -5,22 +5,29 @@
 
 const DEFAULT_RATE_LIMIT_MS = 1500;
 
-let _nextAllowedTime = 0;
-
 /**
- * Rate-limit scrapes to 1.5s minimum between requests.
- * Blocks if called too soon after the previous scrape.
- * @returns {Promise<void>} Resolves when safe to proceed
+ * Create an isolated rate limiter with its own state.
+ * Use this for library consumers running multiple independent pipelines.
+ * @param {Object} [opts] - Options
+ * @param {number} [opts.intervalMs=1500] - Minimum ms between requests
+ * @returns {Function} Async rate-limit function
  */
-export async function rateLimit() {
-  const now = Date.now();
-  if (now < _nextAllowedTime) {
-    const wait = _nextAllowedTime - now;
-    console.error(`[rate-limit] waiting ${wait}ms...`);
-    await new Promise((r) => setTimeout(r, wait));
-  }
-  _nextAllowedTime = Date.now() + DEFAULT_RATE_LIMIT_MS;
+export function createRateLimiter({ intervalMs = DEFAULT_RATE_LIMIT_MS } = {}) {
+  let nextAllowedTime = 0;
+  return async function rateLimit() {
+    const now = Date.now();
+    if (now < nextAllowedTime) {
+      const wait = nextAllowedTime - now;
+      console.error(`[rate-limit] waiting ${wait}ms...`);
+      await new Promise((r) => setTimeout(r, wait));
+    }
+    nextAllowedTime = Date.now() + intervalMs;
+  };
 }
+
+// why: module-level singleton for CLI/server use — single pipeline, shared state is fine
+const _defaultLimiter = createRateLimiter();
+export const rateLimit = _defaultLimiter;
 
 // why: max 2 retries default — on a 2.7GB RAM device, 3+ retries risk OOM
 // from accumulated Chromium/process state. The auto-tier system handles
