@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Node.js >= 22** (required for `mock.module()` test support)
+- **Node.js >= 24.17.0** (required for security patches and `mock.module()` support)
 - **npm** (comes with Node)
 - **Chromium or Firefox** (for browser tier testing — `pagehaul` auto-detects installed browsers)
 - **Git**
