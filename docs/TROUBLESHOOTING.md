@@ -25,7 +25,7 @@ If it still fails, try without the heavy packages:
 ```bash
 cd ~/scrape
 npm install playwright-core cheerio @mozilla/readability turndown
-# You lose: anti-detection (ultralight) and stealth (Chromium)
+# You lose: TLS-fingerprinted HTTP (ultralight) and stealth (Chromium)
 # You keep: content cleanup, Markdown, all tiers except stealth
 ```
 

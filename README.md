@@ -6,7 +6,7 @@
 
 > **Lightweight web scraper for AI agents and servers. Runs on 2.7GB RAM.**
 
-Scrape any website from your terminal or let your AI agent fetch the web. Clean Markdown for LLMs. 10 dependencies. MIT license. Zero infrastructure.
+Scrape any website from your terminal or let your AI agent fetch the web. Clean Markdown for LLMs. 8 runtime dependencies. MIT license. Zero infrastructure.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install-verified.sh | bash
@@ -48,21 +48,21 @@ More information... [https://www.iana.org/domains/example](https://www.iana.org/
 
 ## Why pagehaul
 
-**The only scraper that runs on a $5 VPS and your phone — same code, same config.**
+**A scraper that runs on a $5 VPS and your phone — same code, same config.**
 
 | | pagehaul |
 |---|----------|
 | **Minimum RAM** | 2.7 GB (includes OS) |
-| **Dependencies** | 10 npm packages |
+| **Dependencies** | 8 npm packages |
 | **License** | MIT — no AGPL restrictions |
 | **Scraping tiers** | 4-tier auto-escalation (HTTP → browser, as needed) |
 | **Agent integration** | MCP server + HTTP API — plug into Claude, Codex, Cline |
 | **Deploy targets** | Linux VPS, macOS, Termux/Android |
 
-- **10 dependencies** vs 33-50+ for alternatives — installs in seconds
+- **8 runtime dependencies** vs 33-50+ for alternatives — installs in seconds
 - **~10-50MB idle** — HTTP tiers handle 70% of pages, no browser needed
 - **Runs anywhere** — $5 VPS, laptop, or Termux/Android. Same install, same CLI
-- **Clean Markdown output** — LLM-ready, 5-10x token savings vs raw HTML
+- **Clean Markdown output** — LLM-ready, clean Markdown vs raw HTML
 - **MIT license** — no AGPL restrictions, use it in commercial projects
 - **Private** — no API keys, no subscriptions, no data leaves your machine
 
@@ -271,12 +271,12 @@ pagehaul https://example.com --browser=firefox
 
 | | pagehaul | crawl4ai | firecrawl |
 |---|---|---|---|
-| **Dependencies** | 10 npm packages | 33 Python packages | 50+ npm + Docker |
+| **Dependencies** | 8 npm packages | 33 Python packages | 50+ npm + Docker |
 | **Install size** | 5-60 MB | 1.4 GB (Docker) | 3-4 GB (5 containers) |
 | **Min RAM** | 2.7 GB | 4 GB | 8 GB |
 | **Idle RAM** | ~10-50 MB (HTTP tiers) | 300 MB | 500 MB |
 | **Browser strategy** | On-demand, auto-escalate | Always-on pool | Always-on pool |
-| **Anti-detection** | impit TLS fingerprint + stealth plugin | LLM-based JS rewriting | Premium proxy network |
+| **TLS-compatible HTTP** | impit TLS fingerprint + stealth plugin | LLM-based JS rewriting | Premium proxy network |
 | **External services** | None | Redis | Redis + RabbitMQ + PostgreSQL |
 | **VPS support** | ✅ $5 VPS, laptop, phone | ✅ 4GB+ VPS | ❌ 8GB+ required |
 | **Agent integration** | MCP server + HTTP API | Python SDK | REST API + webhooks |
@@ -289,7 +289,7 @@ pagehaul https://example.com --browser=firefox
 | Feature | Description |
 |---------|-------------|
 | **4-tier auto-escalation** | impit (TLS fingerprint HTTP) → fetch() → Chromium+stealth → Chromium full. Stops at first success |
-| **Anti-detection** | impit TLS fingerprinting + puppeteer-extra stealth plugin |
+| **TLS-compatible HTTP** | impit TLS fingerprinting + rebrowser-patches |
 | **UA rotation** | 40 real Chrome/Firefox/Edge user agents, random per request |
 | **CAPTCHA detection** | Detects reCAPTCHA, hCaptcha, Cloudflare Turnstile, generic CAPTCHA |
 | **Proxy rotation** | Round-robin from file or env var, per-URL in batch mode |
@@ -378,9 +378,15 @@ pagehaul/
 
 ---
 
+## Responsible Use
+
+This tool fetches URLs you provide. Users are responsible for complying with website terms and applicable laws.
+
+---
+
 ## License
 
-MIT — do whatever you want with it.
+MIT — see [LICENSE](LICENSE) for full terms.
 
 ---
 

@@ -170,7 +170,7 @@ if [ -z "${PROFILE:-}" ]; then
   echo "  ${GREEN}[2] full${NC}  — All 4 tiers (ultralight + light + balanced + heavy)"
   echo "       • Requires a browser — uses ~150-350MB peak RAM"
   echo "       • Can scrape JavaScript-heavy SPAs and dynamic pages"
-  echo "       • Better detection of anti-bot measures"
+  echo "       • Better handling of JavaScript-heavy pages"
   if [ "$TOTAL_RAM_MB" -gt 0 ] && [ "$TOTAL_RAM_MB" -lt 4000 ]; then
     echo ""
     echo -e "  ${YELLOW}⚠  Your device has ${TOTAL_RAM_MB}MB RAM — lite is recommended.${NC}"
