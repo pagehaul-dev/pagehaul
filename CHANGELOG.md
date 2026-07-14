@@ -2,31 +2,63 @@
 
 ## [Unreleased]
 
+### Added
+- **Programmatic API** — `lib/index.mjs` exports `scrapeUrl()`, `crawlUrls()`, `extractStructured()` for library use
+- **Examples directory** — `examples/` with programmatic API usage samples
+- **CodeQL SAST scanning** in CI pipeline
+- **Release Please** automated release workflow
+- **Browser pool integration tests**
+- **MCP happy-path tool tests**
+- **scrapeUrl() tests** for shared pipeline
+
 ### Security
-- **Per-hop SSRF validation for robots.mjs redirects** — OWASP-mandated redirect chain validation. Each hop re-validates scheme, DNS, and IP classification. Prevents redirect-based SSRF bypass.
-- **Rate limiting on /extract endpoint** — Sliding-window rate limit (30/min/IP) on the /extract endpoint. Previously only /scrape was rate-limited.
-- **Orphaned semaphore cleanup on timeout** — HTTP server cleans up orphaned concurrency semaphore entries when requests timeout. Prevents semaphore leak that could block all concurrent requests.
-- **MCP 120s timeout on tool handlers** — Added 120-second timeout to MCP tool handler invocations. Prevents indefinite hangs when upstream fetch stalls.
-- **Error message redaction in /crawl endpoint** — Crawl endpoint error responses now strip internal details (file paths, stack traces) to prevent information leakage.
-- **Crawl depth cap at 10** — Server-side /crawl endpoint now caps maxDepth at 10 to match MCP handler limit. Prevents unbounded recursion.
+- **Browser-tier SSRF interceptor** — `page.route()` validates every outbound request in `extractFromContext()`. Prevents attacker-controlled redirect to cloud metadata.
+- **cleanHtml script/style tag stripping** — HTML output now strips `<script>`, `<style>`, and event handlers. DOMPurify + happy-dom doesn't strip `<script>` tags — cheerio defense-in-depth fills the gap.
+- **MCP crawl minimum delay guard** — Prevents abuse via negative or zero delay values.
+- **IPv6 bracket stripping + Teredo/6to4 blocking** — `resolveAndCheck()` strips brackets from IPv6 hostnames before DNS lookup. Added `2001::/32` (Teredo) and `2002::/16` (6to4) to IPv6 BlockList.
+- **NUL byte SSRF bypass guard** — Blocks URLs containing `\0` or `%00` before URL parsing. Node <24.17.0 truncates hostnames at NUL bytes.
+- **Per-hop SSRF validation for robots.mjs redirects** — OWASP-mandated redirect chain validation. Each hop re-validates scheme, DNS, and IP classification.
+- **Rate limiting on /extract endpoint** — Sliding-window rate limit (30/min/IP) on the /extract endpoint.
+- **Orphaned semaphore cleanup on timeout** — HTTP server cleans up orphaned concurrency semaphore entries when requests timeout.
+- **MCP 120s timeout on tool handlers** — Prevents indefinite hangs when upstream fetch stalls.
+- **Error message redaction in /crawl endpoint** — Crawl endpoint error responses now strip internal details.
+- **Crawl depth cap at 10** — Server-side /crawl endpoint now caps maxDepth at 10.
 
 ### Fixed
-- **Deterministic rate-limit map pruning** — Replaced probabilistic `Math.random() < 0.01` sweep with deterministic counter-based pruning (every 100 requests). Predictable memory behavior in long-running servers.
-- **Non-HTTP URL error recovery guard** — `extractFromContext` error path now handles non-HTTP URLs gracefully instead of producing empty hostname in error messages.
-- **robotsCache memory leak** — Added max-size cap (200 entries) with oldest-first eviction to the robots.txt cache. Prevents unbounded memory growth in long-running servers.
-- **macOS sed compatibility** — `sed -i` in shell scripts now uses `.bak` suffix for BSD sed compatibility on macOS.
-- **Shell safety improvements** — `install.sh` now uses `set -euo pipefail`. `install-verified.sh` adds macOS `shasum` fallback for `sha256sum`.
-- **macOS RAM detection** — `install.sh` now detects RAM via `sysctl hw.memsize` on macOS when `/proc/meminfo` is unavailable.
+- **Flaky retry timing test** — Replaced absolute timing assertion with relative comparison.
+- **Deterministic rate-limit map pruning** — Replaced probabilistic `Math.random() < 0.01` sweep with deterministic counter-based pruning (every 100 requests).
+- **Non-HTTP URL error recovery guard** — `extractFromContext` error path now handles non-HTTP URLs gracefully.
+- **robotsCache memory leak** — Added max-size cap (200 entries) with oldest-first eviction.
+- **macOS sed compatibility** — `sed -i` in shell scripts now uses `.bak` suffix for BSD sed compatibility.
+- **Shell safety improvements** — `install.sh` now uses `set -euo pipefail`. `install-verified.sh` adds macOS `shasum` fallback.
+- **macOS RAM detection** — `install.sh` now detects RAM via `sysctl hw.memsize` on macOS.
+- **isNaN guards** — CLI and MCP crawl parameters now reject non-numeric values.
+- **Cache path leak** — Error messages no longer expose internal filesystem paths.
+- **Package.json version alignment** — Aligned to `1.5.0` matching git tag.
 
 ### Changed
-- **Code readability improvements** — Renamed `_yv` → `_escapeYamlValue` (format.mjs) and `hasSPA_pattern` → `hasSpaPattern` (quality.mjs) for clarity.
+- **Refactored scrape.mjs** — Extracted `fetchAndExtract()`, mode handlers (`handleScrape`, `handleCrawl`, `handleExtract`), and `VERSION` to dedicated modules
+- **Removed fetch.mjs barrel re-exports** — Updated all imports to direct module paths
+- **Parameterized cache and retry** — Library use: `createCache()`, `createRetry()` accept options instead of reading globals
+- **Code readability improvements** — Renamed `_yv` → `_escapeYamlValue` and `hasSPA_pattern` → `hasSpaPattern` for clarity
+- **extract formatOutput() into per-format functions** — `formatMarkdown`, `formatHtml`, `formatJson` split from monolith
+- **URL redaction in browser.mjs errors** — All error paths now use `redactUrl()` from ssrf.mjs
 
 ### Removed
+- **puppeteer-extra dependency** — Benchmarks showed <5% stealth delta; `rebrowser-patches` covers critical evasions. Runtime deps reduced from 10 to 8.
 - **Unused test helper** — Removed `setup-mocks.mjs` (zero imports anywhere).
+- **Unused imports** — Cleaned up across source files.
 
 ### Docs
-- **Fixed 6 misleading/stale comments** across source files.
-- **Synced CLAUDE.md root shadow** with vault source.
+- **Replaced "anti-detection" language** — 7 locations across README, ARCHITECTURE, TROUBLESHOOTING, install.sh. Legal risk mitigation.
+- **Rewrote ARCHITECTURE.md dependency table** — Updated to match actual 8 runtime deps (was listing removed packages)
+- **Fixed dep count** — README now correctly says 8 runtime dependencies (was 10)
+- **Added Responsible Use section** — README
+- **Fixed SECURITY.md placeholder email** — Replaced with actual contact
+- **Added SPDX license headers** to all source files
+- **Added badges** — CI status, npm version, license to README
+- **Fixed 6 misleading/stale comments** across source files
+- **Synced CLAUDE.md root shadow** with vault source
 
 ## [1.4.0] — 2026-06-23
 
