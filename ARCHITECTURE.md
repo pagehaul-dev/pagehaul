@@ -22,7 +22,7 @@ scrape.mjs (entry point — ~421 lines)
           ┌─────────────────────────┼─────────────────────────┐
           ▼                         ▼                         ▼
   lib/fetch.mjs              lib/fetch.mjs             lib/fetch.mjs
-  (ultralight: got-scraping)  (light: fetch())  (balanced: Chromium+stealth/Firefox)
+  (ultralight: impit)  (light: fetch())  (balanced: Chromium+stealth/Firefox)
                                                                 (heavy: Chromium full)
           │                         │                         │
           │  UA rotation (lib/ua.mjs) on light + Chromium tiers
@@ -53,11 +53,14 @@ scrape.mjs (entry point — ~421 lines)
 src/
 ├── scrape.mjs          Entry point: CLI, dispatch, auto-scrape, batch (~421 lines)
 ├── serve.mjs           HTTP server: startServer, parseQuery, CORS, SSRF (~200 lines)
+├── pagehaul.mjs        ESM entry: imports scrape.mjs for programmatic use
 ├── lib/
 │   ├── ssrf.mjs        SSRF protection: validateUrl, validateFinalUrl
 │   ├── quality.mjs     Content quality: detectLoginWall, scoreContent, assessContentQuality (incl. CAPTCHA)
 │   ├── cache.mjs       Disk cache: getCacheKey, cacheRead, cacheWrite (LRU)
 │   ├── fetch.mjs       All 4 tiers: fetchUltraLight, fetchLight, scrapeBalanced, scrapeHeavy, launchScrape (lazy browser detection, Firefox support)
+│   ├── browser.mjs     Browser context: extractFromContext (SSRF-intercepted page.goto), waitForSelector
+│   ├── browser-pool.mjs Browser pool: getBrowser, releaseBrowser — Chromium lifecycle management
 │   ├── engine.mjs      Shared tier engine: TIER_ORDER, TIER_FETCH, autoEscalate (extracted from scrape.mjs)
 │   ├── format.mjs      Output: extractReadable, htmlToMarkdown, cleanHtml, formatOutput, extractTables, addLinkFooter, extractMetadata
 │   ├── retry.mjs       Error handling: withRetry (classification), rateLimit
@@ -66,7 +69,11 @@ src/
 │   ├── robots.mjs      Robots.txt compliance: fetchRobotsTxt, isAllowed (opt-in via --check-robots)
 │   ├── ua.mjs          User-Agent rotation: randomUA(), getUAs() — 40 real browser UAs
 │   ├── captcha.mjs     CAPTCHA detection: detectCaptcha() — reCAPTCHA, hCaptcha, Turnstile, generic
-│   └── proxy.mjs       Proxy rotation: loadProxyList(), createRotator() — round-robin from file
+│   ├── proxy.mjs       Proxy rotation: loadProxyList(), createRotator() — round-robin from file
+│   ├── args.mjs        CLI argument parsing: parseArgs, validateArgs, formatHelp
+│   ├── crawl.mjs       Multi-page crawl: bfsCrawl, discoverLinks, dedupe
+│   ├── extract.mjs     Structured extraction: extractStructured (selector, JSON, table, metadata)
+│   └── mcp.mjs         MCP server: JSON-RPC 2.0 over stdio, tools/call dispatch
 ├── tests/
 │   ├── scrape.test.mjs       Unit tests: SSRF, quality, format, CLI, UA, proxy, robots, CAPTCHA
 │   ├── serve.test.mjs        Server tests: query parsing, CORS, SSRF, validation
@@ -107,9 +114,9 @@ src/
 - **assessContentQuality**: Combines score + login wall + SPA detection + CAPTCHA detection → quality gate
 
 ### lib/fetch.mjs (Fetch Tiers)
-- **fetchUltraLight** (Tier 0): got-scraping, ~30MB RAM, anti-detection HTTP
+- **fetchUltraLight** (Tier 0): impit (TLS-compatible HTTP), ~30MB RAM
 - **fetchLight** (Tier 1): native fetch(), ~0MB RAM, for static HTML
-- **launchScrape**: Shared browser launcher — lazy browser detection via `detect.mjs`. When Chromium detected: puppeteer-extra with stealth plugin, playwright-core as fallback. When Firefox detected: playwright-core firefox (stealth plugin is Chromium-only)
+- **launchScrape**: Shared browser launcher — lazy browser detection via `detect.mjs`. When Chromium detected: rebrowser-patches + playwright-core. When Firefox detected: playwright-core firefox
 - **scrapeBalanced** (Tier 2): Chromium + stealth (~200MB RAM) or Firefox (~150MB RAM) via playwright-core, blocks images/fonts/analytics
 - **scrapeHeavy** (Tier 3): Chromium full, ~350MB RAM, networkidle wait
 
@@ -169,7 +176,7 @@ User runs: pagehaul https://example.com --tier=auto --format=markdown
 9. Rate limiter checks: wait if <1.5s since last scrape
 10. Cache check: miss (first time)
 11. Tier selector starts auto: try ultralight
-12. got-scraping fetches https://example.com with retry (1 attempt)
+12. impit fetches https://example.com with retry (1 attempt)
 13. Post-redirect SSRF check: validateFinalUrl() on resolved URL
 14. assessContentQuality() checks: content score >= 40, no login wall, no CAPTCHA, real body content
 15. If CAPTCHA detected: log and break (escalation won't help)
@@ -187,11 +194,11 @@ User runs: pagehaul https://example.com --tier=auto --format=markdown
 
 | Package | Version | Purpose | License |
 |---------|---------|---------|---------|
-| playwright-core | ^1.60.0 | Chromium automation (fallback) | Apache-2.0 |
-| puppeteer-extra | ^3.3.6 | Chromium stealth wrapper (primary) | MIT |
-| puppeteer-extra-plugin-stealth | ^2.11.2 | Anti-detection plugin | MIT |
-| got-scraping | ^4.2.1 | Anti-detection HTTP client | MIT |
-| cheerio | ^1.2.0 | HTML parsing | MIT |
+| impit | ^0.14.2 | TLS-compatible HTTP client | MIT |
+| playwright-core | ^1.60.0 | Browser automation (Chromium/Firefox) | Apache-2.0 |
+| cheerio | ^1.2.0 | HTML parsing for content extraction | MIT |
 | @mozilla/readability | ^0.6.0 | Article content extraction | Apache-2.0 |
-| turndown | ^7.2.4 | HTML to Markdown conversion | MIT |
-| jsdom | ^25.0.0 | DOM implementation for Readability | MIT |
+| turndown | ^7.2.4 | HTML-to-Markdown conversion | MIT |
+| dompurify | ^3.4.12 | XSS sanitization for HTML output | MPL-2.0/Apache-2.0 |
+| happy-dom | ^20.10.6 | DOM implementation for DOMPurify | MIT |
+| rebrowser-patches | ^1.0.19 | CDP detection fix for Chromium | MIT |
