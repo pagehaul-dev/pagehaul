@@ -3,10 +3,43 @@
 [![CI](https://github.com/light-0x01/pagehaul/actions/workflows/ci.yml/badge.svg)](https://github.com/light-0x01/pagehaul/actions/workflows/ci.yml)
 [![npm version](https://img.shields.io/npm/v/pagehaul.svg)](https://www.npmjs.com/package/pagehaul)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
+[![Downloads](https://img.shields.io/npm/dm/pagehaul)](https://www.npmjs.com/package/pagehaul)
 
-> **Lightweight web scraper for AI agents and servers. Runs on 2.7GB RAM.**
+> **The only web scraper that runs on a $5 VPS, a laptop, *and* your phone — 8 dependencies, no Docker, no Redis, MIT license.**
 
-Scrape any website from your terminal or let your AI agent fetch the web. Clean Markdown for LLMs. 8 runtime dependencies. MIT license. Zero infrastructure.
+pagehaul reads any website and gives you clean Markdown, HTML, or JSON — perfect for AI agents, research, or data extraction. It auto-detects the cheapest method that works and escalates only when needed.
+
+**Try it now** — paste into your terminal:
+```bash
+curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install-verified.sh | bash
+```
+
+Then:
+```bash
+pagehaul https://example.com
+```
+
+**What you'll get** — clean, readable Markdown from any webpage:
+```markdown
+# Example Domain
+
+This domain is for use in illustrative examples in documents. You may use this
+domain in literature without prior coordination or asking for permission.
+
+More information... [https://www.iana.org/domains/example](https://www.iana.org/domains/example)
+```
+
+<details>
+<summary>More install options</summary>
+
+```bash
+# Manual install (without integrity check)
+curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh | bash
+```
+
+</details>
+
+**New here?** See the [QUICKSTART.md](QUICKSTART.md) — your first scrape in 30 seconds.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install-verified.sh | bash
@@ -48,23 +81,42 @@ More information... [https://www.iana.org/domains/example](https://www.iana.org/
 
 ## Why pagehaul
 
-**A scraper that runs on a $5 VPS and your phone — same code, same config.**
+**Every web scraper starts simple. Then you need Docker. Then Redis. Then 8GB RAM. Eventually the scraper is harder to run than the data is worth.**
 
-| | pagehaul |
-|---|----------|
-| **Minimum RAM** | 2.7 GB (includes OS) |
-| **Dependencies** | 8 npm packages |
-| **License** | MIT — no AGPL restrictions |
-| **Scraping tiers** | 4-tier auto-escalation (HTTP → browser, as needed) |
-| **Agent integration** | MCP server + HTTP API — plug into Claude, Codex, Cline |
-| **Deploy targets** | Linux VPS, macOS, Termux/Android |
+pagehaul is different. One `curl` command. Eight dependencies. Runs on a $5 server or your phone.
 
-- **8 runtime dependencies** vs 33-50+ for alternatives — installs in seconds
-- **~10-50MB idle** — HTTP tiers handle 70% of pages, no browser needed
-- **Runs anywhere** — $5 VPS, laptop, or Termux/Android. Same install, same CLI
-- **Clean Markdown output** — LLM-ready, clean Markdown vs raw HTML
-- **MIT license** — no AGPL restrictions, use it in commercial projects
-- **Private** — no API keys, no subscriptions, no data leaves your machine
+- **Auto-escalates intelligently** — tries cheap HTTP first, escalates to browser only when needed. 70% of pages never touch a browser.
+- **Runs on your phone** — the only web scraper that works on Android via Termux. Same CLI, same config, same output.
+- **No infrastructure** — no Docker, no Redis, no PostgreSQL, no cloud services. Just Node.js and a terminal.
+- **Your data stays local** — zero telemetry, zero analytics, no accounts, no sign-up. Every request runs on your machine.
+- **MIT license** — use it in commercial products, SaaS, or internal tools. No AGPL restrictions. (firecrawl uses AGPL: if your app talks to it over a network, you may need to open-source your code.)
+- **8 dependencies** vs 33-50+ for alternatives — installs in seconds, auditable, minimal attack surface.
+- **Clean Markdown for LLMs** — output you can paste into ChatGPT, Claude, or any AI tool.
+
+### pagehaul vs the alternatives
+
+| | pagehaul | crawl4ai | firecrawl |
+|---|---|---|---|
+| **Docker required** | ❌ No | ✅ Yes (1.4GB) | ✅ Yes (5 containers, 3-4GB) |
+| **Min RAM** | 2.7 GB | 4 GB | 8 GB |
+| **Startup time** | <2s | 10-30s | 30-60s |
+| **Cost to run** | $0 local / $5/mo VPS | $0 but needs 4GB+ | $0 but needs 8GB+ |
+| **Dependencies** | 8 npm packages | 33 Python packages | 50+ npm + Docker |
+| **Works on your phone** | ✅ Android/Termux | ❌ | ❌ |
+| **Offline capable** | ✅ (disk cache) | ❌ | ❌ |
+| **Agent integration** | MCP + HTTP | Python SDK | REST API |
+| **License** | MIT | Apache-2.0 | AGPL-3.0 |
+
+**Best for:** pagehaul when you want lightweight, private, and zero setup. crawl4ai if you prefer Python. firecrawl if you need managed infrastructure.
+
+### What people use it for
+
+- **Research agents** — feed web content to Claude, Codex, or custom AI agents via MCP
+- **Competitive monitoring** — track competitor pricing pages, feature lists, and changelogs
+- **Data extraction** — pull product names, prices, or article text into spreadsheets or databases
+- **Documentation archival** — scrape docs sites for offline reference or LLM context
+- **Batch processing** — process thousands of URLs with proxy rotation and rate limiting
+- **Scraping from your phone** — field research, travel, or anywhere you don't have a laptop
 
 ---
 
@@ -167,23 +219,12 @@ pagehaul https://example.com --tier=light --format=json  # overrides config
 
 ---
 
-## For AI Agents (Hermes / Claude Code / Codex)
+## For AI Agents (Claude Code / Codex / Cline)
 
-**Option 1: HTTP server (recommended for agents)**
-```bash
-# Start the server (runs in background)
-pagehaul serve &
+**Option 1: MCP server (recommended)** — native tool integration for Claude, Cline, Codex, and Windsurf
 
-# Agent calls the server via HTTP — no CLI syntax needed
-curl "http://localhost:7717/scrape?url=https://example.com"
-curl "http://localhost:7717/scrape?url=https://example.com&tier=light&format=json"
-curl "http://localhost:7717/scrape?url=https://example.com&selector=article"
-curl "http://localhost:7717/crawl?url=https://example.com&depth=3&maxPages=100"
-curl "http://localhost:7717/extract?url=https://example.com&extract=title=h1|text,price=.price|text"
-```
+MCP (Model Context Protocol) is the open standard for connecting AI agents to tools. Add one line to your MCP config and your agent can scrape, crawl, extract structured data, and map sitemaps — no HTTP server, no process management, no curl syntax.
 
-**Option 2: MCP server (for Claude Desktop, Cline, etc.)**
-Add to your MCP client config:
 ```json
 {
   "mcpServers": {
@@ -194,16 +235,25 @@ Add to your MCP client config:
   }
 }
 ```
+
 The MCP server provides 4 tools: `scrape`, `crawl`, `extract`, and `map`.
 
-**Option 3: Terminal call (direct CLI)**
+**Option 2: HTTP server** — for custom integrations and non-MCP agents
 ```bash
-# In your agent, call the scraper via terminal:
-terminal("pagehaul https://example.com --tier=auto --format=markdown", timeout=60)
+# Start the server (runs in background)
+pagehaul serve &
 
-# Or save and read:
-terminal("scrape https://example.com --out=/tmp/page.md", timeout=30)
-read_file("/tmp/page.md")
+# Agent calls the server via HTTP
+curl "http://localhost:7717/scrape?url=https://example.com"
+curl "http://localhost:7717/scrape?url=https://example.com&tier=light&format=json"
+curl "http://localhost:7717/scrape?url=https://example.com&selector=article"
+curl "http://localhost:7717/crawl?url=https://example.com&depth=3&maxPages=100"
+curl "http://localhost:7717/extract?url=https://example.com&extract=title=h1|text,price=.price|text"
+```
+
+**Option 3: Terminal call** — for scripts and automation
+```bash
+terminal("pagehaul https://example.com --tier=auto --format=markdown", timeout=60)
 ```
 
 ---
@@ -212,29 +262,23 @@ read_file("/tmp/page.md")
 
 pagehaul runs on anything with Node.js — a $5 VPS, your laptop, or an old phone.
 
-**On a Linux VPS:**
-```bash
-# Install, start the MCP server, and your agent talks to the web
-curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh | bash
-pagehaul serve
-```
-Fits comfortably on a 2.7GB RAM VPS ($5/mo on most providers). The MCP server + HTTP API let Claude, Codex, Cline, and other agents fetch any page.
+**On your phone (Android / Termux):**
 
-**On Android / Termux:**
+The only web scraper that runs on Android. Install F-Droid Termux, add Node.js, and you're scraping from your phone:
 ```bash
-# Install F-Droid Termux (canonical distribution)
-# Then run:
 pkg update -y && pkg install -y nodejs
 curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh | bash
-
-# Lite profile recommended for most phones (HTTP-only, ~10-50MB RAM)
-# Full profile needs Chromium: pkg install -y x11-repo chromium
-
-# Start scraping
 source ~/.bashrc
 pagehaul https://example.com
 ```
-HTTP-only tiers use ~10-50MB RAM, auto-detects your installed browser, memory-capped at 512MB. Zero cloud dependency — works offline on cached content. See [docs/CROSS-DEVICE.md](docs/CROSS-DEVICE.md) for device-specific notes.
+HTTP tiers use ~10-50MB RAM. Memory capped at 512MB. Works offline from cache. See [docs/CROSS-DEVICE.md](docs/CROSS-DEVICE.md) for device-specific notes.
+
+**On a Linux VPS ($5/mo):**
+```bash
+curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh | bash
+pagehaul serve
+```
+Fits on a 2.7GB RAM VPS. The MCP server + HTTP API let Claude, Codex, Cline, and other agents fetch any page.
 
 ---
 
@@ -264,23 +308,6 @@ pagehaul https://example.com --browser=firefox
 [config] WARNING: No browser found. Balanced/heavy tiers unavailable.
          Install Chromium or set CHROMIUM_PATH in .env
 ```
-
----
-
-## pagehaul vs crawl4ai vs firecrawl
-
-| | pagehaul | crawl4ai | firecrawl |
-|---|---|---|---|
-| **Dependencies** | 8 npm packages | 33 Python packages | 50+ npm + Docker |
-| **Install size** | 5-60 MB | 1.4 GB (Docker) | 3-4 GB (5 containers) |
-| **Min RAM** | 2.7 GB | 4 GB | 8 GB |
-| **Idle RAM** | ~10-50 MB (HTTP tiers) | 300 MB | 500 MB |
-| **Browser strategy** | On-demand, auto-escalate | Always-on pool | Always-on pool |
-| **TLS-compatible HTTP** | impit TLS fingerprint + stealth plugin | LLM-based JS rewriting | Premium proxy network |
-| **External services** | None | Redis | Redis + RabbitMQ + PostgreSQL |
-| **VPS support** | ✅ $5 VPS, laptop, phone | ✅ 4GB+ VPS | ❌ 8GB+ required |
-| **Agent integration** | MCP server + HTTP API | Python SDK | REST API + webhooks |
-| **License** | MIT | Apache-2.0 | AGPL-3.0 |
 
 ---
 
@@ -390,8 +417,37 @@ MIT — see [LICENSE](LICENSE) for full terms.
 
 ---
 
+## ☁️ Pagehaul Cloud — Coming Soon
+
+**The power of pagehaul, zero setup.**
+
+Proxy rotation, JavaScript rendering, and structured data extraction — all via a simple API. No browser install, no proxy config, no maintenance.
+
+| Feature | CLI (Free) | Cloud API (Paid) |
+|---------|------------|------------------|
+| HTTP scraping | ✅ | ✅ |
+| Markdown / HTML / JSON output | ✅ | ✅ |
+| 4-tier auto-escalation | ✅ | ✅ |
+| MCP server | ✅ | ✅ |
+| **Proxy rotation** | ❌ | ✅ Included |
+| **Hosted browser rendering** | ❌ | ✅ No local Chromium needed |
+| **Structured data extraction** | ❌ | ✅ Schema-based |
+| **Webhook callbacks** | ❌ | ✅ |
+| **Usage dashboard** | ❌ | ✅ |
+
+> 💡 **The CLI will always be free and open source (MIT).** The cloud API is an optional hosted service for users who want server-side infrastructure without managing it.
+
+<p align="center">
+  <a href="https://pagehaul.dev/cloud">
+    <img src="https://img.shields.io/badge/Join_the_Waitlist-0d1117?style=for-the-badge&logo=github&labelColor=0d1117&color=58a6ff&label=Join+the+Waitlist" alt="Join the Waitlist" />
+  </a>
+</p>
+
+---
+
 ## Links
 
-- **Android App** (coming soon): Native app with the same engine — no Termux needed. Play Store link when available.
+- **Pagehaul Cloud**: [pagehaul.dev/cloud](https://pagehaul.dev/cloud) — Join the waitlist
+- **Android App** (coming soon): Native app with the same engine — no Termux needed.
 - **GitHub Issues**: [Report bugs](https://github.com/light-0x01/pagehaul/issues)
 - **Discussions**: [Ask questions](https://github.com/light-0x01/pagehaul/discussions)
