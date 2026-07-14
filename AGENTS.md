@@ -67,7 +67,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 341 unit tests
+cd src && npm test                    # Lint + format + 350 unit tests
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -165,5 +165,5 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - Firefox launcher dedup (browser.mjs): Shared `launchFirefox` function extracted — used by both primary and fallback engine slots instead of duplicated inline launch code.
 - Proxy fallback dedup (fetch.mjs): `_withProxyFallback(impl, url, options)` wrapper extracts the retry-without-proxy-on-failure pattern used by both `fetchUltraLight` and `fetchLight`. Eliminates duplicate try/catch blocks.
 - getRetryCount extracted (engine.mjs): Retry count logic moved from inline in `autoEscalate` to exported `getRetryCount(tier)` function — used by both serve.mjs and scrape.mjs. HTTP tiers get 2 retries, browser tiers get 1.
-- CI matrix expansion (ci.yml): Test matrix expanded to Node 22+24 with macOS runner. Code coverage upload via codecov on Ubuntu + Node 24.
+- CI matrix update (ci.yml): Test matrix moved to Node 24 only with macOS runner. CodeQL SAST scanning added. Code coverage upload via codecov on Ubuntu + Node 24.
 - CODEOWNERS (CODEOWNERS): Security-sensitive paths (`ssrf.mjs`, `browser.mjs`, `browser-pool.mjs`) require explicit owner review.
