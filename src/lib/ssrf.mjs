@@ -182,6 +182,9 @@ async function resolveAndCheck(hostname) {
  */
 export async function validateUrl(url, { checkProtocol = true } = {}) {
   try {
+    // NUL byte SSRF bypass defense (Node <24.17.0 truncates hostname at \0)
+    if (url.includes('\0') || url.includes('%00')) return false;
+
     const parsed = new URL(url);
 
     // Protocol enforcement
