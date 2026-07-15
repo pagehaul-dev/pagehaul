@@ -510,3 +510,17 @@ Unit test coverage reports show lower line coverage for entry points (`scrape.mj
 - **`browser-pool.mjs`** pool lifecycle (borrow/return/close, TTL restart, crash recovery) is tested manually via the TF/PT test procedures above, not in unit tests.
 
 The re-export barrel pattern (`fetch.mjs` re-exports from `browser.mjs` and `browser-pool.mjs`) means existing test imports continue to work without changes. Tests may import browser functions from either `fetch.mjs` (via re-exports) or `browser.mjs` directly — both paths resolve to the same implementation.
+
+---
+
+## Coverage Policy
+
+| Scope | Target | Rationale |
+|-------|--------|-----------|
+| Library modules (`src/lib/`) | ≥80% line coverage | Business logic must be tested — SSRF, quality gates, tier selection, format output |
+| Entry points (`scrape.mjs`, `serve.mjs`) | Best-effort | Thin dispatch layers — CLI arg parsing and HTTP routing, not business logic |
+| Overall | ≥70% | Weighted average; library modules carry the weight |
+
+**Why not enforce 80% overall?** Entry points are ~200-400 lines of dispatch glue that delegate to fully-tested library functions. Testing CLI flag parsing and HTTP query handling adds test maintenance cost with marginal bug-prevention value. The project targets ≥80% on library modules where it matters.
+
+**Coverage reporting:** Uploads to Codecov on every push to `main` (CI). Badge in README reflects `main` branch coverage.
