@@ -3,7 +3,7 @@
   "version": "1.5.0",
   "description": "Lightweight web scraper CLI — outputs LLM-friendly Markdown, HTML, or JSON. Runs anywhere, even on your phone.",
   "type": "module",
-  "main": "scrape.mjs",
+  "main": "./lib/index.mjs",
   "exports": {
     ".": "./lib/index.mjs"
   },
@@ -18,7 +18,8 @@
     "lint": "eslint lib/ serve.mjs scrape.mjs pagehaul.mjs",
     "lint:fix": "eslint --fix lib/ serve.mjs scrape.mjs pagehaul.mjs",
     "format": "prettier --write '**/*.mjs' --ignore-path .gitignore",
-    "format:check": "prettier --check '**/*.mjs' --ignore-path .gitignore"
+    "format:check": "prettier --check '**/*.mjs' --ignore-path .gitignore",
+    "prepublishOnly": "npm test"
   },
   "keywords": [
     "web-scraper",
@@ -36,6 +37,16 @@
     "node": ">=24.17.0"
   },
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/light-0x01/pagehaul.git",
+    "directory": "src"
+  },
+  "bugs": {
+    "url": "https://github.com/light-0x01/pagehaul/issues"
+  },
+  "homepage": "https://github.com/light-0x01/pagehaul#readme",
+  "author": "Light / Max",
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
     "cheerio": "^1.2.0",
