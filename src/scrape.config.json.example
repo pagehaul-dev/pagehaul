@@ -1,0 +1,15 @@
+{
+  "tier": "auto",
+  "format": "markdown",
+  "timeout": null,
+  "waitUntil": null,
+  "proxy": null,
+  "concurrency": 1,
+  "tierCap": null,
+  "noCache": false,
+  "noRateLimit": false,
+  "verbose": false,
+  "quiet": false,
+  "headers": [],
+  "browser": "auto"
+}
