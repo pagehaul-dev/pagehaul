@@ -144,7 +144,7 @@ function checkRateLimit(ip) {
 }
 
 // why: exports for testing — not part of public API
-export { checkRateLimit, RATE_MAX };
+export { checkRateLimit, RATE_MAX, normalizeIp };
 
 // ─── IN-FLIGHT DEDUP ────────────────────────────────────────────────────────
 // why: prevents duplicate Chromium launches for identical concurrent requests.
@@ -284,7 +284,7 @@ async function handleScrape(req, res) {
 async function handleExtract(req, res) {
   // why: rate limit prevents abuse as a free proxy to DDoS upstream targets.
   // No semaphore needed — extraction uses HTTP-only tiers (no browser, no OOM risk).
-  const ip = req.socket?.remoteAddress || 'unknown';
+  const ip = normalizeIp(req.socket?.remoteAddress || 'unknown');
   if (!checkRateLimit(ip)) {
     return jsonRes(res, 429, { ok: false, error: 'Rate limit exceeded — 30 requests/minute' });
   }
@@ -309,7 +309,7 @@ async function handleExtract(req, res) {
 }
 
 async function handleCrawl(req, res) {
-  const ip = req.socket?.remoteAddress || 'unknown';
+  const ip = normalizeIp(req.socket?.remoteAddress || 'unknown');
   if (!checkRateLimit(ip)) {
     return jsonRes(res, 429, { ok: false, error: 'Rate limit exceeded. Try again shortly.' });
   }

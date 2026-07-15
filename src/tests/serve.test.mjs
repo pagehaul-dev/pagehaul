@@ -49,6 +49,7 @@ const {
   addCors,
   VERSION,
   checkRateLimit,
+  normalizeIp,
   acquire,
   release,
   RATE_MAX,
@@ -249,6 +250,44 @@ describe('checkRateLimit', () => {
     }
     // Other IP should still be allowed
     assert.ok(checkRateLimit('test-ip-b'));
+  });
+});
+
+// ─── normalizeIp ──────────────────────────────────────────────────────────────
+
+describe('normalizeIp', () => {
+  it('strips IPv6-mapped prefix ::ffff:', () => {
+    assert.strictEqual(normalizeIp('::ffff:127.0.0.1'), '127.0.0.1');
+  });
+
+  it('returns plain IPv4 unchanged', () => {
+    assert.strictEqual(normalizeIp('192.168.1.1'), '192.168.1.1');
+  });
+
+  it('returns unknown for null/undefined/empty', () => {
+    assert.strictEqual(normalizeIp(null), 'unknown');
+    assert.strictEqual(normalizeIp(undefined), 'unknown');
+    assert.strictEqual(normalizeIp(''), 'unknown');
+  });
+
+  it('returns unknown for literal "unknown"', () => {
+    assert.strictEqual(normalizeIp('unknown'), 'unknown');
+  });
+
+  it('preserves IPv6 without ::ffff: prefix', () => {
+    assert.strictEqual(normalizeIp('::1'), '::1');
+    assert.strictEqual(normalizeIp('fe80::1'), 'fe80::1');
+  });
+
+  it('IPv6-mapped and plain IPv4 share rate limit bucket via normalizeIp', () => {
+    // normalizeIp strips ::ffff: prefix before handlers pass to checkRateLimit
+    assert.strictEqual(normalizeIp('::ffff:10.0.0.1'), '10.0.0.1');
+    // Drain bucket using normalized form (as handlers do)
+    for (let i = 0; i < RATE_MAX + 1; i++) {
+      checkRateLimit('10.0.0.1');
+    }
+    // Same normalized IP should now be blocked
+    assert.ok(!checkRateLimit('10.0.0.1'));
   });
 });
 
