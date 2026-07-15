@@ -7,7 +7,7 @@
   "exports": {
     ".": "./lib/index.mjs"
   },
-  "files": ["lib/", "scrape.mjs", "serve.mjs", "pagehaul.mjs", "scrape.config.json.example"],
+  "files": ["lib/", "scrape.mjs", "serve.mjs", "pagehaul.mjs", "scrape.config.json.example", "LICENSE", "README.md", "CHANGELOG.md"],
   "bin": {
     "pagehaul": "./pagehaul.mjs"
   },
