@@ -345,15 +345,20 @@ pagehaul/
 │   │   ├── quality.mjs         # Content quality (score, login wall, CAPTCHA, quality gate)
 │   │   ├── cache.mjs           # Disk cache (LRU, 100 entries, 5min TTL)
 │   │   ├── fetch.mjs           # All 4 tiers (impit, fetch, Chromium/Firefox)
+│   │   ├── browser.mjs         # Browser automation (Playwright launcher, page setup, navigation)
+│   │   ├── browser-pool.mjs    # Browser pool for batch mode (reuses Chromium with incognito contexts)
 │   │   ├── format.mjs          # Output (Readability, Turndown, link footer)
 │   │   ├── retry.mjs           # Error handling (classification, rate limit)
 │   │   ├── ua.mjs              # UA rotation (40 real browser user agents)
 │   │   ├── captcha.mjs         # CAPTCHA detection (reCAPTCHA, hCaptcha, Turnstile)
 │   │   ├── config.mjs          # Config file loading (scrape.config.json)
+│   │   ├── args.mjs            # CLI argument parsing (--key=value flags)
 │   │   ├── robots.mjs          # Robots.txt compliance + sitemap parsing
 │   │   ├── proxy.mjs           # Proxy list loading + round-robin rotation
 │   │   ├── crawl.mjs           # BFS deep crawl engine
 │   │   ├── extract.mjs         # Structured CSS extraction
+│   │   ├── index.mjs           # Programmatic API exports (library entry point)
+│   │   ├── version.mjs         # Version constant
 │   │   └── mcp.mjs             # MCP server (stdio, 4 tools)
 │   ├── tests/
 │   │   ├── scrape.test.mjs       # Core unit tests (SSRF, quality, format, CLI, UA, proxy, robots, CAPTCHA)
