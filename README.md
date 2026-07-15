@@ -4,6 +4,7 @@
 [![npm version](https://img.shields.io/npm/v/pagehaul.svg)](https://www.npmjs.com/package/pagehaul)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
 [![Downloads](https://img.shields.io/npm/dm/pagehaul)](https://www.npmjs.com/package/pagehaul)
+[![Coverage](https://codecov.io/gh/light-0x01/pagehaul/branch/main/graph/badge.svg)](https://codecov.io/gh/light-0x01/pagehaul)
 
 > **Lightweight web scraper for AI agents and servers. Runs on Linux, macOS, and Android (Termux).**
 
