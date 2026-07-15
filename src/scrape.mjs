@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
 /**
- * pagehaul v1.4.0 — 4-Tier Intelligent Scraper for AI Agents
+ * pagehaul — 4-Tier Intelligent Scraper for AI Agents
  *
  * TIER SYSTEM:
  *   --tier=ultralight → impit (HTTP, ~30-50MB RAM)
