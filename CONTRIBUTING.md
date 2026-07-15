@@ -251,6 +251,18 @@ Look for issues labeled `good first issue` on the [GitHub Issues page](https://g
 - Documentation improvements
 - Small bug fixes with clear reproduction steps
 
+## Dependency Updates
+
+We use Dependabot for automated dependency update PRs (weekly schedule).
+
+- **Patch updates** (e.g., 1.2.3→1.2.4): Auto-merged if CI passes
+- **Minor updates** (e.g., 1.2.3→1.3.0): Reviewed by maintainer before merge
+- **Major updates** (e.g., 1.x→2.x): Require discussion in an issue first
+
+To manually update: `cd src && npm update <package-name>` then commit the lockfile.
+
+All updates must pass: `npm audit --audit-level=moderate` and full test suite.
+
 ## IDE Setup
 
 ### VS Code (Recommended)
