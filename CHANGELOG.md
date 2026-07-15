@@ -3,7 +3,7 @@
 ## [Unreleased]
 
 ### Added
-- **Programmatic API** — `lib/index.mjs` exports `scrapeUrl()`, `crawlUrls()`, `extractStructured()` for library use
+- **Programmatic API** — `lib/index.mjs` exports `scrapeUrl()`, `crawl (generator)`, `extractStructured()` for library use
 - **Examples directory** — `examples/` with programmatic API usage samples
 - **CodeQL SAST scanning** in CI pipeline
 - **Release Please** automated release workflow
