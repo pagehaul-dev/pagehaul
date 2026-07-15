@@ -10,7 +10,10 @@
 
 ## Reporting a Vulnerability
 
-Open a GitHub issue with label `security` or email light-0x01@users.noreply.github.com. Do NOT post exploitable PoCs publicly.
+Email light-0x01@users.noreply.github.com with details. Do NOT post exploitable PoCs publicly or open a GitHub issue for security reports — private disclosure only.
+
+- **Response time**: We aim to acknowledge reports within 48 hours
+- **Disclosure policy**: We follow a coordinated 90-day disclosure policy
 
 ---
 
@@ -31,6 +34,8 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 6. **Cross-origin requests** — External websites could call the server via JavaScript. **Mitigated** by CORS headers that only allow `localhost` and `127.0.0.1` origins. External origins receive no CORS headers and are blocked by browser same-origin policy.
 7. **Denial of service** — Many concurrent scrape requests could exhaust memory (Chromium ~350MB per instance). **Mitigated** by: no batch mode in server v1 (one URL per request), Node.js heap capped at 512MB via `NODE_OPTIONS`, and rate limiting.
 8. **No authentication** — The server has no auth. **Acceptable** because: binds to `127.0.0.1` (localhost only) by default, target audience is single user on their own phone, and the device is not typically network-accessible. If LAN access is needed, use a firewall to restrict port 7717.
+9. **SSRF amplification via /crawl** — An attacker could submit a URL that discovers and crawls internal services. **Mitigated** by: SSRF validation on every discovered link before BFS queue entry, rate limiting (default 1000ms delay), maxPages cap (50), depth cap (10), and `validateUrl()` on the initial input URL.
+10. **Content extraction via /extract** — An attacker could extract content from arbitrary URLs including internal services. **Mitigated** by: SSRF validation on the input URL via `validateUrl()`, HTTP-only tiers (no browser, no OOM risk), and rate limiting.
 
 ## Mitigations in Place
 
