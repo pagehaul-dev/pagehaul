@@ -24,6 +24,18 @@ curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh
 
 </details>
 
+### npm
+
+```bash
+npm install -g pagehaul
+```
+
+Or try it directly with npx (no install needed):
+
+```bash
+npx pagehaul https://example.com
+```
+
 Then:
 ```bash
 pagehaul https://example.com --tier=auto --format=markdown
@@ -146,6 +158,23 @@ mkdir -p ~/.scrape && cp scrape.config.json.example ~/.scrape/config.json
 | `quiet` | `false` | Suppress non-error output |
 | `headers` | `[]` | Default headers for all requests |
 | `browser` | `"auto"` | Browser choice: `auto`, `chromium`, `chrome`, `firefox`, `edge` |
+
+### Example Configuration
+
+Create `scrape.config.json` in your project root:
+
+```json
+{
+  "tier": "auto",
+  "format": "markdown",
+  "timeout": 20000,
+  "checkRobots": false,
+  "crawlDepth": 2,
+  "crawlMaxPages": 50
+}
+```
+
+See [`scrape.config.json.example`](src/scrape.config.json.example) for all available options.
 
 CLI flags always take precedence:
 ```bash
@@ -401,3 +430,6 @@ Proxy rotation, JavaScript rendering, and structured data extraction — all via
 - **Android App** (coming soon): Native app with the same engine — no Termux needed.
 - **GitHub Issues**: [Report bugs](https://github.com/light-0x01/pagehaul/issues)
 - **Discussions**: [Ask questions](https://github.com/light-0x01/pagehaul/discussions)
+- [Contributing](CONTRIBUTING.md)
+- [Security Policy](SECURITY.md)
+- [Code of Conduct](CODE_OF_CONDUCT.md)
