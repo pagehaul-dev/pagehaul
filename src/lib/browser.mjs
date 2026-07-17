@@ -362,7 +362,7 @@ export async function extractFromContext(context, url, opts = {}) {
 
 async function launchScrape(
   url,
-  { flags, waitUntil, timeout, blockPatterns, proxy, customHeaders, screenshot, noRotateUA, session },
+  { flags, waitUntil, timeout, blockPatterns, proxy, customHeaders, screenshot, noRotateUA, session, blockWebrtc },
 ) {
   // why: signal check — reject early if shutdown was signaled during escalation
   const signal = getAbortSignal();
@@ -373,7 +373,8 @@ async function launchScrape(
   // ponytail: strip credentials — `--proxy-server` is visible in process listings (ps aux)
   let proxyClean = proxy;
   if (proxy) try { const pu = new URL(proxy); pu.username = ''; pu.password = ''; proxyClean = pu.href; } catch {}
-  const launchFlags = proxy ? [...flags, `--proxy-server=${proxyClean}`] : flags;
+  let launchFlags = proxy ? [...flags, `--proxy-server=${proxyClean}`] : flags;
+  if (blockWebrtc) launchFlags = [...launchFlags, ...WEBRTC_FLAGS];
 
   const { engines, isFirefox } = _buildBrowserEngines(launchFlags);
 
@@ -435,6 +436,11 @@ async function launchScrape(
   }
 }
 
+// ─── WebRTC Leak Prevention ──────────────────────────────────────────────────
+// why: --disable-webrtc prevents real IP leaks when using proxies.
+// Applied only when blockWebrtc option is set (opt-in via --block-webrtc).
+const WEBRTC_FLAGS = ['--disable-webrtc'];
+
 // ─── Tier 2: Balanced ───────────────────────────────────────────────────────
 
 /** Tier 2: Chromium + memory flags, ~200MB RAM. Blocks images/fonts/analytics. @returns {Promise<string>} Rendered HTML */
@@ -447,6 +453,7 @@ export async function scrapeBalanced(url, options = {}) {
     screenshot,
     noRotateUA,
     session,
+    blockWebrtc,
   } = options;
   return launchScrape(url, {
     flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS, ...CHROMIUM_BALANCED_EXTRA],
@@ -457,6 +464,7 @@ export async function scrapeBalanced(url, options = {}) {
     screenshot,
     noRotateUA,
     session,
+    blockWebrtc,
     blockPatterns: BALANCED_BLOCK_PATTERNS,
   });
 }
@@ -473,6 +481,7 @@ export async function scrapeHeavy(url, options = {}) {
     screenshot,
     noRotateUA,
     session,
+    blockWebrtc,
   } = options;
   return launchScrape(url, {
     flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS],
@@ -483,6 +492,7 @@ export async function scrapeHeavy(url, options = {}) {
     screenshot,
     noRotateUA,
     session,
+    blockWebrtc,
     blockPatterns: HEAVY_BLOCK_PATTERNS,
   });
 }

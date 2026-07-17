@@ -83,6 +83,7 @@ Advanced:
   --checkpoint-interval=<n> Checkpoint save frequency (default: 10 pages)
   --session=<name>          Persistent browser session (preserves cookies/login state)
   --session-clear=<name>    Delete a session's stored state and exit
+  --block-webrtc            Disable WebRTC to prevent real IP leaks (proxy users)
 
 Full docs: https://github.com/light-0x01/pagehaul`);
 }
