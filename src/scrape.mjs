@@ -114,6 +114,7 @@ async function runScrape(
     noRotateUA,
     checkRobots,
     session,
+    blockWebrtc,
   } = {},
 ) {
   if (!url || !url.startsWith('http')) {
@@ -166,7 +167,7 @@ async function runScrape(
     if (tier === 'auto') {
       html = await autoEscalate(
         url,
-        { timeout, waitUntil, proxy, customHeaders, screenshot, noRotateUA, session },
+        { timeout, waitUntil, proxy, customHeaders, screenshot, noRotateUA, session, blockWebrtc },
         { log, maxTierIdx },
       );
     } else {
@@ -180,6 +181,7 @@ async function runScrape(
       if (screenshot) opts.screenshot = screenshot;
       if (noRotateUA) opts.noRotateUA = noRotateUA;
       if (session) opts.session = session;
+      if (blockWebrtc) opts.blockWebrtc = true;
       // why: HTTP tiers get more retries (2) — transient failures are common and cheap to retry.
       // Browser tiers get fewer retries (1) — each retry launches a new Chromium instance (~200MB RAM).
       html =
@@ -245,6 +247,7 @@ async function runBatch(
     rotator,
     checkRobots,
     session,
+    blockWebrtc,
   },
 ) {
   if (!fs.existsSync(file)) {
@@ -281,7 +284,7 @@ async function runBatch(
       const chunk = urls.slice(i, i + maxConcurrent);
       const scrapeOpts = {
         noCache, noRateLimit, timeout, waitUntil, proxy, maxTierIdx,
-        selector, showMetadata, customHeaders, screenshot, noRotateUA, checkRobots, session,
+        selector, showMetadata, customHeaders, screenshot, noRotateUA, checkRobots, session, blockWebrtc,
       };
 
       const results = await Promise.allSettled(
@@ -579,6 +582,7 @@ async function main() {
       rotator,
       checkRobots: merged['check-robots'],
       session: merged.session,
+      blockWebrtc: merged['block-webrtc'],
     });
     process.exit(0);
   }
@@ -601,6 +605,7 @@ async function main() {
     noRotateUA,
     checkRobots: merged['check-robots'],
     session: merged.session,
+    blockWebrtc: merged['block-webrtc'],
   });
   process.stdout.write(result);
 }
