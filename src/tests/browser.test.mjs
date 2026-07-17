@@ -11,7 +11,7 @@ mock.module('../lib/ssrf.mjs', {
 });
 
 // mock ua.mjs to avoid detection side effects
-mock.module('../lib/ua.mjs', { exports: { randomUA: () => 'test-ua' } });
+mock.module('../lib/ua.mjs', { exports: { randomUA: () => 'test-ua', DEFAULT_USER_AGENT: 'Mozilla/5.0 (Linux; Android 14; Redmi 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36' } });
 // mock detect.mjs to avoid filesystem scanning
 mock.module('../lib/detect.mjs', { exports: { selectBrowser: () => null } });
 
