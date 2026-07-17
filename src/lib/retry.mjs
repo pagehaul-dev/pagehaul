@@ -4,6 +4,7 @@
 // and applies delay-based rate limiting between scrapes.
 
 const DEFAULT_RATE_LIMIT_MS = 1500;
+const DOMAIN_MAP_MAX = 1000;
 
 /**
  * Create an isolated rate limiter with its own state.
@@ -74,6 +75,19 @@ export function createDomainRateLimiter(options = {}) {
 
     activeCount++;
     domainTimestamps.set(domain, Date.now());
+
+    // Evict oldest entry when map exceeds cap (2.7GB RAM budget)
+    if (domainTimestamps.size > DOMAIN_MAP_MAX) {
+      let oldestDomain = null;
+      let oldestTime = Infinity;
+      for (const [d, t] of domainTimestamps) {
+        if (t < oldestTime) {
+          oldestTime = t;
+          oldestDomain = d;
+        }
+      }
+      if (oldestDomain !== null) domainTimestamps.delete(oldestDomain);
+    }
   }
 
   function release() {
