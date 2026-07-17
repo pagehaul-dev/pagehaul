@@ -116,6 +116,7 @@ async function runScrape(
     session,
     blockWebrtc,
     canvasNoise,
+    googleSearch,
   } = {},
 ) {
   if (!url || !url.startsWith('http')) {
@@ -168,7 +169,7 @@ async function runScrape(
     if (tier === 'auto') {
       html = await autoEscalate(
         url,
-        { timeout, waitUntil, proxy, customHeaders, screenshot, noRotateUA, session, blockWebrtc, canvasNoise },
+        { timeout, waitUntil, proxy, customHeaders, screenshot, noRotateUA, session, blockWebrtc, canvasNoise, googleSearch },
         { log, maxTierIdx },
       );
     } else {
@@ -184,6 +185,7 @@ async function runScrape(
       if (session) opts.session = session;
       if (blockWebrtc) opts.blockWebrtc = true;
       if (canvasNoise) opts.canvasNoise = true;
+      if (googleSearch) opts.googleSearch = true;
       // why: HTTP tiers get more retries (2) — transient failures are common and cheap to retry.
       // Browser tiers get fewer retries (1) — each retry launches a new Chromium instance (~200MB RAM).
       html =
@@ -251,6 +253,7 @@ async function runBatch(
     session,
     blockWebrtc,
     canvasNoise,
+    googleSearch,
   },
 ) {
   if (!fs.existsSync(file)) {
@@ -287,7 +290,7 @@ async function runBatch(
       const chunk = urls.slice(i, i + maxConcurrent);
       const scrapeOpts = {
         noCache, noRateLimit, timeout, waitUntil, proxy, maxTierIdx,
-        selector, showMetadata, customHeaders, screenshot, noRotateUA, checkRobots, session, blockWebrtc, canvasNoise,
+        selector, showMetadata, customHeaders, screenshot, noRotateUA, checkRobots, session, blockWebrtc, canvasNoise, googleSearch,
       };
 
       const results = await Promise.allSettled(
@@ -587,6 +590,7 @@ async function main() {
       session: merged.session,
       blockWebrtc: merged['block-webrtc'],
       canvasNoise: merged['canvas-noise'],
+      googleSearch: merged['google-search'],
     });
     process.exit(0);
   }
@@ -611,6 +615,7 @@ async function main() {
     session: merged.session,
     blockWebrtc: merged['block-webrtc'],
     canvasNoise: merged['canvas-noise'],
+    googleSearch: merged['google-search'],
   });
   process.stdout.write(result);
 }

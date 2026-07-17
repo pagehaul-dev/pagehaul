@@ -85,6 +85,8 @@ Advanced:
   --session-clear=<name>    Delete a session's stored state and exit
   --block-webrtc            Disable WebRTC to prevent real IP leaks (proxy users)
   --canvas-noise            Inject canvas fingerprint noise (anti-fingerprinting)
+  --google-search           Spoof Google referer header (HTTP tiers only)
+  --block-ads               Block known ad/tracker domains (HTTP tiers only)
 
 Full docs: https://github.com/light-0x01/pagehaul`);
 }
