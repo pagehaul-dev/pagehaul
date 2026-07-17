@@ -81,3 +81,23 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
   }
   throw new Error(`All tiers failed for ${redactUrl(url)}`);
 }
+
+/**
+ * Resolve maxTierIdx from a tier hint map for a given URL.
+ * Uses exact hostname match — 'example.com' does NOT match 'blog.example.com'.
+ * Supports '*' as default fallback.
+ * @param {string} url - URL to resolve tier for
+ * @param {Record<string, string>} [tierHint={}] - domain → tier name mapping
+ * @returns {number} maxTierIdx (0-3), default 3 (allow all tiers)
+ */
+export function resolveTier(url, tierHint = {}) {
+  try {
+    const hostname = new URL(url).hostname;
+    const tierName = tierHint[hostname] ?? tierHint['*'];
+    if (tierName) {
+      const idx = TIER_ORDER.indexOf(tierName);
+      return idx >= 0 ? idx : 3;
+    }
+  } catch { /* invalid URL — allow all tiers */ }
+  return 3;
+}

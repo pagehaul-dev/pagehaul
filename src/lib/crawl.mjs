@@ -5,9 +5,10 @@
 // Defaults: maxDepth=2, maxPages=50, delay=1000ms
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
-import { fetchLight, fetchUltraLight } from './fetch.mjs';
+import { autoEscalate, resolveTier, TIER_ORDER } from './engine.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
+import { readFileSync } from 'fs';
 import * as cheerio from 'cheerio';
 
 // ponytail: simple URL normalizer for dedup — strips fragment, trailing slash,
@@ -49,10 +50,37 @@ export async function* crawl(seedUrl, opts = {}) {
     checkpoint = false,
     checkpointPath: explicitPath,
     checkpointInterval = 10,
-    // ponytail: test injection overrides — callers don't set these
-    _fetchLight = fetchLight,
-    _fetchUltraLight = fetchUltraLight,
+    tierHint: tierHintRaw,
+    tierHintFile,
+    // ponytail: test injection override — callers don't set this
+    _autoEscalate = autoEscalate,
   } = opts;
+
+  // Load tier hint from file if provided
+  let tierHint = tierHintRaw || {};
+  if (tierHintFile) {
+    try {
+      const raw = JSON.parse(readFileSync(tierHintFile, 'utf8'));
+      // Validate all tier values against TIER_ORDER
+      for (const [domain, tier] of Object.entries(raw)) {
+        if (!TIER_ORDER.includes(tier)) {
+          throw new Error(`Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`);
+        }
+      }
+      tierHint = raw;
+    } catch (err) {
+      if (err.message.includes('Invalid tier')) throw err;
+      throw new Error(`Failed to load tier hint file ${tierHintFile}: ${err.message}`);
+    }
+  } else if (tierHintRaw) {
+    // Validate inline tierHint values
+    for (const [domain, tier] of Object.entries(tierHintRaw)) {
+      if (!TIER_ORDER.includes(tier)) {
+        throw new Error(`Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`);
+      }
+    }
+    tierHint = tierHintRaw;
+  }
 
   // Validate seed URL before starting
   if (!(await validateUrl(seedUrl))) {
@@ -122,18 +150,14 @@ export async function* crawl(seedUrl, opts = {}) {
       }
     }
 
-    // Fetch the page (HTTP tiers only)
+    // Fetch the page via autoEscalate (routes through all tiers up to maxTierIdx)
+    const maxTierIdx = resolveTier(url, tierHint);
     let html;
     try {
-      html = await _fetchLight(url);
-    } catch {
-      try {
-        // ponytail: fallback to ultralight if light fails (e.g. anti-bot pages)
-        html = await _fetchUltraLight(url);
-      } catch (err) {
-        log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message}`);
-        continue;
-      }
+      html = await _autoEscalate(url, {}, { log, maxTierIdx });
+    } catch (err) {
+      log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message}`);
+      continue;
     }
 
     pagesFetched++;

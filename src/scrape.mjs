@@ -464,6 +464,7 @@ async function runCrawl(merged) {
       checkpoint,
       checkpointPath,
       checkpointInterval,
+      tierHintFile: merged['tier-hint'] || null,
     })) {
       process.stdout.write(JSON.stringify(result) + '\n');
     }
