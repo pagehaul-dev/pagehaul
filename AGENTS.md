@@ -61,6 +61,9 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | `src/lib/format.mjs` | DOMPurify + Readability + turndown output |
 | `src/lib/crawl.mjs` | BFS crawl engine (async generator) |
 | `src/lib/extract.mjs` | Structured CSS extraction |
+| `src/lib/checkpoint.mjs` | Checkpoint/resume for long-running crawls (BFS state serialization) |
+| `src/lib/session.mjs` | Persistent browser sessions with cookie jar (Playwright userDataDir) |
+| `src/lib/turnstile.mjs` | Cloudflare Turnstile/interstitial solver (best-effort, isolated module) |
 | `SECURITY.md` | Security policy: threat model, mitigations (SSRF, Chromium), dependency audit, known limitations, reverse proxy patterns for LAN/TLS, supply chain hardening documentation |
 | `.env.example` | Env vars: PLAYWRIGHT_BROWSERS_PATH=0, CHROMIUM_PATH (optional), PAGEHAUL_BROWSER, NODE_OPTIONS=512MB, NODE_ENV=production, PAGEHAUL_PORT=7717 |
 
@@ -167,3 +170,14 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - getRetryCount extracted (engine.mjs): Retry count logic moved from inline in `autoEscalate` to exported `getRetryCount(tier)` function — used by both serve.mjs and scrape.mjs. HTTP tiers get 2 retries, browser tiers get 1.
 - CI matrix update (ci.yml): Test matrix moved to Node 24 only with macOS runner. CodeQL SAST scanning added. Code coverage upload via codecov on Ubuntu + Node 24.
 - CODEOWNERS (CODEOWNERS): Security-sensitive paths (`ssrf.mjs`, `browser.mjs`, `browser-pool.mjs`) require explicit owner review.
+
+### Scrapling Gap Closure Plan — Design Decisions
+
+- **DoH dropped**: DNS-over-HTTPS evasion was considered for fingerprint hardening but dropped — it introduces SSRF divergence risk (DoH resolvers bypass pagehaul's DNS-level SSRF validation) and has no native Node.js support without a new dependency.
+- **Canvas noise in extractFromContext**: Canvas fingerprint noise is injected in `extractFromContext` (browser.mjs) — the page is created there, not in `launchScrape`. This keeps the noise injection scoped to pages where we control the execution context.
+- **Sessions use launchPersistentContext**: Playwright's `launchPersistentContext` is the only API that accepts a `userDataDir` for persistent state. `browser.newContext` does NOT accept `userDataDir`, so sessions cannot share browser instances with non-session pages.
+- **Checkpoint stores normalized URLs**: All URLs in checkpoint files are pre-normalized via `crawl.mjs`'s `norm` (lowercased hostname). On restore, the `visited` Set is reconstructed from normalized URLs, ensuring BFS dedup works correctly after resume.
+- **autoEscalate replaces direct fetch in crawl.mjs**: `crawl.mjs`'s mixed-mode routing uses `autoEscalate` from `engine.mjs` instead of calling fetch tiers directly — the try/catch in `autoEscalate` preserves continue-on-failure behavior across all tiers.
+- **Tier matching is EXACT hostname**: Not hierarchical (no subdomain matching) — YAGNI. Exact hostname matching is simpler and covers all current use cases.
+- **Behavioral change: ultralight-first crawl**: Crawl now starts with ultralight tier before light (was light-first). This is a deliberate behavioral change accepted to reduce RAM on crawl pages.
+- **DomainRateLimiter as factory function**: `DomainRateLimiter` matches `retry.mjs`'s factory function pattern (not a class) — consistent with existing codebase conventions.

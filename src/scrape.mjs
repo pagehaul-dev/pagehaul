@@ -413,6 +413,7 @@ async function runCrawl(merged) {
     throw new Error(`Crawl seed URL blocked by SSRF protection — ${redactUrl(merged.url)}`);
   }
   const { crawl } = await import('./lib/crawl.mjs');
+  const { createCheckpointPath, hasCheckpoint } = await import('./lib/checkpoint.mjs');
   // why: isNaN guards — parseInt on non-numeric strings returns NaN, which propagates to crawl.mjs
   let depth = parseInt(merged['crawl-depth'] || '2', 10);
   if (isNaN(depth) || depth < 0) depth = 2;
@@ -423,7 +424,21 @@ async function runCrawl(merged) {
   // why: minimum 1000ms delay — prevents SSRF amplification (rapid-fire requests)
   let delay = Number(merged.delay) || 1000;
   if (isNaN(delay) || delay < 1000) delay = 1000;
+
+  // Checkpoint options
+  const checkpoint = !!merged.checkpoint;
+  let checkpointPath = merged['checkpoint-path'] || null;
+  let checkpointInterval = parseInt(merged['checkpoint-interval'] || '10', 10);
+  if (isNaN(checkpointInterval) || checkpointInterval < 1) checkpointInterval = 10;
+
+  // Generate deterministic checkpoint path if checkpoint enabled and no explicit path
+  if (checkpoint && !checkpointPath) {
+    checkpointPath = createCheckpointPath(merged.url);
+  }
+
   log(`[crawl] maxDepth=${depth}, maxPages=${maxPages}, seed=${redactUrl(merged.url)}`);
+  if (checkpoint) log(`[crawl] checkpoint enabled — ${checkpointPath}`);
+
   try {
     for await (const result of crawl(merged.url, {
       maxDepth: depth,
@@ -431,8 +446,16 @@ async function runCrawl(merged) {
       delay,
       checkRobots: merged['check-robots'],
       log,
+      checkpoint,
+      checkpointPath,
+      checkpointInterval,
     })) {
       process.stdout.write(JSON.stringify(result) + '\n');
+    }
+    // Cleanup: delete checkpoint file on successful completion
+    if (checkpoint && checkpointPath && hasCheckpoint(checkpointPath)) {
+      fs.unlinkSync(checkpointPath);
+      log(`[crawl] checkpoint cleaned up: ${checkpointPath}`);
     }
   } catch (err) {
     logError(`[crawl] error: ${err.message}`);
