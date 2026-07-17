@@ -30,7 +30,7 @@ mock.module('../lib/engine.mjs', {
     },
     autoEscalate: _mockAutoEscalate,
     TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'],
-    getRetryCount: (tier) => tier === 'ultralight' || tier === 'light' ? 2 : 1,
+    getRetryCount: (tier) => (tier === 'ultralight' || tier === 'light' ? 2 : 1),
   },
 });
 mock.module('../lib/retry.mjs', {
@@ -56,6 +56,7 @@ const {
   RATE_MAX,
   MAX_CONCURRENT,
   scrapeUrl,
+  handleRequest,
 } = await import('../serve.mjs');
 
 const _resetScrapeMocks = () => {
@@ -66,7 +67,9 @@ const _resetScrapeMocks = () => {
   _mockWithRetry.mock.resetCalls();
   _mockWithRetry.mock.mockImplementation(async (fn) => fn());
   _mockFormatOutput.mock.resetCalls();
-  _mockFormatOutput.mock.mockImplementation((html, url, format) => `[${format}] ${html.slice(0, 50)}`);
+  _mockFormatOutput.mock.mockImplementation(
+    (html, url, format) => `[${format}] ${html.slice(0, 50)}`,
+  );
   _mockFetchUltralight.mock.resetCalls();
   _mockFetchLight.mock.resetCalls();
   _mockFetchBalanced.mock.resetCalls();
@@ -141,7 +144,7 @@ describe('parseScrapeQuery', () => {
 
   it('parses SSRF urls (SSRF check lives in scrapeUrl, not here)', async () => {
     // SSRF validation moved to scrapeUrl() — the shared path for all entry points.
-    // parseScrapeQuery only validates URL format and tier/format params.
+    // parseScrapeQuery only validates tier/format params, not URLs.
     const result = await parseScrapeQuery({ url: 'http://127.0.0.1/admin' });
     assert.equal(result.url, 'http://127.0.0.1/admin');
     assert.equal(result.tier, 'auto');
@@ -215,6 +218,98 @@ describe('addCors', () => {
     const res = fakeRes();
     addCors({ headers: {} }, res);
     assert.equal(res.headers['Access-Control-Allow-Origin'], undefined);
+  });
+});
+
+// ─── handleRequest ───────────────────────────────────────────────────────────
+
+function fakeReq(method, url, ip = '127.0.0.1') {
+  return { method, url, headers: {}, socket: { remoteAddress: ip } };
+}
+
+function fakeRes() {
+  let _statusCode = 200;
+  const _headers = {};
+  let _body = '';
+  return {
+    get statusCode() {
+      return _statusCode;
+    },
+    get headers() {
+      return _headers;
+    },
+    get body() {
+      return _body;
+    },
+    get jsonBody() {
+      try {
+        return JSON.parse(_body);
+      } catch {
+        return null;
+      }
+    },
+    writeHead(status) {
+      _statusCode = status;
+    },
+    setHeader(k, v) {
+      _headers[k] = v;
+    },
+    write(chunk) {
+      _body += chunk;
+    },
+    end(data) {
+      if (data) _body += data;
+    },
+  };
+}
+
+describe('handleRequest', () => {
+  it('/health returns 200 with { ok: true }', async () => {
+    const res = fakeRes();
+    await handleRequest(fakeReq('GET', '/health', 'ep-health-1'), res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.jsonBody, { ok: true });
+  });
+
+  it('/scrape with SSRF-blocked URL returns 400', async () => {
+    _mockValidateUrl.mock.mockImplementation(async () => false);
+    const res = fakeRes();
+    await handleRequest(fakeReq('GET', '/scrape?url=http://127.0.0.1/admin', 'ep-ssrf-1'), res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.jsonBody.ok, false);
+    assert.ok(res.jsonBody.error.includes('SSRF'));
+  });
+
+  it('/scrape with missing URL parameter returns 400', async () => {
+    const res = fakeRes();
+    await handleRequest(fakeReq('GET', '/scrape', 'ep-nourl-1'), res);
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.jsonBody.ok, false);
+    assert.ok(res.jsonBody.error.includes('url parameter required'));
+  });
+
+  it('/scrape with invalid tier returns 400', async () => {
+    _mockValidateUrl.mock.mockImplementation(async () => true);
+    const res = fakeRes();
+    await handleRequest(
+      fakeReq('GET', '/scrape?url=https://example.com&tier=turbo', 'ep-tier-1'),
+      res,
+    );
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.jsonBody.ok, false);
+    assert.ok(res.jsonBody.error.includes('invalid tier'));
+  });
+
+  it('/scrape with invalid format returns 400', async () => {
+    _mockValidateUrl.mock.mockImplementation(async () => true);
+    const res = fakeRes();
+    await handleRequest(
+      fakeReq('GET', '/scrape?url=https://example.com&format=xml', 'ep-fmt-1'),
+      res,
+    );
+    assert.equal(res.statusCode, 400);
+    assert.equal(res.jsonBody.ok, false);
+    assert.ok(res.jsonBody.error.includes('invalid format'));
   });
 });
 
