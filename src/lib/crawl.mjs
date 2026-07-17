@@ -8,6 +8,7 @@ import { validateUrl, redactUrl } from './ssrf.mjs';
 import { autoEscalate, resolveTier, TIER_ORDER } from './engine.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
+import { createDomainRateLimiter } from './retry.mjs';
 import { readFileSync } from 'fs';
 import * as cheerio from 'cheerio';
 
@@ -52,9 +53,18 @@ export async function* crawl(seedUrl, opts = {}) {
     checkpointInterval = 10,
     tierHint: tierHintRaw,
     tierHintFile,
+    throttle: throttleDelay,
+    maxConcurrent = 3,
     // ponytail: test injection override — callers don't set this
     _autoEscalate = autoEscalate,
   } = opts;
+
+  // Create per-domain rate limiter if throttle is enabled
+  const limiter = throttleDelay ? createDomainRateLimiter({
+    sameDomainDelay: throttleDelay,
+    diffDomainDelay: Math.min(500, throttleDelay),
+    maxConcurrent,
+  }) : null;
 
   // Load tier hint from file if provided
   let tierHint = tierHintRaw || {};
@@ -152,13 +162,16 @@ export async function* crawl(seedUrl, opts = {}) {
 
     // Fetch the page via autoEscalate (routes through all tiers up to maxTierIdx)
     const maxTierIdx = resolveTier(url, tierHint);
+    if (limiter) await limiter.throttle(url);
     let html;
     try {
       html = await _autoEscalate(url, {}, { log, maxTierIdx });
     } catch (err) {
       log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message}`);
+      if (limiter) limiter.release();
       continue;
     }
+    if (limiter) limiter.release();
 
     pagesFetched++;
 
