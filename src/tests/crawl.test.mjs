@@ -129,8 +129,14 @@ describe('crawl BFS engine', () => {
     for (const link of result.links) {
       assert.ok(new URL(link).hostname === 'example.com', `External link found: ${link}`);
     }
-    assert.ok(result.links.some((l) => l.includes('/page-b')), 'Same-domain link should be present');
-    assert.ok(result.links.every((l) => l.startsWith('http')), 'All links should be HTTP(S)');
+    assert.ok(
+      result.links.some((l) => l.includes('/page-b')),
+      'Same-domain link should be present',
+    );
+    assert.ok(
+      result.links.every((l) => l.startsWith('http')),
+      'All links should be HTTP(S)',
+    );
   });
 
   it('includes external domains when sameDomain is false', async () => {
@@ -140,7 +146,10 @@ describe('crawl BFS engine', () => {
       sameDomain: false,
     });
     const result = (await gen.next()).value;
-    assert.ok(result.links.some((l) => l.includes('external.com')), 'External link should be present');
+    assert.ok(
+      result.links.some((l) => l.includes('external.com')),
+      'External link should be present',
+    );
   });
 
   it('resolves relative URLs', async () => {
@@ -149,7 +158,10 @@ describe('crawl BFS engine', () => {
       maxPages: 1,
     });
     const result = (await gen.next()).value;
-    assert.ok(result.links.some((l) => l === 'https://example.com/page-b'), 'Relative URL should be resolved');
+    assert.ok(
+      result.links.some((l) => l === 'https://example.com/page-b'),
+      'Relative URL should be resolved',
+    );
   });
 
   it('yields empty links array for page with no links', async () => {
@@ -193,8 +205,14 @@ describe('crawl BFS engine', () => {
       maxPages: 1,
     });
     const result = (await gen.next()).value;
-    assert.ok(result.links.some((l) => l.includes('example.com/safe')), 'Safe links should be present');
-    assert.ok(!result.links.some(l => l.includes('127.0.0.1')), 'SSRF link should be filtered from output');
+    assert.ok(
+      result.links.some((l) => l.includes('example.com/safe')),
+      'Safe links should be present',
+    );
+    assert.ok(
+      !result.links.some((l) => l.includes('127.0.0.1')),
+      'SSRF link should be filtered from output',
+    );
   });
 
   it('throws on SSRF-blocked seed URL', async () => {
@@ -211,18 +229,21 @@ describe('crawl BFS engine', () => {
       maxPages: 2,
       delay: 50,
     });
-    for await (const _ of gen) { /* consume all */ }
+    for await (const _ of gen) {
+      /* consume all */
+    }
     const elapsed = Date.now() - start;
     assert.ok(elapsed >= 50, 'Should have delayed between fetches');
   });
 
   it('validates tierHint values at startup', async () => {
     await assert.rejects(
-      () => crawl('https://example.com/', {
-        _autoEscalate: mockAutoEscalate(),
-        tierHint: { 'example.com': 'invalid-tier' },
-        maxPages: 1,
-      }).next(),
+      () =>
+        crawl('https://example.com/', {
+          _autoEscalate: mockAutoEscalate(),
+          tierHint: { 'example.com': 'invalid-tier' },
+          maxPages: 1,
+        }).next(),
       /Invalid tier/,
     );
   });

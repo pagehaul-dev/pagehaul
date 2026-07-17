@@ -7,7 +7,7 @@ scrape.sh (bash wrapper)
   Sources .env, sets NODE_OPTIONS, calls scrape.mjs
                     │
                     ▼
-scrape.mjs (entry point — ~421 lines)
+scrape.mjs (entry point — ~660 lines)
   CLI Parser → Config → Browser Detection → Proxy List → SSRF Check → Rate Limiter → Cache Check
                                     │
                     ┌───────────────┴───────────────┐
@@ -51,7 +51,7 @@ scrape.mjs (entry point — ~421 lines)
 
 ```
 src/
-├── scrape.mjs          Entry point: CLI, dispatch, auto-scrape, batch (~421 lines)
+├── scrape.mjs          Entry point: CLI, dispatch, auto-scrape, batch (~660 lines)
 ├── serve.mjs           HTTP server: startServer, parseQuery, CORS, SSRF (~200 lines)
 ├── pagehaul.mjs        ESM entry: imports scrape.mjs for programmatic use
 ├── lib/
@@ -72,6 +72,9 @@ src/
 │   ├── proxy.mjs       Proxy rotation: loadProxyList(), createRotator() — round-robin from file
 │   ├── args.mjs        CLI argument parsing: parseArgs, validateArgs, formatHelp
 │   ├── crawl.mjs       Multi-page crawl: bfsCrawl, discoverLinks, dedupe
+│   ├── checkpoint.mjs  Checkpoint management: save/load progress for long-running crawls
+│   ├── session.mjs     Session management: browser session lifecycle and persistence
+│   ├── turnstile.mjs   Cloudflare Turnstile detection and solving via Playwright
 │   ├── extract.mjs     Structured extraction: extractStructured (selector, JSON, table, metadata)
 │   └── mcp.mjs         MCP server: JSON-RPC 2.0 over stdio, tools/call dispatch
 ├── tests/

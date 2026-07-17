@@ -42,15 +42,16 @@ describe('SSRF redirect validation in robots.mjs', () => {
         // First call: redirect to valid public URL
         return {
           status: 301,
-          headers: { get: (h) => (h === 'location' ? 'https://example.com/real-sitemap.xml' : null) },
+          headers: {
+            get: (h) => (h === 'location' ? 'https://example.com/real-sitemap.xml' : null),
+          },
           ok: false,
         };
       }
       // Second call: final destination
       return {
         ok: true,
-        text: async () =>
-          `<urlset><url><loc>https://example.com/page1</loc></url></urlset>`,
+        text: async () => `<urlset><url><loc>https://example.com/page1</loc></url></urlset>`,
       };
     };
 

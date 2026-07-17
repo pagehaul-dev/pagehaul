@@ -11,11 +11,18 @@ mock.module('../lib/ssrf.mjs', {
 });
 
 // mock ua.mjs to avoid detection side effects
-mock.module('../lib/ua.mjs', { exports: { randomUA: () => 'test-ua', DEFAULT_USER_AGENT: 'Mozilla/5.0 (Linux; Android 14; Redmi 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36' } });
+mock.module('../lib/ua.mjs', {
+  exports: {
+    randomUA: () => 'test-ua',
+    DEFAULT_USER_AGENT:
+      'Mozilla/5.0 (Linux; Android 14; Redmi 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+  },
+});
 // mock detect.mjs to avoid filesystem scanning
 mock.module('../lib/detect.mjs', { exports: { selectBrowser: () => null } });
 
-const { extractFromContext, BALANCED_BLOCK_PATTERNS, HEAVY_BLOCK_PATTERNS } = await import('../lib/browser.mjs');
+const { extractFromContext, BALANCED_BLOCK_PATTERNS, HEAVY_BLOCK_PATTERNS } =
+  await import('../lib/browser.mjs');
 
 /** Build a mock Playwright page that captures registered routes */
 function createMockPage() {

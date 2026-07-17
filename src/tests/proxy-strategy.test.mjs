@@ -53,7 +53,10 @@ describe('createRotator — strategies', () => {
 
   it('weighted respects weights', () => {
     const proxies = ['http://fast', 'http://slow'];
-    const weights = new Map([['http://fast', 3], ['http://slow', 1]]);
+    const weights = new Map([
+      ['http://fast', 3],
+      ['http://slow', 1],
+    ]);
     const rot = createRotator(proxies, { strategy: 'weighted', weights });
 
     // Pool: [fast, fast, fast, slow] — fast appears 3x more

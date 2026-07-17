@@ -145,7 +145,7 @@ It's uncommon — not used by Scrapy (6800), Chrome DevTools (9222), or common d
 ## Comparison
 
 ### How does this compare to crawl4ai?
-crawl4ai is a Python library with heavier dependencies (Docker, multiple AI models). pagehaul is a single CLI with 10 npm dependencies, runs on a phone with 2.7GB RAM, and has ~10-50MB idle footprint. crawl4ai requires Docker or a server; pagehaul runs in any terminal.
+crawl4ai is a Python library with heavier dependencies (Docker, multiple AI models). pagehaul is a single CLI with 8 runtime + 2 optional dependencies, runs on a phone with 2.7GB RAM, and has ~10-50MB idle footprint. crawl4ai requires Docker or a server; pagehaul runs in any terminal.
 
 ### How does this compare to firecrawl?
 Firecrawl is a cloud-hosted service with API rate limits and pricing tiers. pagehaul runs locally, is free, has no rate limits, and keeps your data on your device. Firecrawl requires an API key and a network connection to their servers.

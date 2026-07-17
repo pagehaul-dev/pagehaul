@@ -84,7 +84,9 @@ describe('extractReadable', () => {
       </body></html>`;
     const result = extractReadable(withBanner, 'https://example.com');
     assert.ok(result);
-    assert.ok(result.title.includes('Real Article') || result.textContent.includes('actual content'));
+    assert.ok(
+      result.title.includes('Real Article') || result.textContent.includes('actual content'),
+    );
     assert.ok(!result.textContent.includes('Accept cookies'));
     assert.ok(!result.textContent.includes('Subscribe now'));
   });
@@ -193,7 +195,8 @@ describe('cleanHtml', () => {
   });
 
   it('strips iframe, object, embed tags', () => {
-    const html = '<div><iframe src="evil.com"></iframe><object data="evil.swf"></object><embed src="evil.swf"><p>Safe</p></div>';
+    const html =
+      '<div><iframe src="evil.com"></iframe><object data="evil.swf"></object><embed src="evil.swf"><p>Safe</p></div>';
     const result = cleanHtml(html);
     assert.ok(!result.includes('<iframe'), 'Output must not contain <iframe>');
     assert.ok(!result.includes('<object'), 'Output must not contain <object>');

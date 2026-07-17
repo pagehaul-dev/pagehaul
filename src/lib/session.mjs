@@ -17,7 +17,9 @@ const SESSIONS_DIR = path.join(os.homedir(), '.pagehaul', 'sessions');
  */
 export function getSessionDir(name) {
   if (!name || !/^[a-zA-Z0-9_-]+$/.test(name)) {
-    throw new Error(`Invalid session name: "${name}" — use alphanumeric, hyphens, underscores only`);
+    throw new Error(
+      `Invalid session name: "${name}" — use alphanumeric, hyphens, underscores only`,
+    );
   }
   const dir = path.join(SESSIONS_DIR, name);
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
@@ -30,7 +32,9 @@ export function getSessionDir(name) {
  */
 export function clearSession(name) {
   if (!name || !/^[a-zA-Z0-9_-]+$/.test(name)) {
-    throw new Error(`Invalid session name: "${name}" — use alphanumeric, hyphens, underscores only`);
+    throw new Error(
+      `Invalid session name: "${name}" — use alphanumeric, hyphens, underscores only`,
+    );
   }
   const dir = path.join(SESSIONS_DIR, name);
   if (fs.existsSync(dir)) {

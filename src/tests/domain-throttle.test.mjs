@@ -24,7 +24,9 @@ describe('createDomainRateLimiter', () => {
     const p = limiter.throttle('https://example.com/b');
     // The throttle should NOT resolve instantly — it must wait for the delay
     let resolved = false;
-    p.then(() => { resolved = true; });
+    p.then(() => {
+      resolved = true;
+    });
     await new Promise((r) => setTimeout(r, 20));
     assert.equal(resolved, false, 'Same-domain request should be throttled');
     await p;
@@ -42,14 +44,20 @@ describe('createDomainRateLimiter', () => {
   });
 
   it('respects maxConcurrent limit', async () => {
-    const limiter = createDomainRateLimiter({ sameDomainDelay: 0, diffDomainDelay: 0, maxConcurrent: 2 });
+    const limiter = createDomainRateLimiter({
+      sameDomainDelay: 0,
+      diffDomainDelay: 0,
+      maxConcurrent: 2,
+    });
 
     await limiter.throttle('https://a.com/1');
     await limiter.throttle('https://b.com/1');
 
     // Third should block
     let blocked = true;
-    const waitPromise = limiter.throttle('https://c.com/1').then(() => { blocked = false; });
+    const waitPromise = limiter.throttle('https://c.com/1').then(() => {
+      blocked = false;
+    });
 
     await new Promise((r) => setTimeout(r, 30));
     assert.equal(blocked, true, 'Third request should be blocked at maxConcurrent=2');

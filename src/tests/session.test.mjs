@@ -14,7 +14,9 @@ function trackName(name) {
 
 after(() => {
   for (const name of TEST_SESSIONS) {
-    try { clearSession(name); } catch {}
+    try {
+      clearSession(name);
+    } catch {}
   }
 });
 

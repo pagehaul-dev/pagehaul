@@ -27,10 +27,18 @@ describe('lib/index.mjs — programmatic API exports', () => {
 
   it('exports are functions (except VERSION)', () => {
     const functions = [
-      'validateUrl', 'redactUrl', 'clearDnsCache',
-      'autoEscalate', 'getRetryCount',
-      'fetchAndExtract', 'extractStructured', 'parseExtractSpec',
-      'crawl', 'fetchSitemap', 'formatOutput', 'scrapeUrl',
+      'validateUrl',
+      'redactUrl',
+      'clearDnsCache',
+      'autoEscalate',
+      'getRetryCount',
+      'fetchAndExtract',
+      'extractStructured',
+      'parseExtractSpec',
+      'crawl',
+      'fetchSitemap',
+      'formatOutput',
+      'scrapeUrl',
     ];
     for (const name of functions) {
       assert.equal(typeof api[name], 'function', `${name} should be a function`);
