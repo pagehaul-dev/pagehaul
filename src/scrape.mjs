@@ -29,10 +29,10 @@
  *   node scrape.mjs <url> --proxy-list=proxies.txt --header "X-Api-Key: abc"
  */
 
-import * as fs from 'fs';
+import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { fileURLToPath } from 'url';
+import { fileURLToPath } from 'node:url';
 import { validateUrl, redactUrl } from './lib/ssrf.mjs';
 import { cacheRead, cacheWrite } from './lib/cache.mjs';
 import { rateLimit, withRetry } from './lib/retry.mjs';
@@ -40,7 +40,12 @@ import { TIER_ORDER, TIER_FETCH, autoEscalate } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { loadConfig } from './lib/config.mjs';
 import { loadProxyList, createRotator, redactProxy } from './lib/proxy.mjs';
-import { triggerShutdown, extractFromContext, BALANCED_BLOCK_PATTERNS, HEAVY_BLOCK_PATTERNS } from './lib/browser.mjs';
+import {
+  triggerShutdown,
+  extractFromContext,
+  BALANCED_BLOCK_PATTERNS,
+  HEAVY_BLOCK_PATTERNS,
+} from './lib/browser.mjs';
 import { createBrowserPool, closeBrowserPool } from './lib/browser-pool.mjs';
 import { fetchAndExtract } from './lib/extract.mjs';
 import { execFileSync } from 'node:child_process';
@@ -170,7 +175,19 @@ async function runScrape(
     if (tier === 'auto') {
       html = await autoEscalate(
         url,
-        { timeout, waitUntil, proxy, customHeaders, screenshot, noRotateUA, session, blockWebrtc, canvasNoise, googleSearch, solveCf },
+        {
+          timeout,
+          waitUntil,
+          proxy,
+          customHeaders,
+          screenshot,
+          noRotateUA,
+          session,
+          blockWebrtc,
+          canvasNoise,
+          googleSearch,
+          solveCf,
+        },
         { log, maxTierIdx },
       );
     } else {
@@ -208,10 +225,19 @@ async function runScrape(
     // Security: resolve symlinks and validate output path stays within safe boundaries
     const resolvedOut = path.resolve(out);
     let realOut;
-    try { realOut = fs.realpathSync(resolvedOut); } catch { realOut = resolvedOut; }
+    try {
+      realOut = fs.realpathSync(resolvedOut);
+    } catch {
+      realOut = resolvedOut;
+    }
     const cwd = process.cwd() + path.sep;
     const home = os.homedir() + path.sep;
-    if (!realOut.startsWith(cwd) && realOut !== cwd.slice(0, -1) && !realOut.startsWith(home) && realOut !== home.slice(0, -1)) {
+    if (
+      !realOut.startsWith(cwd) &&
+      realOut !== cwd.slice(0, -1) &&
+      !realOut.startsWith(home) &&
+      realOut !== home.slice(0, -1)
+    ) {
       throw new Error(`Output path outside working directory: ${out}`);
     }
     fs.writeFileSync(realOut, output, 'utf8');
@@ -292,8 +318,23 @@ async function runBatch(
     for (let i = 0; i < urls.length; i += maxConcurrent) {
       const chunk = urls.slice(i, i + maxConcurrent);
       const scrapeOpts = {
-        noCache, noRateLimit, timeout, waitUntil, proxy, maxTierIdx,
-        selector, showMetadata, customHeaders, screenshot, noRotateUA, checkRobots, session, blockWebrtc, canvasNoise, googleSearch, solveCf,
+        noCache,
+        noRateLimit,
+        timeout,
+        waitUntil,
+        proxy,
+        maxTierIdx,
+        selector,
+        showMetadata,
+        customHeaders,
+        screenshot,
+        noRotateUA,
+        checkRobots,
+        session,
+        blockWebrtc,
+        canvasNoise,
+        googleSearch,
+        solveCf,
       };
 
       const results = await Promise.allSettled(
@@ -544,7 +585,9 @@ async function main() {
   // why: --proxy-list creates a rotator; each URL gets the next proxy
   const proxyStrategy = merged['proxy-strategy'] || 'round-robin';
   const proxyData = merged['proxy-list'] ? loadProxyList(merged['proxy-list']) : null;
-  const rotator = proxyData ? createRotator(proxyData.urls, { strategy: proxyStrategy, weights: proxyData.weights }) : null;
+  const rotator = proxyData
+    ? createRotator(proxyData.urls, { strategy: proxyStrategy, weights: proxyData.weights })
+    : null;
   if (rotator) log(`[proxy] loaded ${rotator.count} proxies (${rotator.strategy} strategy)`);
 
   // why: merge config headers with CLI headers; CLI wins on key collision
@@ -646,7 +689,9 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
     // we don't want orphan processes either. pkill is the safety net.
     setTimeout(() => {
       logError('[pagehaul] forced exit — running pkill safety net');
-      try { execFileSync('pkill', ['-f', 'chromium.*--headless'], { timeout: 2000, stdio: 'ignore' }); } catch {}
+      try {
+        execFileSync('pkill', ['-f', 'chromium.*--headless'], { timeout: 2000, stdio: 'ignore' });
+      } catch {}
       process.exit(1);
     }, 10000).unref();
   };

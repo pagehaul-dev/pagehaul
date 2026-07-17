@@ -3,9 +3,9 @@
 // 5-minute TTL cache with LRU eviction at 100 entries.
 // Cache key = SHA-256(normalizedUrl|tier|format) hex-encoded, truncated to 64 chars.
 
-import * as fs from 'fs';
-import * as path from 'path';
-import { fileURLToPath } from 'url';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createHash } from 'node:crypto';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -25,9 +25,13 @@ function _sweepExpired(cacheDir) {
       try {
         const stat = fs.statSync(path.join(cacheDir, f));
         if (now - stat.mtimeMs > CACHE_TTL_MS) fs.unlinkSync(path.join(cacheDir, f));
-      } catch { /* file deleted between readdir and stat */ }
+      } catch {
+        /* file deleted between readdir and stat */
+      }
     }
-  } catch { /* cache dir doesn't exist yet */ }
+  } catch {
+    /* cache dir doesn't exist yet */
+  }
 }
 
 /**
@@ -64,7 +68,10 @@ export function normalizeUrl(url) {
  * @returns {string} Cache key safe for filenames
  */
 export function getCacheKey(url, tier, format, selector) {
-  return createHash('sha256').update(`${normalizeUrl(url)}|${tier}|${format}|${selector || ''}`).digest('hex').slice(0, 64);
+  return createHash('sha256')
+    .update(`${normalizeUrl(url)}|${tier}|${format}|${selector || ''}`)
+    .digest('hex')
+    .slice(0, 64);
 }
 
 /**
@@ -110,7 +117,10 @@ export function cacheWrite(url, tier, format, content, selector, { cacheDir } = 
   _sweepExpired(CACHE_DIR);
   try {
     fs.mkdirSync(CACHE_DIR, { recursive: true, mode: 0o700 });
-    fs.writeFileSync(path.join(CACHE_DIR, getCacheKey(url, tier, format, selector)), content, { encoding: 'utf8', mode: 0o600 });
+    fs.writeFileSync(path.join(CACHE_DIR, getCacheKey(url, tier, format, selector)), content, {
+      encoding: 'utf8',
+      mode: 0o600,
+    });
     // LRU eviction: if too many entries, delete oldest
     // ponytail: race condition fix — statSync/unlinkSync can throw if concurrent
     // process deletes the file between readdirSync and statSync
@@ -118,14 +128,20 @@ export function cacheWrite(url, tier, format, content, selector, { cacheDir } = 
       .readdirSync(CACHE_DIR)
       .filter((f) => f !== '.gitkeep')
       .map((f) => {
-        try { return { name: f, mtime: fs.statSync(path.join(CACHE_DIR, f)).mtimeMs }; }
-        catch { return null; }
+        try {
+          return { name: f, mtime: fs.statSync(path.join(CACHE_DIR, f)).mtimeMs };
+        } catch {
+          return null;
+        }
       })
       .filter(Boolean)
       .sort((a, b) => a.mtime - b.mtime);
     while (entries.length > MAX_CACHE_ENTRIES) {
-      try { fs.unlinkSync(path.join(CACHE_DIR, entries.shift().name)); }
-      catch { /* already deleted by concurrent process */ }
+      try {
+        fs.unlinkSync(path.join(CACHE_DIR, entries.shift().name));
+      } catch {
+        /* already deleted by concurrent process */
+      }
     }
   } catch (err) {
     // ponytail: generic message — err.message may leak cache directory path

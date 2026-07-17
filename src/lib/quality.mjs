@@ -3,7 +3,7 @@
 // Determines whether scraped HTML contains real content or is broken/SPA/paywalled.
 // Used by auto-mode to decide whether to escalate tiers.
 
-import { createRequire } from 'module';
+import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const cheerio = require('cheerio');
 import { detectCaptcha } from './captcha.mjs';
@@ -35,15 +35,15 @@ const LOGIN_WALL_PATTERNS = [
 // why: raw HTML attribute values (no CSS #/. prefixes) for fixed-string matching.
 // Each pattern targets the id or class attribute value in the actual HTML source.
 const COOKIE_BANNER_MARKERS = [
-  'onetrust-banner-sdk',           // OneTrust
-  'cybotcookiebotdialog',          // CookieBot (case-insensitive via toLowerCase)
-  'osano-cm-dialog',               // Osano
-  'truste-consent-track',          // TrustArc
-  'qc-cmp2-container',            // Quantcast Choice
-  'didomi-host',                   // Didomi
-  'cmplz-cookiebanner-container',  // Complianz
-  'cc-window',                     // Cookie Consent by Insites
-  'cookie-law-info-bar',           // Cookie Law Info
+  'onetrust-banner-sdk', // OneTrust
+  'cybotcookiebotdialog', // CookieBot (case-insensitive via toLowerCase)
+  'osano-cm-dialog', // Osano
+  'truste-consent-track', // TrustArc
+  'qc-cmp2-container', // Quantcast Choice
+  'didomi-host', // Didomi
+  'cmplz-cookiebanner-container', // Complianz
+  'cc-window', // Cookie Consent by Insites
+  'cookie-law-info-bar', // Cookie Law Info
 ];
 
 /**

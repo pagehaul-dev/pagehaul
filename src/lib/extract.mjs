@@ -5,7 +5,7 @@
 // Max 37 keys (ScrapeGraphAI-100k constraint), max depth 5.
 // Format: --extract 'title=h1|text,price=.price|text'
 
-import { createRequire } from 'module';
+import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const cheerio = require('cheerio');
 
@@ -50,7 +50,8 @@ export function parseExtractSpec(spec) {
 
   return parts.map((part, i) => {
     const eqIdx = part.indexOf('=');
-    if (eqIdx < 0) throw new Error(`Invalid field at position ${i}: "${part}" — expected field=selector|attr`);
+    if (eqIdx < 0)
+      throw new Error(`Invalid field at position ${i}: "${part}" — expected field=selector|attr`);
 
     const field = part.slice(0, eqIdx).trim();
     const rest = part.slice(eqIdx + 1);
