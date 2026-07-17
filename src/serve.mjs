@@ -334,11 +334,43 @@ async function handleCrawl(req, res) {
   // why: minimum 1000ms delay — prevents SSRF amplification (200 requests with delay=0)
   if (isNaN(delay) || delay < 1000) delay = 1000;
 
+  // why: extended crawl options — checkpoint, tier hints, throttling
+  const checkpoint = !!query.checkpoint;
+  let tierHintFile = null;
+  if (query.tierHint) {
+    try {
+      const parsed = JSON.parse(query.tierHint);
+      // Validate tier values at parse time — fail-fast before crawl starts
+      const { TIER_ORDER } = await import('./lib/engine.mjs');
+      for (const [, tier] of Object.entries(parsed)) {
+        if (!TIER_ORDER.includes(tier)) {
+          return jsonRes(res, 400, { ok: false, error: `Invalid tier "${tier}" in tierHint — valid: ${TIER_ORDER.join(', ')}` });
+        }
+      }
+      // Write parsed tierHint to a temp file for crawl.mjs to consume
+      const { writeFileSync, unlinkSync } = await import('fs');
+      const { join } = await import('path');
+      tierHintFile = join('/tmp', `pagehaul-tierhint-${Date.now()}.json`);
+      writeFileSync(tierHintFile, JSON.stringify(parsed));
+    } catch (err) {
+      if (err.message.includes('Invalid tier')) throw err;
+      return jsonRes(res, 400, { ok: false, error: 'Invalid tierHint JSON' });
+    }
+  }
+  let throttle = parseInt(query.throttle || '0', 10);
+  if (isNaN(throttle) || throttle < 0) throttle = 0;
+  let maxConcurrent = parseInt(query.maxConcurrent || '3', 10);
+  if (isNaN(maxConcurrent) || maxConcurrent < 1) maxConcurrent = 3;
+  maxConcurrent = Math.min(maxConcurrent, 10);
+  const checkRobots = !!query.checkRobots;
+
   // why: streaming JSONL via chunked transfer encoding — each result written as it yields
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
   try {
     const { crawl } = await import('./lib/crawl.mjs');
-    for await (const result of crawl(url, { maxDepth: depth, maxPages, delay })) {
+    for await (const result of crawl(url, {
+      maxDepth: depth, maxPages, delay, checkpoint, tierHintFile, throttle, maxConcurrent, checkRobots,
+    })) {
       res.write(JSON.stringify(result) + '\n');
     }
   } catch (err) {
@@ -346,6 +378,10 @@ async function handleCrawl(req, res) {
     console.error(`[serve] crawl error: ${err.message} (url: ${redactUrl(url)})`);
     res.write(JSON.stringify({ $error: 'Crawl failed (details logged server-side)' }) + '\n');
   } finally {
+    // Clean up temp tierHint file if created
+    if (tierHintFile) {
+      try { (await import('fs')).unlinkSync(tierHintFile); } catch {}
+    }
     res.end();
   }
 }
