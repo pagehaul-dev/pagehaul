@@ -4,16 +4,14 @@
 // Tier 1: native fetch() (instant, ~0 RAM, for static HTML)
 // Tier 2/3: see browser.mjs
 
-import { createRequire } from 'module';
+import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
 import { validateFinalUrl } from './ssrf.mjs';
-import { randomUA } from './ua.mjs';
+import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 
 // ponytail: 50MB body cap — prevents OOM on 2.7GB device from large HTML/JSON responses
 const MAX_BODY_SIZE = 50 * 1024 * 1024;
-const DEFAULT_USER_AGENT =
-  'Mozilla/5.0 (Linux; Android 14; Redmi 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 
 // ─── Ad/Tracker Domain Blocklist ──────────────────────────────────────────────
 const AD_DOMAINS = new Set([
