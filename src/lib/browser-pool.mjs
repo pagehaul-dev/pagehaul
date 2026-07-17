@@ -157,7 +157,7 @@ export async function createBrowserPool(opts = {}) {
       await mutex.run(async () => {
         _urlCount++;
       });
-      return _poolBrowser.createIncognitoBrowserContext();
+      return _poolBrowser.newContext();
     },
     /** Return (close) a borrowed context. Idempotent, safe to call with null. */
     return: async (ctx) => {
