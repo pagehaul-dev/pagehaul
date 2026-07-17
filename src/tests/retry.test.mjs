@@ -116,12 +116,16 @@ describe('rateLimit', () => {
     assert.ok(Date.now() - start < 100);
   });
 
-  it('two rapid calls: second waits ~1500ms', { skip: 'flaky timing assertion — quarantined' }, async () => {
-    await rateLimit();
-    const start = Date.now();
-    await rateLimit();
-    assert.ok(Date.now() - start >= 1400);
-  });
+  it(
+    'two rapid calls: second waits ~1500ms',
+    { skip: 'flaky timing assertion — quarantined' },
+    async () => {
+      await rateLimit();
+      const start = Date.now();
+      await rateLimit();
+      assert.ok(Date.now() - start >= 1400);
+    },
+  );
 
   it('calls spaced >1500ms apart return immediately', async () => {
     await rateLimit();

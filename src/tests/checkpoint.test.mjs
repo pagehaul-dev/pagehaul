@@ -24,9 +24,13 @@ before(() => {
 
 after(() => {
   for (const f of testFiles) {
-    try { fs.unlinkSync(f); } catch {}
+    try {
+      fs.unlinkSync(f);
+    } catch {}
   }
-  try { fs.rmdirSync(TMP_DIR); } catch {}
+  try {
+    fs.rmdirSync(TMP_DIR);
+  } catch {}
 });
 
 describe('saveCheckpoint / loadCheckpoint', () => {
@@ -58,7 +62,10 @@ describe('saveCheckpoint / loadCheckpoint', () => {
     trackFile(p);
 
     saveCheckpoint(p, {
-      queue: [], visited: [], results: [], head: 0,
+      queue: [],
+      visited: [],
+      results: [],
+      head: 0,
     });
 
     assert.ok(fs.existsSync(p), 'checkpoint file exists');
@@ -70,7 +77,10 @@ describe('saveCheckpoint / loadCheckpoint', () => {
     trackFile(p);
 
     saveCheckpoint(p, {
-      queue: [], visited: [], results: [], head: 0,
+      queue: [],
+      visited: [],
+      results: [],
+      head: 0,
     });
 
     const stat = fs.statSync(p);

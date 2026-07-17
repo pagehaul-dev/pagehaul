@@ -6,7 +6,8 @@ import assert from 'node:assert/strict';
 const redactUrl = mock.fn((url) => url);
 mock.module('../lib/ssrf.mjs', { exports: { redactUrl } });
 
-const { detectCloudflareChallenge, solveTurnstileChallenge, handleCloudflareChallenge } = await import('../lib/turnstile.mjs');
+const { detectCloudflareChallenge, solveTurnstileChallenge, handleCloudflareChallenge } =
+  await import('../lib/turnstile.mjs');
 
 /** Create a mock Playwright page with controllable evaluate() return values */
 function createMockPage(evaluateResult = { type: null, selector: null }) {
@@ -41,7 +42,10 @@ describe('detectCloudflareChallenge', () => {
   });
 
   it('returns turnstile when page.evaluate detects widget', async () => {
-    const page = createMockPage({ type: 'turnstile', selector: 'iframe[src*="challenges.cloudflare.com"]' });
+    const page = createMockPage({
+      type: 'turnstile',
+      selector: 'iframe[src*="challenges.cloudflare.com"]',
+    });
     const result = await detectCloudflareChallenge(page);
     assert.equal(result.type, 'turnstile');
     assert.equal(result.selector, 'iframe[src*="challenges.cloudflare.com"]');
@@ -49,7 +53,9 @@ describe('detectCloudflareChallenge', () => {
 
   it('returns null when evaluate throws', async () => {
     const page = createMockPage();
-    page.evaluate.mock.mockImplementation(async () => { throw new Error('destroyed'); });
+    page.evaluate.mock.mockImplementation(async () => {
+      throw new Error('destroyed');
+    });
     const result = await detectCloudflareChallenge(page);
     assert.equal(result.type, null);
   });
@@ -106,7 +112,10 @@ describe('handleCloudflareChallenge', () => {
   it('respects time budget', async () => {
     const page = createMockPage({ type: 'interstitial', selector: '#challenge-running' });
     // evaluate always says challenge is present
-    page.evaluate.mock.mockImplementation(async () => ({ type: 'interstitial', selector: '#challenge-running' }));
+    page.evaluate.mock.mockImplementation(async () => ({
+      type: 'interstitial',
+      selector: '#challenge-running',
+    }));
     // content always returns the same thing
     page.content.mock.mockImplementation(async () => '<html>challenge</html>');
     // $ returns null (no checkbox) so solveTurnstileChallenge returns false

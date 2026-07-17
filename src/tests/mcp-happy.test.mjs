@@ -86,7 +86,8 @@ describe('MCP scrape tool (happy path)', () => {
   it('scrapes a valid URL', async () => {
     _resetMocks();
     const res = await handleRequest({
-      jsonrpc: '2.0', id: 1,
+      jsonrpc: '2.0',
+      id: 1,
       method: 'tools/call',
       params: { name: 'scrape', arguments: { url: 'https://example.com' } },
     });
@@ -98,9 +99,13 @@ describe('MCP scrape tool (happy path)', () => {
   it('passes tier and format to scrapeUrl', async () => {
     _resetMocks();
     const res = await handleRequest({
-      jsonrpc: '2.0', id: 2,
+      jsonrpc: '2.0',
+      id: 2,
       method: 'tools/call',
-      params: { name: 'scrape', arguments: { url: 'https://example.com', tier: 'heavy', format: 'json' } },
+      params: {
+        name: 'scrape',
+        arguments: { url: 'https://example.com', tier: 'heavy', format: 'json' },
+      },
     });
     const parsed = JSON.parse(res);
     assert.ok(parsed.result.content[0].text.includes('heavy/json'));
@@ -109,7 +114,8 @@ describe('MCP scrape tool (happy path)', () => {
   it('passes selector to scrapeUrl', async () => {
     _resetMocks();
     const res = await handleRequest({
-      jsonrpc: '2.0', id: 3,
+      jsonrpc: '2.0',
+      id: 3,
       method: 'tools/call',
       params: { name: 'scrape', arguments: { url: 'https://example.com', selector: 'article' } },
     });
@@ -121,7 +127,8 @@ describe('MCP scrape tool (happy path)', () => {
   it('returns _meta with tier and format', async () => {
     _resetMocks();
     const res = await handleRequest({
-      jsonrpc: '2.0', id: 4,
+      jsonrpc: '2.0',
+      id: 4,
       method: 'tools/call',
       params: { name: 'scrape', arguments: { url: 'https://example.com', format: 'html' } },
     });
@@ -132,9 +139,12 @@ describe('MCP scrape tool (happy path)', () => {
 
   it('returns isError on scrapeUrl failure', async () => {
     _resetMocks();
-    _mockScrapeUrl.mock.mockImplementation(async () => { throw new Error('fetch failed'); });
+    _mockScrapeUrl.mock.mockImplementation(async () => {
+      throw new Error('fetch failed');
+    });
     const res = await handleRequest({
-      jsonrpc: '2.0', id: 5,
+      jsonrpc: '2.0',
+      id: 5,
       method: 'tools/call',
       params: { name: 'scrape', arguments: { url: 'https://example.com' } },
     });
@@ -150,7 +160,8 @@ describe('MCP crawl tool (happy path)', () => {
   it('crawls a valid URL', async () => {
     _resetMocks();
     const res = await handleRequest({
-      jsonrpc: '2.0', id: 10,
+      jsonrpc: '2.0',
+      id: 10,
       method: 'tools/call',
       params: { name: 'crawl', arguments: { url: 'https://example.com' } },
     });
@@ -163,9 +174,13 @@ describe('MCP crawl tool (happy path)', () => {
   it('passes maxDepth and maxPages', async () => {
     _resetMocks();
     const res = await handleRequest({
-      jsonrpc: '2.0', id: 11,
+      jsonrpc: '2.0',
+      id: 11,
       method: 'tools/call',
-      params: { name: 'crawl', arguments: { url: 'https://example.com', maxDepth: 3, maxPages: 10 } },
+      params: {
+        name: 'crawl',
+        arguments: { url: 'https://example.com', maxDepth: 3, maxPages: 10 },
+      },
     });
     const parsed = JSON.parse(res);
     assert.ok(parsed.result.content);
@@ -174,7 +189,8 @@ describe('MCP crawl tool (happy path)', () => {
   it('clamps negative delay to 1000ms', async () => {
     _resetMocks();
     await handleRequest({
-      jsonrpc: '2.0', id: 12,
+      jsonrpc: '2.0',
+      id: 12,
       method: 'tools/call',
       params: { name: 'crawl', arguments: { url: 'https://example.com', delay: -100 } },
     });
@@ -186,7 +202,8 @@ describe('MCP crawl tool (happy path)', () => {
   it('blocks SSRF URLs', async () => {
     _resetMocks();
     const res = await handleRequest({
-      jsonrpc: '2.0', id: 13,
+      jsonrpc: '2.0',
+      id: 13,
       method: 'tools/call',
       params: { name: 'crawl', arguments: { url: 'http://127.0.0.1/admin' } },
     });
@@ -203,7 +220,8 @@ describe('MCP extract tool (happy path)', () => {
   it('extracts data from a valid URL', async () => {
     _resetMocks();
     const res = await handleRequest({
-      jsonrpc: '2.0', id: 20,
+      jsonrpc: '2.0',
+      id: 20,
       method: 'tools/call',
       params: { name: 'extract', arguments: { url: 'https://example.com', spec: 'title=h1|text' } },
     });
@@ -216,7 +234,8 @@ describe('MCP extract tool (happy path)', () => {
   it('requires spec parameter', async () => {
     _resetMocks();
     const res = await handleRequest({
-      jsonrpc: '2.0', id: 21,
+      jsonrpc: '2.0',
+      id: 21,
       method: 'tools/call',
       params: { name: 'extract', arguments: { url: 'https://example.com' } },
     });
@@ -228,7 +247,8 @@ describe('MCP extract tool (happy path)', () => {
   it('blocks SSRF URLs', async () => {
     _resetMocks();
     const res = await handleRequest({
-      jsonrpc: '2.0', id: 22,
+      jsonrpc: '2.0',
+      id: 22,
       method: 'tools/call',
       params: { name: 'extract', arguments: { url: 'http://127.0.0.1/admin', spec: 'x=div' } },
     });
@@ -244,7 +264,8 @@ describe('MCP map tool (happy path)', () => {
   it('fetches sitemap URLs', async () => {
     _resetMocks();
     const res = await handleRequest({
-      jsonrpc: '2.0', id: 30,
+      jsonrpc: '2.0',
+      id: 30,
       method: 'tools/call',
       params: { name: 'map', arguments: { url: 'https://example.com/sitemap.xml' } },
     });
@@ -262,7 +283,8 @@ describe('MCP map tool (happy path)', () => {
       'https://example.com/also-ok',
     ]);
     const res = await handleRequest({
-      jsonrpc: '2.0', id: 31,
+      jsonrpc: '2.0',
+      id: 31,
       method: 'tools/call',
       params: { name: 'map', arguments: { url: 'https://example.com/sitemap.xml' } },
     });
@@ -275,7 +297,8 @@ describe('MCP map tool (happy path)', () => {
   it('blocks SSRF seed URL', async () => {
     _resetMocks();
     const res = await handleRequest({
-      jsonrpc: '2.0', id: 32,
+      jsonrpc: '2.0',
+      id: 32,
       method: 'tools/call',
       params: { name: 'map', arguments: { url: 'http://127.0.0.1/sitemap.xml' } },
     });

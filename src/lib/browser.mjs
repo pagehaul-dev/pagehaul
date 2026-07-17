@@ -27,8 +27,12 @@ export function getAbortSignal() {
 // can close them even if the `finally` block hasn't reached yet.
 const _activeBrowsers = new Set();
 
-export function _trackBrowser(b) { _activeBrowsers.add(b); }
-export function _untrackBrowser(b) { _activeBrowsers.delete(b); }
+export function _trackBrowser(b) {
+  _activeBrowsers.add(b);
+}
+export function _untrackBrowser(b) {
+  _activeBrowsers.delete(b);
+}
 
 /**
  * Trigger shutdown: abort in-flight requests, force-close active browsers.
@@ -136,7 +140,9 @@ export function _getEffectiveBaseFlags() {
 }
 
 // why: exported for testing
-export function _resetFlagsCache() { _effectiveBaseFlags = null; }
+export function _resetFlagsCache() {
+  _effectiveBaseFlags = null;
+}
 
 // why: shared Chromium flags — both tiers block new windows and limit disk cache.
 // Balanced adds aggressive cache flags for lower RAM on 2.7GB devices.
@@ -223,16 +229,26 @@ export function _buildBrowserEngines(launchFlags = []) {
       ? launchFirefox
       : async () => {
           const { chromium } = require('playwright-core');
-          return chromium.launch({ executablePath: chromiumPath, headless: true, args: launchFlags });
+          return chromium.launch({
+            executablePath: chromiumPath,
+            headless: true,
+            args: launchFlags,
+          });
         },
     launchPersistentContext: isFirefox
       ? async (userDataDir) => {
           const { firefox } = require('playwright-core');
-          return firefox.launchPersistentContext(userDataDir, { headless: true, args: launchFlags });
+          return firefox.launchPersistentContext(userDataDir, {
+            headless: true,
+            args: launchFlags,
+          });
         }
       : async (userDataDir) => {
           const { chromium } = require('playwright-core');
-          return chromium.launchPersistentContext(userDataDir, { headless: true, args: launchFlags });
+          return chromium.launchPersistentContext(userDataDir, {
+            headless: true,
+            args: launchFlags,
+          });
         },
   });
 
@@ -314,7 +330,9 @@ export async function extractFromContext(context, url, opts = {}) {
       const failedUrl = page.url();
       if (failedUrl && failedUrl !== url && !(await validateFinalUrl(failedUrl))) {
         let hostname = '(unknown)';
-        try { hostname = new URL(failedUrl).hostname || '(empty)'; } catch {}
+        try {
+          hostname = new URL(failedUrl).hostname || '(empty)';
+        } catch {}
         throw new Error(`SSRF blocked: redirected to ${hostname}`, {
           cause: err,
         });
@@ -345,9 +363,8 @@ export async function extractFromContext(context, url, opts = {}) {
 
   // why: 50MB DOM cap — matches HTTP tier MAX_BODY_SIZE, prevents OOM during serialization
   const MAX_BODY_SIZE = 50 * 1024 * 1024;
-  if (html.length > MAX_BODY_SIZE) throw new Error(
-    `DOM exceeds 50MB limit (${(html.length / 1024 / 1024).toFixed(1)}MB)`
-  );
+  if (html.length > MAX_BODY_SIZE)
+    throw new Error(`DOM exceeds 50MB limit (${(html.length / 1024 / 1024).toFixed(1)}MB)`);
 
   // why: opt-in screenshot for debugging — saves full-page PNG after content is captured
   if (screenshot) {
@@ -358,7 +375,12 @@ export async function extractFromContext(context, url, opts = {}) {
       const real = realpathSync(resolved);
       const cwd = process.cwd() + path.sep;
       const home = (process.env.HOME || '') + path.sep;
-      if (!real.startsWith(cwd) && real !== cwd.slice(0, -1) && !real.startsWith(home) && real !== home.slice(0, -1)) {
+      if (
+        !real.startsWith(cwd) &&
+        real !== cwd.slice(0, -1) &&
+        !real.startsWith(home) &&
+        real !== home.slice(0, -1)
+      ) {
         console.error(`[screenshot] blocked: ${real} is outside cwd/home`);
       } else {
         const domain = new URL(url).hostname.replace(/^www\./, '');
@@ -378,7 +400,20 @@ export async function extractFromContext(context, url, opts = {}) {
 
 async function launchScrape(
   url,
-  { flags, waitUntil, timeout, blockPatterns, proxy, customHeaders, screenshot, noRotateUA, session, blockWebrtc, canvasNoise, solveCf },
+  {
+    flags,
+    waitUntil,
+    timeout,
+    blockPatterns,
+    proxy,
+    customHeaders,
+    screenshot,
+    noRotateUA,
+    session,
+    blockWebrtc,
+    canvasNoise,
+    solveCf,
+  },
 ) {
   // why: signal check — reject early if shutdown was signaled during escalation
   const signal = getAbortSignal();
@@ -388,7 +423,13 @@ async function launchScrape(
   // Applied once to flags array, not per-request — browsers don't support per-request proxy.
   // ponytail: strip credentials — `--proxy-server` is visible in process listings (ps aux)
   let proxyClean = proxy;
-  if (proxy) try { const pu = new URL(proxy); pu.username = ''; pu.password = ''; proxyClean = pu.href; } catch {}
+  if (proxy)
+    try {
+      const pu = new URL(proxy);
+      pu.username = '';
+      pu.password = '';
+      proxyClean = pu.href;
+    } catch {}
   let launchFlags = proxy ? [...flags, `--proxy-server=${proxyClean}`] : flags;
   if (blockWebrtc) launchFlags = [...launchFlags, ...WEBRTC_FLAGS];
 
@@ -400,7 +441,12 @@ async function launchScrape(
     try {
       execFileSync(
         process.execPath,
-        [require.resolve('rebrowser-patches/scripts/patcher.js'), 'patch', '--packageName', 'playwright-core'],
+        [
+          require.resolve('rebrowser-patches/scripts/patcher.js'),
+          'patch',
+          '--packageName',
+          'playwright-core',
+        ],
         { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore', timeout: 15000 },
       );
       _patchApplied = true;
@@ -433,7 +479,14 @@ async function launchScrape(
       }
 
       const { content } = await extractFromContext(context, url, {
-        waitUntil, timeout, blockPatterns, customHeaders, screenshot, noRotateUA, canvasNoise, solveCf,
+        waitUntil,
+        timeout,
+        blockPatterns,
+        customHeaders,
+        screenshot,
+        noRotateUA,
+        canvasNoise,
+        solveCf,
       });
 
       return content;
@@ -443,10 +496,14 @@ async function launchScrape(
     } finally {
       if (browser) _untrackBrowser(browser);
       if (context) {
-        try { await context.close(); } catch {}
+        try {
+          await context.close();
+        } catch {}
       }
       if (browser) {
-        try { await browser.close(); } catch {}
+        try {
+          await browser.close();
+        } catch {}
       }
     }
   }
@@ -538,4 +595,3 @@ export async function scrapeHeavy(url, options = {}) {
     blockPatterns: HEAVY_BLOCK_PATTERNS,
   });
 }
-

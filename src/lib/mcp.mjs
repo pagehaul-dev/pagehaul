@@ -71,12 +71,35 @@ const TOOLS = [
         url: { type: 'string', format: 'uri', description: 'Seed URL to start crawling from' },
         maxDepth: { type: 'number', default: 2, description: 'Maximum link-follow depth' },
         maxPages: { type: 'number', default: 50, description: 'Maximum pages to fetch' },
-        delay: { type: 'number', default: 1000, description: 'Delay between requests in milliseconds' },
-        checkRobots: { type: 'boolean', default: false, description: 'Respect robots.txt directives' },
-        checkpoint: { type: 'boolean', default: false, description: 'Enable checkpoint saves during crawl (resume on restart)' },
-        tierHint: { type: 'object', description: 'Domain→tier mapping (e.g. {"example.com":"balanced","*":"ultralight"})' },
-        throttle: { type: 'number', default: 0, description: 'Per-domain delay between crawl requests in ms (0 to disable)' },
-        maxConcurrent: { type: 'number', default: 3, description: 'Max parallel crawl requests across domains (capped at 10)' },
+        delay: {
+          type: 'number',
+          default: 1000,
+          description: 'Delay between requests in milliseconds',
+        },
+        checkRobots: {
+          type: 'boolean',
+          default: false,
+          description: 'Respect robots.txt directives',
+        },
+        checkpoint: {
+          type: 'boolean',
+          default: false,
+          description: 'Enable checkpoint saves during crawl (resume on restart)',
+        },
+        tierHint: {
+          type: 'object',
+          description: 'Domain→tier mapping (e.g. {"example.com":"balanced","*":"ultralight"})',
+        },
+        throttle: {
+          type: 'number',
+          default: 0,
+          description: 'Per-domain delay between crawl requests in ms (0 to disable)',
+        },
+        maxConcurrent: {
+          type: 'number',
+          default: 3,
+          description: 'Max parallel crawl requests across domains (capped at 10)',
+        },
       },
       required: ['url'],
     },
@@ -102,7 +125,8 @@ const TOOLS = [
         url: { type: 'string', format: 'uri', description: 'URL to extract data from' },
         spec: {
           type: 'string',
-          description: 'Extraction spec in field=selector|attr format, comma-separated (e.g. "title=h1|text,price=.price|text")',
+          description:
+            'Extraction spec in field=selector|attr format, comma-separated (e.g. "title=h1|text,price=.price|text")',
         },
       },
       required: ['url', 'spec'],
@@ -118,7 +142,11 @@ const TOOLS = [
     inputSchema: {
       type: 'object',
       properties: {
-        url: { type: 'string', format: 'uri', description: 'URL of the sitemap.xml (or any page on the domain for auto-detection)' },
+        url: {
+          type: 'string',
+          format: 'uri',
+          description: 'URL of the sitemap.xml (or any page on the domain for auto-detection)',
+        },
       },
       required: ['url'],
     },
@@ -215,7 +243,9 @@ const TOOL_HANDLERS = {
       });
     } catch (err) {
       let redacted = 'unknown';
-      try { redacted = redactUrl(args.url); } catch {}
+      try {
+        redacted = redactUrl(args.url);
+      } catch {}
       return rpcResult(id, _mcpError('scraping', redacted, err));
     }
   },
@@ -243,7 +273,16 @@ const TOOL_HANDLERS = {
         const { TIER_ORDER } = await import('../lib/engine.mjs');
         for (const [domain, tier] of Object.entries(args.tierHint)) {
           if (!TIER_ORDER.includes(tier)) {
-            return rpcResult(id, _mcpError('crawl', args.url, new Error(`Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`)));
+            return rpcResult(
+              id,
+              _mcpError(
+                'crawl',
+                args.url,
+                new Error(
+                  `Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`,
+                ),
+              ),
+            );
           }
         }
         tierHint = args.tierHint;
@@ -270,7 +309,9 @@ const TOOL_HANDLERS = {
       });
     } catch (err) {
       let redacted = 'unknown';
-      try { redacted = redactUrl(args.url); } catch {}
+      try {
+        redacted = redactUrl(args.url);
+      } catch {}
       return rpcResult(id, _mcpError('crawling', redacted, err));
     }
   },
@@ -278,7 +319,9 @@ const TOOL_HANDLERS = {
   extract: async (args, id) => {
     if (!args.spec) {
       return rpcResult(id, {
-        content: [{ type: 'text', text: 'Error: spec parameter is required (field=selector|attr format)' }],
+        content: [
+          { type: 'text', text: 'Error: spec parameter is required (field=selector|attr format)' },
+        ],
         isError: true,
       });
     }
@@ -292,7 +335,9 @@ const TOOL_HANDLERS = {
       });
     } catch (err) {
       let redacted = 'unknown';
-      try { redacted = redactUrl(args.url); } catch {}
+      try {
+        redacted = redactUrl(args.url);
+      } catch {}
       return rpcResult(id, _mcpError('extracting from', redacted, err));
     }
   },
@@ -315,7 +360,9 @@ const TOOL_HANDLERS = {
       });
     } catch (err) {
       let redacted = 'unknown';
-      try { redacted = redactUrl(args.url); } catch {}
+      try {
+        redacted = redactUrl(args.url);
+      } catch {}
       return rpcResult(id, _mcpError('mapping', redacted, err));
     }
   },
@@ -367,7 +414,9 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
     try {
       const { closeBrowserPool } = await import('../lib/browser-pool.mjs');
       await closeBrowserPool();
-    } catch { /* ponytail: pool may not be initialized */ }
+    } catch {
+      /* ponytail: pool may not be initialized */
+    }
     process.exit(0);
   };
   process.on('SIGTERM', gracefulShutdown);

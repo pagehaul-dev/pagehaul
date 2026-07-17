@@ -98,6 +98,8 @@ export function resolveTier(url, tierHint = {}) {
       const idx = TIER_ORDER.indexOf(tierName);
       return idx >= 0 ? idx : 3;
     }
-  } catch { /* invalid URL — allow all tiers */ }
+  } catch {
+    /* invalid URL — allow all tiers */
+  }
   return 3;
 }

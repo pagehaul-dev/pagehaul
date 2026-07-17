@@ -24,34 +24,34 @@ const BLOCK_LIST_V6 = new net.BlockList();
 
 // IPv4 ranges
 for (const [ip, prefix] of [
-  ['0.0.0.0', 8],       // "This" network (RFC 1122)
-  ['10.0.0.0', 8],      // Private (RFC 1918)
-  ['100.64.0.0', 10],   // CGNAT (RFC 6598)
-  ['127.0.0.0', 8],     // Loopback (RFC 1122)
-  ['169.254.0.0', 16],  // Link-local (RFC 3927)
-  ['172.16.0.0', 12],   // Private (RFC 1918)
-  ['192.0.0.0', 24],    // IETF Protocol (RFC 6890)
-  ['192.0.2.0', 24],    // TEST-NET-1 (RFC 5737)
-  ['192.88.99.0', 24],  // 6to4 relay (RFC 3068)
-  ['192.168.0.0', 16],  // Private (RFC 1918)
-  ['198.18.0.0', 15],   // Benchmarking (RFC 2544)
+  ['0.0.0.0', 8], // "This" network (RFC 1122)
+  ['10.0.0.0', 8], // Private (RFC 1918)
+  ['100.64.0.0', 10], // CGNAT (RFC 6598)
+  ['127.0.0.0', 8], // Loopback (RFC 1122)
+  ['169.254.0.0', 16], // Link-local (RFC 3927)
+  ['172.16.0.0', 12], // Private (RFC 1918)
+  ['192.0.0.0', 24], // IETF Protocol (RFC 6890)
+  ['192.0.2.0', 24], // TEST-NET-1 (RFC 5737)
+  ['192.88.99.0', 24], // 6to4 relay (RFC 3068)
+  ['192.168.0.0', 16], // Private (RFC 1918)
+  ['198.18.0.0', 15], // Benchmarking (RFC 2544)
   ['198.51.100.0', 24], // TEST-NET-2 (RFC 5737)
-  ['203.0.113.0', 24],  // TEST-NET-3 (RFC 5737)
-  ['224.0.0.0', 4],     // Multicast (RFC 5771)
-  ['240.0.0.0', 4],     // Reserved (RFC 1112)
+  ['203.0.113.0', 24], // TEST-NET-3 (RFC 5737)
+  ['224.0.0.0', 4], // Multicast (RFC 5771)
+  ['240.0.0.0', 4], // Reserved (RFC 1112)
 ]) {
   BLOCK_LIST_V4.addSubnet(ip, prefix, 'ipv4');
 }
 
 // IPv6 ranges (no ::ffff:0.0.0.0/96 — handled manually in isBlocked)
 for (const [ip, prefix] of [
-  ['::1', 128],         // Loopback
-  ['::', 128],          // Unspecified
-  ['fc00::', 7],        // ULA (RFC 4193, fc00::/7 = fc00::/8 + fd00::/8)
-  ['fe80::', 10],       // Link-local (RFC 4291)
-  ['fec0::', 10],       // Deprecated site-local
-  ['2001::', 32],       // Teredo tunneling (RFC 4380) — embeds private IPv4
-  ['2002::', 16],       // 6to4 tunneling (RFC 3056) — embeds private IPv4
+  ['::1', 128], // Loopback
+  ['::', 128], // Unspecified
+  ['fc00::', 7], // ULA (RFC 4193, fc00::/7 = fc00::/8 + fd00::/8)
+  ['fe80::', 10], // Link-local (RFC 4291)
+  ['fec0::', 10], // Deprecated site-local
+  ['2001::', 32], // Teredo tunneling (RFC 4380) — embeds private IPv4
+  ['2002::', 16], // 6to4 tunneling (RFC 3056) — embeds private IPv4
 ]) {
   BLOCK_LIST_V6.addSubnet(ip, prefix, 'ipv6');
 }
@@ -135,9 +135,8 @@ async function resolveAndCheck(hostname) {
 
   // why: strip brackets from IPv6 hostnames — new URL('http://[2001:db8::1]/')
   // returns hostname '[2001:db8::1]' with brackets, which breaks dns.lookup().
-  const lookupHost = hostname.startsWith('[') && hostname.endsWith(']')
-    ? hostname.slice(1, -1)
-    : hostname;
+  const lookupHost =
+    hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
 
   let results;
   try {
@@ -145,7 +144,9 @@ async function resolveAndCheck(hostname) {
     const DNS_TIMEOUT = 5000;
     results = await Promise.race([
       dns.lookup(lookupHost, { all: true, verbatim: true }),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('DNS lookup timeout')), DNS_TIMEOUT)),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error('DNS lookup timeout')), DNS_TIMEOUT),
+      ),
     ]);
   } catch {
     dnsCacheSet(hostname, []);
@@ -164,7 +165,7 @@ async function resolveAndCheck(hostname) {
     }
   }
 
-  const addresses = results.map(r => r.address);
+  const addresses = results.map((r) => r.address);
   dnsCacheSet(hostname, addresses);
   return addresses;
 }
@@ -231,7 +232,12 @@ export function redactUrl(url) {
     const u = new URL(url);
     u.search = '';
     u.hash = '';
-    if (u.password || u.username) { u.username = ''; u.password = ''; }
+    if (u.password || u.username) {
+      u.username = '';
+      u.password = '';
+    }
     return u.href;
-  } catch { return '[invalid URL]'; }
+  } catch {
+    return '[invalid URL]';
+  }
 }

@@ -118,7 +118,12 @@ export function createCheckpointPath(seedUrl, outputDir) {
   }
   const cwd = process.cwd() + path.sep;
   const home = os.homedir() + path.sep;
-  if (!realDir.startsWith(cwd) && realDir !== cwd.slice(0, -1) && !realDir.startsWith(home) && realDir !== home.slice(0, -1)) {
+  if (
+    !realDir.startsWith(cwd) &&
+    realDir !== cwd.slice(0, -1) &&
+    !realDir.startsWith(home) &&
+    realDir !== home.slice(0, -1)
+  ) {
     throw new Error(`Checkpoint directory outside safe boundary: ${dir}`);
   }
   const hash = createHash('sha256').update(seedUrl).digest('hex').slice(0, 12);

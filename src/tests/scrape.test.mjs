@@ -5,7 +5,12 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { validateUrl, validateFinalUrl, clearDnsCache, redactUrl } from '../lib/ssrf.mjs';
-import { detectLoginWall, detectCookieBanner, scoreContent, assessContentQuality } from '../lib/quality.mjs';
+import {
+  detectLoginWall,
+  detectCookieBanner,
+  scoreContent,
+  assessContentQuality,
+} from '../lib/quality.mjs';
 import { getCacheKey, normalizeUrl } from '../lib/cache.mjs';
 import { cleanHtml, htmlToMarkdown, extractMetadata, extractTables } from '../lib/format.mjs';
 import { parseArgs, setVerbosity, TIER_ORDER } from '../scrape.mjs';
@@ -758,15 +763,21 @@ describe('extractStructured', () => {
   });
 
   it('extracts src and alt attributes', () => {
-    const result = extractStructured(html, 'src=img.hero|src,alt=img.hero|alt', 'https://example.com');
+    const result = extractStructured(
+      html,
+      'src=img.hero|src,alt=img.hero|alt',
+      'https://example.com',
+    );
     assert.equal(result.fields.src.value, '/img.png');
     assert.equal(result.fields.alt.value, 'Hero image');
   });
 
   it('extracts multiple fields', () => {
-    const result = extractStructured(html,
+    const result = extractStructured(
+      html,
       'title=h1|text,price=p.price|text,link=a.link|href',
-      'https://example.com');
+      'https://example.com',
+    );
     assert.equal(result.fields.title.value, 'Main Title');
     assert.equal(result.fields.price.value, '$19.99');
     assert.equal(result.fields.link.value, 'https://example.com/buy');
@@ -1083,10 +1094,13 @@ describe('config prototype pollution (regression)', () => {
   it('strips __proto__ from config JSON', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pagehaul-test-'));
     const configFile = path.join(tmpDir, 'scrape.config.json');
-    fs.writeFileSync(configFile, JSON.stringify({
-      tier: 'light',
-      __proto__: { polluted: true },
-    }));
+    fs.writeFileSync(
+      configFile,
+      JSON.stringify({
+        tier: 'light',
+        __proto__: { polluted: true },
+      }),
+    );
     try {
       const config = loadConfig(tmpDir);
       assert.equal(config.polluted, undefined, '__proto__ pollution should be blocked');
@@ -1100,9 +1114,12 @@ describe('config prototype pollution (regression)', () => {
   it('strips constructor from config JSON', () => {
     const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pagehaul-test-'));
     const configFile = path.join(tmpDir, 'scrape.config.json');
-    fs.writeFileSync(configFile, JSON.stringify({
-      constructor: { prototype: { polluted: true } },
-    }));
+    fs.writeFileSync(
+      configFile,
+      JSON.stringify({
+        constructor: { prototype: { polluted: true } },
+      }),
+    );
     try {
       const config = loadConfig(tmpDir);
       assert.equal(config.polluted, undefined, 'constructor pollution should be blocked');
@@ -1115,24 +1132,15 @@ describe('config prototype pollution (regression)', () => {
 
 describe('extract prototype pollution (regression)', () => {
   it('rejects __proto__ field name', () => {
-    assert.throws(
-      () => parseExtractSpec('__proto__=x|text'),
-      /Invalid field name/,
-    );
+    assert.throws(() => parseExtractSpec('__proto__=x|text'), /Invalid field name/);
   });
 
   it('rejects constructor field name', () => {
-    assert.throws(
-      () => parseExtractSpec('constructor=x|text'),
-      /Invalid field name/,
-    );
+    assert.throws(() => parseExtractSpec('constructor=x|text'), /Invalid field name/);
   });
 
   it('rejects prototype field name', () => {
-    assert.throws(
-      () => parseExtractSpec('prototype=x|text'),
-      /Invalid field name/,
-    );
+    assert.throws(() => parseExtractSpec('prototype=x|text'), /Invalid field name/);
   });
 });
 
