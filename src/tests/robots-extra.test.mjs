@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { fetchSitemap } from '../lib/robots.mjs';
