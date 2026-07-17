@@ -54,5 +54,8 @@ export function randomUA() {
   return UAS[Math.floor(Math.random() * UAS.length)];
 }
 
+export const DEFAULT_USER_AGENT =
+  'Mozilla/5.0 (Linux; Android 14; Redmi 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+
 // ponytail: getUAs() removed — callers can use randomUA() or access UAS via the module
 // if needed for testing, use randomUA() in a loop to sample from the list.

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { validateUrl, validateFinalUrl, clearDnsCache } from '../lib/ssrf.mjs';
+import { validateUrl, validateFinalUrl, clearDnsCache, redactUrl } from '../lib/ssrf.mjs';
 import { detectLoginWall, detectCookieBanner, scoreContent, assessContentQuality } from '../lib/quality.mjs';
 import { getCacheKey, normalizeUrl } from '../lib/cache.mjs';
 import { cleanHtml, htmlToMarkdown, extractMetadata, extractTables } from '../lib/format.mjs';
