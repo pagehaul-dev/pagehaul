@@ -4,7 +4,7 @@
 // Weighted uses optional #weight=N fragment in proxy URLs.
 // ponytail: no deps needed — just an array + counter/math.random.
 
-import * as fs from 'fs';
+import * as fs from 'node:fs';
 
 /**
  * Load proxy URLs from a file (one per line) or a comma-separated string.
@@ -63,7 +63,8 @@ export function loadProxyList(source) {
  * @returns {{ next: function(): string|null, count: number, strategy: string }}
  */
 export function createRotator(proxies, opts = {}) {
-  if (!proxies || proxies.length === 0) return { next: () => null, count: 0, strategy: 'round-robin' };
+  if (!proxies || proxies.length === 0)
+    return { next: () => null, count: 0, strategy: 'round-robin' };
   const { strategy = 'round-robin', weights } = opts;
 
   if (strategy === 'random') {

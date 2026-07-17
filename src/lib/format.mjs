@@ -3,7 +3,7 @@
 // Extracts readable article content, converts to markdown/HTML/JSON.
 // Uses Mozilla Readability for article extraction, turndown for HTML→Markdown.
 
-import { createRequire } from 'module';
+import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const cheerio = require('cheerio');
 const { Readability } = require('@mozilla/readability');
@@ -31,7 +31,7 @@ function _preCleanHtml(html) {
   // why: CMP-specific selectors — Readability doesn't know about OneTrust, CookieBot, etc.
   $(
     '.cookie-consent, .cookie-banner, .cookie-bar, #cookie-notice, #onetrust-banner-sdk, ' +
-    '[aria-label*="cookie" i], [aria-label*="consent" i]'
+      '[aria-label*="cookie" i], [aria-label*="consent" i]',
   ).remove();
   // why: popups/modals block content extraction — Readability can't see through overlays
   $('.popup, .modal, .overlay, [role="dialog"]').remove();
@@ -299,19 +299,26 @@ export function extractTables(html) {
 
 // ponytail: escape for YAML double-quoted strings — quotes, backslashes, newlines
 // why: \x85=NEL, \u2028=LINE SEPARATOR, \u2029=PARAGRAPH SEPARATOR — all break YAML double-quoted strings
-const _escapeYamlValue = (s) => s.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/[\r\n\x85\u2028\u2029]+/g, ' ');
+const _escapeYamlValue = (s) =>
+  s
+    .replace(/\\/g, '\\\\')
+    .replace(/"/g, '\\"')
+    .replace(/[\r\n\x85\u2028\u2029]+/g, ' ');
 
 function buildFrontMatter(article, metadata) {
   const lines = ['---'];
   if (article?.title) lines.push(`title: "${_escapeYamlValue(article.title)}"`);
   if (article?.byline) lines.push(`author: "${_escapeYamlValue(article.byline)}"`);
-  if (metadata.openGraph.site_name) lines.push(`site: "${_escapeYamlValue(metadata.openGraph.site_name)}"`);
+  if (metadata.openGraph.site_name)
+    lines.push(`site: "${_escapeYamlValue(metadata.openGraph.site_name)}"`);
   if (metadata.openGraph.type) lines.push(`type: "${_escapeYamlValue(metadata.openGraph.type)}"`);
   if (metadata.openGraph.url) lines.push(`url: "${_escapeYamlValue(metadata.openGraph.url)}"`);
   if (metadata.openGraph.description)
     lines.push(`description: "${_escapeYamlValue(metadata.openGraph.description)}"`);
-  if (metadata.openGraph.image) lines.push(`image: "${_escapeYamlValue(metadata.openGraph.image)}"`);
-  if (metadata.twitterCard.card) lines.push(`twitter_card: "${_escapeYamlValue(metadata.twitterCard.card)}"`);
+  if (metadata.openGraph.image)
+    lines.push(`image: "${_escapeYamlValue(metadata.openGraph.image)}"`);
+  if (metadata.twitterCard.card)
+    lines.push(`twitter_card: "${_escapeYamlValue(metadata.twitterCard.card)}"`);
   if (metadata.jsonLd.length > 0) {
     lines.push('structured_data:');
     metadata.jsonLd.forEach((ld) => {
@@ -394,8 +401,7 @@ function formatMarkdown(html, url, metadata, { showMetadata } = {}) {
     const _sanitizeMd = (s) => s.replace(/[()[\]]/g, '\\$&');
     const body = htmlToMarkdown(cleanHtml(article.content));
     const header = `# ${_sanitizeMd(article.title || '')}\n\n`;
-    const meta = article.byline
-      ? `*By ${_sanitizeMd(article.byline)}*\n\n` : '';
+    const meta = article.byline ? `*By ${_sanitizeMd(article.byline)}*\n\n` : '';
     markdown += header + meta + body;
   } else {
     markdown += htmlToMarkdown(cleanHtml(html));
@@ -408,11 +414,20 @@ function formatMarkdown(html, url, metadata, { showMetadata } = {}) {
     if (!href || href.startsWith('#') || /^javascript:/i.test(href)) return;
     // ponytail: compute resolved BEFORE dedup check — raw hrefs like /path vs /path/ miss each other
     let resolved;
-    try { resolved = new URL(href, url).href; } catch { resolved = href; }
+    try {
+      resolved = new URL(href, url).href;
+    } catch {
+      resolved = href;
+    }
     if (seen.has(resolved)) return;
     seen.add(resolved);
     // ponytail: strip newlines — they break [text](url) markdown syntax
-    const text = $(el).text().replace(/[\r\n]+/g, ' ').trim().slice(0, 80) || resolved;
+    const text =
+      $(el)
+        .text()
+        .replace(/[\r\n]+/g, ' ')
+        .trim()
+        .slice(0, 80) || resolved;
     urlList.push(`- [${text}](${resolved})`);
   });
   if (urlList.length > 0) {
@@ -447,6 +462,9 @@ export function formatOutput(html, url, format, { selector, showMetadata } = {})
   const metadata = extractMetadata(html);
 
   return { markdown: formatMarkdown, html: formatHtml, json: formatJson }[format || 'markdown'](
-    html, url, metadata, { showMetadata },
+    html,
+    url,
+    metadata,
+    { showMetadata },
   );
 }

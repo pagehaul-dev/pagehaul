@@ -3,8 +3,8 @@
 // Reuses one Chromium instance with incognito contexts for batch scraping.
 // Extracted from browser.mjs — one-directional dependency (pool → browser).
 
-import { execFileSync } from 'child_process';
-import { createRequire } from 'module';
+import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import {
   getAbortSignal,
@@ -53,7 +53,13 @@ export async function createBrowserPool(opts = {}) {
   const baseFlags = [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS];
   // ponytail: strip credentials — same as launchScrape
   let poolProxyClean = proxy;
-  if (proxy) try { const pu = new URL(proxy); pu.username = ''; pu.password = ''; poolProxyClean = pu.href; } catch {}
+  if (proxy)
+    try {
+      const pu = new URL(proxy);
+      pu.username = '';
+      pu.password = '';
+      poolProxyClean = pu.href;
+    } catch {}
   const launchFlags = proxy ? [...baseFlags, `--proxy-server=${poolProxyClean}`] : baseFlags;
 
   const { engines, isFirefox } = _buildBrowserEngines(launchFlags);
@@ -65,7 +71,12 @@ export async function createBrowserPool(opts = {}) {
     try {
       execFileSync(
         process.execPath,
-        [require.resolve('rebrowser-patches/scripts/patcher.js'), 'patch', '--packageName', 'playwright-core'],
+        [
+          require.resolve('rebrowser-patches/scripts/patcher.js'),
+          'patch',
+          '--packageName',
+          'playwright-core',
+        ],
         { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore', timeout: 15000 },
       );
     } catch (e) {
@@ -109,7 +120,9 @@ export async function createBrowserPool(opts = {}) {
           // double-check after acquiring lock — another borrow may have already restarted
           if (_urlCount >= maxUrls && _poolBrowser) {
             _untrackBrowser(_poolBrowser);
-            try { await _poolBrowser.close(); } catch {}
+            try {
+              await _poolBrowser.close();
+            } catch {}
             _poolBrowser = null;
             _urlCount = 0;
             if (!(await _launchBrowser())) {
@@ -132,20 +145,26 @@ export async function createBrowserPool(opts = {}) {
       }
       // ponytail: counter inside mutex-protected path — prevents TOCTOU between
       // count check and context creation if borrows overlap at TTL boundary
-      await mutex.run(async () => { _urlCount++; });
+      await mutex.run(async () => {
+        _urlCount++;
+      });
       return _poolBrowser.createIncognitoBrowserContext();
     },
     /** Return (close) a borrowed context. Idempotent, safe to call with null. */
     return: async (ctx) => {
       if (ctx) {
-        try { await ctx.close(); } catch {}
+        try {
+          await ctx.close();
+        } catch {}
       }
     },
     /** Close the shared browser instance. Idempotent. */
     close: async () => {
       if (_poolBrowser) {
         _untrackBrowser(_poolBrowser);
-        try { await _poolBrowser.close(); } catch {}
+        try {
+          await _poolBrowser.close();
+        } catch {}
         _poolBrowser = null;
       }
     },
@@ -159,7 +178,9 @@ export async function createBrowserPool(opts = {}) {
 export async function closeBrowserPool() {
   if (_poolBrowser) {
     _untrackBrowser(_poolBrowser);
-    try { await _poolBrowser.close(); } catch {}
+    try {
+      await _poolBrowser.close();
+    } catch {}
     _poolBrowser = null;
   }
 }

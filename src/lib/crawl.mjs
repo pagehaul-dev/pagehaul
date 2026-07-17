@@ -9,7 +9,7 @@ import { autoEscalate, resolveTier, TIER_ORDER } from './engine.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
-import { readFileSync } from 'fs';
+import { readFileSync } from 'node:fs';
 import * as cheerio from 'cheerio';
 
 // ponytail: simple URL normalizer for dedup — strips fragment, trailing slash,
