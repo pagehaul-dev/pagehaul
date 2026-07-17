@@ -81,6 +81,8 @@ Advanced:
   --checkpoint              Enable checkpoint saves during crawl (resume on restart)
   --checkpoint-path=<file>  Explicit checkpoint file path (overrides deterministic path)
   --checkpoint-interval=<n> Checkpoint save frequency (default: 10 pages)
+  --session=<name>          Persistent browser session (preserves cookies/login state)
+  --session-clear=<name>    Delete a session's stored state and exit
 
 Full docs: https://github.com/light-0x01/pagehaul`);
 }

@@ -113,6 +113,7 @@ async function runScrape(
     screenshot,
     noRotateUA,
     checkRobots,
+    session,
   } = {},
 ) {
   if (!url || !url.startsWith('http')) {
@@ -165,7 +166,7 @@ async function runScrape(
     if (tier === 'auto') {
       html = await autoEscalate(
         url,
-        { timeout, waitUntil, proxy, customHeaders, screenshot, noRotateUA },
+        { timeout, waitUntil, proxy, customHeaders, screenshot, noRotateUA, session },
         { log, maxTierIdx },
       );
     } else {
@@ -178,6 +179,7 @@ async function runScrape(
       if (customHeaders) opts.customHeaders = customHeaders;
       if (screenshot) opts.screenshot = screenshot;
       if (noRotateUA) opts.noRotateUA = noRotateUA;
+      if (session) opts.session = session;
       // why: HTTP tiers get more retries (2) — transient failures are common and cheap to retry.
       // Browser tiers get fewer retries (1) — each retry launches a new Chromium instance (~200MB RAM).
       html =
@@ -242,6 +244,7 @@ async function runBatch(
     noRotateUA,
     rotator,
     checkRobots,
+    session,
   },
 ) {
   if (!fs.existsSync(file)) {
@@ -278,7 +281,7 @@ async function runBatch(
       const chunk = urls.slice(i, i + maxConcurrent);
       const scrapeOpts = {
         noCache, noRateLimit, timeout, waitUntil, proxy, maxTierIdx,
-        selector, showMetadata, customHeaders, screenshot, noRotateUA, checkRobots,
+        selector, showMetadata, customHeaders, screenshot, noRotateUA, checkRobots, session,
       };
 
       const results = await Promise.allSettled(
@@ -487,6 +490,14 @@ async function main() {
   const cli = parseArgs(args);
   const merged = { ...config, ...cli };
 
+  // why: --session-clear deletes session data then exits — no scraping
+  if (merged['session-clear']) {
+    const { clearSession } = await import('./lib/session.mjs');
+    clearSession(merged['session-clear']);
+    log(`[session] cleared: ${merged['session-clear']}`);
+    process.exit(0);
+  }
+
   setVerbosity({ quiet: merged.quiet, verbose: merged.verbose });
 
   // why: --browser flag sets PAGEHAUL_BROWSER env var BEFORE detection runs.
@@ -567,6 +578,7 @@ async function main() {
       noRotateUA,
       rotator,
       checkRobots: merged['check-robots'],
+      session: merged.session,
     });
     process.exit(0);
   }
@@ -588,6 +600,7 @@ async function main() {
     screenshot,
     noRotateUA,
     checkRobots: merged['check-robots'],
+    session: merged.session,
   });
   process.stdout.write(result);
 }
