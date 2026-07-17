@@ -73,6 +73,10 @@ const TOOLS = [
         maxPages: { type: 'number', default: 50, description: 'Maximum pages to fetch' },
         delay: { type: 'number', default: 1000, description: 'Delay between requests in milliseconds' },
         checkRobots: { type: 'boolean', default: false, description: 'Respect robots.txt directives' },
+        checkpoint: { type: 'boolean', default: false, description: 'Enable checkpoint saves during crawl (resume on restart)' },
+        tierHint: { type: 'object', description: 'Domain→tier mapping (e.g. {"example.com":"balanced","*":"ultralight"})' },
+        throttle: { type: 'number', default: 0, description: 'Per-domain delay between crawl requests in ms (0 to disable)' },
+        maxConcurrent: { type: 'number', default: 3, description: 'Max parallel crawl requests across domains (capped at 10)' },
       },
       required: ['url'],
     },
@@ -233,11 +237,31 @@ const TOOL_HANDLERS = {
       // Minimum 1000ms prevents SSRF amplification via rapid-fire requests.
       let delay = Number(args.delay) || 1000;
       if (isNaN(delay) || delay < 1000) delay = 1000;
+      // why: tierHint validation — reject invalid tier values at MCP boundary
+      let tierHint = null;
+      if (args.tierHint && typeof args.tierHint === 'object') {
+        const { TIER_ORDER } = await import('../lib/engine.mjs');
+        for (const [domain, tier] of Object.entries(args.tierHint)) {
+          if (!TIER_ORDER.includes(tier)) {
+            return rpcResult(id, _mcpError('crawl', args.url, new Error(`Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`)));
+          }
+        }
+        tierHint = args.tierHint;
+      }
+      let throttle = Number(args.throttle) || 0;
+      if (isNaN(throttle) || throttle < 0) throttle = 0;
+      let maxConcurrent = Number(args.maxConcurrent) || 3;
+      if (isNaN(maxConcurrent) || maxConcurrent < 1) maxConcurrent = 3;
+      maxConcurrent = Math.min(maxConcurrent, 10);
       for await (const page of crawl(args.url, {
         maxDepth,
         maxPages,
         delay,
         checkRobots: args.checkRobots ?? false,
+        checkpoint: args.checkpoint ?? false,
+        tierHint,
+        throttle,
+        maxConcurrent,
       })) {
         results.push(page);
       }
