@@ -23,7 +23,7 @@ Three entry points sharing the same library pipeline:
 ```
 CLI: scrape.sh → scrape.mjs → [Config] → [SSRF Check] → [Rate Limit] → [Cache Check] → [Tier 0..3] → [Captcha Detect] → [Content Quality] → [formatOutput] → [Cache Write] → stdout
 CLI batch (pooled): scrape.sh → scrape.mjs → [Config] → [SSRF Check] → [Browser Pool → extractFromContext (per URL)] → [formatOutput] → stdout
-CLI crawl: scrape.sh → scrape.mjs --crawl → [crawl.mjs BFS] → [validateUrl per link] → [fetchLight→fetchUltraLight per page] → [JSONL per page to stdout]
+CLI crawl: scrape.sh → scrape.mjs --crawl → [crawl.mjs BFS] → [validateUrl per link] → [fetchLight→fetchUltraLight per page] → [formatOutput per page when --format set] → [JSONL per page to stdout]
 HTTP: scrape serve / node serve.mjs → [/scrape] parseQuery/SSRF/RateLimit/Cache/Tiers/formatOutput → JSON, [/extract] parseQuery/SSRF/Cache/fetchLight→fetchUltraLight fallback/extractStructured → JSON (separate cache key), [/crawl] parseQuery/SSRF/RateLimit/crawl.mjs BFS → streaming JSONL (chunked transfer), [/health /]
 MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, crawl, extract, map)] → [tools/call] → scrape (via scrapeUrl, per-handler SSRF validate), crawl (via crawl.mjs BFS, maxPages capped 50, maxDepth capped 10, delay+checkRobots options), extract (via extractStructured + spec validation, per-handler SSRF validate, error log on light failure), map (via fetchSitemap + per-handler SSRF validate on input + per-URL) → JSON-RPC response over stdout
 ```
@@ -42,30 +42,33 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 - **Quality**: Text density heuristic 0-100 (threshold 40), login wall + paywall detection, cookie consent banner detection (9 CMP providers: OneTrust, CookieBot, Osano, TrustArc, Quantcast, Didomi, Complianz, Cookie Consent by Insites, Cookie Law Info), SPA pattern recognition
 - **Output**: DOMPurify HTML sanitization (cure53), Mozilla Readability extraction (with pre-clean that strips cookie banners, popups, modals, ads, nav, and scripts before extraction), turndown HTML->Markdown, token budget (SCRAPER_MAX_TOKENS), optional screenshot (--screenshot), CSS selector extraction (--selector), metadata extraction (JSON-LD/OpenGraph/Twitter Card), table extraction
 - **Extraction**: Multi-field CSS extraction via --extract spec (field=selector|attr format, max 37 keys, max depth 5). extractStructured in extract.mjs returns JSON with source attribution. Bypasses scrapeUrl — fetches HTML directly via fetchLight + validateUrl.
-- **Crawl**: BFS deep crawl via --crawl, --crawl-depth, --crawl-max-pages. crawl async generator in crawl.mjs yields {url, html, depth, links} raw HTML. HTTP tiers only (no browser). SSRF validation on every discovered link before BFS queue entry AND SSRF-blocked URLs filtered from links array before yielding. Rate-limited (default 1000ms delay), same-domain by default. Mixed-mode tier routing via --tier-hint (per-domain tier override file or inline JSON). Per-domain throttling via --throttle (createDomainRateLimiter with same/different domain delays). Checkpoint save/restore via --checkpoint/--resume (queue, visited, results, head persistence).
+- **Crawl**: BFS deep crawl via --crawl, --crawl-depth, --crawl-max-pages. crawl async generator in crawl.mjs yields {url, html, depth, links} raw HTML. When --format is explicitly set (non-default), formatOutput applied per-page — adds `content` field alongside raw `html` in JSONL output. HTTP tiers only (no browser). SSRF validation on every discovered link before BFS queue entry AND SSRF-blocked URLs filtered from links array before yielding. Rate-limited (default 1000ms delay), same-domain by default. Mixed-mode tier routing via --tier-hint (per-domain tier override file or inline JSON). Per-domain throttling via --throttle (createDomainRateLimiter with same/different domain delays). Checkpoint save/restore via --checkpoint/--resume (queue, visited, results, head persistence).
 - **Browser pool**: createBrowserPool/closeBrowserPool in browser-pool.mjs for batch mode. Reuses one Chromium with incognito contexts (~250MB peak vs N*200MB), bypasses launchScrape entirely. Pool path in runBatch for balanced/heavy tiers when no proxy rotator is active. extractFromContext factored out of launchScrape for pool reuse. Signal handler calls closeBrowserPool before triggerShutdown. Pool restart TTL + mutex prevents concurrent close/restart races when URLs finish near-simultaneously.
 
 ## Key Files
 
 | File | Role |
 |------|------|
-| `src/scrape.mjs` | CLI entry, dispatch, batch, crawl, serve subcommand (delegates CLI parsing to args.mjs). Crawl params (depth, maxPages, delay) guarded with isNaN + range checks |
-| `src/serve.mjs` | HTTP server: /scrape, /crawl, /extract, /health. Exports scrapeUrl (shared orchestration for MCP and HTTP), acquire/release/MAX_CONCURRENT for semaphore testing. Version removed from / (SEC-020), in-flight dedup for concurrent identical scrapes (SEC-017), _ipHits rate limiter capped at 1000 (SEC-016), /crawl maxPages capped at 50 (SEC-007), /crawl depth capped at 10, /crawl error messages redacted, retry count inversion fixed, IPv6-mapped IPv4 normalized via normalizeIp for consistent rate limiting, selector-aware cache key, minimum 1000ms crawl delay (SSRF amplification prevention), non-loopback TLS warning. Security sweep: SSRF validation before cache lookup, isNaN guards on query params, generic 500 errors (no path/schema leak), Content-Security-Policy header, semaphore timeout |
+| `src/scrape.mjs` | CLI entry, dispatch, batch, crawl, serve subcommand (delegates CLI parsing to args.mjs). Crawl params (depth, maxPages, delay) guarded with isNaN + range checks. Unknown flag warnings to stderr before execution (typos like --tiem). Format/tier validation before URL validation for clearer error messages. --host support for server mode (--host=0.0.0.0 for external access). Crawl mode applies formatOutput when --format is explicitly set (adds `content` field alongside raw `html`) |
+| `src/serve.mjs` | HTTP server: /scrape, /crawl, /extract, /health. Exports scrapeUrl (shared orchestration for MCP and HTTP), acquire/release/MAX_CONCURRENT for semaphore testing. Version removed from / (SEC-020), in-flight dedup for concurrent identical scrapes (SEC-017), _ipHits rate limiter capped at 1000 (SEC-016), /crawl maxPages capped at 50 (SEC-007), /crawl depth capped at 10, /crawl error messages redacted, retry count inversion fixed, IPv6-mapped IPv4 normalized via normalizeIp for consistent rate limiting, selector-aware cache key, minimum 1000ms crawl delay (SSRF amplification prevention), non-loopback TLS warning. Security sweep: SSRF validation before cache lookup, isNaN guards on query params, generic 500 errors (no path/schema leak), Content-Security-Policy header (SEC-038 updated: `default-src 'none'`), semaphore timeout. SEC-042: non-loopback auth via checkAuth middleware — PAGEHAUL_API_KEY Bearer token required when host != 127.0.0.1. CORS regex includes IPv6 ::1 |
 | `src/lib/args.mjs` | CLI argument parsing: parseArgs, printHelp. Extracted from scrape.mjs |
-| `src/lib/mcp.mjs` | MCP server (4 tools) over stdio. Generic error responses hide internals from clients (SEC-027), readline sequential stdin processing eliminates buffer race condition (SEC-009), Number coercion + isNaN + range guards on crawl params to reject non-numeric/negative depth/maxPages/delay, _withTimeout (120s) prevents stuck handlers from blocking subsequent requests |
+| `src/lib/mcp.mjs` | MCP server (4 tools) over stdio. Generic error responses hide internals from clients (SEC-027), readline sequential stdin processing eliminates buffer race condition (SEC-009), Number coercion + isNaN + range guards on crawl params to reject non-numeric/negative depth/maxPages/delay, _withTimeout (120s) prevents stuck handlers from blocking subsequent requests. SEC-044: crawl memory cap (50 results or 10MB cumulative JSON, strips html field from results). SEC-051: sanitized error responses via safeMsg construction. SEC-052: prototype guard on tierHint Object.entries |
 | `src/lib/engine.mjs` | Tier engine: autoEscalate, TIER_ORDER, TIER_FETCH, getRetryCount |
-| `src/lib/fetch.mjs` | HTTP tiers (ultralight, light) + re-exports browser and pool modules. Deduplicated proxy fallback via shared _withProxyFallback wrapper |
-| `src/lib/browser.mjs` | Browser tiers (balanced, heavy): launchScrape, extractFromContext, scrapeBalanced, scrapeHeavy. Deduplicated Firefox launcher, URL redaction in error messages |
+| `src/lib/fetch.mjs` | HTTP tiers (ultralight, light) + re-exports browser and pool modules. Deduplicated proxy fallback via shared _withProxyFallback wrapper (exported for testing). SEC-047: proxy fallback retries only on connection-level errors (ECONNREFUSED/ETIMEDOUT/ENOTFOUND/ECONNRESET), not HTTP 4xx/5xx. Binary content detection (assertNotBinary) guards against image/audio/video/font/PDF/zip/gzip responses. Per-hop SSRF redirect validation uses validateRedirectUrl (not validateFinalUrl) in both tiers |
+| `src/lib/browser.mjs` | Browser tiers (balanced, heavy): launchScrape, extractFromContext, scrapeBalanced, scrapeHeavy. Deduplicated Firefox launcher, URL redaction in error messages. SEC-050: WebRTC leak protection via _getWebRtcFlags — blocks STUN/TURN when proxy active. SEC-041: rebrowser-patches version allowlist (v1.0.19 only) prevents supply-chain RCE |
 | `src/lib/browser-pool.mjs` | Browser pool: createBrowserPool, closeBrowserPool (reuses one Chromium with incognito contexts) |
 | `src/lib/ssrf.mjs` | SSRF protection (DNS + net.BlockList) |
 | `src/lib/format.mjs` | DOMPurify + Readability + turndown output |
-| `src/lib/crawl.mjs` | BFS crawl engine (async generator) |
+| `src/lib/crawl.mjs` | BFS crawl engine (async generator). SEC-052: prototype guard on tierHint. SEC-064: crawl progress logging (start + completion with stats). SEC-068: HTML truncation to 500KB per page to prevent memory blowup |
 | `src/lib/extract.mjs` | Structured CSS extraction |
 | `src/lib/checkpoint.mjs` | Checkpoint/resume for long-running crawls (BFS state serialization) |
 | `src/lib/session.mjs` | Persistent browser sessions with cookie jar (Playwright userDataDir) |
 | `src/lib/turnstile.mjs` | Cloudflare Turnstile/interstitial solver (best-effort, isolated module) |
-| `SECURITY.md` | Security policy: threat model, mitigations (SSRF, Chromium), dependency audit, known limitations, reverse proxy patterns for LAN/TLS, supply chain hardening documentation |
+| `src/.npmrc` | npm config hardening: ignore-scripts=true, save-exact=true, provenance=true — supply chain security |
+| `SECURITY.md` | Security policy: threat model, mitigations (SSRF, Chromium, non-loopback auth), dependency audit, known limitations, reverse proxy patterns for LAN/TLS, supply chain hardening documentation (installer integrity via git commit pinning + SHA-256) |
 | `.env.example` | Env vars: PLAYWRIGHT_BROWSERS_PATH=0, CHROMIUM_PATH (optional), PAGEHAUL_BROWSER, NODE_OPTIONS=512MB, NODE_ENV=production, PAGEHAUL_PORT=7717 |
+| `security-audit-consensus-2026-07-17.md` | Round-2 security audit consensus: 6 red-team agents x 3 validation councils. 44 raw findings → 30 unique → 15 confirmed actionable across 4 tiers (2 CRITICAL, 5 HIGH, 6 MEDIUM, 2 LOW). 19 false positives rejected, 8 duplicates merged. Extends remediation series from SEC-001-039 to SEC-040-068. |
+| `security-remediation-plan-2026-07-17.md` | Remediation plan for audit round 2: 29 tasks (SEC-040-068) in 4 tiers. Tier 1 (4 fix-before-release): verified installer, rebrowser-patches pin, non-loopback auth, docs. Tier 2 (7 fix-this-sprint): MCP crawl memory, crawl concurrency, DNS rebinding, proxy fallback, server timeouts, CODEOWNERS, WebRTC blocking. Tier 3 (12 fix-this-month): error sanitization, prototype guard, selector limit, supply chain hardening, timeouts. Tier 4 (6 backlog). Execution order: Phase A→D. Remediation in progress — see recent commits for SEC-040-068 implementations. |
 
 ## Commands
 
@@ -84,6 +87,7 @@ node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
 - **Memory budget** — assume 2.7GB RAM device; Chromium flags must stay aggressive
 - **No telemetry, no eval, no eval-like constructs** — security boundary
 - **User-Agent** — default spoofs Android Chrome 120 on Redmi 4; do not change without reason
+- **Node.js imports** — all Node.js built-in imports use the `node:` prefix scheme (`node:fs`, `node:path`, `node:url`, `node:module`, `node:child_process`); bare import names are not used
 
 ## Testing
 
@@ -103,10 +107,11 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - `PLAYWRIGHT_BROWSERS_PATH=0` prevents Playwright from downloading its own Chromium
 - `CHROMIUM_PATH` env var must point to Termux chromium-binary; Chromium not found emits a warning at import time
 - Cache key = SHA-256 hash of normalized `url|tier|format`, hex-encoded, truncated to 64 chars — cache is tier+format specific
-- `PAGEHAULT_PORT` env var sets the server port (fallback to `--port` flag, then 7717)
+- `PAGEHAULT_PORT` env var sets the server port (fallback to `--port` flag, then 7717). `PAGEHAULT_HOST` env var sets the bind address (fallback to `--host` flag, then `127.0.0.1`).
 - Undici ProxyAgent loaded via try/catch — proxy support silently disabled if undici is unavailable (Node &lt; 18)
 - `--proxy-list` creates a round-robin rotator; each URL in a batch chunk gets the next proxy
 - `robots.txt` is opt-in via `--check-robots` flag — not checked by default (unlike what earlier docs said)
+- `robots.txt` cache (robots.mjs): Entries expire after 1 hour (ROBOTS_CACHE_TTL=3600000). Cache lookup checks `cached.expiresAt` — expired entries are deleted before re-fetch. Matches DNS cache TTL pattern in ssrf.mjs.
 - MCP server runs over stdio — no HTTP server, no network port. It imports `scrapeUrl` from `serve.mjs` but does not start the HTTP server.
 - MCP test file (`mcp.test.mjs`) imports `handleRequest` directly — tests exercise the JSON-RPC handler without needing a transport layer.
 - impit (Plan 06): Manual redirect loop (same pattern as fetchLight). SSRF per-hop validation via validateFinalUrl. Proxy fallback: both fetchUltraLight and fetchLight retry without proxy when the proxied request fails (dual try/catch — first with proxy, fallback without). Errors from the direct fallback throw the original proxy error, not the fallback error.
@@ -143,6 +148,10 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - `_preCleanHtml` dedup (format.mjs): `extractReadable` and `htmlToMarkdown` share a single `_preCleanHtml` call instead of each running their own — strips cookie banners/popups/modals once.
 - Crawl norm lowercase (crawl.mjs): `norm` normalizes URLs to lowercase hostname — prevents same-domain check false negatives from case-sensitive hostname comparisons.
 - CLI maxPages cap (scrape.mjs): `--crawl-max-pages` capped at 200 — prevents runaway crawl on CLI. HTTP and MCP entry points cap at 50 (stricter).
+- Unknown flag warnings (args.mjs + scrape.mjs): unrecognized `--flags` are collected by `parseArgs` via `KNOWN_FLAGS` Set and reported to stderr — catches typos like `--tiem=ultralight` before scraping starts. Unknown flags don't block execution (backward compat) but the warning is printed.
+- Server `--host` (scrape.mjs + serve.mjs): `scrape.mjs serve` now accepts `--host=<ip>` to control the bind address. Default remains 127.0.0.1; `--host=0.0.0.0` exposes the server externally.
+- Crawl format output (scrape.mjs): `--crawl` with `--format=markdown` or `--format=json` now applies `formatOutput` to each crawled page — adds a `content` field alongside the raw `html` field in JSONL output. Default crawl behavior (no --format) still returns raw HTML.
+- Format/tier validation (scrape.mjs): `--format` and `--tier` values are validated early in `main` — invalid values (e.g. `--format=csv`) produce a clear error message instead of being silently consumed and failing later with a misleading "Provide a valid URL" error.
 - MCP handler timeout (mcp.mjs): `_withTimeout` wraps every tool handler with a 120s timeout (matches browser tier timeout). A stuck handler (e.g. hung HTTP request) no longer blocks all subsequent requests on the stdio transport. Exported for testing.
 - V8 heap cap (browser.mjs): `--js-flags=--max-old-space-size=256` added to CHROMIUM_BASE_FLAGS — prevents V8 OOM on large pages.
 - DOM size cap (browser.mjs): `extractFromContext` enforces 50MB limit on `page.content` output — matches HTTP tier MAX_BODY_SIZE, prevents OOM during serialization.
@@ -170,6 +179,20 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - getRetryCount extracted (engine.mjs): Retry count logic moved from inline in `autoEscalate` to exported `getRetryCount(tier)` function — used by both serve.mjs and scrape.mjs. HTTP tiers get 2 retries, browser tiers get 1.
 - CI matrix update (ci.yml): Test matrix moved to Node 24 only with macOS runner. CodeQL SAST scanning added. Code coverage upload via codecov on Ubuntu + Node 24.
 - CODEOWNERS (CODEOWNERS): Security-sensitive paths (`ssrf.mjs`, `browser.mjs`, `browser-pool.mjs`) require explicit owner review.
+- SEC-041 (browser.mjs): rebrowser-patches version allowlist — only v1.0.19 accepted. Unknown versions produce a console warning and skip patching, preventing supply-chain RCE via compromised rebrowser-patches.
+- SEC-042 (serve.mjs): Non-loopback auth — `checkAuth` middleware requires `PAGEHAUL_API_KEY` Bearer token when `PAGEHAUL_HOST` is not 127.0.0.1/::1/localhost. `/health` remains unauthenticated. Auth state computed once at module init (not per-request).
+- SEC-044 (mcp.mjs): MCP crawl memory cap — max 50 results or 10MB cumulative JSON, whichever hits first. `html` field stripped from each result to reduce memory. Prevents OOM on large crawls via MCP transport.
+- SEC-047 (fetch.mjs + proxy-fallback.test.mjs): Proxy fallback retries only on connection-level errors (ECONNREFUSED, ETIMEDOUT, ENOTFOUND, ECONNRESET) — NOT on HTTP 4xx/5xx or SSL errors. Prevents silent fallback to direct (unproxied) connections on application-layer failures. `_withProxyFallback` exported for testing.
+- SEC-050 (browser.mjs): WebRTC leak protection via `_getWebRtcFlags(proxyActive)` — adds `--disable-webrtc*` flags when proxy is active. Prevents Chromium from bypassing proxy via STUN/TURN, leaking real IP.
+- SEC-051 (mcp.mjs): Sanitized error responses — `_mcpError` uses `safeMsg` (generic `Error ${action} ${redacted}`) instead of raw `err.message` to prevent internal path/schema leaks.
+- SEC-052 (crawl.mjs + mcp.mjs): Prototype guard on `Object.entries` for tierHint — `Object.hasOwn` skip rejects inherited prototype properties that could inject unexpected tier values.
+- SEC-053 (format.mjs): CSS selector length cap at 200 chars in `formatOutput` — prevents ReDoS/catastrophic backtracking via overly long selectors. Null-safe optional chaining on OpenGraph/Twitter meta attr access (`?.replace`).
+- SEC-054 (install.sh): INSTALL_DIR validation before bashrc alias write — rejects shell metacharacters (backtick, $, !, |, ;, &, <, >, quote) to prevent shell injection via crafted `TERMUX_SCRAPER_REPO`. Sanity checks directory exists before writing alias.
+- SEC-055 (install.sh): Supply chain hardening — `npm ci --ignore-scripts` then separate `npm rebuild --ignore-scripts=false` prevents postinstall scripts from executing during initial install. Postinstall runs only on known package set via rebuild.
+- SEC-057 (patch-playwright.sh): SHA-256 hash verification of `coreBundle.js` before patching — warns and skips on mismatch. Prevents silent corruption when playwright-core version changes.
+- SEC-063 (proxy.mjs): `redactProxy` always used when logging proxy URLs — redacts `user:pass` to `***:***`. Only use this function for proxy URL logging; never log raw proxy URLs.
+- SEC-064 (crawl.mjs): Crawl progress logging — `[crawl] starting: <redactedUrl> (depth=X, maxPages=Y)` at start and `[crawl] done: X pages fetched, Y URLs visited` at completion. Helps diagnose stalled/long-running crawls.
+- SEC-068 (crawl.mjs): HTML truncation to 500KB per page in crawl results — prevents memory blowup on large pages (news articles with embedded media, etc.). Truncated silently with `slice(0, 500*1024)`.
 
 ### Scrapling Gap Closure Plan — Design Decisions
 

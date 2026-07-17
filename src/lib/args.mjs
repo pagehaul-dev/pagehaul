@@ -7,11 +7,24 @@
  * @param {string[]} args - process.argv.slice(2)
  * @returns {Object} Parsed options with url, tier, format, timeout, etc.
  */
+// why: every valid --flag the CLI accepts — unknown flags silently fail (e.g. typo --tiem=ultralight)
+const KNOWN_FLAGS = new Set([
+  'tier', 'format', 'browser', 'out', 'timeout', 'quiet', 'verbose', 'version',
+  'batch', 'concurrency', 'proxy', 'proxy-list', 'proxy-strategy', 'header',
+  'selector', 'extract', 'metadata', 'screenshot', 'wait-until', 'no-cache',
+  'no-rate-limit', 'check-robots', 'sitemap', 'tierCap', 'crawl',
+  'crawl-depth', 'crawl-max-pages', 'checkpoint', 'checkpoint-path',
+  'checkpoint-interval', 'session', 'session-clear', 'block-webrtc',
+  'canvas-noise', 'google-search', 'block-ads', 'solve-cf', 'tier-hint',
+  'throttle', 'max-concurrent', 'host', 'port', 'delay',
+]);
+
 function parseArgs(args) {
   const url = args[0] && !args[0].startsWith('--') ? args[0] : null;
   const remaining = url ? args.slice(1) : args;
   const out = {};
   const headers = [];
+  const unknown = [];
   for (const arg of remaining) {
     // why: --header is repeatable — each occurrence adds to the array
     if (arg.startsWith('--header=')) {
@@ -26,12 +39,17 @@ function parseArgs(args) {
     // ponytail: split on first = only, so values containing = (e.g. --extract=title=h1|text) work
     const eqIdx = arg.indexOf('=');
     if (eqIdx === -1) {
-      out[arg.slice(2)] = true;
+      const name = arg.slice(2);
+      out[name] = true;
+      if (!KNOWN_FLAGS.has(name)) unknown.push(name);
     } else {
-      out[arg.slice(2, eqIdx)] = arg.slice(eqIdx + 1);
+      const name = arg.slice(2, eqIdx);
+      out[name] = arg.slice(eqIdx + 1);
+      if (!KNOWN_FLAGS.has(name)) unknown.push(name);
     }
   }
   if (headers.length > 0) out.headers = headers;
+  if (unknown.length > 0) out._unknown = unknown;
   return { url, ...out };
 }
 

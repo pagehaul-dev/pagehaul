@@ -73,8 +73,9 @@ export async function* crawl(seedUrl, opts = {}) {
   if (tierHintFile) {
     try {
       const raw = JSON.parse(readFileSync(tierHintFile, 'utf8'));
-      // Validate all tier values against TIER_ORDER
+      // SEC-052: prototype guard — skip inherited properties
       for (const [domain, tier] of Object.entries(raw)) {
+        if (!Object.hasOwn(raw, domain)) continue;
         if (!TIER_ORDER.includes(tier)) {
           throw new Error(
             `Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`,
@@ -89,8 +90,9 @@ export async function* crawl(seedUrl, opts = {}) {
       });
     }
   } else if (tierHintRaw) {
-    // Validate inline tierHint values
+    // SEC-052: prototype guard — skip inherited properties
     for (const [domain, tier] of Object.entries(tierHintRaw)) {
+      if (!Object.hasOwn(tierHintRaw, domain)) continue;
       if (!TIER_ORDER.includes(tier)) {
         throw new Error(
           `Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`,
@@ -103,6 +105,21 @@ export async function* crawl(seedUrl, opts = {}) {
   // Validate seed URL before starting
   if (!(await validateUrl(seedUrl))) {
     throw new Error(`Seed URL blocked by SSRF protection — ${redactUrl(seedUrl)}`);
+  }
+
+  // SEC-064: crawl progress reporting — log start and completion
+  log(`[crawl] starting: ${redactUrl(seedUrl)} (depth=${maxDepth}, maxPages=${maxPages})`);
+
+  // why: detect Chromium once at crawl start — avoids per-page browser failures on constrained systems.
+  // Caps to HTTP-only tiers (0-1) when browser binary is unavailable.
+  let effectiveMaxTierIdx = 3;
+  try {
+    const { execFileSync } = await import('node:child_process');
+    const browserPath = process.env.CHROMIUM_PATH || process.env.CHROME_PATH || 'chromium-browser';
+    execFileSync(browserPath, ['--version'], { stdio: 'ignore', timeout: 3000 });
+  } catch {
+    effectiveMaxTierIdx = 1;
+    log('[crawl] Chromium not found — limiting to HTTP tiers (ultralight/light)');
   }
 
   const seedHost = new URL(seedUrl).hostname;
@@ -171,7 +188,8 @@ export async function* crawl(seedUrl, opts = {}) {
     }
 
     // Fetch the page via autoEscalate (routes through all tiers up to maxTierIdx)
-    const maxTierIdx = resolveTier(url, tierHint);
+    const requestedTierIdx = resolveTier(url, tierHint);
+    const maxTierIdx = Math.min(requestedTierIdx, effectiveMaxTierIdx);
     if (limiter) await limiter.throttle(url);
     let html;
     try {
@@ -228,7 +246,10 @@ export async function* crawl(seedUrl, opts = {}) {
     }
 
     const filteredLinks = links.filter((l) => !ssrfBlocked.has(norm(l)));
-    const result = { url, html, depth, links: filteredLinks };
+    // SEC-068: truncate HTML to 500KB to prevent memory blowup on large pages
+    const MAX_HTML_SIZE = 500 * 1024;
+    const safeHtml = html && html.length > MAX_HTML_SIZE ? html.slice(0, MAX_HTML_SIZE) : html;
+    const result = { url, html: safeHtml, depth, links: filteredLinks };
     results.push(result);
 
     // Checkpoint save: every checkpointInterval pages
@@ -250,4 +271,7 @@ export async function* crawl(seedUrl, opts = {}) {
       await new Promise((r) => setTimeout(r, delay));
     }
   }
+
+  // SEC-064: log crawl completion
+  log(`[crawl] done: ${results.length} pages fetched, ${visited.size} URLs visited`);
 }

@@ -139,6 +139,19 @@ export function _getEffectiveBaseFlags() {
   return _effectiveBaseFlags;
 }
 
+// SEC-050: WebRTC leak protection — block WebRTC when using proxy
+// why: without this, Chromium can bypass proxy via STUN/TURN, leaking real IP
+export function _getWebRtcFlags(proxyActive) {
+  if (!proxyActive) return [];
+  return [
+    '--disable-webrtc',
+    '--disable-webrtc-multiple-routes',
+    '--disable-webrtc-hw-encoding',
+    '--disable-webrtc-hw-decoding',
+    '--disable-webrtc-encryption',
+  ];
+}
+
 // why: exported for testing
 export function _resetFlagsCache() {
   _effectiveBaseFlags = null;
@@ -437,19 +450,29 @@ async function launchScrape(
 
   // ponytail: rebrowser-patches is CLI-only (no JS API) — apply via execFileSync at runtime.
   // patch is idempotent — already-applied patches silently no-op. _patchApplied caches per-process.
+  // SEC-041: version allowlist prevents supply-chain RCE via compromised rebrowser-patches.
   if (!isFirefox && !_patchApplied) {
     try {
-      execFileSync(
-        process.execPath,
-        [
-          require.resolve('rebrowser-patches/scripts/patcher.js'),
-          'patch',
-          '--packageName',
-          'playwright-core',
-        ],
-        { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore', timeout: 15000 },
-      );
-      _patchApplied = true;
+      // why: verify version before executing — unknown versions could contain malicious code
+      const _rpPkg = require('rebrowser-patches/package.json');
+      const SAFE_VERSIONS = ['1.0.19'];
+      if (!SAFE_VERSIONS.includes(_rpPkg.version)) {
+        console.warn?.(
+          `[pagehaul] rebrowser-patches v${_rpPkg.version} not in allowlist (${SAFE_VERSIONS.join(',')}) — skipping`,
+        );
+      } else {
+        execFileSync(
+          process.execPath,
+          [
+            require.resolve('rebrowser-patches/scripts/patcher.js'),
+            'patch',
+            '--packageName',
+            'playwright-core',
+          ],
+          { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore', timeout: 15000 },
+        );
+        _patchApplied = true;
+      }
     } catch (e) {
       /* ponytail: patch failure is non-fatal — protects scrapes from incompatible playwright-core versions */
       console.warn?.('[pagehaul] rebrowser-patches failed (non-fatal):', e.message);

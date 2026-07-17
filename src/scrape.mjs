@@ -411,8 +411,9 @@ async function runBatch(
  */
 async function runServer(merged) {
   const { startServer } = await import('./serve.mjs');
-  const port = merged.port || process.env.PAGEHAUL_PORT || 7717;
-  await startServer({ port });
+  const port = merged.port ?? process.env.PAGEHAUL_PORT ?? 7717;
+  const host = merged.host ?? process.env.PAGEHAUL_HOST ?? '127.0.0.1';
+  await startServer({ port, host });
 }
 
 /**
@@ -509,7 +510,16 @@ async function runCrawl(merged) {
       throttle: parseInt(merged.throttle || '0', 10) || 0,
       maxConcurrent: Math.min(parseInt(merged['max-concurrent'] || '3', 10) || 3, 10),
     })) {
-      process.stdout.write(JSON.stringify(result) + '\n');
+      const output = { ...result };
+      // why: apply formatOutput when --format is explicitly set (not default)
+      // Preserves raw `html` field for backward compat; adds `content` field with formatted output.
+      if (merged.format && merged.format !== 'html') {
+        output.content = formatOutput(result.html, result.url, merged.format, {
+          selector: merged.selector,
+          showMetadata: merged.metadata,
+        });
+      }
+      process.stdout.write(JSON.stringify(output) + '\n');
     }
     // Cleanup: delete checkpoint file on successful completion
     if (checkpoint && checkpointPath && hasCheckpoint(checkpointPath)) {
@@ -544,7 +554,27 @@ async function main() {
   // why: load config first, then overlay CLI args. CLI always wins.
   const config = loadConfig();
   const cli = parseArgs(args);
+  // why: warn on unknown flags (e.g. --tiem instead of --tier) — silent typos break scraping
+  if (cli._unknown?.length > 0) {
+    for (const flag of cli._unknown) {
+      console.error(`Unknown flag: --${flag}`);
+    }
+    console.error('Run with --help to see valid options');
+  }
   const merged = { ...config, ...cli };
+
+  // why: validate format/tier BEFORE URL — avoids misleading "Provide a valid URL" error
+  // when the actual problem is a bad --format or --tier value.
+  const VALID_FORMATS = ['markdown', 'html', 'json'];
+  const VALID_TIERS = ['ultralight', 'light', 'balanced', 'heavy', 'auto'];
+  if (merged.format && !VALID_FORMATS.includes(merged.format)) {
+    console.error(`Invalid format '${merged.format}'. Valid options: ${VALID_FORMATS.join(', ')}`);
+    process.exit(1);
+  }
+  if (merged.tier && !VALID_TIERS.includes(merged.tier)) {
+    console.error(`Invalid tier '${merged.tier}'. Valid options: ${VALID_TIERS.join(', ')}`);
+    process.exit(1);
+  }
 
   // why: --session-clear deletes session data then exits — no scraping
   if (merged['session-clear']) {

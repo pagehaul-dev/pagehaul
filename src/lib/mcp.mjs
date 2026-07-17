@@ -213,10 +213,12 @@ const _withTimeout = (promise, ms = 120000) => {
 
 // ─── Tool handlers ───────────────────────────────────────────────────────────
 
-// ponytail: generic error responses — err.message may leak internal paths/details
+// SEC-051: sanitized error responses — err.message may leak internal paths/details
 const _mcpError = (action, redacted, err) => {
   console.error(`[mcp] ${action} failed: ${err.message} (url: ${redacted})`);
-  return { content: [{ type: 'text', text: `Error ${action} ${redacted}` }], isError: true };
+  // ponytail: generic error to client — strip internal details from error response
+  const safeMsg = `Error ${action} ${redacted}`;
+  return { content: [{ type: 'text', text: safeMsg }], isError: true };
 };
 
 async function _ssrfGuard(url, id) {
@@ -255,7 +257,11 @@ const TOOL_HANDLERS = {
       const { crawl } = await import('../lib/crawl.mjs');
       const blocked = await _ssrfGuard(args.url, id);
       if (blocked) return blocked;
+      // SEC-044: memory cap — cap at 50 results or 10MB cumulative JSON, whichever hit first
       const results = [];
+      const CRAWL_MAX_RESULTS = 50;
+      const CRAWL_MAX_BYTES = 10 * 1024 * 1024;
+      let totalBytes = 0;
       // why: isNaN + negative guards — Number("-100") = -100 (truthy), bypasses || fallback
       let maxPages = Number(args.maxPages) || 50;
       if (isNaN(maxPages) || maxPages < 1) maxPages = 50;
@@ -267,11 +273,12 @@ const TOOL_HANDLERS = {
       // Minimum 1000ms prevents SSRF amplification via rapid-fire requests.
       let delay = Number(args.delay) || 1000;
       if (isNaN(delay) || delay < 1000) delay = 1000;
-      // why: tierHint validation — reject invalid tier values at MCP boundary
+      // SEC-052: prototype guard — reject inherited properties on tierHint
       let tierHint = null;
       if (args.tierHint && typeof args.tierHint === 'object') {
         const { TIER_ORDER } = await import('../lib/engine.mjs');
         for (const [domain, tier] of Object.entries(args.tierHint)) {
+          if (!Object.hasOwn(args.tierHint, domain)) continue;
           if (!TIER_ORDER.includes(tier)) {
             return rpcResult(
               id,
@@ -302,7 +309,13 @@ const TOOL_HANDLERS = {
         throttle,
         maxConcurrent,
       })) {
-        results.push(page);
+        // SEC-044: strip html field from crawl results to reduce memory
+        const stripped = { ...page };
+        delete stripped.html;
+        const json = JSON.stringify(stripped);
+        totalBytes += json.length;
+        if (results.length >= CRAWL_MAX_RESULTS || totalBytes > CRAWL_MAX_BYTES) break;
+        results.push(stripped);
       }
       return rpcResult(id, {
         content: [{ type: 'text', text: JSON.stringify(results) }],

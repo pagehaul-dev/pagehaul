@@ -107,6 +107,53 @@ describe('withRetry', () => {
     assert.equal(r, 'done');
     assert.equal(fn.mock.callCount(), 3);
   });
+
+  // C2: 4xx client errors (except 429) must NOT be retried
+  it('HTTP 400 throws immediately (no retry)', async () => {
+    const fn = mock.fn(async () => {
+      throw new Error('HTTP 400: Bad Request');
+    });
+    await assert.rejects(() => withRetry(fn, 't', 2), { message: /HTTP 400/ });
+    assert.equal(fn.mock.callCount(), 1);
+  });
+
+  it('HTTP 403 throws immediately (no retry)', async () => {
+    const fn = mock.fn(async () => {
+      throw new Error('HTTP 403: Forbidden');
+    });
+    await assert.rejects(() => withRetry(fn, 't', 2), { message: /HTTP 403/ });
+    assert.equal(fn.mock.callCount(), 1);
+  });
+
+  it('HTTP 404 throws immediately (no retry)', async () => {
+    const fn = mock.fn(async () => {
+      throw new Error('HTTP 404: Not Found');
+    });
+    await assert.rejects(() => withRetry(fn, 't', 2), { message: /HTTP 404/ });
+    assert.equal(fn.mock.callCount(), 1);
+  });
+
+  it('HTTP 429 is retried (not classified as client error)', async () => {
+    let n = 0;
+    const fn = mock.fn(async () => {
+      if (++n === 1) throw new Error('HTTP 429: Too Many Requests');
+      return 'recovered';
+    });
+    const r = await withRetry(fn, 't', 2);
+    assert.equal(r, 'recovered');
+    assert.equal(fn.mock.callCount(), 2);
+  });
+
+  it('HTTP 500 is retried (server error, not client error)', async () => {
+    let n = 0;
+    const fn = mock.fn(async () => {
+      if (++n === 1) throw new Error('HTTP 500: Internal Server Error');
+      return 'recovered';
+    });
+    const r = await withRetry(fn, 't', 2);
+    assert.equal(r, 'recovered');
+    assert.equal(fn.mock.callCount(), 2);
+  });
 });
 
 describe('rateLimit', () => {

@@ -17,6 +17,23 @@ import { VERSION } from './lib/version.mjs';
 const VALID_TIERS = ['auto', 'ultralight', 'light', 'balanced', 'heavy'];
 const VALID_FORMATS = ['markdown', 'html', 'json'];
 
+// ─── AUTH (non-loopback) ───────────────────────────────────────────────────
+// SEC-042: When host !== 127.0.0.1, require PAGEHAUL_API_KEY env var.
+// /health remains unauthenticated (for load balancers and probes).
+const _authRequired = (() => {
+  const h = process.env.PAGEHAUL_HOST || '';
+  return h && h !== '127.0.0.1' && h !== '::1' && h !== 'localhost';
+})();
+
+function checkAuth(req) {
+  // ponytail: skip auth on loopback — no network exposure
+  if (!_authRequired) return true;
+  const key = process.env.PAGEHAUL_API_KEY;
+  if (!key) return false; // no key configured = reject everything
+  const auth = req.headers.authorization || '';
+  return auth === `Bearer ${key}`;
+}
+
 // ─── QUERY PARSER ────────────────────────────────────────────────────────────
 
 /**
@@ -213,7 +230,12 @@ function handleRoot(_req, res) {
   });
 }
 
-function handleHealth(_req, res) {
+function handleHealth(req, res) {
+  // SEC-065: rate limit health endpoint — prevents abuse as a DDoS reflector
+  const ip = normalizeIp(req.socket?.remoteAddress || 'unknown');
+  if (!checkRateLimit(ip)) {
+    return jsonRes(res, 429, { ok: false, error: 'Rate limit exceeded' });
+  }
   jsonRes(res, 200, { ok: true });
 }
 
@@ -323,14 +345,61 @@ async function handleExtract(req, res) {
     });
   }
 
-  const cached = cacheRead(url, 'light', 'extract');
-  if (cached) return jsonRes(res, 200, { ok: true, content: JSON.parse(cached), cached: true });
+  // SEC-062: concurrency guard for /extract — prevents SSRF amplification via parallel requests
+  try {
+    await acquire();
+  } catch {
+    return jsonRes(res, 429, {
+      ok: false,
+      error: 'Too many concurrent requests — try again shortly.',
+    });
+  }
+  try {
+    const cached = cacheRead(url, 'light', 'extract');
+    if (cached) return jsonRes(res, 200, { ok: true, content: JSON.parse(cached), cached: true });
 
-  const result = await fetchAndExtract(url, extractSpec, {
-    timeout: Number(query.timeout) || 15000,
+    const result = await fetchAndExtract(url, extractSpec, {
+      timeout: Number(query.timeout) || 15000,
+    });
+    cacheWrite(url, 'light', 'extract', JSON.stringify(result));
+    jsonRes(res, 200, { ok: true, content: result });
+  } finally {
+    release();
+  }
+}
+
+// ─── CRAWL CONCURRENCY GUARD ────────────────────────────────────────────────
+// SEC-045: limits concurrent crawls — each can consume 100+ pages of HTML in memory
+const MAX_CONCURRENT_CRAWLS = 3;
+let _crawlActive = 0;
+const _crawlQueue = [];
+
+async function acquireCrawl(timeout = 60000) {
+  if (_crawlActive < MAX_CONCURRENT_CRAWLS) {
+    _crawlActive++;
+    return;
+  }
+  let resolve;
+  const wait = new Promise((r) => {
+    resolve = r;
+    _crawlQueue.push(resolve);
   });
-  cacheWrite(url, 'light', 'extract', JSON.stringify(result));
-  jsonRes(res, 200, { ok: true, content: result });
+  const timer = new Promise((_, reject) =>
+    setTimeout(() => {
+      const idx = _crawlQueue.indexOf(resolve);
+      if (idx !== -1) _crawlQueue.splice(idx, 1);
+      reject(new Error('crawl semaphore timeout — too many concurrent crawls'));
+    }, timeout),
+  );
+  await Promise.race([wait, timer]);
+}
+
+function releaseCrawl() {
+  _crawlActive--;
+  if (_crawlQueue.length) {
+    _crawlActive++;
+    _crawlQueue.shift()();
+  }
 }
 
 async function handleCrawl(req, res) {
@@ -362,6 +431,15 @@ async function handleCrawl(req, res) {
   // why: minimum 1000ms delay — prevents SSRF amplification (200 requests with delay=0)
   if (isNaN(delay) || delay < 1000) delay = 1000;
 
+  // SEC-045: acquire crawl semaphore before starting
+  try {
+    await acquireCrawl();
+  } catch {
+    return jsonRes(res, 429, {
+      ok: false,
+      error: 'Too many concurrent crawls — try again shortly.',
+    });
+  }
   // why: extended crawl options — checkpoint, tier hints, throttling
   const checkpoint = !!query.checkpoint;
   let tierHintFile = null;
@@ -422,6 +500,7 @@ async function handleCrawl(req, res) {
         (await import('fs')).unlinkSync(tierHintFile);
       } catch {}
     }
+    releaseCrawl();
     res.end();
   }
 }
@@ -442,6 +521,12 @@ async function handleRequest(req, res) {
 
   if (path === '/' || path === '') return handleRoot(req, res);
   if (path === '/health') return handleHealth(req, res);
+
+  // SEC-042: require Bearer token on non-loopback binds
+  if (!checkAuth(req)) {
+    return jsonRes(res, 401, { ok: false, error: 'Missing or invalid Authorization header' });
+  }
+
   if (path === '/scrape') return handleScrape(req, res);
   if (path === '/crawl') return handleCrawl(req, res);
   if (path === '/extract') return handleExtract(req, res);
@@ -496,6 +581,9 @@ export async function startServer({ port = 7717, host } = {}) {
   process.on('SIGINT', shutdown);
 
   return new Promise((resolve) => {
+    // SEC-048: timeouts — prevents Slowloris and hung connections
+    server.headersTimeout = 15_000; // 15s to receive full headers (Slowloris defense)
+    server.requestTimeout = 120_000; // 120s per request (longest is heavy tier scrape)
     server.listen(port, host, () => {
       console.error(`pagehaul server v${VERSION} listening on http://${host}:${port}`);
       // why: warn on non-loopback — traffic is unencrypted HTTP with no TLS

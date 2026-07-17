@@ -11,6 +11,25 @@ const TurndownService = require('turndown');
 
 const MAX_TOKENS = parseInt(process.env.SCRAPER_MAX_TOKENS || '0', 10); // 0 = unlimited
 
+/**
+ * Strip credentials (userinfo) from URLs in output links.
+ * Unlike redactUrl(), preserves query params and hash fragments.
+ * @param {string} url - URL to clean
+ * @returns {string} URL without userinfo
+ */
+function stripCredentials(url) {
+  try {
+    const u = new URL(url);
+    if (u.username || u.password) {
+      u.username = '';
+      u.password = '';
+    }
+    return u.href;
+  } catch {
+    return url;
+  }
+}
+
 // why: DOMPurify (cure53, 0 deps, OpenSSF certified) replaces regex-based cleanHtml.
 // Regex missed: on* event handlers, javascript: URIs, DOM clobbering, mXSS.
 // happy-dom replaces jsdom for ~30-50% memory reduction. DOMPurify's <script> strip
@@ -37,6 +56,8 @@ function _preCleanHtml(html) {
   $('.popup, .modal, .overlay, [role="dialog"]').remove();
   // why: ad containers — DOMPurify strips scripts but not entire ad blocks
   $('.ad, .ads, .advertisement, .ad-container').remove();
+  // why: Wikipedia fundraiser banners — sticky overlays that obscure article content
+  $('#central-banner, .banner-container, #mw-notification-area').remove();
   // why: script/style/noscript — Readability doesn't need these, and they slow parsing
   $('script, style, noscript').remove();
   return $.html();
@@ -220,13 +241,13 @@ export function extractMetadata(html) {
 
   const openGraph = {};
   $('meta[property^="og:"]').each((_, el) => {
-    const prop = $(el).attr('property').replace('og:', '');
-    openGraph[prop] = $(el).attr('content') || '';
+    const prop = $(el).attr('property')?.replace('og:', '') || '';
+    if (prop) openGraph[prop] = $(el).attr('content') || '';
   });
 
   const twitterCard = {};
   $('meta[name^="twitter:"]').each((_, el) => {
-    const name = $(el).attr('name').replace('twitter:', '');
+    const name = $(el).attr('name')?.replace('twitter:', '') || '';
     twitterCard[name] = $(el).attr('content') || '';
   });
 
@@ -348,19 +369,28 @@ function formatJson(html, url, metadata) {
   $('a[href]').each((i, el) => {
     const href = $(el).attr('href');
     if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
-      links.push({ text: $(el).text().trim().slice(0, 100), href });
+      let resolvedHref = href;
+      try { resolvedHref = new URL(href, url).href; } catch { /* keep original */ }
+      links.push({ text: $(el).text().trim().slice(0, 100), href: stripCredentials(resolvedHref) });
     }
   });
   const tables = extractTables(html);
+  // why: content = turndown markdown (preserves headings, lists, links for LLM consumption)
+  // textContent = flat text (backward compat for consumers that parsed the old plain-text content)
+  const flatText = article?.textContent || $('body').text().replace(/\s+/g, ' ').trim();
+  const markdownContent = article?.content
+    ? htmlToMarkdown(cleanHtml(article.content))
+    : flatText;
   return JSON.stringify(
     {
       url,
       title,
       description,
-      content: article?.textContent || $('body').text().replace(/\s+/g, ' ').trim(),
-      excerpt: article?.excerpt || '',
+      content: markdownContent,
+      textContent: flatText,
+      excerpt: article?.excerpt || flatText.slice(0, 300),
       htmlLength: html.length,
-      textLength: (article?.textContent || '').length,
+      textLength: flatText.length,
       linkCount: links.length,
       links: links.slice(0, 50),
       metadata,
@@ -428,7 +458,8 @@ function formatMarkdown(html, url, metadata, { showMetadata } = {}) {
         .replace(/[\r\n]+/g, ' ')
         .trim()
         .slice(0, 80) || resolved;
-    urlList.push(`- [${text}](${resolved})`);
+    if (!text) return; // skip empty links (HN vote arrows, etc.)
+    urlList.push(`- [${text}](${stripCredentials(resolved)})`);
   });
   if (urlList.length > 0) {
     markdown += `\n\n---\n\n## Links\n\n${urlList.join('\n')}`;
@@ -453,7 +484,9 @@ function formatMarkdown(html, url, metadata, { showMetadata } = {}) {
  */
 export function formatOutput(html, url, format, { selector, showMetadata } = {}) {
   // why: CSS selector scoping — extracts only matching element's HTML before processing
+  // SEC-053: reject overly long selectors (DoS via ReDoS or catastrophic backtracking)
   if (selector) {
+    if (selector.length > 200) throw new Error('CSS selector too long (max 200 chars)');
     const $ = cheerio.load(html);
     const scoped = $(selector).html();
     if (scoped) html = `<div>${scoped}</div>`;
