@@ -4,6 +4,7 @@
 // why: agents (Hermes, Claude Code, OpenAI) prefer HTTP over shell-out.
 // Usage: node src/serve.mjs [--port=7717] or scrape serve [--port=7717]
 
+import { randomUUID } from 'node:crypto';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { validateUrl, redactUrl } from './lib/ssrf.mjs';
@@ -380,7 +381,7 @@ async function handleCrawl(req, res) {
       // Write parsed tierHint to a temp file for crawl.mjs to consume
       const { writeFileSync } = await import('fs');
       const { join } = await import('path');
-      tierHintFile = join('/tmp', `pagehaul-tierhint-${Date.now()}.json`);
+      tierHintFile = join('/tmp', `pagehaul-tierhint-${randomUUID()}.json`);
       writeFileSync(tierHintFile, JSON.stringify(parsed));
     } catch (err) {
       if (err.message.includes('Invalid tier')) throw err;
