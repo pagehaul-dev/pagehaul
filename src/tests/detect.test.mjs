@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
