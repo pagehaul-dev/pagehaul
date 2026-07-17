@@ -87,6 +87,7 @@ Advanced:
   --canvas-noise            Inject canvas fingerprint noise (anti-fingerprinting)
   --google-search           Spoof Google referer header (HTTP tiers only)
   --block-ads               Block known ad/tracker domains (HTTP tiers only)
+  --solve-cf                Attempt to solve Cloudflare Turnstile/interstitial challenges (browser tiers)
 
 Full docs: https://github.com/light-0x01/pagehaul`);
 }

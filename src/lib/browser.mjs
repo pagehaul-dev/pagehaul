@@ -263,6 +263,7 @@ export async function extractFromContext(context, url, opts = {}) {
     screenshot,
     noRotateUA,
     canvasNoise,
+    solveCf,
   } = opts;
 
   const page = await context.newPage();
@@ -330,6 +331,17 @@ export async function extractFromContext(context, url, opts = {}) {
     throw new Error(`SSRF blocked: redirected to ${new URL(resolvedUrl).hostname}`);
   }
 
+  // why: Cloudflare Turnstile solver — best-effort, only when solveCf is opt-in.
+  // Runs after SSRF validation (page is safe) and after navigation (page is loaded).
+  if (solveCf) {
+    try {
+      const { handleCloudflareChallenge } = await import('./turnstile.mjs');
+      await handleCloudflareChallenge(page, url, { log: console.error });
+    } catch {
+      // ponytail: turnstile failure is non-fatal — return whatever content we have
+    }
+  }
+
   const html = await page.content();
 
   // why: 50MB DOM cap — matches HTTP tier MAX_BODY_SIZE, prevents OOM during serialization
@@ -367,7 +379,7 @@ export async function extractFromContext(context, url, opts = {}) {
 
 async function launchScrape(
   url,
-  { flags, waitUntil, timeout, blockPatterns, proxy, customHeaders, screenshot, noRotateUA, session, blockWebrtc, canvasNoise },
+  { flags, waitUntil, timeout, blockPatterns, proxy, customHeaders, screenshot, noRotateUA, session, blockWebrtc, canvasNoise, solveCf },
 ) {
   // why: signal check — reject early if shutdown was signaled during escalation
   const signal = getAbortSignal();
@@ -422,7 +434,7 @@ async function launchScrape(
       }
 
       const { content } = await extractFromContext(context, url, {
-        waitUntil, timeout, blockPatterns, customHeaders, screenshot, noRotateUA, canvasNoise,
+        waitUntil, timeout, blockPatterns, customHeaders, screenshot, noRotateUA, canvasNoise, solveCf,
       });
 
       return content;
@@ -478,6 +490,7 @@ export async function scrapeBalanced(url, options = {}) {
     session,
     blockWebrtc,
     canvasNoise,
+    solveCf,
   } = options;
   return launchScrape(url, {
     flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS, ...CHROMIUM_BALANCED_EXTRA],
@@ -490,6 +503,7 @@ export async function scrapeBalanced(url, options = {}) {
     session,
     blockWebrtc,
     canvasNoise,
+    solveCf,
     blockPatterns: BALANCED_BLOCK_PATTERNS,
   });
 }
@@ -508,6 +522,7 @@ export async function scrapeHeavy(url, options = {}) {
     session,
     blockWebrtc,
     canvasNoise,
+    solveCf,
   } = options;
   return launchScrape(url, {
     flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS],
@@ -520,6 +535,7 @@ export async function scrapeHeavy(url, options = {}) {
     session,
     blockWebrtc,
     canvasNoise,
+    solveCf,
     blockPatterns: HEAVY_BLOCK_PATTERNS,
   });
 }
