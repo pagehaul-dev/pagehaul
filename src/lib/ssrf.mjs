@@ -85,7 +85,7 @@ function isBlocked(ip, family) {
 const DNS_CACHE = new Map();
 const DNS_CACHE_TTL = 5_000; // ponytail: 5s TOCTOU window — 30s was too wide for SSRF mitigation
 const DNS_CACHE_MAX = 100;
-const DNS_FAIL_TTL = 2_000; // ponytail: 2s — failed lookups resolve fast, shorter cache = faster DNS fix propagation
+const DNS_FAIL_TTL = 500; // SEC-061: 500ms — failed lookups should resolve fast, shortest practical cache
 
 /**
  * Get cached DNS result for a hostname.
@@ -210,6 +210,19 @@ export async function validateUrl(url, { checkProtocol = true } = {}) {
  * @returns {Promise<boolean>} True if safe, false if blocked
  */
 export const validateFinalUrl = (url) => validateUrl(url, { checkProtocol: false });
+
+/**
+ * Validate a redirect target URL — enforces http/https protocol.
+ * Use this in fetch.mjs redirect loops instead of validateFinalUrl.
+ * validateFinalUrl is kept without protocol check for browser route interceptor
+ * which needs to pass data:, blob:, and other browser-internal protocols.
+ * @param {string} url - The redirect target URL
+ * @returns {Promise<boolean>} True if safe and http/https, false otherwise
+ */
+export const validateRedirectUrl = async (url) => {
+  if (!url.startsWith('http://') && !url.startsWith('https://')) return false;
+  return validateUrl(url, { checkProtocol: false });
+};
 
 /**
  * Clear the DNS result cache. Call after SSRF bypass is mitigated or for testing.

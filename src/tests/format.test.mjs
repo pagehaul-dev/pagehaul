@@ -203,3 +203,129 @@ describe('cleanHtml', () => {
     assert.ok(!result.includes('<embed'), 'Output must not contain <embed>');
   });
 });
+
+// L1: stripCredentials removes userinfo from output links
+describe('output link credential stripping (L1)', () => {
+  const HTML_WITH_CREDS = `
+    <html><body>
+      <p>Some content for Readability to extract</p>
+      <a href="http://user:pass@example.com/page">Credentialed Link</a>
+      <a href="https://example.com/safe">Safe Link</a>
+    </body></html>`;
+
+  it('markdown: strips credentials from link footer', () => {
+    const result = formatOutput(HTML_WITH_CREDS, 'https://example.com', 'markdown');
+    // Check only the link footer section — Readability body may preserve original hrefs
+    const footerIdx = result.indexOf('## Links');
+    const footer = footerIdx >= 0 ? result.slice(footerIdx) : '';
+    assert.ok(!footer.includes('user:pass@'), 'credentials should be stripped from link footer');
+    assert.ok(footer.includes('example.com/page'), 'URL should still be present in footer');
+  });
+
+  it('json: strips credentials from links array', () => {
+    const result = formatOutput(HTML_WITH_CREDS, 'https://example.com', 'json');
+    const parsed = JSON.parse(result);
+    const credLink = parsed.links.find((l) => l.href.includes('example.com/page'));
+    assert.ok(credLink, 'credentialed link should be present');
+    assert.ok(!credLink.href.includes('user:pass@'),
+      'credentials should be stripped from JSON links');
+  });
+});
+
+// L4: JSON links are resolved to absolute URLs
+describe('JSON link resolution (L4)', () => {
+  const HTML_WITH_RELATIVE = `
+    <html><body>
+      <p>Article content for Readability</p>
+      <a href="/wiki/Main_Page">Main Page</a>
+      <a href="../other/page">Relative</a>
+      <a href="https://example.com/absolute">Absolute</a>
+    </body></html>`;
+
+  it('resolves relative links to absolute URLs in JSON output', () => {
+    const result = formatOutput(HTML_WITH_RELATIVE, 'https://en.wikipedia.org/wiki/Test', 'json');
+    const parsed = JSON.parse(result);
+    const mainPage = parsed.links.find((l) => l.text === 'Main Page');
+    assert.ok(mainPage, 'Main Page link should exist');
+    assert.ok(mainPage.href.startsWith('https://'),
+      `Relative link should be resolved to absolute: ${mainPage.href}`);
+  });
+});
+
+// I2: empty link text filtered from markdown link footer
+describe('empty link text filtering (I2)', () => {
+  it('empty anchor text does not produce [](url) in link footer', () => {
+    const html = `
+      <html><body>
+        <p>Content here</p>
+        <a href="https://example.com/arrow"></a>
+        <a href="https://example.com/real">Real Link</a>
+      </body></html>`;
+    const result = formatOutput(html, 'https://example.com', 'markdown');
+    // Check only the link footer — Readability body may produce [](url) from turndown
+    const footerIdx = result.indexOf('## Links');
+    const footer = footerIdx >= 0 ? result.slice(footerIdx) : '';
+    assert.ok(!footer.includes('[]('), 'link footer should not contain [](url) broken markdown');
+    assert.ok(footer.includes('Real Link'), 'Non-empty link should still be in footer');
+  });
+});
+
+// M4: JSON content field uses markdown (preserves structure), textContent is flat text
+describe('JSON content field (M4)', () => {
+  const STRUCTURED_HTML = `
+    <html><body>
+      <article>
+        <h1>Article Title</h1>
+        <p>First paragraph with <strong>bold</strong> text.</p>
+        <h2>Section Two</h2>
+        <p>Second paragraph content.</p>
+      </article>
+    </body></html>`;
+
+  it('json content field contains markdown (headings preserved)', () => {
+    const result = formatOutput(STRUCTURED_HTML, 'https://example.com', 'json');
+    const parsed = JSON.parse(result);
+    assert.ok(typeof parsed.content === 'string', 'content should be a string');
+    assert.ok(parsed.content.includes('#') || parsed.content.includes('Article'),
+      'content should contain markdown headings or article text');
+  });
+
+  it('json has textContent field (flat text, separate from content)', () => {
+    const result = formatOutput(STRUCTURED_HTML, 'https://example.com', 'json');
+    const parsed = JSON.parse(result);
+    assert.ok('textContent' in parsed, 'JSON should have textContent field');
+    assert.ok(typeof parsed.textContent === 'string', 'textContent should be a string');
+    assert.ok(parsed.textContent.includes('Article Title'), 'textContent should contain text');
+  });
+
+  it('json textLength measures flat text, not markdown', () => {
+    const result = formatOutput(STRUCTURED_HTML, 'https://example.com', 'json');
+    const parsed = JSON.parse(result);
+    assert.equal(parsed.textLength, parsed.textContent.length,
+      'textLength should equal textContent.length');
+  });
+});
+
+// I1: Wikipedia fundraiser banner removal
+describe('Wikipedia banner removal (I1)', () => {
+  it('strips central-banner from extraction', () => {
+    const html = `
+      <html><body>
+        <div id="central-banner">Donate to Wikipedia</div>
+        <div class="banner-container">Support us today</div>
+        <div id="mw-notification-area">Read more on Wikipedia</div>
+        <article>
+          <h1>Test Article</h1>
+          <p>This is real article content that should be extracted.</p>
+        </article>
+      </body></html>`;
+    const result = extractReadable(html, 'https://en.wikipedia.org/wiki/Test');
+    assert.ok(result, 'should extract article');
+    assert.ok(!result.textContent.includes('Donate to Wikipedia'),
+      'fundraiser banner should be stripped');
+    assert.ok(!result.textContent.includes('Support us today'),
+      'banner container should be stripped');
+    assert.ok(result.textContent.includes('real article content'),
+      'article content should be preserved');
+  });
+});

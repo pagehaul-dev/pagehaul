@@ -5,6 +5,8 @@ updates:
     directory: "/src"
     schedule:
       interval: "weekly"
+    reviewers:
+      - "light-0x01"
     labels:
       - "dependencies"
     commit-message:
@@ -14,6 +16,8 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    reviewers:
+      - "light-0x01"
     labels:
       - "ci"
     commit-message:

@@ -102,6 +102,7 @@ export function createRotator(proxies, opts = {}) {
 /**
  * Redact credentials from a proxy URL for safe logging.
  * "http://user:pass@host:port" → "http://***:***@host:port"
+ * SEC-063: ALWAYS use this function when logging proxy URLs. Never log raw proxy URLs.
  * @param {string} proxyUrl - Proxy URL that may contain credentials
  * @returns {string} Redacted URL safe for log output
  */

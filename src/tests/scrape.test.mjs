@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { validateUrl, validateFinalUrl, clearDnsCache, redactUrl } from '../lib/ssrf.mjs';
+import { validateUrl, validateFinalUrl, validateRedirectUrl, clearDnsCache, redactUrl } from '../lib/ssrf.mjs';
 import {
   detectLoginWall,
   detectCookieBanner,
@@ -1168,5 +1168,86 @@ describe('--out path traversal (regression)', () => {
       !resolved.startsWith(cwd) && !resolved.startsWith(home),
       'outside path should not match cwd or home',
     );
+  });
+});
+
+// L2: validateRedirectUrl enforces http/https only on redirect targets
+describe('validateRedirectUrl', () => {
+  it('accepts http redirect targets', async () => {
+    assert.ok(await validateRedirectUrl('http://example.com/next'));
+  });
+
+  it('accepts https redirect targets', async () => {
+    assert.ok(await validateRedirectUrl('https://example.com/next'));
+  });
+
+  it('rejects ftp redirect targets', async () => {
+    assert.ok(!(await validateRedirectUrl('ftp://example.com/next')));
+  });
+
+  it('rejects data: redirect targets', async () => {
+    assert.ok(!(await validateRedirectUrl('data:text/html,<script>alert(1)</script>')));
+  });
+
+  it('rejects file: redirect targets', async () => {
+    assert.ok(!(await validateRedirectUrl('file:///etc/passwd')));
+  });
+
+  it('rejects javascript: redirect targets', async () => {
+    assert.ok(!(await validateRedirectUrl('javascript:void(0)')));
+  });
+
+  it('blocks SSRF via redirect to private IP', async () => {
+    assert.ok(!(await validateRedirectUrl('http://127.0.0.1/admin')));
+    assert.ok(!(await validateRedirectUrl('http://10.0.0.1/internal')));
+  });
+});
+
+// M1: format/tier validation before URL validation
+describe('CLI argument validation (M1)', () => {
+  it('parseArgs returns _unknown for unrecognized flags', () => {
+    const result = parseArgs(['https://example.com', '--tiem=ultralight']);
+    assert.ok(Array.isArray(result._unknown), 'should have _unknown array');
+    assert.ok(result._unknown.includes('tiem'), 'should flag --tiem as unknown');
+    assert.equal(result.url, 'https://example.com');
+  });
+
+  it('parseArgs does not flag known flags as unknown', () => {
+    const result = parseArgs(['https://example.com', '--tier=ultralight', '--format=json']);
+    assert.ok(!result._unknown || result._unknown.length === 0,
+      'known flags should not appear in _unknown');
+    assert.equal(result.tier, 'ultralight');
+    assert.equal(result.format, 'json');
+  });
+
+  it('parseArgs tracks multiple unknown flags', () => {
+    const result = parseArgs(['https://example.com', '--foo', '--bar=baz']);
+    assert.ok(result._unknown.includes('foo'));
+    assert.ok(result._unknown.includes('bar'));
+  });
+
+  it('parseArgs handles --no-rotate-ua without adding it to _unknown', () => {
+    const result = parseArgs(['https://example.com', '--no-rotate-ua']);
+    assert.ok(!result._unknown || !result._unknown.includes('no-rotate-ua'));
+    assert.equal(result['no-rotate-ua'], true);
+  });
+
+  // M2: --host/--port/--delay should be recognized as known flags
+  it('parseArgs recognizes --host, --port, --delay as known flags', () => {
+    const result = parseArgs([
+      'https://example.com',
+      '--host=0.0.0.0',
+      '--port=8080',
+      '--delay=2000',
+    ]);
+    assert.ok(!result._unknown || !result._unknown.includes('host'),
+      '--host should not be flagged as unknown');
+    assert.ok(!result._unknown || !result._unknown.includes('port'),
+      '--port should not be flagged as unknown');
+    assert.ok(!result._unknown || !result._unknown.includes('delay'),
+      '--delay should not be flagged as unknown');
+    assert.equal(result.host, '0.0.0.0');
+    assert.equal(result.port, '8080');
+    assert.equal(result.delay, '2000');
   });
 });

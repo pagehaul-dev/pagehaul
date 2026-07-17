@@ -7,7 +7,7 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
-import { validateFinalUrl } from './ssrf.mjs';
+import { validateFinalUrl, validateRedirectUrl } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 
 // ponytail: 50MB body cap — prevents OOM on 2.7GB device from large HTML/JSON responses
@@ -105,11 +105,15 @@ try {
 // why: deduplicated — both fetchUltraLight and fetchLight retry without proxy on failure.
 // SSRF protection runs before fetch functions, so direct connection is safe.
 
-async function _withProxyFallback(impl, url, options) {
+// SEC-047: only retry without proxy for connection-level errors (not HTTP 4xx/5xx)
+const _PROXY_RETRY_ERRORS = new Set(['ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'ECONNRESET']);
+
+// SEC-047: exported for testing
+export async function _withProxyFallback(impl, url, options) {
   try {
     return await impl(url, options);
   } catch (err) {
-    if (options.proxy) {
+    if (options.proxy && _PROXY_RETRY_ERRORS.has(err.code)) {
       try {
         return await impl(url, { ...options, proxy: undefined });
       } catch {
@@ -117,6 +121,18 @@ async function _withProxyFallback(impl, url, options) {
       }
     }
     throw err;
+  }
+}
+
+// ponytail: shared binary MIME detection — prevents raw binary dump to stdout/terminal
+const BINARY_CT_RE = /^(image|audio|video|font)\//i;
+const BINARY_APP_CT_RE = /^(application\/pdf|application\/octet-stream|application\/zip|application\/gzip)/i;
+
+/** @throws if response Content-Type indicates binary (non-text) content */
+function assertNotBinary(response) {
+  const ct = response.headers.get('content-type') || '';
+  if (BINARY_CT_RE.test(ct) || BINARY_APP_CT_RE.test(ct)) {
+    throw new Error(`Binary content detected (${ct.split(';')[0].trim()}) — cannot be formatted as HTML/Markdown`);
   }
 }
 
@@ -147,7 +163,7 @@ async function _fetchUltraLightImpl(url, options = {}) {
       const location = response.headers.get('location');
       if (!location) throw new Error(`Redirect ${response.status} without Location header`);
       const nextUrl = new URL(location, currentUrl).href;
-      if (!(await validateFinalUrl(nextUrl))) {
+      if (!(await validateRedirectUrl(nextUrl))) {
         throw new Error(`SSRF blocked: redirect hop ${hop + 1} → ${new URL(nextUrl).hostname}`);
       }
       currentUrl = nextUrl;
@@ -166,6 +182,9 @@ async function _fetchUltraLightImpl(url, options = {}) {
     // ponytail: Content-Length upfront check — prevents OOM for known-size responses
     const cl = parseInt(response.headers.get('content-length') || '0', 10);
     if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit (${cl} bytes)`);
+
+    // Binary content detection — prevents raw binary dump to stdout/terminal
+    assertNotBinary(response);
 
     const text = await response.text();
     // why: enforce limit after read — CL may be absent or mismatched
@@ -213,7 +232,7 @@ async function _fetchLightImpl(url, options = {}) {
       if (!location) throw new Error(`Redirect ${response.status} without Location header`);
       // why: resolve relative redirects against current URL, then validate each hop
       const nextUrl = new URL(location, currentUrl).href;
-      if (!(await validateFinalUrl(nextUrl))) {
+      if (!(await validateRedirectUrl(nextUrl))) {
         throw new Error(`SSRF blocked: redirect hop ${hop + 1} → ${new URL(nextUrl).hostname}`);
       }
       currentUrl = nextUrl;
@@ -228,10 +247,13 @@ async function _fetchLightImpl(url, options = {}) {
     const cl = parseInt(response.headers.get('content-length') || '0', 10);
     if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit (${cl} bytes)`);
 
+    // Binary content detection — prevents raw binary dump to stdout/terminal
+    assertNotBinary(response);
+
+    const ct = response.headers.get('content-type') || '';
     const textRd = await response.text();
     // why: enforce limit after read — CL may be absent or mismatched
     if (textRd.length > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
-    const ct = response.headers.get('content-type') || '';
     // ponytail: \x00MD: prefix — native markdown skips Readability+Turndown pipeline.
     // Readability expects HTML; feeding it markdown mangles the output.
     if (ct.includes('text/markdown') || ct.includes('text/x-markdown')) {

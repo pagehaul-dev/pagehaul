@@ -43,15 +43,17 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
   for (let idx = 0; idx < tiers.length; idx++) {
     const tier = tiers[idx];
     const isLast = idx === tiers.length - 1;
+    const tierStart = Date.now();
     try {
       const fetchFn = TIER_FETCH[tier];
       const retries = getRetryCount(tier);
       const html = await withRetry(() => fetchFn(url, options), tier, retries);
+      const elapsed = Date.now() - tierStart;
 
       const quality = assessContentQuality(html);
       // why: lower bar for balanced — browser already rendered, hasRealContent (500+ chars) suffices
       if (quality.qualityPassed || (tier === 'balanced' && quality.hasRealContent)) {
-        log(`[auto] ${tier} OK — ${html.length} chars, score ${quality.contentScore}`);
+        log(`[auto] ${tier} OK — ${html.length} chars, score ${quality.contentScore}, ${elapsed}ms`);
         return html;
       }
       // why: CAPTCHA detected — escalating won't help, site is actively challenging us
@@ -74,9 +76,10 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
         : quality.likelySPA
           ? 'SPA'
           : `low score (${quality.contentScore})`;
-      log(`[auto] ${tier} ${reason}${isLast ? '' : ', escalating...'}`);
+      log(`[auto] ${tier} ${reason}, score ${quality.contentScore}, ${elapsed}ms${isLast ? '' : ', escalating...'}`);
     } catch (err) {
-      log(`[auto] ${tier} failed (${err.message})${isLast ? '' : ', escalating...'}`);
+      const elapsed = Date.now() - tierStart;
+      log(`[auto] ${tier} failed (${err.message}), ${elapsed}ms${isLast ? '' : ', escalating...'}`);
     }
   }
   throw new Error(`All tiers failed for ${redactUrl(url)}`);

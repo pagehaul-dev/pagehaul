@@ -67,18 +67,27 @@ export async function createBrowserPool(opts = {}) {
   let _urlCount = 0;
 
   // why: rebrowser-patches applied once at pool creation (same as launchScrape)
+  // SEC-041: version allowlist prevents supply-chain RCE via compromised rebrowser-patches.
   if (!isFirefox) {
     try {
-      execFileSync(
-        process.execPath,
-        [
-          require.resolve('rebrowser-patches/scripts/patcher.js'),
-          'patch',
-          '--packageName',
-          'playwright-core',
-        ],
-        { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore', timeout: 15000 },
-      );
+      const _rpPkg = require('rebrowser-patches/package.json');
+      const SAFE_VERSIONS = ['1.0.19'];
+      if (!SAFE_VERSIONS.includes(_rpPkg.version)) {
+        console.warn?.(
+          `[pool] rebrowser-patches v${_rpPkg.version} not in allowlist (${SAFE_VERSIONS.join(',')}) — skipping`,
+        );
+      } else {
+        execFileSync(
+          process.execPath,
+          [
+            require.resolve('rebrowser-patches/scripts/patcher.js'),
+            'patch',
+            '--packageName',
+            'playwright-core',
+          ],
+          { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore', timeout: 15000 },
+        );
+      }
     } catch (e) {
       console.warn?.('[pagehaul] rebrowser-patches failed (non-fatal):', e.message);
     }

@@ -114,6 +114,7 @@ export function createDomainRateLimiter(options = {}) {
 export async function withRetry(fn, label, maxRetries = 2) {
   const NON_RETRYABLE_RE = /SSL|CERT|ENOTFOUND|ECONNREFUSED|self[- ]signed|certificate/i;
   const RATE_LIMIT_RE = /429|rate.?limit|too many requests/i;
+  const CLIENT_ERROR_RE = /^HTTP\s+4[0-9]{2}/;
   const OOM_RE = /out of memory|OOM|heap\s+(size|limit|exceed|out|overflow)|killed|ENOMEM/i;
 
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
@@ -136,6 +137,10 @@ export async function withRetry(fn, label, maxRetries = 2) {
         console.error(`[retry] ${label} rate limited, backing off ${delay}ms...`);
         await new Promise((r) => setTimeout(r, delay));
         continue;
+      }
+      // 4xx client errors (except 429) — deterministic, won't succeed on retry
+      if (CLIENT_ERROR_RE.test(msg) && !RATE_LIMIT_RE.test(msg)) {
+        throw err;
       }
       // OOM — bail immediately, Chromium is toast
       if (OOM_RE.test(msg)) {

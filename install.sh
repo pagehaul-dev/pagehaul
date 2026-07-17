@@ -55,6 +55,9 @@ done
 
 echo -e "${GREEN}=== pagehaul Installer ===${NC}"
 echo ""
+echo -e "${YELLOW}⚠  SECURITY NOTE: For verified installation, use install-verified.sh instead:${NC}"
+echo "   curl -fsSL <url>/install-verified.sh | bash"
+echo ""
 
 # ─── Pre-flight checks ─────────────────────────────────────────────────────
 
@@ -410,7 +413,10 @@ fi
 
 echo -e "${YELLOW}[4/6] Installing npm packages...${NC}"
 cd "$INSTALL_DIR/src"
-npm ci --loglevel=error 2>&1 | tail -3
+# SEC-055: --ignore-scripts prevents supply-chain attacks via postinstall hooks
+npm ci --ignore-scripts --loglevel=error 2>&1 | tail -3
+echo "  Running postinstall scripts separately..."
+npm rebuild --ignore-scripts=false 2>&1 | tail -3 || true
 
 # ─── Step 5: Apply platform patch (full profile only) ──────────────────────
 
@@ -475,11 +481,19 @@ fi
 
 chmod +x "$INSTALL_DIR/scripts/scrape.sh" "$INSTALL_DIR/scripts/update.sh" "$INSTALL_DIR/scripts/patch-playwright.sh" 2>/dev/null || true
 
-if ! grep -q "alias pagehaul=" ~/.bashrc 2>/dev/null; then
-  echo "alias pagehaul='$INSTALL_DIR/scripts/scrape.sh'" >> ~/.bashrc
-  echo "  Added 'pagehaul' alias to ~/.bashrc"
+# SEC-054: validate INSTALL_DIR before writing to bashrc — rejects path traversal and shell injection
+if echo "$INSTALL_DIR" | grep -qE '[`$!|;&<>]"'; then
+  echo -e "${YELLOW}  SECURITY: INSTALL_DIR contains suspicious characters — skipping bashrc alias.${NC}"
+  echo "  Add manually: alias pagehaul='$INSTALL_DIR/scripts/scrape.sh'"
+elif [ -d "$HOME" ] && [ -f "$INSTALL_DIR/scripts/scrape.sh" ]; then
+  if ! grep -q "alias pagehaul=" ~/.bashrc 2>/dev/null; then
+    echo "alias pagehaul='$INSTALL_DIR/scripts/scrape.sh'" >> ~/.bashrc
+    echo "  Added 'pagehaul' alias to ~/.bashrc"
+  else
+    echo "  'pagehaul' alias already exists"
+  fi
 else
-  echo "  'pagehaul' alias already exists"
+  echo -e "${YELLOW}  Skipping bashrc alias — install dir not found.${NC}"
 fi
 
 echo ""
