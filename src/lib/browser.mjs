@@ -498,7 +498,7 @@ async function launchScrape(
         _trackBrowser(browser);
         // why: incognito context isolates cookies/localStorage between scrapes —
         // prevents state leakage in batch mode.
-        context = await browser.createIncognitoBrowserContext();
+        context = await browser.newContext();
       }
 
       const { content } = await extractFromContext(context, url, {
