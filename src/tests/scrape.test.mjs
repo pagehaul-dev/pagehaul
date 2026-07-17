@@ -933,25 +933,25 @@ describe('detectCaptcha', () => {
 
 describe('loadProxyList', () => {
   it('parses comma-separated proxies', () => {
-    const list = loadProxyList('http://p1:8080,http://p2:8080');
-    assert.deepEqual(list, ['http://p1:8080', 'http://p2:8080']);
+    const { urls } = loadProxyList('http://p1:8080,http://p2:8080');
+    assert.deepEqual(urls, ['http://p1:8080', 'http://p2:8080']);
   });
 
   it('filters comments and empty lines from file', () => {
     const tmp = path.join(os.tmpdir(), `proxies-${Date.now()}.txt`);
     fs.writeFileSync(tmp, 'http://p1:8080\n# comment\n\nhttp://p2:8080');
-    const list = loadProxyList(tmp);
+    const { urls } = loadProxyList(tmp);
     fs.unlinkSync(tmp);
-    assert.deepEqual(list, ['http://p1:8080', 'http://p2:8080']);
+    assert.deepEqual(urls, ['http://p1:8080', 'http://p2:8080']);
   });
 
-  it('returns empty array for null/undefined', () => {
-    assert.deepEqual(loadProxyList(null), []);
-    assert.deepEqual(loadProxyList(undefined), []);
+  it('returns empty for null/undefined', () => {
+    assert.deepEqual(loadProxyList(null).urls, []);
+    assert.deepEqual(loadProxyList(undefined).urls, []);
   });
 
-  it('returns empty array for empty string', () => {
-    assert.deepEqual(loadProxyList(''), []);
+  it('returns empty for empty string', () => {
+    assert.deepEqual(loadProxyList('').urls, []);
   });
 });
 

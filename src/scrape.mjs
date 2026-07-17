@@ -515,9 +515,11 @@ async function main() {
   // why: --batch <file> is a special positional arg — parseArgs captures it as { batch: '<file>' }
   const batchFile = merged.batch && merged.batch !== true ? merged.batch : null;
 
-  // why: --proxy-list creates a round-robin rotator; each URL gets the next proxy
-  const rotator = merged['proxy-list'] ? createRotator(loadProxyList(merged['proxy-list'])) : null;
-  if (rotator) log(`[proxy] loaded ${rotator.count} proxies for rotation`);
+  // why: --proxy-list creates a rotator; each URL gets the next proxy
+  const proxyStrategy = merged['proxy-strategy'] || 'round-robin';
+  const proxyData = merged['proxy-list'] ? loadProxyList(merged['proxy-list']) : null;
+  const rotator = proxyData ? createRotator(proxyData.urls, { strategy: proxyStrategy, weights: proxyData.weights }) : null;
+  if (rotator) log(`[proxy] loaded ${rotator.count} proxies (${rotator.strategy} strategy)`);
 
   // why: merge config headers with CLI headers; CLI wins on key collision
   // ponytail: normalize config.headers — defaults to [] (array) but spread as object.
