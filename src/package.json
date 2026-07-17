@@ -3,11 +3,12 @@
   "version": "1.5.0",
   "description": "Lightweight web scraper CLI — outputs LLM-friendly Markdown, HTML, or JSON. Runs anywhere, even on your phone.",
   "type": "module",
+  "sideEffects": false,
   "main": "./lib/index.mjs",
   "exports": {
     ".": "./lib/index.mjs"
   },
-  "files": ["lib/", "scrape.mjs", "serve.mjs", "pagehaul.mjs", "scrape.config.json.example", "LICENSE", "README.md", "CHANGELOG.md"],
+  "files": ["lib/", "scrape.mjs", "serve.mjs", "pagehaul.mjs", "scrape.config.json.example", "LICENSE", "README.md", "CHANGELOG.md", "SECURITY.md"],
   "bin": {
     "pagehaul": "./pagehaul.mjs"
   },
@@ -47,6 +48,10 @@
   },
   "homepage": "https://github.com/light-0x01/pagehaul#readme",
   "author": "Light / Max",
+  "funding": {
+    "type": "github",
+    "url": "https://github.com/sponsors/light-0x01"
+  },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
     "cheerio": "^1.2.0",
