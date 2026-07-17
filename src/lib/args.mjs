@@ -88,6 +88,7 @@ Advanced:
   --google-search           Spoof Google referer header (HTTP tiers only)
   --block-ads               Block known ad/tracker domains (HTTP tiers only)
   --solve-cf                Attempt to solve Cloudflare Turnstile/interstitial challenges (browser tiers)
+  --tier-hint=<file>        JSON file mapping domains to tiers (e.g. {"example.com":"balanced","*":"ultralight"})
 
 Full docs: https://github.com/light-0x01/pagehaul`);
 }

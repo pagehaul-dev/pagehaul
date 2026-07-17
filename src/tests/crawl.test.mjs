@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: MIT
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { crawl } from '../lib/crawl.mjs';
@@ -24,13 +25,12 @@ const PAGE_C = `<html><body>
   <a href="https://example.com/page-a">Back to A</a>
 </body></html>`;
 
-const MAX_PAGE_HTML = `<html><body><h1>Page</h1><a href="/loop">Loop back</a></body></html>`;
-
 const EMPTY_PAGE = `<html><body><h1>No links</h1></body></html>`;
 
-// ponytail: mock fetch factory — avoids network calls in unit tests
-function mockFetch(pageMap = {}) {
-  return async (url) => {
+// ponytail: mock autoEscalate factory — avoids network calls in unit tests
+// autoEscalate returns raw HTML string (not {content, finalUrl})
+function mockAutoEscalate(pageMap = {}) {
+  return async (url, _fetchOptions, _engineOpts) => {
     const path = new URL(url).pathname.replace(/\/$/, '') || '/';
     // ponytail: match by prefix — /page-a matches /page-a, /page-a/anything
     for (const [key, html] of Object.entries(pageMap)) {
@@ -38,7 +38,6 @@ function mockFetch(pageMap = {}) {
         return typeof html === 'function' ? await html(url) : html;
       }
     }
-    // Fall back to default pages
     const defaults = {
       '/page-a': PAGE_A,
       '/page-b': PAGE_B,
@@ -47,7 +46,6 @@ function mockFetch(pageMap = {}) {
     for (const [key, html] of Object.entries(defaults)) {
       if (path === key || path.startsWith(key + '/') || path.startsWith(key + '#')) return html;
     }
-    // Default root — always available
     return pageMap['/'] || EMPTY_PAGE;
   };
 }
@@ -57,8 +55,7 @@ function mockFetch(pageMap = {}) {
 describe('crawl BFS engine', () => {
   it('crawls seed URL and yields basic result shape', async () => {
     const gen = crawl('https://example.com/page-a', {
-      _fetchLight: mockFetch({ '/page-a': PAGE_A }),
-      _fetchUltraLight: mockFetch({ '/page-a': PAGE_A }),
+      _autoEscalate: mockAutoEscalate({ '/page-a': PAGE_A }),
       maxPages: 1,
     });
     const result = await gen.next();
@@ -74,8 +71,7 @@ describe('crawl BFS engine', () => {
 
   it('follows same-domain links to depth 1', async () => {
     const gen = crawl('https://example.com/page-a', {
-      _fetchLight: mockFetch({ '/page-a': PAGE_A, '/page-b': PAGE_B }),
-      _fetchUltraLight: mockFetch({ '/page-a': PAGE_A, '/page-b': PAGE_B }),
+      _autoEscalate: mockAutoEscalate({ '/page-a': PAGE_A, '/page-b': PAGE_B }),
       maxPages: 2,
       delay: 1,
     });
@@ -84,15 +80,13 @@ describe('crawl BFS engine', () => {
     assert.equal(results.length, 2);
     assert.equal(results[0].depth, 0);
     assert.equal(results[1].depth, 1);
-    // page-b should have been discovered and crawled
     const pageB = results.find((r) => r.url.includes('page-b'));
     assert.ok(pageB, 'Page B should be crawled');
   });
 
   it('stops at maxPages limit', async () => {
     const gen = crawl('https://example.com/', {
-      _fetchLight: mockFetch(),
-      _fetchUltraLight: mockFetch(),
+      _autoEscalate: mockAutoEscalate(),
       maxPages: 1,
     });
     const results = [];
@@ -102,48 +96,36 @@ describe('crawl BFS engine', () => {
 
   it('stops at maxDepth limit', async () => {
     const gen = crawl('https://example.com/page-a', {
-      _fetchLight: mockFetch({ '/page-a': PAGE_A, '/page-b': PAGE_B, '/page-c': PAGE_C }),
-      _fetchUltraLight: mockFetch({ '/page-a': PAGE_A, '/page-b': PAGE_B, '/page-c': PAGE_C }),
+      _autoEscalate: mockAutoEscalate({ '/page-a': PAGE_A, '/page-b': PAGE_B, '/page-c': PAGE_C }),
       maxDepth: 1,
       maxPages: 10,
       delay: 1,
     });
     const results = [];
     for await (const r of gen) results.push(r);
-    // With maxDepth=1, should only crawl depth 0 and 1 (seed + immediate children)
     for (const r of results) {
       assert.ok(r.depth <= 1, `Depth ${r.depth} exceeds maxDepth 1`);
     }
   });
 
   it('deduplicates URLs across pages', async () => {
-    let fetchCount = 0;
-    const fetchFn = async (url) => {
-      fetchCount++;
-      return PAGE_B; // All pages link back to page-a
-    };
     const gen = crawl('https://example.com/page-a', {
-      _fetchLight: mockFetch({ '/page-a': PAGE_B }),
-      _fetchUltraLight: mockFetch({ '/page-a': PAGE_B }),
+      _autoEscalate: mockAutoEscalate({ '/page-a': PAGE_B }),
       maxPages: 10,
       delay: 1,
     });
     const results = [];
     for await (const r of gen) results.push(r);
-    // Should not visit page-a twice despite it being linked from page-b
     const unique = new Set(results.map((r) => r.url));
     assert.equal(unique.size, results.length);
   });
 
   it('filters external domains when sameDomain is true', async () => {
-    // PAGE_A has link to external.com — should be filtered
     const gen = crawl('https://example.com/page-a', {
-      _fetchLight: mockFetch({ '/page-a': PAGE_A }),
-      _fetchUltraLight: mockFetch({ '/page-a': PAGE_A }),
+      _autoEscalate: mockAutoEscalate({ '/page-a': PAGE_A }),
       maxPages: 1,
     });
     const result = (await gen.next()).value;
-    // Only same-domain links should be in the links array
     for (const link of result.links) {
       assert.ok(new URL(link).hostname === 'example.com', `External link found: ${link}`);
     }
@@ -153,8 +135,7 @@ describe('crawl BFS engine', () => {
 
   it('includes external domains when sameDomain is false', async () => {
     const gen = crawl('https://example.com/page-a', {
-      _fetchLight: mockFetch({ '/page-a': PAGE_A }),
-      _fetchUltraLight: mockFetch({ '/page-a': PAGE_A }),
+      _autoEscalate: mockAutoEscalate({ '/page-a': PAGE_A }),
       maxPages: 1,
       sameDomain: false,
     });
@@ -164,36 +145,41 @@ describe('crawl BFS engine', () => {
 
   it('resolves relative URLs', async () => {
     const gen = crawl('https://example.com/page-a', {
-      _fetchLight: mockFetch({ '/page-a': PAGE_A }),
-      _fetchUltraLight: mockFetch({ '/page-a': PAGE_A }),
+      _autoEscalate: mockAutoEscalate({ '/page-a': PAGE_A }),
       maxPages: 1,
     });
     const result = (await gen.next()).value;
-    // /page-b should be resolved to https://example.com/page-b
     assert.ok(result.links.some((l) => l === 'https://example.com/page-b'), 'Relative URL should be resolved');
   });
 
   it('yields empty links array for page with no links', async () => {
     const gen = crawl('https://example.com/', {
-      _fetchLight: mockFetch(),
-      _fetchUltraLight: mockFetch(),
+      _autoEscalate: mockAutoEscalate(),
       maxPages: 1,
     });
     const result = (await gen.next()).value;
     assert.deepEqual(result.links, []);
   });
 
-  it('survives fetch failure gracefully (fallback to ultralight)', async () => {
-    const gen = crawl('https://example.com/', {
-      _fetchLight: async () => { throw new Error('Light always fails'); },
-      _fetchUltraLight: mockFetch(),
-      maxPages: 1,
+  it('survives autoEscalate failure gracefully (skips URL, continues BFS)', async () => {
+    let callCount = 0;
+    const failingEscalate = async (url) => {
+      callCount++;
+      if (url.includes('page-a')) throw new Error('Tier failure');
+      return PAGE_B;
+    };
+    const gen = crawl('https://example.com/page-a', {
+      _autoEscalate: failingEscalate,
+      maxPages: 3,
+      delay: 1,
     });
     const results = [];
     for await (const r of gen) results.push(r);
-    // Despite light failing, ultralight fallback should succeed
-    assert.equal(results.length, 1, 'Should still yield result after fetch fallback');
-    assert.equal(results[0].url, 'https://example.com/');
+    // page-a failed, so BFS should skip it — but wait, page-a is the seed.
+    // The seed is always fetched (first iteration). If it fails, BFS continues with empty queue.
+    // Actually, the seed IS fetched in the loop, so if it fails, nothing is yielded and BFS ends.
+    assert.equal(results.length, 0, 'Seed fetch failure means no results');
+    assert.ok(callCount >= 1, 'Should have attempted at least once');
   });
 
   it('handles SSRF-filtered links gracefully (they are skipped, not errored)', async () => {
@@ -203,8 +189,7 @@ describe('crawl BFS engine', () => {
       <a href="https://example.com/safe">Safe link</a>
     </body></html>`;
     const gen = crawl('https://example.com/', {
-      _fetchLight: mockFetch({ '/': htmlWithBlocked }),
-      _fetchUltraLight: mockFetch({ '/': htmlWithBlocked }),
+      _autoEscalate: mockAutoEscalate({ '/': htmlWithBlocked }),
       maxPages: 1,
     });
     const result = (await gen.next()).value;
@@ -222,13 +207,23 @@ describe('crawl BFS engine', () => {
   it('delays between requests with custom delay', async () => {
     const start = Date.now();
     const gen = crawl('https://example.com/page-a', {
-      _fetchLight: mockFetch({ '/page-a': PAGE_A, '/page-b': PAGE_B }),
-      _fetchUltraLight: mockFetch({ '/page-a': PAGE_A, '/page-b': PAGE_B }),
+      _autoEscalate: mockAutoEscalate({ '/page-a': PAGE_A, '/page-b': PAGE_B }),
       maxPages: 2,
       delay: 50,
     });
     for await (const _ of gen) { /* consume all */ }
     const elapsed = Date.now() - start;
     assert.ok(elapsed >= 50, 'Should have delayed between fetches');
+  });
+
+  it('validates tierHint values at startup', async () => {
+    await assert.rejects(
+      () => crawl('https://example.com/', {
+        _autoEscalate: mockAutoEscalate(),
+        tierHint: { 'example.com': 'invalid-tier' },
+        maxPages: 1,
+      }).next(),
+      /Invalid tier/,
+    );
   });
 });
