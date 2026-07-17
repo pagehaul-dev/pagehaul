@@ -60,11 +60,13 @@ export async function* crawl(seedUrl, opts = {}) {
   } = opts;
 
   // Create per-domain rate limiter if throttle is enabled
-  const limiter = throttleDelay ? createDomainRateLimiter({
-    sameDomainDelay: throttleDelay,
-    diffDomainDelay: Math.min(500, throttleDelay),
-    maxConcurrent,
-  }) : null;
+  const limiter = throttleDelay
+    ? createDomainRateLimiter({
+        sameDomainDelay: throttleDelay,
+        diffDomainDelay: Math.min(500, throttleDelay),
+        maxConcurrent,
+      })
+    : null;
 
   // Load tier hint from file if provided
   let tierHint = tierHintRaw || {};
@@ -74,19 +76,25 @@ export async function* crawl(seedUrl, opts = {}) {
       // Validate all tier values against TIER_ORDER
       for (const [domain, tier] of Object.entries(raw)) {
         if (!TIER_ORDER.includes(tier)) {
-          throw new Error(`Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`);
+          throw new Error(
+            `Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`,
+          );
         }
       }
       tierHint = raw;
     } catch (err) {
       if (err.message.includes('Invalid tier')) throw err;
-      throw new Error(`Failed to load tier hint file ${tierHintFile}: ${err.message}`);
+      throw new Error(`Failed to load tier hint file ${tierHintFile}: ${err.message}`, {
+        cause: err,
+      });
     }
   } else if (tierHintRaw) {
     // Validate inline tierHint values
     for (const [domain, tier] of Object.entries(tierHintRaw)) {
       if (!TIER_ORDER.includes(tier)) {
-        throw new Error(`Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`);
+        throw new Error(
+          `Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`,
+        );
       }
     }
     tierHint = tierHintRaw;
@@ -126,7 +134,9 @@ export async function* crawl(seedUrl, opts = {}) {
       head = restored.head;
       pagesFetched = restored.results.length;
       results.push(...restored.results);
-      log(`[checkpoint] restored from ${cpPath} — head=${head}, visited=${visited.size}, pages=${pagesFetched}`);
+      log(
+        `[checkpoint] restored from ${cpPath} — head=${head}, visited=${visited.size}, pages=${pagesFetched}`,
+      );
     }
   }
 
@@ -217,7 +227,7 @@ export async function* crawl(seedUrl, opts = {}) {
       }
     }
 
-    const filteredLinks = links.filter(l => !ssrfBlocked.has(norm(l)));
+    const filteredLinks = links.filter((l) => !ssrfBlocked.has(norm(l)));
     const result = { url, html, depth, links: filteredLinks };
     results.push(result);
 

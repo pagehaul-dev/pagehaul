@@ -59,7 +59,8 @@ export async function parseScrapeQuery(query) {
 async function scrapeUrl(url, tier, format, { selector } = {}) {
   // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
   // route through scrapeUrl, so one check covers all entry points.
-  if (!(await validateUrl(url))) throw new Error(`URL blocked by SSRF protection — ${redactUrl(url)}`);
+  if (!(await validateUrl(url)))
+    throw new Error(`URL blocked by SSRF protection — ${redactUrl(url)}`);
   let html;
   if (tier === 'auto') {
     html = await autoEscalate(url, {});
@@ -98,7 +99,10 @@ function addCors(req, res) {
   res.setHeader('Referrer-Policy', 'no-referrer');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
   // why: CSP blocks script execution in any HTML response — defense-in-depth against XSS
-  res.setHeader('Content-Security-Policy', "default-src 'none'; frame-ancestors 'none'; base-uri 'none'");
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+  );
 }
 
 function parseQuery(urlStr) {
@@ -166,7 +170,10 @@ async function acquire(timeout = 30000) {
   // why: timeout prevents permanent DoS from slow scrapes filling the queue
   // release() handles _active++ when waking a queued waiter
   let resolve;
-  const wait = new Promise((r) => { resolve = r; _queue.push(resolve); });
+  const wait = new Promise((r) => {
+    resolve = r;
+    _queue.push(resolve);
+  });
   const timer = new Promise((_, reject) =>
     setTimeout(() => {
       // why: remove orphaned resolver — without this, a later release() invokes
@@ -224,8 +231,13 @@ async function handleScrape(req, res) {
   }
 
   // why: semaphore limits concurrent browser scrapes to prevent OOM on 2.7GB devices
-  try { await acquire(); } catch {
-    return jsonRes(res, 429, { ok: false, error: 'Too many concurrent scrapes — try again shortly.' });
+  try {
+    await acquire();
+  } catch {
+    return jsonRes(res, 429, {
+      ok: false,
+      error: 'Too many concurrent scrapes — try again shortly.',
+    });
   }
   let params;
   try {
@@ -240,7 +252,10 @@ async function handleScrape(req, res) {
     // why: SSRF validation BEFORE cache read — prevents serving cached content for internal URLs
     // that may have been cached by a prior version without SSRF checks.
     if (!(await validateUrl(params.url))) {
-      return jsonRes(res, 400, { ok: false, error: `URL blocked by SSRF protection — ${redactUrl(params.url)}` });
+      return jsonRes(res, 400, {
+        ok: false,
+        error: `URL blocked by SSRF protection — ${redactUrl(params.url)}`,
+      });
     }
 
     const cached = cacheRead(params.url, params.tier, params.format, params.selector);
@@ -261,10 +276,14 @@ async function handleScrape(req, res) {
     if (!inflightPromise) {
       inflightPromise = scrapeUrl(params.url, params.tier, params.format, {
         selector: params.selector,
-      }).then(({ content, tier }) => {
-        cacheWrite(params.url, tier, params.format, content, params.selector);
-        return { content, tier };
-      }).finally(() => { _inflight.delete(dedupKey); });
+      })
+        .then(({ content, tier }) => {
+          cacheWrite(params.url, tier, params.format, content, params.selector);
+          return { content, tier };
+        })
+        .finally(() => {
+          _inflight.delete(dedupKey);
+        });
       _inflight.set(dedupKey, inflightPromise);
     }
     const { content, tier } = await inflightPromise;
@@ -297,13 +316,18 @@ async function handleExtract(req, res) {
   if (!extractSpec) return jsonRes(res, 400, { ok: false, error: 'extract parameter required' });
 
   if (!(await validateUrl(url))) {
-    return jsonRes(res, 400, { ok: false, error: `URL blocked by SSRF protection — ${redactUrl(url)}` });
+    return jsonRes(res, 400, {
+      ok: false,
+      error: `URL blocked by SSRF protection — ${redactUrl(url)}`,
+    });
   }
 
   const cached = cacheRead(url, 'light', 'extract');
   if (cached) return jsonRes(res, 200, { ok: true, content: JSON.parse(cached), cached: true });
 
-  const result = await fetchAndExtract(url, extractSpec, { timeout: Number(query.timeout) || 15000 });
+  const result = await fetchAndExtract(url, extractSpec, {
+    timeout: Number(query.timeout) || 15000,
+  });
   cacheWrite(url, 'light', 'extract', JSON.stringify(result));
   jsonRes(res, 200, { ok: true, content: result });
 }
@@ -319,7 +343,10 @@ async function handleCrawl(req, res) {
   if (!url) return jsonRes(res, 400, { ok: false, error: 'url parameter required' });
 
   if (!(await validateUrl(url))) {
-    return jsonRes(res, 400, { ok: false, error: `URL blocked by SSRF protection — ${redactUrl(url)}` });
+    return jsonRes(res, 400, {
+      ok: false,
+      error: `URL blocked by SSRF protection — ${redactUrl(url)}`,
+    });
   }
 
   // why: isNaN guards prevent NaN propagation (parseInt on non-numeric strings returns NaN)
@@ -344,11 +371,14 @@ async function handleCrawl(req, res) {
       const { TIER_ORDER } = await import('./lib/engine.mjs');
       for (const [, tier] of Object.entries(parsed)) {
         if (!TIER_ORDER.includes(tier)) {
-          return jsonRes(res, 400, { ok: false, error: `Invalid tier "${tier}" in tierHint — valid: ${TIER_ORDER.join(', ')}` });
+          return jsonRes(res, 400, {
+            ok: false,
+            error: `Invalid tier "${tier}" in tierHint — valid: ${TIER_ORDER.join(', ')}`,
+          });
         }
       }
       // Write parsed tierHint to a temp file for crawl.mjs to consume
-      const { writeFileSync, unlinkSync } = await import('fs');
+      const { writeFileSync } = await import('fs');
       const { join } = await import('path');
       tierHintFile = join('/tmp', `pagehaul-tierhint-${Date.now()}.json`);
       writeFileSync(tierHintFile, JSON.stringify(parsed));
@@ -369,7 +399,14 @@ async function handleCrawl(req, res) {
   try {
     const { crawl } = await import('./lib/crawl.mjs');
     for await (const result of crawl(url, {
-      maxDepth: depth, maxPages, delay, checkpoint, tierHintFile, throttle, maxConcurrent, checkRobots,
+      maxDepth: depth,
+      maxPages,
+      delay,
+      checkpoint,
+      tierHintFile,
+      throttle,
+      maxConcurrent,
+      checkRobots,
     })) {
       res.write(JSON.stringify(result) + '\n');
     }
@@ -380,7 +417,9 @@ async function handleCrawl(req, res) {
   } finally {
     // Clean up temp tierHint file if created
     if (tierHintFile) {
-      try { (await import('fs')).unlinkSync(tierHintFile); } catch {}
+      try {
+        (await import('fs')).unlinkSync(tierHintFile);
+      } catch {}
     }
     res.end();
   }
@@ -446,7 +485,9 @@ export async function startServer({ port = 7717, host } = {}) {
       const { triggerShutdown } = await import('./lib/browser.mjs');
       await closeBrowserPool();
       triggerShutdown();
-    } catch { /* ponytail: pool may not be initialized */ }
+    } catch {
+      /* ponytail: pool may not be initialized */
+    }
     server.close(() => process.exit(0));
     setTimeout(() => process.exit(1), 5000);
   };
@@ -458,7 +499,9 @@ export async function startServer({ port = 7717, host } = {}) {
       console.error(`pagehaul server v${VERSION} listening on http://${host}:${port}`);
       // why: warn on non-loopback — traffic is unencrypted HTTP with no TLS
       if (host !== '127.0.0.1' && host !== '::1' && host !== 'localhost') {
-        console.error(`  ⚠ WARNING: Binding to ${host} — traffic is unencrypted. Use a reverse proxy for TLS.`);
+        console.error(
+          `  ⚠ WARNING: Binding to ${host} — traffic is unencrypted. Use a reverse proxy for TLS.`,
+        );
       }
       console.error(`  GET http://localhost:${port}/scrape?url=<url>`);
       console.error(`  GET http://localhost:${port}/crawl?url=<url>&depth=2&maxPages=50`);

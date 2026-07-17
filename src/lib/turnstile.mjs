@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+/* globals document, window */
 // ─── CLOUDFLARE TURNSTILE / INTERSTITIAL SOLVER ──────────────────────────────
 // Best-effort Cloudflare challenge detection and solving via Playwright.
 // CF updates their challenge system frequently — this is NOT a guarantee of bypass.
@@ -34,19 +35,22 @@ const TURNSTILE_SELECTORS = [
  */
 export async function detectCloudflareChallenge(page) {
   try {
-    const result = await page.evaluate(({ interstitial, turnstile }) => {
-      // Check interstitial first — it's a full-page challenge
-      for (const sel of interstitial) {
-        if (document.querySelector(sel)) return { type: 'interstitial', selector: sel };
-      }
-      // Check Turnstile widget
-      for (const sel of turnstile) {
-        if (document.querySelector(sel)) return { type: 'turnstile', selector: sel };
-      }
-      // why: script-based detection — CF injects window._cf_chl_opt on challenge pages
-      if (window._cf_chl_opt) return { type: 'interstitial', selector: 'window._cf_chl_opt' };
-      return { type: null, selector: null };
-    }, { interstitial: INTERSTITIAL_SELECTORS, turnstile: TURNSTILE_SELECTORS });
+    const result = await page.evaluate(
+      ({ interstitial, turnstile }) => {
+        // Check interstitial first — it's a full-page challenge
+        for (const sel of interstitial) {
+          if (document.querySelector(sel)) return { type: 'interstitial', selector: sel };
+        }
+        // Check Turnstile widget
+        for (const sel of turnstile) {
+          if (document.querySelector(sel)) return { type: 'turnstile', selector: sel };
+        }
+        // why: script-based detection — CF injects window._cf_chl_opt on challenge pages
+        if (window._cf_chl_opt) return { type: 'interstitial', selector: 'window._cf_chl_opt' };
+        return { type: null, selector: null };
+      },
+      { interstitial: INTERSTITIAL_SELECTORS, turnstile: TURNSTILE_SELECTORS },
+    );
 
     return result;
   } catch {
@@ -103,10 +107,9 @@ async function _solveInterstitial(page) {
       await page.mouse.click(x, y);
 
       // why: wait for challenge processing — CF verifies in the background
-      await page.waitForFunction(
-        () => !document.querySelector('#challenge-running'),
-        { timeout: 10000 },
-      ).catch(() => {});
+      await page
+        .waitForFunction(() => !document.querySelector('#challenge-running'), { timeout: 10000 })
+        .catch(() => {});
       return true;
     } catch {
       continue;
@@ -130,8 +133,9 @@ async function _solveTurnstile(page, selector) {
         const el = document.querySelector(sel);
         // why: Turnstile sets a hidden input with the token when solved
         if (el) {
-          const input = el.querySelector('input[name="cf-turnstile-response"]')
-            || el.closest('form')?.querySelector('input[name="cf-turnstile-response"]');
+          const input =
+            el.querySelector('input[name="cf-turnstile-response"]') ||
+            el.closest('form')?.querySelector('input[name="cf-turnstile-response"]');
           if (input && input.value) return true;
         }
         // Also check if the widget container was replaced with success indicator
@@ -158,7 +162,9 @@ async function _solveTurnstile(page, selector) {
           return true;
         }
       }
-    } catch { /* best-effort */ }
+    } catch {
+      /* best-effort */
+    }
     return false;
   }
 }
@@ -191,14 +197,9 @@ export async function solveTurnstileChallenge(page, type, selector) {
  * @returns {Promise<string>} Final page HTML (whether solved or not)
  */
 export async function handleCloudflareChallenge(page, url, options = {}) {
-  const {
-    maxAttempts = 3,
-    timeBudget = 30000,
-    log = () => {},
-  } = options;
+  const { maxAttempts = 3, timeBudget = 30000, log = () => {} } = options;
 
   const startTime = Date.now();
-  let lastDetect = null;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     // Budget check
@@ -218,8 +219,9 @@ export async function handleCloudflareChallenge(page, url, options = {}) {
       return page.content();
     }
 
-    lastDetect = detect;
-    log(`[turnstile] challenge detected (${detect.type}: ${detect.selector}), attempt ${attempt}/${maxAttempts}...`);
+    log(
+      `[turnstile] challenge detected (${detect.type}: ${detect.selector}), attempt ${attempt}/${maxAttempts}...`,
+    );
 
     const solved = await solveTurnstileChallenge(page, detect.type, detect.selector);
     if (solved) {

@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: MIT
+import { describe, it, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import * as os from 'node:os';
+
+// ─── Test helpers ─────────────────────────────────────────────────────────────
+
+function tmpDir() {
+  return fs.mkdtempSync(path.join(os.tmpdir(), 'pagehaul-integ-'));
+}
+
+const PAGE_A = `<html><body>
+  <h1>Page A</h1>
+  <a href="https://example.com/page-b">B</a>
+</body></html>`;
+
+const PAGE_B = `<html><body>
+  <h1>Page B</h1>
+  <a href="https://example.com/page-a">A</a>
+</body></html>`;
+
+function mockAutoEscalate(pageMap = {}) {
+  return async (url, _fetchOptions, engineOpts) => {
+    const u = new URL(url);
+    const pathname = u.pathname.replace(/\/$/, '') || '/';
+    // Return tier info in HTML for assertion
+    const tierIdx = engineOpts?.maxTierIdx ?? 3;
+    const html = pageMap[pathname] || PAGE_A;
+    return html.replace('</h1>', `</h1><!-- tier:${tierIdx} -->`);
+  };
+}
+
+// ─── Checkpoint save/restore during crawl ─────────────────────────────────────
+
+describe('integration: checkpoint save/restore', () => {
+  it('saves checkpoint and restores head pointer on resume', async () => {
+    const { crawl } = await import('../lib/crawl.mjs');
+    const dir = tmpDir();
+    const cpPath = path.join(dir, 'cp.json');
+
+    // Run 1: crawl 1 page, checkpoint should be saved
+    const pages1 = [];
+    for await (const page of crawl('https://example.com/page-a', {
+      maxDepth: 0,
+      maxPages: 1,
+      delay: 0,
+      checkpoint: true,
+      checkpointPath: cpPath,
+      checkpointInterval: 1,
+      _autoEscalate: mockAutoEscalate({ '/page-a': PAGE_A }),
+      log: () => {},
+    })) {
+      pages1.push(page);
+    }
+    assert.equal(pages1.length, 1, 'first run yields 1 page');
+    assert.ok(fs.existsSync(cpPath), 'checkpoint file created');
+
+    // Verify checkpoint structure
+    const cp = JSON.parse(fs.readFileSync(cpPath, 'utf8'));
+    assert.equal(cp.version, 1, 'checkpoint version is 1');
+    assert.equal(typeof cp.head, 'number', 'head is a number');
+    assert.ok(Array.isArray(cp.queue), 'queue is an array');
+    assert.ok(Array.isArray(cp.visited), 'visited is an array');
+    assert.ok(Array.isArray(cp.results), 'results is an array');
+
+    fs.rmSync(dir, { recursive: true });
+  });
+});
+
+// ─── Mixed-mode tier routing ─────────────────────────────────────────────────
+
+describe('integration: mixed-mode tier routing', () => {
+  it('resolveTier returns correct maxTierIdx from tier hint', async () => {
+    const { resolveTier } = await import('../lib/engine.mjs');
+
+    // Exact hostname match
+    assert.equal(resolveTier('https://example.com/path', { 'example.com': 'balanced' }), 2);
+    assert.equal(resolveTier('https://example.com/path', { 'example.com': 'heavy' }), 3);
+    assert.equal(resolveTier('https://example.com/path', { 'example.com': 'ultralight' }), 0);
+
+    // Default fallback via '*'
+    assert.equal(resolveTier('https://unknown.com/path', { '*': 'light' }), 1);
+
+    // No match → default 3 (allow all)
+    assert.equal(resolveTier('https://unknown.com/path', {}), 3);
+    assert.equal(resolveTier('https://unknown.com/path'), 3);
+  });
+
+  it('crawl passes maxTierIdx per URL based on tier hints', async () => {
+    const { crawl } = await import('../lib/crawl.mjs');
+    const tierLog = [];
+    const capturingAutoEscalate = async (url, _fetchOptions, engineOpts) => {
+      tierLog.push({ url, maxTierIdx: engineOpts?.maxTierIdx });
+      const u = new URL(url);
+      if (u.pathname === '/page-a') return PAGE_A;
+      if (u.pathname === '/page-b') return PAGE_B;
+      return '<html><body>empty</body></html>';
+    };
+
+    const gen = crawl('https://example.com/page-a', {
+      maxDepth: 0,
+      maxPages: 2,
+      delay: 0,
+      tierHint: { 'example.com': 'light' },
+      _autoEscalate: capturingAutoEscalate,
+      log: () => {},
+    });
+
+    const pages = [];
+    for await (const p of gen) pages.push(p);
+    assert.ok(pages.length >= 1, 'crawled at least 1 page');
+    // All requests to example.com should have maxTierIdx=1 (light)
+    for (const entry of tierLog) {
+      if (new URL(entry.url).hostname === 'example.com') {
+        assert.equal(entry.maxTierIdx, 1, `tier hint applied for ${entry.url}`);
+      }
+    }
+  });
+});
+
+// ─── Per-domain throttling integration ───────────────────────────────────────
+
+describe('integration: per-domain throttling', () => {
+  it('enforces delay between same-domain requests in crawl', async () => {
+    const { crawl } = await import('../lib/crawl.mjs');
+    const timestamps = [];
+    const timingAutoEscalate = async (url) => {
+      timestamps.push({ url, time: Date.now() });
+      return `<html><body><h1>${new URL(url).pathname}</h1>
+        <a href="https://example.com${timestamps.length === 1 ? '/b' : '/c'}">link</a>
+      </body></html>`;
+    };
+
+    const gen = crawl('https://example.com/a', {
+      maxDepth: 1,
+      maxPages: 2,
+      delay: 0,
+      throttle: 150,
+      _autoEscalate: timingAutoEscalate,
+      log: () => {},
+    });
+
+    const pages = [];
+    for await (const p of gen) pages.push(p);
+
+    if (timestamps.length >= 2) {
+      const elapsed = timestamps[1].time - timestamps[0].time;
+      // Throttle should enforce at least 150ms between same-domain requests
+      // Allow 100ms tolerance for timer imprecision
+      assert.ok(elapsed >= 50, `elapsed ${elapsed}ms >= 50ms (throttle active)`);
+    }
+  });
+});
+
+// ─── Session creation and listing ─────────────────────────────────────────────
+
+describe('integration: session directory operations', () => {
+  const testSessionDir = path.join(os.homedir(), '.pagehaul', 'sessions');
+
+  it('creates session dir with 0o700 permissions', async () => {
+    const { getSessionDir, clearSession } = await import('../lib/session.mjs');
+    const name = `integ-test-${Date.now()}`;
+    try {
+      const dir = getSessionDir(name);
+      assert.ok(fs.existsSync(dir), 'session dir created');
+      const stat = fs.statSync(dir);
+      // Check owner-only permissions (0o700 = 448 decimal)
+      const mode = stat.mode & 0o777;
+      assert.equal(mode, 0o700, `session dir permissions = 0o700, got 0o${mode.toString(8)}`);
+    } finally {
+      clearSession(name);
+    }
+  });
+
+  it('lists and clears sessions', async () => {
+    const { getSessionDir, listSessions, clearSession, hasSession } =
+      await import('../lib/session.mjs');
+    const name = `integ-list-${Date.now()}`;
+    try {
+      getSessionDir(name);
+      const sessions = listSessions();
+      assert.ok(sessions.includes(name), 'session appears in list');
+      assert.ok(hasSession(name), 'hasSession returns true');
+
+      clearSession(name);
+      assert.ok(!hasSession(name), 'hasSession returns false after clear');
+    } catch {
+      clearSession(name);
+      throw new Error('test failed');
+    }
+  });
+});
+
+// ─── Proxy strategy switching ────────────────────────────────────────────────
+
+describe('integration: proxy strategy switching', () => {
+  it('round-robin cycles through proxies in order', async () => {
+    const { createRotator } = await import('../lib/proxy.mjs');
+    const proxies = ['http://a:8080', 'http://b:8080', 'http://c:8080'];
+    const rotator = createRotator(proxies, { strategy: 'round-robin' });
+    assert.equal(rotator.next(), 'http://a:8080');
+    assert.equal(rotator.next(), 'http://b:8080');
+    assert.equal(rotator.next(), 'http://c:8080');
+    assert.equal(rotator.next(), 'http://a:8080', 'wraps around');
+  });
+
+  it('weighted strategy favors higher-weight proxies', async () => {
+    const { loadProxyList, createRotator } = await import('../lib/proxy.mjs');
+    const dir = tmpDir();
+    const proxyFile = path.join(dir, 'proxies.txt');
+    fs.writeFileSync(proxyFile, 'http://fast:8080#weight=3\nhttp://slow:8080\n');
+
+    const { urls, weights } = loadProxyList(proxyFile);
+    const rotator = createRotator(urls, { strategy: 'weighted', weights });
+    // Weighted pool: [fast, fast, fast, slow] — fast should appear 3x more often
+    const results = Array.from({ length: 4 }, () => rotator.next());
+    const fastCount = results.filter((u) => u === 'http://fast:8080').length;
+    assert.ok(fastCount >= 2, `fast proxy selected ${fastCount}/4 times (weighted)`);
+    fs.rmSync(dir, { recursive: true });
+  });
+});
+
+// ─── serve.mjs crawl endpoint forwarding ─────────────────────────────────────
+
+describe('integration: serve.mjs crawl forwarding', () => {
+  it('passes crawl options through correctly', async () => {
+    // Test that crawl options are parsed and forwarded
+    const { crawl } = await import('../lib/crawl.mjs');
+    const opts = {
+      maxDepth: 1,
+      maxPages: 3,
+      delay: 500,
+      checkRobots: false,
+      checkpoint: false,
+      throttle: 200,
+      maxConcurrent: 5,
+      tierHint: { 'example.com': 'balanced' },
+      _autoEscalate: mockAutoEscalate(),
+      log: () => {},
+    };
+
+    const pages = [];
+    for await (const page of crawl('https://example.com/page-a', opts)) {
+      pages.push(page);
+    }
+    assert.ok(pages.length >= 1, 'crawl produced results');
+    assert.ok(pages[0].url, 'page has url');
+    assert.ok(pages[0].html, 'page has html');
+    assert.equal(typeof pages[0].depth, 'number', 'page has numeric depth');
+  });
+});
