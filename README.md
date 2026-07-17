@@ -299,10 +299,16 @@ pagehaul https://example.com --browser=firefox
 | **TLS-compatible HTTP** | impit TLS fingerprinting + rebrowser-patches |
 | **UA rotation** | 40 real Chrome/Firefox/Edge user agents, random per request |
 | **CAPTCHA detection** | Detects reCAPTCHA, hCaptcha, Cloudflare Turnstile, generic CAPTCHA |
-| **Proxy rotation** | Round-robin from file or env var, per-URL in batch mode |
+| **Cloudflare Turnstile solver** | `--solve-cf` attempts to solve Cloudflare challenges (browser tiers, best-effort) |
+| **Proxy rotation** | Round-robin, random, or weighted strategies via `--proxy-strategy` |
 | **Custom headers** | `--header` flag (repeatable) for auth tokens, API keys, etc. |
 | **Screenshot capture** | `--screenshot` saves full-page PNG for debugging rendered output |
 | **Context isolation** | Incognito browser contexts prevent cookie/state leakage between scrapes |
+| **Persistent sessions** | `--session=<name>` preserves cookies/login state across scrapes |
+| **WebRTC leak prevention** | `--block-webrtc` disables WebRTC to prevent real IP exposure (browser tiers) |
+| **Canvas fingerprint noise** | `--canvas-noise` injects random noise to reduce cross-site fingerprinting |
+| **Google referer spoofing** | `--google-search` sends Google referer on HTTP tiers to bypass referer-checking anti-bot |
+| **Ad/tracker blocking** | `--block-ads` blocks ~300 known ad/tracker domains (HTTP tiers) |
 | **Readability extraction** | Mozilla Readability strips nav, ads, sidebars, comments |
 | **Markdown output** | turndown converts HTML to clean Markdown for LLM consumption |
 | **JSON output** | Structured output with title, excerpt, content, links, metadata |
@@ -320,6 +326,9 @@ pagehaul https://example.com --browser=firefox
 | **--browser flag** | Explicitly choose browser: `auto|chromium|chrome|firefox|edge` |
 | **robots.txt** | Opt-in compliance via `--check-robots`, sitemap fetch via `--sitemap` |
 | **Deep crawl** | BFS crawl via `--crawl` — configurable depth, page limit, same-domain scoping |
+| **Crawl checkpoints** | `--checkpoint` saves/resumes crawl state across restarts |
+| **Mixed-mode routing** | `--tier-hint` maps domains to max tiers for crawl mixed-mode routing |
+| **Per-domain throttling** | `--throttle` and `--max-concurrent` for crawl rate limiting |
 | **Structured extraction** | Multi-field CSS extraction via `--extract` — field=selector\|attr format |
 | **MCP server** | Model Context Protocol over stdio — 4 tools: scrape, crawl, extract, map |
 
@@ -356,8 +365,11 @@ pagehaul/
 │   │   ├── args.mjs            # CLI argument parsing (--key=value flags)
 │   │   ├── robots.mjs          # Robots.txt compliance + sitemap parsing
 │   │   ├── proxy.mjs           # Proxy list loading + round-robin rotation
-│   │   ├── crawl.mjs           # BFS deep crawl engine
+│   │   ├── crawl.mjs           # BFS deep crawl engine (mixed-mode routing, throttling, checkpoints)
 │   │   ├── extract.mjs         # Structured CSS extraction
+│   │   ├── checkpoint.mjs      # Checkpoint/resume for long-running crawls
+│   │   ├── session.mjs         # Persistent browser sessions (Playwright userDataDir)
+│   │   ├── turnstile.mjs       # Cloudflare Turnstile/interstitial solver
 │   │   ├── index.mjs           # Programmatic API exports (library entry point)
 │   │   ├── version.mjs         # Version constant
 │   │   └── mcp.mjs             # MCP server (stdio, 4 tools)
@@ -372,6 +384,7 @@ pagehaul/
 │   │   ├── detect.test.mjs       # Browser detection (PATH, macOS, env overrides)
 │   │   ├── mcp.test.mjs          # MCP server (tools/list, tools/call, errors)
 │   │   ├── crawl.test.mjs        # BFS crawl engine (depth, dedup, SSRF)
+│   │   ├── integration-crawl.test.mjs # Integration: checkpoints, tier routing, throttling, sessions, proxy
 │   └── package.json            # Dependencies
 ├── LICENSE                     # MIT
 ├── README.md                   # This file

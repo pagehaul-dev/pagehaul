@@ -41,18 +41,17 @@ export const rateLimit = _defaultLimiter;
  * @returns {{ throttle: (url: string) => Promise<void> }}
  */
 export function createDomainRateLimiter(options = {}) {
-  const {
-    sameDomainDelay = 2000,
-    diffDomainDelay = 500,
-    maxConcurrent = 3,
-  } = options;
+  const { sameDomainDelay = 2000, diffDomainDelay = 500, maxConcurrent = 3 } = options;
 
   const domainTimestamps = new Map(); // domain → last request time
   let activeCount = 0;
-  let queue = [];
 
   function _getDomain(url) {
-    try { return new URL(url).hostname; } catch { return url; }
+    try {
+      return new URL(url).hostname;
+    } catch {
+      return url;
+    }
   }
 
   async function throttle(url) {

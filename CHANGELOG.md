@@ -3,6 +3,17 @@
 ## [Unreleased]
 
 ### Added
+- **Checkpoints & resume** — `--checkpoint` saves BFS crawl state (queue, visited, head pointer) to disk every N pages. Resume on restart from same seed URL via deterministic SHA256 path. `--checkpoint-path` for explicit file, `--checkpoint-interval` for save frequency
+- **Persistent sessions** — `--session=<name>` preserves cookies/login state across scrapes via Playwright `userDataDir`. `--session-clear=<name>` deletes session state. Session dirs use `0o700` permissions
+- **Proxy strategies** — `--proxy-strategy=round-robin|random|weighted` (default: round-robin). Weighted uses `#weight=N` fragment in proxy URLs (`http://host:port#weight=3`)
+- **WebRTC leak prevention** — `--block-webrtc` disables WebRTC to prevent real IP leaks through STUN/TURN when using proxies (browser tiers only)
+- **Canvas fingerprint noise** — `--canvas-noise` injects uniform random noise (±1) into canvas fingerprint via `Math.floor(Math.random() * 3) - 1` (anti-fingerprinting, browser tiers only)
+- **Google referer spoofing** — `--google-search` sends `Referer: https://www.google.com/` on HTTP tiers (ultralight, light) to bypass referer-checking anti-bot
+- **Ad/tracker blocking** — `--block-ads` blocks known ad and tracker domains via DNS-level `page.route()` interception (HTTP tiers only, ~300 domains)
+- **Cloudflare Turnstile solver** — `--solve-cf` attempts to solve Cloudflare interstitial and Turnstile challenges via DOM detection and checkbox click simulation (browser tiers, best-effort)
+- **Mixed-mode tier routing** — `--tier-hint=<file>` maps domains to max tiers (e.g. `{"example.com":"balanced","*":"ultralight"}`). Crawl routes through `autoEscalate()` with per-domain `maxTierIdx`
+- **Per-domain throttling** — `--throttle=<ms>` enforces per-domain delay between crawl requests via `createDomainRateLimiter()`. `--max-concurrent=<n>` caps parallel crawl requests across domains (default: 3, max: 10)
+- **Integration tests** — 9 new integration tests covering checkpoint save/restore, mixed-mode routing, per-domain throttling, session permissions, proxy strategies, and crawl option forwarding
 - **Programmatic API** — `lib/index.mjs` exports `scrapeUrl()`, `crawl (generator)`, `extractStructured()` for library use
 - **Examples directory** — `examples/` with programmatic API usage samples
 - **CodeQL SAST scanning** in CI pipeline
@@ -12,6 +23,9 @@
 - **scrapeUrl() tests** for shared pipeline
 
 ### Security
+- **WebRTC IP leak prevention** — `--block-webrtc` disables WebRTC to prevent real IP exposure through STUN/TURN when using proxies (browser tiers)
+- **Canvas fingerprint noise** — `--canvas-noise` adds per-request uniform noise to canvas API output, reducing cross-site fingerprinting
+- **Ad/tracker domain blocking** — `--block-ads` blocks ~300 known ad and tracker domains at the DNS level via `page.route()` interception
 - **Browser-tier SSRF interceptor** — `page.route()` validates every outbound request in `extractFromContext()`. Prevents attacker-controlled redirect to cloud metadata.
 - **cleanHtml script/style tag stripping** — HTML output now strips `<script>`, `<style>`, and event handlers. DOMPurify + happy-dom doesn't strip `<script>` tags — cheerio defense-in-depth fills the gap.
 - **MCP crawl minimum delay guard** — Prevents abuse via negative or zero delay values.
