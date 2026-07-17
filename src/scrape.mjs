@@ -465,6 +465,8 @@ async function runCrawl(merged) {
       checkpointPath,
       checkpointInterval,
       tierHintFile: merged['tier-hint'] || null,
+      throttle: parseInt(merged.throttle || '0', 10) || 0,
+      maxConcurrent: Math.min(parseInt(merged['max-concurrent'] || '3', 10) || 3, 10),
     })) {
       process.stdout.write(JSON.stringify(result) + '\n');
     }

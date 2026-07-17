@@ -89,6 +89,8 @@ Advanced:
   --block-ads               Block known ad/tracker domains (HTTP tiers only)
   --solve-cf                Attempt to solve Cloudflare Turnstile/interstitial challenges (browser tiers)
   --tier-hint=<file>        JSON file mapping domains to tiers (e.g. {"example.com":"balanced","*":"ultralight"})
+  --throttle=<ms>           Per-domain delay between crawl requests (default: 2000ms, 0 to disable)
+  --max-concurrent=<n>      Max parallel crawl requests across domains (default: 3)
 
 Full docs: https://github.com/light-0x01/pagehaul`);
 }

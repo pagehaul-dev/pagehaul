@@ -29,6 +29,61 @@ export function createRateLimiter({ intervalMs = DEFAULT_RATE_LIMIT_MS } = {}) {
 const _defaultLimiter = createRateLimiter();
 export const rateLimit = _defaultLimiter;
 
+// ─── Per-Domain Rate Limiting ──────────────────────────────────────────────
+
+/**
+ * Create a per-domain rate limiter for crawl mode.
+ * Tracks per-domain timestamps and enforces delay between requests to the same domain.
+ * @param {Object} [options]
+ * @param {number} [options.sameDomainDelay=2000] - Minimum ms between requests to same domain
+ * @param {number} [options.diffDomainDelay=500] - Minimum ms between requests to different domains
+ * @param {number} [options.maxConcurrent=3] - Max parallel requests across all domains
+ * @returns {{ throttle: (url: string) => Promise<void> }}
+ */
+export function createDomainRateLimiter(options = {}) {
+  const {
+    sameDomainDelay = 2000,
+    diffDomainDelay = 500,
+    maxConcurrent = 3,
+  } = options;
+
+  const domainTimestamps = new Map(); // domain → last request time
+  let activeCount = 0;
+  let queue = [];
+
+  function _getDomain(url) {
+    try { return new URL(url).hostname; } catch { return url; }
+  }
+
+  async function throttle(url) {
+    // Wait for a slot if at max concurrent
+    while (activeCount >= maxConcurrent) {
+      await new Promise((r) => setTimeout(r, 50));
+    }
+
+    const domain = _getDomain(url);
+    const now = Date.now();
+    const lastTime = domainTimestamps.get(domain) ?? 0;
+
+    // why: pick the tighter constraint — sameDomainDelay if we've seen this domain,
+    // diffDomainDelay if it's a new domain
+    const delay = lastTime > 0 ? sameDomainDelay : diffDomainDelay;
+    const elapsed = now - lastTime;
+    if (elapsed < delay) {
+      await new Promise((r) => setTimeout(r, delay - elapsed));
+    }
+
+    activeCount++;
+    domainTimestamps.set(domain, Date.now());
+  }
+
+  function release() {
+    activeCount = Math.max(0, activeCount - 1);
+  }
+
+  return { throttle, release };
+}
+
 // why: max 2 retries default — on a 2.7GB RAM device, 3+ retries risk OOM
 // from accumulated Chromium/process state. The auto-tier system handles
 // escalation as the real "retry across strategies".
