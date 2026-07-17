@@ -1138,29 +1138,27 @@ describe('extract prototype pollution (regression)', () => {
 
 describe('URL redaction (regression)', () => {
   it('strips query parameters from URLs in errors', () => {
-    // Simulate what redactUrl does — just verify the pattern works
-    const url = new URL('https://example.com/path?token=secret&key=abc');
-    url.search = '';
-    assert.ok(!url.search, 'query params should be stripped');
-    assert.ok(url.href.startsWith('https://example.com/path'), 'URL origin preserved');
+    const result = redactUrl('https://example.com/path?token=secret&key=abc');
+    assert.ok(!result.includes('?'), 'query params should be stripped');
+    assert.ok(result.startsWith('https://example.com/path'), 'URL origin preserved');
   });
 
   it('strips credentials from URLs', () => {
-    const url = new URL('https://user:pass@example.com/path');
-    url.username = '';
-    url.password = '';
-    assert.equal(url.href, 'https://example.com/path', 'credentials should be stripped');
+    const result = redactUrl('https://user:pass@example.com/path');
+    assert.equal(result, 'https://example.com/path', 'credentials should be stripped');
   });
 });
 
 describe('--out path traversal (regression)', () => {
   it('rejects paths outside cwd/home', () => {
-    // The traversal check is in scrape.mjs main() — verify the pattern works
+    // Guard pattern from scrape.mjs runScrape() — validates output path stays within safe boundaries
     const outsidePath = '/etc/evil.txt';
-    const cwd = process.cwd();
-    const home = os.homedir();
-    // /etc should not start with cwd or home
-    assert.ok(!outsidePath.startsWith(cwd), 'outside path should not match cwd');
-    assert.ok(!outsidePath.startsWith(home), 'outside path should not match home');
+    const resolved = path.resolve(outsidePath);
+    const cwd = process.cwd() + path.sep;
+    const home = os.homedir() + path.sep;
+    assert.ok(
+      !resolved.startsWith(cwd) && !resolved.startsWith(home),
+      'outside path should not match cwd or home',
+    );
   });
 });
