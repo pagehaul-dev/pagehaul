@@ -262,10 +262,15 @@ export async function extractFromContext(context, url, opts = {}) {
     customHeaders = {},
     screenshot,
     noRotateUA,
+    canvasNoise,
   } = opts;
 
   const page = await context.newPage();
   await page.setViewportSize(DEFAULT_VIEWPORT);
+
+  // why: canvas noise must be injected before any navigation — addInitScript
+  // runs on every new document, so it must be registered before page.goto().
+  if (canvasNoise) await page.addInitScript(CANVAS_NOISE_SCRIPT);
 
   const ua = noRotateUA ? DEFAULT_USER_AGENT : randomUA();
   const headers = { 'User-Agent': ua, ...customHeaders };
@@ -362,7 +367,7 @@ export async function extractFromContext(context, url, opts = {}) {
 
 async function launchScrape(
   url,
-  { flags, waitUntil, timeout, blockPatterns, proxy, customHeaders, screenshot, noRotateUA, session, blockWebrtc },
+  { flags, waitUntil, timeout, blockPatterns, proxy, customHeaders, screenshot, noRotateUA, session, blockWebrtc, canvasNoise },
 ) {
   // why: signal check — reject early if shutdown was signaled during escalation
   const signal = getAbortSignal();
@@ -417,7 +422,7 @@ async function launchScrape(
       }
 
       const { content } = await extractFromContext(context, url, {
-        waitUntil, timeout, blockPatterns, customHeaders, screenshot, noRotateUA,
+        waitUntil, timeout, blockPatterns, customHeaders, screenshot, noRotateUA, canvasNoise,
       });
 
       return content;
@@ -441,6 +446,24 @@ async function launchScrape(
 // Applied only when blockWebrtc option is set (opt-in via --block-webrtc).
 const WEBRTC_FLAGS = ['--disable-webrtc'];
 
+// ─── Canvas Fingerprint Noise ────────────────────────────────────────────────
+// Injects random noise into canvas getImageData — prevents fingerprinting.
+// CRITICAL: uses Math.floor(Math.random() * 3) - 1 for uniform {-1, 0, +1}.
+// Do NOT use bitwise OR (| 0) — it truncates to 0 for fractional values.
+const CANVAS_NOISE_SCRIPT = `
+  const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
+  CanvasRenderingContext2D.prototype.getImageData = function(...args) {
+    const imgData = origGetImageData.apply(this, args);
+    const data = imgData.data;
+    for (let i = 0; i < data.length; i += 4) {
+      data[i]     = Math.min(255, Math.max(0, data[i]     + (Math.floor(Math.random() * 3) - 1)));
+      data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + (Math.floor(Math.random() * 3) - 1)));
+      data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + (Math.floor(Math.random() * 3) - 1)));
+    }
+    return imgData;
+  };
+`;
+
 // ─── Tier 2: Balanced ───────────────────────────────────────────────────────
 
 /** Tier 2: Chromium + memory flags, ~200MB RAM. Blocks images/fonts/analytics. @returns {Promise<string>} Rendered HTML */
@@ -454,6 +477,7 @@ export async function scrapeBalanced(url, options = {}) {
     noRotateUA,
     session,
     blockWebrtc,
+    canvasNoise,
   } = options;
   return launchScrape(url, {
     flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS, ...CHROMIUM_BALANCED_EXTRA],
@@ -465,6 +489,7 @@ export async function scrapeBalanced(url, options = {}) {
     noRotateUA,
     session,
     blockWebrtc,
+    canvasNoise,
     blockPatterns: BALANCED_BLOCK_PATTERNS,
   });
 }
@@ -482,6 +507,7 @@ export async function scrapeHeavy(url, options = {}) {
     noRotateUA,
     session,
     blockWebrtc,
+    canvasNoise,
   } = options;
   return launchScrape(url, {
     flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS],
@@ -493,6 +519,7 @@ export async function scrapeHeavy(url, options = {}) {
     noRotateUA,
     session,
     blockWebrtc,
+    canvasNoise,
     blockPatterns: HEAVY_BLOCK_PATTERNS,
   });
 }
