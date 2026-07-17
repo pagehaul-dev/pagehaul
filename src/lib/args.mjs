@@ -77,6 +77,9 @@ Advanced:
   --crawl                   BFS deep crawl mode (JSONL to stdout)
   --crawl-depth=<n>         Max crawl depth (default: 2)
   --crawl-max-pages=<n>     Max pages to crawl (default: 50)
+  --checkpoint              Enable checkpoint saves during crawl (resume on restart)
+  --checkpoint-path=<file>  Explicit checkpoint file path (overrides deterministic path)
+  --checkpoint-interval=<n> Checkpoint save frequency (default: 10 pages)
 
 Full docs: https://github.com/light-0x01/pagehaul`);
 }
