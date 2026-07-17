@@ -3,13 +3,13 @@
 // Tier 2: Chromium + stealth, memory-optimized (~200MB RAM)
 // Tier 3: Chromium full, networkidle wait (~350MB RAM)
 
-import { createRequire } from 'module';
-import { execFileSync } from 'child_process';
+import { createRequire } from 'node:module';
+import { execFileSync } from 'node:child_process';
 import { realpathSync, existsSync } from 'node:fs';
 import * as path from 'node:path';
 const require = createRequire(import.meta.url);
 import { validateFinalUrl, redactUrl } from './ssrf.mjs';
-import { randomUA } from './ua.mjs';
+import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
 
 // why: signal handling — module-level AbortController lets the CLI signal shutdown.
@@ -58,8 +58,7 @@ export function _resetAbortController() {
 // (smaller DOM, less JS) which saves RAM on the 2.7GB device.
 const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
 
-export const DEFAULT_USER_AGENT =
-  'Mozilla/5.0 (Linux; Android 14; Redmi 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
+// DEFAULT_USER_AGENT imported from ua.mjs
 
 // why: detection-based browser selection — lazy (runs on first scrape, not module load)
 // so the --browser CLI flag can set PAGEHAUL_BROWSER env var before detection runs.
