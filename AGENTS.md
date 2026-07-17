@@ -42,7 +42,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 - **Quality**: Text density heuristic 0-100 (threshold 40), login wall + paywall detection, cookie consent banner detection (9 CMP providers: OneTrust, CookieBot, Osano, TrustArc, Quantcast, Didomi, Complianz, Cookie Consent by Insites, Cookie Law Info), SPA pattern recognition
 - **Output**: DOMPurify HTML sanitization (cure53), Mozilla Readability extraction (with pre-clean that strips cookie banners, popups, modals, ads, nav, and scripts before extraction), turndown HTML->Markdown, token budget (SCRAPER_MAX_TOKENS), optional screenshot (--screenshot), CSS selector extraction (--selector), metadata extraction (JSON-LD/OpenGraph/Twitter Card), table extraction
 - **Extraction**: Multi-field CSS extraction via --extract spec (field=selector|attr format, max 37 keys, max depth 5). extractStructured in extract.mjs returns JSON with source attribution. Bypasses scrapeUrl — fetches HTML directly via fetchLight + validateUrl.
-- **Crawl**: BFS deep crawl via --crawl, --crawl-depth, --crawl-max-pages. crawl async generator in crawl.mjs yields {url, html, depth, links} raw HTML. HTTP tiers only (no browser). SSRF validation on every discovered link before BFS queue entry AND SSRF-blocked URLs filtered from links array before yielding. Rate-limited (default 1000ms delay), same-domain by default.
+- **Crawl**: BFS deep crawl via --crawl, --crawl-depth, --crawl-max-pages. crawl async generator in crawl.mjs yields {url, html, depth, links} raw HTML. HTTP tiers only (no browser). SSRF validation on every discovered link before BFS queue entry AND SSRF-blocked URLs filtered from links array before yielding. Rate-limited (default 1000ms delay), same-domain by default. Mixed-mode tier routing via --tier-hint (per-domain tier override file or inline JSON). Per-domain throttling via --throttle (createDomainRateLimiter with same/different domain delays). Checkpoint save/restore via --checkpoint/--resume (queue, visited, results, head persistence).
 - **Browser pool**: createBrowserPool/closeBrowserPool in browser-pool.mjs for batch mode. Reuses one Chromium with incognito contexts (~250MB peak vs N*200MB), bypasses launchScrape entirely. Pool path in runBatch for balanced/heavy tiers when no proxy rotator is active. extractFromContext factored out of launchScrape for pool reuse. Signal handler calls closeBrowserPool before triggerShutdown. Pool restart TTL + mutex prevents concurrent close/restart races when URLs finish near-simultaneously.
 
 ## Key Files
@@ -70,7 +70,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 350 unit tests
+cd src && npm test                    # Lint + format + 418 unit tests
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
