@@ -62,6 +62,7 @@ Advanced:
   --concurrency=<n>         Batch parallelism (max: 4)
   --proxy=<url>             Proxy URL (http:// or socks5://)
   --proxy-list=<file>       Rotate proxies from file (one per line)
+  --proxy-strategy=<s>      Rotation strategy: round-robin|random|weighted (default: round-robin)
   --header="Key: Value"     Custom HTTP header (repeatable)
   --no-rotate-ua            Disable per-request UA rotation
   --selector=<css>          Scope extraction to CSS selector

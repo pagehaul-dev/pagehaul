@@ -1,48 +1,100 @@
 // SPDX-License-Identifier: MIT
 // ─── PROXY ROTATION ──────────────────────────────────────────────────────────
-// Round-robin proxy selection from a file or env var.
-// Builds on existing --proxy single-URL support to enable per-request rotation.
-// ponytail: no deps needed — just an array + counter.
+// Proxy selection strategies: round-robin (default), random, weighted.
+// Weighted uses optional #weight=N fragment in proxy URLs.
+// ponytail: no deps needed — just an array + counter/math.random.
 
 import * as fs from 'fs';
 
 /**
  * Load proxy URLs from a file (one per line) or a comma-separated string.
  * Format: http://host:port or http://user:pass@host:port
+ * Optional weight: http://host:port#weight=3 (parsed, stripped from URL)
  * Lines starting with # are treated as comments.
  * @param {string} source - File path or comma-separated proxy list
- * @returns {string[]} Array of proxy URLs
+ * @returns {{ urls: string[], weights: Map<string, number> }}
  */
 export function loadProxyList(source) {
-  if (!source || typeof source !== 'string') return [];
+  if (!source || typeof source !== 'string') return { urls: [], weights: new Map() };
 
+  let lines;
   // If source looks like a file path, try reading it
   if (fs.existsSync(source)) {
-    return fs
+    lines = fs
       .readFileSync(source, 'utf8')
       .split('\n')
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith('#'));
+  } else {
+    lines = source
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
   }
 
-  // Otherwise treat as comma-separated list
-  return source
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
+  const urls = [];
+  const weights = new Map();
+  for (const line of lines) {
+    // Parse optional #weight=N fragment
+    const hashIdx = line.lastIndexOf('#');
+    if (hashIdx !== -1) {
+      const fragment = line.slice(hashIdx + 1);
+      const weightMatch = fragment.match(/^weight=(\d+)$/);
+      if (weightMatch) {
+        const url = line.slice(0, hashIdx);
+        const weight = parseInt(weightMatch[1], 10);
+        urls.push(url);
+        if (weight > 0) weights.set(url, weight);
+        continue;
+      }
+    }
+    urls.push(line);
+  }
+
+  return { urls, weights };
 }
 
 /**
- * Create a round-robin proxy rotator.
+ * Create a proxy rotator with a selection strategy.
  * @param {string[]} proxies - Array of proxy URLs
- * @returns {{ next: function(): string|null, count: number }} Rotator object
+ * @param {object} [opts]
+ * @param {string} [opts.strategy='round-robin'] - 'round-robin' | 'random' | 'weighted'
+ * @param {Map<string,number>} [opts.weights] - Per-URL weights (used by weighted strategy)
+ * @returns {{ next: function(): string|null, count: number, strategy: string }}
  */
-export function createRotator(proxies) {
-  if (!proxies || proxies.length === 0) return { next: () => null, count: 0 };
+export function createRotator(proxies, opts = {}) {
+  if (!proxies || proxies.length === 0) return { next: () => null, count: 0, strategy: 'round-robin' };
+  const { strategy = 'round-robin', weights } = opts;
+
+  if (strategy === 'random') {
+    return {
+      next: () => proxies[Math.floor(Math.random() * proxies.length)],
+      count: proxies.length,
+      strategy: 'random',
+    };
+  }
+
+  if (strategy === 'weighted' && weights && weights.size > 0) {
+    // Build weighted pool: each proxy repeated by its weight (default weight=1)
+    const pool = [];
+    for (const p of proxies) {
+      const w = weights.get(p) || 1;
+      for (let i = 0; i < w; i++) pool.push(p);
+    }
+    let idx = 0;
+    return {
+      next: () => pool[idx++ % pool.length],
+      count: proxies.length,
+      strategy: 'weighted',
+    };
+  }
+
+  // Default: round-robin
   let idx = 0;
   return {
     next: () => proxies[idx++ % proxies.length],
     count: proxies.length,
+    strategy: 'round-robin',
   };
 }
 
