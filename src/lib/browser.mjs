@@ -201,12 +201,21 @@ export function _buildBrowserEngines(launchFlags = []) {
 
   const engines = [];
   if (isFirefox) {
-    engines.push({ name: 'playwright-firefox', launch: launchFirefox });
+    engines.push({
+      name: 'playwright-firefox',
+      launch: launchFirefox,
+      launchPersistentContext: async (userDataDir) => {
+        const { firefox } = require('playwright-core');
+        return firefox.launchPersistentContext(userDataDir, { headless: true, args: launchFlags });
+      },
+    });
   } else if (puppeteerExtra) {
     engines.push({
       name: 'puppeteer-extra',
       launch: () =>
         puppeteerExtra.launch({ executablePath: chromiumPath, headless: true, args: launchFlags }),
+      // ponytail: puppeteer-extra doesn't support launchPersistentContext — fall through to playwright
+      launchPersistentContext: null,
     });
   }
   engines.push({
@@ -216,6 +225,15 @@ export function _buildBrowserEngines(launchFlags = []) {
       : async () => {
           const { chromium } = require('playwright-core');
           return chromium.launch({ executablePath: chromiumPath, headless: true, args: launchFlags });
+        },
+    launchPersistentContext: isFirefox
+      ? async (userDataDir) => {
+          const { firefox } = require('playwright-core');
+          return firefox.launchPersistentContext(userDataDir, { headless: true, args: launchFlags });
+        }
+      : async (userDataDir) => {
+          const { chromium } = require('playwright-core');
+          return chromium.launchPersistentContext(userDataDir, { headless: true, args: launchFlags });
         },
   });
 
@@ -344,7 +362,7 @@ export async function extractFromContext(context, url, opts = {}) {
 
 async function launchScrape(
   url,
-  { flags, waitUntil, timeout, blockPatterns, proxy, customHeaders, screenshot, noRotateUA },
+  { flags, waitUntil, timeout, blockPatterns, proxy, customHeaders, screenshot, noRotateUA, session },
 ) {
   // why: signal check — reject early if shutdown was signaled during escalation
   const signal = getAbortSignal();
@@ -379,11 +397,23 @@ async function launchScrape(
     const engine = engines[idx];
     let browser, context;
     try {
-      browser = await engine.launch();
-      _trackBrowser(browser);
-      // why: incognito context isolates cookies/localStorage between scrapes —
-      // prevents state leakage in batch mode.
-      context = await browser.createIncognitoBrowserContext();
+      if (session) {
+        // why: persistent context — preserves cookies/localStorage across scrapes.
+        // launchPersistentContext returns context directly (no separate Browser).
+        const { getSessionDir } = await import('./session.mjs');
+        const userDataDir = getSessionDir(session);
+        if (!engine.launchPersistentContext) {
+          console.warn(`[browser] ${engine.name} doesn't support persistent context, skipping`);
+          continue;
+        }
+        context = await engine.launchPersistentContext(userDataDir);
+      } else {
+        browser = await engine.launch();
+        _trackBrowser(browser);
+        // why: incognito context isolates cookies/localStorage between scrapes —
+        // prevents state leakage in batch mode.
+        context = await browser.createIncognitoBrowserContext();
+      }
 
       const { content } = await extractFromContext(context, url, {
         waitUntil, timeout, blockPatterns, customHeaders, screenshot, noRotateUA,
@@ -416,6 +446,7 @@ export async function scrapeBalanced(url, options = {}) {
     customHeaders,
     screenshot,
     noRotateUA,
+    session,
   } = options;
   return launchScrape(url, {
     flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS, ...CHROMIUM_BALANCED_EXTRA],
@@ -425,6 +456,7 @@ export async function scrapeBalanced(url, options = {}) {
     customHeaders,
     screenshot,
     noRotateUA,
+    session,
     blockPatterns: BALANCED_BLOCK_PATTERNS,
   });
 }
@@ -440,6 +472,7 @@ export async function scrapeHeavy(url, options = {}) {
     customHeaders,
     screenshot,
     noRotateUA,
+    session,
   } = options;
   return launchScrape(url, {
     flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS],
@@ -449,6 +482,7 @@ export async function scrapeHeavy(url, options = {}) {
     customHeaders,
     screenshot,
     noRotateUA,
+    session,
     blockPatterns: HEAVY_BLOCK_PATTERNS,
   });
 }
