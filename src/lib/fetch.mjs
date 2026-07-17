@@ -15,6 +15,46 @@ const MAX_BODY_SIZE = 50 * 1024 * 1024;
 const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Linux; Android 14; Redmi 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 
+// ─── Ad/Tracker Domain Blocklist ──────────────────────────────────────────────
+const AD_DOMAINS = new Set([
+  'doubleclick.net', 'googlesyndication.com', 'google-analytics.com',
+  'googletagmanager.com', 'googletagservices.com', 'googleadservices.com',
+  'facebook.com', 'connect.facebook.net', 'fbcdn.net',
+  'twitter.com', 'ads.twitter.com', 'syndication.twitter.com',
+  'amazon-adsystem.com', 'media.net', 'criteo.com', 'criteo.net',
+  'taboola.com', 'outbrain.com', 'scorecardresearch.com',
+  'quantserve.com', 'quantcast.com', 'moatads.com',
+  'adsrvr.org', 'adnxs.com', 'bidswitch.net', 'rubiconproject.com',
+  'pubmatic.com', 'openx.net', 'casalemedia.com', 'indexexchange.com',
+  'sharethrough.com', 'teads.tv', 'spotxchange.com',
+  'chartbeat.com', 'chartbeat.net', 'hotjar.com', 'crazyegg.com',
+  'fullstory.com', 'mouseflow.com', 'luckyorange.com',
+  'optimizely.com', 'segment.com', 'segment.io', 'amplitude.com',
+  'mixpanel.com', 'heap.io', 'pendo.io', 'launchdarkly.com',
+  'branch.io', 'appsflyer.com', 'adjust.com', 'singular.net',
+  'kochava.com', 'hasoffers.com', 'impact.com',
+]);
+
+/**
+ * Check if a URL's hostname matches a known ad/tracker domain.
+ * @param {string} url - URL to check
+ * @returns {boolean} True if hostname is an ad/tracker domain
+ */
+export function isAdDomain(url) {
+  try {
+    const hostname = new URL(url).hostname;
+    // ponytail: check exact match and parent domains (e.g. sub.doubleclick.net)
+    let h = hostname;
+    while (h) {
+      if (AD_DOMAINS.has(h)) return true;
+      const dot = h.indexOf('.');
+      if (dot === -1) break;
+      h = h.slice(dot + 1);
+    }
+  } catch {}
+  return false;
+}
+
 // why: undici is bundled with Node 18+, no new dependency needed.
 // ProxyAgent is used by both got-scraping and native fetch via the dispatcher option.
 let ProxyAgent = null;
@@ -114,6 +154,8 @@ async function _fetchLightImpl(url, options = {}) {
     'Accept-Language': 'en-US,en;q=0.5',
     'Accept-Encoding': 'gzip, deflate, br',
   };
+  // why: Google referer makes requests appear as organic search traffic
+  if (options.googleSearch) baseHeaders['Referer'] = 'https://www.google.com/';
 
   // why: per-hop SSRF — manual redirect loop validates each hop individually,
   // not just the final URL. Prevents redirect chain from public IP → private IP.
