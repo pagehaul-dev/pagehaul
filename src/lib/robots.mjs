@@ -7,7 +7,8 @@ import { validateUrl, validateFinalUrl, redactUrl } from './ssrf.mjs';
 
 // ─── DOMAIN CACHE ─────────────────────────────────────────────────────────────
 // why: batch mode scrapes many URLs per domain — fetching robots.txt once per domain
-// avoids redundant network calls. Entries never expire within a process lifetime.
+// avoids redundant network calls. Entries expire after ROBOTS_CACHE_TTL (matches
+// DNS cache TTL in ssrf.mjs — 1 hour balances freshness vs network savings).
 
 // ─── SAFE FETCH WITH PER-HOP SSRF VALIDATION ─────────────────────────────────
 // why: fetch() follows redirects automatically without re-checking SSRF per hop.
@@ -39,6 +40,7 @@ async function _safeFetchWithRedirects(url, opts = {}) {
 
 const _robotsCache = new Map();
 const MAX_ROBOTS_CACHE = 200;
+const ROBOTS_CACHE_TTL = 3600_000; // 1 hour — matches DNS cache TTL in ssrf.mjs
 
 /**
  * Fetch and parse robots.txt for a given URL.
@@ -50,7 +52,11 @@ export async function fetchRobotsTxt(baseUrl) {
   try {
     const url = new URL(baseUrl);
     const domain = url.host;
-    if (_robotsCache.has(domain)) return _robotsCache.get(domain);
+    if (_robotsCache.has(domain)) {
+      const cached = _robotsCache.get(domain);
+      if (Date.now() < cached.expiresAt) return cached.rules;
+      _robotsCache.delete(domain); // expired — re-fetch
+    }
     const robotsUrl = `${url.protocol}//${domain}/robots.txt`;
     if (!(await validateUrl(robotsUrl))) return { disallow: [], allow: [], sitemap: null };
     const res = await _safeFetchWithRedirects(robotsUrl, {
@@ -76,7 +82,7 @@ export async function fetchRobotsTxt(baseUrl) {
     }
 
     const result = { disallow, allow, sitemap };
-    _robotsCache.set(domain, result);
+    _robotsCache.set(domain, { rules: result, expiresAt: Date.now() + ROBOTS_CACHE_TTL });
     // why: cap cache size — prevents unbounded growth in long-running HTTP/MCP servers
     if (_robotsCache.size > MAX_ROBOTS_CACHE) {
       _robotsCache.delete(_robotsCache.keys().next().value);
