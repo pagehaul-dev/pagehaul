@@ -29,6 +29,9 @@ export function getSessionDir(name) {
  * @param {string} name - Session name
  */
 export function clearSession(name) {
+  if (!name || !/^[a-zA-Z0-9_-]+$/.test(name)) {
+    throw new Error(`Invalid session name: "${name}" — use alphanumeric, hyphens, underscores only`);
+  }
   const dir = path.join(SESSIONS_DIR, name);
   if (fs.existsSync(dir)) {
     fs.rmSync(dir, { recursive: true, force: true });
