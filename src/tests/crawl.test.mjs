@@ -266,9 +266,13 @@ describe('crawl BFS engine', () => {
     // On systems without Chromium, maxTierIdx should be 1 (HTTP-only)
     // On systems with Chromium, maxTierIdx should be 3 (all tiers)
     // Either way, the value must be a valid tier index
-    assert.ok(typeof receivedMaxTierIdx === 'number',
-      'maxTierIdx should be passed to autoEscalate');
-    assert.ok(receivedMaxTierIdx >= 0 && receivedMaxTierIdx <= 3,
-      `maxTierIdx should be 0-3, got ${receivedMaxTierIdx}`);
+    assert.ok(
+      typeof receivedMaxTierIdx === 'number',
+      'maxTierIdx should be passed to autoEscalate',
+    );
+    assert.ok(
+      receivedMaxTierIdx >= 0 && receivedMaxTierIdx <= 3,
+      `maxTierIdx should be 0-3, got ${receivedMaxTierIdx}`,
+    );
   });
 });

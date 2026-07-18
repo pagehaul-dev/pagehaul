@@ -444,7 +444,8 @@ async function launchScrape(
       proxyClean = pu.href;
     } catch {}
   let launchFlags = proxy ? [...flags, `--proxy-server=${proxyClean}`] : flags;
-  if (blockWebrtc) launchFlags = [...launchFlags, ...WEBRTC_FLAGS];
+  // SEC-050: auto-block WebRTC when proxy configured (prevents IP leak)
+  if (blockWebrtc || proxy) launchFlags = [...launchFlags, ...WEBRTC_FLAGS];
 
   const { engines, isFirefox } = _buildBrowserEngines(launchFlags);
 

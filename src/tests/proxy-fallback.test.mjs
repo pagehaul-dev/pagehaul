@@ -126,8 +126,11 @@ describe('binary content detection (C1)', () => {
   it('throws on image/png content-type', async () => {
     fakeFetch.mock.mockImplementation(async function (_url) {
       return {
-        ok: true, status: 200, text: async () => 'binary',
-        url: _url, headers: new Map([['content-type', 'image/png']]),
+        ok: true,
+        status: 200,
+        text: async () => 'binary',
+        url: _url,
+        headers: new Map([['content-type', 'image/png']]),
       };
     });
     await assert.rejects(
@@ -139,8 +142,11 @@ describe('binary content detection (C1)', () => {
   it('throws on application/pdf content-type', async () => {
     fakeFetch.mock.mockImplementation(async function (_url) {
       return {
-        ok: true, status: 200, text: async () => '%PDF-1.4',
-        url: _url, headers: new Map([['content-type', 'application/pdf']]),
+        ok: true,
+        status: 200,
+        text: async () => '%PDF-1.4',
+        url: _url,
+        headers: new Map([['content-type', 'application/pdf']]),
       };
     });
     await assert.rejects(
@@ -152,8 +158,11 @@ describe('binary content detection (C1)', () => {
   it('throws on audio/mpeg content-type', async () => {
     fakeFetch.mock.mockImplementation(async function (_url) {
       return {
-        ok: true, status: 200, text: async () => 'audio',
-        url: _url, headers: new Map([['content-type', 'audio/mpeg']]),
+        ok: true,
+        status: 200,
+        text: async () => 'audio',
+        url: _url,
+        headers: new Map([['content-type', 'audio/mpeg']]),
       };
     });
     await assert.rejects(
@@ -165,8 +174,11 @@ describe('binary content detection (C1)', () => {
   it('does NOT throw on text/html content-type', async () => {
     fakeFetch.mock.mockImplementation(async function (_url) {
       return {
-        ok: true, status: 200, text: async () => '<html><body><p>OK</p></body></html>',
-        url: _url, headers: new Map([['content-type', 'text/html; charset=utf-8']]),
+        ok: true,
+        status: 200,
+        text: async () => '<html><body><p>OK</p></body></html>',
+        url: _url,
+        headers: new Map([['content-type', 'text/html; charset=utf-8']]),
       };
     });
     const result = await fetchUltraLight('http://example.com');
@@ -176,8 +188,11 @@ describe('binary content detection (C1)', () => {
   it('does NOT throw on application/json content-type', async () => {
     fakeFetch.mock.mockImplementation(async function (_url) {
       return {
-        ok: true, status: 200, text: async () => '{"key":"value"}',
-        url: _url, headers: new Map([['content-type', 'application/json']]),
+        ok: true,
+        status: 200,
+        text: async () => '{"key":"value"}',
+        url: _url,
+        headers: new Map([['content-type', 'application/json']]),
       };
     });
     const result = await fetchUltraLight('http://example.com/api');
@@ -187,8 +202,11 @@ describe('binary content detection (C1)', () => {
   it('throws on application/zip content-type', async () => {
     fakeFetch.mock.mockImplementation(async function (_url) {
       return {
-        ok: true, status: 200, text: async () => 'PK zip',
-        url: _url, headers: new Map([['content-type', 'application/zip']]),
+        ok: true,
+        status: 200,
+        text: async () => 'PK zip',
+        url: _url,
+        headers: new Map([['content-type', 'application/zip']]),
       };
     });
     await assert.rejects(

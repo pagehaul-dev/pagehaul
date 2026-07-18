@@ -9,9 +9,7 @@ let _mockLaunchCount = 0;
 const _mockBrowser = {
   close: mock.fn(() => Promise.resolve()),
   on: mock.fn(),
-  newContext: mock.fn(() =>
-    Promise.resolve({ close: mock.fn(() => Promise.resolve()) }),
-  ),
+  newContext: mock.fn(() => Promise.resolve({ close: mock.fn(() => Promise.resolve()) })),
 };
 
 mock.module('../lib/browser.mjs', {

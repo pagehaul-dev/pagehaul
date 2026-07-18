@@ -201,7 +201,10 @@ describe('autoEscalate', () => {
     reset();
     const logs = [];
     await autoEscalate('https://example.com', {}, { log: (msg) => logs.push(msg) });
-    assert.ok(logs.some((l) => /\d+ms/.test(l)), `Expected timing in log: ${logs[0]}`);
+    assert.ok(
+      logs.some((l) => /\d+ms/.test(l)),
+      `Expected timing in log: ${logs[0]}`,
+    );
   });
 
   it('log includes timing for escalated tiers', async () => {
@@ -223,23 +226,35 @@ describe('autoEscalate', () => {
     const logs = [];
     await autoEscalate('https://example.com', {}, { log: (msg) => logs.push(msg) });
     // Both the escalation log and the OK log should have timing
-    assert.ok(logs.some((l) => /escalating.*\d+ms/.test(l) || /,\s*\d+ms/.test(l)),
-      `Expected timing in escalation log: ${JSON.stringify(logs)}`);
+    assert.ok(
+      logs.some((l) => /escalating.*\d+ms/.test(l) || /,\s*\d+ms/.test(l)),
+      `Expected timing in escalation log: ${JSON.stringify(logs)}`,
+    );
   });
 
   it('log includes timing on failure', async () => {
     reset();
-    fetchUltraLight.mock.mockImplementation(() => { throw new Error('boom'); });
-    fetchLight.mock.mockImplementation(() => { throw new Error('boom'); });
-    scrapeBalanced.mock.mockImplementation(() => { throw new Error('boom'); });
-    scrapeHeavy.mock.mockImplementation(() => { throw new Error('boom'); });
+    fetchUltraLight.mock.mockImplementation(() => {
+      throw new Error('boom');
+    });
+    fetchLight.mock.mockImplementation(() => {
+      throw new Error('boom');
+    });
+    scrapeBalanced.mock.mockImplementation(() => {
+      throw new Error('boom');
+    });
+    scrapeHeavy.mock.mockImplementation(() => {
+      throw new Error('boom');
+    });
     const logs = [];
     await assert.rejects(
       () => autoEscalate('https://example.com', {}, { log: (msg) => logs.push(msg) }),
       /All tiers failed/,
     );
-    assert.ok(logs.some((l) => /failed.*\d+ms/.test(l)),
-      `Expected timing in failure log: ${JSON.stringify(logs)}`);
+    assert.ok(
+      logs.some((l) => /failed.*\d+ms/.test(l)),
+      `Expected timing in failure log: ${JSON.stringify(logs)}`,
+    );
   });
 
   it('balanced passes on hasRealContent alone (lower bar)', async () => {

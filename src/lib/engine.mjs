@@ -53,7 +53,9 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
       const quality = assessContentQuality(html);
       // why: lower bar for balanced — browser already rendered, hasRealContent (500+ chars) suffices
       if (quality.qualityPassed || (tier === 'balanced' && quality.hasRealContent)) {
-        log(`[auto] ${tier} OK — ${html.length} chars, score ${quality.contentScore}, ${elapsed}ms`);
+        log(
+          `[auto] ${tier} OK — ${html.length} chars, score ${quality.contentScore}, ${elapsed}ms`,
+        );
         return html;
       }
       // why: CAPTCHA detected — escalating won't help, site is actively challenging us
@@ -76,7 +78,9 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
         : quality.likelySPA
           ? 'SPA'
           : `low score (${quality.contentScore})`;
-      log(`[auto] ${tier} ${reason}, score ${quality.contentScore}, ${elapsed}ms${isLast ? '' : ', escalating...'}`);
+      log(
+        `[auto] ${tier} ${reason}, score ${quality.contentScore}, ${elapsed}ms${isLast ? '' : ', escalating...'}`,
+      );
     } catch (err) {
       const elapsed = Date.now() - tierStart;
       log(`[auto] ${tier} failed (${err.message}), ${elapsed}ms${isLast ? '' : ', escalating...'}`);

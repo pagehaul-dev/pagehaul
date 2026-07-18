@@ -89,7 +89,8 @@ describe('adversarial: injection vectors', () => {
   });
 
   it('polyglot payloads do not escape sanitization', () => {
-    const input = 'jaVasCript:/*-/*`/*\\`/*\'/*"/**/(/* */oNcliCk=alert() )//</stYle/</titLe/</teXtarEa/</scRipt/--!>\\x3csVg/<sVg/oNloAd=alert()//>\\x3e';
+    const input =
+      'jaVasCript:/*-/*`/*\\`/*\'/*"/**/(/* */oNcliCk=alert() )//</stYle/</titLe/</teXtarEa/</scRipt/--!>\\x3csVg/<sVg/oNloAd=alert()//>\\x3e';
     const result = cleanHtml(input);
     assert.ok(!/alert/i.test(result), 'alert removed from polyglot');
     assert.ok(!/onclick/i.test(result), 'onclick removed');

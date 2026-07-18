@@ -4,7 +4,13 @@ import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { validateUrl, validateFinalUrl, validateRedirectUrl, clearDnsCache, redactUrl } from '../lib/ssrf.mjs';
+import {
+  validateUrl,
+  validateFinalUrl,
+  validateRedirectUrl,
+  clearDnsCache,
+  redactUrl,
+} from '../lib/ssrf.mjs';
 import {
   detectLoginWall,
   detectCookieBanner,
@@ -1214,8 +1220,10 @@ describe('CLI argument validation (M1)', () => {
 
   it('parseArgs does not flag known flags as unknown', () => {
     const result = parseArgs(['https://example.com', '--tier=ultralight', '--format=json']);
-    assert.ok(!result._unknown || result._unknown.length === 0,
-      'known flags should not appear in _unknown');
+    assert.ok(
+      !result._unknown || result._unknown.length === 0,
+      'known flags should not appear in _unknown',
+    );
     assert.equal(result.tier, 'ultralight');
     assert.equal(result.format, 'json');
   });
@@ -1240,12 +1248,18 @@ describe('CLI argument validation (M1)', () => {
       '--port=8080',
       '--delay=2000',
     ]);
-    assert.ok(!result._unknown || !result._unknown.includes('host'),
-      '--host should not be flagged as unknown');
-    assert.ok(!result._unknown || !result._unknown.includes('port'),
-      '--port should not be flagged as unknown');
-    assert.ok(!result._unknown || !result._unknown.includes('delay'),
-      '--delay should not be flagged as unknown');
+    assert.ok(
+      !result._unknown || !result._unknown.includes('host'),
+      '--host should not be flagged as unknown',
+    );
+    assert.ok(
+      !result._unknown || !result._unknown.includes('port'),
+      '--port should not be flagged as unknown',
+    );
+    assert.ok(
+      !result._unknown || !result._unknown.includes('delay'),
+      '--delay should not be flagged as unknown',
+    );
     assert.equal(result.host, '0.0.0.0');
     assert.equal(result.port, '8080');
     assert.equal(result.delay, '2000');

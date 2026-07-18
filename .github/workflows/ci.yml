@@ -35,7 +35,7 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - run: cd src && npm ci
       - name: Security audit
-        run: cd src && npm audit --omit=dev --audit-level=moderate
+        run: cd src && npm audit --audit-level=moderate
       - name: Lint
         run: cd src && npm run lint
       - name: Format check
