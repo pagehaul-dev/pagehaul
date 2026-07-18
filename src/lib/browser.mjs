@@ -11,6 +11,9 @@ const require = createRequire(import.meta.url);
 import { validateFinalUrl, redactUrl } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
+import { createLogger } from './logger.mjs';
+
+const log = createLogger({ module: 'browser' });
 
 // why: signal handling — module-level AbortController lets the CLI signal shutdown.
 // launchScrape() checks abort.signal before each browser operation.
@@ -39,7 +42,7 @@ export function _untrackBrowser(b) {
  * Call this from the CLI signal handler instead of process.exit().
  * @param {Function} [logFn] - Logger for shutdown messages
  */
-export function triggerShutdown(logFn = console.error) {
+export function triggerShutdown(logFn = log) {
   if (!_abortCtrl.signal.aborted) {
     _abortCtrl.abort();
   }
@@ -82,7 +85,7 @@ function getChromiumPath() {
     '/data/data/com.termux/files/usr/bin/chromium-browser';
   // ponytail: validate binary exists — avoids cryptic launch failures
   if (!existsSync(p)) {
-    console.warn(`[pagehaul] chromium not found at ${p} — browser tiers will fail`);
+    log.warn(`chromium not found at ${p} — browser tiers will fail`);
     return null;
   }
   return p;
@@ -490,7 +493,7 @@ async function launchScrape(
         const { getSessionDir } = await import('./session.mjs');
         const userDataDir = getSessionDir(session);
         if (!engine.launchPersistentContext) {
-          console.warn(`[browser] ${engine.name} doesn't support persistent context, skipping`);
+          log.warn(`${engine.name} doesn't support persistent context, skipping`);
           continue;
         }
         context = await engine.launchPersistentContext(userDataDir);
@@ -515,7 +518,7 @@ async function launchScrape(
 
       return content;
     } catch (err) {
-      console.error(`[browser] ${engine.name} failed: ${err.message} (url: ${redactUrl(url)})`);
+      log.error(`${engine.name} failed: ${err.message} (url: ${redactUrl(url)})`);
       if (idx === engines.length - 1) throw err;
     } finally {
       if (browser) _untrackBrowser(browser);
