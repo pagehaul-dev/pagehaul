@@ -25,7 +25,11 @@
   "scripts": {
     "start": "node scrape.mjs",
     "mcp": "node lib/mcp.mjs",
-    "test": "node --experimental-test-module-mocks --experimental-test-coverage --test tests/*.mjs",
+    "test": "node --experimental-test-module-mocks --experimental-test-coverage --test tests/*.mjs tests/regression/*.mjs tests/adversarial/*.mjs",
+    "test:fast": "node --experimental-test-module-mocks --test $(find tests -name '*.test.mjs' -not -path '*/integration-*' -not -path '*/regression/*' -not -path '*/adversarial/*' | sort)",
+    "test:regression": "node --experimental-test-module-mocks --test tests/regression/*.mjs",
+    "test:adversarial": "node --experimental-test-module-mocks --test tests/adversarial/*.mjs",
+    "test:integration": "node --experimental-test-module-mocks --test tests/integration-*.test.mjs",
     "lint": "eslint lib/ serve.mjs scrape.mjs pagehaul.mjs",
     "lint:fix": "eslint --fix lib/ serve.mjs scrape.mjs pagehaul.mjs",
     "format": "prettier --write '**/*.mjs' --ignore-path .gitignore",
