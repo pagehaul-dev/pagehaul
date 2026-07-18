@@ -38,7 +38,7 @@ node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
 ## Critical Gotchas
 - `happy-dom` replaces jsdom — DOMPurify `<script>` strip doesn't work with it. cheerio `cleanHtml` strips `<script>, <style>, <noscript>, <iframe>, <object>, <embed>` tags plus `on*` handlers and `javascript:` URIs.
 - `--no-sandbox` is mandatory on Android/Termux (no workaround).
-- patchright-core: Chromium-only anti-detection. Firefox falls back to unpatched Playwright.
+- rebrowser-patches: **Chromium only.** Applying to Firefox crashes.
 - MCP server runs over **stdio only** — no HTTP port, no network listener.
 - impit proxy fallback: retry without proxy on failure (dual try/catch). Errors throw original proxy error.
 - SSRF validation runs on **every** link before BFS queue entry AND filters blocked URLs from yielded links.
