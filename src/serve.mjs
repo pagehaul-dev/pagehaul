@@ -15,10 +15,8 @@ import { cacheRead, cacheWrite, normalizeUrl } from './lib/cache.mjs';
 import { withRetry } from './lib/retry.mjs';
 import { fetchAndExtract } from './lib/extract.mjs';
 import { VERSION } from './lib/version.mjs';
-import { createLogger } from './lib/logger.mjs';
 const VALID_TIERS = ['auto', 'ultralight', 'light', 'balanced', 'heavy'];
 const VALID_FORMATS = ['markdown', 'html', 'json'];
-const log = createLogger({ module: 'serve' });
 
 // ─── AUTH (non-loopback) ───────────────────────────────────────────────────
 // SEC-042: When host !== 127.0.0.1, require PAGEHAUL_API_KEY env var.
@@ -317,7 +315,7 @@ async function handleScrape(req, res) {
   } catch (err) {
     // ponytail: log with redacted URL — never echo credentials in error output
     const redacted = params?.url ? redactUrl(params.url) : 'unknown';
-    log.error(`scrape error: ${err.message} (url: ${redacted})`);
+    console.error(`[serve] scrape error: ${err.message} (url: ${redacted})`);
     // why: generic error to client — prevents leaking internal hostnames from SSRF redirect blocks,
     // implementation details, or upstream response status codes.
     jsonRes(res, 500, { ok: false, error: 'Scrape failed (details logged server-side)' });
@@ -495,7 +493,7 @@ async function handleCrawl(req, res) {
     }
   } catch (err) {
     // ponytail: generic error — err.message may leak internal paths/details
-    log.error(`crawl error: ${err.message} (url: ${redactUrl(url)})`);
+    console.error(`[serve] crawl error: ${err.message} (url: ${redactUrl(url)})`);
     res.write(JSON.stringify({ $error: 'Crawl failed (details logged server-side)' }) + '\n');
   } finally {
     // Clean up temp tierHint file if created
@@ -556,7 +554,7 @@ export async function startServer({ port = 7717, host } = {}) {
       await handleRequest(req, res);
     } catch (err) {
       // why: catch-all — never let an unhandled error kill the server process
-      log.error(`unhandled: ${err.message}`);
+      console.error(`[serve] unhandled: ${err.message}`);
       if (!res.headersSent) jsonRes(res, 500, { ok: false, error: 'Internal server error' });
     }
   });
@@ -570,7 +568,7 @@ export async function startServer({ port = 7717, host } = {}) {
   const shutdown = async () => {
     if (shuttingDown) return;
     shuttingDown = true;
-    log.error('shutting down...');
+    console.error(`\n[serve] shutting down...`);
     try {
       const { closeBrowserPool } = await import('./lib/browser-pool.mjs');
       const { triggerShutdown } = await import('./lib/browser.mjs');
@@ -597,11 +595,11 @@ export async function startServer({ port = 7717, host } = {}) {
     server.headersTimeout = 15_000; // 15s to receive full headers (Slowloris defense)
     server.requestTimeout = 120_000; // 120s per request (longest is heavy tier scrape)
     server.listen(port, host, () => {
-      log.info(`pagehaul server v${VERSION} listening on http://${host}:${port}`);
+      console.error(`pagehaul server v${VERSION} listening on http://${host}:${port}`);
       // why: warn on non-loopback — traffic is unencrypted HTTP with no TLS
       if (host !== '127.0.0.1' && host !== '::1' && host !== 'localhost') {
-        log.warn(
-          `Binding to ${host} — traffic is unencrypted. Use a reverse proxy for TLS.`,
+        console.error(
+          `  ⚠ WARNING: Binding to ${host} — traffic is unencrypted. Use a reverse proxy for TLS.`,
         );
       }
       console.error(`  GET http://localhost:${port}/scrape?url=<url>`);
@@ -619,7 +617,7 @@ export { parseQuery, addCors, handleRequest, scrapeUrl, VERSION };
 // why: guard prevents startServer from running when imported by scrape.mjs or tests
 if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
   startServer().catch((err) => {
-    log.error(`Fatal: ${err.message}`);
+    console.error(`Fatal: ${err.message}`);
     process.exit(1);
   });
 }

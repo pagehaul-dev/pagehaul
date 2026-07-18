@@ -6,7 +6,6 @@
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { autoEscalate, resolveTier, TIER_ORDER } from './engine.mjs';
-import { createLogger } from './logger.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
@@ -48,7 +47,7 @@ export async function* crawl(seedUrl, opts = {}) {
     delay = 1000,
     sameDomain = true,
     checkRobots = false,
-    log = createLogger({ module: 'crawl' }),
+    log = () => {},
     checkpoint = false,
     checkpointPath: explicitPath,
     checkpointInterval = 10,
