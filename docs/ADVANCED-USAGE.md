@@ -87,9 +87,6 @@ NODE_OPTIONS=--max-old-space-size=512
 
 # Optional: HTTP server port (default 7717)
 PAGEHAUL_PORT=7717
-
-# Optional: Enable structured JSON logging (default: human-readable)
-JSON_LOG=true
 ```
 
 ### Rate Limiting
