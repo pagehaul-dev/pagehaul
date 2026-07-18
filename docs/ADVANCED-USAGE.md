@@ -53,10 +53,10 @@ Port can be configured three ways (in order of priority):
 
 ### Security
 
-- Binds to `0.0.0.0` (all interfaces) on localhost
+- Binds to `127.0.0.1` (loopback only) by default — use `--host 0.0.0.0` for external access (requires `PAGEHAUL_API_KEY`)
 - SSRF protection: all incoming URLs pass through `validateUrl()` — blocks private IPs, localhost, non-HTTP schemes
 - CORS: only allows `localhost` and `127.0.0.1` origins
-- No authentication (single-user, device-local use)
+- Authentication: required when bound to non-loopback (see `PAGEHAUL_API_KEY` in SECURITY.md)
 - See SECURITY.md for full threat model
 
 ---

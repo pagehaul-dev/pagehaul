@@ -136,6 +136,7 @@ scrape.local {
 1. **Browser runs without sandbox on Termux** — this is an Android/Termux limitation with Chromium. Firefox via playwright does not have this issue. Do not run this scraper on untrusted or shared devices.
 2. **npm dependencies** — we rely on third-party packages. Each has its own attack surface.
 3. **No WebView sandboxing** — the scraper is CLI-based, not a sandboxed app. For sandboxed web scraping, use the native Android app version.
+4. **DNS rebinding TOCTOU (time-of-check-time-of-use)** — DNS resolution validates the target IP at time T, but the TCP connection is established at time T+δ. The DNS cache TTL is 5 seconds (`DNS_CACHE_TTL` in `ssrf.mjs`), meaning a malicious DNS record could point to a safe IP during validation, then switch to an internal IP before the connection is established. Mitigation: the 5-second TTL minimizes the window. No perfect fix exists without DNS-over-HTTPS or connection-time revalidation (both require DNS pipeline refactoring). This is documented, not patched — a fix is tracked in the competitive roadmap.
 
 ## Dependency Security
 

@@ -316,6 +316,13 @@ MCP (Model Context Protocol) is the open standard for connecting AI agents to to
 
 The MCP server provides 4 tools: `scrape`, `crawl`, `extract`, and `map`.
 
+| Tool | Description | Key Parameters |
+|------|-------------|----------------|
+| `scrape` | Fetch a URL and return Markdown, HTML, or JSON | `url`, `tier`, `format`, `selector` |
+| `crawl` | BFS crawl from a seed URL (JSONL output) | `url`, `depth`, `maxPages`, `delay`, `tier`, `format` |
+| `extract` | Extract structured data via CSS selectors | `url`, `extract` (field=selector\|attr) |
+| `map` | Discover URLs from sitemap.xml | `url` |
+
 **Option 2: HTTP server** — for custom integrations and non-MCP agents
 ```bash
 # Start the server (runs in background)
