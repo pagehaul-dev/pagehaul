@@ -73,7 +73,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 418 unit tests
+cd src && npm test                    # Lint + format + 529 unit tests
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -93,6 +93,10 @@ node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
 
 ```bash
 cd src && npm test    # Run all unit tests (includes ESLint + Prettier check)
+cd src && npm run test:fast    # Fast subset: unit tests only (excludes integration, regression, adversarial)
+cd src && npm run test:regression    # Issue-traced regression tests (20 tests)
+cd src && npm run test:adversarial    # Hostile input tests (38 tests)
+cd src && npm run test:integration    # Network-dependent integration tests
 
 # Run fetch-specific tests (uses --experimental-test-module-mocks)
 node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
