@@ -5,6 +5,7 @@
 // Usage: node src/serve.mjs [--port=7717] or scrape serve [--port=7717]
 
 import { randomUUID } from 'node:crypto';
+import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { validateUrl, redactUrl } from './lib/ssrf.mjs';
@@ -460,7 +461,8 @@ async function handleCrawl(req, res) {
       const { writeFileSync } = await import('fs');
       const { join } = await import('path');
       tierHintFile = join('/tmp', `pagehaul-tierhint-${randomUUID()}.json`);
-      writeFileSync(tierHintFile, JSON.stringify(parsed));
+      // SEC-064: restrict temp file to owner-only on shared systems
+      writeFileSync(tierHintFile, JSON.stringify(parsed), { mode: 0o600 });
     } catch (err) {
       if (err.message.includes('Invalid tier')) throw err;
       return jsonRes(res, 400, { ok: false, error: 'Invalid tierHint JSON' });
@@ -561,6 +563,7 @@ export async function startServer({ port = 7717, host } = {}) {
   server.maxConnections = 20;
 
   // why: async shutdown — close browser pool BEFORE server so pending scrapes drain cleanly
+  // SEC-065: aligned with scrape.mjs — 10s force-exit, SIGHUP, pkill safety net
   let shuttingDown = false;
   const shutdown = async () => {
     if (shuttingDown) return;
@@ -575,10 +578,17 @@ export async function startServer({ port = 7717, host } = {}) {
       /* ponytail: pool may not be initialized */
     }
     server.close(() => process.exit(0));
-    setTimeout(() => process.exit(1), 5000);
+    const forceExit = setTimeout(() => {
+      try {
+        execFileSync('pkill', ['-f', 'chromium.*--headless'], { stdio: 'ignore' });
+      } catch {}
+      process.exit(1);
+    }, 10_000);
+    forceExit.unref();
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);
+  process.on('SIGHUP', shutdown);
 
   return new Promise((resolve) => {
     // SEC-048: timeouts — prevents Slowloris and hung connections

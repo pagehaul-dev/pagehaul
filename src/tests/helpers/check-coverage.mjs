@@ -59,11 +59,13 @@ let failed = false;
 if (overallLine !== null) {
   if (overallLine < THRESHOLDS.overallLine) {
     console.error(
-      `[check-coverage] FAIL: Overall line coverage ${overallLine}% < ${THRESHOLDS.overallLine}% threshold`
+      `[check-coverage] FAIL: Overall line coverage ${overallLine}% < ${THRESHOLDS.overallLine}% threshold`,
     );
     failed = true;
   } else {
-    console.log(`[check-coverage] OK: Overall line coverage ${overallLine}% >= ${THRESHOLDS.overallLine}%`);
+    console.log(
+      `[check-coverage] OK: Overall line coverage ${overallLine}% >= ${THRESHOLDS.overallLine}%`,
+    );
   }
 }
 
@@ -72,12 +74,12 @@ if (libLines.length > 0) {
   const libAvg = libLines.reduce((a, b) => a + b, 0) / libLines.length;
   if (libAvg < THRESHOLDS.libLine) {
     console.error(
-      `[check-coverage] FAIL: src/lib/ line coverage ${Math.round(libAvg * 10) / 10}% < ${THRESHOLDS.libLine}% threshold`
+      `[check-coverage] FAIL: src/lib/ line coverage ${Math.round(libAvg * 10) / 10}% < ${THRESHOLDS.libLine}% threshold`,
     );
     failed = true;
   } else {
     console.log(
-      `[check-coverage] OK: src/lib/ line coverage ${Math.round(libAvg * 10) / 10}% >= ${THRESHOLDS.libLine}%`
+      `[check-coverage] OK: src/lib/ line coverage ${Math.round(libAvg * 10) / 10}% >= ${THRESHOLDS.libLine}%`,
     );
   }
 }

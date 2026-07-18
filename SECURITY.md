@@ -70,10 +70,18 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
   - `rimraf` pre-v4 — only used in transitive deps
   - `whatwg-encoding` — only used by jsdom if installed
 
+### Version Pinning Strategy (SEC-068)
+
+Dependencies use two pinning levels based on execution risk:
+- **Exact-pin** (no caret/tilde): packages whose code is `exec`'d at runtime — `impit` (0.14.2), `rebrowser-patches` (1.0.19). Supply-chain compromise of these = full process RCE.
+- **Caret-pin** (`^`): packages whose code is imported as a library — `cheerio`, `dompurify`, `happy-dom`, `@mozilla/readability`, `turndown`, `playwright-core`. These run in-memory with no system exec. Caret allows patch updates within semver range.
+
+This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surface; caret-pinning what you import allows security patches without manual intervention.
+
 ### Dependency Supply Chain
 
 - **`npm ci` in CI and install script**: Both `.github/workflows/ci.yml` and `install.sh` use `npm ci` (not `npm install`) to install from the lockfile, preventing silent dependency resolution changes.
-- **`npm audit` in CI**: Every push runs `npm audit --omit=dev` to catch known vulnerabilities in production dependencies.
+- **`npm audit` in CI**: Every push runs `npm audit --audit-level=moderate` to catch known vulnerabilities in all dependencies.
 - **Installer integrity**: `install-verified.sh` uses git commit pinning — it verifies the remote HEAD matches a pinned commit hash before downloading, and fetches `install.sh` and `install.sh.sha256` from that exact commit via `raw.githubusercontent.com`. `install.sh.sha256` provides an additional SHA-256 checksum layer.
 - **Single-maintainer dependency monitoring**: `impit` and `rebrowser-patches` are maintained by single developers. These are monitored via `npm audit` and checked during dependency update cycles.
 - **Manual update workflow**: To update a dependency, run `npm update <pkg>`, then update the pinned commit in `install-verified.sh`, and regenerate the installer checksum: `sha256sum install.sh > install.sh.sha256`. All updates are reviewed before merge.

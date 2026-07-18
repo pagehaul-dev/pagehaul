@@ -227,8 +227,10 @@ describe('output link credential stripping (L1)', () => {
     const parsed = JSON.parse(result);
     const credLink = parsed.links.find((l) => l.href.includes('example.com/page'));
     assert.ok(credLink, 'credentialed link should be present');
-    assert.ok(!credLink.href.includes('user:pass@'),
-      'credentials should be stripped from JSON links');
+    assert.ok(
+      !credLink.href.includes('user:pass@'),
+      'credentials should be stripped from JSON links',
+    );
   });
 });
 
@@ -247,8 +249,10 @@ describe('JSON link resolution (L4)', () => {
     const parsed = JSON.parse(result);
     const mainPage = parsed.links.find((l) => l.text === 'Main Page');
     assert.ok(mainPage, 'Main Page link should exist');
-    assert.ok(mainPage.href.startsWith('https://'),
-      `Relative link should be resolved to absolute: ${mainPage.href}`);
+    assert.ok(
+      mainPage.href.startsWith('https://'),
+      `Relative link should be resolved to absolute: ${mainPage.href}`,
+    );
   });
 });
 
@@ -286,8 +290,10 @@ describe('JSON content field (M4)', () => {
     const result = formatOutput(STRUCTURED_HTML, 'https://example.com', 'json');
     const parsed = JSON.parse(result);
     assert.ok(typeof parsed.content === 'string', 'content should be a string');
-    assert.ok(parsed.content.includes('#') || parsed.content.includes('Article'),
-      'content should contain markdown headings or article text');
+    assert.ok(
+      parsed.content.includes('#') || parsed.content.includes('Article'),
+      'content should contain markdown headings or article text',
+    );
   });
 
   it('json has textContent field (flat text, separate from content)', () => {
@@ -301,8 +307,11 @@ describe('JSON content field (M4)', () => {
   it('json textLength measures flat text, not markdown', () => {
     const result = formatOutput(STRUCTURED_HTML, 'https://example.com', 'json');
     const parsed = JSON.parse(result);
-    assert.equal(parsed.textLength, parsed.textContent.length,
-      'textLength should equal textContent.length');
+    assert.equal(
+      parsed.textLength,
+      parsed.textContent.length,
+      'textLength should equal textContent.length',
+    );
   });
 });
 
@@ -321,11 +330,17 @@ describe('Wikipedia banner removal (I1)', () => {
       </body></html>`;
     const result = extractReadable(html, 'https://en.wikipedia.org/wiki/Test');
     assert.ok(result, 'should extract article');
-    assert.ok(!result.textContent.includes('Donate to Wikipedia'),
-      'fundraiser banner should be stripped');
-    assert.ok(!result.textContent.includes('Support us today'),
-      'banner container should be stripped');
-    assert.ok(result.textContent.includes('real article content'),
-      'article content should be preserved');
+    assert.ok(
+      !result.textContent.includes('Donate to Wikipedia'),
+      'fundraiser banner should be stripped',
+    );
+    assert.ok(
+      !result.textContent.includes('Support us today'),
+      'banner container should be stripped',
+    );
+    assert.ok(
+      result.textContent.includes('real article content'),
+      'article content should be preserved',
+    );
   });
 });

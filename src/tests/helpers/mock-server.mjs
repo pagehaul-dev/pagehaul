@@ -103,7 +103,8 @@ const DEFAULT_ROUTES = {
   '/metadata': (req, res) => respond(res, 200, 'text/html', FIXTURES.metadataHtml),
   '/text': (req, res) => respond(res, 200, 'text/plain', 'Plain text content here'),
   '/json': (req, res) => respond(res, 200, 'application/json', '{"key":"value"}'),
-  '/binary': (req, res) => respond(res, 200, 'application/octet-stream', Buffer.from([0x00, 0x01, 0x02])),
+  '/binary': (req, res) =>
+    respond(res, 200, 'application/octet-stream', Buffer.from([0x00, 0x01, 0x02])),
   '/image': (req, res) => respond(res, 200, 'image/png', Buffer.from([0x89, 0x50, 0x4e, 0x47])),
   '/pdf': (req, res) => respond(res, 200, 'application/pdf', '%PDF-1.4 fake'),
   '/markdown': (req, res) => respond(res, 200, 'text/markdown', '# Hello\n\nMarkdown content'),
@@ -117,7 +118,12 @@ const DEFAULT_ROUTES = {
     respond(res, 200, 'application/json', JSON.stringify(headers));
   },
   '/user-agent': (req, res) => {
-    respond(res, 200, 'application/json', JSON.stringify({ 'user-agent': req.headers['user-agent'] || '' }));
+    respond(
+      res,
+      200,
+      'application/json',
+      JSON.stringify({ 'user-agent': req.headers['user-agent'] || '' }),
+    );
   },
   '/redirect-1': (req, res) => {
     res.writeHead(302, { location: '/redirect-2' });

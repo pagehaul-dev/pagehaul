@@ -10,6 +10,20 @@ import { Impit } from 'impit';
 import { validateFinalUrl, validateRedirectUrl } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 
+// SEC-063: strip credentials from proxy URL — prevents leak in process listings (ps aux)
+// ponytail: reused by both impit (proxyUrl) and native fetch (ProxyAgent)
+function stripProxyCredentials(proxyUrl) {
+  if (!proxyUrl) return proxyUrl;
+  try {
+    const u = new URL(proxyUrl);
+    u.username = '';
+    u.password = '';
+    return u.href;
+  } catch {
+    return proxyUrl;
+  }
+}
+
 // ponytail: 50MB body cap — prevents OOM on 2.7GB device from large HTML/JSON responses
 const MAX_BODY_SIZE = 50 * 1024 * 1024;
 
@@ -126,13 +140,16 @@ export async function _withProxyFallback(impl, url, options) {
 
 // ponytail: shared binary MIME detection — prevents raw binary dump to stdout/terminal
 const BINARY_CT_RE = /^(image|audio|video|font)\//i;
-const BINARY_APP_CT_RE = /^(application\/pdf|application\/octet-stream|application\/zip|application\/gzip)/i;
+const BINARY_APP_CT_RE =
+  /^(application\/pdf|application\/octet-stream|application\/zip|application\/gzip)/i;
 
 /** @throws if response Content-Type indicates binary (non-text) content */
 function assertNotBinary(response) {
   const ct = response.headers.get('content-type') || '';
   if (BINARY_CT_RE.test(ct) || BINARY_APP_CT_RE.test(ct)) {
-    throw new Error(`Binary content detected (${ct.split(';')[0].trim()}) — cannot be formatted as HTML/Markdown`);
+    throw new Error(
+      `Binary content detected (${ct.split(';')[0].trim()}) — cannot be formatted as HTML/Markdown`,
+    );
   }
 }
 
@@ -151,7 +168,7 @@ async function _fetchUltraLightImpl(url, options = {}) {
     timeout: Number(options.timeout) || 20000,
     followRedirects: false,
   };
-  if (options.proxy) opts.proxyUrl = options.proxy;
+  if (options.proxy) opts.proxyUrl = stripProxyCredentials(options.proxy);
   const impit = new Impit(opts);
 
   const MAX_HOPS = 10;
@@ -224,7 +241,8 @@ async function _fetchLightImpl(url, options = {}) {
       redirect: 'manual',
     };
     // why: native fetch uses undici dispatcher for proxy (Node 18+)
-    if (options.proxy && ProxyAgent) fetchOpts.dispatcher = new ProxyAgent(options.proxy);
+    if (options.proxy && ProxyAgent)
+      fetchOpts.dispatcher = new ProxyAgent(stripProxyCredentials(options.proxy));
     const response = await fetch(currentUrl, fetchOpts);
 
     if (response.status >= 300 && response.status < 400) {

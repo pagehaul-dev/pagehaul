@@ -55,16 +55,7 @@ describe('adversarial: malformed HTML', () => {
   });
 
   it('handles partial/malformed tags', () => {
-    const inputs = [
-      '<',
-      '>',
-      '<>',
-      '</',
-      '<//>',
-      '<img',
-      '</img',
-      '<<>>',
-    ];
+    const inputs = ['<', '>', '<>', '</', '<//>', '<img', '</img', '<<>>'];
     for (const input of inputs) {
       const result = cleanHtml(input);
       assert.ok(typeof result === 'string', `no crash on: ${input}`);

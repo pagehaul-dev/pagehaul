@@ -59,6 +59,9 @@ export async function* crawl(seedUrl, opts = {}) {
     _autoEscalate = autoEscalate,
   } = opts;
 
+  // SEC-066: informational warning when robots.txt checking is disabled
+  if (!checkRobots) log('[crawl] robots.txt checking disabled — respect target site policies');
+
   // Create per-domain rate limiter if throttle is enabled
   const limiter = throttleDelay
     ? createDomainRateLimiter({

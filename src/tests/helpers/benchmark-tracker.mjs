@@ -88,8 +88,7 @@ export class BenchmarkTracker {
       if (!currentStats) continue;
 
       // Time regression check
-      const timeRegression =
-        ((currentStats.time.avg - base.time.avg) / base.time.avg) * 100;
+      const timeRegression = ((currentStats.time.avg - base.time.avg) / base.time.avg) * 100;
       if (timeRegression > THRESHOLDS.timeRegressionPct) {
         regressions.push({
           tier,
@@ -101,8 +100,7 @@ export class BenchmarkTracker {
       }
 
       // Memory regression check
-      const memRegression =
-        ((currentStats.memory.avg - base.memory.avg) / base.memory.avg) * 100;
+      const memRegression = ((currentStats.memory.avg - base.memory.avg) / base.memory.avg) * 100;
       if (memRegression > THRESHOLDS.memoryRegressionPct) {
         regressions.push({
           tier,
@@ -134,7 +132,7 @@ export class BenchmarkTracker {
       const s = this.stats(tier);
       if (!s) continue;
       rows.push(
-        `| ${tier} | ${s.time.avg}ms | ${s.time.min}-${s.time.max}ms | ${s.time.p95}ms | ${s.memory.avg}MB | ${s.quality ?? '-'} | ${s.iterations} |`
+        `| ${tier} | ${s.time.avg}ms | ${s.time.min}-${s.time.max}ms | ${s.time.p95}ms | ${s.memory.avg}MB | ${s.quality ?? '-'} | ${s.iterations} |`,
       );
     }
     return rows.join('\n');

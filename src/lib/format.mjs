@@ -370,7 +370,11 @@ function formatJson(html, url, metadata) {
     const href = $(el).attr('href');
     if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
       let resolvedHref = href;
-      try { resolvedHref = new URL(href, url).href; } catch { /* keep original */ }
+      try {
+        resolvedHref = new URL(href, url).href;
+      } catch {
+        /* keep original */
+      }
       links.push({ text: $(el).text().trim().slice(0, 100), href: stripCredentials(resolvedHref) });
     }
   });
@@ -378,9 +382,7 @@ function formatJson(html, url, metadata) {
   // why: content = turndown markdown (preserves headings, lists, links for LLM consumption)
   // textContent = flat text (backward compat for consumers that parsed the old plain-text content)
   const flatText = article?.textContent || $('body').text().replace(/\s+/g, ' ').trim();
-  const markdownContent = article?.content
-    ? htmlToMarkdown(cleanHtml(article.content))
-    : flatText;
+  const markdownContent = article?.content ? htmlToMarkdown(cleanHtml(article.content)) : flatText;
   return JSON.stringify(
     {
       url,
