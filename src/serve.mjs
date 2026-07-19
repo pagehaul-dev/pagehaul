@@ -15,6 +15,7 @@ import { cacheRead, cacheWrite, normalizeUrl } from './lib/cache.mjs';
 import { withRetry } from './lib/retry.mjs';
 import { fetchAndExtract } from './lib/extract.mjs';
 import { VERSION } from './lib/version.mjs';
+import { recordScrape, handleMetricsResponse } from './lib/metrics.mjs';
 const VALID_TIERS = ['auto', 'ultralight', 'light', 'balanced', 'heavy'];
 const VALID_FORMATS = ['markdown', 'html', 'json'];
 
@@ -226,6 +227,7 @@ function handleRoot(_req, res) {
       'GET /scrape?url=<url>&tier=<tier>&format=<format>&selector=<css>': 'Scrape a URL',
       'GET /crawl?url=<url>&depth=<n>&maxPages=<n>': 'BFS deep crawl (streaming JSONL)',
       'GET /extract?url=<url>&extract=<spec>': 'Structured extraction (e.g. extract=title=h1|text)',
+      'GET /metrics': 'Prometheus metrics (text format)',
     },
     defaults: { tier: 'auto', format: 'markdown' },
   });
@@ -311,11 +313,13 @@ async function handleScrape(req, res) {
       _inflight.set(dedupKey, inflightPromise);
     }
     const { content, tier } = await inflightPromise;
+    recordScrape('ok');
     jsonRes(res, 200, { ok: true, tier, format: params.format, content });
   } catch (err) {
     // ponytail: log with redacted URL — never echo credentials in error output
     const redacted = params?.url ? redactUrl(params.url) : 'unknown';
     console.error(`[serve] scrape error: ${err.message} (url: ${redacted})`);
+    recordScrape('error');
     // why: generic error to client — prevents leaking internal hostnames from SSRF redirect blocks,
     // implementation details, or upstream response status codes.
     jsonRes(res, 500, { ok: false, error: 'Scrape failed (details logged server-side)' });
@@ -364,6 +368,10 @@ async function handleExtract(req, res) {
     });
     cacheWrite(url, 'light', 'extract', JSON.stringify(result));
     jsonRes(res, 200, { ok: true, content: result });
+    recordScrape('ok');
+  } catch (err) {
+    recordScrape('error');
+    throw err;
   } finally {
     release();
   }
@@ -495,6 +503,7 @@ async function handleCrawl(req, res) {
     // ponytail: generic error — err.message may leak internal paths/details
     console.error(`[serve] crawl error: ${err.message} (url: ${redactUrl(url)})`);
     res.write(JSON.stringify({ $error: 'Crawl failed (details logged server-side)' }) + '\n');
+    recordScrape('error');
   } finally {
     // Clean up temp tierHint file if created
     if (tierHintFile) {
@@ -503,6 +512,7 @@ async function handleCrawl(req, res) {
       } catch {}
     }
     releaseCrawl();
+    recordScrape('ok');
     res.end();
   }
 }
@@ -523,6 +533,7 @@ async function handleRequest(req, res) {
 
   if (path === '/' || path === '') return handleRoot(req, res);
   if (path === '/health') return handleHealth(req, res);
+  if (path === '/metrics') return handleMetricsResponse(req, res, _active);
 
   // SEC-042: require Bearer token on non-loopback binds
   if (!checkAuth(req)) {
