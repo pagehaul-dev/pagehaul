@@ -30,6 +30,8 @@ mock.module('../lib/engine.mjs', {
     },
     autoEscalate: _mockAutoEscalate,
     TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'],
+    VALID_TIERS: ['ultralight', 'light', 'balanced', 'heavy', 'auto'],
+    VALID_FORMATS: ['markdown', 'html', 'json'],
     getRetryCount: (tier) => (tier === 'ultralight' || tier === 'light' ? 2 : 1),
   },
 });
