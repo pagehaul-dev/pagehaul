@@ -41,32 +41,3 @@ export function clearSession(name) {
     fs.rmSync(dir, { recursive: true, force: true });
   }
 }
-
-/**
- * List all existing session names.
- * @returns {string[]}
- */
-export function listSessions() {
-  if (!fs.existsSync(SESSIONS_DIR)) return [];
-  return fs.readdirSync(SESSIONS_DIR).filter((entry) => {
-    try {
-      return fs.statSync(path.join(SESSIONS_DIR, entry)).isDirectory();
-    } catch {
-      return false;
-    }
-  });
-}
-
-/**
- * Quick check: does a session directory exist?
- * @param {string} name - Session name
- * @returns {boolean}
- */
-export function hasSession(name) {
-  const dir = path.join(SESSIONS_DIR, name);
-  try {
-    return fs.statSync(dir).isDirectory();
-  } catch {
-    return false;
-  }
-}
