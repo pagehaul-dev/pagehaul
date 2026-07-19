@@ -44,7 +44,6 @@ const KNOWN_FLAGS = new Set([
   'block-webrtc',
   'canvas-noise',
   'google-search',
-  'block-ads',
   'solve-cf',
   'tier-hint',
   'throttle',
@@ -139,7 +138,6 @@ Advanced:
   --block-webrtc            Disable WebRTC to prevent real IP leaks (proxy users)
   --canvas-noise            Inject canvas fingerprint noise (anti-fingerprinting)
   --google-search           Spoof Google referer header (HTTP tiers only)
-  --block-ads               Block known ad/tracker domains (HTTP tiers only)
   --solve-cf                Attempt to solve Cloudflare Turnstile/interstitial challenges (browser tiers)
   --tier-hint=<file>        JSON file mapping domains to tiers (e.g. {"example.com":"balanced","*":"ultralight"})
   --throttle=<ms>           Per-domain delay between crawl requests (default: 2000ms, 0 to disable)
