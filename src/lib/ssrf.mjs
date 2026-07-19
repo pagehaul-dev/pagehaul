@@ -254,3 +254,21 @@ export function redactUrl(url) {
     return '[invalid URL]';
   }
 }
+
+/**
+ * Strip username and password from a URL, preserving query params and hash.
+ * Unlike redactUrl(), does NOT strip search or hash — for output links and proxy URLs.
+ * @param {string|null|undefined} url
+ * @returns {string}
+ */
+export function stripUrlCredentials(url) {
+  if (!url) return url;
+  try {
+    const u = new URL(url);
+    u.username = '';
+    u.password = '';
+    return u.href;
+  } catch {
+    return url;
+  }
+}

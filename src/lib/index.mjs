@@ -3,7 +3,7 @@
 // Public API surface for using pagehaul as a library.
 // Import from 'pagehaul' or './lib/index.mjs' directly.
 
-export { validateUrl, redactUrl, clearDnsCache } from './ssrf.mjs';
+export { validateUrl, redactUrl, clearDnsCache, stripUrlCredentials } from './ssrf.mjs';
 export { autoEscalate, getRetryCount } from './engine.mjs';
 export { fetchAndExtract, extractStructured, parseExtractSpec } from './extract.mjs';
 export { crawl } from './crawl.mjs';
