@@ -11,24 +11,7 @@ const TurndownService = require('turndown');
 
 const MAX_TOKENS = parseInt(process.env.SCRAPER_MAX_TOKENS || '0', 10); // 0 = unlimited
 
-/**
- * Strip credentials (userinfo) from URLs in output links.
- * Unlike redactUrl(), preserves query params and hash fragments.
- * @param {string} url - URL to clean
- * @returns {string} URL without userinfo
- */
-function stripCredentials(url) {
-  try {
-    const u = new URL(url);
-    if (u.username || u.password) {
-      u.username = '';
-      u.password = '';
-    }
-    return u.href;
-  } catch {
-    return url;
-  }
-}
+import { stripUrlCredentials as stripCredentials } from './ssrf.mjs';
 
 // why: DOMPurify (cure53, 0 deps, OpenSSF certified) replaces regex-based cleanHtml.
 // Regex missed: on* event handlers, javascript: URIs, DOM clobbering, mXSS.

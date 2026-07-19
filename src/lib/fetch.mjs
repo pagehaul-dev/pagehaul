@@ -7,22 +7,8 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
-import { validateFinalUrl, validateRedirectUrl } from './ssrf.mjs';
+import { validateFinalUrl, validateRedirectUrl, stripUrlCredentials as stripProxyCredentials } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
-
-// SEC-063: strip credentials from proxy URL — prevents leak in process listings (ps aux)
-// ponytail: reused by both impit (proxyUrl) and native fetch (ProxyAgent)
-function stripProxyCredentials(proxyUrl) {
-  if (!proxyUrl) return proxyUrl;
-  try {
-    const u = new URL(proxyUrl);
-    u.username = '';
-    u.password = '';
-    return u.href;
-  } catch {
-    return proxyUrl;
-  }
-}
 
 // ponytail: 50MB body cap — prevents OOM on 2.7GB device from large HTML/JSON responses
 const MAX_BODY_SIZE = 50 * 1024 * 1024;
