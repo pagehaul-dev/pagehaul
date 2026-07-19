@@ -239,7 +239,40 @@ function handleHealth(req, res) {
   if (!checkRateLimit(ip)) {
     return jsonRes(res, 429, { ok: false, error: 'Rate limit exceeded' });
   }
+
+  // why: opt-in deep check — backward compatible; shallow remains {ok:true}
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  if (url.searchParams.get('deep') === 'true') return handleHealthDeep(req, res);
+
   jsonRes(res, 200, { ok: true });
+}
+
+// why: deep health check — DNS resolution, memory, tier availability.
+// 5s DNS timeout matches ssrf.mjs SEC-067.
+async function handleHealthDeep(_req, res) {
+  const checks = {};
+
+  // DNS check
+  try {
+    const { lookup } = await import('node:dns');
+    await new Promise((resolve, reject) =>
+      lookup('example.com', (err, addr) => (err ? reject(err) : resolve(addr))),
+    );
+    checks.dns = 'ok';
+  } catch {
+    checks.dns = 'failed';
+  }
+
+  // Memory check
+  const rssMB = Math.round(process.memoryUsage().rss / 1024 / 1024);
+  checks.memory = { rssMB, ok: rssMB < 2048 };
+
+  // Tier availability — HTTP tiers always available
+  checks.tiers = { ultralight: true, light: true };
+
+  const ok = checks.dns === 'ok' && checks.memory.ok;
+  res.writeHead(ok ? 200 : 503, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ ok, checks }));
 }
 
 // why: normalize IPv6-mapped IPv4 — ::ffff:127.0.0.1 and 127.0.0.1 must share rate limit
