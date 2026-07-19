@@ -36,7 +36,7 @@ import { fileURLToPath } from 'node:url';
 import { validateUrl, redactUrl, validatePath } from './lib/ssrf.mjs';
 import { cacheRead, cacheWrite } from './lib/cache.mjs';
 import { rateLimit, withRetry } from './lib/retry.mjs';
-import { TIER_ORDER, TIER_FETCH, autoEscalate } from './lib/engine.mjs';
+import { TIER_ORDER, TIER_FETCH, autoEscalate, VALID_TIERS, VALID_FORMATS } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { loadConfig } from './lib/config.mjs';
 import { loadProxyList, createRotator, redactProxy } from './lib/proxy.mjs';
@@ -548,8 +548,6 @@ async function main() {
 
   // why: validate format/tier BEFORE URL — avoids misleading "Provide a valid URL" error
   // when the actual problem is a bad --format or --tier value.
-  const VALID_FORMATS = ['markdown', 'html', 'json'];
-  const VALID_TIERS = ['ultralight', 'light', 'balanced', 'heavy', 'auto'];
   if (merged.format && !VALID_FORMATS.includes(merged.format)) {
     console.error(`Invalid format '${merged.format}'. Valid options: ${VALID_FORMATS.join(', ')}`);
     process.exit(1);

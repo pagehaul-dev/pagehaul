@@ -10,6 +10,8 @@ import { withRetry } from './retry.mjs';
 import { redactUrl } from './ssrf.mjs';
 
 export const TIER_ORDER = ['ultralight', 'light', 'balanced', 'heavy'];
+export const VALID_TIERS = [...TIER_ORDER, 'auto'];
+export const VALID_FORMATS = ['markdown', 'html', 'json'];
 
 export const TIER_FETCH = {
   ultralight: fetchUltraLight,

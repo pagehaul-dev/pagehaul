@@ -9,7 +9,7 @@ import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { validateUrl, redactUrl } from './lib/ssrf.mjs';
-import { TIER_FETCH, autoEscalate, getRetryCount } from './lib/engine.mjs';
+import { TIER_FETCH, autoEscalate, getRetryCount, VALID_TIERS, VALID_FORMATS } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { cacheRead, cacheWrite, normalizeUrl } from './lib/cache.mjs';
 import { withRetry } from './lib/retry.mjs';
@@ -18,8 +18,6 @@ import { VERSION } from './lib/version.mjs';
 import { recordScrape, handleMetricsResponse } from './lib/metrics.mjs';
 import { createLogger } from './lib/logger.mjs';
 const log = createLogger({ module: 'serve' });
-const VALID_TIERS = ['auto', 'ultralight', 'light', 'balanced', 'heavy'];
-const VALID_FORMATS = ['markdown', 'html', 'json'];
 
 // ─── AUTH (non-loopback) ───────────────────────────────────────────────────
 // SEC-042: When host !== 127.0.0.1, require PAGEHAUL_API_KEY env var.
