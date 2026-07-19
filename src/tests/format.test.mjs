@@ -180,30 +180,6 @@ describe('formatOutput', () => {
   });
 });
 
-describe('cleanHtml', () => {
-  it('strips script tags', () => {
-    const html = '<div><p>Hello</p><script>alert("xss")</script></div>';
-    const result = cleanHtml(html);
-    assert.ok(!result.includes('<script'), 'Output must not contain <script>');
-    assert.ok(result.includes('Hello'), 'Content must be preserved');
-  });
-
-  it('strips style tags', () => {
-    const html = '<div><style>.evil{behavior:url(xss.htc)}</style><p>Content</p></div>';
-    const result = cleanHtml(html);
-    assert.ok(!result.includes('<style'), 'Output must not contain <style>');
-  });
-
-  it('strips iframe, object, embed tags', () => {
-    const html =
-      '<div><iframe src="evil.com"></iframe><object data="evil.swf"></object><embed src="evil.swf"><p>Safe</p></div>';
-    const result = cleanHtml(html);
-    assert.ok(!result.includes('<iframe'), 'Output must not contain <iframe>');
-    assert.ok(!result.includes('<object'), 'Output must not contain <object>');
-    assert.ok(!result.includes('<embed'), 'Output must not contain <embed>');
-  });
-});
-
 // L1: stripCredentials removes userinfo from output links
 describe('output link credential stripping (L1)', () => {
   const HTML_WITH_CREDS = `

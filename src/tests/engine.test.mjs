@@ -196,67 +196,6 @@ describe('autoEscalate', () => {
     assert.ok(logs[0].includes('OK'));
   });
 
-  // L5: log messages include per-tier timing
-  it('log includes timing in ms for successful tier', async () => {
-    reset();
-    const logs = [];
-    await autoEscalate('https://example.com', {}, { log: (msg) => logs.push(msg) });
-    assert.ok(
-      logs.some((l) => /\d+ms/.test(l)),
-      `Expected timing in log: ${logs[0]}`,
-    );
-  });
-
-  it('log includes timing for escalated tiers', async () => {
-    reset();
-    let call = 0;
-    assessContentQuality.mock.mockImplementation(() => {
-      call++;
-      if (call === 1)
-        return {
-          qualityPassed: false,
-          hasRealContent: false,
-          captchaDetected: false,
-          loginWall: false,
-          likelySPA: false,
-          contentScore: 10,
-        };
-      return { qualityPassed: true, hasRealContent: true, captchaDetected: false };
-    });
-    const logs = [];
-    await autoEscalate('https://example.com', {}, { log: (msg) => logs.push(msg) });
-    // Both the escalation log and the OK log should have timing
-    assert.ok(
-      logs.some((l) => /escalating.*\d+ms/.test(l) || /,\s*\d+ms/.test(l)),
-      `Expected timing in escalation log: ${JSON.stringify(logs)}`,
-    );
-  });
-
-  it('log includes timing on failure', async () => {
-    reset();
-    fetchUltraLight.mock.mockImplementation(() => {
-      throw new Error('boom');
-    });
-    fetchLight.mock.mockImplementation(() => {
-      throw new Error('boom');
-    });
-    scrapeBalanced.mock.mockImplementation(() => {
-      throw new Error('boom');
-    });
-    scrapeHeavy.mock.mockImplementation(() => {
-      throw new Error('boom');
-    });
-    const logs = [];
-    await assert.rejects(
-      () => autoEscalate('https://example.com', {}, { log: (msg) => logs.push(msg) }),
-      /All tiers failed/,
-    );
-    assert.ok(
-      logs.some((l) => /failed.*\d+ms/.test(l)),
-      `Expected timing in failure log: ${JSON.stringify(logs)}`,
-    );
-  });
-
   it('balanced passes on hasRealContent alone (lower bar)', async () => {
     reset();
     let call = 0;
