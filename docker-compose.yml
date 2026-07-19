@@ -1,0 +1,16 @@
+services:
+  pagehaul:
+    build: .
+    ports:
+      - "7717:7717"
+    environment:
+      - PAGEHAUL_HOST=127.0.0.1
+      # PAGEHAUL_API_KEY=your-key-here  # Required when binding externally
+    restart: unless-stopped
+    # Uncomment for Chromium sandbox on hosts that need it:
+    # cap_add:
+    #   - SYS_ADMIN
+    deploy:
+      resources:
+        limits:
+          memory: 2G
