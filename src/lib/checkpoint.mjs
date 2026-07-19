@@ -7,7 +7,7 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import * as os from 'node:os';
+import { validatePath } from './ssrf.mjs';
 
 const CHECKPOINT_VERSION = 1;
 
@@ -108,24 +108,7 @@ export function hasCheckpoint(checkpointPath) {
  */
 export function createCheckpointPath(seedUrl, outputDir) {
   const dir = outputDir || process.cwd();
-  // Path traversal guard — match scrape.mjs lines 198-207 pattern
-  const resolvedDir = path.resolve(dir);
-  let realDir;
-  try {
-    realDir = fs.realpathSync(resolvedDir);
-  } catch {
-    realDir = resolvedDir;
-  }
-  const cwd = process.cwd() + path.sep;
-  const home = os.homedir() + path.sep;
-  if (
-    !realDir.startsWith(cwd) &&
-    realDir !== cwd.slice(0, -1) &&
-    !realDir.startsWith(home) &&
-    realDir !== home.slice(0, -1)
-  ) {
-    throw new Error(`Checkpoint directory outside safe boundary: ${dir}`);
-  }
+  const realDir = validatePath(dir);
   const hash = createHash('sha256').update(seedUrl).digest('hex').slice(0, 12);
   return path.join(realDir, `.checkpoint-${hash}.json`);
 }

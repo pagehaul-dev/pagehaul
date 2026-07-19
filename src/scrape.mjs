@@ -33,7 +33,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import { fileURLToPath } from 'node:url';
-import { validateUrl, redactUrl } from './lib/ssrf.mjs';
+import { validateUrl, redactUrl, validatePath } from './lib/ssrf.mjs';
 import { cacheRead, cacheWrite } from './lib/cache.mjs';
 import { rateLimit, withRetry } from './lib/retry.mjs';
 import { TIER_ORDER, TIER_FETCH, autoEscalate } from './lib/engine.mjs';
@@ -222,24 +222,7 @@ async function runScrape(
   if (!noCache) cacheWrite(url, tier, format, output, selector);
 
   if (out) {
-    // Security: resolve symlinks and validate output path stays within safe boundaries
-    const resolvedOut = path.resolve(out);
-    let realOut;
-    try {
-      realOut = fs.realpathSync(resolvedOut);
-    } catch {
-      realOut = resolvedOut;
-    }
-    const cwd = process.cwd() + path.sep;
-    const home = os.homedir() + path.sep;
-    if (
-      !realOut.startsWith(cwd) &&
-      realOut !== cwd.slice(0, -1) &&
-      !realOut.startsWith(home) &&
-      realOut !== home.slice(0, -1)
-    ) {
-      throw new Error(`Output path outside working directory: ${out}`);
-    }
+    const realOut = validatePath(out);
     fs.writeFileSync(realOut, output, 'utf8');
     log(`[saved to: ${out}]`);
   }

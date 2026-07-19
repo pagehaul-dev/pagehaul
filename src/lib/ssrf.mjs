@@ -9,6 +9,9 @@
 
 import { promises as dns } from 'node:dns';
 import * as net from 'node:net';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import * as os from 'node:os';
 
 // ─── BLOCKED IP RANGES (built at module load via net.BlockList) ──────────────
 // Covers all RFC 1918, RFC 5735, RFC 5737, RFC 6598, RFC 6890, CGNAT,
@@ -271,4 +274,36 @@ export function stripUrlCredentials(url) {
   } catch {
     return url;
   }
+}
+
+// ─── PATH TRAVERSAL GUARD ──────────────────────────────────────────────────
+// Shared validation for file paths — prevents writes outside safe boundaries.
+// Used by checkpoint.mjs (checkpoint files) and scrape.mjs (output files).
+
+/**
+ * Validate a file path is within allowed directories (cwd or homedir).
+ * Resolves symlinks via realpathSync. Fail-closed: throws on escape.
+ * @param {string} filePath - The path to validate
+ * @returns {string} Resolved realpath
+ * @throws {Error} If path escapes allowed directories
+ */
+export function validatePath(filePath) {
+  const resolved = path.resolve(filePath);
+  let real;
+  try {
+    real = fs.realpathSync(resolved);
+  } catch {
+    real = resolved;
+  }
+  const cwd = process.cwd() + path.sep;
+  const home = os.homedir() + path.sep;
+  if (
+    !real.startsWith(cwd) &&
+    real !== cwd.slice(0, -1) &&
+    !real.startsWith(home) &&
+    real !== home.slice(0, -1)
+  ) {
+    throw new Error(`Path outside safe boundary: ${filePath}`);
+  }
+  return real;
 }
