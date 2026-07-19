@@ -34,6 +34,43 @@ export function _untrackBrowser(b) {
   _activeBrowsers.delete(b);
 }
 
+// ─── Circuit Breaker (per-engine) ─────────────────────────────────────────
+// why: prevents wasting ~200MB per Chromium launch when browser is systematically broken.
+// Per-engine Map — Chromium failing doesn't block Firefox fallback.
+const _circuitBreakers = new Map();
+
+function checkCircuitBreaker(engineName) {
+  const cb = _circuitBreakers.get(engineName);
+  if (!cb || cb.state === 'CLOSED') return true;
+  if (cb.state === 'OPEN') {
+    if (Date.now() - cb.lastTrip > 60_000) {
+      cb.state = 'HALF_OPEN';
+      cb.halfOpenProbeInFlight = false;
+      return true;
+    }
+    return false;
+  }
+  // HALF_OPEN: only one probe per engine (prevents thundering herd)
+  if (cb.halfOpenProbeInFlight) return false;
+  cb.halfOpenProbeInFlight = true;
+  return true;
+}
+
+function recordBrowserFailure(engineName) {
+  let cb = _circuitBreakers.get(engineName);
+  if (!cb) cb = { state: 'CLOSED', failures: 0, lastTrip: 0, halfOpenProbeInFlight: false };
+  cb.failures++;
+  if (cb.failures >= 3) { cb.state = 'OPEN'; cb.lastTrip = Date.now(); }
+  _circuitBreakers.set(engineName, cb);
+}
+
+function recordBrowserSuccess(engineName) {
+  _circuitBreakers.delete(engineName);
+}
+
+// why: test-only — not part of public API
+export function resetCircuitBreakers() { _circuitBreakers.clear(); }
+
 /**
  * Trigger shutdown: abort in-flight requests, force-close active browsers.
  * Call this from the CLI signal handler instead of process.exit().
@@ -484,6 +521,10 @@ async function launchScrape(
     const engine = engines[idx];
     let browser, context;
     try {
+      if (!checkCircuitBreaker(engine.name)) {
+        console.warn(`[browser] ${engine.name} circuit breaker OPEN — skipping`);
+        continue;
+      }
       if (session) {
         // why: persistent context — preserves cookies/localStorage across scrapes.
         // launchPersistentContext returns context directly (no separate Browser).
@@ -513,9 +554,11 @@ async function launchScrape(
         solveCf,
       });
 
+      recordBrowserSuccess(engine.name);
       return content;
     } catch (err) {
       console.error(`[browser] ${engine.name} failed: ${err.message} (url: ${redactUrl(url)})`);
+      recordBrowserFailure(engine.name);
       if (idx === engines.length - 1) throw err;
     } finally {
       if (browser) _untrackBrowser(browser);
