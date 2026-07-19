@@ -3,7 +3,6 @@
 // Reuses one Chromium instance with incognito contexts for batch scraping.
 // Extracted from browser.mjs — one-directional dependency (pool → browser).
 
-import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import {
@@ -14,6 +13,7 @@ import {
   _untrackBrowser,
   CHROMIUM_COMMON_FLAGS,
 } from './browser.mjs';
+import { applyRebrowserPatches } from './patches.mjs';
 
 // ─── Browser Pool ─────────────────────────────────────────────────────────────
 
@@ -66,32 +66,7 @@ export async function createBrowserPool(opts = {}) {
   const mutex = _createMutex();
   let _urlCount = 0;
 
-  // why: rebrowser-patches applied once at pool creation (same as launchScrape)
-  // SEC-041: version allowlist prevents supply-chain RCE via compromised rebrowser-patches.
-  if (!isFirefox) {
-    try {
-      const _rpPkg = require('rebrowser-patches/package.json');
-      const SAFE_VERSIONS = ['1.0.19'];
-      if (!SAFE_VERSIONS.includes(_rpPkg.version)) {
-        console.warn?.(
-          `[pool] rebrowser-patches v${_rpPkg.version} not in allowlist (${SAFE_VERSIONS.join(',')}) — skipping`,
-        );
-      } else {
-        execFileSync(
-          process.execPath,
-          [
-            require.resolve('rebrowser-patches/scripts/patcher.js'),
-            'patch',
-            '--packageName',
-            'playwright-core',
-          ],
-          { cwd: new URL('..', import.meta.url).pathname, stdio: 'ignore', timeout: 15000 },
-        );
-      }
-    } catch (e) {
-      console.warn?.('[pagehaul] rebrowser-patches failed (non-fatal):', e.message);
-    }
-  }
+  applyRebrowserPatches(isFirefox);
 
   // why: launch helper — extracted so borrow() can re-launch after TTL restart
   async function _launchBrowser() {
