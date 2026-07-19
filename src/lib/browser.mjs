@@ -74,11 +74,6 @@ function recordBrowserSuccess(engineName) {
   _circuitBreakers.delete(engineName);
 }
 
-// why: test-only — not part of public API
-export function resetCircuitBreakers() {
-  _circuitBreakers.clear();
-}
-
 /**
  * Trigger shutdown: abort in-flight requests, force-close active browsers.
  * Call this from the CLI signal handler instead of process.exit().
@@ -95,12 +90,6 @@ export function triggerShutdown(logFn = (msg) => _browserLog.error(msg)) {
     }
     _activeBrowsers.clear();
   }
-}
-
-/** Reset the abort controller (for test isolation only). */
-export function _resetAbortController() {
-  _abortCtrl = new AbortController();
-  _activeBrowsers.clear();
 }
 
 // why: viewport emulate Android Chrome — sites serve mobile layouts
@@ -184,23 +173,7 @@ export function _getEffectiveBaseFlags() {
   return _effectiveBaseFlags;
 }
 
-// SEC-050: WebRTC leak protection — block WebRTC when using proxy
-// why: without this, Chromium can bypass proxy via STUN/TURN, leaking real IP
-export function _getWebRtcFlags(proxyActive) {
-  if (!proxyActive) return [];
-  return [
-    '--disable-webrtc',
-    '--disable-webrtc-multiple-routes',
-    '--disable-webrtc-hw-encoding',
-    '--disable-webrtc-hw-decoding',
-    '--disable-webrtc-encryption',
-  ];
-}
 
-// why: exported for testing
-export function _resetFlagsCache() {
-  _effectiveBaseFlags = null;
-}
 
 // why: shared Chromium flags — both tiers block new windows and limit disk cache.
 // Balanced adds aggressive cache flags for lower RAM on 2.7GB devices.
