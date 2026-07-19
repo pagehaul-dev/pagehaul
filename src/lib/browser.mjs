@@ -63,7 +63,10 @@ function recordBrowserFailure(engineName) {
   let cb = _circuitBreakers.get(engineName);
   if (!cb) cb = { state: 'CLOSED', failures: 0, lastTrip: 0, halfOpenProbeInFlight: false };
   cb.failures++;
-  if (cb.failures >= 3) { cb.state = 'OPEN'; cb.lastTrip = Date.now(); }
+  if (cb.failures >= 3) {
+    cb.state = 'OPEN';
+    cb.lastTrip = Date.now();
+  }
   _circuitBreakers.set(engineName, cb);
 }
 
@@ -72,7 +75,9 @@ function recordBrowserSuccess(engineName) {
 }
 
 // why: test-only — not part of public API
-export function resetCircuitBreakers() { _circuitBreakers.clear(); }
+export function resetCircuitBreakers() {
+  _circuitBreakers.clear();
+}
 
 /**
  * Trigger shutdown: abort in-flight requests, force-close active browsers.
