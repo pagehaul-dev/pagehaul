@@ -16,6 +16,8 @@ import { withRetry } from './lib/retry.mjs';
 import { fetchAndExtract } from './lib/extract.mjs';
 import { VERSION } from './lib/version.mjs';
 import { recordScrape, handleMetricsResponse } from './lib/metrics.mjs';
+import { createLogger } from './lib/logger.mjs';
+const log = createLogger({ module: 'serve' });
 const VALID_TIERS = ['auto', 'ultralight', 'light', 'balanced', 'heavy'];
 const VALID_FORMATS = ['markdown', 'html', 'json'];
 
@@ -351,7 +353,7 @@ async function handleScrape(req, res) {
   } catch (err) {
     // ponytail: log with redacted URL — never echo credentials in error output
     const redacted = params?.url ? redactUrl(params.url) : 'unknown';
-    console.error(`[serve] scrape error: ${err.message} (url: ${redacted})`);
+    log.error(`scrape error: ${err.message} (url: ${redacted})`);
     recordScrape('error');
     // why: generic error to client — prevents leaking internal hostnames from SSRF redirect blocks,
     // implementation details, or upstream response status codes.
@@ -534,7 +536,7 @@ async function handleCrawl(req, res) {
     }
   } catch (err) {
     // ponytail: generic error — err.message may leak internal paths/details
-    console.error(`[serve] crawl error: ${err.message} (url: ${redactUrl(url)})`);
+    log.error(`crawl error: ${err.message} (url: ${redactUrl(url)})`);
     res.write(JSON.stringify({ $error: 'Crawl failed (details logged server-side)' }) + '\n');
     recordScrape('error');
   } finally {
@@ -598,7 +600,7 @@ export async function startServer({ port = 7717, host } = {}) {
       await handleRequest(req, res);
     } catch (err) {
       // why: catch-all — never let an unhandled error kill the server process
-      console.error(`[serve] unhandled: ${err.message}`);
+      log.error(`unhandled: ${err.message}`);
       if (!res.headersSent) jsonRes(res, 500, { ok: false, error: 'Internal server error' });
     }
   });
@@ -612,7 +614,7 @@ export async function startServer({ port = 7717, host } = {}) {
   const shutdown = async () => {
     if (shuttingDown) return;
     shuttingDown = true;
-    console.error(`\n[serve] shutting down...`);
+    log.info('shutting down...');
     try {
       const { closeBrowserPool } = await import('./lib/browser-pool.mjs');
       const { triggerShutdown } = await import('./lib/browser.mjs');
@@ -639,7 +641,7 @@ export async function startServer({ port = 7717, host } = {}) {
     server.headersTimeout = 15_000; // 15s to receive full headers (Slowloris defense)
     server.requestTimeout = 120_000; // 120s per request (longest is heavy tier scrape)
     server.listen(port, host, () => {
-      console.error(`pagehaul server v${VERSION} listening on http://${host}:${port}`);
+      log.info(`server v${VERSION} listening on http://${host}:${port}`);
       // why: warn on non-loopback — traffic is unencrypted HTTP with no TLS
       if (host !== '127.0.0.1' && host !== '::1' && host !== 'localhost') {
         console.error(
