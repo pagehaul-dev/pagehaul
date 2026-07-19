@@ -12,6 +12,10 @@ import { createDomainRateLimiter } from './retry.mjs';
 import { readFileSync } from 'node:fs';
 import * as cheerio from 'cheerio';
 
+// ponytail: memory guard — 2.7GB device; warn at 200MB RSS, hard-stop at 400MB RSS
+const MEMORY_WARN_MB = 200;
+const MEMORY_STOP_MB = 400;
+
 // ponytail: simple URL normalizer for dedup — strips fragment, trailing slash,
 // lowercases hostname to prevent duplicate crawls for case-variant URLs.
 function norm(url) {
@@ -205,6 +209,16 @@ export async function* crawl(seedUrl, opts = {}) {
     if (limiter) limiter.release();
 
     pagesFetched++;
+
+    // Memory guard — prevent OOM on 2.7GB devices during large crawls
+    const rssMB = Math.round(process.memoryUsage().rss / 1024 / 1024);
+    if (rssMB > MEMORY_STOP_MB) {
+      log(`[crawl] memory limit reached (${rssMB}MB RSS > ${MEMORY_STOP_MB}MB), stopping`);
+      break;
+    }
+    if (rssMB > MEMORY_WARN_MB) {
+      log(`[crawl] WARNING: high memory usage (${rssMB}MB RSS)`);
+    }
 
     // Extract links using cheerio
     const $ = cheerio.load(html);
