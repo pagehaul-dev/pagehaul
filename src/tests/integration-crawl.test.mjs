@@ -173,24 +173,6 @@ describe('integration: session directory operations', () => {
       clearSession(name);
     }
   });
-
-  it('lists and clears sessions', async () => {
-    const { getSessionDir, listSessions, clearSession, hasSession } =
-      await import('../lib/session.mjs');
-    const name = `integ-list-${Date.now()}`;
-    try {
-      getSessionDir(name);
-      const sessions = listSessions();
-      assert.ok(sessions.includes(name), 'session appears in list');
-      assert.ok(hasSession(name), 'hasSession returns true');
-
-      clearSession(name);
-      assert.ok(!hasSession(name), 'hasSession returns false after clear');
-    } catch {
-      clearSession(name);
-      throw new Error('test failed');
-    }
-  });
 });
 
 // ─── Proxy strategy switching ────────────────────────────────────────────────

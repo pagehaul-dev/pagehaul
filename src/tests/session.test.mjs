@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { getSessionDir, clearSession, listSessions, hasSession } from '../lib/session.mjs';
+import { getSessionDir, clearSession } from '../lib/session.mjs';
 
 const TEST_SESSIONS = [];
 
@@ -53,43 +53,14 @@ describe('getSessionDir', () => {
   });
 });
 
-describe('hasSession', () => {
-  it('returns true for existing session', () => {
-    const name = `test-has-${Date.now()}`;
-    trackName(name);
-    getSessionDir(name);
-    assert.equal(hasSession(name), true);
-  });
-
-  it('returns false for nonexistent session', () => {
-    assert.equal(hasSession('nonexistent-session-xyz'), false);
-  });
-});
-
-describe('listSessions', () => {
-  it('lists created sessions', () => {
-    const name = `test-list-${Date.now()}`;
-    trackName(name);
-    getSessionDir(name);
-    const sessions = listSessions();
-    assert.ok(sessions.includes(name));
-  });
-
-  it('returns empty array when no sessions exist', () => {
-    // Just verify it returns an array
-    const sessions = listSessions();
-    assert.ok(Array.isArray(sessions));
-  });
-});
-
 describe('clearSession', () => {
   it('deletes session directory', () => {
     const name = `test-clear-${Date.now()}`;
     trackName(name);
-    getSessionDir(name);
-    assert.equal(hasSession(name), true);
+    const dir = getSessionDir(name);
+    assert.ok(fs.existsSync(dir), 'session dir exists after creation');
     clearSession(name);
-    assert.equal(hasSession(name), false);
+    assert.ok(!fs.existsSync(dir), 'session dir gone after clear');
   });
 
   it('is idempotent — clearing nonexistent session is safe', () => {
