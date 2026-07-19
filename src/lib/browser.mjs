@@ -11,6 +11,9 @@ const require = createRequire(import.meta.url);
 import { validateFinalUrl, redactUrl } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
+import { createLogger } from './logger.mjs';
+
+const _browserLog = createLogger({ module: 'browser' });
 
 // why: signal handling — module-level AbortController lets the CLI signal shutdown.
 // launchScrape() checks abort.signal before each browser operation.
@@ -76,7 +79,7 @@ export function resetCircuitBreakers() { _circuitBreakers.clear(); }
  * Call this from the CLI signal handler instead of process.exit().
  * @param {Function} [logFn] - Logger for shutdown messages
  */
-export function triggerShutdown(logFn = console.error) {
+export function triggerShutdown(logFn = (msg) => _browserLog.error(msg)) {
   if (!_abortCtrl.signal.aborted) {
     _abortCtrl.abort();
   }
@@ -522,7 +525,7 @@ async function launchScrape(
     let browser, context;
     try {
       if (!checkCircuitBreaker(engine.name)) {
-        console.warn(`[browser] ${engine.name} circuit breaker OPEN — skipping`);
+        _browserLog.warn(`${engine.name} circuit breaker OPEN — skipping`);
         continue;
       }
       if (session) {
@@ -557,7 +560,7 @@ async function launchScrape(
       recordBrowserSuccess(engine.name);
       return content;
     } catch (err) {
-      console.error(`[browser] ${engine.name} failed: ${err.message} (url: ${redactUrl(url)})`);
+      _browserLog.error(`${engine.name} failed: ${err.message}`, { url: redactUrl(url) });
       recordBrowserFailure(engine.name);
       if (idx === engines.length - 1) throw err;
     } finally {
