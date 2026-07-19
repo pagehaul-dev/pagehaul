@@ -26,13 +26,10 @@ export const FIXTURES = {
 </body>
 </html>`,
 
-  /** Page with JS-rendered content (simulates SPA shell) */
-  jsRendered: `<!DOCTYPE html>
-<html><head><title>SPA Test</title></head>
-<body>
-<div id="app"><noscript>Enable JavaScript</noscript></div>
-<script>document.getElementById('app').innerHTML='<h1>Dynamic Content</h1><p>Loaded via JS</p>';</script>
-</body></html>`,
+  /** Minimal valid HTML */
+  minimalHtml: `<!DOCTYPE html>
+<html><head><title>Minimal</title></head>
+<body><p>Minimal content</p></body></html>`,
 
   /** Page with dangerous tags (for cleanHtml/adversarial testing) */
   dangerousHtml: `<!DOCTYPE html>
@@ -49,11 +46,6 @@ export const FIXTURES = {
 <a href="javascript:alert('xss')">Click</a>
 <p onclick="alert('xss')">Text</p>
 </body></html>`,
-
-  /** Minimal valid HTML */
-  minimalHtml: `<!DOCTYPE html>
-<html><head><title>Minimal</title></head>
-<body><p>Minimal content</p></body></html>`,
 
   /** HTML with tables */
   tableHtml: `<!DOCTYPE html>
@@ -97,66 +89,18 @@ const DEFAULT_ROUTES = {
   '/': (req, res) => respond(res, 200, 'text/html', FIXTURES.staticHtml),
   '/html': (req, res) => respond(res, 200, 'text/html', FIXTURES.staticHtml),
   '/minimal': (req, res) => respond(res, 200, 'text/html', FIXTURES.minimalHtml),
-  '/js-rendered': (req, res) => respond(res, 200, 'text/html', FIXTURES.jsRendered),
-  '/dangerous': (req, res) => respond(res, 200, 'text/html', FIXTURES.dangerousHtml),
-  '/tables': (req, res) => respond(res, 200, 'text/html', FIXTURES.tableHtml),
   '/metadata': (req, res) => respond(res, 200, 'text/html', FIXTURES.metadataHtml),
   '/text': (req, res) => respond(res, 200, 'text/plain', 'Plain text content here'),
   '/json': (req, res) => respond(res, 200, 'application/json', '{"key":"value"}'),
-  '/binary': (req, res) =>
-    respond(res, 200, 'application/octet-stream', Buffer.from([0x00, 0x01, 0x02])),
   '/image': (req, res) => respond(res, 200, 'image/png', Buffer.from([0x89, 0x50, 0x4e, 0x47])),
-  '/pdf': (req, res) => respond(res, 200, 'application/pdf', '%PDF-1.4 fake'),
-  '/markdown': (req, res) => respond(res, 200, 'text/markdown', '# Hello\n\nMarkdown content'),
-  '/xml': (req, res) => respond(res, 200, 'application/xml', '<?xml version="1.0"?><root/>'),
   '/empty': (req, res) => respond(res, 200, 'text/html', ''),
   '/404': (req, res) => respond(res, 404, 'text/html', '<h1>Not Found</h1>'),
   '/500': (req, res) => respond(res, 500, 'text/html', '<h1>Server Error</h1>'),
-  '/503': (req, res) => respond(res, 503, 'text/html', '<h1>Service Unavailable</h1>'),
-  '/headers': (req, res) => {
-    const headers = Object.fromEntries(Object.entries(req.headers));
-    respond(res, 200, 'application/json', JSON.stringify(headers));
-  },
-  '/user-agent': (req, res) => {
-    respond(
-      res,
-      200,
-      'application/json',
-      JSON.stringify({ 'user-agent': req.headers['user-agent'] || '' }),
-    );
-  },
-  '/redirect-1': (req, res) => {
-    res.writeHead(302, { location: '/redirect-2' });
-    res.end();
-  },
-  '/redirect-2': (req, res) => {
-    res.writeHead(302, { location: '/html' });
-    res.end();
-  },
-  '/redirect-loop-a': (req, res) => {
-    res.writeHead(302, { location: '/redirect-loop-b' });
-    res.end();
-  },
-  '/redirect-loop-b': (req, res) => {
-    res.writeHead(302, { location: '/redirect-loop-a' });
-    res.end();
-  },
   '/redirect-ssrf': (req, res) => {
     res.writeHead(302, { location: 'http://127.0.0.1/admin' });
     res.end();
   },
-  '/slow': (req, res) => {
-    setTimeout(() => respond(res, 200, 'text/html', FIXTURES.staticHtml), 2000);
-  },
-  '/delay-5': (req, res) => {
-    setTimeout(() => respond(res, 200, 'text/html', FIXTURES.staticHtml), 5000);
-  },
 };
-
-// ─── Rate Limiter ───────────────────────────────────────────────────────────
-
-let _rateLimitCount = 0;
-const RATE_LIMIT_MAX = 5;
 
 // ─── Server Factory ─────────────────────────────────────────────────────────
 
@@ -171,22 +115,9 @@ export async function createMockServer(opts = {}) {
   const routes = { ...DEFAULT_ROUTES, ...opts.routes };
   const prefix = opts.prefix || '';
 
-  // Rate limit counter per server instance
-  let rateLimitCount = 0;
-
   const server = createServer((req, res) => {
     const url = new URL(req.url, `http://localhost`);
     const path = prefix + url.pathname;
-
-    // Rate limiting endpoint
-    if (path === '/rate-limited') {
-      rateLimitCount++;
-      if (rateLimitCount > RATE_LIMIT_MAX) {
-        res.writeHead(429, { 'retry-after': '1' });
-        res.end('Too Many Requests');
-        return;
-      }
-    }
 
     const handler = routes[path] || routes[url.pathname];
     if (handler) {
