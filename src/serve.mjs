@@ -178,45 +178,48 @@ export { checkRateLimit, RATE_MAX, normalizeIp };
 const _inflight = new Map();
 
 // ─── CONCURRENCY SEMAPHORE ───────────────────────────────────────────────────
+// why: factory deduplicates two structurally identical semaphores (scrape + crawl)
+function createSemaphore(max, timeout, label) {
+  let active = 0;
+  const queue = [];
+  return {
+    acquire() {
+      if (active < max) {
+        active++;
+        return Promise.resolve();
+      }
+      let resolve;
+      const wait = new Promise((r) => {
+        resolve = r;
+        queue.push(resolve);
+      });
+      const timer = new Promise((_, reject) =>
+        setTimeout(() => {
+          const idx = queue.indexOf(resolve);
+          if (idx !== -1) queue.splice(idx, 1);
+          reject(new Error(`${label} — too many concurrent operations`));
+        }, timeout),
+      );
+      return Promise.race([wait, timer]);
+    },
+    release() {
+      active--;
+      if (queue.length) {
+        active++;
+        queue.shift()();
+      }
+    },
+  };
+}
+
 // why: limits concurrent browser scrapes to 2. Each Chromium instance costs ~200-350MB RAM.
 // On a 2.7GB device, 3+ concurrent scrapes trigger OOM kills.
 const MAX_CONCURRENT = 2;
-let _active = 0;
-const _queue = [];
-
-async function acquire(timeout = 30000) {
-  if (_active < MAX_CONCURRENT) {
-    _active++;
-    return;
-  }
-  // why: timeout prevents permanent DoS from slow scrapes filling the queue
-  // release() handles _active++ when waking a queued waiter
-  let resolve;
-  const wait = new Promise((r) => {
-    resolve = r;
-    _queue.push(resolve);
-  });
-  const timer = new Promise((_, reject) =>
-    setTimeout(() => {
-      // why: remove orphaned resolver — without this, a later release() invokes
-      // the stale resolver, permanently incrementing _active without work
-      const idx = _queue.indexOf(resolve);
-      if (idx !== -1) _queue.splice(idx, 1);
-      reject(new Error('semaphore timeout — too many concurrent scrapes'));
-    }, timeout),
-  );
-  await Promise.race([wait, timer]);
-}
-
-function release() {
-  _active--;
-  if (_queue.length) {
-    _active++;
-    _queue.shift()();
-  }
-}
+const scrapeSemaphore = createSemaphore(MAX_CONCURRENT, 30000, 'semaphore timeout — too many concurrent scrapes');
 
 // why: exports for testing — not part of public API
+const acquire = scrapeSemaphore.acquire.bind(scrapeSemaphore);
+const release = scrapeSemaphore.release.bind(scrapeSemaphore);
 export { acquire, release, MAX_CONCURRENT };
 
 function handleRoot(_req, res) {
