@@ -484,7 +484,13 @@ pagehaul/
 │   │   ├── version.mjs         # Version constant
 │   │   └── mcp.mjs             # MCP server (stdio, 4 tools)
 │   ├── tests/
-│   │   ├── scrape.test.mjs       # Core unit tests (SSRF, quality, format, CLI, UA, proxy, robots, CAPTCHA)
+│   │   ├── scrape.test.mjs       # Residual (split into per-module files below)
+│   │   ├── ssrf.test.mjs         # SSRF validation, URL redaction
+│   │   ├── quality.test.mjs      # Content quality, CAPTCHA detection
+│   │   ├── format-extract.test.mjs # HTML cleaning, markdown, metadata, extract
+│   │   ├── ua-proxy.test.mjs     # User-agent rotation, proxy list
+│   │   ├── args-config.test.mjs  # CLI args, config parsing, path traversal
+│   │   ├── cache-robots.test.mjs # Cache keys, URL normalization, robots.txt
 │   │   ├── serve.test.mjs        # Server tests (query parsing, CORS, SSRF)
 │   │   ├── engine.test.mjs       # Tier engine (autoEscalate, quality gates, CAPTCHA/login/SPA)
 │   │   ├── retry.test.mjs        # Retry + rate limit (error classification, backoff, timing)

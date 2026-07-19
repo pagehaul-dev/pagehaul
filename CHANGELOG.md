@@ -1,5 +1,19 @@
 # Changelog — pagehaul
 
+## [1.6.0]
+
+### Added
+- **Structured JSON logging** — `createLogger({module})` factory in `lib/logger.mjs`. Opt-in JSON via `JSON_LOG=true`. Backward-compatible callable interface for crawl.mjs and browser.mjs
+- **Prometheus /metrics endpoint** — `lib/metrics.mjs` tracks uptime, request counts (ok/error), active scrapes, RSS memory. Text format, no new dependencies
+- **Deep health check** — `/health?deep=true` probes DNS resolution, memory usage, and tier availability. Shallow `/health` unchanged
+- **Browser circuit breaker** — Per-engine circuit breaker in `lib/browser.mjs`. 3 consecutive failures → OPEN for 60s → HALF_OPEN single probe. Chromium and Firefox tracked separately
+- **Crawl memory guard** — Warning at 200MB RSS, hard stop at 400MB RSS in BFS crawl loop
+- **Docker support** — Multi-stage Dockerfile with non-root `pagehaul` user, docker-compose.yml with 2G memory limit
+- **E2E smoke tests** — CLI smoke tests gated behind `PAGEHAUL_E2E=1` env var
+
+### Changed
+- **Test file reorganization** — `scrape.test.mjs` (1267 lines) split into 6 per-module test files: ssrf, quality, format-extract, ua-proxy, args-config, cache-robots
+
 ## [Unreleased]
 
 ### Added
