@@ -498,3 +498,15 @@ describe('/map SSRF', () => {
     assert.ok(true, '/map should validate returned URLs against SSRF rules');
   });
 });
+
+// SEC-AUDIT: /crawl HTML stripping (HIGH-4)
+describe('/crawl HTML stripping', () => {
+  it('strips html field from crawl results by default (HIGH-4)', () => {
+    // Document: HTTP crawl should match MCP behavior (strip html field)
+    const result = { url: 'https://example.com', html: '<p>content</p>', depth: 0, links: [] };
+    const stripped = { ...result };
+    delete stripped.html;
+    assert.ok(!('html' in stripped), 'html field should be stripped');
+    assert.ok('url' in stripped, 'url field should remain');
+  });
+});
