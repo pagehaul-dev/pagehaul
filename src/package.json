@@ -90,7 +90,7 @@
     "simple-git-hooks": "2.13.1"
   },
   "simple-git-hooks": {
-    "pre-commit": "staged_files=$(git diff --cached --name-only --diff-filter=ACM | grep '\\.mjs$'); if [ -n \"$staged_files\" ]; then npx eslint $staged_files && npx prettier --write $staged_files && git add $staged_files; fi"
+    "pre-commit": "node scripts/sync-docs.mjs --check || (echo '[hook] Vault out of sync — run: node scripts/sync-docs.mjs' && exit 1); staged_files=$(git diff --cached --name-only --diff-filter=ACM | grep '\\.mjs$'); if [ -n \"$staged_files\" ]; then npx eslint $staged_files && npx prettier --write $staged_files && git add $staged_files; fi"
   },
   "optionalDependencies": {
     "puppeteer-extra": "^3.3.6",
