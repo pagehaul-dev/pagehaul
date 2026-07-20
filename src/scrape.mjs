@@ -273,8 +273,11 @@ async function runBatch(
     process.exit(1);
   }
 
+  // SEC-AUDIT: validate file path against traversal (MED-7)
+  const realFile = validatePath(file);
+
   const urls = fs
-    .readFileSync(file, 'utf8')
+    .readFileSync(realFile, 'utf8')
     .split('\n')
     .map((l) => l.trim())
     .filter((l) => l && !l.startsWith('#'));
@@ -468,6 +471,8 @@ async function runCrawl(merged) {
   // Checkpoint options
   const checkpoint = !!merged.checkpoint;
   let checkpointPath = merged['checkpoint-path'] || null;
+  // SEC-AUDIT: validate checkpoint-path against traversal (MED-7)
+  if (checkpointPath) checkpointPath = validatePath(checkpointPath);
   let checkpointInterval = parseInt(merged['checkpoint-interval'] || '10', 10);
   if (isNaN(checkpointInterval) || checkpointInterval < 1) checkpointInterval = 10;
 
@@ -489,7 +494,8 @@ async function runCrawl(merged) {
       checkpoint,
       checkpointPath,
       checkpointInterval,
-      tierHintFile: merged['tier-hint'] || null,
+      // SEC-AUDIT: validate tier-hint path against traversal (MED-7)
+      tierHintFile: merged['tier-hint'] ? validatePath(merged['tier-hint']) : null,
       throttle: parseInt(merged.throttle || '0', 10) || 0,
       maxConcurrent: Math.min(parseInt(merged['max-concurrent'] || '3', 10) || 3, 10),
     })) {
@@ -595,7 +601,9 @@ async function main() {
 
   // why: --proxy-list creates a rotator; each URL gets the next proxy
   const proxyStrategy = merged['proxy-strategy'] || 'round-robin';
-  const proxyData = merged['proxy-list'] ? loadProxyList(merged['proxy-list']) : null;
+  // SEC-AUDIT: validate proxy-list path against traversal (MED-7)
+  const proxyListPath = merged['proxy-list'] ? validatePath(merged['proxy-list']) : null;
+  const proxyData = proxyListPath ? loadProxyList(proxyListPath) : null;
   const rotator = proxyData
     ? createRotator(proxyData.urls, { strategy: proxyStrategy, weights: proxyData.weights })
     : null;
