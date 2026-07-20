@@ -597,7 +597,10 @@ async function handleCrawl(req, res) {
       maxConcurrent,
       checkRobots,
     })) {
-      res.write(JSON.stringify(result) + '\n');
+      // SEC-AUDIT: strip html field to match MCP behavior (HIGH-4)
+      // Raw HTML is unsanitized and can contain XSS payloads if rendered.
+      const { html: _html, ...safeResult } = result; // eslint-disable-line no-unused-vars -- SEC-AUDIT: explicit destructure to strip html (HIGH-4)
+      res.write(JSON.stringify(safeResult) + '\n');
     }
   } catch (err) {
     // ponytail: generic error — err.message may leak internal paths/details
