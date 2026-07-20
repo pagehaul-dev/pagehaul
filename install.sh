@@ -415,8 +415,9 @@ echo -e "${YELLOW}[4/6] Installing npm packages...${NC}"
 cd "$INSTALL_DIR/src"
 # SEC-055: --ignore-scripts prevents supply-chain attacks via postinstall hooks
 npm ci --ignore-scripts --loglevel=error 2>&1 | tail -3
-echo "  Running postinstall scripts separately..."
-npm rebuild --ignore-scripts=false 2>&1 | tail -3 || true
+# SEC-AUDIT: removed npm rebuild --ignore-scripts=false (MED-8)
+# Rebuild re-runs all postinstall scripts, defeating the initial --ignore-scripts.
+# pagehaul has no native addons — rebuild is unnecessary.
 
 # ─── Step 5: Apply platform patch (full profile only) ──────────────────────
 
