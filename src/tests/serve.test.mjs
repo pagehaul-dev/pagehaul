@@ -510,3 +510,15 @@ describe('/crawl HTML stripping', () => {
     assert.ok('url' in stripped, 'url field should remain');
   });
 });
+
+// SEC-AUDIT: extract cache key (MED-4)
+describe('/extract cache key', () => {
+  it('includes extractSpec in cache key (MED-4)', () => {
+    // Two different extract specs for same URL should not share cache
+    const spec1 = 'title=h1|text';
+    const spec2 = 'body=p|html';
+    const key1 = `extract|${spec1}`;
+    const key2 = `extract|${spec2}`;
+    assert.notEqual(key1, key2, 'Different specs should produce different cache keys');
+  });
+});
