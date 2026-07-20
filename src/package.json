@@ -5,8 +5,12 @@
   "type": "module",
   "sideEffects": false,
   "main": "./lib/index.mjs",
+  "types": "./lib/index.d.ts",
   "exports": {
-    ".": "./lib/index.mjs"
+    ".": {
+      "types": "./lib/index.d.ts",
+      "default": "./lib/index.mjs"
+    }
   },
   "files": [
     "lib/",
@@ -34,7 +38,8 @@
     "lint:fix": "eslint --fix lib/ serve.mjs scrape.mjs pagehaul.mjs",
     "format": "prettier --write '**/*.mjs' --ignore-path .gitignore",
     "format:check": "prettier --check '**/*.mjs' --ignore-path .gitignore",
-    "prepublishOnly": "npm test"
+    "prepublishOnly": "npm test",
+    "prepare": "simple-git-hooks"
   },
   "keywords": [
     "web-scraper",
@@ -81,7 +86,11 @@
     "eslint": "^10.7.0",
     "eslint-config-prettier": "^10.1.8",
     "globals": "^17.7.0",
-    "prettier": "^3.9.5"
+    "prettier": "^3.9.5",
+    "simple-git-hooks": "2.13.1"
+  },
+  "simple-git-hooks": {
+    "pre-commit": "staged_files=$(git diff --cached --name-only --diff-filter=ACM | grep '\\.mjs$'); if [ -n \"$staged_files\" ]; then npx eslint $staged_files && npx prettier --write $staged_files && git add $staged_files; fi"
   },
   "optionalDependencies": {
     "puppeteer-extra": "^3.3.6",

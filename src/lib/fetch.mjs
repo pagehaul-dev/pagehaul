@@ -7,7 +7,12 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
-import { validateFinalUrl, validateRedirectUrl, stripUrlCredentials as stripProxyCredentials } from './ssrf.mjs';
+import {
+  validateFinalUrl,
+  validateRedirectUrl,
+  stripUrlCredentials as stripProxyCredentials,
+  redactUrl,
+} from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 
 // ponytail: 50MB body cap — prevents OOM on 2.7GB device from large HTML/JSON responses
@@ -88,7 +93,7 @@ async function _fetchUltraLightImpl(url, options = {}) {
       if (!location) throw new Error(`Redirect ${response.status} without Location header`);
       const nextUrl = new URL(location, currentUrl).href;
       if (!(await validateRedirectUrl(nextUrl))) {
-        throw new Error(`SSRF blocked: redirect hop ${hop + 1} → ${new URL(nextUrl).hostname}`);
+        throw new Error(`SSRF blocked: redirect hop ${hop + 1} → ${redactUrl(nextUrl)}`);
       }
       currentUrl = nextUrl;
       continue;
@@ -105,7 +110,7 @@ async function _fetchUltraLightImpl(url, options = {}) {
 
     // ponytail: Content-Length upfront check — prevents OOM for known-size responses
     const cl = parseInt(response.headers.get('content-length') || '0', 10);
-    if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit (${cl} bytes)`);
+    if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
 
     // Binary content detection — prevents raw binary dump to stdout/terminal
     assertNotBinary(response);
@@ -115,7 +120,7 @@ async function _fetchUltraLightImpl(url, options = {}) {
     if (text.length > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
     return text;
   }
-  throw new Error(`Too many redirects (>${MAX_HOPS})`);
+  throw new Error(`Too many redirects — maximum hops exceeded`);
 }
 
 // ─── Tier 1: Light ──────────────────────────────────────────────────────────
@@ -158,7 +163,7 @@ async function _fetchLightImpl(url, options = {}) {
       // why: resolve relative redirects against current URL, then validate each hop
       const nextUrl = new URL(location, currentUrl).href;
       if (!(await validateRedirectUrl(nextUrl))) {
-        throw new Error(`SSRF blocked: redirect hop ${hop + 1} → ${new URL(nextUrl).hostname}`);
+        throw new Error(`SSRF blocked: redirect hop ${hop + 1} → ${redactUrl(nextUrl)}`);
       }
       currentUrl = nextUrl;
       continue;
@@ -170,7 +175,7 @@ async function _fetchLightImpl(url, options = {}) {
 
     // ponytail: Content-Length upfront check — prevents OOM for known-size responses
     const cl = parseInt(response.headers.get('content-length') || '0', 10);
-    if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit (${cl} bytes)`);
+    if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
 
     // Binary content detection — prevents raw binary dump to stdout/terminal
     assertNotBinary(response);
@@ -186,5 +191,5 @@ async function _fetchLightImpl(url, options = {}) {
     }
     return textRd;
   }
-  throw new Error(`Too many redirects (>${MAX_HOPS})`);
+  throw new Error(`Too many redirects — maximum hops exceeded`);
 }

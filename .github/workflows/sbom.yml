@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+name: SBOM Generation
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  sbom:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '24'
+
+      - name: Install dependencies
+        working-directory: src
+        run: npm ci --ignore-scripts
+
+      - name: Generate CycloneDX SBOM
+        working-directory: src
+        run: npx cdxgen@11.4.1 -o sbom.json -t npm --spec-version 1_5
+
+      - name: Attach SBOM to release
+        uses: softprops/action-gh-release@da05d552573ad5aba039eaac05058a918a7bf631 # v2.0.6
+        with:
+          files: src/sbom.json

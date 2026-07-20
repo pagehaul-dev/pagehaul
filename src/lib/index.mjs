@@ -3,12 +3,19 @@
 // Public API surface for using pagehaul as a library.
 // Import from 'pagehaul' or './lib/index.mjs' directly.
 
-export { validateUrl, redactUrl, clearDnsCache, stripUrlCredentials, validatePath } from './ssrf.mjs';
+export {
+  validateUrl,
+  redactUrl,
+  clearDnsCache,
+  stripUrlCredentials,
+  validatePath,
+} from './ssrf.mjs';
 export { autoEscalate, getRetryCount } from './engine.mjs';
 export { fetchAndExtract, extractStructured, parseExtractSpec } from './extract.mjs';
 export { crawl } from './crawl.mjs';
 export { fetchSitemap } from './robots.mjs';
 export { formatOutput } from './format.mjs';
+export { detectWaf } from './waf.mjs';
 export { VERSION } from './version.mjs';
 
 // why: scrapeUrl is the shared orchestration function used by MCP and HTTP — re-export for library consumers

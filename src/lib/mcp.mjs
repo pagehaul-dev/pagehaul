@@ -26,8 +26,10 @@ import { validateUrl, redactUrl } from './ssrf.mjs';
 const TOOLS = [
   {
     name: 'scrape',
+    title: 'Scrape URL',
     description:
       'Scrape a URL and return its content as Markdown, HTML, or JSON. Handles anti-bot detection, JavaScript rendering, and content extraction automatically.',
+    annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: 'object',
       properties: {
@@ -63,8 +65,10 @@ const TOOLS = [
   },
   {
     name: 'crawl',
+    title: 'BFS Crawl',
     description:
       'BFS crawl starting from a seed URL, returns pages with raw HTML, depth, and discovered links.',
+    annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: 'object',
       properties: {
@@ -117,8 +121,10 @@ const TOOLS = [
   },
   {
     name: 'extract',
+    title: 'Extract Data',
     description:
       'Extract structured data from a URL using CSS selectors. Returns field values with source attribution.',
+    annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: 'object',
       properties: {
@@ -138,7 +144,9 @@ const TOOLS = [
   },
   {
     name: 'map',
+    title: 'Sitemap URLs',
     description: 'Get sitemap URLs for a domain. URLs are validated against SSRF protection.',
+    annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: 'object',
       properties: {
@@ -191,7 +199,7 @@ async function handleRequest(msg) {
     const { name, arguments: args } = params || {};
     const handler = TOOL_HANDLERS[name];
     if (!handler) {
-      return rpcError(id, -32602, `Unknown tool: ${name}`);
+      return rpcError(id, -32602, `Unknown tool`);
     }
     return _withTimeout(handler(args, id));
   }
@@ -214,10 +222,10 @@ const _withTimeout = (promise, ms = 120000) => {
 // ─── Tool handlers ───────────────────────────────────────────────────────────
 
 // SEC-051: sanitized error responses — err.message may leak internal paths/details
+// ponytail: log full error server-side, return only action + URL to client
 const _mcpError = (action, redacted, err) => {
-  console.error(`[mcp] ${action} failed: ${err.message} (url: ${redacted})`);
-  // ponytail: generic error to client — strip internal details from error response
-  const safeMsg = `Error ${action} ${redacted}`;
+  console.error(`[mcp] ${action} failed (url: ${redacted}): ${err.message}`);
+  const safeMsg = `Error: ${action} failed — ${redacted}`;
   return { content: [{ type: 'text', text: safeMsg }], isError: true };
 };
 
@@ -232,7 +240,7 @@ async function _ssrfGuard(url, id) {
 const TOOL_HANDLERS = {
   scrape: async (args, id) => {
     try {
-      const { content, tier } = await scrapeUrl(
+      const { content, tier, waf } = await scrapeUrl(
         args.url,
         args.tier || 'auto',
         args.format || 'markdown',
@@ -241,14 +249,14 @@ const TOOL_HANDLERS = {
       return rpcResult(id, {
         content: [{ type: 'text', text: content }],
         // why: metadata helps the agent decide if it needs to retry with a different tier
-        _meta: { tier, format: args.format || 'markdown' },
+        _meta: { tier, format: args.format || 'markdown', waf },
       });
     } catch (err) {
       let redacted = 'unknown';
       try {
         redacted = redactUrl(args.url);
       } catch {}
-      return rpcResult(id, _mcpError('scraping', redacted, err));
+      return rpcResult(id, _mcpError('scrape', redacted, err));
     }
   },
 
@@ -325,7 +333,7 @@ const TOOL_HANDLERS = {
       try {
         redacted = redactUrl(args.url);
       } catch {}
-      return rpcResult(id, _mcpError('crawling', redacted, err));
+      return rpcResult(id, _mcpError('crawl', redacted, err));
     }
   },
 
@@ -333,7 +341,10 @@ const TOOL_HANDLERS = {
     if (!args.spec) {
       return rpcResult(id, {
         content: [
-          { type: 'text', text: 'Error: spec parameter is required (field=selector|attr format)' },
+          {
+            type: 'text',
+            text: 'Error: spec parameter is required — use field=selector|attr format',
+          },
         ],
         isError: true,
       });
@@ -351,7 +362,7 @@ const TOOL_HANDLERS = {
       try {
         redacted = redactUrl(args.url);
       } catch {}
-      return rpcResult(id, _mcpError('extracting from', redacted, err));
+      return rpcResult(id, _mcpError('extract', redacted, err));
     }
   },
 
@@ -376,7 +387,7 @@ const TOOL_HANDLERS = {
       try {
         redacted = redactUrl(args.url);
       } catch {}
-      return rpcResult(id, _mcpError('mapping', redacted, err));
+      return rpcResult(id, _mcpError('map', redacted, err));
     }
   },
 };

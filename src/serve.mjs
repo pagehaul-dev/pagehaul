@@ -9,26 +9,36 @@ import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { validateUrl, redactUrl } from './lib/ssrf.mjs';
-import { TIER_FETCH, autoEscalate, getRetryCount, VALID_TIERS, VALID_FORMATS } from './lib/engine.mjs';
+import {
+  TIER_FETCH,
+  autoEscalate,
+  getRetryCount,
+  VALID_TIERS,
+  VALID_FORMATS,
+} from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { cacheRead, cacheWrite, normalizeUrl } from './lib/cache.mjs';
 import { withRetry } from './lib/retry.mjs';
 import { fetchAndExtract } from './lib/extract.mjs';
 import { VERSION } from './lib/version.mjs';
+import { fetchSitemap } from './lib/robots.mjs';
 import { recordScrape, handleMetricsResponse } from './lib/metrics.mjs';
+import { detectWaf } from './lib/waf.mjs';
 import { createLogger } from './lib/logger.mjs';
 const log = createLogger({ module: 'serve' });
 
 // ─── AUTH (non-loopback) ───────────────────────────────────────────────────
 // SEC-042: When host !== 127.0.0.1, require PAGEHAUL_API_KEY env var.
 // /health remains unauthenticated (for load balancers and probes).
-const _authRequired = (() => {
-  const h = process.env.PAGEHAUL_HOST || '';
-  return h && h !== '127.0.0.1' && h !== '::1' && h !== 'localhost';
-})();
+// why: mutable — set by startServer() after resolving actual bind address.
+// Module-load check only saw PAGEHAUL_HOST env var; --host CLI flag was missed.
+let _authRequired = false;
+function _isNonLoopback(host) {
+  return host && host !== '127.0.0.1' && host !== '::1' && host !== 'localhost' && host !== '';
+}
 
 function checkAuth(req) {
-  // ponytail: skip auth on loopback — no network exposure
+  // why: skip auth on loopback — no network exposure. _authRequired set by startServer().
   if (!_authRequired) return true;
   const key = process.env.PAGEHAUL_API_KEY;
   if (!key) return false; // no key configured = reject everything
@@ -90,7 +100,9 @@ async function scrapeUrl(url, tier, format, { selector } = {}) {
     const retries = getRetryCount(tier);
     html = await withRetry(() => fetchFn(url), tier, retries);
   }
-  return { content: formatOutput(html, url, format, { selector }), tier };
+  // WAF detection: body-only (fetch functions return HTML, not headers)
+  const waf = detectWaf(null, html);
+  return { content: formatOutput(html, url, format, { selector }), tier, waf };
 }
 
 // ─── RESPONSE HELPERS ────────────────────────────────────────────────────────
@@ -213,11 +225,26 @@ function createSemaphore(max, timeout, label) {
 // why: limits concurrent browser scrapes to 2. Each Chromium instance costs ~200-350MB RAM.
 // On a 2.7GB device, 3+ concurrent scrapes trigger OOM kills.
 const MAX_CONCURRENT = 2;
-const scrapeSemaphore = createSemaphore(MAX_CONCURRENT, 30000, 'semaphore timeout — too many concurrent scrapes');
+const scrapeSemaphore = createSemaphore(
+  MAX_CONCURRENT,
+  30000,
+  'semaphore timeout — too many concurrent scrapes',
+);
+
+// ponytail: simple counter for /metrics active scrape count
+let _active = 0;
+const _acquire = async () => {
+  await scrapeSemaphore.acquire();
+  _active++;
+};
+const _release = () => {
+  _active = Math.max(0, _active - 1);
+  scrapeSemaphore.release();
+};
 
 // why: exports for testing — not part of public API
-const acquire = scrapeSemaphore.acquire.bind(scrapeSemaphore);
-const release = scrapeSemaphore.release.bind(scrapeSemaphore);
+const acquire = _acquire;
+const release = _release;
 export { acquire, release, MAX_CONCURRENT };
 
 function handleRoot(_req, res) {
@@ -230,6 +257,7 @@ function handleRoot(_req, res) {
       'GET /scrape?url=<url>&tier=<tier>&format=<format>&selector=<css>': 'Scrape a URL',
       'GET /crawl?url=<url>&depth=<n>&maxPages=<n>': 'BFS deep crawl (streaming JSONL)',
       'GET /extract?url=<url>&extract=<spec>': 'Structured extraction (e.g. extract=title=h1|text)',
+      'GET /map?url=<url>': 'Fetch sitemap.xml URLs',
       'GET /metrics': 'Prometheus metrics (text format)',
     },
     defaults: { tier: 'auto', format: 'markdown' },
@@ -339,18 +367,18 @@ async function handleScrape(req, res) {
       inflightPromise = scrapeUrl(params.url, params.tier, params.format, {
         selector: params.selector,
       })
-        .then(({ content, tier }) => {
+        .then(({ content, tier, waf }) => {
           cacheWrite(params.url, tier, params.format, content, params.selector);
-          return { content, tier };
+          return { content, tier, waf };
         })
         .finally(() => {
           _inflight.delete(dedupKey);
         });
       _inflight.set(dedupKey, inflightPromise);
     }
-    const { content, tier } = await inflightPromise;
+    const { content, tier, waf } = await inflightPromise;
     recordScrape('ok');
-    jsonRes(res, 200, { ok: true, tier, format: params.format, content });
+    jsonRes(res, 200, { ok: true, tier, format: params.format, content, waf });
   } catch (err) {
     // ponytail: log with redacted URL — never echo credentials in error output
     const redacted = params?.url ? redactUrl(params.url) : 'unknown';
@@ -405,11 +433,41 @@ async function handleExtract(req, res) {
     cacheWrite(url, 'light', 'extract', JSON.stringify(result));
     jsonRes(res, 200, { ok: true, content: result });
     recordScrape('ok');
-  } catch (err) {
+  } catch {
     recordScrape('error');
-    throw err;
+    return jsonRes(res, 500, {
+      ok: false,
+      error: 'Extraction failed (details logged server-side)',
+    });
   } finally {
     release();
+  }
+}
+
+async function handleMap(req, res) {
+  // ponytail: same pattern as handleExtract — rate limit, SSRF, then fetch
+  const ip = normalizeIp(req.socket?.remoteAddress || 'unknown');
+  if (!checkRateLimit(ip)) {
+    return jsonRes(res, 429, { ok: false, error: 'Rate limit exceeded — 30 requests/minute' });
+  }
+
+  const query = parseQuery(req.url);
+  const url = query.url;
+  if (!url) return jsonRes(res, 400, { ok: false, error: 'url parameter required' });
+
+  if (!(await validateUrl(url))) {
+    return jsonRes(res, 400, {
+      ok: false,
+      error: `URL blocked by SSRF protection — ${redactUrl(url)}`,
+    });
+  }
+
+  try {
+    const urls = await fetchSitemap(url);
+    jsonRes(res, 200, { ok: true, urls, count: urls.length });
+  } catch {
+    log.error('sitemap fetch failed', { url: redactUrl(url) });
+    jsonRes(res, 502, { ok: false, error: 'Sitemap fetch failed' });
   }
 }
 
@@ -579,6 +637,7 @@ async function handleRequest(req, res) {
   if (path === '/scrape') return handleScrape(req, res);
   if (path === '/crawl') return handleCrawl(req, res);
   if (path === '/extract') return handleExtract(req, res);
+  if (path === '/map') return handleMap(req, res);
 
   jsonRes(res, 404, { ok: false, error: `Unknown endpoint: ${path}` });
 }
@@ -595,6 +654,8 @@ export async function startServer({ port = 7717, host } = {}) {
   // why: read env vars — allows persistent config without flags
   port = Number(process.env.PAGEHAUL_PORT) || port;
   host = host || process.env.PAGEHAUL_HOST || '127.0.0.1';
+  // SEC-042: require API key when binding to non-loopback — protects remote access
+  _authRequired = _isNonLoopback(host);
 
   const server = createServer(async (req, res) => {
     try {

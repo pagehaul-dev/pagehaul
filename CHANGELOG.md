@@ -17,6 +17,17 @@
 ## [Unreleased]
 
 ### Added
+- **WAF detection** — `lib/waf.mjs` detects 9 WAF vendors (Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5 BIG-IP, Sucuri, Barracuda) via header and body pattern matching. Returns vendor, confidence, and evidence array
+- **Pre-commit hooks** — `simple-git-hooks` runs ESLint + Prettier on staged `.mjs` files before commit
+- **Checkpoint v2** — Queue entries now store `{url, depth}` objects (v1 stored URL strings, losing depth on resume). Automatic migration from v1 checkpoints
+- **dependency-review CI job** — SHA-pinned `actions/dependency-review-action` blocks high-severity supply chain vulnerabilities on PRs
+- **`.github/SECURITY.md`** — Pointer to root SECURITY.md for GitHub's private vulnerability reporting UI
+- **TypeScript declarations** — `lib/index.d.ts` with types for all exports
+- **Error code module** — `lib/errors.mjs` with `PagehaulError` class and structured error codes
+- **Benchmark script** — `bench.mjs` measures tier performance across public URLs
+- **URL fuzz tests** — 69 adversarial tests for SSRF bypass attempts (IPv4/IPv6 variants, protocol attacks, NUL bytes, unicode, encoding)
+- **MCP tool metadata** — Rich descriptions, inputSchema annotations, and `readOnlyHint`/`openWorldHint` for all 4 tools
+- **HTTP /map endpoint** — Exposes sitemap discovery via `GET /map?url=<url>`
 - **Checkpoints & resume** — `--checkpoint` saves BFS crawl state (queue, visited, head pointer) to disk every N pages. Resume on restart from same seed URL via deterministic SHA256 path. `--checkpoint-path` for explicit file, `--checkpoint-interval` for save frequency
 - **Persistent sessions** — `--session=<name>` preserves cookies/login state across scrapes via Playwright `userDataDir`. `--session-clear=<name>` deletes session state. Session dirs use `0o700` permissions
 - **Proxy strategies** — `--proxy-strategy=round-robin|random|weighted` (default: round-robin). Weighted uses `#weight=N` fragment in proxy URLs (`http://host:port#weight=3`)
@@ -37,6 +48,10 @@
 - **scrapeUrl() tests** for shared pipeline
 
 ### Security
+- **Auth bypass fix (CRITICAL)** — `_authRequired` now enforced when binding to non-loopback addresses. Previously, auth was not enforced on `0.0.0.0`
+- **MCP error sanitization** — `_mcpError()` no longer includes `err.message` in client responses. Server-side logs full error; client receives only action + redacted URL
+- **URL redaction in error messages** — All error paths in `fetch.mjs`, `robots.mjs`, `browser.mjs`, `crawl.mjs`, `ssrf.mjs` now use `redactUrl()` to prevent leaking internal paths, query strings, or API keys
+- **Error message hardening** — Stripped MAX_HOPS count, body size info, file paths, and `err.message` from user-facing error messages across all modules
 - **WebRTC IP leak prevention** — `--block-webrtc` disables WebRTC to prevent real IP exposure through STUN/TURN when using proxies (browser tiers)
 - **Canvas fingerprint noise** — `--canvas-noise` adds per-request uniform noise to canvas API output, reducing cross-site fingerprinting
 - **Ad/tracker domain blocking** — `--block-ads` blocks ~300 known ad and tracker domains at the DNS level via `page.route()` interception
@@ -53,6 +68,8 @@
 - **Crawl depth cap at 10** — Server-side /crawl endpoint now caps maxDepth at 10.
 
 ### Fixed
+- **Logger argument swap** — `log.error()` in serve.mjs had `url` and `message` arguments swapped
+- **Stale comments** — Fixed 6 stale/misleading comments across source files (wrong timeout value, missing import explanation, etc.)
 - **Flaky retry timing test** — Replaced absolute timing assertion with relative comparison.
 - **Deterministic rate-limit map pruning** — Replaced probabilistic `Math.random() < 0.01` sweep with deterministic counter-based pruning (every 100 requests).
 - **Non-HTTP URL error recovery guard** — `extractFromContext` error path now handles non-HTTP URLs gracefully.
@@ -65,6 +82,9 @@
 - **Package.json version alignment** — Aligned to `1.5.0` matching git tag.
 
 ### Changed
+- **Extracted `scrapeUrl()` into `lib/scrape.mjs`** — Shared orchestration for HTTP, MCP, and programmatic API. lib modules no longer import from server entry points
+- **HSTS header on non-loopback HTTP responses** — `Strict-Transport-Security: max-age=31536000; includeSubDomains` on non-localhost requests
+- **README restructured** — Architecture diagram, comparison table, API reference, stat cards
 - **Refactored scrape.mjs** — Extracted `fetchAndExtract()`, mode handlers (`handleScrape`, `handleCrawl`, `handleExtract`), and `VERSION` to dedicated modules
 - **Removed fetch.mjs barrel re-exports** — Updated all imports to direct module paths
 - **Parameterized cache and retry** — Library use: `createCache()`, `createRetry()` accept options instead of reading globals

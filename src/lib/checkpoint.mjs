@@ -9,7 +9,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { validatePath } from './ssrf.mjs';
 
-const CHECKPOINT_VERSION = 1;
+// SEC-066: v2 stores depth alongside URL in queue (v1 lost depth on resume)
+const CHECKPOINT_VERSION = 2;
 
 // ─── SAVE ────────────────────────────────────────────────────────────────────
 
