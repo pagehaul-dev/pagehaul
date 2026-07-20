@@ -89,6 +89,8 @@ const DNS_CACHE = new Map();
 const DNS_CACHE_TTL = 5_000; // ponytail: 5s TOCTOU window — 30s was too wide for SSRF mitigation
 const DNS_CACHE_MAX = 100;
 const DNS_FAIL_TTL = 500; // SEC-061: 500ms — failed lookups should resolve fast, shortest practical cache
+// SEC-AUDIT: per-hostname in-flight dedup (MED-1) — prevents TOCTOU race on concurrent lookups
+const _dnsInflight = new Map();
 
 /**
  * Get cached DNS result for a hostname.
@@ -115,10 +117,14 @@ function dnsCacheGet(hostname) {
  */
 function dnsCacheSet(hostname, addresses) {
   if (DNS_CACHE.has(hostname)) DNS_CACHE.delete(hostname);
-  if (DNS_CACHE.size >= DNS_CACHE_MAX) {
-    // Evict oldest (first entry)
-    const oldest = DNS_CACHE.keys().next().value;
-    DNS_CACHE.delete(oldest);
+  // SEC-AUDIT: don't evict blocked entries — they're security-critical (GAP-9)
+  if (addresses.length > 0 && DNS_CACHE.size >= DNS_CACHE_MAX) {
+    for (const [key, val] of DNS_CACHE) {
+      if (val.addresses.length > 0) {
+        DNS_CACHE.delete(key);
+        break;
+      }
+    }
   }
   DNS_CACHE.set(hostname, { addresses, timestamp: Date.now(), failed: addresses.length === 0 });
 }
@@ -133,6 +139,19 @@ function dnsCacheSet(hostname, addresses) {
  * @returns {Promise<string[]|null>} Array of safe addresses, or null if blocked
  */
 async function resolveAndCheck(hostname) {
+  // SEC-AUDIT: per-hostname in-flight dedup (MED-1) — serializes concurrent lookups
+  const existing = _dnsInflight.get(hostname);
+  if (existing) return existing;
+  const promise = _resolveAndCheckInner(hostname);
+  _dnsInflight.set(hostname, promise);
+  try {
+    return await promise;
+  } finally {
+    _dnsInflight.delete(hostname);
+  }
+}
+
+async function _resolveAndCheckInner(hostname) {
   const cached = dnsCacheGet(hostname);
   if (cached !== undefined) return cached.length > 0 ? cached : null;
 
