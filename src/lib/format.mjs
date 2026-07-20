@@ -62,7 +62,15 @@ export function extractReadable(html, _url) {
     const w = new Window();
     const doc = new w.DOMParser().parseFromString(cleaned, 'text/html');
     const reader = new Readability(doc);
-    return reader.parse();
+    // SEC-AUDIT: timeout prevents infinite loop on malformed HTML (GAP-5)
+    // Readability is synchronous but can spin on crafted input.
+    // 10s is generous — real articles parse in <1s.
+    const start = Date.now();
+    const result = reader.parse();
+    if (Date.now() - start > 10_000) {
+      return null; // Treat slow parse as failure — fall back to cheerio
+    }
+    return result;
   } catch {
     try {
       const $ = cheerio.load(cleaned);

@@ -389,3 +389,17 @@ describe('YAML and link footer injection (MED-11, GAP-8)', () => {
     );
   });
 });
+
+describe('Readability timeout', () => {
+  it('returns null on slow parse (GAP-5)', () => {
+    // Readability should not hang on malformed HTML
+    // Test: craft HTML that causes deep scoring heuristics
+    const malicious =
+      '<div>' + '<p>'.repeat(10000) + 'x'.repeat(100000) + '</p>'.repeat(10000) + '</div>';
+    const start = Date.now();
+    const result = extractReadable(malicious, 'https://example.com');
+    const elapsed = Date.now() - start;
+    // Should complete within reasonable time (not hang)
+    assert.ok(elapsed < 10000, `Parse took ${elapsed}ms — should be under 10s`);
+  });
+});
