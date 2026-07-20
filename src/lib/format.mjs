@@ -102,6 +102,12 @@ _turndown.addRule('stripDataUri', {
   replacement: () => '',
 });
 
+// why: strip data: URI images — same risk as data: URI links (MED-10)
+_turndown.addRule('stripDataUriImg', {
+  filter: (node) => node.tagName === 'IMG' && /^data:/i.test(node.getAttribute('src') || ''),
+  replacement: () => '',
+});
+
 export function htmlToMarkdown(html) {
   return _turndown.turndown(html);
 }
