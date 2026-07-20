@@ -30,12 +30,13 @@ This scraper runs CLI commands on your Linux, macOS, or Android/Termux device. T
 
 When running `scrape serve`, an HTTP server listens on port 7717 (configurable). Additional threats:
 
-5. **SSRF via query parameters** — An attacker could craft `GET /scrape?url=http://127.0.0.1/admin` to scan internal services. **Mitigated** by `validateUrl()` in `serve.mjs` — all incoming URLs pass through DNS resolution + `net.BlockList` CIDR checking (OWASP May 2025 compliant). Private IPs, localhost, non-HTTP schemes, IPv4-mapped IPv6, and DNS rebinding (5s cache window) are all blocked. Fail-closed: DNS errors default to blocked.
+5. **SSRF via query parameters** — An attacker could craft `GET /scrape?url=http://127.0.0.1/admin` to scan internal services. **Mitigated** by `validateUrl()` in `serve.mjs` — all incoming URLs pass through DNS resolution + `net.BlockList` CIDR checking (OWASP May 2025 compliant). Private IPs, localhost, non-HTTP schemes, IPv4-mapped IPv6, and DNS rebinding (5s cache window) are all blocked. Fail-closed: DNS errors default to blocked. Additionally, DNS lookups are deduplicated per-hostname via an in-flight mutex to prevent TOCTOU race conditions (MED-1), and blocked entries are retained in the LRU cache under pressure to prevent cache eviction bypasses (GAP-9).
 6. **Cross-origin requests** — External websites could call the server via JavaScript. **Mitigated** by CORS headers that only allow `localhost` and `127.0.0.1` origins. External origins receive no CORS headers and are blocked by browser same-origin policy.
-7. **Denial of service** — Many concurrent scrape requests could exhaust memory (Chromium ~350MB per instance). **Mitigated** by: no batch mode in server v1 (one URL per request), Node.js heap capped at 512MB via `NODE_OPTIONS` (set by the installer script; for manual installs, add `NODE_OPTIONS='--max-old-space-size=2700'` to your `.env` or shell profile), and rate limiting.
+7. **Denial of service** — Many concurrent scrape requests could exhaust memory (Chromium ~350MB per instance). **Mitigated** by: no batch mode in server v1 (one URL per request), Node.js heap capped at 512MB via `NODE_OPTIONS` (set by the installer script; for manual installs, add `NODE_OPTIONS='--max-old-space-size=2700'` to your `.env` or shell profile), rate limiting, and Readability parse timeout (10s post-hoc check on `reader.parse()` — returns null on slow parses, triggering cheerio fallback) (GAP-5).
 8. **Authentication on non-loopback** — When bound to `127.0.0.1`, no auth is required (localhost-only access). When bound to a non-loopback address (e.g., `--host 0.0.0.0`), `PAGEHAUL_API_KEY` env var must be set — all `/scrape`, `/crawl`, `/extract` endpoints require `Authorization: Bearer <key>`. `/health` remains unauthenticated (for load balancers). **Mitigated** by `checkAuth()` middleware in the request router.
 9. **SSRF amplification via /crawl** — An attacker could submit a URL that discovers and crawls internal services. **Mitigated** by: SSRF validation on every discovered link before BFS queue entry, rate limiting (default 1000ms delay), maxPages cap (50), depth cap (10), and `validateUrl()` on the initial input URL.
 10. **Content extraction via /extract** — An attacker could extract content from arbitrary URLs including internal services. **Mitigated** by: SSRF validation on the input URL via `validateUrl()`, HTTP-only tiers (no browser, no OOM risk), and rate limiting.
+11. **SSRF via /map sitemap** — An attacker could submit a sitemap URL returning `<loc>` values pointing to internal services. **Mitigated** by: per-URL SSRF validation on all `<loc>` values returned by `fetchSitemap()` before inclusion in results (HIGH-2). Matches MCP handler behavior.
 
 ## Mitigations in Place
 
@@ -43,6 +44,16 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - URL validation: must start with `http://` or `https://`
 - No `eval()` or dynamic code execution from URL parameters
 - `--out` path is relative to working directory (no absolute path overwrite without explicit intent)
+- **Path traversal prevention**: All file-reading CLI flags (`--batch`, `--proxy-list`, `--checkpoint-path`, `--tier-hint`) pass through `validatePath()` which resolves symlinks and rejects escape from `cwd/` or `~/` (MED-7)
+- **Config file validation**: Tier values validated against allowlist (`ultralight/light/balanced/heavy`), proxy URLs validated via `new URL()` constructor — invalid values silently fall back to defaults (GAP-6)
+- **CSS selector length cap**: Extract selectors capped at 200 characters to prevent ReDoS on adversarial selectors (MED-6)
+
+### HTML Sanitization (Defense-in-Depth)
+- **DOMPurify** is the primary HTML sanitizer — blocks `<script>`, `<iframe>`, `<embed>`, `<object>`, `<svg>`, `on*` handlers, and dangerous URI schemes (`javascript:`, `data:`, `vbscript:`)
+- **cheerio** is the defense-in-depth layer — strips `<script>`, `<style>`, `<noscript>`, `<iframe>`, `<object>`, `<embed>` tags, `on*` attributes, and dangerous URI schemes from all URI-bearing attributes (`href`, `src`, `formaction`, `xlink:href`)
+- **URI scheme checks** use `decodeURIComponent()` before regex matching — catches percent-encoded bypasses like `javascript%3a` (CRIT-1)
+- **Markdown injection prevention**: YAML front matter escapes control characters (NUL, BEL, ESC); markdown link footer escapes brackets `[]` to prevent `[injected](phishing.com)` injection (MED-11, GAP-8)
+- **Raw HTML stripping**: HTTP `/crawl` results strip the `html` field to match MCP behavior — only formatted output (markdown/HTML/JSON) passes through DOMPurify + cheerio sanitization (HIGH-4)
 
 ### Browser Security
 - `--no-sandbox` is necessary on Termux (Android doesn't support user namespaces)
@@ -51,11 +62,14 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
   - `--disable-hang-monitor`
   - `--disable-popup-blocking`
   - `--mute-audio` (prevents audio-based exploits)
+  - `--disable-webrtc` — **always enabled by default** to prevent WebRTC ICE candidate IP leaks (MED-2). Internal IP addresses are never exposed to remote pages.
 - No extensions loaded
 - No persistent profile (fresh every launch)
+- **WebSocket SSRF interception**: `page.routeWebSocket()` intercepts WebSocket upgrade requests in browser tiers — malicious pages cannot use `ws://` to reach internal services (HIGH-1)
 - **Firefox alternative**: When Firefox is detected or selected via `--browser`, Chromium sandbox issues are avoided entirely. Firefox uses playwright's built-in fingerprinting instead of puppeteer-extra stealth.
 - **Browser auto-detection**: `lib/detect.mjs` scans PATH and macOS `/Applications/` for installed browsers. Results are cached after first call.
 - **`--browser` flag**: Explicitly selects browser: `auto|chromium|chrome|firefox|edge`. Default: auto (detect best available). Can also set via `PAGEHAUL_BROWSER` env var.
+- **Browser pool context timeout**: Borrowed contexts auto-close after 120s if not returned, preventing memory exhaustion from leaked contexts on consumer crash (GAP-7)
 
 ### Playwright/Puppeteer
 - Uses system browser (Chromium, Chrome, Firefox, or Edge — not downloaded by Playwright), reducing supply-chain risk
@@ -65,6 +79,8 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 ### npm Dependencies
 - Dependencies are pinned in `package.json`
 - Run `npm audit` before each release
+- **Lifecycle script isolation**: `npm ci --ignore-scripts` prevents postinstall hooks from executing supply-chain payloads. `npm rebuild --ignore-scripts=false` is NOT used (MED-8) — pagehaul has no native addons requiring rebuild.
+- **rebrowser-patches integrity**: SHA-256 hash verification on `patcher.js` before execution prevents supply-chain RCE via compromised node_modules (MED-5). Hash is updated manually when upgrading.
 - Known deprecations are tracked but not critical:
   - `glob@7` — widely used, no known vulnerability
   - `rimraf` pre-v4 — only used in transitive deps
@@ -91,6 +107,11 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 - Cache is stored locally in `src/.cache/`
 - No network calls beyond the URLs you explicitly provide
 - No API keys, no account system, no auth tokens stored
+
+### Server Hardening
+- **In-flight dedup failure isolation**: When a deduplicated request fails, the dedup key is deleted so subsequent waiters retry independently instead of sharing the rejection (GAP-3)
+- **Extract cache key isolation**: Extract cache keys include the extract spec string — different extraction specs for the same URL produce separate cache entries, preventing stale cross-contamination (MED-4)
+- **Crawl memory guard**: Without checkpointing enabled, crawl results are not accumulated in memory — the generator yields and discards sequentially, preventing unbounded array growth (HIGH-3)
 
 ## LAN / TLS Access via Reverse Proxy
 
