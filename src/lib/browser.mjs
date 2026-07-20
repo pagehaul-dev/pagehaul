@@ -331,6 +331,14 @@ export async function extractFromContext(context, url, opts = {}) {
     return route.continue();
   });
 
+  // SEC-AUDIT: WebSocket SSRF interception (HIGH-1) — page.route() doesn't intercept
+  // WebSocket upgrade requests. routeWebSocket() (Playwright 1.58+) closes this gap.
+  await page.routeWebSocket('**', async (ws) => {
+    if (!(await validateFinalUrl(ws.url()))) {
+      ws.abort('blockedbyclient');
+    }
+  });
+
   try {
     // why: skip clearDnsCache — the 5s TTL in ssrf.mjs already handles TOCTOU.
     // Clearing the global cache before every browser nav destroyed DNS results

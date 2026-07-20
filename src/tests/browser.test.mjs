@@ -34,6 +34,7 @@ function createMockPage() {
     route: mock.fn(async (pattern, handler) => {
       routes.push({ pattern, handler });
     }),
+    routeWebSocket: mock.fn(async () => {}),
     goto: mock.fn(async () => {}),
     url: mock.fn(() => 'https://example.com'),
     content: mock.fn(async () => '<html><body>ok</body></html>'),
@@ -105,5 +106,65 @@ describe('extractFromContext SSRF route interceptor', () => {
 
     assert.equal(mockRoute.continue.mock.callCount(), 1, 'must continue safe request');
     assert.equal(mockRoute.abort.mock.callCount(), 0, 'must not abort safe request');
+  });
+});
+
+// HIGH-1: WebSocket SSRF — page.route() doesn't intercept WebSocket upgrades
+describe('browser SSRF — WebSocket (HIGH-1)', () => {
+  it('registers routeWebSocket handler for SSRF interception', async () => {
+    const page = createMockPage();
+    const ctx = createMockContext(page);
+    validateFinalUrl.mock.mockImplementation(async () => true);
+
+    await extractFromContext(ctx, 'https://safe.example.com');
+
+    assert.equal(
+      page.routeWebSocket.mock.callCount(),
+      1,
+      'routeWebSocket must be registered for SSRF interception',
+    );
+  });
+
+  it('blocks WebSocket to internal IPs via routeWebSocket', async () => {
+    const page = createMockPage();
+    const ctx = createMockContext(page);
+    // allow safe URLs, block internal/metadata URLs
+    validateFinalUrl.mock.mockImplementation(async (url) => {
+      return !url.includes('169.254.169.254');
+    });
+
+    await extractFromContext(ctx, 'https://safe.example.com');
+
+    assert.equal(page.routeWebSocket.mock.callCount(), 1, 'routeWebSocket must be called');
+    // Capture the handler that was registered
+    const handler = page.routeWebSocket.mock.calls[0].arguments[1];
+    // Simulate a WebSocket connection to cloud metadata
+    const mockWs = {
+      url: () => 'ws://169.254.169.254/latest/meta-data/',
+      abort: mock.fn(async () => {}),
+    };
+    // routeWebSocket handler is sync but calls async validate — wait for microtask
+    handler(mockWs);
+    await new Promise((r) => setTimeout(r, 10));
+
+    assert.equal(mockWs.abort.mock.callCount(), 1, 'must abort WebSocket to internal IP');
+  });
+
+  it('allows WebSocket to safe external URLs', async () => {
+    const page = createMockPage();
+    const ctx = createMockContext(page);
+    validateFinalUrl.mock.mockImplementation(async () => true);
+
+    await extractFromContext(ctx, 'https://safe.example.com');
+
+    const handler = page.routeWebSocket.mock.calls[0].arguments[1];
+    const mockWs = {
+      url: () => 'wss://chat.example.com/ws',
+      abort: mock.fn(async () => {}),
+    };
+    handler(mockWs);
+    await new Promise((r) => setTimeout(r, 10));
+
+    assert.equal(mockWs.abort.mock.callCount(), 0, 'must not abort safe WebSocket');
   });
 });
