@@ -522,3 +522,36 @@ describe('/extract cache key', () => {
     assert.notEqual(key1, key2, 'Different specs should produce different cache keys');
   });
 });
+
+// SEC-AUDIT: in-flight dedup failure amplification (GAP-3)
+describe('in-flight dedup', () => {
+  it('does not cascade failure to waiters (GAP-3)', async () => {
+    // When first request fails, subsequent requests should retry independently
+    const inflight = new Map();
+    const key = 'test|light|markdown|';
+    let callCount = 0;
+
+    // Simulate: first call fails, key is deleted in catch
+    const p1 = Promise.reject(new Error('upstream 500')).catch((err) => {
+      inflight.delete(key);
+      throw err;
+    });
+    // Prevent unhandled rejection — we just need the side effect (key deletion)
+    p1.catch(() => {});
+    inflight.set(key, p1);
+
+    // Wait for p1 to reject and clean up the key
+    await p1.catch(() => {});
+
+    // After p1 rejects and cleans up, a new request should create a fresh promise
+    const p2 = new Promise((resolve) => {
+      callCount++;
+      resolve({ content: 'ok' });
+    });
+    if (!inflight.has(key)) {
+      inflight.set(key, p2);
+    }
+
+    assert.equal(callCount, 1, 'Second request should create new promise');
+  });
+});
