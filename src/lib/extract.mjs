@@ -68,6 +68,10 @@ export function parseExtractSpec(spec) {
 
     if (!field) throw new Error(`Empty field name at position ${i}`);
     if (!selector) throw new Error(`Empty selector for field "${field}"`);
+    // SEC-AUDIT: cap selector length to prevent ReDoS on adversarial selectors (MED-6)
+    if (selector.length > 200) {
+      throw new Error(`Selector for "${field}" exceeds 200 chars (got ${selector.length})`);
+    }
     // Security: reject prototype-polluting field names — prevents Object prototype pollution
     if (['__proto__', 'constructor', 'prototype'].includes(field)) {
       throw new Error(`Invalid field name: "${field}" (reserved)`);
