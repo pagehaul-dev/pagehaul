@@ -274,7 +274,9 @@ export async function* crawl(seedUrl, opts = {}) {
     const MAX_HTML_SIZE = 500 * 1024;
     const safeHtml = html && html.length > MAX_HTML_SIZE ? html.slice(0, MAX_HTML_SIZE) : html;
     const result = { url, html: safeHtml, depth, links: filteredLinks };
-    results.push(result);
+    // SEC-AUDIT: only accumulate results when checkpointing (HIGH-3)
+    // Without checkpointing, the generator yields results but doesn't retain them.
+    if (checkpoint) results.push(result);
 
     // Checkpoint save: every checkpointInterval pages
     if (checkpoint && cpPath && pagesFetched % checkpointInterval === 0) {
