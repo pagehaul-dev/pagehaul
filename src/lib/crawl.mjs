@@ -95,7 +95,7 @@ export async function* crawl(seedUrl, opts = {}) {
       tierHint = raw;
     } catch (err) {
       if (err.message.includes('Invalid tier')) throw err;
-      throw new Error(`Failed to load tier hint file ${tierHintFile}: ${err.message}`, {
+      throw new Error(`Failed to load tier hint — ${err.message.split('\n')[0]}`, {
         cause: err,
       });
     }
@@ -155,8 +155,12 @@ export async function* crawl(seedUrl, opts = {}) {
     const restored = loadCheckpoint(cpPath);
     if (restored) {
       queue.length = 0;
-      queue.push(...restored.queue.map((url) => ({ url, depth: 0 })));
-      // restore depth from queue isn't stored — set depth=0 for all; BFS re-discovers depth on enqueue
+      // SEC-066: restore depth from checkpoint — v1 lost depth, v2 stores {url, depth}
+      queue.push(
+        ...restored.queue.map((entry) =>
+          typeof entry === 'string' ? { url: entry, depth: 0 } : entry,
+        ),
+      );
       for (const normalized of restored.visited) visited.add(normalized);
       head = restored.head;
       pagesFetched = restored.results.length;
@@ -275,7 +279,7 @@ export async function* crawl(seedUrl, opts = {}) {
     // Checkpoint save: every checkpointInterval pages
     if (checkpoint && cpPath && pagesFetched % checkpointInterval === 0) {
       saveCheckpoint(cpPath, {
-        queue: queue.map((q) => q.url),
+        queue: queue.map((q) => ({ url: q.url, depth: q.depth })),
         visited: [...visited],
         results,
         head,

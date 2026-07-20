@@ -82,7 +82,7 @@ function isBlocked(ip, family) {
 
 // ─── DNS RESULT CACHE ────────────────────────────────────────────────────────
 // Reduces redundant lookups in crawl mode (50+ same-domain links).
-// 30s TTL shrinks TOCTOU window from indefinite to 30 seconds.
+// 5s TTL shrinks TOCTOU window from indefinite to 5 seconds.
 // LRU eviction at 100 entries (matches pagehaul's disk cache pattern).
 
 const DNS_CACHE = new Map();
@@ -303,7 +303,7 @@ export function validatePath(filePath) {
     !real.startsWith(home) &&
     real !== home.slice(0, -1)
   ) {
-    throw new Error(`Path outside safe boundary: ${filePath}`);
+    throw new Error('Path outside safe boundary');
   }
   return real;
 }

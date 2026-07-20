@@ -19,7 +19,7 @@ const _browserLog = createLogger({ module: 'browser' });
 // launchScrape() checks abort.signal before each browser operation.
 // On SIGINT/SIGTERM, the handler calls triggerShutdown() which aborts in-flight
 // requests and force-closes any tracked browser instances.
-let _abortCtrl = new AbortController();
+const _abortCtrl = new AbortController();
 
 /** @returns {AbortSignal} Current abort signal — checked by launchScrape */
 export function getAbortSignal() {
@@ -96,8 +96,6 @@ export function triggerShutdown(logFn = (msg) => _browserLog.error(msg)) {
 // (smaller DOM, less JS) which saves RAM on the 2.7GB device.
 const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
 
-// DEFAULT_USER_AGENT imported from ua.mjs
-
 // why: detection-based browser selection — lazy (runs on first scrape, not module load)
 // so the --browser CLI flag can set PAGEHAUL_BROWSER env var before detection runs.
 let _detectedBrowser = null;
@@ -116,7 +114,7 @@ function getChromiumPath() {
     '/data/data/com.termux/files/usr/bin/chromium-browser';
   // ponytail: validate binary exists — avoids cryptic launch failures
   if (!existsSync(p)) {
-    console.warn(`[pagehaul] chromium not found at ${p} — browser tiers will fail`);
+    console.warn('[pagehaul] Chromium not found — browser tiers will fail');
     return null;
   }
   return p;
@@ -172,8 +170,6 @@ export function _getEffectiveBaseFlags() {
   }
   return _effectiveBaseFlags;
 }
-
-
 
 // why: shared Chromium flags — both tiers block new windows and limit disk cache.
 // Balanced adds aggressive cache flags for lower RAM on 2.7GB devices.
@@ -409,7 +405,7 @@ export async function extractFromContext(context, url, opts = {}) {
         !real.startsWith(home) &&
         real !== home.slice(0, -1)
       ) {
-        console.error(`[screenshot] blocked: ${real} is outside cwd/home`);
+        console.error('[screenshot] blocked — path is outside allowed directories');
       } else {
         const domain = new URL(url).hostname.replace(/^www\./, '');
         // ponytail: random suffix prevents collision from concurrent screenshots

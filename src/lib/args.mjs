@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+import { VERSION } from './version.mjs';
 
 /**
  * Parse CLI arguments into a structured options object.
@@ -88,62 +89,56 @@ function parseArgs(args) {
 }
 
 function printHelp() {
-  console.log(`pagehaul — 4-tier web scraper
+  console.log(`pagehaul v${VERSION} — The scraper that auto-escalates. 8 deps, MIT, fits on your phone.
 
 Usage: pagehaul <url> [options]
 
-Examples:
-  pagehaul https://example.com                              # auto-detect tier, markdown
-  pagehaul https://example.com --tier=ultralight --format=json
-  pagehaul https://example.com --selector=article           # extract specific element
-  pagehaul --batch urls.txt --concurrency=3 --out=results.md
-  pagehaul https://example.com --screenshot                 # save full-page PNG
-
-Options:
+Fetch:
   --tier=<tier>       ultralight|light|balanced|heavy|auto (default: auto)
-  --format=<fmt>      markdown|html|json (default: markdown)
-  --browser=<name>    auto|chromium|chrome|firefox|edge (default: auto)
-  --out=<file>        Save output to file
   --timeout=<ms>      Request timeout (default: 15000)
-  --quiet             Suppress non-error output
-  --verbose           Show tier selection and timing
-  --version           Show version number
-
+  --proxy=<url>       Proxy URL (http:// or socks5://)
+  --browser=<name>    auto|chromium|chrome|firefox|edge (default: auto)
+Output:
+  --format=<fmt>      markdown|html|json (default: markdown)
+  --out=<file>        Save output to file
+  --selector=<css>    Scope extraction to CSS selector
+  --extract=<spec>    Multi-field extraction (e.g. "title=h1|text")
+  --screenshot[=dir]  Save full-page PNG (Chromium tiers)
+Crawl:
+  --crawl             BFS deep crawl mode (JSONL to stdout)
+  --crawl-depth=<n>   Max crawl depth (default: 2)
+  --crawl-max-pages=<n>  Max pages to crawl (default: 50)
+  --checkpoint        Enable checkpoint saves during crawl
+Stealth:
+  --solve-cf          Solve Cloudflare Turnstile challenges
+  --block-webrtc      Disable WebRTC to prevent IP leaks
+  --canvas-noise      Inject canvas fingerprint noise
+  --google-search     Spoof Google referer header
+  --no-rotate-ua      Disable per-request UA rotation
+  --header="K: V"     Custom HTTP header (repeatable)
 Advanced:
-  --batch=<file>            Process URL list (one per line)
-  --concurrency=<n>         Batch parallelism (max: 4)
-  --proxy=<url>             Proxy URL (http:// or socks5://)
-  --proxy-list=<file>       Rotate proxies from file (one per line)
-  --proxy-strategy=<s>      Rotation strategy: round-robin|random|weighted (default: round-robin)
-  --header="Key: Value"     Custom HTTP header (repeatable)
-  --no-rotate-ua            Disable per-request UA rotation
-  --selector=<css>          Scope extraction to CSS selector
-  --extract=<spec>          Multi-field extraction (e.g. "title=h1|text,price=.price|text")
-  --metadata                Include YAML front matter in markdown
-  --screenshot[=<dir>]      Save full-page PNG (Chromium tiers)
-  --wait-until=<event>      domcontentloaded|load|networkidle
-  --no-cache                Skip 5-min disk cache
-  --no-rate-limit           Skip 1.5s rate limit between scrapes
-  --check-robots            Respect robots.txt before scraping
-  --sitemap                 Fetch and list sitemap URLs (no scrape)
-  --tierCap=<tier>          Max tier for auto mode (default: all)
-  --crawl                   BFS deep crawl mode (JSONL to stdout)
-  --crawl-depth=<n>         Max crawl depth (default: 2)
-  --crawl-max-pages=<n>     Max pages to crawl (default: 50)
-  --checkpoint              Enable checkpoint saves during crawl (resume on restart)
-  --checkpoint-path=<file>  Explicit checkpoint file path (overrides deterministic path)
-  --checkpoint-interval=<n> Checkpoint save frequency (default: 10 pages)
-  --session=<name>          Persistent browser session (preserves cookies/login state)
-  --session-clear=<name>    Delete a session's stored state and exit
-  --block-webrtc            Disable WebRTC to prevent real IP leaks (proxy users)
-  --canvas-noise            Inject canvas fingerprint noise (anti-fingerprinting)
-  --google-search           Spoof Google referer header (HTTP tiers only)
-  --solve-cf                Attempt to solve Cloudflare Turnstile/interstitial challenges (browser tiers)
-  --tier-hint=<file>        JSON file mapping domains to tiers (e.g. {"example.com":"balanced","*":"ultralight"})
-  --throttle=<ms>           Per-domain delay between crawl requests (default: 2000ms, 0 to disable)
-  --max-concurrent=<n>      Max parallel crawl requests across domains (default: 3)
-
-Full docs: https://github.com/light-0x01/pagehaul`);
+  --batch=<file>      Process URL list (one per line)
+  --proxy-list=<f>    Rotate proxies from file (one per line)
+  --proxy-strategy=s  round-robin|random|weighted (default: round-robin)
+  --session=<name>    Persistent browser session
+  --throttle=<ms>     Per-domain crawl delay (default: 2000ms)
+Server:
+  --serve             Start HTTP server (default: 127.0.0.1:7717)
+  --host=<addr>       Server bind address (default: 127.0.0.1)
+  --port=<n>          Server port (default: 7717)
+Other:
+  --verbose           Show tier selection and timing info
+  --quiet             Suppress non-error output
+  --no-cache          Skip 5-min disk cache
+  --version, -v       Show version number
+  --help, -h          Show this help
+Examples:
+  pagehaul https://example.com                           # Auto-tier, Markdown
+  pagehaul https://example.com --tier=ultralight         # Force lightest tier
+  pagehaul https://example.com --format=json             # JSON output
+  pagehaul https://example.com --extract='title=h1|text' # CSS extraction
+  pagehaul https://example.com --crawl --crawl-depth=3   # Deep crawl
+Docs: https://github.com/light-0x01/pagehaul`);
 }
 
 export { parseArgs, printHelp };

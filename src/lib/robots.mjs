@@ -27,7 +27,7 @@ async function _safeFetchWithRedirects(url, opts = {}) {
       if (!location) throw new Error(`Redirect ${res.status} without Location header`);
       const nextUrl = new URL(location, currentUrl).href;
       if (!(await validateFinalUrl(nextUrl))) {
-        throw new Error(`SSRF blocked: redirect hop ${hop + 1} → ${redactUrl(nextUrl)}`);
+        throw new Error(`SSRF blocked: redirect hop ${hop + 1} — ${redactUrl(nextUrl)}`);
       }
       currentUrl = nextUrl;
       continue;
@@ -88,9 +88,9 @@ export async function fetchRobotsTxt(baseUrl) {
       _robotsCache.delete(_robotsCache.keys().next().value);
     }
     return result;
-  } catch (err) {
+  } catch {
     // ponytail: log fetch failure — silent failure makes robots.txt debugging impossible
-    console.warn('[robots] fetch failed for', redactUrl(baseUrl), err.message);
+    console.warn('[robots] fetch failed for', redactUrl(baseUrl));
     return { disallow: [], allow: [], sitemap: null };
   }
 }
@@ -164,8 +164,8 @@ export async function fetchSitemap(url) {
       urls.push(match[1].trim());
     }
     return urls;
-  } catch (err) {
-    console.warn('[robots] sitemap fetch failed:', redactUrl(url), err.message);
+  } catch {
+    console.warn('[robots] sitemap fetch failed:', redactUrl(url));
     return [];
   }
 }

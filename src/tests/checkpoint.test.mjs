@@ -39,7 +39,10 @@ describe('saveCheckpoint / loadCheckpoint', () => {
     trackFile(p);
 
     const state = {
-      queue: ['https://a.com', 'https://b.com'],
+      queue: [
+        { url: 'https://a.com', depth: 0 },
+        { url: 'https://b.com', depth: 1 },
+      ],
       visited: ['https://a.com', 'https://b.com', 'https://c.com'],
       results: [{ url: 'https://a.com', html: '<p>a</p>', depth: 0, links: [] }],
       head: 1,
@@ -54,7 +57,7 @@ describe('saveCheckpoint / loadCheckpoint', () => {
     assert.deepEqual(loaded.results, state.results);
     assert.equal(loaded.head, 1);
     assert.deepEqual(loaded.meta, state.meta);
-    assert.equal(loaded.version, 1);
+    assert.equal(loaded.version, 2);
   });
 
   it('atomicity: no .tmp file left behind after save', () => {

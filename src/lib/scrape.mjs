@@ -1,0 +1,31 @@
+// SPDX-License-Identifier: MIT
+// ─── SCRAPE ORCHESTRATION ──────────────────────────────────────────────────
+// Shared scrapeUrl used by HTTP handler, MCP server, and programmatic API.
+// why: extracted from serve.mjs (P1-07) — lib modules must not import from server entry points.
+
+import { validateUrl, redactUrl } from './ssrf.mjs';
+import { TIER_FETCH, autoEscalate, getRetryCount } from './engine.mjs';
+import { withRetry } from './retry.mjs';
+import { formatOutput } from './format.mjs';
+import { detectWaf } from './waf.mjs';
+
+async function scrapeUrl(url, tier, format, { selector } = {}) {
+  // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
+  // route through scrapeUrl, so one check covers all entry points.
+  if (!(await validateUrl(url)))
+    throw new Error(`URL blocked by SSRF protection — ${redactUrl(url)}`);
+  let html;
+  if (tier === 'auto') {
+    html = await autoEscalate(url, {});
+  } else {
+    const fetchFn = TIER_FETCH[tier];
+    if (!fetchFn) throw new Error(`Unknown tier: ${tier}`);
+    const retries = getRetryCount(tier);
+    html = await withRetry(() => fetchFn(url), tier, retries);
+  }
+  // WAF detection: body-only (fetch functions return HTML, not headers)
+  const waf = detectWaf(null, html);
+  return { content: formatOutput(html, url, format, { selector }), tier, waf };
+}
+
+export { scrapeUrl };

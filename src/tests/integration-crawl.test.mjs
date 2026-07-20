@@ -59,7 +59,7 @@ describe('integration: checkpoint save/restore', () => {
 
     // Verify checkpoint structure
     const cp = JSON.parse(fs.readFileSync(cpPath, 'utf8'));
-    assert.equal(cp.version, 1, 'checkpoint version is 1');
+    assert.equal(cp.version, 2, 'checkpoint version is 2');
     assert.equal(typeof cp.head, 'number', 'head is a number');
     assert.ok(Array.isArray(cp.queue), 'queue is an array');
     assert.ok(Array.isArray(cp.visited), 'visited is an array');

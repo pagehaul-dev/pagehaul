@@ -18,7 +18,11 @@ const _mockFetchBalanced = mock.fn(async () => '<html><body>balanced</body></htm
 const _mockFetchHeavy = mock.fn(async () => '<html><body>heavy</body></html>');
 
 mock.module('../lib/ssrf.mjs', {
-  exports: { validateUrl: _mockValidateUrl, redactUrl: (u) => u },
+  exports: {
+    validateUrl: _mockValidateUrl,
+    validateFinalUrl: _mockValidateUrl,
+    redactUrl: (u) => u,
+  },
 });
 mock.module('../lib/engine.mjs', {
   exports: {
