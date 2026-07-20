@@ -360,3 +360,11 @@ describe('cleanHtml — security', () => {
     assert.ok(!result.includes('alert'), 'formaction javascript: should be stripped');
   });
 });
+
+describe('htmlToMarkdown — security', () => {
+  it('strips data: URI from img tags in markdown (MED-10)', () => {
+    const html = '<img src="data:text/html,<script>alert(1)</script>" alt="test">';
+    const md = htmlToMarkdown(html);
+    assert.ok(!md.includes('data:text/html'), 'data: URI img should be stripped from markdown');
+  });
+});
