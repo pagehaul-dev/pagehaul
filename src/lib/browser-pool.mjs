@@ -132,11 +132,20 @@ export async function createBrowserPool(opts = {}) {
       await mutex.run(async () => {
         _urlCount++;
       });
-      return _poolBrowser.newContext();
+      const ctx = await _poolBrowser.newContext();
+      // SEC-AUDIT: track borrowed contexts for cleanup (GAP-7)
+      const timeout = setTimeout(() => {
+        ctx.close().catch(() => {});
+      }, 120_000); // 2-minute safety net
+      // Attach timeout to context for cleanup on return
+      ctx._pagehaul_timeout = timeout;
+      return ctx;
     },
     /** Return (close) a borrowed context. Idempotent, safe to call with null. */
     return: async (ctx) => {
       if (ctx) {
+        // SEC-AUDIT: clear cleanup timeout on proper return (GAP-7)
+        if (ctx._pagehaul_timeout) clearTimeout(ctx._pagehaul_timeout);
         try {
           await ctx.close();
         } catch {}
