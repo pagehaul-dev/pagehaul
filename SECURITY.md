@@ -84,7 +84,6 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - Known deprecations are tracked but not critical:
   - `glob@7` — widely used, no known vulnerability
   - `rimraf` pre-v4 — only used in transitive deps
-  - `whatwg-encoding` — only used by jsdom if installed
 
 ### Version Pinning Strategy (SEC-068)
 

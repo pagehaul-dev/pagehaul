@@ -37,7 +37,10 @@ npm test
 # 6. Commit and push
 git add .
 git commit -m "feat: description"
-git push origin feat/my-feature
+
+# Push requires explicit approval (pre-push hook safety gate):
+git log --oneline @{upstream}..HEAD   # review what you're pushing
+PUSH_OK=1 git push origin feat/my-feature
 
 # 7. Open a Pull Request
 ```
