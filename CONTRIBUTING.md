@@ -210,7 +210,7 @@ Before submitting:
 3. Register the tier in `TIER_FETCH` in `src/lib/engine.mjs`
 4. Add performance expectations to README tier table
 5. Add test cases to TESTING.md
-6. Update ARCHITECTURE.md
+6. Update docs/ARCHITECTURE.md
 
 ## Adding a New Output Format
 
