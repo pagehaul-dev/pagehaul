@@ -29,6 +29,7 @@ CLAUDE-SESSION.md
 
 # Git hooks (local only)
 .githooks/
+.push-approved
 
 # Kilo AI agent state (private, never commit)
 .kilo/
