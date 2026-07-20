@@ -42,6 +42,17 @@ export function loadConfig(startDir = process.cwd()) {
       const parsed = JSON.parse(raw, (k, v) =>
         ['__proto__', 'constructor', 'prototype'].includes(k) ? undefined : v,
       );
+      // SEC-AUDIT: validate config values against allowed ranges (GAP-6)
+      if (parsed.tier && !['ultralight', 'light', 'balanced', 'heavy'].includes(parsed.tier)) {
+        delete parsed.tier; // fall back to default
+      }
+      if (parsed.proxy) {
+        try {
+          new URL(parsed.proxy);
+        } catch {
+          delete parsed.proxy;
+        }
+      }
       return { ...DEFAULTS, ...parsed };
     } catch (err) {
       // ENOENT = file doesn't exist (normal), other errors = malformed JSON
