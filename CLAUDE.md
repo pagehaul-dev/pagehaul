@@ -29,7 +29,7 @@ MCP: lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 548 tests
+cd src && npm test                    # Lint + format + 666 tests
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -45,7 +45,7 @@ node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
 - **redactUrl** lives in `ssrf.mjs`, not locally. All entry points import it from there. Never define ad-hoc URL redaction in entry points.
 - **Retry counts**: HTTP tiers (ultralight/light) get 2 retries (fast, cheap). Browser tiers (balanced/heavy) get 1 retry (each launches Chromium ~200MB).
 - **pagehaul.mjs** uses `import './scrape.mjs'` (side-effect import) — no error catching wrapper. Errors propagate to process uncaughtException handler.
-- **Test mocking**: `engine.mjs` uses a `Proxy` on `TIER_FETCH` for mock-aware tier lookup; `extract.mjs` uses a `_realExtractStructured` private function wrapped by public `extractStructured` with mock check. New modules needing testability should follow the same call-time mock check pattern.
+- **Test mocking**: `engine.mjs` uses a call-time mock check on `TIER_FETCH` for mock-aware tier lookup; `extract.mjs` uses a `_realExtractStructured` private function wrapped by public `extractStructured` with mock check. New modules needing testability should follow the same call-time mock check pattern.
 
 ## References
 
