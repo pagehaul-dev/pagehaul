@@ -180,3 +180,35 @@ describe('URL redaction (regression)', () => {
     assert.equal(result, 'https://example.com/path', 'credentials should be stripped');
   });
 });
+
+// SEC-AUDIT: DNS cache security (MED-1, GAP-9)
+describe('DNS cache — security', () => {
+  it('concurrent lookups for same hostname do not race (MED-1)', async () => {
+    clearDnsCache();
+    const url = 'http://example.com/test';
+    // Fire 10 concurrent validations — each should get consistent results
+    const results = await Promise.all(
+      Array(10)
+        .fill(null)
+        .map(() => validateUrl(url)),
+    );
+    const unique = new Set(results);
+    assert.ok(unique.size <= 1, 'Concurrent lookups should not race — all must agree');
+  });
+
+  it('blocked entries survive cache pressure from valid entries (GAP-9)', async () => {
+    clearDnsCache();
+    // Block a hostname via DNS resolution
+    const blocked = await validateUrl('http://127.0.0.1/test');
+    assert.equal(blocked, false, '127.0.0.1 should be blocked');
+
+    // Add valid entries to fill cache (exceeds DNS_CACHE_MAX=100)
+    // Use unique subdomains of example.com that resolve to public IPs
+    const validUrls = Array.from({ length: 105 }, (_, i) => `http://unique${i}.example.com/`);
+    await Promise.all(validUrls.map((u) => validateUrl(u)));
+
+    // Re-validate blocked hostname — should still be blocked even after cache pressure
+    const stillBlocked = await validateUrl('http://127.0.0.1/test');
+    assert.equal(stillBlocked, false, 'blocked entry must survive LRU eviction');
+  });
+});
