@@ -320,3 +320,43 @@ describe('Wikipedia banner removal (I1)', () => {
     );
   });
 });
+
+describe('cleanHtml — security', () => {
+  it('strips URL-encoded javascript: URIs (CRIT-1)', () => {
+    const html = '<a href="javascript%3aalert(1)">click</a>';
+    const result = cleanHtml(html);
+    assert.ok(!result.includes('javascript%3a'), 'URL-encoded javascript: should be stripped');
+    assert.ok(!result.includes('alert'), 'alert call should be removed');
+  });
+
+  it('strips double-encoded javascript: URIs', () => {
+    const html = '<a href="javascript%253aalert(1)">click</a>';
+    const result = cleanHtml(html);
+    assert.ok(!result.includes('alert'), 'double-encoded javascript: should be stripped');
+  });
+
+  it('strips javascript: with whitespace variations', () => {
+    const html = '<a href="java script:alert(1)">click</a>';
+    const result = cleanHtml(html);
+    assert.ok(!result.includes('alert'), 'whitespace-padded javascript: should be stripped');
+  });
+
+  it('strips data:text/html via img src (HIGH-5)', () => {
+    const html = '<img src="data:text/html,<script>alert(1)</script>" alt="test">';
+    const result = cleanHtml(html);
+    assert.ok(!result.includes('data:text/html'), 'data:text/html img should be stripped');
+  });
+
+  it('strips vbscript: URIs (MED-13)', () => {
+    const html = '<a href="vbscript:MsgBox(1)">click</a>';
+    const result = cleanHtml(html);
+    assert.ok(!result.includes('vbscript'), 'vbscript: URI should be stripped');
+  });
+
+  it('strips formaction with javascript: (MED-13)', () => {
+    const html =
+      '<form><input type="submit" formaction="javascript:alert(1)" value="click"></form>';
+    const result = cleanHtml(html);
+    assert.ok(!result.includes('alert'), 'formaction javascript: should be stripped');
+  });
+});
