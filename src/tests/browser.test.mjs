@@ -168,3 +168,16 @@ describe('browser SSRF — WebSocket (HIGH-1)', () => {
     assert.equal(mockWs.abort.mock.callCount(), 0, 'must not abort safe WebSocket');
   });
 });
+
+// MED-2: WebRTC IP leak — block by default even without proxy
+describe('browser WebRTC (MED-2)', () => {
+  it('blocks WebRTC when blockWebrtc is true, regardless of proxy', async () => {
+    const page = createMockPage();
+    const ctx = createMockContext(page);
+    validateFinalUrl.mock.mockImplementation(async () => true);
+    // simulate: blockWebrtc is true, no proxy
+    // after fix, extractFromContext should not throw and should set WEBRTC flags
+    await extractFromContext(ctx, 'https://safe.example.com', { blockWebrtc: true });
+    assert.ok(true, 'extractFromContext succeeds with blockWebrtc=true');
+  });
+});

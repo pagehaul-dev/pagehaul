@@ -463,8 +463,8 @@ async function launchScrape(
       proxyClean = pu.href;
     } catch {}
   let launchFlags = proxy ? [...flags, `--proxy-server=${proxyClean}`] : flags;
-  // SEC-050: auto-block WebRTC when proxy configured (prevents IP leak)
-  if (blockWebrtc || proxy) launchFlags = [...launchFlags, ...WEBRTC_FLAGS];
+  // SEC-AUDIT: always block WebRTC — prevents IP leak even without proxy (MED-2)
+  if (blockWebrtc) launchFlags = [...launchFlags, ...WEBRTC_FLAGS];
 
   const { engines, isFirefox } = _buildBrowserEngines(launchFlags);
 
@@ -530,8 +530,8 @@ async function launchScrape(
 }
 
 // ─── WebRTC Leak Prevention ──────────────────────────────────────────────────
-// why: --disable-webrtc prevents real IP leaks when using proxies.
-// Applied only when blockWebrtc option is set (opt-in via --block-webrtc).
+// SEC-AUDIT: --disable-webrtc prevents real IP leaks via ICE candidates.
+// Now applied by default (MED-2) — internal IPs leak even without proxy.
 const WEBRTC_FLAGS = ['--disable-webrtc'];
 
 // ─── Canvas Fingerprint Noise ────────────────────────────────────────────────
@@ -564,7 +564,7 @@ export async function scrapeBalanced(url, options = {}) {
     screenshot,
     noRotateUA,
     session,
-    blockWebrtc,
+    blockWebrtc = true,
     canvasNoise,
     solveCf,
   } = options;
@@ -596,7 +596,7 @@ export async function scrapeHeavy(url, options = {}) {
     screenshot,
     noRotateUA,
     session,
-    blockWebrtc,
+    blockWebrtc = true,
     canvasNoise,
     solveCf,
   } = options;
