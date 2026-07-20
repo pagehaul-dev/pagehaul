@@ -463,7 +463,13 @@ async function handleMap(req, res) {
   }
 
   try {
-    const urls = await fetchSitemap(url);
+    const rawUrls = await fetchSitemap(url);
+    // SEC-AUDIT: validate returned sitemap URLs against SSRF rules (HIGH-2)
+    // MCP handler does this; HTTP handler did not — asymmetric vulnerability.
+    const urls = [];
+    for (const u of rawUrls) {
+      if (await validateUrl(u)) urls.push(u);
+    }
     jsonRes(res, 200, { ok: true, urls, count: urls.length });
   } catch {
     log.error('sitemap fetch failed', { url: redactUrl(url) });
