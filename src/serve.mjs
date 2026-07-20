@@ -371,6 +371,11 @@ async function handleScrape(req, res) {
           cacheWrite(params.url, tier, params.format, content, params.selector);
           return { content, tier, waf };
         })
+        .catch((err) => {
+          // SEC-AUDIT: delete key on failure so waiters retry independently (GAP-3)
+          _inflight.delete(dedupKey);
+          throw err;
+        })
         .finally(() => {
           _inflight.delete(dedupKey);
         });
