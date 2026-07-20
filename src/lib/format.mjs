@@ -326,7 +326,14 @@ const _escapeYamlValue = (s) =>
   s
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
-    .replace(/[\r\n\x85\u2028\u2029]+/g, ' ');
+    // eslint-disable-next-line no-control-regex -- SEC-AUDIT: intentional control char strip (MED-11)
+    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x85\u2028\u2029]+/g, ' ')
+    .replace(/[\r\n]+/g, ' ');
+
+// SEC-AUDIT: strip control chars from markdown body output (MED-11 defense-in-depth)
+// why: control chars survive through Readability -> turndown and can inject into downstream parsers
+// eslint-disable-next-line no-control-regex -- SEC-AUDIT: intentional control char strip (MED-11)
+const _stripControlChars = (s) => s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, ' ');
 
 function buildFrontMatter(article, metadata) {
   const lines = ['---'];
@@ -433,12 +440,12 @@ function formatMarkdown(html, url, metadata, { showMetadata } = {}) {
   if (article?.content) {
     // why: sanitize Readability output the same as fallback path — article.content may contain residual unsafe HTML
     const _sanitizeMd = (s) => s.replace(/[()[\]]/g, '\\$&');
-    const body = htmlToMarkdown(cleanHtml(article.content));
+    const body = _stripControlChars(htmlToMarkdown(cleanHtml(article.content)));
     const header = `# ${_sanitizeMd(article.title || '')}\n\n`;
     const meta = article.byline ? `*By ${_sanitizeMd(article.byline)}*\n\n` : '';
     markdown += header + meta + body;
   } else {
-    markdown += htmlToMarkdown(cleanHtml(html));
+    markdown += _stripControlChars(htmlToMarkdown(cleanHtml(html)));
   }
   // Link footer: deduplicated URLs (like Jina Reader's X-With-Links-Summary)
   const seen = new Set();
@@ -460,6 +467,7 @@ function formatMarkdown(html, url, metadata, { showMetadata } = {}) {
       $(el)
         .text()
         .replace(/[\r\n]+/g, ' ')
+        .replace(/[\[\]]/g, '\\$&') // eslint-disable-line no-useless-escape -- GAP-8: escape brackets
         .trim()
         .slice(0, 80) || resolved;
     if (!text) return; // skip empty links (HN vote arrows, etc.)

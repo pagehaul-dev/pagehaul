@@ -368,3 +368,24 @@ describe('htmlToMarkdown — security', () => {
     assert.ok(!md.includes('data:text/html'), 'data: URI img should be stripped from markdown');
   });
 });
+
+describe('YAML and link footer injection (MED-11, GAP-8)', () => {
+  it('escapes NUL and control chars in YAML values (MED-11)', () => {
+    const input = 'title\x00with\x01null\x1besc';
+    const result = formatOutput(`<h1>${input}</h1>`, 'https://example.com', 'markdown', {
+      showMetadata: true,
+    });
+    assert.ok(!result.includes('\x00'), 'NUL byte should be escaped');
+    assert.ok(!result.includes('\x1b'), 'ESC byte should be escaped');
+  });
+
+  it('escapes bracket injection in markdown link footer (GAP-8)', () => {
+    const html = '<a href="https://evil.com">[injected](https://phishing.com)</a><p>content</p>';
+    const result = formatOutput(html, 'https://example.com', 'markdown');
+    // The link text should be escaped so ]( doesn't create a second markdown link
+    assert.ok(
+      !result.includes('[injected](https://phishing.com)'),
+      'bracket injection should be escaped',
+    );
+  });
+});
