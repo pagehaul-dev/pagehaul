@@ -424,13 +424,15 @@ async function handleExtract(req, res) {
     });
   }
   try {
-    const cached = cacheRead(url, 'light', 'extract');
+    // SEC-AUDIT: include extractSpec in cache key (MED-4) — different specs must not share cache
+    const cacheKey = `extract:${extractSpec}`;
+    const cached = cacheRead(url, 'light', cacheKey);
     if (cached) return jsonRes(res, 200, { ok: true, content: JSON.parse(cached), cached: true });
 
     const result = await fetchAndExtract(url, extractSpec, {
       timeout: Number(query.timeout) || 15000,
     });
-    cacheWrite(url, 'light', 'extract', JSON.stringify(result));
+    cacheWrite(url, 'light', cacheKey, JSON.stringify(result));
     jsonRes(res, 200, { ok: true, content: result });
     recordScrape('ok');
   } catch {
