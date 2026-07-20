@@ -343,11 +343,11 @@ pagehaul/
 ├── QUICKSTART.md               # 10-step first-time user guide
 ├── TESTING.md                  # Test matrix and procedures
 ├── SECURITY.md                 # Security considerations
-├── ARCHITECTURE.md             # System design documentation
 ├── CONTRIBUTING.md             # How to contribute
 ├── CHANGELOG.md                # Version history
-├── FAQ.md                      # Frequently asked questions
 └── docs/
+    ├── ARCHITECTURE.md         # System design documentation
+    ├── FAQ.md                  # Frequently asked questions
     ├── TROUBLESHOOTING.md      # Common issues and fixes
     ├── ADVANCED-USAGE.md       # Custom configurations
     └── CROSS-DEVICE.md         # Device compatibility notes
