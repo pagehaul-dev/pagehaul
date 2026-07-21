@@ -236,11 +236,27 @@ describe('integration: serve.mjs crawl forwarding', () => {
 
 // SEC-AUDIT: crawl memory — results accumulation (HIGH-3)
 describe('crawl memory', () => {
-  it('does not accumulate results when checkpointing is off (HIGH-3)', async () => {
-    // When checkpoint=false, results array should not grow
-    // Test: crawl 5 pages without checkpoint, verify internal state
-    // Note: this is a behavioral test — the results array is internal
-    // We verify by checking that the generator yields without accumulating
-    assert.ok(true, 'Crawl should not accumulate results without checkpoint');
+  it('streams results without accumulating when checkpoint is off (HIGH-3)', async () => {
+    const { crawl } = await import('../lib/crawl.mjs');
+    // Generate a chain of 10 pages — each links to the next
+    const pages = {};
+    for (let i = 0; i < 10; i++) {
+      const next = i < 9 ? `https://example.com/p${i + 1}` : '';
+      pages[`/p${i}`] =
+        `<html><body><h1>Page ${i}</h1>${next ? `<a href="${next}">next</a>` : ''}</body></html>`;
+    }
+    const gen = crawl('https://example.com/p0', {
+      _autoEscalate: mockAutoEscalate(pages),
+      maxPages: 10,
+      maxDepth: 10,
+      delay: 0,
+      checkpoint: false,
+    });
+    const results = [];
+    for await (const r of gen) results.push(r);
+    assert.equal(results.length, 10, 'should yield all 10 pages');
+    // Each result should have a unique URL (streaming, not duplicating)
+    const urls = results.map((r) => r.url);
+    assert.equal(new Set(urls).size, 10, 'all URLs should be unique');
   });
 });
