@@ -76,8 +76,8 @@
     "@mozilla/readability": "^0.6.0",
     "cheerio": "^1.2.0",
     "dompurify": "^3.4.12",
-    "happy-dom": "^20.10.6",
-    "impit": "0.14.2",
+    "happy-dom": "20.11.0",
+    "impit": "0.14.3",
     "playwright-core": "^1.60.0",
     "rebrowser-patches": "1.0.19",
     "turndown": "^7.2.4"
@@ -87,19 +87,10 @@
     "eslint": "^10.7.0",
     "eslint-config-prettier": "^10.1.8",
     "globals": "^17.7.0",
-    "prettier": "^3.9.5",
+    "prettier": "3.9.6",
     "simple-git-hooks": "2.13.1"
   },
   "simple-git-hooks": {
     "pre-commit": "node scripts/sync-docs.mjs --check || (echo '[hook] Vault out of sync — run: node scripts/sync-docs.mjs' && exit 1); staged_files=$(git diff --cached --name-only --diff-filter=ACM | grep '\\.mjs$'); if [ -n \"$staged_files\" ]; then npx eslint $staged_files && npx prettier --write $staged_files && git add $staged_files; fi"
-  },
-  "lint-staged": {
-    "*.mjs": [
-      "eslint --fix",
-      "prettier --write"
-    ],
-    "*.sh": [
-      "shellcheck"
-    ]
   }
 }
