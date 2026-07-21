@@ -20,15 +20,15 @@ jobs:
         include:
           - os: macos-latest
             node-version: 24
+          - os: windows-latest
+            node-version: 24
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-      - name: Secret scanning
-        uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
       - name: Shell script lint
+        if: runner.os != 'Windows'
         run: shellcheck -S warning install.sh install-verified.sh scripts/*.sh
       - name: Shell syntax check
+        if: runner.os != 'Windows'
         run: bash -n install.sh && bash -n install-verified.sh && bash -n scripts/*.sh
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
@@ -48,6 +48,15 @@ jobs:
         with:
           directory: src/coverage
           fail_ci_if_error: false
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - name: Secret scanning
+        uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   docker:
     runs-on: ubuntu-latest
