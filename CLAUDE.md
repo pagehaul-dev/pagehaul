@@ -32,7 +32,7 @@ MCP: lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 cd src && npm test                    # Lint + format + 695 tests
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
-node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
+node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
 ```
 
 ## Critical Gotchas

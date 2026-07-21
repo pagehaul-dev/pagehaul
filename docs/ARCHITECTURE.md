@@ -166,7 +166,7 @@ src/
 ## Data Flow
 
 ```
-User runs: pagehaul https://example.com --tier=auto --format=markdown
+User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
 
 1. scrape.sh sources .env
 2. scrape.mjs loads config file (cwd → ~/.scrape/config.json), merges with CLI args

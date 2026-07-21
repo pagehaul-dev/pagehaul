@@ -50,7 +50,13 @@ import { createBrowserPool, closeBrowserPool } from './lib/browser-pool.mjs';
 import { fetchAndExtract } from './lib/extract.mjs';
 import { PagehaulError } from './lib/errors.mjs';
 import { execFileSync } from 'node:child_process';
-import { parseArgs, printHelp } from './lib/args.mjs';
+import {
+  parseArgs,
+  printHelp,
+  printSubcommandHelp,
+  SUBCOMMANDS,
+  DEPRECATED_FLAGS,
+} from './lib/args.mjs';
 import { VERSION } from './lib/version.mjs';
 
 // ─── LOGGING ─────────────────────────────────────────────────────────────────
@@ -535,8 +541,17 @@ async function runCrawl(merged) {
 async function main() {
   const args = process.argv.slice(2);
 
-  if (args.length === 0 || args[0] === '--help' || args[0] === '-h') {
-    printHelp();
+  // why: --help/-h with or without subcommand
+  if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
+    // "pagehaul scrape --help" → subcommand-specific help
+    const sub = args.find((a) => !a.startsWith('-'));
+    if (sub && !SUBCOMMANDS.has(sub)) {
+      printHelp();
+    } else if (sub) {
+      printSubcommandHelp(sub);
+    } else {
+      printHelp();
+    }
     process.exit(0);
   }
 
@@ -548,6 +563,23 @@ async function main() {
   // why: load config first, then overlay CLI args. CLI always wins.
   const config = loadConfig();
   const cli = parseArgs(args);
+
+  // why: backward compat — deprecated modal flags map to subcommands with warnings
+  let subcommand = cli.subcommand;
+  if (!subcommand) {
+    for (const [flag, mapping] of Object.entries(DEPRECATED_FLAGS)) {
+      if (cli[flag]) {
+        subcommand = mapping.subcommand;
+        console.error(
+          `DEPRECATED: --${flag} is deprecated. Use 'pagehaul ${mapping.subcommand} <url>' instead.`,
+        );
+        break;
+      }
+    }
+  }
+  // why: bare "pagehaul <url>" defaults to scrape — no deprecation warning
+  if (!subcommand && cli.url) subcommand = 'scrape';
+
   // why: warn on unknown flags (e.g. --tiem instead of --tier) — silent typos break scraping
   if (cli._unknown?.length > 0) {
     for (const flag of cli._unknown) {
@@ -555,7 +587,7 @@ async function main() {
     }
     console.error('Run with --help to see valid options');
   }
-  const merged = { ...config, ...cli };
+  const merged = { ...config, ...cli, subcommand };
 
   // why: validate format/tier BEFORE URL — avoids misleading "Provide a valid URL" error
   // when the actual problem is a bad --format or --tier value.
@@ -590,19 +622,10 @@ async function main() {
   _resetDetectionCache();
   printBrowserInfo({ quiet: merged.quiet });
 
-  // why: 'serve' subcommand — parseArgs captures it as url; start HTTP server mode
-  if (merged.url === 'serve') return runServer(merged);
-
   // why: PROFILE env var (set by installer) determines tier cap.
   // 'lite' = only HTTP tiers (0-1), 'full' or unset = all tiers (0-3).
   const tierCap = merged.tierCap || (process.env.PROFILE === 'lite' ? 'light' : null);
   const maxTierIdx = tierCap ? TIER_ORDER.indexOf(tierCap) : 3;
-
-  // why: --sitemap is a standalone mode — fetch URLs from sitemap, no scraping
-  if (merged.sitemap) return runSitemap(merged);
-
-  // why: --batch <file> is a special positional arg — parseArgs captures it as { batch: '<file>' }
-  const batchFile = merged.batch && merged.batch !== true ? merged.batch : null;
 
   // why: --proxy-list creates a rotator; each URL gets the next proxy
   const proxyStrategy = merged['proxy-strategy'] || 'round-robin';
@@ -642,57 +665,81 @@ async function main() {
         : undefined;
   const noRotateUA = merged['no-rotate-ua'] || undefined;
 
-  if (batchFile) {
-    await runBatch(batchFile, {
-      tier: merged.tier || 'auto',
-      format: merged.format || 'markdown',
-      noCache: merged['no-cache'] || merged.noCache,
-      noRateLimit: merged['no-rate-limit'] || merged.noRateLimit,
-      timeout: merged.timeout,
-      waitUntil: merged['wait-until'] || merged.waitUntil,
-      proxy: merged.proxy,
-      concurrency: merged.concurrency,
-      maxTierIdx,
-      selector: merged.selector,
-      showMetadata: merged.metadata,
-      customHeaders: hasCustomHeaders ? customHeaders : undefined,
-      screenshot,
-      noRotateUA,
-      rotator,
-      checkRobots: merged['check-robots'],
-      session: merged.session,
-      blockWebrtc: merged['block-webrtc'],
-      canvasNoise: merged['canvas-noise'],
-      googleSearch: merged['google-search'],
-      solveCf: merged['solve-cf'],
-    });
-    process.exit(0);
+  // why: subcommand-based dispatch — old modal flags mapped earlier via DEPRECATED_FLAGS
+  switch (subcommand) {
+    case 'serve':
+      return runServer(merged);
+
+    case 'map':
+      // why: runSitemap reads merged.sitemap — set it so handler falls back to merged.url
+      merged.sitemap = true;
+      return runSitemap(merged);
+
+    case 'crawl':
+      return runCrawl(merged);
+
+    case 'extract':
+      return runExtract(merged);
+
+    case 'scrape':
+    default: {
+      // why: --batch stays as a flag within scrape subcommand
+      const batchFile = merged.batch && merged.batch !== true ? merged.batch : null;
+      if (batchFile) {
+        await runBatch(batchFile, {
+          tier: merged.tier || 'auto',
+          format: merged.format || 'markdown',
+          noCache: merged['no-cache'] || merged.noCache,
+          noRateLimit: merged['no-rate-limit'] || merged.noRateLimit,
+          timeout: merged.timeout,
+          waitUntil: merged['wait-until'] || merged.waitUntil,
+          proxy: merged.proxy,
+          concurrency: merged.concurrency,
+          maxTierIdx,
+          selector: merged.selector,
+          showMetadata: merged.metadata,
+          customHeaders: hasCustomHeaders ? customHeaders : undefined,
+          screenshot,
+          noRotateUA,
+          rotator,
+          checkRobots: merged['check-robots'],
+          session: merged.session,
+          blockWebrtc: merged['block-webrtc'],
+          canvasNoise: merged['canvas-noise'],
+          googleSearch: merged['google-search'],
+          solveCf: merged['solve-cf'],
+        });
+        process.exit(0);
+      }
+
+      const result = await runScrape(
+        merged.url,
+        merged.tier || 'auto',
+        merged.format || 'markdown',
+        {
+          out: merged.out,
+          noCache: merged['no-cache'] || merged.noCache,
+          noRateLimit: merged['no-rate-limit'] || merged.noRateLimit,
+          timeout: merged.timeout,
+          waitUntil: merged['wait-until'] || merged.waitUntil,
+          proxy: merged.proxy || (rotator ? rotator.next() : undefined),
+          maxTierIdx,
+          selector: merged.selector,
+          showMetadata: merged.metadata,
+          customHeaders: hasCustomHeaders ? customHeaders : undefined,
+          screenshot,
+          noRotateUA,
+          checkRobots: merged['check-robots'],
+          session: merged.session,
+          blockWebrtc: merged['block-webrtc'],
+          canvasNoise: merged['canvas-noise'],
+          googleSearch: merged['google-search'],
+          solveCf: merged['solve-cf'],
+        },
+      );
+      process.stdout.write(result);
+    }
   }
-
-  if (merged.extract) return runExtract(merged);
-  if (merged.crawl) return runCrawl(merged);
-
-  const result = await runScrape(merged.url, merged.tier || 'auto', merged.format || 'markdown', {
-    out: merged.out,
-    noCache: merged['no-cache'] || merged.noCache,
-    noRateLimit: merged['no-rate-limit'] || merged.noRateLimit,
-    timeout: merged.timeout,
-    waitUntil: merged['wait-until'] || merged.waitUntil,
-    proxy: merged.proxy || (rotator ? rotator.next() : undefined),
-    maxTierIdx,
-    selector: merged.selector,
-    showMetadata: merged.metadata,
-    customHeaders: hasCustomHeaders ? customHeaders : undefined,
-    screenshot,
-    noRotateUA,
-    checkRobots: merged['check-robots'],
-    session: merged.session,
-    blockWebrtc: merged['block-webrtc'],
-    canvasNoise: merged['canvas-noise'],
-    googleSearch: merged['google-search'],
-    solveCf: merged['solve-cf'],
-  });
-  process.stdout.write(result);
 }
 
 export { parseArgs, setVerbosity, TIER_ORDER };

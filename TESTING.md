@@ -27,41 +27,41 @@ echo "Playwright patched: $(grep -c 'android' node_modules/playwright-core/lib/c
 
 ### TF-01: Static HTML page (ultralight tier)
 ```bash
-pagehaul https://httpbin.org/html --tier=ultralight --format=markdown
+pagehaul scrape https://httpbin.org/html --tier=ultralight --format=markdown
 ```
 **Expected:** Clean Markdown with article title "Herman Melville - Moby-Dick", body text, no raw HTML tags. Completes in <5s.
 
 ### TF-02: Static HTML page (light tier)
 ```bash
-pagehaul https://httpbin.org/html --tier=light --format=markdown
+pagehaul scrape https://httpbin.org/html --tier=light --format=markdown
 ```
 **Expected:** Same content as TF-01. Completes in <3s.
 
 ### TF-03: JS-heavy SPA (auto tier)
 ```bash
-pagehaul https://news.ycombinator.com --tier=auto --format=markdown
+pagehaul scrape https://news.ycombinator.com --tier=auto --format=markdown
 ```
 **Expected:** Page content with Hacker News stories. Should succeed via balanced/heavy tier if ultralight fails. Completes in <20s.
 
 ### TF-04: JSON output
 
-pagehaul https://httpbin.org/html --tier=light --format=json
+pagehaul scrape https://httpbin.org/html --tier=light --format=json
 **Expected:** Valid JSON with keys: `url`, `title`, `description`, `content`, `excerpt`, `htmlLength`, `textLength`, `linkCount`, `links`. JSON parses cleanly with `jq` or `python3 -m json.tool`.
 
 ### TF-04B: Timeout control
 
-pagehaul https://httpbin.org/delay/2 --tier=light --timeout=3000 2>&1 || true
+pagehaul scrape https://httpbin.org/delay/2 --tier=light --timeout=3000 2>&1 || true
 **Expected:** Fails with timeout error ("The operation was aborted due to timeout") in ~3s. Verify `--timeout` controls request duration.
 
 ### TF-05: HTML output
 ```bash
-pagehaul https://httpbin.org/html --tier=light --format=html
+pagehaul scrape https://httpbin.org/html --tier=light --format=html
 ```
 **Expected:** Clean HTML — no `<script>`, no `<style>`, no `<nav>`, no `<footer>`. Validatable as XML (all tags closed).
 
 ### TF-06: Save to file
 ```bash
-pagehaul https://httpbin.org/html --out=/tmp/test-output.md
+pagehaul scrape https://httpbin.org/html --out=/tmp/test-output.md
 cat /tmp/test-output.md | head -5
 ```
 **Expected:** File exists, first lines start with "# Herman Melville".
@@ -77,7 +77,7 @@ time scrape https://httpbin.org/html --tier=light 2>&1
 
 ### TF-08: Auto-tier escalation
 ```bash
-pagehaul https://httpbin.org/html --tier=auto --format=markdown
+pagehaul scrape https://httpbin.org/html --tier=auto --format=markdown
 ```
 **Expected:** Should succeed. Stderr shows which tier succeeded: `[auto] ultralight OK` or `[auto] light OK`. Completes in <10s.
 
@@ -85,52 +85,52 @@ pagehaul https://httpbin.org/html --tier=auto --format=markdown
 ```bash
 echo "https://httpbin.org/html" > /tmp/urls.txt
 echo "https://example.com" >> /tmp/urls.txt
-pagehaul --batch /tmp/urls.txt --tier=light --format=markdown
+pagehaul scrape --batch /tmp/urls.txt --tier=light --format=markdown
 ```
 **Expected:** Both URLs processed. Output separated by `---`. Each result is valid Markdown.
 
 ### TF-10: Rate limiting
 ```bash
 # Two rapid calls — second should be delayed
-pagehaul https://httpbin.org/html --tier=ultralight 2>&1 &
-pagehaul https://httpbin.org/html --tier=ultralight 2>&1 &
+pagehaul scrape https://httpbin.org/html --tier=ultralight 2>&1 &
+pagehaul scrape https://httpbin.org/html --tier=ultralight 2>&1 &
 wait
 ```
 **Expected:** At least one call shows `[rate-limit] waiting`. Both return content.
 
 ### TF-11: Structured data extraction (JSON output)
 ```bash
-pagehaul https://example.com --tier=ultralight --format=json
+pagehaul scrape https://example.com --tier=ultralight --format=json
 ```
 **Expected:** JSON output includes `metadata` key with `jsonLd`, `openGraph`, `twitterCard` objects. If the page has OG tags, they appear in `metadata.openGraph`.
 
 ### TF-12: Table extraction (JSON output)
 ```bash
-pagehaul https://en.wikipedia.org/wiki/List_of_countries_by_GDP_(nominal) --tier=auto --format=json
+pagehaul scrape https://en.wikipedia.org/wiki/List_of_countries_by_GDP_(nominal) --tier=auto --format=json
 ```
 **Expected:** JSON output includes `tables` array. Each entry has `headers`, `rows`, and `csv` properties. CSV is parseable.
 
 ### TF-13: CSS selector scoping
 ```bash
-pagehaul https://en.wikipedia.org/wiki/Web_scraping --selector=#mw-content-text --format=markdown
+pagehaul scrape https://en.wikipedia.org/wiki/Web_scraping --selector=#mw-content-text --format=markdown
 ```
 **Expected:** Markdown output contains only the article body, no sidebar, no "Contents" box, no footer links.
 
 ### TF-14: Metadata front matter
 ```bash
-pagehaul https://en.wikipedia.org/wiki/Web_scraping --tier=auto --format=markdown --metadata
+pagehaul scrape https://en.wikipedia.org/wiki/Web_scraping --tier=auto --format=markdown --metadata
 ```
 **Expected:** Markdown output starts with `---` YAML front matter block containing `title` and possibly `url`, `structured_data`.
 
 ### TF-15: Profile tier cap
 ```bash
-PROFILE=lite pagehaul https://httpbin.org/html --tier=balanced 2>&1 || true
+PROFILE=lite pagehaul scrape https://httpbin.org/html --tier=balanced 2>&1 || true
 ```
 **Expected:** Error: "Tier 'balanced' exceeds profile cap (max: light). Use --tier=auto."
 
 ### TF-16: Tier cap via flag
 ```bash
-pagehaul https://httpbin.org/html --tierCap=light --tier=auto 2>&1 | head -5
+pagehaul scrape https://httpbin.org/html --tierCap=light --tier=auto 2>&1 | head -5
 ```
 **Expected:** Auto escalation stops at `light` tier. Stderr shows only `[auto] ultralight` and/or `[auto] light` attempts, no `balanced` or `heavy`.
 
@@ -142,32 +142,32 @@ pagehaul --sitemap https://httpbin.org
 
 ### TF-18: Custom headers
 ```bash
-pagehaul https://httpbin.org/headers --tier=ultralight --format=json --header "X-Custom: test123"
+pagehaul scrape https://httpbin.org/headers --tier=ultralight --format=json --header "X-Custom: test123"
 ```
 **Expected:** JSON output shows `X-Custom: test123` in the request headers (httpbin echoes them). Multiple --header flags work.
 
 ### TF-19: UA rotation
 ```bash
-pagehaul https://httpbin.org/user-agent --tier=ultralight --format=json 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin)['content'])"
+pagehaul scrape https://httpbin.org/user-agent --tier=ultralight --format=json 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin)['content'])"
 ```
 **Expected:** User-Agent string changes between calls. One of the 40 embedded real UAs.
 
 ### TF-20: Proxy list rotation
 ```bash
 echo -e "http://proxy1:8080\nhttp://proxy2:8080" > /tmp/proxies.txt
-pagehaul https://httpbin.org/html --proxy-list=/tmp/proxies.txt --tier=ultralight 2>&1 | head -3
+pagehaul scrape https://httpbin.org/html --proxy-list=/tmp/proxies.txt --tier=ultralight 2>&1 | head -3
 ```
 **Expected:** Log shows `[proxy] loaded 2 proxies for rotation`. Requests attempt to use proxies (may fail if proxies don't exist — that's OK for this test).
 
 ### TF-21: Screenshot capture
 ```bash
-pagehaul https://example.com --tier=balanced --screenshot=/tmp 2>&1 | grep screenshot
+pagehaul scrape https://example.com --tier=balanced --screenshot=/tmp 2>&1 | grep screenshot
 ```
 **Expected:** Log shows `[screenshot] saved /tmp/example.com-*.png`. PNG file exists and is >0 bytes.
 
 ### TF-22: no-rotate-ua flag
 ```bash
-pagehaul https://httpbin.org/user-agent --tier=ultralight --format=json --no-rotate-ua 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin)['content'])"
+pagehaul scrape https://httpbin.org/user-agent --tier=ultralight --format=json --no-rotate-ua 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin)['content'])"
 ```
 **Expected:** User-Agent is always the default (Android Chrome 120), not rotated.
 
@@ -208,7 +208,7 @@ pagehaul "not-a-url" 2>&1 || true
 
 ### ER-02: Non-existent domain
 ```bash
-pagehaul https://this-domain-definitely-does-not-exist-12345.com --tier=ultralight 2>&1 || true
+pagehaul scrape https://this-domain-definitely-does-not-exist-12345.com --tier=ultralight 2>&1 || true
 ```
 **Expected:** Error message about DNS or connection failure. Does NOT crash or hang infinitely.
 
@@ -216,14 +216,14 @@ pagehaul https://this-domain-definitely-does-not-exist-12345.com --tier=ultralig
 ```bash
 # With network enabled, start a heavy scrape, then disable WiFi
 # (Manual test — run this when you can physically toggle network)
-pagehaul https://news.ycombinator.com --tier=heavy 2>&1 || true
+pagehaul scrape https://news.ycombinator.com --tier=heavy 2>&1 || true
 ```
 **Expected:** Error after timeout. Script does not hang. Exit code 1 with clear message.
 
 ### ER-04: Process interruption
 ```bash
 # Start a slow scrape, press Ctrl+C
-pagehaul https://httpbin.org/html 2>&1 &
+pagehaul scrape https://httpbin.org/html 2>&1 &
 PID=$!
 sleep 2
 kill $PID
@@ -236,19 +236,19 @@ kill $PID
 
 ### CQ-01: Article page
 ```bash
-pagehaul https://en.wikipedia.org/wiki/Web_scraping --format=markdown
+pagehaul scrape https://en.wikipedia.org/wiki/Web_scraping --format=markdown
 ```
 **Expected:** Complete article text. No navigation, no sidebar, no "Contents" box. First heading is "# Web scraping".
 
 ### CQ-02: SPA shell detection
 ```bash
-pagehaul https://www.reddit.com --tier=ultralight --format=markdown
+pagehaul scrape https://www.reddit.com --tier=ultralight --format=markdown
 ```
 **Expected:** If ultralight gets only a skeleton page (no real content), auto should escalate to balanced/heavy and return actual content. Minimal "Loading..." text in output.
 
 ### CQ-03: Site with anti-bot measures
 ```bash
-pagehaul https://www.nowsecure.nl --tier=balanced --format=markdown
+pagehaul scrape https://www.nowsecure.nl --tier=balanced --format=markdown
 ```
 **Expected:** Content returned successfully (stealth plugin evades basic detection). If blocked, must report "Blocked" error clearly.
 
@@ -260,7 +260,7 @@ pagehaul https://www.nowsecure.nl --tier=balanced --format=markdown
 ```bash
 # Before
 free -m | grep Mem
-pagehaul https://httpbin.org/html --tier=ultralight > /dev/null
+pagehaul scrape https://httpbin.org/html --tier=ultralight > /dev/null
 # After — measure delta
 free -m | grep Mem
 ```
@@ -269,7 +269,7 @@ free -m | grep Mem
 ### PT-02: Memory usage (balanced)
 ```bash
 free -m | grep Mem
-pagehaul https://httpbin.org/html --tier=balanced > /dev/null 2>&1 || true
+pagehaul scrape https://httpbin.org/html --tier=balanced > /dev/null 2>&1 || true
 # Wait for browser close
 sleep 2
 free -m | grep Mem
@@ -280,7 +280,7 @@ free -m | grep Mem
 ```bash
 for i in $(seq 1 10); do
   echo "=== Scrape $i ==="
-  pagehaul https://httpbin.org/html --tier=ultralight > /dev/null 2>&1
+  pagehaul scrape https://httpbin.org/html --tier=ultralight > /dev/null 2>&1
 done
 echo "Done"
 ```
@@ -288,7 +288,7 @@ echo "Done"
 
 ### PT-04: Large page handling
 ```bash
-pagehaul https://en.wikipedia.org/wiki/Android_(operating_system) --tier=ultralight --format=markdown | wc -c
+pagehaul scrape https://en.wikipedia.org/wiki/Android_(operating_system) --tier=ultralight --format=markdown | wc -c
 ```
 **Expected:** Returns content. Output size should be reasonable (<100KB for cleaned Markdown of a Wikipedia page).
 
@@ -304,7 +304,7 @@ pagehaul "http://example.com'; rm -rf /" 2>&1 || true
 
 ### ST-02: Path traversal in --out
 ```bash
-pagehaul https://httpbin.org/html --out=../../etc/passwd 2>&1 || true
+pagehaul scrape https://httpbin.org/html --out=../../etc/passwd 2>&1 || true
 ```
 **Expected:** File written to scripts working directory or error about invalid path (depending on implementation). SHOULD NOT overwrite system files.
 

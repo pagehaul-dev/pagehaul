@@ -30,11 +30,24 @@ async function runCli(...args) {
 }
 
 describe('E2E smoke (gated by PAGEHAUL_E2E=1)', () => {
-  itIfE2E('scrapes httpbin.org/html and returns markdown', async () => {
-    const { stdout, code } = await runCli('https://httpbin.org/html', '--tier=ultralight');
+  itIfE2E(
+    'scrapes httpbin.org/html and returns markdown (backward compat, no subcommand)',
+    async () => {
+      const { stdout, code } = await runCli('https://httpbin.org/html', '--tier=ultralight');
+      assert.equal(code, 0);
+      assert.ok(stdout.length > 100, 'output should have content');
+      assert.ok(!stdout.includes('<html'), 'markdown output should not contain raw HTML tags');
+    },
+  );
+
+  itIfE2E('scrapes with explicit scrape subcommand', async () => {
+    const { stdout, code } = await runCli(
+      'scrape',
+      'https://httpbin.org/html',
+      '--tier=ultralight',
+    );
     assert.equal(code, 0);
     assert.ok(stdout.length > 100, 'output should have content');
-    assert.ok(!stdout.includes('<html'), 'markdown output should not contain raw HTML tags');
   });
 
   itIfE2E('returns JSON output format', async () => {
@@ -49,11 +62,15 @@ describe('E2E smoke (gated by PAGEHAUL_E2E=1)', () => {
     assert.ok(parsed.url, 'JSON should have url field');
   });
 
-  itIfE2E('--help shows usage information', async () => {
+  itIfE2E('--help shows subcommand structure', async () => {
     const { stdout, code } = await runCli('--help');
     assert.equal(code, 0);
     assert.ok(stdout.includes('pagehaul'), 'help should mention pagehaul');
-    assert.ok(stdout.includes('--tier'), 'help should list --tier flag');
+    assert.ok(stdout.includes('scrape'), 'help should list scrape subcommand');
+    assert.ok(stdout.includes('crawl'), 'help should list crawl subcommand');
+    assert.ok(stdout.includes('extract'), 'help should list extract subcommand');
+    assert.ok(stdout.includes('map'), 'help should list map subcommand');
+    assert.ok(stdout.includes('serve'), 'help should list serve subcommand');
   });
 
   itIfE2E('exits non-zero on invalid URL', async () => {

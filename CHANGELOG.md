@@ -16,6 +16,9 @@
 
 ## [Unreleased]
 
+### Changed (BREAKING)
+- **CLI subcommand migration** — Modal flags (`--crawl`, `--extract`, `--sitemap`) replaced by proper subcommands: `pagehaul scrape/crawl/extract/map/serve`. Old flags still work with deprecation warnings for backward compatibility. `--batch` remains a flag within `scrape` subcommand.
+
 ### Added
 - **WAF detection** — `lib/waf.mjs` detects 9 WAF vendors (Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5 BIG-IP, Sucuri, Barracuda) via header and body pattern matching. Returns vendor, confidence, and evidence array
 - **Pre-commit hooks** — `simple-git-hooks` runs ESLint + Prettier on staged `.mjs` files before commit

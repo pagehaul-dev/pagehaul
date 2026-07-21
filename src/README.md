@@ -26,7 +26,7 @@ curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh
 
 Then:
 ```bash
-pagehaul https://example.com --tier=auto --format=markdown
+pagehaul scrape https://example.com --tier=auto --format=markdown
 ```
 
 <details>
@@ -74,31 +74,31 @@ More information... [https://www.iana.org/domains/example](https://www.iana.org/
 curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install-verified.sh | bash
 
 # Scrape a page (auto-detect tier, Markdown output)
-pagehaul https://httpbin.org/html
+pagehaul scrape https://httpbin.org/html
 
 # Specify tier and format
-pagehaul https://example.com --tier=ultralight --format=json
+pagehaul scrape https://example.com --tier=ultralight --format=json
 
 # Save to file
-pagehaul https://example.com --out=page.md
+pagehaul scrape https://example.com --out=page.md
 
 # Deep crawl a site (BFS, outputs JSONL)
-pagehaul https://example.com --crawl --crawl-depth=3 --crawl-max-pages=100
+pagehaul scrape https://example.com --crawl --crawl-depth=3 --crawl-max-pages=100
 
 # Extract structured data (CSS selectors)
-pagehaul https://example.com --extract='title=h1|text,price=.price|text'
+pagehaul scrape https://example.com --extract='title=h1|text,price=.price|text'
 
 # Process a list of URLs
-pagehaul --batch urls.txt
+pagehaul scrape --batch urls.txt
 
 # Rotate proxies in batch mode
-pagehaul --batch urls.txt --proxy-list=proxies.txt
+pagehaul scrape --batch urls.txt --proxy-list=proxies.txt
 
 # Choose a specific browser
-pagehaul https://example.com --browser=firefox
+pagehaul scrape https://example.com --browser=firefox
 
 # Screenshot the rendered page (Chromium tiers)
-pagehaul https://example.com --screenshot
+pagehaul scrape https://example.com --screenshot
 ```
 
 ---
@@ -149,7 +149,7 @@ mkdir -p ~/.scrape && cp scrape.config.json.example ~/.scrape/config.json
 
 CLI flags always take precedence:
 ```bash
-pagehaul https://example.com --tier=light --format=json  # overrides config
+pagehaul scrape https://example.com --tier=light --format=json  # overrides config
 ```
 
 ---
@@ -198,7 +198,7 @@ curl "http://localhost:7717/extract?url=https://example.com&extract=title=h1|tex
 
 **Option 3: Terminal call** — for scripts and automation
 ```bash
-terminal("pagehaul https://example.com --tier=auto --format=markdown", timeout=60)
+terminal("pagehaul scrape https://example.com --tier=auto --format=markdown", timeout=60)
 ```
 
 ---
@@ -226,7 +226,7 @@ curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh
 
 # Start scraping
 source ~/.bashrc
-pagehaul https://example.com
+pagehaul scrape https://example.com
 ```
 HTTP tiers use ~10-50MB RAM, auto-detects your installed browser, memory-capped at 512MB. Zero cloud dependency — works offline on cached content. See [docs/CROSS-DEVICE.md](docs/CROSS-DEVICE.md) for device-specific notes.
 
@@ -250,7 +250,7 @@ pagehaul auto-detects installed browsers at startup:
 
 **Choose a specific browser:**
 ```bash
-pagehaul https://example.com --browser=firefox
+pagehaul scrape https://example.com --browser=firefox
 ```
 
 **No browser found?**

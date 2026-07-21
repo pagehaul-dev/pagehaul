@@ -33,7 +33,7 @@ On Linux/macOS, the `pagehaul` command is available immediately after install.
 Type this. You'll get the page content as clean text, right in your terminal:
 
 ```bash
-pagehaul https://example.com
+pagehaul scrape https://example.com
 ```
 
 You'll see something like:
@@ -58,7 +58,7 @@ That's it. You just scraped a website from your phone.
 Add `--out=page.md` to save the output to a file instead of printing it:
 
 ```bash
-pagehaul https://example.com --out=page.md
+pagehaul scrape https://example.com --out=page.md
 ```
 
 You'll see a message like `[saved to: page.md]`.
@@ -78,7 +78,7 @@ You'll see the same content as Step 4, now stored in a file you can share or imp
 Let's scrape a site with actual content:
 
 ```bash
-pagehaul https://news.ycombinator.com
+pagehaul scrape https://news.ycombinator.com
 ```
 
 You'll see the front page of Hacker News as clean Markdown — titles, links, everything your LLM needs.
@@ -88,7 +88,7 @@ You'll see the front page of Hacker News as clean Markdown — titles, links, ev
 Some AI tools prefer structured JSON. Add `--format=json`:
 
 ```bash
-pagehaul https://example.com --format=json
+pagehaul scrape https://example.com --format=json
 ```
 
 You'll see:
@@ -145,8 +145,8 @@ Your AI agent can now call this same URL to scrape any website — no command-li
 
 ## What's Next?
 
-- **Learn about tiers**: `pagehaul https://example.com --tier=ultralight` (fastest) vs `--tier=heavy` (most thorough)
-- **Choose a browser**: `pagehaul https://example.com --browser=firefox` (lighter on RAM)
-- **Scrape a list of URLs**: save them to a file, then `pagehaul --batch urls.txt`
+- **Learn about tiers**: `pagehaul scrape https://example.com --tier=ultralight` (fastest) vs `--tier=heavy` (most thorough)
+- **Choose a browser**: `pagehaul scrape https://example.com --browser=firefox` (lighter on RAM)
+- **Scrape a list of URLs**: save them to a file, then `pagehaul scrape --batch urls.txt`
 - **Connect your agent**: see [ADVANCED-USAGE.md](docs/ADVANCED-USAGE.md) for Hermes, Claude Code, and OpenAI integration examples
 - **Something wrong?**: see [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
