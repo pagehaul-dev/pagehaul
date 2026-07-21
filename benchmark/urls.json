@@ -1,0 +1,102 @@
+[
+  {
+    "url": "https://httpbin.org/html",
+    "description": "Minimal HTML page (httpbin)",
+    "expectedContent": "Herman Melville - Moby-Dick"
+  },
+  {
+    "url": "https://httpbin.org/links/10/0",
+    "description": "Page with 10 links (httpbin)",
+    "expectedContent": "Link #0"
+  },
+  {
+    "url": "https://example.com",
+    "description": "IANA example domain",
+    "expectedContent": "Example Domain"
+  },
+  {
+    "url": "https://www.iana.org/domains/example",
+    "description": "IANA example domains page",
+    "expectedContent": "Example Domains"
+  },
+  {
+    "url": "https://jsonplaceholder.typicode.com",
+    "description": "JSONPlaceholder homepage",
+    "expectedContent": "JSONPlaceholder"
+  },
+  {
+    "url": "https://json-schema.org/understanding-json-schema/",
+    "description": "Understanding JSON Schema book",
+    "expectedContent": "Understanding JSON Schema"
+  },
+  {
+    "url": "https://info.cern.ch/hypertext/WWW/TheProject.html",
+    "description": "First web page ever (CERN)",
+    "expectedContent": "The World Wide Web project"
+  },
+  {
+    "url": "https://www.rfc-editor.org/rfc/rfc2616",
+    "description": "RFC 2616 — HTTP/1.1",
+    "expectedContent": "Hypertext Transfer Protocol"
+  },
+  {
+    "url": "https://www.rfc-editor.org/rfc/rfc8259",
+    "description": "RFC 8259 — JSON",
+    "expectedContent": "The JavaScript Object Notation"
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview",
+    "description": "MDN HTTP Overview",
+    "expectedContent": "HTTP Overview"
+  },
+  {
+    "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Functions",
+    "description": "MDN JavaScript Functions Guide",
+    "expectedContent": "Functions"
+  },
+  {
+    "url": "https://www.w3.org/TR/html401/",
+    "description": "HTML 4.01 Specification",
+    "expectedContent": "HTML 4.01 Specification"
+  },
+  {
+    "url": "https://www.w3.org/TR/2011/REC-html5-20110525/",
+    "description": "HTML5 W3C Recommendation",
+    "expectedContent": "HTML5"
+  },
+  {
+    "url": "https://www.usa.gov",
+    "description": "USA.gov homepage",
+    "expectedContent": "USAGov"
+  },
+  {
+    "url": "https://www.nist.gov",
+    "description": "NIST homepage",
+    "expectedContent": "National Institute of Standards"
+  },
+  {
+    "url": "https://www.nasa.gov",
+    "description": "NASA homepage",
+    "expectedContent": "NASA"
+  },
+  {
+    "url": "https://httpbin.org/base64/aGVsbG8gd29ybGQ=",
+    "description": "httpbin base64 decode (hello world)",
+    "expectedContent": "hello world"
+  },
+  {
+    "url": "https://httpbin.org/headers",
+    "description": "httpbin request headers echo",
+    "expectedContent": "headers"
+  },
+  {
+    "url": "https://httpbin.org/ip",
+    "description": "httpbin IP endpoint",
+    "expectedContent": "origin"
+  },
+  {
+    "url": "https://httpbin.org/user-agent",
+    "description": "httpbin user-agent echo",
+    "expectedContent": "user-agent"
+  }
+]
