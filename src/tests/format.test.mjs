@@ -9,6 +9,11 @@ import {
   extractMetadata,
 } from '../lib/format.mjs';
 
+// why: cheerio needed to parse cleanHtml output and verify no on* attrs on elements
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+const cheerio = require('cheerio');
+
 // Realistic article HTML fixture
 const ARTICLE_HTML = `
 <!DOCTYPE html>
@@ -418,5 +423,140 @@ describe('Readability timeout', () => {
     const elapsed = Date.now() - start;
     // Should complete within reasonable time (not hang)
     assert.ok(elapsed < 10000, `Parse took ${elapsed}ms — should be under 10s`);
+  });
+});
+
+// SEC-AUDIT: mXSS regression tests — DOMPurify + happy-dom edge cases
+// These test mutation-based XSS vectors that bypass naive sanitizers by exploiting
+// differences between HTML parser and DOM serializer behavior.
+describe('mXSS regression — DOMPurify + happy-dom', () => {
+  it('strips mutation-based nesting that re-emerges after serialization', () => {
+    // Classic mXSS: deeply nested elements that collapse during DOM serialization,
+    // allowing an inner script tag to escape its containing text node.
+    const payloads = [
+      '<div><p><svg><img src=x onerror=alert(1)></p></div>',
+      '<div><noscript><img src=x onerror=alert(1)></noscript></div>',
+      '<math><mtext><table><mglyph><style><!--</style><img src=x onerror=alert(1)>',
+      '<svg><foreignObject><div><body onload=alert(1)></body></div></foreignObject></svg>',
+    ];
+    for (const input of payloads) {
+      const result = cleanHtml(input);
+      assert.ok(!/onerror/i.test(result), `onerror stripped: ${input.slice(0, 50)}`);
+      assert.ok(!/onload/i.test(result), `onload stripped: ${input.slice(0, 50)}`);
+      assert.ok(!/<script/i.test(result), `no script tag: ${input.slice(0, 50)}`);
+    }
+  });
+
+  it('strips SVG/MathML namespace confusion payloads', () => {
+    // SVG and MathML elements can introduce foreign content parsing modes
+    // that confuse sanitizers — the HTML parser switches to SVG/MathML mode
+    // where different tag/attribute rules apply.
+    // ponytail: DOMPurify strips <svg>/<math> (not in allowlist). Inner elements
+    // may survive but on* handlers are entity-encoded inside <title>/<desc> text nodes
+    // — inert. Assert no UNENCODED onerror (the dangerous case).
+    const payloads = [
+      '<svg><desc><img src=x onerror=alert(1)></desc></svg>',
+      '<svg><title><img src=x onerror=alert(1)></title></svg>',
+      '<math><semantics><mtext><img src=x onerror=alert(1)></mtext></semantics></math>',
+      '<svg><foreignObject><div><img src=x onerror=alert(1)></div></foreignObject></svg>',
+      '<svg><a><foreignObject><img src=x onerror=alert(1)></foreignObject></a></svg>',
+    ];
+    for (const input of payloads) {
+      const result = cleanHtml(input);
+      // onerror in entity-encoded form (&lt;img...onerror=...) inside <title> is inert
+      // onerror as an actual attribute on an <img> tag is dangerous
+      const hasUnencodedOnerror = /<[^>]*\bonerror\b/i.test(result);
+      assert.ok(!hasUnencodedOnerror, `unencoded onerror stripped: ${input.slice(0, 50)}`);
+    }
+  });
+
+  it('strips HTML comment abuse that breaks parsing context', () => {
+    // Comments can break out of parsing context — some sanitizers strip the
+    // comment delimiters but leave the inner content, which then becomes active HTML.
+    // ponytail: onerror inside <!-- ... --> is inert (comment node). Assert no
+    // onerror on actual DOM elements — that's the real attack surface.
+    const payloads = [
+      '<!--><img src=x onerror=alert(1)>',
+      '<!-- --!><img src=x onerror=alert(1)>',
+      '<div><!--</div><img src=x onerror=alert(1)>--></div>',
+      '<p><!-- --\x00><img src=x onerror=alert(1)></p>',
+      '<style><!--</style><img src=x onerror=alert(1)>',
+    ];
+    for (const input of payloads) {
+      const result = cleanHtml(input);
+      // Parse output and verify no element has on* attributes
+      const $ = cheerio.load(result);
+      let found = false;
+      $('*').each((_, el) => {
+        for (const attr of Object.keys(el.attribs || {})) {
+          if (attr.startsWith('on')) found = true;
+        }
+      });
+      assert.ok(!found, `no on* attributes on elements: ${input.slice(0, 50)}`);
+    }
+  });
+
+  it('strips encoding tricks and unusual whitespace in dangerous URIs', () => {
+    // Attackers use null bytes, tabs, newlines, and other whitespace between
+    // "javascript" and ":" to bypass string matching.
+    // ponytail: use \u escapes for control chars so the source file stays valid JS.
+    const payloads = [
+      '<a href="java' + '\u0009' + 'script:alert(1)">click</a>',
+      '<a href="java' + '\u000a' + 'script:alert(1)">click</a>',
+      '<a href="java' + '\u000d' + 'script:alert(1)">click</a>',
+      '<a href="java\u0000script:alert(1)">click</a>',
+      '<img src="data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==">',
+    ];
+    for (const input of payloads) {
+      const result = cleanHtml(input);
+      assert.ok(!/alert/i.test(result), `alert removed: ${input.slice(0, 50)}`);
+      assert.ok(!/javascript/i.test(result), `javascript: removed: ${input.slice(0, 50)}`);
+    }
+  });
+
+  it('strips DOM clobbering via nested form elements', () => {
+    // DOM clobbering uses name/id attributes to overwrite global properties.
+    // The sanitizer should strip name and id from dangerous elements.
+    const payloads = [
+      '<form><img name="prototype" src=x></form>',
+      '<div id="constructor"><img src=x onerror=alert(1)></div>',
+      '<input name="alert" value="1">',
+    ];
+    for (const input of payloads) {
+      const result = cleanHtml(input);
+      // No executable handler should survive
+      assert.ok(!/onerror/i.test(result), `onerror stripped: ${input.slice(0, 40)}`);
+      // dangerous tags are removed entirely
+      assert.ok(!/<form/i.test(result), `form removed: ${input.slice(0, 40)}`);
+      assert.ok(!/<input/i.test(result), `input removed: ${input.slice(0, 40)}`);
+    }
+  });
+
+  it('strips data: URI with base64-encoded HTML/script', () => {
+    // Base64-encoded payloads bypass naive string checks for "javascript:" or "<script>".
+    const payloads = [
+      '<a href="data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==">click</a>',
+      '<img src="data:text/html,<script>alert(1)</script>">',
+      '<object data="data:text/html,<script>alert(1)</script>">',
+      '<embed src="data:text/html,<script>alert(1)</script>">',
+    ];
+    for (const input of payloads) {
+      const result = cleanHtml(input);
+      assert.ok(!/<script/i.test(result), `no script: ${input.slice(0, 50)}`);
+      assert.ok(!/data:text\/html/i.test(result), `data:text/html removed: ${input.slice(0, 50)}`);
+    }
+  });
+
+  it('survives nested encoding bypass (double-encode + case variation)', () => {
+    // Multi-layer encoding: URL-encode inside data URI, mixed case, whitespace
+    const payloads = [
+      '<a href="data:text/html,%3Cscript%3Ealert(1)%3C/script%3E">click</a>',
+      '<a href="dAta:text/html,<script>alert(1)</script>">click</a>',
+      '<img src="DATA:TEXT/HTML;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==">',
+    ];
+    for (const input of payloads) {
+      const result = cleanHtml(input);
+      assert.ok(!/<script/i.test(result), `no script: ${input.slice(0, 50)}`);
+    }
   });
 });

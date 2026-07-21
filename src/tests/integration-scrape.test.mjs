@@ -4,7 +4,11 @@
 
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+import * as os from 'node:os';
 import { createMockServer, FIXTURES } from './helpers/mock-server.mjs';
+import { validatePath } from '../lib/ssrf.mjs';
 
 let server;
 let baseUrl;
@@ -108,5 +112,58 @@ describe('integration: scrape pipeline', () => {
     const deep = FIXTURES.deepHtml(30);
     const result = cleanHtml(deep);
     assert.ok(result.includes('Innermost'), 'innermost content survived deep nesting');
+  });
+});
+
+// SEC-AUDIT: file-write path validation integration (MED-7)
+// Tests that validatePath + fs.writeFileSync work together — the actual security
+// property in scrape.mjs:224-227 where --out is validated before writing.
+// ponytail: can't spawn CLI against 127.0.0.1 mock server (SSRF blocks loopback).
+// Instead, test the validatePath → writeFileSync pipeline directly.
+describe('integration: file-write path validation (MED-7)', () => {
+  // why: validatePath only allows cwd and homedir — write test output to cwd subdirectory
+  const testDir = path.join(process.cwd(), '.pagehaul-test-out');
+
+  before(() => {
+    if (!fs.existsSync(testDir)) fs.mkdirSync(testDir, { recursive: true });
+  });
+
+  after(() => {
+    fs.rmSync(testDir, { recursive: true, force: true });
+  });
+
+  it('writes file to validated path within cwd', () => {
+    const outFile = path.join(testDir, 'output.md');
+    const resolved = validatePath(outFile);
+    const content = '# Hello World\n\nThis is test output.';
+    fs.writeFileSync(resolved, content, 'utf8');
+    assert.ok(fs.existsSync(outFile), 'output file must exist');
+    assert.equal(fs.readFileSync(outFile, 'utf8'), content, 'file content matches');
+  });
+
+  it('rejects traversal to /etc/passwd before write', () => {
+    assert.throws(
+      () => validatePath('/etc/passwd'),
+      /Path outside safe boundary/,
+      'must reject path traversal to /etc/passwd',
+    );
+  });
+
+  it('rejects traversal via deep ../ to /tmp/exfil.json before write', () => {
+    // why: 5 levels up from .pagehaul-test-out escapes both cwd and homedir
+    const maliciousPath = path.join(testDir, '..', '..', '..', '..', '..', 'tmp', 'exfil.json');
+    assert.throws(
+      () => validatePath(maliciousPath),
+      /Path outside safe boundary/,
+      'must reject deep ../ traversal escaping homedir',
+    );
+  });
+
+  it('rejects absolute path outside cwd before write', () => {
+    assert.throws(
+      () => validatePath('/var/log/exfil.json'),
+      /Path outside safe boundary/,
+      'must reject absolute path outside cwd',
+    );
   });
 });
