@@ -18,8 +18,6 @@ This file supplements the existing `NOTICE` file at the repository root.
 | `happy-dom` | MIT | DOM implementation for server-side rendering |
 | `impit` | Apache-2.0 | HTTP client with anti-detection features |
 | `playwright-core` | Apache-2.0 | Browser automation (Chromium/Firefox/WebKit) |
-| `puppeteer-extra` | MIT | Chromium automation framework with plugin support |
-| `puppeteer-extra-plugin-stealth` | MIT | Stealth evasion plugin for puppeteer-extra |
 | `rebrowser-patches` | MIT | Browser fingerprint evasion patches |
 | `turndown` | MIT | HTML-to-Markdown conversion |
 

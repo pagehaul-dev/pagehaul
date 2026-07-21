@@ -45,7 +45,8 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - No `eval()` or dynamic code execution from URL parameters
 - `--out` path is relative to working directory (no absolute path overwrite without explicit intent)
 - **Path traversal prevention**: All file-reading CLI flags (`--batch`, `--proxy-list`, `--checkpoint-path`, `--tier-hint`) pass through `validatePath()` which resolves symlinks and rejects escape from `cwd/` or `~/` (MED-7)
-- **Config file validation**: Tier values validated against allowlist (`ultralight/light/balanced/heavy`), proxy URLs validated via `new URL()` constructor — invalid values silently fall back to defaults (GAP-6)
+- **Checkpoint symlink TOCTOU**: `saveCheckpoint` uses `fs.openSync('wx')` to atomically create the temp file — fails if the path is a symlink, preventing TOCTOU attacks where an attacker replaces the temp path with a symlink between creation and write
+- **Config file validation**: Tier/tierCap validated against allowlist (`ultralight/light/balanced/heavy`), proxy URLs validated via `new URL()`, concurrency validated as integer 1-32, browser path must be absolute — invalid values silently fall back to defaults (GAP-6)
 - **CSS selector length cap**: Extract selectors capped at 200 characters to prevent ReDoS on adversarial selectors (MED-6)
 
 ### HTML Sanitization (Defense-in-Depth)
@@ -67,7 +68,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - No extensions loaded
 - No persistent profile (fresh every launch)
 - **WebSocket SSRF interception**: `page.routeWebSocket()` intercepts WebSocket upgrade requests in browser tiers — malicious pages cannot use `ws://` to reach internal services (HIGH-1)
-- **Firefox alternative**: When Firefox is detected or selected via `--browser`, Chromium sandbox issues are avoided entirely. Firefox uses playwright's built-in fingerprinting instead of puppeteer-extra stealth.
+- **Firefox alternative**: When Firefox is detected or selected via `--browser`, Chromium sandbox issues are avoided entirely. Firefox uses playwright's built-in fingerprinting.
 - **Browser auto-detection**: `lib/detect.mjs` scans PATH and macOS `/Applications/` for installed browsers. Results are cached after first call.
 - **`--browser` flag**: Explicitly selects browser: `auto|chromium|chrome|firefox|edge`. Default: auto (detect best available). Can also set via `PAGEHAUL_BROWSER` env var.
 - **Browser pool context timeout**: Borrowed contexts auto-close after 120s if not returned, preventing memory exhaustion from leaked contexts on consumer crash (GAP-7)
@@ -112,6 +113,8 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 - **In-flight dedup failure isolation**: When a deduplicated request fails, the dedup key is deleted so subsequent waiters retry independently instead of sharing the rejection (GAP-3)
 - **Extract cache key isolation**: Extract cache keys include the extract spec string — different extraction specs for the same URL produce separate cache entries, preventing stale cross-contamination (MED-4)
 - **Crawl memory guard**: Without checkpointing enabled, crawl results are not accumulated in memory — the generator yields and discards sequentially, preventing unbounded array growth (HIGH-3)
+- **Crawl queue growth ceiling**: BFS queue capped at 60,000 entries — prevents unbounded memory growth on link-heavy sites even when `visited` set hasn't reached its 50K ceiling
+- **Rate limit off-by-one fix**: Rate limit check now validates `hits.length >= RATE_MAX` before recording the hit — prevents the previous behavior where 31 requests could slip through a 30-request limit (push-before-check allowed one extra)
 
 ## LAN / TLS Access via Reverse Proxy
 

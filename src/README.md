@@ -111,7 +111,7 @@ pagehaul uses a 4-tier system. Each tier trades resource usage for capability:
 |------|--------|-----|------|----------|
 | ⚡ `ultralight` | impit (TLS fingerprint HTTP) | ~30-50MB | <3s | 70% of pages — static + many JS-heavy |
 | 🟢 `light` | Native fetch() | ~10MB | <2s | Simple static HTML |
-| 🟡 `balanced` | Chromium + puppeteer-extra stealth | ~200-350MB | 8-15s | JS-rendered pages, Cloudflare sites |
+| 🟡 `balanced` | Chromium + rebrowser-patches stealth | ~200-350MB | 8-15s | JS-rendered pages, Cloudflare sites |
 | 🔴 `heavy` | Chromium full (networkidle) | ~300-450MB | 15-45s | Complex SPAs, auth pages |
 | 🔄 `auto` | Escalates ultralight → heavy | Variable | Variable | Default — best for most cases |
 
@@ -238,13 +238,13 @@ pagehaul auto-detects installed browsers at startup:
 
 ```bash
 [config] Browser: Google Chrome (/usr/bin/google-chrome-stable) 🟡
-[config] Stealth: available (puppeteer-extra)
+[config] Stealth: available (rebrowser-patches)
 [config] Tiers: ultralight ⚡ | light 🟢 | balanced 🟡 | heavy 🔴
 ```
 
 **Supported browsers:**
-- 🟡 Chromium (recommended — stealth plugin support)
-- 🟡 Google Chrome (stealth plugin support)
+- 🟡 Chromium (recommended — stealth evasion support)
+- 🟡 Google Chrome (stealth evasion support)
 - 🟢 Firefox (lighter alternative, ~150-250MB)
 - 🟡 Microsoft Edge
 

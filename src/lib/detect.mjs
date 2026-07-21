@@ -277,8 +277,8 @@ export function printBrowserInfo(options = {}) {
 
   if (!options.quiet) {
     const stealthLabel = browser.stealth
-      ? 'available (puppeteer-extra)'
-      : 'unavailable (Chromium-only)';
+      ? 'available (rebrowser-patches)'
+      : 'unavailable (rebrowser-patches is Chromium-only)';
     console.error(`[config] Browser: ${browser.name} (${browser.path}) ${browser.icon}`);
     console.error(`[config] Stealth: ${stealthLabel}`);
     console.error('[config] Tiers: ultralight ⚡ | light 🟢 | balanced 🟡 | heavy 🔴');
