@@ -48,6 +48,7 @@ import {
 } from './lib/browser.mjs';
 import { createBrowserPool, closeBrowserPool } from './lib/browser-pool.mjs';
 import { fetchAndExtract } from './lib/extract.mjs';
+import { PagehaulError } from './lib/errors.mjs';
 import { execFileSync } from 'node:child_process';
 import { parseArgs, printHelp } from './lib/args.mjs';
 import { VERSION } from './lib/version.mjs';
@@ -69,6 +70,10 @@ function logVerbose(msg) {
 }
 function logError(msg) {
   console.error(msg);
+}
+function formatCliError(err) {
+  if (err instanceof PagehaulError) return `Error [${err.code}]: ${err.message}`;
+  return `Error: ${err.message}`;
 }
 
 /**
@@ -214,7 +219,7 @@ async function runScrape(
     }
     log(`[${tier}] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s, ${html.length} chars`);
   } catch (err) {
-    logError(`Error: ${err.message}`);
+    logError(formatCliError(err));
     throw err;
   }
 
@@ -356,7 +361,7 @@ async function runBatch(
         doneCount++;
 
         if (r.status === 'rejected') {
-          logError(`ERROR [${doneCount}/${urls.length}]: ${r.reason.message}`);
+          logError(`ERROR [${doneCount}/${urls.length}]: ${formatCliError(r.reason)}`);
           continue;
         }
 
@@ -516,7 +521,7 @@ async function runCrawl(merged) {
       log(`[crawl] checkpoint cleaned up: ${checkpointPath}`);
     }
   } catch (err) {
-    logError(`[crawl] error: ${err.message}`);
+    logError(`[crawl] ${formatCliError(err)}`);
     process.exit(1);
   }
 }
@@ -719,7 +724,7 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
   process.on('SIGHUP', () => shutdown('SIGHUP'));
 
   main().catch((err) => {
-    logError(`Fatal: ${err.message}`);
+    logError(`Fatal: ${formatCliError(err)}`);
     process.exit(1);
   });
 }

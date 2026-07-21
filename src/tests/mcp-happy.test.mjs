@@ -6,6 +6,7 @@
  */
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { PagehaulError } from '../lib/errors.mjs';
 
 // ─── Mocks (BEFORE dynamic import) ────────────────────────────────────────────
 
@@ -305,5 +306,57 @@ describe('MCP map tool (happy path)', () => {
     const parsed = JSON.parse(res);
     assert.ok(parsed.result.isError);
     assert.ok(parsed.result.content[0].text.includes('blocked by SSRF protection'));
+  });
+});
+
+// ─── Error code integration ──────────────────────────────────────────────────
+
+describe('MCP error codes', () => {
+  it('SSRF errors via _ssrfGuard include error code in response text', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 40,
+      method: 'tools/call',
+      params: { name: 'crawl', arguments: { url: 'http://127.0.0.1/admin' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.startsWith('SSRF_BLOCKED:'));
+  });
+
+  it('PagehaulError from scrapeUrl includes error code', async () => {
+    _resetMocks();
+    _mockScrapeUrl.mock.mockImplementation(async () => {
+      throw new PagehaulError('FETCH_FAILED', 'connection refused', {
+        cause: new Error('ECONNREFUSED'),
+      });
+    });
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 41,
+      method: 'tools/call',
+      params: { name: 'scrape', arguments: { url: 'https://example.com' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.startsWith('FETCH_FAILED:'));
+  });
+
+  it('plain Error from scrapeUrl does not include error code prefix', async () => {
+    _resetMocks();
+    _mockScrapeUrl.mock.mockImplementation(async () => {
+      throw new Error('unexpected failure');
+    });
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 42,
+      method: 'tools/call',
+      params: { name: 'scrape', arguments: { url: 'https://example.com' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(!parsed.result.content[0].text.includes('_FAILED:'));
+    assert.ok(parsed.result.content[0].text.includes('Error:'));
   });
 });
