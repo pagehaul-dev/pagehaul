@@ -182,11 +182,11 @@ echo "CHROMIUM_PATH=/path/to/your/browser" >> .env
 ```
 pagehaul auto-detects Chrome, Chromium, Firefox, and Edge. Use `--browser=firefox` for lighter RAM usage.
 
-### Firefox stealth plugin not available
+### Firefox stealth not available
 ```
-[config] Stealth: unavailable (puppeteer-extra not compatible with Firefox)
+[config] Stealth: unavailable (rebrowser-patches is Chromium-only)
 ```
-This is expected — puppeteer-extra stealth plugin is Chromium-only. Firefox uses playwright's built-in fingerprinting instead. For sites requiring stealth, use Chromium.
+This is expected — rebrowser-patches only patches Chromium's CDP fingerprint. Firefox uses playwright's built-in fingerprinting instead. For sites requiring stealth, use Chromium.
 
 ## Still Stuck?
 

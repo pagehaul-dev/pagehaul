@@ -13,7 +13,7 @@ PAGEHAUL_BROWSER=firefox
 node src/scrape.mjs https://example.com --browser=firefox --tier=balanced
 ```
 
-Firefox uses ~150-250MB RAM vs Chromium's ~200-350MB. The tradeoff: puppeteer-extra stealth plugin is Chromium-only — Firefox uses playwright's built-in fingerprinting instead.
+Firefox uses ~150-250MB RAM vs Chromium's ~200-350MB. The tradeoff: rebrowser-patches stealth is Chromium-only — Firefox uses playwright's built-in fingerprinting instead.
 
 pagehaul auto-detects installed browsers. If Chromium is too heavy, install Firefox:
 ```bash
