@@ -1,16 +1,38 @@
+# PageHaul Docker Compose
+# Usage:
+#   docker compose up pagehaul-lite          # HTTP-only (~80MB image)
+#   docker compose up pagehaul-full          # All tiers with Chromium (~450MB image)
+#   docker compose run --rm pagehaul-lite scrape https://example.com  # CLI mode
+
 services:
-  pagehaul:
-    build: .
+  pagehaul-lite:
+    build:
+      context: .
+      dockerfile: Dockerfile.lite
     ports:
       - "7717:7717"
     environment:
       - PAGEHAUL_HOST=127.0.0.1
-      # PAGEHAUL_API_KEY=your-key-here  # Required when binding externally
     restart: unless-stopped
-    # Uncomment for Chromium sandbox on hosts that need it:
-    # cap_add:
-    #   - SYS_ADMIN
     deploy:
       resources:
         limits:
           memory: 2G
+
+  pagehaul-full:
+    build:
+      context: .
+      dockerfile: Dockerfile.full
+    ports:
+      - "7717:7717"
+    environment:
+      - PAGEHAUL_HOST=127.0.0.1
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+    # why: SYS_ADMIN needed for Chromium sandbox on some hosts.
+    # Not enabled by default — container isolation is preferred.
+    # cap_add:
+    #   - SYS_ADMIN
