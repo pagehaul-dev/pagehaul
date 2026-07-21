@@ -315,6 +315,18 @@ pagehaul "$LONG_URL" 2>&1 || true
 ```
 **Expected:** Error or graceful handling. Does not crash or consume excessive memory.
 
+### ST-04: mXSS regression (automated)
+```bash
+cd src && node --test tests/format.test.mjs --test-name-pattern="mXSS"
+```
+**Expected:** 7 test cases pass — mutation-based nesting, SVG/MathML namespace confusion, HTML comment abuse, encoding tricks in URIs, DOM clobbering, data: URI base64, nested encoding bypass. All verify no active `on*` handlers or dangerous URIs survive `cleanHtml()`. Uses cheerio DOM parsing for assertion accuracy (not raw string matching).
+
+### ST-05: File-write path validation (automated)
+```bash
+cd src && node --test tests/integration-scrape.test.mjs --test-name-pattern="file-write"
+```
+**Expected:** 4 test cases pass — valid write within cwd, rejection of `/etc/passwd` traversal, deep `../` escaping homedir, absolute path outside cwd. All verify `validatePath()` throws before any write occurs.
+
 ---
 
 ## Cross-Device Tests

@@ -54,6 +54,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - **URI scheme checks** use `decodeURIComponent()` before regex matching — catches percent-encoded bypasses like `javascript%3a` (CRIT-1)
 - **Markdown injection prevention**: YAML front matter escapes control characters (NUL, BEL, ESC); markdown link footer escapes brackets `[]` to prevent `[injected](phishing.com)` injection (MED-11, GAP-8)
 - **Raw HTML stripping**: HTTP `/crawl` results strip the `html` field to match MCP behavior — only formatted output (markdown/HTML/JSON) passes through DOMPurify + cheerio sanitization (HIGH-4)
+- **mXSS regression tests**: 7 mutation-based XSS test cases cover DOM parser/serializer divergence vectors — SVG/MathML namespace confusion, HTML comment abuse, encoding tricks (null bytes, tabs, newlines in `javascript:` URIs), DOM clobbering, base64-encoded `data:text/html`, and nested encoding bypass. Verified with cheerio DOM parsing (not raw string matching) to distinguish inert entity-encoded payloads from active attribute injection. (`tests/format.test.mjs`)
 
 ### Browser Security
 - `--no-sandbox` is necessary on Termux (Android doesn't support user namespaces)
