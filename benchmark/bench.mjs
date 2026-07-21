@@ -8,37 +8,43 @@
  * Browser tiers use CDP Performance.getMetrics for JSHeapUsedSize.
  *
  * Usage:
- *   node benchmark/bench.mjs                        # Live benchmark
+ *   node benchmark/bench.mjs                        # Live benchmark (single URL)
  *   node benchmark/bench.mjs --url=<url>            # Custom URL
+ *   node benchmark/bench.mjs --urls=urls.json       # URL registry mode (multi-URL)
  *   node benchmark/bench.mjs --mock                 # Deterministic mock server
+ *   node benchmark/bench.mjs --mock --urls=urls.json# Mock + URL registry (skip network)
  *   node benchmark/bench.mjs --save-baseline        # Save results as baseline
  *   node benchmark/bench.mjs --check-baseline       # Fail if regression > 20%
  *   node benchmark/bench.mjs --iterations=<n>       # Custom iteration count
+ *   node benchmark/bench.mjs --report               # Formatted comparison table
  */
 
+import { readFileSync } from 'node:fs';
 import { performance } from 'perf_hooks';
 import { fetchUltraLight, fetchLight } from '../src/lib/fetch.mjs';
 import { scrapeBalanced, scrapeHeavy } from '../src/lib/browser.mjs';
 import { assessContentQuality } from '../src/lib/quality.mjs';
 import { formatOutput } from '../src/lib/format.mjs';
-import { BenchmarkTracker } from '../src/tests/helpers/benchmark-tracker.mjs';
+import { BenchmarkTracker, fuzzySimilarity } from '../src/tests/helpers/benchmark-tracker.mjs';
 
 // ─── CLI Flags ────────────────────────────────────────────────────────────────
 
 const args = process.argv.slice(2);
-const flag = (name) => args.find((a) => a === `--${name}`);
+const flag = (name) => args.includes(`--${name}`);
 const flagVal = (name) => args.find((a) => a.startsWith(`--${name}=`))?.split('=')[1];
 
 const USE_MOCK = flag('mock');
 const SAVE_BASELINE = flag('save-baseline');
 const CHECK_BASELINE = flag('check-baseline');
+const SHOW_REPORT = flag('report');
 const ITERATIONS = parseInt(flagVal('iterations') || '3', 10);
 
-const TIERS = [
-  { name: 'ultralight', fn: fetchUltraLight, label: 'Tier 0: impit' },
-  { name: 'light', fn: fetchLight, label: 'Tier 1: native fetch' },
-  { name: 'balanced', fn: scrapeBalanced, label: 'Tier 2: Playwright' },
-  { name: 'heavy', fn: scrapeHeavy, label: 'Tier 3: Playwright+stealth' },
+// HTTP-only tiers — skip in URL registry mode by default
+const TIERS_ALL = [
+  { name: 'ultralight', fn: fetchUltraLight, label: 'Tier 0: impit', httpOnly: true },
+  { name: 'light', fn: fetchLight, label: 'Tier 1: native fetch', httpOnly: true },
+  { name: 'balanced', fn: scrapeBalanced, label: 'Tier 2: Playwright', httpOnly: false },
+  { name: 'heavy', fn: scrapeHeavy, label: 'Tier 3: Playwright+stealth', httpOnly: false },
 ];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -49,6 +55,31 @@ function getRSS() {
 
 function forceGC() {
   if (globalThis.gc) globalThis.gc();
+}
+
+function loadUrlRegistry(path) {
+  try {
+    const raw = readFileSync(path, 'utf8');
+    const urls = JSON.parse(raw);
+    if (!Array.isArray(urls) || urls.length === 0) {
+      throw new Error(`URL registry must be a non-empty array, got ${typeof urls}`);
+    }
+    return urls;
+  } catch (err) {
+    console.error(`Failed to load URL registry from ${path}: ${err.message}`);
+    process.exit(1);
+  }
+}
+
+function slugify(str) {
+  return str.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
+}
+
+// why: pick tiers appropriate for the mode — URL registry uses HTTP tiers by default
+// to keep mock mode fast; browser tiers included when explicitly targeting a single URL
+function pickTiers(useRegistry) {
+  if (useRegistry) return TIERS_ALL.filter((t) => t.httpOnly);
+  return TIERS_ALL;
 }
 
 async function benchTier(tier, url, tracker) {
@@ -94,6 +125,7 @@ async function benchTier(tier, url, tracker) {
     qualityPassed: lastQuality?.qualityPassed ?? 'N/A',
     htmlLength: lastHtml?.length ?? 0,
     error: lastHtml?.startsWith('ERROR:') ? lastHtml : null,
+    output: lastHtml,
   };
 }
 
@@ -102,60 +134,129 @@ async function benchTier(tier, url, tracker) {
 async function main() {
   let testUrl = flagVal('url') || 'https://httpbin.org/html';
   let mockServer = null;
+  let urlRegistry = null;
+
+  const registryPath = flagVal('urls');
+  if (registryPath) {
+    urlRegistry = loadUrlRegistry(registryPath);
+    process.stderr.write(`[registry] loaded ${urlRegistry.length} URLs from ${registryPath}\n`);
+  }
 
   if (USE_MOCK) {
     const { createMockServer } = await import('../src/tests/helpers/mock-server.mjs');
     mockServer = await createMockServer();
-    testUrl = `${mockServer.url}/html`;
     process.stderr.write(`[mock] Server started at ${mockServer.url}\n`);
   }
 
+  const tiers = pickTiers(!!urlRegistry);
   const tracker = new BenchmarkTracker({ iterations: ITERATIONS });
 
   console.log(`# pagehaul RAM Benchmark`);
   console.log(``);
-  console.log(`- URL: ${USE_MOCK ? '(mock server)' : testUrl}`);
+  if (urlRegistry) {
+    console.log(`- Mode: URL registry (${urlRegistry.length} URLs)`);
+  } else {
+    console.log(`- URL: ${USE_MOCK ? '(mock server)' : testUrl}`);
+  }
+  console.log(`- Tiers: ${tiers.map((t) => t.name).join(', ')}`);
   console.log(`- Iterations: ${ITERATIONS}`);
   console.log(`- Node: ${process.version}`);
   console.log(`- Date: ${new Date().toISOString()}`);
   console.log(``);
 
-  const results = [];
+  if (urlRegistry) {
+    // ─── URL Registry Mode ──────────────────────────────────────────────────
+    // why: HTTP-only tiers + fuzzy matching against expectedContent
+    const allResults = [];
 
-  for (const tier of TIERS) {
-    process.stderr.write(`Benchmarking ${tier.name}...`);
-    const result = await benchTier(tier, testUrl, tracker);
-    results.push(result);
-    process.stderr.write(` done (${result.avgTime}ms, ${result.rssDelta}MB delta)\n`);
-  }
+    for (const entry of urlRegistry) {
+      const url = USE_MOCK ? `${mockServer.url}/html` : entry.url;
+      process.stderr.write(`[${entry.description}] bench ${tiers.length} tiers...\n`);
 
-  // Output markdown table
-  console.log(`## Results`);
-  console.log(``);
-  console.log(`| Tier | RSS Before | RSS After | RSS Delta | Avg Time | Min/Max | P95 | Content Score | Quality |`);
-  console.log(`|------|-----------|-----------|-----------|----------|---------|-----|---------------|---------|`);
-
-  for (const r of results) {
-    const delta = r.rssDelta >= 0 ? `+${r.rssDelta}` : `${r.rssDelta}`;
-    console.log(
-      `| ${r.tier} | ${r.rssBefore}MB | ${Math.round(r.rssAfter)}MB | ${delta}MB | ${r.avgTime}ms | ${r.minTime}-${r.maxTime}ms | ${r.p95Time}ms | ${r.contentScore} | ${r.qualityPassed} |`,
-    );
-  }
-
-  console.log(``);
-  console.log(`## Details`);
-  console.log(``);
-
-  for (const r of results) {
-    console.log(`### ${r.tier}`);
-    console.log(``);
-    if (r.error) {
-      console.log(`- **Error:** ${r.error}`);
-    } else {
-      console.log(`- HTML length: ${r.htmlLength} chars`);
-      console.log(`- Iterations: ${r.iterations}`);
+      for (const tier of tiers) {
+        const result = await benchTier(tier, url, tracker);
+        // why: fuzzy match only when we have expected content and output is not an error
+        const fuzzy = entry.expectedContent && result.output && !result.error
+          ? fuzzySimilarity(result.output, entry.expectedContent)
+          : null;
+        allResults.push({ ...result, url: entry.url, description: entry.description, fuzzy });
+        process.stderr.write(`  ${tier.name}: ${result.avgTime}ms, fuzzy=${fuzzy !== null ? fuzzy.toFixed(2) : 'N/A'}\n`);
+      }
     }
+
+    // Output results table
+    console.log(`## Results`);
     console.log(``);
+    console.log(`| URL | Tier | Time | RSS Δ | Fuzzy Score | Quality |`);
+    console.log(`|-----|------|------|-------|-------------|---------|`);
+
+    for (const r of allResults) {
+      const delta = r.rssDelta >= 0 ? `+${r.rssDelta}` : `${r.rssDelta}`;
+      const fuzzy = r.fuzzy !== null ? r.fuzzy.toFixed(2) : 'N/A';
+      console.log(
+        `| ${r.description.slice(0, 30)} | ${r.name} | ${r.avgTime}ms | ${delta}MB | ${fuzzy} | ${r.qualityPassed} |`,
+      );
+    }
+
+    if (SHOW_REPORT) {
+      console.log(``);
+      console.log(`## Tier Summary`);
+      console.log(``);
+      console.log(`| Tier | Avg Time | RSS Δ | Avg Fuzzy | Total URLs |`);
+      console.log(`|------|----------|-------|-----------|------------|`);
+
+      for (const tier of tiers) {
+        const tierResults = allResults.filter((r) => r.name === tier.name && !r.error);
+        if (tierResults.length === 0) continue;
+        const avgTime = Math.round(tierResults.reduce((s, r) => s + r.avgTime, 0) / tierResults.length);
+        const avgDelta = Math.round(tierResults.reduce((s, r) => s + r.rssDelta, 0) / tierResults.length * 100) / 100;
+        const fuzzyScores = tierResults.filter((r) => r.fuzzy !== null).map((r) => r.fuzzy);
+        const avgFuzzy = fuzzyScores.length > 0
+          ? (fuzzyScores.reduce((s, v) => s + v, 0) / fuzzyScores.length).toFixed(2)
+          : 'N/A';
+        console.log(`| ${tier.label} | ${avgTime}ms | ${avgDelta}MB | ${avgFuzzy} | ${tierResults.length} |`);
+      }
+    }
+  } else {
+    // ─── Single URL Mode ────────────────────────────────────────────────────
+    const mockUrl = USE_MOCK ? `${mockServer.url}/html` : testUrl;
+    const results = [];
+
+    for (const tier of tiers) {
+      process.stderr.write(`Benchmarking ${tier.name}...`);
+      const result = await benchTier(tier, mockUrl, tracker);
+      results.push(result);
+      process.stderr.write(` done (${result.avgTime}ms, ${result.rssDelta}MB delta)\n`);
+    }
+
+    // Output markdown table
+    console.log(`## Results`);
+    console.log(``);
+    console.log(`| Tier | RSS Before | RSS After | RSS Delta | Avg Time | Min/Max | P95 | Content Score | Quality |`);
+    console.log(`|------|-----------|-----------|-----------|----------|---------|-----|---------------|---------|`);
+
+    for (const r of results) {
+      const delta = r.rssDelta >= 0 ? `+${r.rssDelta}` : `${r.rssDelta}`;
+      console.log(
+        `| ${r.tier} | ${r.rssBefore}MB | ${Math.round(r.rssAfter)}MB | ${delta}MB | ${r.avgTime}ms | ${r.minTime}-${r.maxTime}ms | ${r.p95Time}ms | ${r.contentScore} | ${r.qualityPassed} |`,
+      );
+    }
+
+    console.log(``);
+    console.log(`## Details`);
+    console.log(``);
+
+    for (const r of results) {
+      console.log(`### ${r.tier}`);
+      console.log(``);
+      if (r.error) {
+        console.log(`- **Error:** ${r.error}`);
+      } else {
+        console.log(`- HTML length: ${r.htmlLength} chars`);
+        console.log(`- Iterations: ${r.iterations}`);
+      }
+      console.log(``);
+    }
   }
 
   // Baseline comparison
