@@ -17,6 +17,7 @@
 import { scrapeUrl } from '../serve.mjs';
 import { VERSION } from './version.mjs';
 import { validateUrl, redactUrl } from './ssrf.mjs';
+import { PagehaulError } from './errors.mjs';
 
 // why: lazy imports in each handler — crawl, fetch, extract, robots modules
 // are imported dynamically when first called, not at module load time. This avoids
@@ -225,14 +226,18 @@ const _withTimeout = (promise, ms = 120000) => {
 // ponytail: log full error server-side, return only action + URL to client
 const _mcpError = (action, redacted, err) => {
   console.error(`[mcp] ${action} failed (url: ${redacted}): ${err.message}`);
-  const safeMsg = `Error: ${action} failed — ${redacted}`;
+  const code = err instanceof PagehaulError ? err.code : undefined;
+  const codePrefix = code ? `${code}: ` : '';
+  const safeMsg = `${codePrefix}Error: ${action} failed — ${redacted}`;
   return { content: [{ type: 'text', text: safeMsg }], isError: true };
 };
 
 async function _ssrfGuard(url, id) {
   if (await validateUrl(url)) return null;
   return rpcResult(id, {
-    content: [{ type: 'text', text: `URL blocked by SSRF protection — ${redactUrl(url)}` }],
+    content: [
+      { type: 'text', text: `SSRF_BLOCKED: URL blocked by SSRF protection — ${redactUrl(url)}` },
+    ],
     isError: true,
   });
 }

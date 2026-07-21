@@ -25,6 +25,7 @@ import { fetchSitemap } from './lib/robots.mjs';
 import { recordScrape, handleMetricsResponse } from './lib/metrics.mjs';
 import { detectWaf } from './lib/waf.mjs';
 import { createLogger } from './lib/logger.mjs';
+import { PagehaulError } from './lib/errors.mjs';
 const log = createLogger({ module: 'serve' });
 
 // ─── AUTH (non-loopback) ───────────────────────────────────────────────────
@@ -114,6 +115,12 @@ function jsonRes(res, status, body) {
     'Content-Length': Buffer.byteLength(data),
   });
   res.end(data);
+}
+
+// ponytail: thin wrapper — adds machine-readable `code` when err is PagehaulError
+function jsonError(res, status, message, err) {
+  const code = err instanceof PagehaulError ? err.code : undefined;
+  jsonRes(res, status, { ok: false, error: message, ...(code && { code }) });
 }
 
 function addCors(req, res) {
@@ -336,7 +343,7 @@ async function handleScrape(req, res) {
     try {
       params = await parseScrapeQuery(query);
     } catch (err) {
-      return jsonRes(res, 400, { ok: false, error: err.message });
+      return jsonError(res, 400, err.message, err);
     }
 
     // why: SSRF validation BEFORE cache read — prevents serving cached content for internal URLs
@@ -345,6 +352,7 @@ async function handleScrape(req, res) {
       return jsonRes(res, 400, {
         ok: false,
         error: `URL blocked by SSRF protection — ${redactUrl(params.url)}`,
+        code: 'SSRF_BLOCKED',
       });
     }
 
@@ -391,7 +399,7 @@ async function handleScrape(req, res) {
     recordScrape('error');
     // why: generic error to client — prevents leaking internal hostnames from SSRF redirect blocks,
     // implementation details, or upstream response status codes.
-    jsonRes(res, 500, { ok: false, error: 'Scrape failed (details logged server-side)' });
+    jsonError(res, 500, 'Scrape failed (details logged server-side)', err);
   } finally {
     release();
   }
@@ -416,6 +424,7 @@ async function handleExtract(req, res) {
     return jsonRes(res, 400, {
       ok: false,
       error: `URL blocked by SSRF protection — ${redactUrl(url)}`,
+      code: 'SSRF_BLOCKED',
     });
   }
 
@@ -440,12 +449,9 @@ async function handleExtract(req, res) {
     cacheWrite(url, 'light', cacheKey, JSON.stringify(result));
     jsonRes(res, 200, { ok: true, content: result });
     recordScrape('ok');
-  } catch {
+  } catch (err) {
     recordScrape('error');
-    return jsonRes(res, 500, {
-      ok: false,
-      error: 'Extraction failed (details logged server-side)',
-    });
+    return jsonError(res, 500, 'Extraction failed (details logged server-side)', err);
   } finally {
     release();
   }
@@ -466,6 +472,7 @@ async function handleMap(req, res) {
     return jsonRes(res, 400, {
       ok: false,
       error: `URL blocked by SSRF protection — ${redactUrl(url)}`,
+      code: 'SSRF_BLOCKED',
     });
   }
 
@@ -478,9 +485,9 @@ async function handleMap(req, res) {
       if (await validateUrl(u)) urls.push(u);
     }
     jsonRes(res, 200, { ok: true, urls, count: urls.length });
-  } catch {
+  } catch (err) {
     log.error('sitemap fetch failed', { url: redactUrl(url) });
-    jsonRes(res, 502, { ok: false, error: 'Sitemap fetch failed' });
+    jsonError(res, 502, 'Sitemap fetch failed', err);
   }
 }
 
@@ -532,6 +539,7 @@ async function handleCrawl(req, res) {
     return jsonRes(res, 400, {
       ok: false,
       error: `URL blocked by SSRF protection — ${redactUrl(url)}`,
+      code: 'SSRF_BLOCKED',
     });
   }
 
