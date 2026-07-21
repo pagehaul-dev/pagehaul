@@ -99,14 +99,14 @@ const DEFAULT_RATE_LIMIT_MS = 3000; // 3 seconds between scrapes
 
 Or bypass rate limiting entirely:
 ```bash
-pagehaul https://example.com --no-rate-limit
+pagehaul scrape https://example.com --no-rate-limit
 ```
 
 ### Caching
 
 Disable cache for a single scrape:
 ```bash
-pagehaul https://example.com --no-cache
+pagehaul scrape https://example.com --no-cache
 ```
 
 Clear entire cache:
@@ -123,7 +123,7 @@ const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes instead of 5
 
 UA rotation is built-in — 40 real browser UAs are randomly selected per request. To disable rotation:
 ```bash
-pagehaul https://example.com --no-rotate-ua
+pagehaul scrape https://example.com --no-rotate-ua
 ```
 
 ## Custom Viewport
@@ -145,20 +145,20 @@ const DEFAULT_VIEWPORT = { width: 1280, height: 720 };
 
 ### Single proxy (CLI flag)
 ```bash
-pagehaul https://example.com --proxy=http://proxy.example.com:8080
+pagehaul scrape https://example.com --proxy=http://proxy.example.com:8080
 ```
 
 ### Proxy rotation in batch mode
 ```bash
 echo -e "http://proxy1:8080\nhttp://proxy2:8080" > proxies.txt
-pagehaul --batch urls.txt --proxy-list=proxies.txt
+pagehaul scrape --batch urls.txt --proxy-list=proxies.txt
 ```
 
 ### Environment variables
 ```bash
 export HTTP_PROXY=http://proxy.example.com:8080
 export HTTPS_PROXY=http://proxy.example.com:8080
-pagehaul https://example.com --tier=ultralight
+pagehaul scrape https://example.com --tier=ultralight
 ```
 
 ## Custom CSS Extraction
@@ -167,10 +167,10 @@ Use the `--selector` flag to scope extraction to a CSS selector:
 
 ```bash
 # Extract only the article element
-pagehaul https://example.com --selector=article
+pagehaul scrape https://example.com --selector=article
 
 # Extract specific section
-pagehaul https://example.com --selector=.content-body
+pagehaul scrape https://example.com --selector=.content-body
 ```
 
 ## Scheduled Scraping (via Cron)

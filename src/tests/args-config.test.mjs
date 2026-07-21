@@ -269,3 +269,71 @@ describe('CLI argument validation (M1)', () => {
     assert.equal(result.delay, '2000');
   });
 });
+
+// ─── Subcommand Parsing (R2-3) ─────────────────────────────────────────────
+
+describe('parseArgs (subcommands)', () => {
+  it('detects scrape subcommand', () => {
+    const r = parseArgs(['scrape', 'https://example.com']);
+    assert.equal(r.subcommand, 'scrape');
+    assert.equal(r.url, 'https://example.com');
+  });
+
+  it('detects crawl subcommand with flags', () => {
+    const r = parseArgs(['crawl', 'https://example.com', '--crawl-depth=3']);
+    assert.equal(r.subcommand, 'crawl');
+    assert.equal(r.url, 'https://example.com');
+    assert.equal(r['crawl-depth'], '3');
+  });
+
+  it('detects extract subcommand with extract spec', () => {
+    const r = parseArgs(['extract', 'https://example.com', '--extract=title=h1|text']);
+    assert.equal(r.subcommand, 'extract');
+    assert.equal(r.url, 'https://example.com');
+    assert.equal(r.extract, 'title=h1|text');
+  });
+
+  it('detects map subcommand', () => {
+    const r = parseArgs(['map', 'https://example.com']);
+    assert.equal(r.subcommand, 'map');
+    assert.equal(r.url, 'https://example.com');
+  });
+
+  it('detects serve subcommand with port', () => {
+    const r = parseArgs(['serve', '--port=8080']);
+    assert.equal(r.subcommand, 'serve');
+    assert.equal(r.port, '8080');
+  });
+
+  it('returns subcommand=null for bare URL (backward compat)', () => {
+    const r = parseArgs(['https://example.com']);
+    assert.equal(r.subcommand, null);
+    assert.equal(r.url, 'https://example.com');
+  });
+
+  it('returns subcommand=null for flags-only', () => {
+    const r = parseArgs(['--help']);
+    assert.equal(r.subcommand, null);
+  });
+
+  it('serve subcommand with no URL', () => {
+    const r = parseArgs(['serve']);
+    assert.equal(r.subcommand, 'serve');
+    assert.equal(r.url, null);
+  });
+
+  it('scrape subcommand with all option types', () => {
+    const r = parseArgs([
+      'scrape',
+      'https://example.com',
+      '--tier=ultralight',
+      '--format=json',
+      '--verbose',
+    ]);
+    assert.equal(r.subcommand, 'scrape');
+    assert.equal(r.url, 'https://example.com');
+    assert.equal(r.tier, 'ultralight');
+    assert.equal(r.format, 'json');
+    assert.equal(r.verbose, true);
+  });
+});

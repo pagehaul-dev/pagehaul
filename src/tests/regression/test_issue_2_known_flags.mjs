@@ -27,4 +27,12 @@ describe('Issue #2 — --host, --port, --delay are known flags', () => {
     assert.equal(result.port, '8080');
     assert.equal(result.delay, '2000');
   });
+
+  it('works with subcommand prefix', () => {
+    const result = parseArgs(['serve', '--host=0.0.0.0', '--port=8080']);
+    assert.equal(result.subcommand, 'serve');
+    assert.equal(result.host, '0.0.0.0');
+    assert.equal(result.port, '8080');
+    assert.equal(result._unknown, undefined);
+  });
 });
