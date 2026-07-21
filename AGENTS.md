@@ -80,7 +80,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 695 tests
+cd src && npm test                    # Lint + format + test suite
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -107,7 +107,7 @@ docker build -f Dockerfile.full -t pagehaul/scrape:full .  # Build full image
 ## Testing
 
 ```bash
-cd src && npm test    # Run all tests (includes ESLint + Prettier + 695 tests: unit, regression, adversarial suites)
+cd src && npm test    # Run all tests (includes ESLint + Prettier + tests: unit, regression, adversarial suites)
 cd src && npm run test:fast    # Fast subset: unit tests only (excludes integration, regression, adversarial, E2E smoke)
 cd src && npm run test:regression    # Issue-traced regression tests (20 tests)
 cd src && npm run test:adversarial    # Hostile input tests (107 tests)
@@ -115,6 +115,9 @@ cd src && npm run test:integration    # Integration tests (no network — uses m
 
 # Run fetch-specific tests (uses --experimental-test-module-mocks)
 node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
+
+# Run MCP happy-path tests (uses mock.module for isolation)
+node --experimental-test-module-mocks --test src/tests/mcp-happy.test.mjs
 ```
 
 ## Gotchas
@@ -133,7 +136,7 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - `robots.txt` is opt-in via `--check-robots` flag — not checked by default (unlike what earlier docs said)
 - `robots.txt` cache (robots.mjs): Entries expire after 1 hour (ROBOTS_CACHE_TTL=3600000). Cache lookup checks `cached.expiresAt` — expired entries are deleted before re-fetch. Matches DNS cache TTL pattern in ssrf.mjs.
 - MCP server runs over stdio — no HTTP server, no network port. It imports `scrapeUrl` from `serve.mjs` but does not start the HTTP server.
-- MCP test file (`mcp.test.mjs`) imports `handleRequest` directly — tests exercise the JSON-RPC handler without needing a transport layer.
+- MCP test files (`mcp.test.mjs`, `mcp-happy.test.mjs`) import `handleRequest` directly — tests exercise the JSON-RPC handler without needing a transport layer. `mcp-happy.test.mjs` is a separate file because `mock.module()` must run before the module import, and its mocks conflict with the error-path tests in `mcp.test.mjs`.
 - impit (Plan 06): Manual redirect loop (same pattern as fetchLight). SSRF per-hop validation via validateFinalUrl. Proxy fallback: both fetchUltraLight and fetchLight retry without proxy when the proxied request fails (dual try/catch — first with proxy, fallback without). Errors from the direct fallback throw the original proxy error, not the fallback error.
 - rebrowser-patches (patches.mjs): CLI-only (no JS API) — applied via `applyRebrowserPatches` at runtime in `launchScrape`. Extracted from inline execFileSync code in browser.mjs (commit 82204fb). APPLY TO CHROMIUM ONLY. Applying to Firefox (Marionette, not CDP) is at best a no-op, at worst a crash. NOTE: Patches don't apply to playwright-core 1.61.0+ (bundled architecture); will work when playwright-core is upgraded/downgraded to an unpackaged version.
 - Native markdown (Plan 06): `Accept: text/markdown` header falls through to normal pipeline if server ignores it. Return type preserved via `\x00MD:` prefix marker — formatOutput checks prefix, strips it, returns text as-is. No interface change needed.
