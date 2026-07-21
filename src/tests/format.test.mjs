@@ -178,6 +178,23 @@ describe('formatOutput', () => {
     const page1Count = (footer.match(/example\.com\/page1/g) || []).length;
     assert.ok(page1Count <= 1, `Expected at most 1 page1 link in footer, got ${page1Count}`);
   });
+
+  it('throws on CSS selector longer than 200 chars (SEC-053 DoS)', () => {
+    const longSelector = 'div.'.repeat(50) + 'x'; // 201 chars
+    assert.throws(
+      () =>
+        formatOutput('<p>ok</p>', 'https://example.com', 'markdown', { selector: longSelector }),
+      /selector too long/i,
+    );
+  });
+
+  it('accepts CSS selector at exactly 200 chars', () => {
+    const exactSelector = 'x'.repeat(200);
+    const result = formatOutput('<p>ok</p>', 'https://example.com', 'markdown', {
+      selector: exactSelector,
+    });
+    assert.ok(typeof result === 'string');
+  });
 });
 
 // L1: stripCredentials removes userinfo from output links
