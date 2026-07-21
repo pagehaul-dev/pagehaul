@@ -57,6 +57,16 @@ mock.module('../lib/robots.mjs', {
   exports: { fetchSitemap: _mockFetchSitemap },
 });
 
+const _mockCrawl = mock.fn(async function* () {
+  yield { url: 'https://example.com', html: '<p>content</p>', depth: 0, links: [] };
+});
+mock.module('../lib/crawl.mjs', {
+  exports: { crawl: _mockCrawl },
+});
+mock.module('../lib/checkpoint.mjs', {
+  exports: { createCheckpointPath: () => '/tmp/test.json', hasCheckpoint: () => false },
+});
+
 // Dynamic import AFTER mocks — serve.mjs binds to the mocked modules
 const {
   parseScrapeQuery,
@@ -522,13 +532,26 @@ describe('/map SSRF', () => {
 
 // SEC-AUDIT: /crawl HTML stripping (HIGH-4)
 describe('/crawl HTML stripping', () => {
-  it('strips html field from crawl results by default (HIGH-4)', () => {
-    // Document: HTTP crawl should match MCP behavior (strip html field)
-    const result = { url: 'https://example.com', html: '<p>content</p>', depth: 0, links: [] };
-    const stripped = { ...result };
-    delete stripped.html;
-    assert.ok(!('html' in stripped), 'html field should be stripped');
-    assert.ok('url' in stripped, 'url field should remain');
+  it('strips html field from crawl JSONL output (HIGH-4)', async () => {
+    _mockCrawl.mock.mockImplementation(async function* () {
+      yield { url: 'https://example.com', html: '<script>alert(1)</script>', depth: 0, links: [] };
+      yield { url: 'https://example.com/page2', html: '<p>safe</p>', depth: 1, links: [] };
+    });
+    const res = fakeRes();
+    await handleRequest(
+      fakeReq('GET', '/crawl?url=https://example.com&maxPages=2', 'ep-crawl-1'),
+      res,
+    );
+    assert.equal(res.statusCode, 200);
+    const lines = res.body
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    assert.equal(lines.length, 2, 'should yield 2 results');
+    assert.ok(!('html' in lines[0]), 'html field should be stripped from result 1');
+    assert.ok(!('html' in lines[1]), 'html field should be stripped from result 2');
+    assert.equal(lines[0].url, 'https://example.com', 'url should remain');
+    assert.equal(lines[0].depth, 0, 'depth should remain');
   });
 });
 
