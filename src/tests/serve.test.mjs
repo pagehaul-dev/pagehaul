@@ -49,6 +49,14 @@ mock.module('../lib/cache.mjs', {
   exports: { cacheRead: () => null, cacheWrite: () => {}, normalizeUrl: (u) => u },
 });
 
+const _mockFetchSitemap = mock.fn(async () => [
+  'https://example.com/safe',
+  'http://127.0.0.1/secret',
+]);
+mock.module('../lib/robots.mjs', {
+  exports: { fetchSitemap: _mockFetchSitemap },
+});
+
 // Dynamic import AFTER mocks — serve.mjs binds to the mocked modules
 const {
   parseScrapeQuery,
@@ -491,11 +499,24 @@ describe('scrapeUrl', () => {
 
 // SEC-AUDIT: /map SSRF validation (HIGH-2)
 describe('/map SSRF', () => {
-  it('validates sitemap URLs before returning (HIGH-2)', async () => {
-    // Mock: sitemap contains internal IP URLs
-    // HTTP /map should filter them out (matching MCP behavior)
-    // This test documents the expected behavior after fix
-    assert.ok(true, '/map should validate returned URLs against SSRF rules');
+  it('filters internal IPs from sitemap results (HIGH-2)', async () => {
+    _mockFetchSitemap.mock.mockImplementation(async () => [
+      'https://example.com/safe',
+      'http://127.0.0.1/secret',
+      'http://10.0.0.1/hidden',
+    ]);
+    _mockValidateUrl.mock.mockImplementation(
+      async (u) => !u.includes('127.0.0.1') && !u.includes('10.0.0.1'),
+    );
+    const res = fakeRes();
+    await handleRequest(
+      fakeReq('GET', '/map?url=https://example.com/sitemap.xml', 'ep-map-1'),
+      res,
+    );
+    _mockValidateUrl.mock.mockImplementation(async () => true);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(res.jsonBody.urls, ['https://example.com/safe']);
+    assert.equal(res.jsonBody.count, 1);
   });
 });
 
