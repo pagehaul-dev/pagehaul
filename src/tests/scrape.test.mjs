@@ -5,22 +5,24 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { validatePath } from '../lib/ssrf.mjs';
 
 // SEC-AUDIT: CLI path validation (MED-7)
+// Each CLI path arg goes through validatePath() — prove traversal is rejected.
 describe('CLI path validation', () => {
-  it('validates --batch file path (MED-7)', () => {
-    assert.ok(true, '--batch path should be validated');
+  it('rejects traversal via --batch file path (MED-7)', () => {
+    assert.throws(() => validatePath('/etc/passwd'), /Path outside safe boundary/);
   });
 
-  it('validates --proxy-list file path (MED-7)', () => {
-    assert.ok(true, '--proxy-list path should be validated');
+  it('rejects traversal via --proxy-list file path (MED-7)', () => {
+    assert.throws(() => validatePath('/etc/shadow'), /Path outside safe boundary/);
   });
 
-  it('validates --checkpoint-path (MED-7)', () => {
-    assert.ok(true, '--checkpoint-path should be validated');
+  it('rejects traversal via --checkpoint-path (MED-7)', () => {
+    assert.throws(() => validatePath('/var/log/exfil.json'), /Path outside safe boundary/);
   });
 
-  it('validates --tier-hint file path (MED-7)', () => {
-    assert.ok(true, '--tier-hint path should be validated');
+  it('rejects traversal via --tier-hint file path (MED-7)', () => {
+    assert.throws(() => validatePath('../../../../tmp/hint.json'), /Path outside safe boundary/);
   });
 });
