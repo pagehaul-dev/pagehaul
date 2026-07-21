@@ -2,101 +2,314 @@
   {
     "url": "https://httpbin.org/html",
     "description": "Minimal HTML page (httpbin)",
-    "expectedContent": "Herman Melville - Moby-Dick"
+    "expectedContent": "Herman Melville - Moby-Dick",
+    "category": "static"
   },
   {
     "url": "https://httpbin.org/links/10/0",
     "description": "Page with 10 links (httpbin)",
-    "expectedContent": "Link #0"
+    "expectedContent": "Link #0",
+    "category": "static"
   },
   {
     "url": "https://example.com",
     "description": "IANA example domain",
-    "expectedContent": "Example Domain"
+    "expectedContent": "Example Domain",
+    "category": "static"
   },
   {
     "url": "https://www.iana.org/domains/example",
     "description": "IANA example domains page",
-    "expectedContent": "Example Domains"
+    "expectedContent": "Example Domains",
+    "category": "static"
   },
   {
     "url": "https://jsonplaceholder.typicode.com",
     "description": "JSONPlaceholder homepage",
-    "expectedContent": "JSONPlaceholder"
+    "expectedContent": "JSONPlaceholder",
+    "category": "static"
   },
   {
     "url": "https://json-schema.org/understanding-json-schema/",
     "description": "Understanding JSON Schema book",
-    "expectedContent": "Understanding JSON Schema"
+    "expectedContent": "Understanding JSON Schema",
+    "category": "docs"
   },
   {
     "url": "https://info.cern.ch/hypertext/WWW/TheProject.html",
     "description": "First web page ever (CERN)",
-    "expectedContent": "The World Wide Web project"
+    "expectedContent": "The World Wide Web project",
+    "category": "static"
   },
   {
     "url": "https://www.rfc-editor.org/rfc/rfc2616",
     "description": "RFC 2616 — HTTP/1.1",
-    "expectedContent": "Hypertext Transfer Protocol"
+    "expectedContent": "Hypertext Transfer Protocol",
+    "category": "docs"
   },
   {
     "url": "https://www.rfc-editor.org/rfc/rfc8259",
     "description": "RFC 8259 — JSON",
-    "expectedContent": "The JavaScript Object Notation"
+    "expectedContent": "The JavaScript Object Notation",
+    "category": "docs"
   },
   {
     "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Overview",
     "description": "MDN HTTP Overview",
-    "expectedContent": "HTTP Overview"
+    "expectedContent": "HTTP Overview",
+    "category": "docs"
   },
   {
     "url": "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Functions",
     "description": "MDN JavaScript Functions Guide",
-    "expectedContent": "Functions"
+    "expectedContent": "Functions",
+    "category": "docs"
   },
   {
     "url": "https://www.w3.org/TR/html401/",
     "description": "HTML 4.01 Specification",
-    "expectedContent": "HTML 4.01 Specification"
+    "expectedContent": "HTML 4.01 Specification",
+    "category": "docs"
   },
   {
     "url": "https://www.w3.org/TR/2011/REC-html5-20110525/",
     "description": "HTML5 W3C Recommendation",
-    "expectedContent": "HTML5"
+    "expectedContent": "HTML5",
+    "category": "docs"
   },
   {
     "url": "https://www.usa.gov",
     "description": "USA.gov homepage",
-    "expectedContent": "USAGov"
+    "expectedContent": "USAGov",
+    "category": "gov"
   },
   {
     "url": "https://www.nist.gov",
     "description": "NIST homepage",
-    "expectedContent": "National Institute of Standards"
+    "expectedContent": "National Institute of Standards",
+    "category": "gov"
   },
   {
     "url": "https://www.nasa.gov",
     "description": "NASA homepage",
-    "expectedContent": "NASA"
+    "expectedContent": "NASA",
+    "category": "gov"
   },
   {
     "url": "https://httpbin.org/base64/aGVsbG8gd29ybGQ=",
     "description": "httpbin base64 decode (hello world)",
-    "expectedContent": "hello world"
+    "expectedContent": "hello world",
+    "category": "static"
   },
   {
     "url": "https://httpbin.org/headers",
     "description": "httpbin request headers echo",
-    "expectedContent": "headers"
+    "expectedContent": "headers",
+    "category": "static"
   },
   {
     "url": "https://httpbin.org/ip",
     "description": "httpbin IP endpoint",
-    "expectedContent": "origin"
+    "expectedContent": "origin",
+    "category": "static"
   },
   {
     "url": "https://httpbin.org/user-agent",
     "description": "httpbin user-agent echo",
-    "expectedContent": "user-agent"
+    "expectedContent": "user-agent",
+    "category": "static"
+  },
+  {
+    "url": "https://en.wikipedia.org/wiki/World_Wide_Web",
+    "description": "Wikipedia — World Wide Web",
+    "expectedContent": "World Wide Web",
+    "category": "large"
+  },
+  {
+    "url": "https://en.wikipedia.org/wiki/HTTP",
+    "description": "Wikipedia — HTTP",
+    "expectedContent": "Hypertext Transfer Protocol",
+    "category": "large"
+  },
+  {
+    "url": "https://en.wikipedia.org/wiki/JavaScript",
+    "description": "Wikipedia — JavaScript",
+    "expectedContent": "JavaScript",
+    "category": "large"
+  },
+  {
+    "url": "https://en.wikipedia.org/wiki/Python_(programming_language)",
+    "description": "Wikipedia — Python programming language",
+    "expectedContent": "Python",
+    "category": "large"
+  },
+  {
+    "url": "https://en.wikipedia.org/wiki/Linux",
+    "description": "Wikipedia — Linux",
+    "expectedContent": "Linux",
+    "category": "large"
+  },
+  {
+    "url": "https://en.wikipedia.org/wiki/Artificial_intelligence",
+    "description": "Wikipedia — Artificial intelligence",
+    "expectedContent": "Artificial intelligence",
+    "category": "large"
+  },
+  {
+    "url": "https://www.gnu.org/licenses/gpl-3.0.en.html",
+    "description": "GNU GPL v3.0 license text",
+    "expectedContent": "GNU General Public License",
+    "category": "docs"
+  },
+  {
+    "url": "https://opensource.org/licenses/MIT",
+    "description": "MIT License text",
+    "expectedContent": "MIT License",
+    "category": "docs"
+  },
+  {
+    "url": "https://www.cloudflare.com/learning/what-is-cloudflare/",
+    "description": "Cloudflare learning — What is Cloudflare",
+    "expectedContent": "Cloudflare",
+    "category": "docs",
+    "flaky": true
+  },
+  {
+    "url": "https://blog.cloudflare.com/",
+    "description": "Cloudflare blog",
+    "expectedContent": "Cloudflare",
+    "category": "dynamic",
+    "flaky": true
+  },
+  {
+    "url": "https://news.ycombinator.com",
+    "description": "Hacker News front page",
+    "expectedContent": "Hacker News",
+    "category": "dynamic",
+    "flaky": true
+  },
+  {
+    "url": "https://lobste.rs",
+    "description": "Lobsters tech news",
+    "expectedContent": "lobste.rs",
+    "category": "dynamic",
+    "flaky": true
+  },
+  {
+    "url": "https://www.reddit.com/r/programming/.json",
+    "description": "Reddit /r/programming JSON",
+    "expectedContent": "programming",
+    "category": "dynamic",
+    "flaky": true
+  },
+  {
+    "url": "https://stackshare.io/stacks",
+    "description": "StackShare technology stacks",
+    "expectedContent": "Stacks",
+    "category": "dynamic",
+    "flaky": true
+  },
+  {
+    "url": "https://builtwith.com/",
+    "description": "BuiltWith technology profiler",
+    "expectedContent": "BuiltWith",
+    "category": "dynamic",
+    "flaky": true
+  },
+  {
+    "url": "https://www.gov.uk/government/organisations/ministry-of-defence",
+    "description": "UK Gov — Ministry of Defence",
+    "expectedContent": "Ministry of Defence",
+    "category": "gov"
+  },
+  {
+    "url": "https://www.cisa.gov",
+    "description": "CISA homepage",
+    "expectedContent": "Cybersecurity",
+    "category": "gov"
+  },
+  {
+    "url": "https://ec.europa.eu/info/law/law-topic/data-protection_en",
+    "description": "EU data protection overview",
+    "expectedContent": "data protection",
+    "category": "gov"
+  },
+  {
+    "url": "https://www.kernel.org/doc/html/latest/",
+    "description": "Linux kernel documentation",
+    "expectedContent": "Linux kernel",
+    "category": "docs"
+  },
+  {
+    "url": "https://docs.python.org/3/tutorial/index.html",
+    "description": "Python tutorial",
+    "expectedContent": "The Python Tutorial",
+    "category": "docs"
+  },
+  {
+    "url": "https://go.dev/doc/",
+    "description": "Go documentation",
+    "expectedContent": "Go Documentation",
+    "category": "docs"
+  },
+  {
+    "url": "https://doc.rust-lang.org/book/",
+    "description": "The Rust Programming Language book",
+    "expectedContent": "Rust Programming Language",
+    "category": "docs"
+  },
+  {
+    "url": "https://sqlite.org/docs.html",
+    "description": "SQLite documentation",
+    "expectedContent": "SQLite",
+    "category": "docs"
+  },
+  {
+    "url": "https://httpbin.org/cookies/set?name=value",
+    "description": "httpbin cookie set (redirect)",
+    "expectedContent": "cookies",
+    "category": "static"
+  },
+  {
+    "url": "https://httpbin.org/redirect/3",
+    "description": "httpbin 3-hop redirect chain",
+    "expectedContent": "redirect",
+    "category": "static"
+  },
+  {
+    "url": "https://httpbin.org/status/200",
+    "description": "httpbin 200 status",
+    "expectedContent": "",
+    "category": "static"
+  },
+  {
+    "url": "https://www.iban.com/structure",
+    "description": "IBAN structure format",
+    "expectedContent": "IBAN",
+    "category": "docs"
+  },
+  {
+    "url": "https://datahub.io/core/email-codes",
+    "description": "Email domain codes dataset",
+    "expectedContent": "email",
+    "category": "docs"
+  },
+  {
+    "url": "https://httpbin.org/range/512",
+    "description": "httpbin range response (binary-ish)",
+    "expectedContent": "",
+    "category": "static"
+  },
+  {
+    "url": "https://www.ietf.org/rfc/rfc7231.txt",
+    "description": "RFC 7231 — HTTP/1.1 Semantics",
+    "expectedContent": "Hypertext Transfer Protocol",
+    "category": "docs"
+  },
+  {
+    "url": "https://www.iana.org/assignments/media-types/text/plain",
+    "description": "IANA media type — text/plain",
+    "expectedContent": "text/plain",
+    "category": "docs"
   }
 ]

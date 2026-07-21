@@ -32,6 +32,10 @@ jobs:
       - name: Check baseline regression
         run: node benchmark/bench.mjs --mock --report --check-baseline
 
+      - name: Check URL availability
+        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        run: node benchmark/bench.mjs --check-availability 2>&1 | tee availability-output.md
+
       - name: Upload benchmark results
         if: always()
         uses: actions/upload-artifact@v4
@@ -39,5 +43,6 @@ jobs:
           name: benchmark-results
           path: |
             benchmark-output.md
+            availability-output.md
             benchmark/.baselines.json
           retention-days: 30
