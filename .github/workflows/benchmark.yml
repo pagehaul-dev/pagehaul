@@ -24,7 +24,7 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: cd src && npm install --ignore-scripts
+        run: cd src && npm ci --ignore-scripts
 
       - name: Run benchmark (mock)
         run: node benchmark/bench.mjs --mock --report --save-baseline 2>&1 | tee benchmark-output.md

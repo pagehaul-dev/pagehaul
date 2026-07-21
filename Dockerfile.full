@@ -50,12 +50,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libwayland-client0 \
   && rm -rf /var/lib/apt/lists/*
 
-# why: install Chromium via Playwright — matches the playwright-core version in package.json
+# why: install Chromium via Playwright — copy node_modules first so we use the pinned
+# playwright-core version (^1.60.0 from package-lock.json), not whatever npx resolves.
+# npx resolves the full "playwright" package from registry which may install a different
+# browser revision than what playwright-core expects — causing silent "browser not found" at runtime.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pagehaul/browsers
-RUN npx playwright install chromium
-
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
+RUN node node_modules/.bin/playwright-core install chromium
+
 COPY --from=builder /app/ ./src/
 
 # why: --no-sandbox is mandatory inside Docker containers (no user namespace sandbox support).

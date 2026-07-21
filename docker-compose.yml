@@ -11,8 +11,10 @@ services:
       dockerfile: Dockerfile.lite
     ports:
       - "7717:7717"
+    # why: 0.0.0.0 inside Docker is safe — container network boundary provides isolation.
+    # 127.0.0.1 would make port mapping inert (server only listens on container loopback).
     environment:
-      - PAGEHAUL_HOST=127.0.0.1
+      - PAGEHAUL_HOST=0.0.0.0
     restart: unless-stopped
     deploy:
       resources:
@@ -26,7 +28,7 @@ services:
     ports:
       - "7717:7717"
     environment:
-      - PAGEHAUL_HOST=127.0.0.1
+      - PAGEHAUL_HOST=0.0.0.0
     restart: unless-stopped
     deploy:
       resources:
