@@ -1,7 +1,19 @@
 // SPDX-License-Identifier: MIT
-import { describe, it, before, after } from 'node:test';
+import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { getCacheKey, normalizeUrl } from '../lib/cache.mjs';
+
+// SEC-AUDIT: mock validateUrl to bypass DNS resolution — prevents flaky tests
+// (robots.mjs:61 calls validateUrl which does real DNS; DNS cache poisoning
+// between tests causes intermittent failures within 500ms windows)
+mock.module('../lib/ssrf.mjs', {
+  exports: {
+    validateUrl: async () => true,
+    validateFinalUrl: async () => true,
+    redactUrl: (url) => url,
+  },
+});
+
 import { fetchRobotsTxt, isAllowed } from '../lib/robots.mjs';
 
 // ─── Cache ──────────────────────────────────────────────────────────────────
@@ -73,15 +85,6 @@ describe('normalizeUrl', () => {
 // ─── Robots ──────────────────────────────────────────────────────────────────
 
 describe('fetchRobotsTxt', () => {
-  let savedFetch;
-
-  before(() => {
-    savedFetch = globalThis.fetch;
-  });
-  after(() => {
-    globalThis.fetch = savedFetch;
-  });
-
   it('parses robots.txt content', async () => {
     // why: mock fetch to avoid network dependency — tests parsing logic, not network
     globalThis.fetch = async () => ({

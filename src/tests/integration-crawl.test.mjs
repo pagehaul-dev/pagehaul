@@ -260,3 +260,95 @@ describe('crawl memory', () => {
     assert.equal(new Set(urls).size, 10, 'all URLs should be unique');
   });
 });
+
+// SEC-AUDIT: crawl HTML truncation (SEC-068)
+describe('crawl HTML truncation', () => {
+  it('truncates HTML to 500KB when page exceeds MAX_HTML_SIZE', async () => {
+    const { crawl } = await import('../lib/crawl.mjs');
+    // Generate a page with 600KB of HTML content
+    const bigContent = 'x'.repeat(600 * 1024);
+    const bigPage = `<html><body><p>${bigContent}</p></body></html>`;
+    const gen = crawl('https://example.com/big', {
+      _autoEscalate: mockAutoEscalate({ '/big': bigPage }),
+      maxPages: 1,
+      maxDepth: 0,
+      delay: 0,
+      checkpoint: false,
+    });
+    const results = [];
+    for await (const r of gen) results.push(r);
+    assert.equal(results.length, 1, 'should yield 1 page');
+    // crawl.mjs:274-275 — truncates to 500 * 1024 = 512000 bytes
+    assert.ok(
+      results[0].html.length <= 500 * 1024,
+      `HTML should be truncated to ≤500KB, got ${results[0].html.length}`,
+    );
+    assert.ok(results[0].html.length > 0, 'truncated HTML should not be empty');
+  });
+
+  it('does not truncate HTML under 500KB', async () => {
+    const { crawl } = await import('../lib/crawl.mjs');
+    const smallPage = '<html><body><p>small page</p></body></html>';
+    const gen = crawl('https://example.com/small', {
+      _autoEscalate: mockAutoEscalate({ '/small': smallPage }),
+      maxPages: 1,
+      maxDepth: 0,
+      delay: 0,
+      checkpoint: false,
+    });
+    const results = [];
+    for await (const r of gen) results.push(r);
+    assert.equal(results.length, 1);
+    assert.ok(results[0].html.includes('small page'), 'small HTML should not be truncated');
+  });
+});
+
+// SEC-AUDIT: crawl dedup ceiling (50K unique URLs)
+// crawl.mjs:178 — if (visited.size > 50000) break
+// The 50K ceiling prevents unbounded memory growth from the dedup set.
+// Reaching it requires 50K+ discovered URLs (expensive to simulate).
+// Instead: verify dedup works correctly at small scale — no duplicate yields.
+describe('crawl dedup ceiling', () => {
+  it('deduplicates URLs — no page yielded twice', async () => {
+    const { crawl } = await import('../lib/crawl.mjs');
+    // A→B, B→A — cyclic. With maxDepth=2, crawl should yield A and B exactly once each.
+    const pages = {
+      '/a': '<html><body><a href="https://example.com/b">B</a></body></html>',
+      '/b': '<html><body><a href="https://example.com/a">A</a></body></html>',
+    };
+    const gen = crawl('https://example.com/a', {
+      _autoEscalate: mockAutoEscalate(pages),
+      maxPages: 10,
+      maxDepth: 2,
+      delay: 0,
+      checkpoint: false,
+    });
+    const results = [];
+    for await (const r of gen) results.push(r);
+    // Dedup: A and B visited once each, no duplicates
+    assert.equal(results.length, 2, 'should yield exactly 2 unique pages');
+    const urls = results.map((r) => r.url);
+    assert.equal(new Set(urls).size, 2, 'all yielded URLs must be unique');
+  });
+
+  it('respects maxPages limit — stops fetching at cap', async () => {
+    const { crawl } = await import('../lib/crawl.mjs');
+    // 10 pages, but maxPages=3
+    const pages = {};
+    for (let i = 0; i < 10; i++) {
+      const next = i < 9 ? `https://example.com/p${i + 1}` : '';
+      pages[`/p${i}`] =
+        `<html><body><h1>Page ${i}</h1>${next ? `<a href="${next}">next</a>` : ''}</body></html>`;
+    }
+    const gen = crawl('https://example.com/p0', {
+      _autoEscalate: mockAutoEscalate(pages),
+      maxPages: 3,
+      maxDepth: 10,
+      delay: 0,
+      checkpoint: false,
+    });
+    const results = [];
+    for await (const r of gen) results.push(r);
+    assert.equal(results.length, 3, 'should yield exactly maxPages pages');
+  });
+});
