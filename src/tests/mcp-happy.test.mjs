@@ -15,18 +15,9 @@ const _mockScrapeUrl = mock.fn(async (url, tier, format) => ({
   tier: tier || 'auto',
 }));
 
-mock.module('../serve.mjs', {
+mock.module('../lib/scrape.mjs', {
   exports: {
     scrapeUrl: _mockScrapeUrl,
-    VERSION: '0.0.0-test',
-    parseQuery: () => ({}),
-    parseScrapeQuery: async () => ({}),
-    addCors: () => {},
-    checkRateLimit: () => true,
-    acquire: async () => {},
-    release: () => {},
-    RATE_MAX: 30,
-    MAX_CONCURRENT: 2,
   },
 });
 

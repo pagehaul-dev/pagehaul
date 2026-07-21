@@ -8,12 +8,13 @@ import { TIER_FETCH, autoEscalate, getRetryCount } from './engine.mjs';
 import { withRetry } from './retry.mjs';
 import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
+import { createError, SSRF_BLOCKED } from './errors.mjs';
 
 async function scrapeUrl(url, tier, format, { selector } = {}) {
   // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
   // route through scrapeUrl, so one check covers all entry points.
   if (!(await validateUrl(url)))
-    throw new Error(`URL blocked by SSRF protection — ${redactUrl(url)}`);
+    createError(SSRF_BLOCKED, `URL blocked by SSRF protection — ${redactUrl(url)}`);
   let html;
   if (tier === 'auto') {
     html = await autoEscalate(url, {});

@@ -9,7 +9,8 @@ const cheerio = require('cheerio');
 const { Readability } = require('@mozilla/readability');
 const TurndownService = require('turndown');
 
-const MAX_TOKENS = parseInt(process.env.SCRAPER_MAX_TOKENS || '0', 10); // 0 = unlimited
+const _parsed = parseInt(process.env.SCRAPER_MAX_TOKENS || '0', 10);
+const MAX_TOKENS = Number.isFinite(_parsed) && _parsed >= 0 ? _parsed : 0; // 0 = unlimited
 
 import { stripUrlCredentials as stripCredentials } from './ssrf.mjs';
 

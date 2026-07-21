@@ -14,7 +14,7 @@
  *   { "command": "node", "args": ["src/lib/mcp.mjs"] }
  */
 
-import { scrapeUrl } from '../serve.mjs';
+import { scrapeUrl } from './scrape.mjs';
 import { VERSION } from './version.mjs';
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { PagehaulError } from './errors.mjs';
@@ -212,12 +212,11 @@ async function handleRequest(msg) {
 // why: MCP tool calls run in stdio transport — a stuck handler blocks ALL subsequent
 // requests (readline is sequential). 120s matches the browser tier's default timeout.
 const _withTimeout = (promise, ms = 120000) => {
-  return Promise.race([
-    promise,
-    new Promise((_, reject) =>
-      setTimeout(() => reject(new Error(`Tool timed out after ${ms / 1000}s`)), ms),
-    ),
-  ]);
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Tool timed out after ${ms / 1000}s`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
 // ─── Tool handlers ───────────────────────────────────────────────────────────
@@ -412,6 +411,7 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
   // why: readline processes lines sequentially — eliminates the _buffer race condition
   // where concurrent data events could interleave handleRequest() calls
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
+  rl.on('error', gracefulShutdown);
 
   (async () => {
     for await (const line of rl) {
@@ -434,6 +434,14 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
     // readline closes when stdin ends — trigger graceful shutdown
     gracefulShutdown();
   })();
+
+  process.on('unhandledRejection', (err) => {
+    console.error('[mcp] unhandled rejection:', err);
+  });
+  process.on('uncaughtException', (err) => {
+    console.error('[mcp] uncaught exception:', err);
+    process.exit(1);
+  });
 
   // why: graceful shutdown — close browser pool before exit to prevent orphaned Chromium processes
   let _shuttingDown = false;

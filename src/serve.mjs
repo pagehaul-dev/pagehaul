@@ -9,24 +9,25 @@ import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { validateUrl, redactUrl } from './lib/ssrf.mjs';
-import {
-  TIER_FETCH,
-  autoEscalate,
-  getRetryCount,
-  VALID_TIERS,
-  VALID_FORMATS,
-} from './lib/engine.mjs';
-import { formatOutput } from './lib/format.mjs';
+import { VALID_TIERS, VALID_FORMATS } from './lib/engine.mjs';
 import { cacheRead, cacheWrite, normalizeUrl } from './lib/cache.mjs';
-import { withRetry } from './lib/retry.mjs';
 import { fetchAndExtract } from './lib/extract.mjs';
 import { VERSION } from './lib/version.mjs';
 import { fetchSitemap } from './lib/robots.mjs';
 import { recordScrape, handleMetricsResponse } from './lib/metrics.mjs';
-import { detectWaf } from './lib/waf.mjs';
 import { createLogger } from './lib/logger.mjs';
 import { PagehaulError } from './lib/errors.mjs';
+import { scrapeUrl } from './lib/scrape.mjs';
 const log = createLogger({ module: 'serve' });
+
+process.on('unhandledRejection', (err) => {
+  log.error('unhandled rejection', err);
+  process.exitCode = 1;
+});
+process.on('uncaughtException', (err) => {
+  log.error('uncaught exception', err);
+  process.exitCode = 1;
+});
 
 // ─── AUTH (non-loopback) ───────────────────────────────────────────────────
 // SEC-042: When host !== 127.0.0.1, require PAGEHAUL_API_KEY env var.
@@ -80,30 +81,6 @@ export async function parseScrapeQuery(query) {
 
   const selector = query.selector || undefined;
   return { url, tier, format, selector };
-}
-
-// ─── SCRAPE ORCHESTRATION ────────────────────────────────────────────────────
-// why: delegates to shared engine.mjs — autoEscalate handles quality checks.
-// Server does its own caching via cacheRead/Write in handler, no rate limit
-// (concurrent requests from agents would race on module-level limiter).
-
-async function scrapeUrl(url, tier, format, { selector } = {}) {
-  // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
-  // route through scrapeUrl, so one check covers all entry points.
-  if (!(await validateUrl(url)))
-    throw new Error(`URL blocked by SSRF protection — ${redactUrl(url)}`);
-  let html;
-  if (tier === 'auto') {
-    html = await autoEscalate(url, {});
-  } else {
-    const fetchFn = TIER_FETCH[tier];
-    if (!fetchFn) throw new Error(`Unknown tier: ${tier}`);
-    const retries = getRetryCount(tier);
-    html = await withRetry(() => fetchFn(url), tier, retries);
-  }
-  // WAF detection: body-only (fetch functions return HTML, not headers)
-  const waf = detectWaf(null, html);
-  return { content: formatOutput(html, url, format, { selector }), tier, waf };
 }
 
 // ─── RESPONSE HELPERS ────────────────────────────────────────────────────────

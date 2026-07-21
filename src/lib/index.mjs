@@ -20,4 +20,4 @@ export { VERSION } from './version.mjs';
 
 // why: scrapeUrl is the shared orchestration function used by MCP and HTTP — re-export for library consumers
 // who want the full scrape pipeline without starting a server.
-export { scrapeUrl } from '../serve.mjs';
+export { scrapeUrl } from './scrape.mjs';

@@ -528,7 +528,7 @@ async function runCrawl(merged) {
     }
   } catch (err) {
     logError(`[crawl] ${formatCliError(err)}`);
-    process.exit(1);
+    process.exitCode = 1;
   }
 }
 
@@ -539,6 +539,15 @@ async function runCrawl(merged) {
  * Thin dispatcher — each mode handler owns its own logic.
  */
 async function main() {
+  process.on('unhandledRejection', (err) => {
+    console.error('[fatal] unhandled rejection:', err);
+    process.exitCode = 1;
+  });
+  process.on('uncaughtException', (err) => {
+    console.error('[fatal] uncaught exception:', err);
+    process.exitCode = 1;
+  });
+
   const args = process.argv.slice(2);
 
   // why: --help/-h with or without subcommand
@@ -761,7 +770,11 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
     setTimeout(() => {
       logError('[pagehaul] forced exit — running pkill safety net');
       try {
-        execFileSync('pkill', ['-f', 'chromium.*--headless'], { timeout: 2000, stdio: 'ignore' });
+        execFileSync(
+          'pkill',
+          ['-f', 'chromium.*--headless', '-u', String(process.getuid?.() ?? 0)],
+          { timeout: 2000, stdio: 'ignore' },
+        );
       } catch {}
       process.exit(1);
     }, 10000).unref();
