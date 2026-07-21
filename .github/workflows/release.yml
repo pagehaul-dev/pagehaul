@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: MIT
 name: Release
 
 on:
@@ -7,10 +8,12 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  id-token: write # SLSA provenance
 
 jobs:
   release-please:
     runs-on: ubuntu-latest
+    environment: release
     steps:
       - uses: googleapis/release-please-action@8b8fd2cc23b2e18957157a9d923d75aa0c6f6ad5
         with:

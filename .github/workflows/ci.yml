@@ -25,6 +25,11 @@ jobs:
             node-version: 24
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - name: Dependency review
+        if: github.event_name == 'pull_request'
+        uses: actions/dependency-review-action@da24556b598a862d033c8f85f505773e1c3b07dc # v4.6.0
+        with:
+          fail-on-severity: moderate
       - name: Shell script lint
         if: runner.os != 'Windows'
         run: shellcheck -S warning install.sh install-verified.sh scripts/*.sh

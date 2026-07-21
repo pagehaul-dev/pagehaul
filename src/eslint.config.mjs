@@ -28,6 +28,21 @@ export default defineConfig([
     },
   },
   {
-    ignores: ['node_modules/**', '.cache/**', 'tests/**/*.mjs'],
+    files: ['tests/**/*.mjs'],
+    languageOptions: {
+      globals: {
+        test: 'readonly',
+        describe: 'readonly',
+        it: 'readonly',
+        expect: 'readonly',
+        beforeEach: 'readonly',
+        afterEach: 'readonly',
+        beforeAll: 'readonly',
+        afterAll: 'readonly',
+      },
+    },
+  },
+  {
+    ignores: ['node_modules/**', '.cache/**'],
   },
 ]);

@@ -12,12 +12,13 @@ set -e
 
 # why: pinned commit hash — verified against remote HEAD before downloading.
 # Update this hash when install.sh changes: git rev-parse HEAD
-PINNED_COMMIT="74d6961bdac957a7fc3e03e5d2003a821c108960895aaf1adbdd6ffb8d3962cb"
+PINNED_COMMIT="8ac9d0268be2395d7672c6442d687c8172a13449"
 
 REPO_URL="${TERMUX_SCRAPER_REPO:-https://github.com/light-0x01/pagehaul.git}"
 BASE_URL="${TERMUX_SCRAPER_BASE:-$(dirname "${BASH_SOURCE[0]:-$0}" 2>/dev/null || echo "$REPO_URL")}"
 RED='\033[0;31m'
 GREEN='\033[0;32m'
+YELLOW='\033[0;33m'
 NC='\033[0m'
 
 echo -e "${GREEN}=== pagehaul Verified Installer ===${NC}"
@@ -39,7 +40,7 @@ fi
 # updating branch tip while our pinned commit reference is stale.
 echo "Verifying pinned commit..."
 if [ -n "$REPO_RAW_URL" ] && command -v git &>/dev/null; then
-  REMOTE_HEAD=$(git ls-remote HEAD "$REPO_URL" 2>/dev/null | cut -f1)
+  REMOTE_HEAD=$(git ls-remote "$REPO_URL" HEAD 2>/dev/null | cut -f1)
   if [ -n "$REMOTE_HEAD" ] && [ "$REMOTE_HEAD" != "$PINNED_COMMIT" ]; then
     echo -e "${YELLOW}Warning: remote HEAD ($REMOTE_HEAD) differs from pinned commit.${NC}"
     echo "  Pinned: $PINNED_COMMIT"

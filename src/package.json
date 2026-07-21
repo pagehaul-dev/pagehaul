@@ -54,7 +54,8 @@
     "puppeteer"
   ],
   "engines": {
-    "node": ">=24.17.0"
+    "node": ">=24.17.0",
+    "strict": true
   },
   "license": "MIT",
   "repository": {
@@ -95,5 +96,14 @@
   "optionalDependencies": {
     "puppeteer-extra": "^3.3.6",
     "puppeteer-extra-plugin-stealth": "^2.11.2"
+  },
+  "lint-staged": {
+    "*.mjs": [
+      "eslint --fix",
+      "prettier --write"
+    ],
+    "*.sh": [
+      "shellcheck"
+    ]
   }
 }

@@ -2,11 +2,11 @@
 
 ## Supported Versions
 
-| Version | Supported |
-|---------|-----------|
-| >= 1.4 | ✅ |
-| >= 1.0 | ✅ (limited support) |
-| < 1.0 | ❌ (archive-only) |
+| Version | Supported          |
+|---------|--------------------|
+| >= 1.6  | ✅                 |
+| >= 1.0  | ✅ (limited support) |
+| < 1.0   | ❌ (archive-only)  |
 
 ## Reporting a Vulnerability
 
