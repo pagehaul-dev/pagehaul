@@ -3,8 +3,6 @@
 // Reuses one Chromium instance with incognito contexts for batch scraping.
 // Extracted from browser.mjs — one-directional dependency (pool → browser).
 
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
 import {
   getAbortSignal,
   _getEffectiveBaseFlags,

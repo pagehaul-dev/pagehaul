@@ -203,18 +203,6 @@ export const HEAVY_BLOCK_PATTERNS = [
   '**/tracking/**',
 ];
 
-// why: silent failure is OK — puppeteer-extra is optional. If unavailable,
-// we fall through to playwright. No need to warn on every invocation.
-let puppeteerExtra = null;
-try {
-  const puppeteer = require('puppeteer-extra');
-  const StealthPlugin = require('puppeteer-extra-plugin-stealth');
-  puppeteer.use(StealthPlugin());
-  puppeteerExtra = puppeteer;
-} catch {
-  /* puppeteer-extra unavailable, playwright-only mode */
-}
-
 // ─── Shared Browser Launch ──────────────────────────────────────────────────
 
 export function _buildBrowserEngines(launchFlags = []) {
@@ -237,14 +225,6 @@ export function _buildBrowserEngines(launchFlags = []) {
         const { firefox } = require('playwright-core');
         return firefox.launchPersistentContext(userDataDir, { headless: true, args: launchFlags });
       },
-    });
-  } else if (puppeteerExtra) {
-    engines.push({
-      name: 'puppeteer-extra',
-      launch: () =>
-        puppeteerExtra.launch({ executablePath: chromiumPath, headless: true, args: launchFlags }),
-      // ponytail: puppeteer-extra doesn't support launchPersistentContext — fall through to playwright
-      launchPersistentContext: null,
     });
   }
   engines.push({

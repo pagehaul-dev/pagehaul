@@ -12,16 +12,11 @@ import { fileURLToPath } from 'node:url';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BASELINE_PATH = join(__dirname, '..', '..', '..', 'benchmark', '.baselines.json');
 
-const REGRESSION_THRESHOLD = 0.20; // 20% — regressions beyond this flag a failure
+const REGRESSION_THRESHOLD = 0.2; // 20% — regressions beyond this flag a failure
 
 class BenchmarkTracker {
   /** @type {Record<string, { timeMs: number[], memoryDeltaMB: number[], qualityScore: (number|null)[] }>} */
   #data = {};
-  #iterations;
-
-  constructor({ iterations = 3 } = {}) {
-    this.#iterations = iterations;
-  }
 
   /**
    * Record one measurement for a tier.
@@ -88,13 +83,28 @@ class BenchmarkTracker {
         // Check time regression
         if (base.time?.avg && current.time.avg > base.time.avg * (1 + REGRESSION_THRESHOLD)) {
           const pct = Math.round(((current.time.avg - base.time.avg) / base.time.avg) * 100);
-          regressions.push({ tier: tierName, metric: 'time', current: current.time.avg, baseline: base.time.avg, regressionPct: pct });
+          regressions.push({
+            tier: tierName,
+            metric: 'time',
+            current: current.time.avg,
+            baseline: base.time.avg,
+            regressionPct: pct,
+          });
         }
 
         // Check memory regression
-        if (base.memory?.avg != null && current.memory.avg > base.memory.avg * (1 + REGRESSION_THRESHOLD)) {
+        if (
+          base.memory?.avg != null &&
+          current.memory.avg > base.memory.avg * (1 + REGRESSION_THRESHOLD)
+        ) {
           const pct = Math.round(((current.memory.avg - base.memory.avg) / base.memory.avg) * 100);
-          regressions.push({ tier: tierName, metric: 'memory', current: current.memory.avg, baseline: base.memory.avg, regressionPct: pct });
+          regressions.push({
+            tier: tierName,
+            metric: 'memory',
+            current: current.memory.avg,
+            baseline: base.memory.avg,
+            regressionPct: pct,
+          });
         }
       }
 

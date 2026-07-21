@@ -264,7 +264,7 @@ export async function* crawl(seedUrl, opts = {}) {
         ssrfBlocked.add(n);
         continue;
       }
-      if (depth + 1 <= maxDepth) {
+      if (depth + 1 <= maxDepth && queue.length < 60_000) {
         queue.push({ url: link, depth: depth + 1 });
       }
     }

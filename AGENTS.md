@@ -49,10 +49,10 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 
 | File | Role |
 |------|------|
-| `src/scrape.mjs` | CLI entry, subcommand-based dispatch (scrape/crawl/extract/map/serve). Delegates CLI parsing to args.mjs. Backward-compat deprecation warnings for old modal flags (--crawl/--extract/--sitemap). Bare `pagehaul <url>` silently defaults to scrape. Crawl params (depth, maxPages, delay) guarded with isNaN + range checks. Unknown flag warnings to stderr before execution (typos like --tiem). Format/tier validation before URL validation for clearer error messages. --host support for server mode (--host=0.0.0.0 for external access). Crawl mode applies formatOutput when --format is explicitly set (adds `content` field alongside raw `html`) |
-| `src/serve.mjs` | HTTP server: /scrape, /crawl, /extract, /map, /health. Imports VALID_TIERS/VALID_FORMATS from engine.mjs (consolidated from local const). Exports parseScrapeQuery, scrapeUrl (shared orchestration), acquire/release/MAX_CONCURRENT for semaphore testing. /map endpoint lists sitemap URLs. Version removed from / (SEC-020), in-flight dedup (SEC-017), _ipHits capped 1000 (SEC-016), /crawl maxPages 50 (SEC-007)+depth 10+redacted errors, IPv6-mapped IPv4 normalized via normalizeIp, selector-aware cache key, 1000ms min crawl delay (SSRF amplification prevention), deep health check (DNS+memory+tiers). Security: SSRF before cache, isNaN guards, generic 500 (no schema leak), CSP `default-src 'none'`, semaphore timeout. SEC-042: non-loopback PAGEHAUL_API_KEY Bearer auth. CORS IPv6 ::1. SEC-064: temp files 0o600. SEC-065: SIGHUP handler + 10s force-exit + pkill orphaned chromium. HSTS `Strict-Transport-Security: max-age=31536000; includeSubDomains` on non-loopback HTTP responses |
+| `src/scrape.mjs` | CLI entry, subcommand-based dispatch (scrape/crawl/extract/map/serve). Delegates CLI parsing to args.mjs. Backward-compat deprecation warnings for old modal flags (--crawl/--extract/--sitemap). Bare `pagehaul <url>` silently defaults to scrape. Crawl params (depth, maxPages, delay) guarded with isNaN + range checks. Unknown flag warnings to stderr before execution (typos like --tiem). Format/tier validation before URL validation for clearer error messages. --host support for server mode (--host=0.0.0.0 for external access). Crawl mode applies formatOutput when --format is explicitly set (adds `content` field alongside raw `html`). process-level unhandledRejection/uncaughtException handlers log errors and set exitCode=1. runCrawl catch uses process.exitCode=1 instead of process.exit(1). pkill scoped to same user via -u flag |
+| `src/serve.mjs` | HTTP server: /scrape, /crawl, /extract, /map, /health. Imports VALID_TIERS/VALID_FORMATS from engine.mjs (consolidated from local const). scrapeUrl extracted to lib/scrape.mjs — imports from there instead of defining locally. Exports parseScrapeQuery, acquire/release/MAX_CONCURRENT for semaphore testing. /map endpoint lists sitemap URLs. Version removed from / (SEC-020), in-flight dedup (SEC-017), _ipHits capped 1000 (SEC-016), /crawl maxPages 50 (SEC-007)+depth 10+redacted errors, IPv6-mapped IPv4 normalized via normalizeIp, selector-aware cache key, 1000ms min crawl delay (SSRF amplification prevention), deep health check (DNS+memory+tiers). Security: SSRF before cache, isNaN guards, generic 500 (no schema leak), CSP `default-src 'none'`, semaphore timeout. SEC-042: non-loopback PAGEHAUL_API_KEY Bearer auth. CORS IPv6 ::1. SEC-064: temp files 0o600. SEC-065: SIGHUP handler + 10s force-exit + pkill orphaned chromium. HSTS `Strict-Transport-Security: max-age=31536000; includeSubDomains` on non-loopback HTTP responses. process-level unhandledRejection/uncaughtException handlers log errors and set exitCode=1 |
 | `src/lib/args.mjs` | CLI argument parsing: parseArgs, printHelp, printSubcommandHelp, SUBCOMMANDS, DEPRECATED_FLAGS. Extracted from scrape.mjs |
-| `src/lib/mcp.mjs` | MCP server (4 tools) over stdio. Generic error responses hide internals from clients (SEC-027), readline sequential stdin processing eliminates buffer race condition (SEC-009), Number coercion + isNaN + range guards on crawl params to reject non-numeric/negative depth/maxPages/delay, _withTimeout (120s) prevents stuck handlers from blocking subsequent requests. SEC-044: crawl memory cap (50 results or 10MB cumulative JSON, strips html field from results). SEC-051: sanitized error responses via safeMsg construction. SEC-052: prototype guard on tierHint Object.entries |
+| `src/lib/mcp.mjs` | MCP server (4 tools) over stdio. Imports scrapeUrl from lib/scrape.mjs (was serve.mjs). Generic error responses hide internals from clients (SEC-027), readline sequential stdin processing eliminates buffer race condition (SEC-009), Number coercion + isNaN + range guards on crawl params to reject non-numeric/negative depth/maxPages/delay, _withTimeout (120s) prevents stuck handlers from blocking subsequent requests — clearTimeout in finally block prevents timer leak. SEC-044: crawl memory cap (50 results or 10MB cumulative JSON, strips html field from results). SEC-051: sanitized error responses via safeMsg construction. SEC-052: prototype guard on tierHint Object.entries. rl.on('error', gracefulShutdown) handler for readline errors. process-level unhandledRejection/uncaughtException handlers — uncaughtException calls process.exit(1) |
 | `src/lib/engine.mjs` | Tier engine: autoEscalate, TIER_ORDER, TIER_FETCH, getRetryCount, VALID_TIERS, VALID_FORMATS |
 | `src/lib/errors.mjs` | Structured error codes: PagehaulError class with machine-readable codes (SSRF_BLOCKED, FETCH_FAILED, TIER_FAILED, etc.), HTTP status mapping (CODE_TO_STATUS), createError factory. Used by HTTP/MCP entry points for status code mapping without fragile regex |
 | `src/lib/index.d.ts` | TypeScript type declarations for public API: CrawlOptions, CrawlResult, WafResult, scrapeUrl, crawl (AsyncGenerator), autoEscalate, getRetryCount, extractStructured, parseExtractSpec, formatOutput, validateUrl, redactUrl, clearDnsCache, stripUrlCredentials, validatePath, fetchSitemap, detectWaf, and VERSION |
@@ -66,6 +66,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | `src/lib/format.mjs` | DOMPurify + Readability + turndown output |
 | `src/lib/crawl.mjs` | BFS crawl engine (async generator). SEC-052: prototype guard on tierHint. SEC-064: crawl progress logging (start + completion with stats). SEC-066: informational warning when robots.txt checking disabled, checkpoint v2 depth restore. SEC-068: HTML truncation to 500KB per page to prevent memory blowup |
 | `src/lib/extract.mjs` | Structured CSS extraction |
+| `src/lib/scrape.mjs` | Shared scrape orchestration: scrapeUrl extracted from serve.mjs — SSRF validation, tier dispatch via autoEscalate/getRetryCount, formatOutput, WAF detection. Throws PagehaulError (SSRF_BLOCKED) on blocked URLs. Used by CLI (via serve.mjs re-export), HTTP, and MCP entry points |
 | `src/lib/checkpoint.mjs` | Checkpoint/resume for long-running crawls (BFS state serialization). SEC-066: v2 stores depth alongside URL in queue (v1 lost depth on resume) |
 | `src/lib/session.mjs` | Persistent browser sessions with cookie jar (Playwright userDataDir) |
 | `src/lib/turnstile.mjs` | Cloudflare Turnstile/interstitial solver (best-effort, isolated module) |
@@ -80,7 +81,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + test suite
+cd src && npm test                    # Lint + format + 695 tests
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -107,7 +108,7 @@ docker build -f Dockerfile.full -t pagehaul/scrape:full .  # Build full image
 ## Testing
 
 ```bash
-cd src && npm test    # Run all tests (includes ESLint + Prettier + tests: unit, regression, adversarial suites)
+cd src && npm test    # Run all tests (includes ESLint + Prettier + 695 tests: unit, regression, adversarial suites)
 cd src && npm run test:fast    # Fast subset: unit tests only (excludes integration, regression, adversarial, E2E smoke)
 cd src && npm run test:regression    # Issue-traced regression tests (20 tests)
 cd src && npm run test:adversarial    # Hostile input tests (107 tests)
@@ -115,9 +116,6 @@ cd src && npm run test:integration    # Integration tests (no network — uses m
 
 # Run fetch-specific tests (uses --experimental-test-module-mocks)
 node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
-
-# Run MCP happy-path tests (uses mock.module for isolation)
-node --experimental-test-module-mocks --test src/tests/mcp-happy.test.mjs
 ```
 
 ## Gotchas
@@ -136,7 +134,7 @@ node --experimental-test-module-mocks --test src/tests/mcp-happy.test.mjs
 - `robots.txt` is opt-in via `--check-robots` flag — not checked by default (unlike what earlier docs said)
 - `robots.txt` cache (robots.mjs): Entries expire after 1 hour (ROBOTS_CACHE_TTL=3600000). Cache lookup checks `cached.expiresAt` — expired entries are deleted before re-fetch. Matches DNS cache TTL pattern in ssrf.mjs.
 - MCP server runs over stdio — no HTTP server, no network port. It imports `scrapeUrl` from `serve.mjs` but does not start the HTTP server.
-- MCP test files (`mcp.test.mjs`, `mcp-happy.test.mjs`) import `handleRequest` directly — tests exercise the JSON-RPC handler without needing a transport layer. `mcp-happy.test.mjs` is a separate file because `mock.module()` must run before the module import, and its mocks conflict with the error-path tests in `mcp.test.mjs`.
+- MCP test file (`mcp.test.mjs`) imports `handleRequest` directly — tests exercise the JSON-RPC handler without needing a transport layer.
 - impit (Plan 06): Manual redirect loop (same pattern as fetchLight). SSRF per-hop validation via validateFinalUrl. Proxy fallback: both fetchUltraLight and fetchLight retry without proxy when the proxied request fails (dual try/catch — first with proxy, fallback without). Errors from the direct fallback throw the original proxy error, not the fallback error.
 - rebrowser-patches (patches.mjs): CLI-only (no JS API) — applied via `applyRebrowserPatches` at runtime in `launchScrape`. Extracted from inline execFileSync code in browser.mjs (commit 82204fb). APPLY TO CHROMIUM ONLY. Applying to Firefox (Marionette, not CDP) is at best a no-op, at worst a crash. NOTE: Patches don't apply to playwright-core 1.61.0+ (bundled architecture); will work when playwright-core is upgraded/downgraded to an unpackaged version.
 - Native markdown (Plan 06): `Accept: text/markdown` header falls through to normal pipeline if server ignores it. Return type preserved via `\x00MD:` prefix marker — formatOutput checks prefix, strips it, returns text as-is. No interface change needed.

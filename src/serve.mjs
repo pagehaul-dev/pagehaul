@@ -155,12 +155,14 @@ function _pruneRateLimits(now) {
 function checkRateLimit(ip) {
   const now = Date.now();
   const hits = (_ipHits.get(ip) || []).filter((t) => now - t < RATE_WINDOW);
-  hits.push(now);
-  _ipHits.set(ip, hits);
 
   if (++_sweepCounter % 100 === 0) _pruneRateLimits(now);
 
-  return hits.length <= RATE_MAX;
+  // SEC: check limit before recording — prevents off-by-one (31/30)
+  if (hits.length >= RATE_MAX) return false;
+  hits.push(now);
+  _ipHits.set(ip, hits);
+  return true;
 }
 
 // why: exports for testing — not part of public API
