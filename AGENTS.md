@@ -70,13 +70,13 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | `src/lib/session.mjs` | Persistent browser sessions with cookie jar (Playwright userDataDir) |
 | `src/lib/turnstile.mjs` | Cloudflare Turnstile/interstitial solver (best-effort, isolated module) |
 | `src/.npmrc` | npm config hardening: ignore-scripts=true, save-exact=true, provenance=true — supply chain security |
-| `SECURITY.md` | Security policy: 11-item threat model (SSRF via query params, cross-origin, DoS, non-loopback auth, SSRF via /crawl, /extract, /map sitemap), mitigations (SSRF DNS+CIDR+per-hop with DNS dedup mutex, non-loopback PAGEHAUL_API_KEY auth, DOMPurify+cheerio defense-in-depth HTML sanitization, CRIT-1 URI decode bypass fix, MED-11 markdown injection prevention, HIGH-4 raw HTML stripping, MED-2 --disable-webrtc, HIGH-1 WebSocket SSRF interception, MED-7 validatePath traversal prevention, MED-6 CSS selector 200-char cap, GAP-6 config validation, GAP-5 Readability 10s timeout, GAP-7 browser pool 120s context timeout), npm hardening (MED-8 lifecycle script isolation, MED-5 rebrowser-patches SHA integrity), server hardening (GAP-3 in-flight dedup failure isolation, MED-4 extract cache key isolation, HIGH-3 crawl memory guard), dependency audit, known limitations, reverse proxy patterns for LAN/TLS, supply chain hardening (installer git commit pinning + SHA-256), version pinning strategy (exact exec vs caret import) |
+| `SECURITY.md` | Security policy: 11-item threat model (SSRF via query params, cross-origin, DoS, non-loopback auth, SSRF via /crawl, /extract, /map sitemap), mitigations (SSRF DNS+CIDR+per-hop with DNS dedup mutex, non-loopback PAGEHAUL_API_KEY auth, DOMPurify+cheerio defense-in-depth HTML sanitization, CRIT-1 URI decode bypass fix, MED-11 markdown injection prevention, HIGH-4 raw HTML stripping, mXSS regression tests (7 mutation-based XSS cases covering SVG/MathML namespace confusion, encoding tricks, DOM clobbering), MED-2 --disable-webrtc, HIGH-1 WebSocket SSRF interception, MED-7 validatePath traversal prevention, MED-6 CSS selector 200-char cap, GAP-6 config validation, GAP-5 Readability 10s timeout, GAP-7 browser pool 120s context timeout), npm hardening (MED-8 lifecycle script isolation, MED-5 rebrowser-patches SHA integrity), server hardening (GAP-3 in-flight dedup failure isolation, MED-4 extract cache key isolation, HIGH-3 crawl memory guard), dependency audit, known limitations, reverse proxy patterns for LAN/TLS, supply chain hardening (installer git commit pinning + SHA-256), version pinning strategy (exact exec vs caret import) |
 | `.env.example` | Env vars: PLAYWRIGHT_BROWSERS_PATH=0, CHROMIUM_PATH (optional), PAGEHAUL_BROWSER, NODE_OPTIONS=512MB, NODE_ENV=production, PAGEHAUL_PORT=7717 |
 
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 666 tests
+cd src && npm test                    # Lint + format + 695 tests
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -95,11 +95,11 @@ node src/scrape.mjs https://httpbin.org/html --tier=ultralight  # Smoke test
 ## Testing
 
 ```bash
-cd src && npm test    # Run all tests (includes ESLint + Prettier + 666 tests: unit, regression, adversarial suites)
+cd src && npm test    # Run all tests (includes ESLint + Prettier + 695 tests: unit, regression, adversarial suites)
 cd src && npm run test:fast    # Fast subset: unit tests only (excludes integration, regression, adversarial, E2E smoke)
 cd src && npm run test:regression    # Issue-traced regression tests (20 tests)
 cd src && npm run test:adversarial    # Hostile input tests (107 tests)
-cd src && npm run test:integration    # Integration tests (no network — uses mock HTTP server, 3 files, 32 tests)
+cd src && npm run test:integration    # Integration tests (no network — uses mock HTTP server, 4 files, 43 tests)
 
 # Run fetch-specific tests (uses --experimental-test-module-mocks)
 node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
