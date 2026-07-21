@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MIT
+# ─── PageHaul Full ────────────────────────────────────────────────────────────
+# All 4 tiers including Chromium for balanced/heavy. ~450MB final image.
+# Supports ultralight + light + balanced + heavy.
+#
+# Build:  docker build -f Dockerfile.full -t pagehaul/scrape:full .
+# Run:    docker run --rm -p 7717:7717 pagehaul/scrape:full
+# CLI:    docker run --rm pagehaul/scrape:full scrape <url> --format=markdown
+#
+# Multi-arch: docker buildx build --platform linux/amd64,linux/arm64 -f Dockerfile.full -t pagehaul/scrape:full .
+# Memory budget: 2.7GB total system RAM. Docker limit set in docker-compose.yml.
+# why: node:24-slim over Alpine — musl causes native module issues (cheerio, playwright-core).
+
+# ─── Stage 1: Builder ────────────────────────────────────────────────────────
+FROM node:24-slim AS builder
+WORKDIR /app
+COPY src/package.json src/package-lock.json ./
+RUN npm ci --omit=dev
+COPY src/ ./
+RUN node -e "import('./lib/version.mjs').then(m => console.log('build-ok v' + m.VERSION))"
+
+# ─── Stage 2: Runtime ────────────────────────────────────────────────────────
+FROM node:24-slim AS runtime
+WORKDIR /app
+
+# why: non-root user — container security baseline. Never run as root.
+RUN groupadd -r pagehaul && useradd -r -g pagehaul -m pagehaul
+
+# why: Chromium system deps — libglib, libnss, libatk, etc. Required by Playwright's Chromium.
+# These are the runtime dependencies Playwright documents for Debian-based distros.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libglib2.0-0 \
+    libnss3 \
+    libnspr4 \
+    libatk1.0-0 \
+    libatk-bridge2.0-0 \
+    libcups2 \
+    libdrm2 \
+    libdbus-1-3 \
+    libxkbcommon0 \
+    libatspi2.0-0 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxfixes3 \
+    libxrandr2 \
+    libgbm1 \
+    libpango-1.0-0 \
+    libcairo2 \
+    libasound2 \
+    libwayland-client0 \
+  && rm -rf /var/lib/apt/lists/*
+
+# why: install Chromium via Playwright — matches the playwright-core version in package.json
+ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pagehaul/browsers
+RUN npx playwright install chromium
+
+COPY --from=builder /app/node_modules ./node_modules
+COPY --from=builder /app/package.json ./
+COPY --from=builder /app/ ./src/
+
+# why: --no-sandbox is mandatory inside Docker containers (no user namespace sandbox support).
+ENV CHROMIUM_FLAGS="--no-sandbox --disable-setuid-sandbox"
+
+USER pagehaul
+EXPOSE 7717
+
+HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
+  CMD node -e "fetch('http://localhost:7717/health').then(r => r.ok ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))"
+
+# why: default to HTTP server. Override for CLI: docker run pagehaul/scrape:full scrape <url>
+CMD ["node", "src/serve.mjs"]
