@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: MIT
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { validatePath } from '../lib/ssrf.mjs';
+
+describe('validatePath — path traversal guard', () => {
+  it('allows relative paths within cwd', () => {
+    const result = validatePath('./output.md');
+    assert.ok(typeof result === 'string', 'returns resolved path');
+    assert.ok(result.startsWith(process.cwd()), 'stays within cwd');
+  });
+
+  it('allows absolute paths within cwd', () => {
+    const result = validatePath(process.cwd() + '/output.md');
+    assert.ok(result.startsWith(process.cwd()), 'stays within cwd');
+  });
+
+  it('rejects path escaping both cwd and home via deep ../', () => {
+    // From /home/light/projects/pagehaul/src, this resolves to /etc/shadow
+    // which is outside both cwd and homedir
+    assert.throws(() => validatePath('../../../../etc/shadow'), /Path outside safe boundary/);
+  });
+
+  it('rejects absolute paths outside cwd and home', () => {
+    assert.throws(() => validatePath('/tmp/exfil.json'), /Path outside safe boundary/);
+  });
+
+  it('rejects paths to /etc', () => {
+    assert.throws(() => validatePath('/etc/shadow'), /Path outside safe boundary/);
+  });
+
+  it('rejects paths to /var', () => {
+    assert.throws(() => validatePath('/var/log/cron'), /Path outside safe boundary/);
+  });
+});
