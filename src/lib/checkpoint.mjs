@@ -36,7 +36,13 @@ export function saveCheckpoint(checkpointPath, state) {
   };
   const json = JSON.stringify(data);
   const tmpPath = checkpointPath + '.tmp';
-  fs.writeFileSync(tmpPath, json, { mode: 0o600, encoding: 'utf8' });
+  // SEC: use openSync with 'wx' flag to prevent symlink TOCTOU — fails if path is a symlink
+  const fd = fs.openSync(tmpPath, 'wx', 0o600);
+  try {
+    fs.writeSync(fd, json, undefined, undefined, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
   fs.renameSync(tmpPath, checkpointPath);
 }
 

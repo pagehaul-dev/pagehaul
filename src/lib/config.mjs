@@ -53,6 +53,24 @@ export function loadConfig(startDir = process.cwd()) {
           delete parsed.proxy;
         }
       }
+      // SEC: validate concurrency (positive integer, capped at 32)
+      if (parsed.concurrency != null) {
+        const c = Number(parsed.concurrency);
+        parsed.concurrency =
+          Number.isFinite(c) && c >= 1 && c <= 32 ? Math.floor(c) : DEFAULTS.concurrency;
+      }
+      // SEC: validate tierCap (null or valid tier name)
+      if (
+        parsed.tierCap != null &&
+        !['ultralight', 'light', 'balanced', 'heavy'].includes(parsed.tierCap)
+      ) {
+        delete parsed.tierCap;
+      }
+      // SEC: validate browser path (must be absolute path string if set)
+      if (parsed.browser != null && parsed.browser !== 'auto') {
+        const b = String(parsed.browser);
+        parsed.browser = b.startsWith('/') ? b : DEFAULTS.browser;
+      }
       return { ...DEFAULTS, ...parsed };
     } catch (err) {
       // ENOENT = file doesn't exist (normal), other errors = malformed JSON
