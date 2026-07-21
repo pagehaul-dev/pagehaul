@@ -62,6 +62,10 @@ export function loadCheckpoint(checkpointPath) {
   }
   if (!data || data.version !== CHECKPOINT_VERSION) return null;
   if (!Array.isArray(data.queue) || typeof data.head !== 'number') return null;
+  // why: guard against corrupted checkpoints — results could be null/string, visited
+  // could be a string (new Set("abc") → {"a","b","c"}) which silently corrupts BFS state
+  if (!Array.isArray(data.results)) data.results = [];
+  if (!Array.isArray(data.visited)) data.visited = [];
 
   // Reconstruct visited from string[] back to Set<string>
   return {
@@ -78,24 +82,7 @@ export function loadCheckpoint(checkpointPath) {
  * @returns {boolean}
  */
 export function hasCheckpoint(checkpointPath) {
-  let raw;
-  try {
-    raw = fs.readFileSync(checkpointPath, 'utf8');
-  } catch {
-    return false;
-  }
-  let data;
-  try {
-    data = JSON.parse(raw);
-  } catch {
-    return false;
-  }
-  return (
-    data &&
-    data.version === CHECKPOINT_VERSION &&
-    Array.isArray(data.queue) &&
-    typeof data.head === 'number'
-  );
+  return loadCheckpoint(checkpointPath) !== null;
 }
 
 // ─── CREATE PATH ─────────────────────────────────────────────────────────────

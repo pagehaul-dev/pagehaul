@@ -79,6 +79,12 @@ function slugify(str) {
   return str.replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60);
 }
 
+// why: strip HTML tags before fuzzy comparison — raw HTML tokens like <title>herman
+// never match clean text tokens like herman, producing misleading near-zero scores
+function stripHtml(html) {
+  return html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
 // why: pick tiers appropriate for the mode — URL registry uses HTTP tiers by default
 // to keep mock mode fast; browser tiers included when explicitly targeting a single URL
 function pickTiers(useRegistry) {
@@ -257,8 +263,9 @@ async function main() {
       for (const tier of tiers) {
         const result = await benchTier(tier, url, tracker);
         // why: fuzzy match only when we have expected content and output is not an error
+        // stripHtml: raw HTML tokens like <title>herman never match clean text tokens
         const fuzzy = entry.expectedContent && result.output && !result.error
-          ? fuzzySimilarity(result.output, entry.expectedContent)
+          ? fuzzySimilarity(stripHtml(result.output), entry.expectedContent)
           : null;
         allResults.push({ ...result, url: entry.url, description: entry.description, fuzzy });
         process.stderr.write(`  ${tier.name}: ${result.avgTime}ms, fuzzy=${fuzzy !== null ? fuzzy.toFixed(2) : 'N/A'}\n`);
