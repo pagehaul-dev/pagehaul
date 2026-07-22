@@ -12,7 +12,7 @@ export function recordScrape(outcome) {
   else _counts.error++;
 }
 
-export function getMetricsSnapshot(activeScrapes) {
+function getMetricsSnapshot(activeScrapes) {
   return {
     uptimeSeconds: Math.floor((Date.now() - _startTime) / 1000),
     requestsOk: _counts.ok,
