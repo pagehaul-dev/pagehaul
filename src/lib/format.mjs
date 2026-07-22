@@ -422,15 +422,6 @@ function formatJson(html, url, metadata) {
 }
 
 /**
- * Format as cleaned HTML via DOMPurify + cheerio.
- * @param {string} html - Raw HTML
- * @returns {string} Sanitized HTML
- */
-function formatHtml(html) {
-  return cleanHtml(html);
-}
-
-/**
  * Format as Markdown — Readability extraction + turndown conversion + link footer.
  * Respects SCRAPER_MAX_TOKENS env var for truncation (~4 chars/token).
  * @param {string} html - Raw or scoped HTML
@@ -493,7 +484,7 @@ function formatMarkdown(html, url, metadata, { showMetadata } = {}) {
 
 /**
  * Format scraped HTML into the requested output format.
- * Dispatches to formatMarkdown, formatHtml, or formatJson.
+ * Dispatches to formatMarkdown, cleanHtml, or formatJson.
  * Respects SCRAPER_MAX_TOKENS env var for truncation (~4 chars/token).
  * @param {string} html - Raw scraped HTML
  * @param {string} url - Source URL (used for link resolution and Readability)
@@ -515,7 +506,7 @@ export function formatOutput(html, url, format, { selector, showMetadata } = {})
 
   const metadata = extractMetadata(html);
 
-  return { markdown: formatMarkdown, html: formatHtml, json: formatJson }[format || 'markdown'](
+  return { markdown: formatMarkdown, html: cleanHtml, json: formatJson }[format || 'markdown'](
     html,
     url,
     metadata,
