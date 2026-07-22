@@ -12,6 +12,7 @@ import {
   CHROMIUM_COMMON_FLAGS,
 } from './browser.mjs';
 import { applyRebrowserPatches } from './patches.mjs';
+import { stripUrlCredentials as stripProxyCredentials } from './ssrf.mjs';
 
 // ─── Browser Pool ─────────────────────────────────────────────────────────────
 
@@ -49,15 +50,7 @@ export async function createBrowserPool(opts = {}) {
 
   // why: balanced base flags — pool supports both balanced and heavy tiers via extractFromContext opts
   const baseFlags = [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS];
-  // ponytail: strip credentials — same as launchScrape
-  let poolProxyClean = proxy;
-  if (proxy)
-    try {
-      const pu = new URL(proxy);
-      pu.username = '';
-      pu.password = '';
-      poolProxyClean = pu.href;
-    } catch {}
+  const poolProxyClean = stripProxyCredentials(proxy);
   const launchFlags = proxy ? [...baseFlags, `--proxy-server=${poolProxyClean}`] : baseFlags;
 
   const { engines, isFirefox } = _buildBrowserEngines(launchFlags);

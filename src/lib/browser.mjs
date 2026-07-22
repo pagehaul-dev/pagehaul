@@ -7,7 +7,11 @@ import { createRequire } from 'node:module';
 import { realpathSync, existsSync } from 'node:fs';
 import * as path from 'node:path';
 const require = createRequire(import.meta.url);
-import { validateFinalUrl, redactUrl } from './ssrf.mjs';
+import {
+  validateFinalUrl,
+  redactUrl,
+  stripUrlCredentials as stripProxyCredentials,
+} from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
 import { createLogger } from './logger.mjs';
@@ -434,14 +438,7 @@ async function launchScrape(
   // why: Chromium --proxy-server flag routes all traffic through the proxy.
   // Applied once to flags array, not per-request — browsers don't support per-request proxy.
   // ponytail: strip credentials — `--proxy-server` is visible in process listings (ps aux)
-  let proxyClean = proxy;
-  if (proxy)
-    try {
-      const pu = new URL(proxy);
-      pu.username = '';
-      pu.password = '';
-      proxyClean = pu.href;
-    } catch {}
+  const proxyClean = stripProxyCredentials(proxy);
   let launchFlags = proxy ? [...flags, `--proxy-server=${proxyClean}`] : flags;
   // SEC-AUDIT: always block WebRTC — prevents IP leak even without proxy (MED-2)
   if (blockWebrtc) launchFlags = [...launchFlags, ...WEBRTC_FLAGS];
