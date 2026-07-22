@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const BASELINE_PATH = join(__dirname, '..', '..', '..', 'benchmark', '.baselines.json');
+const BASELINE_PATH = join(__dirname, '..', '.baselines.json');
 
 const REGRESSION_THRESHOLD = 0.2; // 20% — regressions beyond this flag a failure
 
