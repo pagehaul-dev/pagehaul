@@ -6,6 +6,11 @@
 const DEFAULT_RATE_LIMIT_MS = 1500;
 const DOMAIN_MAP_MAX = 1000;
 
+const NON_RETRYABLE_RE = /SSL|CERT|ENOTFOUND|ECONNREFUSED|self[- ]signed|certificate/i;
+const RATE_LIMIT_RE = /429|rate.?limit|too many requests/i;
+const CLIENT_ERROR_RE = /^HTTP\s+4[0-9]{2}/;
+const OOM_RE = /out of memory|OOM|heap\s+(size|limit|exceed|out|overflow)|killed|ENOMEM/i;
+
 /**
  * Create an isolated rate limiter with its own state.
  * Use this for library consumers running multiple independent pipelines.
@@ -112,11 +117,6 @@ export function createDomainRateLimiter(options = {}) {
  * @returns {Promise<*>} Result of fn, or throws after all retries exhausted
  */
 export async function withRetry(fn, label, maxRetries = 2) {
-  const NON_RETRYABLE_RE = /SSL|CERT|ENOTFOUND|ECONNREFUSED|self[- ]signed|certificate/i;
-  const RATE_LIMIT_RE = /429|rate.?limit|too many requests/i;
-  const CLIENT_ERROR_RE = /^HTTP\s+4[0-9]{2}/;
-  const OOM_RE = /out of memory|OOM|heap\s+(size|limit|exceed|out|overflow)|killed|ENOMEM/i;
-
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       return await fn();
