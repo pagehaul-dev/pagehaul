@@ -5,9 +5,10 @@ import assert from 'node:assert/strict';
 // why: mock validateFinalUrl BEFORE importing browser.mjs — module-level import
 const validateFinalUrl = mock.fn(async () => true);
 const redactUrl = mock.fn((url) => url);
+const stripUrlCredentials = mock.fn((url) => url);
 
 mock.module('../lib/ssrf.mjs', {
-  exports: { validateFinalUrl, redactUrl },
+  exports: { validateFinalUrl, redactUrl, stripUrlCredentials },
 });
 
 // mock ua.mjs to avoid detection side effects
