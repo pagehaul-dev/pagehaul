@@ -246,22 +246,6 @@ export function selectBrowser(preferences = {}) {
 // ─── Display helpers ──────────────────────────────────────────────────────────
 
 /**
- * Format a browser list for user display (verbose mode or installer).
- * @returns {string} Formatted string showing detected browsers with icons
- */
-export function formatBrowserList() {
-  const browsers = detectBrowsers();
-  if (browsers.length === 0) return 'No browsers found.';
-
-  const lines = browsers.map((b, i) => {
-    const version = b.version ? ` v${b.version}` : '';
-    const stealth = b.stealth ? ' (stealth)' : '';
-    return `  [${i + 1}] ${b.icon} ${b.name}${version} — ${b.path}${stealth}`;
-  });
-  return lines.join('\n');
-}
-
-/**
  * Print startup browser info under --verbose mode.
  * @param {Object} [options]
  * @param {boolean} [options.quiet=false] - Suppress normal output (only warn on missing)
