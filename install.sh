@@ -425,9 +425,16 @@ echo -e "${YELLOW}[5/6] Platform setup...${NC}"
 if [ "$PROFILE" = "full" ]; then
   PATCH_FILE="$INSTALL_DIR/src/node_modules/playwright-core/lib/coreBundle.js"
   if [ -f "$PATCH_FILE" ]; then
-    sed -i.bak 's/if (process.platform === "linux")/if (process.platform === "linux" || process.platform === "android")/g' "$PATCH_FILE" && rm -f "$PATCH_FILE.bak"
-    COUNT=$(grep -c 'process.platform === "linux" || process.platform === "android"' "$PATCH_FILE")
-    echo "  Patched $COUNT occurrences"
+    # MUST match scripts/patch-playwright.sh:11 — update both when patching playwright-core
+    EXPECTED_HASH="7c30e35c0841699be635119f1492be1f24272b30c780f43f7b7744b4747174f3"
+    ACTUAL_HASH=$(sha256sum "$PATCH_FILE" | cut -d' ' -f1)
+    if [ "$ACTUAL_HASH" = "$EXPECTED_HASH" ]; then
+      sed -i.bak 's/if (process.platform === "linux")/if (process.platform === "linux" || process.platform === "android")/g' "$PATCH_FILE" && rm -f "$PATCH_FILE.bak"
+      COUNT=$(grep -c 'process.platform === "linux" || process.platform === "android"' "$PATCH_FILE")
+      echo "  Patched $COUNT occurrences"
+    else
+      echo -e "${YELLOW}  WARNING: coreBundle.js hash mismatch — skipping patch to avoid corruption${NC}"
+    fi
   else
     echo -e "${RED}  ERROR: coreBundle.js not found.${NC}"
     exit 1
