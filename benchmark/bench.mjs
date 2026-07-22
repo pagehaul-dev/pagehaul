@@ -27,7 +27,7 @@ import { fetchUltraLight, fetchLight } from '../src/lib/fetch.mjs';
 import { scrapeBalanced, scrapeHeavy } from '../src/lib/browser.mjs';
 import { assessContentQuality } from '../src/lib/quality.mjs';
 import { formatOutput } from '../src/lib/format.mjs';
-import { BenchmarkTracker, fuzzySimilarity } from '../src/tests/helpers/benchmark-tracker.mjs';
+import { BenchmarkTracker, fuzzySimilarity } from './helpers/benchmark-tracker.mjs';
 
 // ─── CLI Flags ────────────────────────────────────────────────────────────────
 
