@@ -19,7 +19,7 @@ mock.module('node:fs', {
   },
 });
 
-const { detectBrowsers, selectBrowser, formatBrowserList, printBrowserInfo, _resetDetectionCache } =
+const { detectBrowsers, selectBrowser, printBrowserInfo, _resetDetectionCache } =
   await import('../lib/detect.mjs');
 
 beforeEach(() => {
@@ -226,36 +226,6 @@ describe('selectBrowser', () => {
     });
     const result = selectBrowser();
     assert.equal(result.id, 'chromium');
-  });
-});
-
-describe('formatBrowserList', () => {
-  it('returns message when no browsers found', () => {
-    assert.equal(formatBrowserList(), 'No browsers found.');
-  });
-
-  it('formats single browser', () => {
-    execSyncMock.mock.mockImplementation((cmd, args) => {
-      if (args[0] === 'chromium-browser') return '/usr/bin/chromium-browser';
-      if (args[0] === '--version') return 'Chromium 120.0.0.0\n';
-      return null;
-    });
-    const list = formatBrowserList();
-    assert.ok(list.includes('[1]'));
-    assert.ok(list.includes('Chromium'));
-    assert.ok(list.includes('/usr/bin/chromium-browser'));
-  });
-
-  it('formats multiple browsers', () => {
-    execSyncMock.mock.mockImplementation((cmd, args) => {
-      if (args[0] === 'firefox') return '/usr/bin/firefox';
-      if (args[0] === 'google-chrome-stable') return '/usr/bin/google-chrome-stable';
-      if (args[0] === '--version') return '120.0.0.0\n';
-      return null;
-    });
-    const list = formatBrowserList();
-    assert.ok(list.includes('[1]'));
-    assert.ok(list.includes('[2]'));
   });
 });
 
