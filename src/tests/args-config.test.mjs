@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
-import { describe, it } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { parseArgs, setVerbosity, TIER_ORDER } from '../scrape.mjs';
 import { loadConfig } from '../lib/config.mjs';
+import { printHelp, printSubcommandHelp, SUBCOMMANDS } from '../lib/args.mjs';
 
 // ─── CLI Parsing ───────────────────────────────────────────────────────────
 
@@ -336,4 +337,89 @@ describe('parseArgs (subcommands)', () => {
     assert.equal(r.format, 'json');
     assert.equal(r.verbose, true);
   });
+});
+
+// ─── Help Text ──────────────────────────────────────────────────────────────
+
+describe('printHelp', () => {
+  it('outputs usage with all subcommands', () => {
+    const logs = [];
+    const orig = console.log;
+    console.log = (...args) => logs.push(args[0]);
+    try {
+      printHelp();
+      const output = logs.join('\n');
+      assert.ok(output.includes('pagehaul'), 'includes product name');
+      assert.ok(output.includes('scrape'), 'includes scrape subcommand');
+      assert.ok(output.includes('crawl'), 'includes crawl subcommand');
+      assert.ok(output.includes('extract'), 'includes extract subcommand');
+      assert.ok(output.includes('map'), 'includes map subcommand');
+      assert.ok(output.includes('serve'), 'includes serve subcommand');
+    } finally {
+      console.log = orig;
+    }
+  });
+});
+
+describe('printSubcommandHelp', () => {
+  it('scrape shows scrape-specific options', () => {
+    const logs = [];
+    const orig = console.log;
+    console.log = (...args) => logs.push(args[0]);
+    try {
+      printSubcommandHelp('scrape');
+      const output = logs.join('\n');
+      assert.ok(output.includes('tier'), 'includes tier option');
+      assert.ok(output.includes('format'), 'includes format option');
+      assert.ok(output.includes('timeout'), 'includes timeout option');
+      assert.ok(output.includes('selector'), 'includes selector option');
+    } finally {
+      console.log = orig;
+    }
+  });
+
+  it('crawl shows crawl-specific options', () => {
+    const logs = [];
+    const orig = console.log;
+    console.log = (...args) => logs.push(args[0]);
+    try {
+      printSubcommandHelp('crawl');
+      const output = logs.join('\n');
+      assert.ok(output.includes('BFS'), 'mentions BFS');
+      assert.ok(output.includes('depth'), 'includes depth option');
+      assert.ok(output.includes('max-pages'), 'includes max-pages option');
+    } finally {
+      console.log = orig;
+    }
+  });
+
+  it('unknown subcommand shows fallback', () => {
+    const logs = [];
+    const orig = console.log;
+    console.log = (...args) => logs.push(args[0]);
+    try {
+      printSubcommandHelp('unknown');
+      const output = logs.join('\n');
+      assert.ok(output.includes('Unknown subcommand: unknown'));
+    } finally {
+      console.log = orig;
+    }
+  });
+});
+
+test('SUBCOMMANDS includes new admin subcommands', () => {
+  assert.ok(SUBCOMMANDS.has('doctor'));
+  assert.ok(SUBCOMMANDS.has('config'));
+  assert.ok(SUBCOMMANDS.has('completion'));
+  assert.ok(SUBCOMMANDS.has('init'));
+});
+
+test('printSubcommandHelp for doctor does not print "Unknown subcommand"', () => {
+  const logs = [];
+  const origLog = console.log;
+  console.log = (...args) => logs.push(args.join(' '));
+  printSubcommandHelp('doctor');
+  console.log = origLog;
+  assert.ok(!logs.join('').includes('Unknown subcommand'));
+  assert.match(logs.join(''), /Check environment/i);
 });
