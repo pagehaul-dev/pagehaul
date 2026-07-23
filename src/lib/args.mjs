@@ -144,7 +144,7 @@ Crawl:
   --crawl-depth=<n>   Max crawl depth (default: 2)
   --crawl-max-pages=<n>  Max pages to crawl (default: 50)
   --checkpoint        Enable checkpoint saves during crawl
-  --throttle=<ms>     Per-domain crawl delay (default: 2000ms)
+  --throttle=<ms>     Per-domain crawl delay (default: 0 = disabled)
 Stealth:
   --solve-cf          Solve Cloudflare Turnstile challenges
   --block-webrtc      Disable WebRTC to prevent IP leaks
@@ -174,7 +174,15 @@ Stealth:
     serve: `pagehaul serve [options] — Start HTTP server (default: 127.0.0.1:7717)
 
   --host=<addr>       Server bind address (default: 127.0.0.1)
-  --port=<n>          Server port (default: 7717)`,
+  --port=<n>          Server port (default: 7717)
+
+Endpoints:
+  GET /health         Health check
+  GET /scrape         Scrape a URL (?url=&tier=&format=)
+  GET /crawl          BFS deep crawl (?url=&depth=&maxPages=)
+  GET /extract        Structured extraction (?url=&extract=)
+  GET /map             Fetch sitemap.xml URLs (?url=)
+  GET /metrics        Prometheus metrics`,
   };
   console.log(lines[subcommand] || `Unknown subcommand: ${subcommand}`);
 }
