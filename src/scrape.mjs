@@ -563,7 +563,7 @@ async function main() {
   }
 
   if (args.includes('--version') || args.includes('-v')) {
-    console.log(VERSION);
+    console.log(`pagehaul v${VERSION}`);
     process.exit(0);
   }
 
@@ -589,10 +589,10 @@ async function main() {
 
   // why: warn on unknown flags (e.g. --tiem instead of --tier) — silent typos break scraping
   if (cli._unknown?.length > 0) {
-    for (const flag of cli._unknown) {
-      console.error(`Unknown flag: --${flag}`);
-    }
+    const flags = cli._unknown.map((f) => `--${f}`).join(', ');
+    console.error(`Unknown flags: ${flags}`);
     console.error('Run with --help to see valid options');
+    process.exit(1);
   }
   const merged = { ...config, ...cli, subcommand };
 
@@ -627,7 +627,10 @@ async function main() {
   // Imported lazily to avoid circular dependency (fetch.mjs → detect.mjs → no deps on scrape.mjs)
   const { printBrowserInfo, _resetDetectionCache } = await import('./lib/detect.mjs');
   _resetDetectionCache();
-  printBrowserInfo({ quiet: merged.quiet });
+  const httpOnly = merged.tier === 'ultralight' || merged.tier === 'light';
+  if (!httpOnly || merged.verbose) {
+    printBrowserInfo({ quiet: merged.quiet });
+  }
 
   // why: PROFILE env var (set by installer) determines tier cap.
   // 'lite' = only HTTP tiers (0-1), 'full' or unset = all tiers (0-3).
@@ -749,7 +752,7 @@ async function main() {
   }
 }
 
-export { parseArgs, setVerbosity, TIER_ORDER };
+export { parseArgs, setVerbosity, TIER_ORDER, runScrape, runBatch, runCrawl, runExtract };
 
 // why: guard prevents main() from running when imported by tests
 if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
