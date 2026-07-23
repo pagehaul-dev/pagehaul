@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
 const { withRetry } = await import('../../lib/retry.mjs');
-const { cacheWrite, cacheRead, normalizeUrl } = await import('../../lib/cache.mjs');
+const { cacheWrite, cacheRead } = await import('../../lib/cache.mjs');
 
 // ─── ERR-RET-003: 404 throws immediately (no retry) ───────────────────────────
 
