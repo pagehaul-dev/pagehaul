@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: MIT
+// ─── DOCTOR: environment diagnostics ──────────────────────────────────────────
+
+import * as os from 'node:os';
+import { loadConfig } from './config.mjs';
+import { selectBrowser } from './detect.mjs';
+import { validateUrl } from './ssrf.mjs';
+import { VERSION } from './version.mjs';
+
+function compareVersions(actual, required) {
+  const a = actual.replace(/^v/, '').split('.').map(Number);
+  const b = required.split('.').map(Number);
+  for (let i = 0; i < 3; i++) {
+    if (a[i] !== b[i]) return a[i] - b[i];
+  }
+  return 0;
+}
+
+function checkNodeVersion() {
+  const min = '24.17.0';
+  const ok = compareVersions(process.version, min) >= 0;
+  return {
+    label: `Node.js ${process.version}`,
+    ok,
+    hint: ok ? null : `Upgrade to Node.js >=${min}`,
+  };
+}
+
+function checkConfig() {
+  try {
+    loadConfig();
+    return { label: 'Config: parsed OK', ok: true, hint: null };
+  } catch (err) {
+    return { label: 'Config: parse error', ok: false, hint: err.message };
+  }
+}
+
+function checkBrowser() {
+  const browser = selectBrowser();
+  if (!browser) {
+    return {
+      label: 'Browser: not found',
+      ok: false,
+      hint: 'Balanced/heavy tiers unavailable. Install Chromium or set CHROMIUM_PATH.',
+      warn: true,
+    };
+  }
+  return { label: `Browser: ${browser.name}`, ok: true, hint: null };
+}
+
+async function checkNetwork() {
+  try {
+    const start = Date.now();
+    await fetch('https://httpbin.org/get', { signal: AbortSignal.timeout(5000) });
+    const ms = Date.now() - start;
+    if (ms > 5000) {
+      return { label: `Network: slow (${ms}ms)`, ok: true, hint: null, warn: true };
+    }
+    return { label: `Network: reachable (${ms}ms)`, ok: true, hint: null };
+  } catch {
+    return {
+      label: 'Network: unreachable',
+      ok: true,
+      hint: 'Network check failed — may be offline or behind a firewall.',
+      warn: true,
+    };
+  }
+}
+
+function checkRAM() {
+  const totalGB = os.totalmem() / 1024 ** 3;
+  const label = `RAM: ${totalGB.toFixed(1)}GB`;
+  if (totalGB >= 2) return { label, ok: true, hint: null };
+  if (totalGB >= 1)
+    return {
+      label,
+      ok: true,
+      hint: 'Balanced/heavy tiers may OOM. Use ultralight/light.',
+      warn: true,
+    };
+  return { label, ok: false, hint: 'Insufficient RAM. Pagehaul requires at least 1GB.' };
+}
+
+async function checkSSRF() {
+  try {
+    const blocked1 = !(await validateUrl('file:///etc/passwd'));
+    const blocked2 = !(await validateUrl('http://127.0.0.1'));
+    if (blocked1 && blocked2) {
+      return { label: 'SSRF module: loaded', ok: true, hint: null };
+    }
+    return {
+      label: 'SSRF module: broken',
+      ok: false,
+      hint: 'SSRF validation not blocking expected URLs.',
+    };
+  } catch {
+    return { label: 'SSRF module: error', ok: false, hint: 'SSRF module threw during validation.' };
+  }
+}
+
+export async function runDoctor() {
+  console.log(`pagehaul doctor v${VERSION}\n`);
+
+  const checks = [
+    checkNodeVersion(),
+    checkConfig(),
+    checkBrowser(),
+    await checkNetwork(),
+    checkRAM(),
+    await checkSSRF(),
+  ];
+
+  let warnings = 0;
+  let failures = 0;
+
+  for (const check of checks) {
+    if (check.ok && !check.warn) {
+      console.log(`  ✅ ${check.label}`);
+    } else if (check.warn) {
+      console.error(`  ⚠️  ${check.label}`);
+      if (check.hint) console.error(`     ${check.hint}`);
+      warnings++;
+    } else {
+      console.error(`  ❌ ${check.label}`);
+      if (check.hint) console.error(`     ${check.hint}`);
+      failures++;
+    }
+  }
+
+  console.log('');
+  if (failures > 0) {
+    console.error(`${failures} failure(s), ${warnings} warning(s).`);
+  } else if (warnings > 0) {
+    console.log(`${warnings} warning(s).`);
+  } else {
+    console.log('All checks passed.');
+  }
+}
