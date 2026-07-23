@@ -84,7 +84,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 923 tests
+cd src && npm test                    # Lint + format + 920 tests
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -111,7 +111,7 @@ docker build -f Dockerfile.full -t pagehaul/scrape:full .  # Build full image
 ## Testing
 
 ```bash
-cd src && npm test    # Run all tests (includes ESLint + Prettier + 923 tests: unit, regression, adversarial, E2E)
+cd src && npm test    # Run all tests (includes ESLint + Prettier + 920 tests: unit, regression, adversarial, E2E)
 cd src && npm run test:fast    # Fast subset: unit tests only (excludes integration, regression, adversarial, E2E smoke)
 cd src && npm run test:regression    # Issue-traced regression tests (20 tests)
 cd src && npm run test:adversarial    # Hostile input tests (107 tests)
@@ -173,7 +173,7 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - `_preCleanHtml` dedup (format.mjs): `extractReadable` and `htmlToMarkdown` share a single `_preCleanHtml` call instead of each running their own — strips cookie banners/popups/modals once.
 - Crawl norm lowercase (crawl.mjs): `norm` normalizes URLs to lowercase hostname — prevents same-domain check false negatives from case-sensitive hostname comparisons.
 - CLI maxPages cap (scrape.mjs): `--crawl-max-pages` capped at 200 — prevents runaway crawl on CLI. HTTP and MCP entry points cap at 50 (stricter).
-- Unknown flag warnings (args.mjs + scrape.mjs): unrecognized `--flags` are collected by `parseArgs` via `KNOWN_FLAGS` Set and reported to stderr — catches typos like `--tiem=ultralight` before scraping starts. Unknown flags don't block execution (backward compat) but the warning is printed.
+- Unknown flag warnings (args.mjs + scrape.mjs): unrecognized `--flags` are collected by `parseArgs` via `KNOWN_FLAGS` Set and reported to stderr, then `process.exit(1)` — catches typos like `--tiem=ultralight` before scraping starts. Multiple unknown flags reported on a single line (`Unknown flags: --X, --Y`).
 - Server `--host` (scrape.mjs + serve.mjs): `scrape.mjs serve` now accepts `--host=<ip>` to control the bind address. Default remains 127.0.0.1; `--host=0.0.0.0` exposes the server externally.
 - Crawl format output (scrape.mjs): `crawl` subcommand with `--format=markdown` or `--format=json` now applies `formatOutput` to each crawled page — adds a `content` field alongside the raw `html` field in JSONL output. Default crawl behavior (no --format) still returns raw HTML.
 - Format/tier validation (scrape.mjs): `--format` and `--tier` values are validated early in `main` — invalid values (e.g. `--format=csv`) produce a clear error message instead of being silently consumed and failing later with a misleading "Provide a valid URL" error.

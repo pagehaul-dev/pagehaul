@@ -81,13 +81,16 @@ describe('bugfix: help text', () => {
     const logs = [];
     const origLog = console.log;
     console.log = (...args) => logs.push(args.join(' '));
-    printSubcommandHelp('serve');
-    console.log = origLog;
-    const output = logs.join('\n');
-    assert.match(output, /\/health/, 'serve help should mention /health endpoint');
-    assert.match(output, /\/scrape/, 'serve help should mention /scrape endpoint');
-    assert.match(output, /\/crawl/, 'serve help should mention /crawl endpoint');
-    assert.match(output, /\/extract/, 'serve help should mention /extract endpoint');
+    try {
+      printSubcommandHelp('serve');
+      const output = logs.join('\n');
+      assert.match(output, /\/health/, 'serve help should mention /health endpoint');
+      assert.match(output, /\/scrape/, 'serve help should mention /scrape endpoint');
+      assert.match(output, /\/crawl/, 'serve help should mention /crawl endpoint');
+      assert.match(output, /\/extract/, 'serve help should mention /extract endpoint');
+    } finally {
+      console.log = origLog;
+    }
   });
 
   test('crawl help throttle default matches actual behavior', async () => {
@@ -95,10 +98,13 @@ describe('bugfix: help text', () => {
     const logs = [];
     const origLog = console.log;
     console.log = (...args) => logs.push(args.join(' '));
-    printSubcommandHelp('crawl');
-    console.log = origLog;
-    const output = logs.join('\n');
-    assert.ok(!output.includes('default: 2000ms'), 'crawl help should not claim 2000ms default');
-    assert.match(output, /default: 0/);
+    try {
+      printSubcommandHelp('crawl');
+      const output = logs.join('\n');
+      assert.ok(!output.includes('default: 2000ms'), 'crawl help should not claim 2000ms default');
+      assert.match(output, /default: 0/);
+    } finally {
+      console.log = origLog;
+    }
   });
 });
