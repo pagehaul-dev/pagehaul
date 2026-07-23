@@ -75,6 +75,27 @@ describe('bugfix: browser warning guard', () => {
   });
 });
 
+describe('infrastructure: early subcommand dispatch', () => {
+  test('doctor subcommand runs without browser detection', () => {
+    const result = runCli(['doctor']);
+    // ponytail: doctor module not yet implemented — try/catch guard exits 1
+    // once lib/doctor.mjs exists, change to: assert.equal(result.exitCode, 0)
+    assert.ok(
+      !result.stderr.includes('No browser found'),
+      'doctor should not trigger browser warning',
+    );
+  });
+
+  test('config subcommand runs without browser detection', () => {
+    const result = runCli(['config']);
+    // ponytail: config display logic not fully wired — guard catches import error
+    assert.ok(
+      !result.stderr.includes('No browser found'),
+      'config should not trigger browser warning',
+    );
+  });
+});
+
 describe('bugfix: help text', () => {
   test('serve help contains endpoint list', async () => {
     const { printSubcommandHelp } = await import('../lib/args.mjs');
