@@ -39,10 +39,23 @@ describe('RACE-002: different URLs do not contaminate each other', () => {
     try {
       const count = 20;
       for (let i = 0; i < count; i++) {
-        cacheWrite(`http://example.com/page${i}`, 'ultralight', 'markdown', `content-${i}`, undefined, { cacheDir });
+        cacheWrite(
+          `http://example.com/page${i}`,
+          'ultralight',
+          'markdown',
+          `content-${i}`,
+          undefined,
+          { cacheDir },
+        );
       }
       for (let i = 0; i < count; i++) {
-        const cached = cacheRead(`http://example.com/page${i}`, 'ultralight', 'markdown', undefined, { cacheDir });
+        const cached = cacheRead(
+          `http://example.com/page${i}`,
+          'ultralight',
+          'markdown',
+          undefined,
+          { cacheDir },
+        );
         assert.equal(cached, `content-${i}`, `page${i} should have correct content`);
       }
     } finally {
