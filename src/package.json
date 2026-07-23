@@ -29,7 +29,7 @@
   "scripts": {
     "start": "node scrape.mjs",
     "mcp": "node lib/mcp.mjs",
-    "test": "node --experimental-test-module-mocks --experimental-test-coverage --test tests/*.mjs tests/regression/*.mjs tests/adversarial/*.mjs",
+    "test": "node --experimental-test-module-mocks --experimental-test-coverage --test tests/*.mjs tests/regression/*.mjs tests/adversarial/*.mjs tests/security/*.mjs",
     "test:fast": "node --experimental-test-module-mocks --test $(find tests -name '*.test.mjs' -not -path '*/integration-*' -not -path '*/regression/*' -not -path '*/adversarial/*' | sort)",
     "test:regression": "node --experimental-test-module-mocks --test tests/regression/*.mjs",
     "test:adversarial": "node --experimental-test-module-mocks --test tests/adversarial/*.mjs",
