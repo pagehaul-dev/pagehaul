@@ -10,7 +10,17 @@ import { VERSION } from './version.mjs';
  */
 
 // why: recognized subcommands — first positional arg checked against this set
-const SUBCOMMANDS = new Set(['scrape', 'crawl', 'extract', 'map', 'serve']);
+const SUBCOMMANDS = new Set([
+  'scrape',
+  'crawl',
+  'extract',
+  'map',
+  'serve',
+  'doctor',
+  'config',
+  'completion',
+  'init',
+]);
 
 // why: backward compat — old modal flags mapped to subcommands with deprecation warnings
 const DEPRECATED_FLAGS = {
@@ -63,6 +73,8 @@ const KNOWN_FLAGS = new Set([
   'host',
   'port',
   'delay',
+  'raw',
+  'path',
 ]);
 
 function parseArgs(args) {
@@ -183,6 +195,27 @@ Endpoints:
   GET /extract        Structured extraction (?url=&extract=)
   GET /map             Fetch sitemap.xml URLs (?url=)
   GET /metrics        Prometheus metrics`,
+    doctor: `pagehaul doctor — Check environment and diagnose issues
+
+Checks: Node.js version, config file, browser availability,
+        network connectivity, RAM, SSRF protection`,
+    config: `pagehaul config [options] — Show resolved configuration
+
+  --raw         Show raw config file contents
+  --path        Show config file path only`,
+    completion: `pagehaul completion <shell> — Generate shell completions
+
+Supported shells: bash, zsh, fish
+
+Output the completion script to stdout. Redirect to install:
+  pagehaul completion bash >> ~/.bashrc
+  pagehaul completion zsh > ~/.zfunc/_pagehaul
+  pagehaul completion fish > ~/.config/fish/completions/pagehaul.fish`,
+    init: `pagehaul init — Create a default configuration file
+
+Creates scrape.config.json in the current directory with
+sensible defaults. Most users don't need to run this —
+pagehaul works out of the box.`,
   };
   console.log(lines[subcommand] || `Unknown subcommand: ${subcommand}`);
 }
@@ -220,3 +253,75 @@ Docs: https://github.com/light-0x01/pagehaul`);
 }
 
 export { parseArgs, printHelp, printSubcommandHelp, SUBCOMMANDS, DEPRECATED_FLAGS };
+
+export const SUBCOMMAND_FLAGS = {
+  scrape: [
+    'tier',
+    'format',
+    'timeout',
+    'proxy',
+    'browser',
+    'out',
+    'selector',
+    'screenshot',
+    'solve-cf',
+    'block-webrtc',
+    'canvas-noise',
+    'google-search',
+    'no-rotate-ua',
+    'header',
+    'batch',
+    'proxy-list',
+    'proxy-strategy',
+    'session',
+    'metadata',
+    'no-cache',
+    'no-rate-limit',
+    'verbose',
+    'quiet',
+    'wait-until',
+  ],
+  crawl: [
+    'tier',
+    'format',
+    'timeout',
+    'proxy',
+    'browser',
+    'crawl-depth',
+    'crawl-max-pages',
+    'checkpoint',
+    'checkpoint-path',
+    'checkpoint-interval',
+    'throttle',
+    'proxy-list',
+    'proxy-strategy',
+    'session',
+    'session-clear',
+    'no-cache',
+    'no-rate-limit',
+    'verbose',
+    'quiet',
+    'wait-until',
+  ],
+  extract: [
+    'tier',
+    'format',
+    'timeout',
+    'proxy',
+    'browser',
+    'extract',
+    'selector',
+    'screenshot',
+    'no-cache',
+    'no-rate-limit',
+    'verbose',
+    'quiet',
+    'wait-until',
+  ],
+  map: ['proxy', 'timeout', 'check-robots', 'verbose', 'quiet'],
+  serve: ['host', 'port'],
+  doctor: [],
+  config: ['raw', 'path'],
+  completion: [],
+  init: [],
+};
