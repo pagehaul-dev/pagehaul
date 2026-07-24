@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: MIT
 // ─── SHELL COMPLETIONS ────────────────────────────────────────────────────────
-// Generates bash/zsh/fish completion scripts from hardcoded SUBCOMMANDS and flags.
+// Generates bash/zsh/fish completion scripts from SUBCOMMANDS and SUBCOMMAND_FLAGS in args.mjs.
 
-import { SUBCOMMANDS } from './args.mjs';
+import { SUBCOMMANDS, SUBCOMMAND_FLAGS } from './args.mjs';
+
+// why: derive unique flags from SUBCOMMAND_FLAGS — single source of truth, no drift
+const ALL_FLAGS = [...new Set(Object.values(SUBCOMMAND_FLAGS).flat())].map((f) => `--${f}`);
+ALL_FLAGS.push('--help');
 
 function generateBash() {
   const subs = [...SUBCOMMANDS].join(' ');
@@ -30,7 +34,7 @@ _pagehaul() {
 
   # Complete flags (-- prefix)
   if [[ "\${cur}" == --* ]]; then
-    COMPREPLY=( $(compgen -W "--tier --format --timeout --proxy --browser --out --selector --screenshot --verbose --quiet --no-cache --no-rate-limit --help" -- "\${cur}") )
+    COMPREPLY=( $(compgen -W "${ALL_FLAGS.join(' ')}" -- "\${cur}") )
   fi
 }
 complete -F _pagehaul pagehaul
@@ -61,7 +65,7 @@ _pagehaul() {
   esac
 
   if [[ "\${cur}" == --* ]]; then
-    local -a flags=(--tier --format --timeout --proxy --browser --out --selector --screenshot --verbose --quiet --no-cache --no-rate-limit --help)
+    local -a flags=(${ALL_FLAGS.join(' ')})
     compadd -a flags
   fi
 }
