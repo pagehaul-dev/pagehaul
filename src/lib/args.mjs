@@ -1,6 +1,20 @@
 // SPDX-License-Identifier: MIT
 import { VERSION } from './version.mjs';
 
+// why: ANSI color helper — respects NO_COLOR standard and TTY detection
+const color =
+  !process.env.NO_COLOR && process.stdout.isTTY
+    ? {
+        bold: (s) => `\x1b[1m${s}\x1b[0m`,
+        dim: (s) => `\x1b[2m${s}\x1b[0m`,
+        cyan: (s) => `\x1b[36m${s}\x1b[0m`,
+      }
+    : {
+        bold: (s) => s,
+        dim: (s) => s,
+        cyan: (s) => s,
+      };
+
 /**
  * Parse CLI arguments into a structured options object.
  * First positional arg may be a subcommand (scrape|crawl|extract|map|serve).
@@ -123,72 +137,72 @@ function printSubcommandHelp(subcommand) {
   const lines = {
     scrape: `pagehaul scrape <url> [options] — Scrape a single URL (default)
 
-Fetch:
-  --tier=<tier>       ultralight|light|balanced|heavy|auto (default: auto)
-  --timeout=<ms>      Request timeout (default: 15000)
-  --proxy=<url>       Proxy URL (http:// or socks5://)
-  --browser=<name>    auto|chromium|chrome|firefox|edge (default: auto)
-Output:
-  --format=<fmt>      markdown|html|json (default: markdown)
-  --out=<file>        Save output to file
-  --selector=<css>    Scope extraction to CSS selector
-  --screenshot[=dir]  Save full-page PNG (Chromium tiers)
-Stealth:
-  --solve-cf          Solve Cloudflare Turnstile challenges
-  --block-webrtc      Disable WebRTC to prevent IP leaks
-  --canvas-noise      Inject canvas fingerprint noise
-  --google-search     Spoof Google referer header
-  --no-rotate-ua      Disable per-request UA rotation
-  --header="K: V"     Custom HTTP header (repeatable)
-Advanced:
-  --batch=<file>      Process URL list (one per line)
-  --proxy-list=<f>    Rotate proxies from file (one per line)
-  --proxy-strategy=s  round-robin|random|weighted (default: round-robin)
-  --session=<name>    Persistent browser session`,
+${color.bold('Fetch:')}
+  ${color.cyan('--tier=<tier>')}       ultralight|light|balanced|heavy|auto ${color.dim('(default: auto)')}
+  ${color.cyan('--timeout=<ms>')}      Request timeout ${color.dim('(default: 15000)')}
+  ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
+  ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}
+${color.bold('Output:')}
+  ${color.cyan('--format=<fmt>')}      markdown|html|json ${color.dim('(default: markdown)')}
+  ${color.cyan('--out=<file>')}        Save output to file
+  ${color.cyan('--selector=<css>')}    Scope extraction to CSS selector
+  ${color.cyan('--screenshot[=dir]')}  Save full-page PNG (Chromium tiers)
+${color.bold('Stealth:')}
+  ${color.cyan('--solve-cf')}          Solve Cloudflare Turnstile challenges
+  ${color.cyan('--block-webrtc')}      Disable WebRTC to prevent IP leaks
+  ${color.cyan('--canvas-noise')}      Inject canvas fingerprint noise
+  ${color.cyan('--google-search')}     Spoof Google referer header
+  ${color.cyan('--no-rotate-ua')}      Disable per-request UA rotation
+  ${color.cyan('--header="K: V"')}     Custom HTTP header (repeatable)
+${color.bold('Advanced:')}
+  ${color.cyan('--batch=<file>')}      Process URL list (one per line)
+  ${color.cyan('--proxy-list=<f>')}    Rotate proxies from file (one per line)
+  ${color.cyan('--proxy-strategy=s')}  round-robin|random|weighted ${color.dim('(default: round-robin)')}
+  ${color.cyan('--session=<name>')}    Persistent browser session`,
     crawl: `pagehaul crawl <url> [options] — BFS deep crawl (JSONL to stdout)
 
-Fetch:
-  --tier=<tier>       ultralight|light|balanced|heavy|auto (default: auto)
-  --timeout=<ms>      Request timeout (default: 15000)
-  --proxy=<url>       Proxy URL (http:// or socks5://)
-  --browser=<name>    auto|chromium|chrome|firefox|edge (default: auto)
-Crawl:
-  --crawl-depth=<n>   Max crawl depth (default: 2)
-  --crawl-max-pages=<n>  Max pages to crawl (default: 50)
-  --checkpoint        Enable checkpoint saves during crawl
-  --throttle=<ms>     Per-domain crawl delay (default: 0 = disabled)
-Stealth:
-  --solve-cf          Solve Cloudflare Turnstile challenges
-  --block-webrtc      Disable WebRTC to prevent IP leaks
-  --canvas-noise      Inject canvas fingerprint noise
-  --google-search     Spoof Google referer header
-  --no-rotate-ua      Disable per-request UA rotation
-  --header="K: V"     Custom HTTP header (repeatable)`,
+${color.bold('Fetch:')}
+  ${color.cyan('--tier=<tier>')}       ultralight|light|balanced|heavy|auto ${color.dim('(default: auto)')}
+  ${color.cyan('--timeout=<ms>')}      Request timeout ${color.dim('(default: 15000)')}
+  ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
+  ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}
+${color.bold('Crawl:')}
+  ${color.cyan('--crawl-depth=<n>')}   Max crawl depth ${color.dim('(default: 2)')}
+  ${color.cyan('--crawl-max-pages=<n>')}  Max pages to crawl ${color.dim('(default: 50)')}
+  ${color.cyan('--checkpoint')}        Enable checkpoint saves during crawl
+  ${color.cyan('--throttle=<ms>')}     Per-domain crawl delay ${color.dim('(default: 0 = disabled)')}
+${color.bold('Stealth:')}
+  ${color.cyan('--solve-cf')}          Solve Cloudflare Turnstile challenges
+  ${color.cyan('--block-webrtc')}      Disable WebRTC to prevent IP leaks
+  ${color.cyan('--canvas-noise')}      Inject canvas fingerprint noise
+  ${color.cyan('--google-search')}     Spoof Google referer header
+  ${color.cyan('--no-rotate-ua')}      Disable per-request UA rotation
+  ${color.cyan('--header="K: V"')}     Custom HTTP header (repeatable)`,
     extract: `pagehaul extract <url> [options] — Multi-field CSS extraction
 
-Fetch:
-  --tier=<tier>       ultralight|light|balanced|heavy|auto (default: auto)
-  --timeout=<ms>      Request timeout (default: 15000)
-  --proxy=<url>       Proxy URL (http:// or socks5://)
-  --browser=<name>    auto|chromium|chrome|firefox|edge (default: auto)
-Extract:
-  --extract=<spec>    Field spec (e.g. "title=h1|text,price=span.price")
-Output:
-  --format=<fmt>      markdown|html|json (default: json)
-Stealth:
-  --solve-cf          Solve Cloudflare Turnstile challenges
-  --block-webrtc      Disable WebRTC to prevent IP leaks
-  --canvas-noise      Inject canvas fingerprint noise
-  --google-search     Spoof Google referer header
-  --no-rotate-ua      Disable per-request UA rotation
-  --header="K: V"     Custom HTTP header (repeatable)`,
+${color.bold('Fetch:')}
+  ${color.cyan('--tier=<tier>')}       ultralight|light|balanced|heavy|auto ${color.dim('(default: auto)')}
+  ${color.cyan('--timeout=<ms>')}      Request timeout ${color.dim('(default: 15000)')}
+  ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
+  ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}
+${color.bold('Extract:')}
+  ${color.cyan('--extract=<spec>')}    Field spec (e.g. "title=h1|text,price=span.price")
+${color.bold('Output:')}
+  ${color.cyan('--format=<fmt>')}      markdown|html|json ${color.dim('(default: json)')}
+${color.bold('Stealth:')}
+  ${color.cyan('--solve-cf')}          Solve Cloudflare Turnstile challenges
+  ${color.cyan('--block-webrtc')}      Disable WebRTC to prevent IP leaks
+  ${color.cyan('--canvas-noise')}      Inject canvas fingerprint noise
+  ${color.cyan('--google-search')}     Spoof Google referer header
+  ${color.cyan('--no-rotate-ua')}      Disable per-request UA rotation
+  ${color.cyan('--header="K: V"')}     Custom HTTP header (repeatable)`,
     map: `pagehaul map <url> — Fetch sitemap URLs`,
     serve: `pagehaul serve [options] — Start HTTP server (default: 127.0.0.1:7717)
 
-  --host=<addr>       Server bind address (default: 127.0.0.1)
-  --port=<n>          Server port (default: 7717)
+  ${color.cyan('--host=<addr>')}       Server bind address ${color.dim('(default: 127.0.0.1)')}
+  ${color.cyan('--port=<n>')}          Server port ${color.dim('(default: 7717)')}
 
-Endpoints:
+${color.bold('Endpoints:')}
   GET /health         Health check
   GET /scrape         Scrape a URL (?url=&tier=&format=)
   GET /crawl          BFS deep crawl (?url=&depth=&maxPages=)
@@ -197,15 +211,15 @@ Endpoints:
   GET /metrics        Prometheus metrics`,
     doctor: `pagehaul doctor — Check environment and diagnose issues
 
-Checks: Node.js version, config file, browser availability,
+${color.bold('Checks:')} Node.js version, config file, browser availability,
         network connectivity, RAM, SSRF protection`,
     config: `pagehaul config [options] — Show resolved configuration
 
-  --raw         Show raw config file contents
-  --path        Show config file path only`,
+  ${color.cyan('--raw')}         Show raw config file contents
+  ${color.cyan('--path')}        Show config file path only`,
     completion: `pagehaul completion <shell> — Generate shell completions
 
-Supported shells: bash, zsh, fish
+${color.bold('Supported shells:')} bash, zsh, fish
 
 Output the completion script to stdout. Redirect to install:
   pagehaul completion bash >> ~/.bashrc
@@ -225,34 +239,34 @@ function printHelp() {
 
 Usage: pagehaul <subcommand> [options]
 
-Subcommands:
-  scrape <url>     Scrape a single URL (default)
-  crawl <url>      BFS deep crawl
-  extract <url>    Multi-field CSS extraction
-  map <url>        Fetch sitemap URLs
-  serve            Start HTTP server
+${color.bold('Subcommands:')}
+  ${color.bold('scrape')} <url>     Scrape a single URL (default)
+  ${color.bold('crawl')} <url>      BFS deep crawl
+  ${color.bold('extract')} <url>    Multi-field CSS extraction
+  ${color.bold('map')} <url>        Fetch sitemap URLs
+  ${color.bold('serve')}            Start HTTP server
 
 Run 'pagehaul <subcommand> --help' for subcommand-specific options.
 
-Other:
+${color.bold('Other:')}
   --verbose           Show tier selection and timing info
   --quiet             Suppress non-error output
   --no-cache          Skip 5-min disk cache
   --version, -v       Show version number
   --help, -h          Show this help
 
-Examples:
-  pagehaul scrape https://example.com                    # Auto-tier, Markdown
-  pagehaul scrape https://example.com --tier=ultralight  # Force lightest tier
-  pagehaul crawl https://example.com --crawl-depth=3     # Deep crawl
+${color.bold('Examples:')}
+  pagehaul scrape https://example.com                    ${color.dim('# Auto-tier, Markdown')}
+  pagehaul scrape https://example.com --tier=ultralight  ${color.dim('# Force lightest tier')}
+  pagehaul crawl https://example.com --crawl-depth=3     ${color.dim('# Deep crawl')}
   pagehaul extract https://example.com --extract='title=h1|text'
-  pagehaul map https://example.com/sitemap.xml           # Sitemap URLs
-  pagehaul serve --port=8080                             # HTTP server
+  pagehaul map https://example.com/sitemap.xml           ${color.dim('# Sitemap URLs')}
+  pagehaul serve --port=8080                             ${color.dim('# HTTP server')}
 
 Docs: https://github.com/light-0x01/pagehaul`);
 }
 
-export { parseArgs, printHelp, printSubcommandHelp, SUBCOMMANDS, DEPRECATED_FLAGS };
+export { parseArgs, printHelp, printSubcommandHelp, SUBCOMMANDS, DEPRECATED_FLAGS, color };
 
 export const SUBCOMMAND_FLAGS = {
   scrape: [
