@@ -250,7 +250,7 @@ export const validateRedirectUrl = async (url) => {
  * Clear the DNS result cache. Call after SSRF bypass is mitigated or for testing.
  * @returns {void}
  */
-export function clearDnsCache() {
+function clearDnsCache() {
   DNS_CACHE.clear();
 }
 
