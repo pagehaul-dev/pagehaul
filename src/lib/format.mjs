@@ -54,7 +54,7 @@ function _preCleanHtml(html) {
  * @param {string} url - Source URL (used for base URL resolution)
  * @returns {Object|null} Parsed article with title, content, textContent, excerpt — or null
  */
-function extractReadable(html, _url) {
+export function extractReadable(html, _url) {
   // why: extract before try — catch reuses `cleaned` instead of re-parsing the full HTML.
   // Readability's error means the DOM was malformed; cheerio fallback gets the same
   // pre-clean treatment for nav/cookie/ad removal without a redundant parse+serialize.

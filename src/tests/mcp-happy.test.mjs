@@ -56,6 +56,10 @@ mock.module('../lib/robots.mjs', {
   exports: { fetchSitemap: _mockFetchSitemap },
 });
 
+mock.module('../lib/engine.mjs', {
+  exports: { TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'] },
+});
+
 // Dynamic import AFTER mocks
 const { handleRequest, TOOLS } = await import('../lib/mcp.mjs');
 
@@ -349,5 +353,208 @@ describe('MCP error codes', () => {
     assert.ok(parsed.result.isError);
     assert.ok(!parsed.result.content[0].text.includes('_FAILED:'));
     assert.ok(parsed.result.content[0].text.includes('Error:'));
+  });
+});
+
+// ─── TierHint Validation ─────────────────────────────────────────────────────
+
+describe('MCP crawl tierHint validation', () => {
+  it('rejects invalid tier in tierHint', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 50,
+      method: 'tools/call',
+      params: {
+        name: 'crawl',
+        arguments: { url: 'https://example.com', tierHint: { 'example.com': 'turbo' } },
+      },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.includes('Error:'));
+    assert.equal(_mockCrawl.mock.callCount(), 0);
+  });
+
+  it('accepts valid tierHint with wildcard', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 51,
+      method: 'tools/call',
+      params: {
+        name: 'crawl',
+        arguments: { url: 'https://example.com', tierHint: { '*': 'light' } },
+      },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.content);
+    assert.equal(_mockCrawl.mock.callCount(), 1);
+  });
+
+  it('clamps maxConcurrent to 10', async () => {
+    _resetMocks();
+    await handleRequest({
+      jsonrpc: '2.0',
+      id: 52,
+      method: 'tools/call',
+      params: { name: 'crawl', arguments: { url: 'https://example.com', maxConcurrent: 99 } },
+    });
+    const opts = _mockCrawl.mock.calls[0].arguments[1];
+    assert.equal(opts.maxConcurrent, 10);
+  });
+
+  it('clamps negative depth and maxPages', async () => {
+    _resetMocks();
+    await handleRequest({
+      jsonrpc: '2.0',
+      id: 53,
+      method: 'tools/call',
+      params: {
+        name: 'crawl',
+        arguments: { url: 'https://example.com', maxDepth: -100, maxPages: -100 },
+      },
+    });
+    const opts = _mockCrawl.mock.calls[0].arguments[1];
+    assert.equal(opts.maxDepth, 2);
+    assert.equal(opts.maxPages, 50);
+  });
+});
+
+// ─── Extract / Map Error Paths ───────────────────────────────────────────────
+
+describe('MCP extract error path', () => {
+  it('returns isError when fetchAndExtract throws', async () => {
+    _resetMocks();
+    const extractMock = (await import('../lib/extract.mjs')).fetchAndExtract;
+    extractMock.mock.mockImplementation(async () => {
+      throw new PagehaulError('EXTRACT_FAILED', 'parse error', { cause: new Error('bad html') });
+    });
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 60,
+      method: 'tools/call',
+      params: { name: 'extract', arguments: { url: 'https://example.com', spec: 'x=div' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.includes('Error'));
+    extractMock.mock.resetCalls();
+  });
+});
+
+describe('MCP map error path', () => {
+  it('returns isError when fetchSitemap throws', async () => {
+    _resetMocks();
+    _mockFetchSitemap.mock.mockImplementation(async () => {
+      throw new Error('sitemap parse failed');
+    });
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 61,
+      method: 'tools/call',
+      params: { name: 'map', arguments: { url: 'https://example.com/sitemap.xml' } },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.result.isError);
+    assert.ok(parsed.result.content[0].text.includes('Error'));
+    _mockFetchSitemap.mock.resetCalls();
+  });
+});
+
+// ─── Crawl Memory Cap & html Stripping ──────────────────────────────────────
+
+describe('MCP crawl html stripping', () => {
+  it('strips html field from crawl results', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 70,
+      method: 'tools/call',
+      params: { name: 'crawl', arguments: { url: 'https://example.com' } },
+    });
+    const parsed = JSON.parse(res);
+    const results = JSON.parse(parsed.result.content[0].text);
+    assert.equal(results.length, 1);
+    assert.equal(results[0].url, 'https://example.com');
+    assert.equal(results[0].html, undefined, 'html should be stripped');
+  });
+});
+
+describe('MCP crawl CRAWL_MAX_RESULTS cap', () => {
+  it('breaks after 50 results', async () => {
+    _resetMocks();
+    let callCount = 0;
+    _mockCrawl.mock.mockImplementation(async function* () {
+      for (let i = 0; i < 60; i++) {
+        callCount++;
+        yield { url: `https://example.com/page${i}`, html: '<p>x</p>', depth: 0 };
+      }
+    });
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 71,
+      method: 'tools/call',
+      params: { name: 'crawl', arguments: { url: 'https://example.com', maxPages: 60 } },
+    });
+    const parsed = JSON.parse(res);
+    const results = JSON.parse(parsed.result.content[0].text);
+    assert.equal(results.length, 50);
+    assert.ok(callCount >= 50, 'should have yielded at least 50');
+  });
+});
+
+// ─── RPC Basics ──────────────────────────────────────────────────────────────
+
+describe('MCP RPC basics', () => {
+  it('initialize returns server info', async () => {
+    _resetMocks();
+    const res = await handleRequest({ jsonrpc: '2.0', id: 80, method: 'initialize', params: {} });
+    const parsed = JSON.parse(res);
+    assert.equal(parsed.result.serverInfo.name, 'pagehaul');
+    assert.ok(parsed.result.capabilities.tools);
+  });
+
+  it('notifications/initialized returns null (no response)', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      method: 'notifications/initialized',
+    });
+    assert.equal(res, null);
+  });
+
+  it('tools/list returns TOOLS array', async () => {
+    _resetMocks();
+    const res = await handleRequest({ jsonrpc: '2.0', id: 82, method: 'tools/list' });
+    const parsed = JSON.parse(res);
+    assert.ok(Array.isArray(parsed.result.tools));
+    assert.equal(parsed.result.tools.length, 4);
+  });
+
+  it('unknown tool returns error', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 83,
+      method: 'tools/call',
+      params: { name: 'nonexistent', arguments: {} },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.error);
+    assert.equal(parsed.error.code, -32602);
+  });
+
+  it('unknown method returns error', async () => {
+    _resetMocks();
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 84,
+      method: 'bogus/method',
+      params: {},
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.error);
+    assert.equal(parsed.error.code, -32601);
   });
 });

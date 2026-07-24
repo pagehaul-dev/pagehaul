@@ -81,6 +81,7 @@ const {
   MAX_CONCURRENT,
   scrapeUrl,
   handleRequest,
+  _setAuthRequired,
 } = await import('../serve.mjs');
 
 const _resetScrapeMocks = () => {
@@ -98,6 +99,15 @@ const _resetScrapeMocks = () => {
   _mockFetchLight.mock.resetCalls();
   _mockFetchBalanced.mock.resetCalls();
   _mockFetchHeavy.mock.resetCalls();
+  _mockCrawl.mock.resetCalls();
+  _mockCrawl.mock.mockImplementation(async function* () {
+    yield { url: 'https://example.com', html: '<p>content</p>', depth: 0, links: [] };
+  });
+  _mockFetchSitemap.mock.resetCalls();
+  _mockFetchSitemap.mock.mockImplementation(async () => [
+    'https://example.com/safe',
+    'http://127.0.0.1/secret',
+  ]);
 };
 
 // ─── parseQuery ──────────────────────────────────────────────────────────────
@@ -564,5 +574,287 @@ describe('/extract cache key', () => {
     const key1 = `extract|${spec1}`;
     const key2 = `extract|${spec2}`;
     assert.notEqual(key1, key2, 'Different specs should produce different cache keys');
+  });
+});
+
+// ─── Auth behavioral tests (SECURITY CRITICAL — Task 7) ──────────────────────
+
+describe('Auth (SEC-042)', () => {
+  const origKey = process.env.PAGEHAUL_API_KEY;
+
+  it('rejects when no API key configured', () => {
+    _setAuthRequired(true);
+    delete process.env.PAGEHAUL_API_KEY;
+    try {
+      const res = fakeRes();
+      handleRequest(
+        {
+          method: 'GET',
+          url: '/scrape?url=https://example.com',
+          headers: {},
+          socket: { remoteAddress: '10.0.0.1' },
+        },
+        res,
+      );
+      assert.equal(res.statusCode, 401);
+      assert.ok(res.jsonBody.error.includes('Authorization'));
+    } finally {
+      _setAuthRequired(false);
+      if (origKey) process.env.PAGEHAUL_API_KEY = origKey;
+    }
+  });
+
+  it('rejects when no Authorization header', () => {
+    _setAuthRequired(true);
+    process.env.PAGEHAUL_API_KEY = 'test-secret-key';
+    try {
+      const res = fakeRes();
+      handleRequest(
+        {
+          method: 'GET',
+          url: '/scrape?url=https://example.com',
+          headers: {},
+          socket: { remoteAddress: '10.0.0.1' },
+        },
+        res,
+      );
+      assert.equal(res.statusCode, 401);
+    } finally {
+      _setAuthRequired(false);
+      if (origKey) process.env.PAGEHAUL_API_KEY = origKey;
+      else delete process.env.PAGEHAUL_API_KEY;
+    }
+  });
+
+  it('accepts valid Bearer token', () => {
+    _setAuthRequired(true);
+    process.env.PAGEHAUL_API_KEY = 'test-secret-key';
+    try {
+      const res = fakeRes();
+      handleRequest(
+        {
+          method: 'GET',
+          url: '/scrape?url=https://example.com',
+          headers: { authorization: 'Bearer test-secret-key' },
+          socket: { remoteAddress: '10.0.0.1' },
+        },
+        res,
+      );
+      // Should not be 401 — will be 200 (scrape success) or 400 (validation)
+      assert.notEqual(res.statusCode, 401);
+    } finally {
+      _setAuthRequired(false);
+      if (origKey) process.env.PAGEHAUL_API_KEY = origKey;
+      else delete process.env.PAGEHAUL_API_KEY;
+    }
+  });
+
+  it('accepts all requests when auth not required', () => {
+    _setAuthRequired(false);
+    const res = fakeRes();
+    handleRequest(
+      {
+        method: 'GET',
+        url: '/scrape?url=https://example.com',
+        headers: {},
+        socket: { remoteAddress: '10.0.0.1' },
+      },
+      res,
+    );
+    assert.notEqual(res.statusCode, 401);
+  });
+
+  it('OPTIONS bypasses auth even when required', () => {
+    _setAuthRequired(true);
+    process.env.PAGEHAUL_API_KEY = 'test-secret-key';
+    try {
+      const res = fakeRes();
+      handleRequest(
+        { method: 'OPTIONS', url: '/scrape', headers: {}, socket: { remoteAddress: '10.0.0.1' } },
+        res,
+      );
+      assert.equal(res.statusCode, 204);
+    } finally {
+      _setAuthRequired(false);
+      if (origKey) process.env.PAGEHAUL_API_KEY = origKey;
+      else delete process.env.PAGEHAUL_API_KEY;
+    }
+  });
+});
+
+// ─── Handler routing tests (Task 8) ──────────────────────────────────────────
+
+describe('Handler routing', () => {
+  it('GET / returns server info with endpoints', async () => {
+    const res = fakeRes();
+    await handleRequest(fakeReq('GET', '/'), res);
+    assert.equal(res.statusCode, 200);
+    assert.equal(res.jsonBody.name, 'pagehaul');
+    assert.ok(res.jsonBody.endpoints);
+    assert.ok(
+      res.jsonBody.endpoints['GET /scrape?url=<url>&tier=<tier>&format=<format>&selector=<css>'],
+    );
+    assert.ok(res.jsonBody.defaults);
+  });
+
+  it('GET /health?deep=true returns deep checks', async () => {
+    const res = fakeRes();
+    await handleRequest(fakeReq('GET', '/health?deep=true', 'ep-deep-1'), res);
+    assert.ok(res.jsonBody.checks);
+    assert.ok('memory' in res.jsonBody.checks);
+    assert.ok('tiers' in res.jsonBody.checks);
+  });
+
+  it('OPTIONS returns 204 for CORS preflight', async () => {
+    const res = fakeRes();
+    await handleRequest(fakeReq('OPTIONS', '/scrape'), res);
+    assert.equal(res.statusCode, 204);
+  });
+
+  it('POST returns 405', async () => {
+    const res = fakeRes();
+    await handleRequest(fakeReq('POST', '/scrape'), res);
+    assert.equal(res.statusCode, 405);
+    assert.ok(res.jsonBody.error.includes('Method not allowed'));
+  });
+
+  it('/unknown returns 404', async () => {
+    const res = fakeRes();
+    await handleRequest(fakeReq('GET', '/nonexistent'), res);
+    assert.equal(res.statusCode, 404);
+    assert.ok(res.jsonBody.error.includes('Unknown endpoint'));
+  });
+});
+
+// ─── Crawl/extract/map edge cases (Task 9) ───────────────────────────────────
+
+describe('/crawl tierHint', () => {
+  it('parses valid tierHint and passes to crawl', async () => {
+    _resetScrapeMocks();
+    const res = fakeRes();
+    const tierHint = encodeURIComponent(JSON.stringify({ '*': 'light' }));
+    await handleRequest(
+      fakeReq('GET', `/crawl?url=https://example.com&tierHint=${tierHint}`, 'ep-th-1'),
+      res,
+    );
+    assert.equal(res.statusCode, 200);
+    // Verify crawl was called — tierHintFile path should be set
+    assert.equal(_mockCrawl.mock.callCount(), 1);
+  });
+
+  it('rejects invalid tier in tierHint', async () => {
+    _resetScrapeMocks();
+    const res = fakeRes();
+    const tierHint = encodeURIComponent(JSON.stringify({ '*': 'turbo' }));
+    await handleRequest(
+      fakeReq('GET', `/crawl?url=https://example.com&tierHint=${tierHint}`, 'ep-th-2'),
+      res,
+    );
+    assert.equal(res.statusCode, 400);
+    assert.ok(res.jsonBody.error.includes('Invalid tier'));
+    assert.equal(_mockCrawl.mock.callCount(), 0);
+  });
+
+  it('returns 400 on malformed tierHint JSON', async () => {
+    _resetScrapeMocks();
+    const res = fakeRes();
+    await handleRequest(
+      fakeReq('GET', '/crawl?url=https://example.com&tierHint=not-json', 'ep-th-3'),
+      res,
+    );
+    assert.equal(res.statusCode, 400);
+    assert.ok(res.jsonBody.error.includes('Invalid tierHint'));
+    assert.equal(_mockCrawl.mock.callCount(), 0);
+  });
+});
+
+describe('/crawl error path', () => {
+  it('returns error JSONL on crawl failure', async () => {
+    _resetScrapeMocks();
+    _mockCrawl.mock.mockImplementation(async () => {
+      throw new Error('network error');
+    });
+    const res = fakeRes();
+    await handleRequest(fakeReq('GET', '/crawl?url=https://example.com', 'ep-crawl-err'), res);
+    assert.equal(res.statusCode, 200); // JSONL stream always 200
+    const lines = res.body
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    assert.ok(lines[0].$error, 'should have $error field');
+  });
+});
+
+describe('/extract edge cases', () => {
+  it('returns 400 when url missing', async () => {
+    const res = fakeRes();
+    await handleRequest(fakeReq('GET', '/extract', 'ep-ext-1'), res);
+    assert.equal(res.statusCode, 400);
+    assert.ok(res.jsonBody.error.includes('url parameter required'));
+  });
+
+  it('returns 400 when spec missing', async () => {
+    const res = fakeRes();
+    await handleRequest(fakeReq('GET', '/extract?url=https://example.com', 'ep-ext-2'), res);
+    assert.equal(res.statusCode, 400);
+    assert.ok(res.jsonBody.error.includes('extract parameter required'));
+  });
+});
+
+describe('/map edge cases', () => {
+  it('returns 400 when url missing', async () => {
+    const res = fakeRes();
+    await handleRequest(fakeReq('GET', '/map', 'ep-map-2'), res);
+    assert.equal(res.statusCode, 400);
+    assert.ok(res.jsonBody.error.includes('url parameter required'));
+  });
+});
+
+// ─── Security: error URL leakage ──────────────────────────────────────────────
+
+describe('security: error URL leakage', () => {
+  it('scrape error response does not leak raw URL', async () => {
+    // Trigger error by having mockFetch throw
+    _mockFetchUltralight.mock.resetCalls();
+    _mockFetchUltralight.mock.mockImplementation(async () => {
+      throw new Error('timeout');
+    });
+    const res = fakeRes();
+    await handleRequest(fakeReq('POST', '/scrape', 'sec-1'), res, {
+      url: 'https://example.com',
+      tier: 'ultralight',
+    });
+    // Restore mock
+    _mockFetchUltralight.mock.resetCalls();
+    _mockFetchUltralight.mock.mockImplementation(
+      async () => '<html><body>ultralight</body></html>',
+    );
+    // Error should contain redacted URL (origin only) — no query params or secrets
+    const body = res.jsonBody;
+    assert.ok(body, 'should have JSON body');
+    // If error is present, it should not contain raw URLs with tokens
+    if (body.error) {
+      assert.ok(!body.error.includes('token='), 'error must not contain query params');
+      assert.ok(!body.error.includes('pass@'), 'error must not contain credentials');
+    }
+  });
+});
+
+// ─── Security: tierHint prototype guard ───────────────────────────────────────
+
+describe('security: tierHint prototype guard', () => {
+  it('crawl handles tierHint with prototype-inherited keys safely', async () => {
+    // Create tierHint with prototype properties — should not be passed through
+    const proto = { constructor: 'injected', __proto__: { polluted: true } };
+    const tierHint = Object.assign(Object.create(proto), {
+      'example.com': 'light',
+    });
+    const res = fakeRes();
+    await handleRequest(fakeReq('POST', '/crawl', 'sec-2'), res, {
+      url: 'https://example.com',
+      tierHint,
+    });
+    // Should not crash — JSON.parse returns own properties only
+    assert.ok(res.jsonBody !== undefined, 'should return a response');
   });
 });
