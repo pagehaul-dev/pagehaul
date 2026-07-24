@@ -9,7 +9,9 @@ Lightweight web scraper CLI for AI agents and servers. 4-tier auto-escalation (u
 Three entry points sharing one pipeline: CLI (`scrape.mjs`), HTTP (`serve.mjs`), MCP (`lib/mcp.mjs`). Business logic lives in `src/lib/`. Entry points dispatch to the shared tier engine. Config: CLI flags > `scrape.config.json` > `~/.scrape/config.json` > defaults.
 
 ```
-CLI: scrape.sh → scrape.mjs → engine.mjs → [Tier 0..3] → format.mjs → stdout
+CLI: scrape.sh → scrape.mjs → [Admin dispatch: doctor/config/completion/init]
+                            ↓ (scrape pipeline)
+                        engine.mjs → [Tier 0..3] → format.mjs → stdout
 HTTP: serve.mjs → [/scrape|/crawl|/extract|/health] → shared pipeline
 MCP: lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 ```
@@ -29,7 +31,7 @@ MCP: lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 923 tests
+cd src && npm test                    # Lint + format + 935 tests
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
