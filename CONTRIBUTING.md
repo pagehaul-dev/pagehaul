@@ -9,11 +9,11 @@
 
 ### Platform Notes
 
-| Platform | Notes |
-|----------|-------|
-| Linux | Full support. Chromium auto-detected via PATH. |
-| macOS | Full support. Browsers detected via `/Applications/`. BSD sed uses `.bak` suffix (handled). |
-| Android/Termux | Use `--no-sandbox` flag. Chromium via Termux packages. RAM budget: 2.7GB min. |
+| Platform       | Notes                                                                                       |
+| -------------- | ------------------------------------------------------------------------------------------- |
+| Linux          | Full support. Chromium auto-detected via PATH.                                              |
+| macOS          | Full support. Browsers detected via `/Applications/`. BSD sed uses `.bak` suffix (handled). |
+| Android/Termux | Use `--no-sandbox` flag. Chromium via Termux packages. RAM budget: 2.7GB min.               |
 
 ## Quick Start for Contributors
 
@@ -50,7 +50,9 @@ PUSH_OK=1 git push origin feat/my-feature
 pagehaul has 3 entry points sharing one pipeline:
 
 ```
-CLI:      scrape.sh → scrape.mjs → engine.mjs → [Tier 0..3] → format.mjs → stdout
+CLI:      scrape.sh → scrape.mjs → [Admin dispatch: doctor/config/completion/init]
+                              ↓ (scrape pipeline)
+                          engine.mjs → [Tier 0..3] → format.mjs → stdout
 HTTP:     serve.mjs → [/scrape|/crawl|/extract|/health] → shared pipeline
 MCP:      lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 ```
@@ -90,7 +92,7 @@ refactor: rename _yv to _escapeYamlValue
 ### Running Tests
 
 ```bash
-cd src && npm test                    # Full test suite (666 tests)
+cd src && npm test                    # Full test suite (935 tests)
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs  # Lint
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore  # Format check
 ```
@@ -116,13 +118,13 @@ pagehaul uses **Node's built-in test runner** (`node:test`) — no external test
 ### Test Structure
 
 ```javascript
-import { describe, it } from 'node:test';
-import assert from 'node:assert';
+import { describe, it } from "node:test";
+import assert from "node:assert";
 
-describe('functionName', () => {
-  it('handles normal input', () => {
+describe("functionName", () => {
+  it("handles normal input", () => {
     // Arrange
-    const input = 'test';
+    const input = "test";
     // Act
     const result = functionName(input);
     // Assert
@@ -136,23 +138,23 @@ describe('functionName', () => {
 pagehaul uses Node's built-in `mock.module()` for module-level mocking. Mocks must be registered **before** dynamic import of the module under test:
 
 ```javascript
-import { describe, it, mock } from 'node:test';
+import { describe, it, mock } from "node:test";
 
 // Create mock functions
-const fetchUltraLight = mock.fn(() => '<html><body>mocked</body></html>');
+const fetchUltraLight = mock.fn(() => "<html><body>mocked</body></html>");
 
 // Mock the module exports BEFORE importing the module under test
-mock.module('../lib/fetch.mjs', {
-  exports: { fetchUltraLight, fetchLight: mock.fn(() => '<html></html>') }
+mock.module("../lib/fetch.mjs", {
+  exports: { fetchUltraLight, fetchLight: mock.fn(() => "<html></html>") },
 });
 
 // Dynamic import AFTER mocks are registered
-const { autoEscalate } = await import('../lib/engine.mjs');
+const { autoEscalate } = await import("../lib/engine.mjs");
 
-describe('autoEscalate', () => {
-  it('tries ultralight first', async () => {
+describe("autoEscalate", () => {
+  it("tries ultralight first", async () => {
     fetchUltraLight.mock.resetCalls();
-    await autoEscalate('https://example.com');
+    await autoEscalate("https://example.com");
     // Assert mock was called
   });
 });
@@ -168,29 +170,33 @@ describe('autoEscalate', () => {
 
 ## File Map
 
-| What you're working on | Look at |
-|----------------------|---------|
-| CLI argument parsing | `src/lib/args.mjs` → `parseArgs()`, `printHelp()` |
-| Adding a fetch tier | `src/lib/fetch.mjs` (HTTP) or `src/lib/browser.mjs` (browser) |
-| Browser pool management | `src/lib/browser-pool.mjs` |
-| Adding a CLI flag | `src/lib/args.mjs` → `parseArgs()` |
-| Adding an MCP tool | `src/lib/mcp.mjs` → `TOOLS` array + `TOOL_HANDLERS` |
-| Changing output format | `src/lib/format.mjs` → `formatOutput()` |
-| Fixing SSRF | `src/lib/ssrf.mjs` → `validateUrl()` |
-| Browser detection | `src/lib/detect.mjs` |
-| Crawl behavior | `src/lib/crawl.mjs` |
-| Tier escalation logic | `src/lib/engine.mjs` → `autoEscalate()` |
-| Content quality scoring | `src/lib/quality.mjs` |
-| Cache management | `src/lib/cache.mjs` |
-| Retry logic | `src/lib/retry.mjs` |
-| Proxy support | `src/lib/proxy.mjs` |
-| robots.txt compliance | `src/lib/robots.mjs` |
-| User-Agent rotation | `src/lib/ua.mjs` |
-| Adding a test | `src/tests/` — use Node's built-in `node:test` |
+| What you're working on  | Look at                                                       |
+| ----------------------- | ------------------------------------------------------------- |
+| CLI argument parsing    | `src/lib/args.mjs` → `parseArgs()`, `printHelp()`             |
+| Environment diagnostics | `src/lib/doctor.mjs` → `runDoctor()`                          |
+| Shell completions       | `src/lib/completions.mjs` → `generateCompletions()`           |
+| Config display          | `src/scrape.mjs` (config handler in main())                   |
+| Adding a fetch tier     | `src/lib/fetch.mjs` (HTTP) or `src/lib/browser.mjs` (browser) |
+| Browser pool management | `src/lib/browser-pool.mjs`                                    |
+| Adding a CLI flag       | `src/lib/args.mjs` → `parseArgs()`                            |
+| Adding an MCP tool      | `src/lib/mcp.mjs` → `TOOLS` array + `TOOL_HANDLERS`           |
+| Changing output format  | `src/lib/format.mjs` → `formatOutput()`                       |
+| Fixing SSRF             | `src/lib/ssrf.mjs` → `validateUrl()`                          |
+| Browser detection       | `src/lib/detect.mjs`                                          |
+| Crawl behavior          | `src/lib/crawl.mjs`                                           |
+| Tier escalation logic   | `src/lib/engine.mjs` → `autoEscalate()`                       |
+| Content quality scoring | `src/lib/quality.mjs`                                         |
+| Cache management        | `src/lib/cache.mjs`                                           |
+| Retry logic             | `src/lib/retry.mjs`                                           |
+| Proxy support           | `src/lib/proxy.mjs`                                           |
+| robots.txt compliance   | `src/lib/robots.mjs`                                          |
+| User-Agent rotation     | `src/lib/ua.mjs`                                              |
+| Adding a test           | `src/tests/` — use Node's built-in `node:test`                |
 
 ## Pull Request Checklist
 
 Before submitting:
+
 - [ ] Code follows style guide
 - [ ] All existing tests pass
 - [ ] New tests added for new functionality
@@ -224,31 +230,34 @@ Before submitting:
 
 ## Key Modules
 
-| Module | Purpose |
-|--------|---------|
-| `src/scrape.mjs` | Entry point: CLI, dispatch, batch mode |
-| `src/serve.mjs` | HTTP server for AI agents |
-| `src/lib/engine.mjs` | Shared tier engine (auto-escalation, tier selection) |
-| `src/lib/fetch.mjs` | HTTP tiers (ultralight/light) |
-| `src/lib/browser.mjs` | Browser tiers (balanced/heavy) via playwright-core |
-| `src/lib/browser-pool.mjs` | Browser instance pooling for batch mode |
-| `src/lib/args.mjs` | CLI argument parsing and help text |
-| `src/lib/crawl.mjs` | Recursive BFS crawl with depth limiting |
-| `src/lib/detect.mjs` | Browser auto-detection (Chrome/Chromium/Firefox/Edge) |
-| `src/lib/format.mjs` | Output formatting (Markdown/HTML/JSON) |
-| `src/lib/ssrf.mjs` | SSRF protection (URL validation, DNS resolution) |
-| `src/lib/quality.mjs` | Content quality scoring and login wall detection |
-| `src/lib/cache.mjs` | Disk cache with LRU eviction |
-| `src/lib/retry.mjs` | Error classification and retry logic |
-| `src/lib/robots.mjs` | robots.txt compliance and sitemap parsing |
-| `src/lib/ua.mjs` | User-Agent rotation (40 real browser UAs) |
-| `src/lib/proxy.mjs` | Proxy support with fallback |
-| `src/lib/mcp.mjs` | MCP server (JSON-RPC 2.0 over stdio) |
-| `src/lib/captcha.mjs` | CAPTCHA detection |
+| Module                     | Purpose                                                             |
+| -------------------------- | ------------------------------------------------------------------- |
+| `src/scrape.mjs`           | Entry point: CLI, dispatch, batch mode                              |
+| `src/serve.mjs`            | HTTP server for AI agents                                           |
+| `src/lib/engine.mjs`       | Shared tier engine (auto-escalation, tier selection)                |
+| `src/lib/fetch.mjs`        | HTTP tiers (ultralight/light)                                       |
+| `src/lib/browser.mjs`      | Browser tiers (balanced/heavy) via playwright-core                  |
+| `src/lib/browser-pool.mjs` | Browser instance pooling for batch mode                             |
+| `src/lib/args.mjs`         | CLI argument parsing, help text, ANSI color output                  |
+| `src/lib/doctor.mjs`       | Environment diagnostics (Node, config, browser, network, RAM, SSRF) |
+| `src/lib/completions.mjs`  | Shell completion generators (bash, zsh, fish)                       |
+| `src/lib/crawl.mjs`        | Recursive BFS crawl with depth limiting                             |
+| `src/lib/detect.mjs`       | Browser auto-detection (Chrome/Chromium/Firefox/Edge)               |
+| `src/lib/format.mjs`       | Output formatting (Markdown/HTML/JSON)                              |
+| `src/lib/ssrf.mjs`         | SSRF protection (URL validation, DNS resolution)                    |
+| `src/lib/quality.mjs`      | Content quality scoring and login wall detection                    |
+| `src/lib/cache.mjs`        | Disk cache with LRU eviction                                        |
+| `src/lib/retry.mjs`        | Error classification and retry logic                                |
+| `src/lib/robots.mjs`       | robots.txt compliance and sitemap parsing                           |
+| `src/lib/ua.mjs`           | User-Agent rotation (40 real browser UAs)                           |
+| `src/lib/proxy.mjs`        | Proxy support with fallback                                         |
+| `src/lib/mcp.mjs`          | MCP server (JSON-RPC 2.0 over stdio)                                |
+| `src/lib/captcha.mjs`      | CAPTCHA detection                                                   |
 
 ## Good First Issues
 
 Look for issues labeled `good first issue` on the [GitHub Issues page](https://github.com/light-0x01/pagehaul/issues). Good first issues are typically:
+
 - Adding test cases for existing functionality
 - Improving error messages
 - Documentation improvements
@@ -271,10 +280,12 @@ All updates must pass: `npm audit --audit-level=moderate` and full test suite.
 ### VS Code (Recommended)
 
 Install these extensions:
+
 - **ESLint** (`dbaeumer.vscode-eslint`) — linting
 - **Prettier** (`esbenp.prettier-vscode`) — formatting
 
 Recommended settings (`.vscode/settings.json`):
+
 ```json
 {
   "editor.formatOnSave": true,
