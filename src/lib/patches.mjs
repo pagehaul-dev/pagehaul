@@ -13,7 +13,7 @@ const require = createRequire(import.meta.url);
 let _patchApplied = false;
 
 // SEC-041: version allowlist prevents supply-chain RCE via compromised rebrowser-patches.
-const SAFE_VERSIONS = ['1.0.19'];
+const SAFE_VERSION = '1.0.19';
 // SEC-AUDIT: SHA-256 hash of patcher.js v1.0.19 — verifies binary integrity (MED-5)
 // Update this hash when upgrading rebrowser-patches.
 const SAFE_PATCHER_HASH = '26082365c9b1068b22a41b3ea5f1c78e900890a13f50abc028fa1490609c9075';
@@ -27,9 +27,9 @@ export function applyRebrowserPatches(isFirefox) {
   if (isFirefox || _patchApplied) return;
   try {
     const _rpPkg = require('rebrowser-patches/package.json');
-    if (!SAFE_VERSIONS.includes(_rpPkg.version)) {
+    if (_rpPkg.version !== SAFE_VERSION) {
       console.warn?.(
-        `[pagehaul] rebrowser-patches v${_rpPkg.version} not in allowlist (${SAFE_VERSIONS.join(',')}) — skipping`,
+        `[pagehaul] rebrowser-patches v${_rpPkg.version} not in allowlist (${SAFE_VERSION}) — skipping`,
       );
       return;
     }

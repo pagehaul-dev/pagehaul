@@ -134,26 +134,28 @@ function parseArgs(args) {
 }
 
 function printSubcommandHelp(subcommand) {
-  const lines = {
-    scrape: `pagehaul scrape <url> [options] — Scrape a single URL (default)
-
-${color.bold('Fetch:')}
+  const fetchSection = `${color.bold('Fetch:')}
   ${color.cyan('--tier=<tier>')}       ultralight|light|balanced|heavy|auto ${color.dim('(default: auto)')}
   ${color.cyan('--timeout=<ms>')}      Request timeout ${color.dim('(default: 15000)')}
   ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
-  ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}
-${color.bold('Output:')}
-  ${color.cyan('--format=<fmt>')}      markdown|html|json ${color.dim('(default: markdown)')}
-  ${color.cyan('--out=<file>')}        Save output to file
-  ${color.cyan('--selector=<css>')}    Scope extraction to CSS selector
-  ${color.cyan('--screenshot[=dir]')}  Save full-page PNG (Chromium tiers)
-${color.bold('Stealth:')}
+  ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}`;
+  const stealthSection = `${color.bold('Stealth:')}
   ${color.cyan('--solve-cf')}          Solve Cloudflare Turnstile challenges
   ${color.cyan('--block-webrtc')}      Disable WebRTC to prevent IP leaks
   ${color.cyan('--canvas-noise')}      Inject canvas fingerprint noise
   ${color.cyan('--google-search')}     Spoof Google referer header
   ${color.cyan('--no-rotate-ua')}      Disable per-request UA rotation
-  ${color.cyan('--header="K: V"')}     Custom HTTP header (repeatable)
+  ${color.cyan('--header="K: V"')}     Custom HTTP header (repeatable)`;
+  const lines = {
+    scrape: `pagehaul scrape <url> [options] — Scrape a single URL (default)
+
+${fetchSection}
+${color.bold('Output:')}
+  ${color.cyan('--format=<fmt>')}      markdown|html|json ${color.dim('(default: markdown)')}
+  ${color.cyan('--out=<file>')}        Save output to file
+  ${color.cyan('--selector=<css>')}    Scope extraction to CSS selector
+  ${color.cyan('--screenshot[=dir]')}  Save full-page PNG (Chromium tiers)
+${stealthSection}
 ${color.bold('Advanced:')}
   ${color.cyan('--batch=<file>')}      Process URL list (one per line)
   ${color.cyan('--proxy-list=<f>')}    Rotate proxies from file (one per line)
@@ -161,41 +163,21 @@ ${color.bold('Advanced:')}
   ${color.cyan('--session=<name>')}    Persistent browser session`,
     crawl: `pagehaul crawl <url> [options] — BFS deep crawl (JSONL to stdout)
 
-${color.bold('Fetch:')}
-  ${color.cyan('--tier=<tier>')}       ultralight|light|balanced|heavy|auto ${color.dim('(default: auto)')}
-  ${color.cyan('--timeout=<ms>')}      Request timeout ${color.dim('(default: 15000)')}
-  ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
-  ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}
+${fetchSection}
 ${color.bold('Crawl:')}
   ${color.cyan('--crawl-depth=<n>')}   Max crawl depth ${color.dim('(default: 2)')}
   ${color.cyan('--crawl-max-pages=<n>')}  Max pages to crawl ${color.dim('(default: 50)')}
   ${color.cyan('--checkpoint')}        Enable checkpoint saves during crawl
   ${color.cyan('--throttle=<ms>')}     Per-domain crawl delay ${color.dim('(default: 0 = disabled)')}
-${color.bold('Stealth:')}
-  ${color.cyan('--solve-cf')}          Solve Cloudflare Turnstile challenges
-  ${color.cyan('--block-webrtc')}      Disable WebRTC to prevent IP leaks
-  ${color.cyan('--canvas-noise')}      Inject canvas fingerprint noise
-  ${color.cyan('--google-search')}     Spoof Google referer header
-  ${color.cyan('--no-rotate-ua')}      Disable per-request UA rotation
-  ${color.cyan('--header="K: V"')}     Custom HTTP header (repeatable)`,
+${stealthSection}`,
     extract: `pagehaul extract <url> [options] — Multi-field CSS extraction
 
-${color.bold('Fetch:')}
-  ${color.cyan('--tier=<tier>')}       ultralight|light|balanced|heavy|auto ${color.dim('(default: auto)')}
-  ${color.cyan('--timeout=<ms>')}      Request timeout ${color.dim('(default: 15000)')}
-  ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
-  ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}
+${fetchSection}
 ${color.bold('Extract:')}
   ${color.cyan('--extract=<spec>')}    Field spec (e.g. "title=h1|text,price=span.price")
 ${color.bold('Output:')}
   ${color.cyan('--format=<fmt>')}      markdown|html|json ${color.dim('(default: json)')}
-${color.bold('Stealth:')}
-  ${color.cyan('--solve-cf')}          Solve Cloudflare Turnstile challenges
-  ${color.cyan('--block-webrtc')}      Disable WebRTC to prevent IP leaks
-  ${color.cyan('--canvas-noise')}      Inject canvas fingerprint noise
-  ${color.cyan('--google-search')}     Spoof Google referer header
-  ${color.cyan('--no-rotate-ua')}      Disable per-request UA rotation
-  ${color.cyan('--header="K: V"')}     Custom HTTP header (repeatable)`,
+${stealthSection}`,
     map: `pagehaul map <url> — Fetch sitemap URLs`,
     serve: `pagehaul serve [options] — Start HTTP server (default: 127.0.0.1:7717)
 
