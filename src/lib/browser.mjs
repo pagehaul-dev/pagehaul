@@ -538,67 +538,31 @@ const CANVAS_NOISE_SCRIPT = `
 
 // ─── Tier 2: Balanced ───────────────────────────────────────────────────────
 
-/** Tier 2: Chromium + memory flags, ~200MB RAM. Blocks images/fonts/analytics. @returns {Promise<string>} Rendered HTML */
-export async function scrapeBalanced(url, options = {}) {
-  const {
-    waitUntil = 'domcontentloaded',
-    timeout = 25000,
-    proxy,
-    customHeaders,
-    screenshot,
-    noRotateUA,
-    session,
-    blockWebrtc = true,
-    canvasNoise,
-    solveCf,
-  } = options;
-  return launchScrape(url, {
-    flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS, ...CHROMIUM_BALANCED_EXTRA],
-    waitUntil,
-    timeout,
-    proxy,
-    customHeaders,
-    screenshot,
-    noRotateUA,
-    session,
-    blockWebrtc,
-    canvasNoise,
-    solveCf,
+const BROWSER_TIER_CONFIG = {
+  balanced: {
+    waitUntil: 'domcontentloaded',
+    timeout: 25000,
     blockPatterns: BALANCED_BLOCK_PATTERNS,
-  });
-}
-
-// ─── Tier 3: Heavy ──────────────────────────────────────────────────────────
-
-/** Tier 3: Chromium full + networkidle, ~350MB RAM. For SPAs and complex JS sites. @returns {Promise<string>} Rendered HTML */
-export async function scrapeHeavy(url, options = {}) {
-  const {
-    waitUntil = 'networkidle',
-    timeout = 45000,
-    proxy,
-    customHeaders,
-    screenshot,
-    noRotateUA,
-    session,
-    blockWebrtc = true,
-    canvasNoise,
-    solveCf,
-  } = options;
-  return launchScrape(url, {
-    flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS],
-    waitUntil,
-    timeout,
-    proxy,
-    customHeaders,
-    screenshot,
-    noRotateUA,
-    session,
-    blockWebrtc,
-    canvasNoise,
-    solveCf,
+    flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS, ...CHROMIUM_BALANCED_EXTRA],
+  },
+  heavy: {
+    waitUntil: 'networkidle',
+    timeout: 45000,
     blockPatterns: HEAVY_BLOCK_PATTERNS,
-  });
+    flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS],
+  },
+};
+
+/** Unified browser tier entry — parameterized by tier name. */
+async function launchBrowser(url, { tier, blockWebrtc = true, ...options } = {}) {
+  const config = BROWSER_TIER_CONFIG[tier];
+  return launchScrape(url, { ...config, blockWebrtc, ...options });
 }
+
+// Backward-compat wrappers (engine.mjs TIER_FETCH references these by name)
+const scrapeBalanced = (url, opts) => launchBrowser(url, { tier: 'balanced', ...opts });
+const scrapeHeavy = (url, opts) => launchBrowser(url, { tier: 'heavy', ...opts });
+export { scrapeBalanced, scrapeHeavy };
 
 // test-only export — launchScrape needs integration testing for proxy creds, WebRTC, circuit breaker
 export { launchScrape };
