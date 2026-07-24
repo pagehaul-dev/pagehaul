@@ -63,28 +63,21 @@ function assertNotBinary(response) {
   }
 }
 
-// ─── Tier 0: UltraLight ─────────────────────────────────────────────────────
-
-/** Tier 0: impit anti-detection HTTP, ~30MB RAM. @returns {Promise<string>} Raw HTML */
-export function fetchUltraLight(url, options = {}) {
-  return _withProxyFallback(_fetchUltraLightImpl, url, options);
-}
-
-/** Internal implementation — called with or without proxy for fallback. */
-async function _fetchUltraLightImpl(url, options = {}) {
-  // ponytail: manual redirect loop — impit is Fetch-API-compatible with no beforeRedirect hook
-  const opts = {
-    browser: 'chrome124',
-    timeout: Number(options.timeout) || 20000,
-    followRedirects: false,
-  };
-  if (options.proxy) opts.proxyUrl = stripProxyCredentials(options.proxy);
-  const impit = new Impit(opts);
-
-  let currentUrl = url;
+/**
+ * Follow redirect chain with per-hop SSRF validation, then read body.
+ * Covers: redirect loop + Content-Length check + binary detection + body size check.
+ * Returns { text, response } so caller can post-process (e.g. markdown prefix).
+ *
+ * @param {string} startUrl
+ * @param {Function} fetchFn - async (url) => Response — performs one HTTP fetch
+ * @returns {{ text: string, response: Response }} final body + raw response
+ */
+async function _followRedirects(startUrl, fetchFn) {
+  let currentUrl = startUrl;
   for (let hop = 0; hop < MAX_HOPS; hop++) {
-    const response = await impit.fetch(currentUrl);
+    const response = await fetchFn(currentUrl);
 
+    // Redirect handling
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');
       if (!location) throw new Error(`Redirect ${response.status} without Location header`);
@@ -100,12 +93,12 @@ async function _fetchUltraLightImpl(url, options = {}) {
       throw new Error(`HTTP ${response.status}: ${response.statusText}`);
     }
 
-    // SSRF: final URL check (belt-and-suspenders)
-    if (response.url && response.url !== url && !(await validateFinalUrl(response.url))) {
+    // SSRF: final URL check
+    if (response.url && response.url !== startUrl && !(await validateFinalUrl(response.url))) {
       throw new Error(`SSRF blocked: redirected to ${new URL(response.url).hostname}`);
     }
 
-    // ponytail: Content-Length upfront check — prevents OOM for known-size responses
+    // Content-Length upfront check — prevents OOM for known-size responses
     const cl = parseInt(response.headers.get('content-length') || '0', 10);
     if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
 
@@ -115,9 +108,30 @@ async function _fetchUltraLightImpl(url, options = {}) {
     const text = await response.text();
     // why: enforce limit after read — CL may be absent or mismatched
     if (text.length > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
-    return text;
+    return { text, response };
   }
-  throw new Error(`Too many redirects — maximum hops exceeded`);
+  throw new Error(`Too many redirects (>${MAX_HOPS})`);
+}
+
+// ─── Tier 0: UltraLight ─────────────────────────────────────────────────────
+
+/** Tier 0: impit anti-detection HTTP, ~30MB RAM. @returns {Promise<string>} Raw HTML */
+export function fetchUltraLight(url, options = {}) {
+  return _withProxyFallback(_fetchUltraLightImpl, url, options);
+}
+
+/** Internal implementation — called with or without proxy for fallback. */
+async function _fetchUltraLightImpl(url, options = {}) {
+  const opts = {
+    browser: 'chrome124',
+    timeout: Number(options.timeout) || 20000,
+    followRedirects: false,
+  };
+  if (options.proxy) opts.proxyUrl = stripProxyCredentials(options.proxy);
+  const impit = new Impit(opts);
+
+  const { text } = await _followRedirects(url, (u) => impit.fetch(u));
+  return text;
 }
 
 // ─── Tier 1: Light ──────────────────────────────────────────────────────────
@@ -136,56 +150,22 @@ async function _fetchLightImpl(url, options = {}) {
     'Accept-Language': 'en-US,en;q=0.5',
     'Accept-Encoding': 'gzip, deflate, br',
   };
-  // why: Google referer makes requests appear as organic search traffic
   if (options.googleSearch) baseHeaders['Referer'] = 'https://www.google.com/';
 
-  // why: per-hop SSRF — manual redirect loop validates each hop individually,
-  // not just the final URL. Prevents redirect chain from public IP → private IP.
-  let currentUrl = url;
-  for (let hop = 0; hop < MAX_HOPS; hop++) {
-    const fetchOpts = {
-      headers: { ...baseHeaders, ...options.customHeaders },
-      signal: AbortSignal.timeout(Number(options.timeout) || 15000),
-      redirect: 'manual',
-    };
-    // why: native fetch uses undici dispatcher for proxy (Node 18+)
-    if (options.proxy && ProxyAgent)
-      fetchOpts.dispatcher = new ProxyAgent(stripProxyCredentials(options.proxy));
-    const response = await fetch(currentUrl, fetchOpts);
+  const fetchOpts = {
+    headers: { ...baseHeaders, ...options.customHeaders },
+    signal: AbortSignal.timeout(Number(options.timeout) || 15000),
+    redirect: 'manual',
+  };
+  if (options.proxy && ProxyAgent)
+    fetchOpts.dispatcher = new ProxyAgent(stripProxyCredentials(options.proxy));
 
-    if (response.status >= 300 && response.status < 400) {
-      const location = response.headers.get('location');
-      if (!location) throw new Error(`Redirect ${response.status} without Location header`);
-      // why: resolve relative redirects against current URL, then validate each hop
-      const nextUrl = new URL(location, currentUrl).href;
-      if (!(await validateRedirectUrl(nextUrl))) {
-        throw new Error(`SSRF blocked: redirect hop ${hop + 1} → ${redactUrl(nextUrl)}`);
-      }
-      currentUrl = nextUrl;
-      continue;
-    }
-
-    if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
-    }
-
-    // ponytail: Content-Length upfront check — prevents OOM for known-size responses
-    const cl = parseInt(response.headers.get('content-length') || '0', 10);
-    if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
-
-    // Binary content detection — prevents raw binary dump to stdout/terminal
-    assertNotBinary(response);
-
-    const ct = response.headers.get('content-type') || '';
-    const textRd = await response.text();
-    // why: enforce limit after read — CL may be absent or mismatched
-    if (textRd.length > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
-    // ponytail: \x00MD: prefix — native markdown skips Readability+Turndown pipeline.
-    // Readability expects HTML; feeding it markdown mangles the output.
-    if (ct.includes('text/markdown') || ct.includes('text/x-markdown')) {
-      return '\x00MD:' + textRd;
-    }
-    return textRd;
+  const { text, response } = await _followRedirects(url, (u) => fetch(u, fetchOpts));
+  // ponytail: \x00MD: prefix — native markdown skips Readability+Turndown pipeline.
+  // Readability expects HTML; feeding it markdown mangles the output.
+  const ct = response.headers.get('content-type') || '';
+  if (ct.includes('text/markdown') || ct.includes('text/x-markdown')) {
+    return '\x00MD:' + text;
   }
-  throw new Error(`Too many redirects — maximum hops exceeded`);
+  return text;
 }
