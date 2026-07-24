@@ -245,6 +245,10 @@ ${color.bold('Subcommands:')}
   ${color.bold('extract')} <url>    Multi-field CSS extraction
   ${color.bold('map')} <url>        Fetch sitemap URLs
   ${color.bold('serve')}            Start HTTP server
+  ${color.bold('doctor')}           Check environment and diagnose issues
+  ${color.bold('config')}           Show resolved configuration
+  ${color.bold('completion')} <sh>  Generate shell completions (bash/zsh/fish)
+  ${color.bold('init')}             Create default configuration file
 
 Run 'pagehaul <subcommand> --help' for subcommand-specific options.
 
