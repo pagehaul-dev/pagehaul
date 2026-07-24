@@ -7,7 +7,8 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
-const DEFAULTS = {
+// ponytail: export DEFAULTS — required by config subcommand handler in scrape.mjs
+export const DEFAULTS = {
   tier: 'auto',
   format: 'markdown',
   timeout: null,
