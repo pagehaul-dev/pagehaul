@@ -38,6 +38,7 @@ npx pagehaul scrape https://example.com
 ```
 
 Then:
+
 ```bash
 pagehaul scrape https://example.com --tier=auto --format=markdown
 ```
@@ -62,14 +63,14 @@ More information... [https://www.iana.org/domains/example](https://www.iana.org/
 
 ## Why pagehaul
 
-| | pagehaul |
-|---|----------|
-| **Minimum RAM** | 2.7 GB (includes OS) |
-| **Dependencies** | 8 npm packages |
-| **License** | MIT |
-| **Scraping tiers** | 4-tier auto-escalation (HTTP → browser, as needed) |
-| **Agent integration** | MCP server + HTTP API |
-| **Deploy targets** | Linux, macOS, Termux/Android |
+|                       | pagehaul                                           |
+| --------------------- | -------------------------------------------------- |
+| **Minimum RAM**       | 2.7 GB (includes OS)                               |
+| **Dependencies**      | 8 npm packages                                     |
+| **License**           | MIT                                                |
+| **Scraping tiers**    | 4-tier auto-escalation (HTTP → browser, as needed) |
+| **Agent integration** | MCP server + HTTP API                              |
+| **Deploy targets**    | Linux, macOS, Termux/Android                       |
 
 - **8 runtime dependencies** — installs in seconds
 - **~10-50MB idle** — HTTP tiers handle most pages, no browser needed
@@ -112,6 +113,20 @@ pagehaul scrape https://example.com --browser=firefox
 
 # Screenshot the rendered page (Chromium tiers)
 pagehaul scrape https://example.com --screenshot
+
+# Check your environment
+pagehaul doctor
+
+# Show resolved configuration
+pagehaul config
+
+# Generate shell completions
+pagehaul completion bash >> ~/.bashrc
+pagehaul completion zsh > ~/.zfunc/_pagehaul
+pagehaul completion fish > ~/.config/fish/completions/pagehaul.fish
+
+# Create a default config file
+pagehaul init
 ```
 
 ---
@@ -120,13 +135,13 @@ pagehaul scrape https://example.com --screenshot
 
 pagehaul uses a 4-tier system. Each tier trades resource usage for capability:
 
-| Tier | Method | RAM | Time | Best For |
-|------|--------|-----|------|----------|
-| ⚡ `ultralight` | impit (TLS fingerprint HTTP) | ~30-50MB | <3s | 70% of pages — static + many JS-heavy |
-| 🟢 `light` | Native fetch() | ~10MB | <2s | Simple static HTML |
-| 🟡 `balanced` | Chromium + rebrowser-patches stealth | ~200-350MB | 8-15s | JS-rendered pages, Cloudflare sites |
-| 🔴 `heavy` | Chromium full (networkidle) | ~300-450MB | 15-45s | Complex SPAs, auth pages |
-| 🔄 `auto` | Escalates ultralight → heavy | Variable | Variable | Default — best for most cases |
+| Tier            | Method                               | RAM        | Time     | Best For                              |
+| --------------- | ------------------------------------ | ---------- | -------- | ------------------------------------- |
+| ⚡ `ultralight` | impit (TLS fingerprint HTTP)         | ~30-50MB   | <3s      | 70% of pages — static + many JS-heavy |
+| 🟢 `light`      | Native fetch()                       | ~10MB      | <2s      | Simple static HTML                    |
+| 🟡 `balanced`   | Chromium + rebrowser-patches stealth | ~200-350MB | 8-15s    | JS-rendered pages, Cloudflare sites   |
+| 🔴 `heavy`      | Chromium full (networkidle)          | ~300-450MB | 15-45s   | Complex SPAs, auth pages              |
+| 🔄 `auto`       | Escalates ultralight → heavy         | Variable   | Variable | Default — best for most cases         |
 
 Auto mode tries each tier in order and stops at the first one that passes the quality gate (text density ≥ 40, no login wall, no CAPTCHA).
 
@@ -138,11 +153,20 @@ Import from `pagehaul` for programmatic use (13 exports):
 
 ```js
 import {
-  scrapeUrl, crawl, autoEscalate, formatOutput,
-  fetchAndExtract, extractStructured, parseExtractSpec,
-  validateUrl, redactUrl, clearDnsCache, fetchSitemap,
-  getRetryCount, VERSION
-} from 'pagehaul';
+  scrapeUrl,
+  crawl,
+  autoEscalate,
+  formatOutput,
+  fetchAndExtract,
+  extractStructured,
+  parseExtractSpec,
+  validateUrl,
+  redactUrl,
+  clearDnsCache,
+  fetchSitemap,
+  getRetryCount,
+  VERSION,
+} from "pagehaul";
 ```
 
 ### scrapeUrl
@@ -153,12 +177,12 @@ await scrapeUrl(url, tier, format, { selector? })
 
 Scrape a single URL through the tier engine. Returns formatted output (markdown, HTML, or JSON).
 
-| Param | Type | Description |
-|-------|------|-------------|
-| `url` | `string` | Target URL |
-| `tier` | `string` | `ultralight`, `light`, `balanced`, `heavy`, or `auto` |
-| `format` | `string` | `markdown`, `html`, or `json` |
-| `selector` | `string` | Optional CSS selector for JSON extraction |
+| Param      | Type     | Description                                           |
+| ---------- | -------- | ----------------------------------------------------- |
+| `url`      | `string` | Target URL                                            |
+| `tier`     | `string` | `ultralight`, `light`, `balanced`, `heavy`, or `auto` |
+| `format`   | `string` | `markdown`, `html`, or `json`                         |
+| `selector` | `string` | Optional CSS selector for JSON extraction             |
 
 ### crawl
 
@@ -168,14 +192,14 @@ for await (const result of crawl(seedUrl, opts)) { ... }
 
 BFS crawl starting from `seedUrl`. Yields `{ url, html, format }` per page.
 
-| Param | Type | Default | Description |
-|-------|------|---------|-------------|
-| `seedUrl` | `string` | — | Starting URL |
-| `opts.depth` | `number` | `1` | Max link depth |
-| `opts.maxPages` | `number` | `10` | Max pages to crawl |
+| Param                 | Type       | Default      | Description                     |
+| --------------------- | ---------- | ------------ | ------------------------------- |
+| `seedUrl`             | `string`   | —            | Starting URL                    |
+| `opts.depth`          | `number`   | `1`          | Max link depth                  |
+| `opts.maxPages`       | `number`   | `10`         | Max pages to crawl              |
 | `opts.allowedDomains` | `string[]` | `[hostname]` | Restrict crawl to these domains |
-| `opts.tier` | `string` | `auto` | Fetch tier per page |
-| `opts.format` | `string` | `markdown` | Output format |
+| `opts.tier`           | `string`   | `auto`       | Fetch tier per page             |
+| `opts.format`         | `string`   | `markdown`   | Output format                   |
 
 ### autoEscalate
 
@@ -196,8 +220,8 @@ Fetch URL via HTTP tiers + extract structured fields. Returns `{ fields, meta }`
 ### extractStructured / parseExtractSpec
 
 ```js
-const plan = parseExtractSpec('title=h1|text, price=.price|text');
-const data = extractStructured(html, 'title=h1|text', url);
+const plan = parseExtractSpec("title=h1|text, price=.price|text");
+const data = extractStructured(html, "title=h1|text", url);
 ```
 
 Parse a spec string into field definitions, then extract from HTML via CSS selectors.
@@ -213,9 +237,9 @@ Convert raw HTML to `markdown`, `html`, or `json` output.
 ### validateUrl / redactUrl / clearDnsCache
 
 ```js
-const ok = await validateUrl(url);          // SSRF-safe URL check
-const safe = redactUrl(url);                // Strip tokens/creds for logging
-clearDnsCache();                            // Reset cached DNS lookups
+const ok = await validateUrl(url); // SSRF-safe URL check
+const safe = redactUrl(url); // Strip tokens/creds for logging
+clearDnsCache(); // Reset cached DNS lookups
 ```
 
 ### fetchSitemap
@@ -229,8 +253,8 @@ Fetch and parse `robots.txt` sitemap entries. Returns array of discovered URLs.
 ### getRetryCount / VERSION
 
 ```js
-const retries = getRetryCount('balanced');  // Returns 1 for browser tiers, 2 for HTTP
-console.log(VERSION);                       // '1.6.0'
+const retries = getRetryCount("balanced"); // Returns 1 for browser tiers, 2 for HTTP
+console.log(VERSION); // '1.6.0'
 ```
 
 ---
@@ -247,21 +271,21 @@ cp scrape.config.json.example scrape.config.json
 mkdir -p ~/.scrape && cp scrape.config.json.example ~/.scrape/config.json
 ```
 
-| Key | Default | Description |
-|-----|---------|-------------|
-| `tier` | `"auto"` | Default tier: `ultralight`, `light`, `balanced`, `heavy`, `auto` |
-| `format` | `"markdown"` | Output format: `markdown`, `html`, `json` |
-| `timeout` | `null` | Request timeout in ms (null = 15000 default) |
-| `waitUntil` | `null` | Browser wait strategy: `load`, `domcontentloaded`, `networkidle` |
-| `proxy` | `null` | Proxy URL: `http://host:port` or `socks5://host:port` |
-| `concurrency` | `1` | Max parallel scrapes in batch mode |
-| `tierCap` | `null` | Maximum tier for auto mode (e.g., `"balanced"` skips heavy) |
-| `noCache` | `false` | Disable disk cache |
-| `noRateLimit` | `false` | Disable rate limiting between scrapes |
-| `verbose` | `false` | Verbose output |
-| `quiet` | `false` | Suppress non-error output |
-| `headers` | `[]` | Default headers for all requests |
-| `browser` | `"auto"` | Browser choice: `auto`, `chromium`, `chrome`, `firefox`, `edge` |
+| Key           | Default      | Description                                                      |
+| ------------- | ------------ | ---------------------------------------------------------------- |
+| `tier`        | `"auto"`     | Default tier: `ultralight`, `light`, `balanced`, `heavy`, `auto` |
+| `format`      | `"markdown"` | Output format: `markdown`, `html`, `json`                        |
+| `timeout`     | `null`       | Request timeout in ms (null = 15000 default)                     |
+| `waitUntil`   | `null`       | Browser wait strategy: `load`, `domcontentloaded`, `networkidle` |
+| `proxy`       | `null`       | Proxy URL: `http://host:port` or `socks5://host:port`            |
+| `concurrency` | `1`          | Max parallel scrapes in batch mode                               |
+| `tierCap`     | `null`       | Maximum tier for auto mode (e.g., `"balanced"` skips heavy)      |
+| `noCache`     | `false`      | Disable disk cache                                               |
+| `noRateLimit` | `false`      | Disable rate limiting between scrapes                            |
+| `verbose`     | `false`      | Verbose output                                                   |
+| `quiet`       | `false`      | Suppress non-error output                                        |
+| `headers`     | `[]`         | Default headers for all requests                                 |
+| `browser`     | `"auto"`     | Browser choice: `auto`, `chromium`, `chrome`, `firefox`, `edge`  |
 
 ### Example Configuration
 
@@ -281,6 +305,7 @@ Create `scrape.config.json` in your project root:
 See [`scrape.config.json.example`](src/scrape.config.json.example) for all available options.
 
 CLI flags always take precedence:
+
 ```bash
 pagehaul scrape https://example.com --tier=light --format=json  # overrides config
 ```
@@ -316,14 +341,15 @@ MCP (Model Context Protocol) is the open standard for connecting AI agents to to
 
 The MCP server provides 4 tools: `scrape`, `crawl`, `extract`, and `map`.
 
-| Tool | Description | Key Parameters |
-|------|-------------|----------------|
-| `scrape` | Fetch a URL and return Markdown, HTML, or JSON | `url`, `tier`, `format`, `selector` |
-| `crawl` | BFS crawl from a seed URL (JSONL output) | `url`, `depth`, `maxPages`, `delay`, `tier`, `format` |
-| `extract` | Extract structured data via CSS selectors | `url`, `extract` (field=selector\|attr) |
-| `map` | Discover URLs from sitemap.xml | `url` |
+| Tool      | Description                                    | Key Parameters                                        |
+| --------- | ---------------------------------------------- | ----------------------------------------------------- |
+| `scrape`  | Fetch a URL and return Markdown, HTML, or JSON | `url`, `tier`, `format`, `selector`                   |
+| `crawl`   | BFS crawl from a seed URL (JSONL output)       | `url`, `depth`, `maxPages`, `delay`, `tier`, `format` |
+| `extract` | Extract structured data via CSS selectors      | `url`, `extract` (field=selector\|attr)               |
+| `map`     | Discover URLs from sitemap.xml                 | `url`                                                 |
 
 **Option 2: HTTP server** — for custom integrations and non-MCP agents
+
 ```bash
 # Start the server (runs in background)
 pagehaul serve &
@@ -337,6 +363,7 @@ curl "http://localhost:7717/extract?url=https://example.com&extract=title=h1|tex
 ```
 
 **Option 3: Terminal call** — for scripts and automation
+
 ```bash
 terminal("pagehaul scrape https://example.com --tier=auto --format=markdown", timeout=60)
 ```
@@ -348,13 +375,16 @@ terminal("pagehaul scrape https://example.com --tier=auto --format=markdown", ti
 pagehaul runs on anything with Node.js — a $5 VPS, your laptop, or an Android phone.
 
 **On Linux VPS:**
+
 ```bash
 curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh | bash
 pagehaul serve
 ```
+
 Fits on a 2.7GB RAM VPS ($5/mo on most providers). The MCP server + HTTP API let AI agents fetch any page.
 
 **On Android / Termux:**
+
 ```bash
 # Install F-Droid Termux (canonical distribution)
 # Then run:
@@ -368,6 +398,7 @@ curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh
 source ~/.bashrc
 pagehaul scrape https://example.com
 ```
+
 HTTP tiers use ~10-50MB RAM, auto-detects your installed browser, memory-capped at 512MB. Zero cloud dependency — works offline on cached content. See [docs/CROSS-DEVICE.md](docs/CROSS-DEVICE.md) for device-specific notes.
 
 ---
@@ -383,17 +414,20 @@ pagehaul auto-detects installed browsers at startup:
 ```
 
 **Supported browsers:**
+
 - 🟡 Chromium (recommended — stealth evasion support)
 - 🟡 Google Chrome (stealth evasion support)
 - 🟢 Firefox (lighter alternative, ~150-250MB)
 - 🟡 Microsoft Edge
 
 **Choose a specific browser:**
+
 ```bash
 pagehaul scrape https://example.com --browser=firefox
 ```
 
 **No browser found?**
+
 ```
 [config] WARNING: No browser found. Balanced/heavy tiers unavailable.
          Install Chromium or set CHROMIUM_PATH in .env
@@ -403,44 +437,48 @@ pagehaul scrape https://example.com --browser=firefox
 
 ## Features
 
-| Feature | Description |
-|---------|-------------|
-| **4-tier auto-escalation** | impit (TLS fingerprint HTTP) → fetch() → Chromium+stealth → Chromium full. Stops at first success |
-| **TLS-compatible HTTP** | impit TLS fingerprinting + rebrowser-patches |
-| **UA rotation** | 40 real Chrome/Firefox/Edge user agents, random per request |
-| **CAPTCHA detection** | Detects reCAPTCHA, hCaptcha, Cloudflare Turnstile, generic CAPTCHA |
-| **Cloudflare Turnstile solver** | `--solve-cf` attempts to solve Cloudflare challenges (browser tiers, best-effort) |
-| **Proxy rotation** | Round-robin, random, or weighted strategies via `--proxy-strategy` |
-| **Custom headers** | `--header` flag (repeatable) for auth tokens, API keys, etc. |
-| **Screenshot capture** | `--screenshot` saves full-page PNG for debugging rendered output |
-| **Context isolation** | Incognito browser contexts prevent cookie/state leakage between scrapes |
-| **Persistent sessions** | `--session=<name>` preserves cookies/login state across scrapes |
-| **WebRTC leak prevention** | `--block-webrtc` disables WebRTC to prevent real IP exposure (browser tiers) |
-| **Canvas fingerprint noise** | `--canvas-noise` injects random noise to reduce cross-site fingerprinting |
-| **Google referer spoofing** | `--google-search` sends Google referer on HTTP tiers to bypass referer-checking anti-bot |
-| **Ad/tracker blocking** | `--block-ads` blocks ~300 known ad/tracker domains (HTTP tiers) |
-| **Readability extraction** | Mozilla Readability strips nav, ads, sidebars, comments |
-| **Markdown output** | turndown converts HTML to clean Markdown for LLM consumption |
-| **JSON output** | Structured output with title, excerpt, content, links, metadata |
-| **SSRF protection** | Blocks private IPs, validates post-redirect URLs |
-| **Login wall detection** | Detects "sign in to continue", "members only", captcha pages |
-| **Content scoring** | Text density heuristic (0-100) for quality assessment |
-| **Disk cache** | 5-minute TTL, LRU eviction at 100 entries |
-| **Rate limiting** | Configurable pacing between scrapes |
-| **Error classification** | SSL non-retryable, rate limit backoff, OOM bail |
-| **Token budget** | `SCRAPER_MAX_TOKENS` env var truncates markdown output |
-| **Link footer** | Deduplicated, resolved URLs appended to markdown |
-| **Batch mode** | Process URL lists from a file (continues past failures) |
-| **Memory capped** | Node heap limited to 512MB for ~2.7GB RAM devices |
-| **Browser auto-detection** | Finds Chrome, Chromium, Firefox, Edge on Linux/macOS |
-| **--browser flag** | Explicitly choose browser: `auto|chromium|chrome|firefox|edge` |
-| **robots.txt** | Opt-in compliance via `--check-robots`, sitemap fetch via `--sitemap` |
-| **Deep crawl** | BFS crawl via `--crawl` — configurable depth, page limit, same-domain scoping |
-| **Crawl checkpoints** | `--checkpoint` saves/resumes crawl state across restarts |
-| **Mixed-mode routing** | `--tier-hint` maps domains to max tiers for crawl mixed-mode routing |
-| **Per-domain throttling** | `--throttle` and `--max-concurrent` for crawl rate limiting |
-| **Structured extraction** | Multi-field CSS extraction via `--extract` — field=selector\|attr format |
-| **MCP server** | Model Context Protocol over stdio — 4 tools: scrape, crawl, extract, map |
+| Feature                         | Description                                                                                       |
+| ------------------------------- | ------------------------------------------------------------------------------------------------- |
+| **4-tier auto-escalation**      | impit (TLS fingerprint HTTP) → fetch() → Chromium+stealth → Chromium full. Stops at first success |
+| **TLS-compatible HTTP**         | impit TLS fingerprinting + rebrowser-patches                                                      |
+| **UA rotation**                 | 40 real Chrome/Firefox/Edge user agents, random per request                                       |
+| **CAPTCHA detection**           | Detects reCAPTCHA, hCaptcha, Cloudflare Turnstile, generic CAPTCHA                                |
+| **Cloudflare Turnstile solver** | `--solve-cf` attempts to solve Cloudflare challenges (browser tiers, best-effort)                 |
+| **Proxy rotation**              | Round-robin, random, or weighted strategies via `--proxy-strategy`                                |
+| **Custom headers**              | `--header` flag (repeatable) for auth tokens, API keys, etc.                                      |
+| **Screenshot capture**          | `--screenshot` saves full-page PNG for debugging rendered output                                  |
+| **Context isolation**           | Incognito browser contexts prevent cookie/state leakage between scrapes                           |
+| **Persistent sessions**         | `--session=<name>` preserves cookies/login state across scrapes                                   |
+| **WebRTC leak prevention**      | `--block-webrtc` disables WebRTC to prevent real IP exposure (browser tiers)                      |
+| **Canvas fingerprint noise**    | `--canvas-noise` injects random noise to reduce cross-site fingerprinting                         |
+| **Google referer spoofing**     | `--google-search` sends Google referer on HTTP tiers to bypass referer-checking anti-bot          |
+| **Ad/tracker blocking**         | `--block-ads` blocks ~300 known ad/tracker domains (HTTP tiers)                                   |
+| **Readability extraction**      | Mozilla Readability strips nav, ads, sidebars, comments                                           |
+| **Markdown output**             | turndown converts HTML to clean Markdown for LLM consumption                                      |
+| **JSON output**                 | Structured output with title, excerpt, content, links, metadata                                   |
+| **SSRF protection**             | Blocks private IPs, validates post-redirect URLs                                                  |
+| **Login wall detection**        | Detects "sign in to continue", "members only", captcha pages                                      |
+| **Content scoring**             | Text density heuristic (0-100) for quality assessment                                             |
+| **Disk cache**                  | 5-minute TTL, LRU eviction at 100 entries                                                         |
+| **Rate limiting**               | Configurable pacing between scrapes                                                               |
+| **Error classification**        | SSL non-retryable, rate limit backoff, OOM bail                                                   |
+| **Token budget**                | `SCRAPER_MAX_TOKENS` env var truncates markdown output                                            |
+| **Link footer**                 | Deduplicated, resolved URLs appended to markdown                                                  |
+| **Batch mode**                  | Process URL lists from a file (continues past failures)                                           |
+| **Memory capped**               | Node heap limited to 512MB for ~2.7GB RAM devices                                                 |
+| **Browser auto-detection**      | Finds Chrome, Chromium, Firefox, Edge on Linux/macOS                                              |
+| **--browser flag**              | Explicitly choose browser: `auto                                                                  | chromium | chrome | firefox | edge` |
+| **robots.txt**                  | Opt-in compliance via `--check-robots`, sitemap fetch via `--sitemap`                             |
+| **Deep crawl**                  | BFS crawl via `--crawl` — configurable depth, page limit, same-domain scoping                     |
+| **Crawl checkpoints**           | `--checkpoint` saves/resumes crawl state across restarts                                          |
+| **Mixed-mode routing**          | `--tier-hint` maps domains to max tiers for crawl mixed-mode routing                              |
+| **Per-domain throttling**       | `--throttle` and `--max-concurrent` for crawl rate limiting                                       |
+| **Structured extraction**       | Multi-field CSS extraction via `--extract` — field=selector\|attr format                          |
+| **MCP server**                  | Model Context Protocol over stdio — 4 tools: scrape, crawl, extract, map                          |
+| **Shell completions**           | bash, zsh, fish completions via `pagehaul completion <shell>`                                     |
+| **Environment diagnostics**     | `pagehaul doctor` — checks Node.js, config, browser, network, RAM, SSRF                           |
+| **Config management**           | `pagehaul config` — show resolved config; `pagehaul init` — create defaults                       |
+| **ANSI color help**             | Colored `--help` output (respects NO_COLOR.org standard)                                          |
 
 ---
 
@@ -472,7 +510,9 @@ pagehaul/
 │   │   ├── ua.mjs              # UA rotation (40 real browser user agents)
 │   │   ├── captcha.mjs         # CAPTCHA detection (reCAPTCHA, hCaptcha, Turnstile)
 │   │   ├── config.mjs          # Config file loading (scrape.config.json)
-│   │   ├── args.mjs            # CLI argument parsing (--key=value flags)
+│   │   ├── doctor.mjs          # Environment diagnostics (Node, config, browser, network, RAM)
+│   │   ├── completions.mjs     # Shell completion generators (bash, zsh, fish)
+│   │   ├── args.mjs            # CLI argument parsing (--key=value flags, color help)
 │   │   ├── robots.mjs          # Robots.txt compliance + sitemap parsing
 │   │   ├── proxy.mjs           # Proxy list loading + round-robin rotation
 │   │   ├── crawl.mjs           # BFS deep crawl engine (mixed-mode routing, throttling, checkpoints)
@@ -537,17 +577,17 @@ MIT — see [LICENSE](LICENSE) for full terms.
 
 Proxy rotation, JavaScript rendering, and structured data extraction — all via a simple API. No browser install, no proxy config, no maintenance.
 
-| Feature | CLI (Free) | Cloud API (Paid) |
-|---------|------------|------------------|
-| HTTP scraping | ✅ | ✅ |
-| Markdown / HTML / JSON output | ✅ | ✅ |
-| 4-tier auto-escalation | ✅ | ✅ |
-| MCP server | ✅ | ✅ |
-| **Proxy rotation** | ❌ | ✅ Included |
-| **Hosted browser rendering** | ❌ | ✅ No local Chromium needed |
-| **Structured data extraction** | ❌ | ✅ Schema-based |
-| **Webhook callbacks** | ❌ | ✅ |
-| **Usage dashboard** | ❌ | ✅ |
+| Feature                        | CLI (Free) | Cloud API (Paid)            |
+| ------------------------------ | ---------- | --------------------------- |
+| HTTP scraping                  | ✅         | ✅                          |
+| Markdown / HTML / JSON output  | ✅         | ✅                          |
+| 4-tier auto-escalation         | ✅         | ✅                          |
+| MCP server                     | ✅         | ✅                          |
+| **Proxy rotation**             | ❌         | ✅ Included                 |
+| **Hosted browser rendering**   | ❌         | ✅ No local Chromium needed |
+| **Structured data extraction** | ❌         | ✅ Schema-based             |
+| **Webhook callbacks**          | ❌         | ✅                          |
+| **Usage dashboard**            | ❌         | ✅                          |
 
 > 💡 **The CLI will always be free and open source (MIT).** The cloud API is an optional hosted service for users who want server-side infrastructure without managing it.
 
