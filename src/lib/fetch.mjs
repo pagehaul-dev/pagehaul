@@ -14,9 +14,7 @@ import {
   redactUrl,
 } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
-
-// ponytail: 50MB body cap — prevents OOM on 2.7GB device from large HTML/JSON responses
-const MAX_BODY_SIZE = 50 * 1024 * 1024;
+import { MAX_HOPS, MAX_BODY_SIZE } from './constants.mjs';
 
 // why: undici is bundled with Node 18+, no new dependency needed.
 // ProxyAgent is used by both got-scraping and native fetch via the dispatcher option.
@@ -83,7 +81,6 @@ async function _fetchUltraLightImpl(url, options = {}) {
   if (options.proxy) opts.proxyUrl = stripProxyCredentials(options.proxy);
   const impit = new Impit(opts);
 
-  const MAX_HOPS = 10;
   let currentUrl = url;
   for (let hop = 0; hop < MAX_HOPS; hop++) {
     const response = await impit.fetch(currentUrl);
@@ -144,7 +141,6 @@ async function _fetchLightImpl(url, options = {}) {
 
   // why: per-hop SSRF — manual redirect loop validates each hop individually,
   // not just the final URL. Prevents redirect chain from public IP → private IP.
-  const MAX_HOPS = 10;
   let currentUrl = url;
   for (let hop = 0; hop < MAX_HOPS; hop++) {
     const fetchOpts = {
