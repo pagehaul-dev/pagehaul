@@ -223,6 +223,14 @@ const _withTimeout = (promise, ms = 120000) => {
 
 // SEC-051: sanitized error responses — err.message may leak internal paths/details
 // ponytail: log full error server-side, return only action + URL to client
+const _redact = (url) => {
+  try {
+    return redactUrl(url);
+  } catch {
+    return 'unknown';
+  }
+};
+
 const _mcpError = (action, redacted, err) => {
   console.error(`[mcp] ${action} failed (url: ${redacted}): ${err.message}`);
   const code = err instanceof PagehaulError ? err.code : undefined;
@@ -256,11 +264,7 @@ const TOOL_HANDLERS = {
         _meta: { tier, format: args.format || 'markdown', waf },
       });
     } catch (err) {
-      let redacted = 'unknown';
-      try {
-        redacted = redactUrl(args.url);
-      } catch {}
-      return rpcResult(id, _mcpError('scrape', redacted, err));
+      return rpcResult(id, _mcpError('scrape', _redact(args.url), err));
     }
   },
 
@@ -333,11 +337,7 @@ const TOOL_HANDLERS = {
         content: [{ type: 'text', text: JSON.stringify(results) }],
       });
     } catch (err) {
-      let redacted = 'unknown';
-      try {
-        redacted = redactUrl(args.url);
-      } catch {}
-      return rpcResult(id, _mcpError('crawl', redacted, err));
+      return rpcResult(id, _mcpError('crawl', _redact(args.url), err));
     }
   },
 
@@ -362,11 +362,7 @@ const TOOL_HANDLERS = {
         content: [{ type: 'text', text: JSON.stringify(result) }],
       });
     } catch (err) {
-      let redacted = 'unknown';
-      try {
-        redacted = redactUrl(args.url);
-      } catch {}
-      return rpcResult(id, _mcpError('extract', redacted, err));
+      return rpcResult(id, _mcpError('extract', _redact(args.url), err));
     }
   },
 
@@ -387,11 +383,7 @@ const TOOL_HANDLERS = {
         content: [{ type: 'text', text: JSON.stringify(validated) }],
       });
     } catch (err) {
-      let redacted = 'unknown';
-      try {
-        redacted = redactUrl(args.url);
-      } catch {}
-      return rpcResult(id, _mcpError('map', redacted, err));
+      return rpcResult(id, _mcpError('map', _redact(args.url), err));
     }
   },
 };

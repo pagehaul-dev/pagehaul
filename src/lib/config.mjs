@@ -6,6 +6,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { TIER_ORDER } from './engine.mjs';
 
 // ponytail: export DEFAULTS — required by config subcommand handler in scrape.mjs
 export const DEFAULTS = {
@@ -44,7 +45,8 @@ export function loadConfig(startDir = process.cwd()) {
         ['__proto__', 'constructor', 'prototype'].includes(k) ? undefined : v,
       );
       // SEC-AUDIT: validate config values against allowed ranges (GAP-6)
-      if (parsed.tier && !['ultralight', 'light', 'balanced', 'heavy'].includes(parsed.tier)) {
+      if (parsed.tier && !TIER_ORDER.includes(parsed.tier)) {
+        console.warn(`[config] WARNING: invalid tier '${parsed.tier}' in config — ignoring`);
         delete parsed.tier; // fall back to default
       }
       if (parsed.proxy) {
@@ -61,10 +63,7 @@ export function loadConfig(startDir = process.cwd()) {
           Number.isFinite(c) && c >= 1 && c <= 32 ? Math.floor(c) : DEFAULTS.concurrency;
       }
       // SEC: validate tierCap (null or valid tier name)
-      if (
-        parsed.tierCap != null &&
-        !['ultralight', 'light', 'balanced', 'heavy'].includes(parsed.tierCap)
-      ) {
+      if (parsed.tierCap != null && !TIER_ORDER.includes(parsed.tierCap)) {
         delete parsed.tierCap;
       }
       // SEC: validate browser path (must be absolute path string if set)

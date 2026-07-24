@@ -18,14 +18,14 @@ export function loadProxyList(source) {
   if (!source || typeof source !== 'string') return { urls: [], weights: new Map() };
 
   let lines;
-  // If source looks like a file path, try reading it
-  if (fs.existsSync(source)) {
+  // Try reading as file first; fall back to comma-separated string
+  try {
     lines = fs
       .readFileSync(source, 'utf8')
       .split('\n')
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith('#'));
-  } else {
+  } catch {
     lines = source
       .split(',')
       .map((s) => s.trim())
