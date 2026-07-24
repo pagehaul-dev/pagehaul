@@ -78,6 +78,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | `src/tests/cli-colors.test.mjs` | ANSI color tests: 2 tests covering --help color output (respects NO_COLOR, respects !isTTY) |
 | `src/tests/config-subcommand.test.mjs` | Config subcommand tests: 3 tests covering config display, config --path, config --raw |
 | `src/tests/doctor.test.mjs` | Doctor subcommand tests: 3 tests covering node version check, config check, network check |
+| `src/tests/init.test.mjs` | Init subcommand tests: 3 tests covering pagehaul init behavior |
 | `src/.npmrc` | npm config hardening: ignore-scripts=true, save-exact=true, provenance=true — supply chain security |
 | `.dockerignore` | Docker build context exclusions — keeps context lean by excluding node_modules, .cache, .git, .github, .claude, vault |
 | `Dockerfile.full` | Full multi-stage Dockerfile (~450MB final): all 4 tiers with Chromium, multi-arch (linux/amd64+arm64), node:24-slim, non-root pagehaul user, HEALTHCHECK, EXPOSE 7717 |
@@ -89,7 +90,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 941 tests
+cd src && npm test                    # Lint + format + 951 tests
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -116,7 +117,7 @@ docker build -f Dockerfile.full -t pagehaul/scrape:full .  # Build full image
 ## Testing
 
 ```bash
-cd src && npm test    # Run all tests (includes ESLint + Prettier + 941 tests: unit, regression, adversarial, security, performance, edge-cases, e2e, reliability)
+cd src && npm test    # Run all tests (includes ESLint + Prettier + 951 tests: unit, regression, adversarial, security, performance, edge-cases, e2e, reliability)
 cd src && npm run test:fast    # Fast subset: unit tests only (excludes integration, regression, adversarial, E2E smoke)
 cd src && npm run test:regression    # Issue-traced regression tests (20 tests)
 cd src && npm run test:adversarial    # Hostile input tests (107 tests)
