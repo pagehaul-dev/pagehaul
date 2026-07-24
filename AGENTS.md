@@ -71,14 +71,8 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | `src/lib/session.mjs` | Persistent browser sessions with cookie jar (Playwright userDataDir) |
 | `src/lib/turnstile.mjs` | Cloudflare Turnstile/interstitial solver (best-effort, isolated module) |
 | `src/lib/doctor.mjs` | Environment diagnostics (doctor subcommand): 6 checks (Node.js version via compareVersions, config file/values, browser via selectBrowser, network with 5s AbortSignal.timeout, RAM thresholds, SSRF self-test). Follows _real* + public wrapper testability pattern from extract.mjs |
-| `src/lib/completions.mjs` | Shell completion generators for bash, zsh, fish. Derives all flags from SUBCOMMAND_FLAGS export (single source of truth) plus --help. Flag value completions for --tier, --format, --browser, --wait-until only. Generates bash (compgen/complete), zsh (compadd/compdef), fish (complete -c) scripts. Returns empty string for unknown shells |
-| `src/lib/config.mjs` | Config file support: `loadConfig()` loads `scrape.config.json` from cwd or `~/.scrape/config.json`, merged with `DEFAULTS` export (tier, format, timeout, waitUntil, proxy, concurrency, tierCap, noCache, noRateLimit, verbose, quiet, headers, browser). CLI flags always override config file values |
+| `src/lib/completions.mjs` | Shell completion generators for bash, zsh, fish. Subcommands sourced from SUBCOMMANDS set. Per-subcommand flags from SUBCOMMAND_FLAGS export. Flag value completions for --tier, --format, --browser, --wait-until. Generates bash (compgen/complete), zsh (compadd/compdef), fish (complete -c) scripts. Returns empty string for unknown shells |
 | `src/tests/completions.test.mjs` | Shell completion tests: 5 tests covering bash/zsh/fish output format, subcommand presence in all shells, unknown shell returns empty. Commit 57f6664 |
-| `src/tests/cli-bugfixes.test.mjs` | CLI bugfix tests: 10 tests covering unknown flag exit(1), --version format, --help subcommand output, server --host flag, crawl param guards |
-| `src/tests/cli-colors.test.mjs` | ANSI color tests: 2 tests covering --help color output (respects NO_COLOR, respects !isTTY) |
-| `src/tests/config-subcommand.test.mjs` | Config subcommand tests: 3 tests covering config display, config --path, config --raw |
-| `src/tests/doctor.test.mjs` | Doctor subcommand tests: 3 tests covering node version check, config check, network check |
-| `src/tests/init.test.mjs` | Init subcommand tests: 3 tests covering pagehaul init behavior |
 | `src/.npmrc` | npm config hardening: ignore-scripts=true, save-exact=true, provenance=true — supply chain security |
 | `.dockerignore` | Docker build context exclusions — keeps context lean by excluding node_modules, .cache, .git, .github, .claude, vault |
 | `Dockerfile.full` | Full multi-stage Dockerfile (~450MB final): all 4 tiers with Chromium, multi-arch (linux/amd64+arm64), node:24-slim, non-root pagehaul user, HEALTHCHECK, EXPOSE 7717 |
@@ -90,7 +84,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 935 tests
+cd src && npm test                    # Lint + format + 941 tests
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -117,7 +111,7 @@ docker build -f Dockerfile.full -t pagehaul/scrape:full .  # Build full image
 ## Testing
 
 ```bash
-cd src && npm test    # Run all tests (includes ESLint + Prettier + 935 tests: unit, regression, adversarial, security, performance, edge-cases, e2e, reliability)
+cd src && npm test    # Run all tests (includes ESLint + Prettier + 941 tests: unit, regression, adversarial, security, performance, edge-cases, e2e, reliability)
 cd src && npm run test:fast    # Fast subset: unit tests only (excludes integration, regression, adversarial, E2E smoke)
 cd src && npm run test:regression    # Issue-traced regression tests (20 tests)
 cd src && npm run test:adversarial    # Hostile input tests (107 tests)
@@ -235,12 +229,6 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - SEC-066 (crawl.mjs): Informational warning when robots.txt checking disabled — `[crawl] robots.txt checking disabled — respect target site policies` logged to stderr.
 - SEC-068 (crawl.mjs): HTML truncation to 500KB per page in crawl results — prevents memory blowup on large pages (news articles with embedded media, etc.). Truncated silently with `slice(0, 500*1024)`.
 - SEC-068 (SECURITY.md): Version pinning strategy documented — exact-pin for exec'd packages (impit 0.14.2, rebrowser-patches 1.0.19), caret-pin for imported libraries (cheerio, dompurify, happy-dom, @mozilla/readability, turndown, playwright-core). Exact-pinning what you exec minimizes supply-chain RCE surface; caret-pinning what you import allows security patches without manual intervention.
-- CLI early dispatch (scrape.mjs): Admin subcommands (doctor, config, completion, init) dispatch before scrape pipeline setup — they don't need browser, proxy, or URL validation. Dynamic imports keep the fast path lightweight.
-- Unknown flags exit(1) (scrape.mjs): Unknown `--flags` cause `process.exit(1)` immediately (was just stderr warning). Catches typos like `--tiem=ultralight` before scraping starts. Multiple unknown flags reported on a single line.
-- Config file precedence (config.mjs): CLI flags > `scrape.config.json` in cwd > `~/.scrape/config.json` > DEFAULTS. Config loaded via `loadConfig()`, never mutated — returns plain object.
-- Doctor checks (doctor.mjs): `runDoctor()` runs 6 sequential checks (Node version, config, browser, network, RAM, SSRF). Follows _real* + public wrapper pattern for testability. Network check uses 5s AbortSignal.timeout.
-- Color in --help (args.mjs): ANSI bold/dim/cyan for --help output — respects `NO_COLOR` env var and `!isTTY`. No new dependency, manual ANSI escape codes.
-- `pagehaul config` subcommand: Shows current config path and merged values. `--path` prints config file location, `--raw` prints raw JSON.
 
 ### Scrapling Gap Closure Plan — Design Decisions
 
