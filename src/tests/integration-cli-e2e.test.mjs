@@ -70,6 +70,10 @@ describe('INT-002: --help output', () => {
     assert.ok(stdout.includes('crawl'), 'should list crawl subcommand');
     assert.ok(stdout.includes('extract'), 'should list extract subcommand');
     assert.ok(stdout.includes('map'), 'should list map subcommand');
+    assert.match(stdout, /doctor/);
+    assert.match(stdout, /config/);
+    assert.match(stdout, /completion/);
+    assert.match(stdout, /init/);
   });
 });
 
