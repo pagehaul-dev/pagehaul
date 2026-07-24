@@ -4,6 +4,7 @@
 // Uses native fetch() — no dependencies.
 
 import { validateUrl, validateFinalUrl, redactUrl } from './ssrf.mjs';
+import { MAX_HOPS } from './constants.mjs';
 
 // ─── DOMAIN CACHE ─────────────────────────────────────────────────────────────
 // why: batch mode scrapes many URLs per domain — fetching robots.txt once per domain
@@ -14,8 +15,6 @@ import { validateUrl, validateFinalUrl, redactUrl } from './ssrf.mjs';
 // why: fetch() follows redirects automatically without re-checking SSRF per hop.
 // An attacker-controlled redirect chain can reach 169.254.169.254 (cloud metadata).
 // This mirrors the redirect loop in fetchLight/fetchUltraLight (fetch.mjs).
-
-const MAX_HOPS = 10;
 
 async function _safeFetchWithRedirects(url, opts = {}) {
   let currentUrl = url;

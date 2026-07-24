@@ -16,6 +16,7 @@ import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
 import { createLogger } from './logger.mjs';
 import { applyRebrowserPatches } from './patches.mjs';
+import { MAX_BODY_SIZE } from './constants.mjs';
 
 const _browserLog = createLogger({ module: 'browser' });
 
@@ -77,6 +78,13 @@ function recordBrowserFailure(engineName) {
 function recordBrowserSuccess(engineName) {
   _circuitBreakers.delete(engineName);
 }
+
+// test-only exports — underscore prefix matches _trackBrowser convention
+export {
+  checkCircuitBreaker as _checkCircuitBreaker,
+  recordBrowserFailure as _recordBrowserFailure,
+  recordBrowserSuccess as _recordBrowserSuccess,
+};
 
 /**
  * Trigger shutdown: abort in-flight requests, force-close active browsers.
@@ -378,7 +386,6 @@ export async function extractFromContext(context, url, opts = {}) {
   const html = await page.content();
 
   // why: 50MB DOM cap — matches HTTP tier MAX_BODY_SIZE, prevents OOM during serialization
-  const MAX_BODY_SIZE = 50 * 1024 * 1024;
   if (html.length > MAX_BODY_SIZE)
     throw new Error(`DOM exceeds 50MB limit (${(html.length / 1024 / 1024).toFixed(1)}MB)`);
 
@@ -592,3 +599,6 @@ export async function scrapeHeavy(url, options = {}) {
     blockPatterns: HEAVY_BLOCK_PATTERNS,
   });
 }
+
+// test-only export — launchScrape needs integration testing for proxy creds, WebRTC, circuit breaker
+export { launchScrape };
