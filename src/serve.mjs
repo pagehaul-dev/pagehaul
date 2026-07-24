@@ -16,7 +16,7 @@ import { VERSION } from './lib/version.mjs';
 import { fetchSitemap } from './lib/robots.mjs';
 import { recordScrape, handleMetricsResponse } from './lib/metrics.mjs';
 import { createLogger } from './lib/logger.mjs';
-import { PagehaulError } from './lib/errors.mjs';
+import { PagehaulError, SSRF_BLOCKED } from './lib/errors.mjs';
 import { scrapeUrl } from './lib/scrape.mjs';
 const log = createLogger({ module: 'serve' });
 
@@ -331,7 +331,7 @@ async function handleScrape(req, res) {
       return jsonRes(res, 400, {
         ok: false,
         error: `URL blocked by SSRF protection — ${redactUrl(params.url)}`,
-        code: 'SSRF_BLOCKED',
+        code: SSRF_BLOCKED,
       });
     }
 
@@ -403,7 +403,7 @@ async function handleExtract(req, res) {
     return jsonRes(res, 400, {
       ok: false,
       error: `URL blocked by SSRF protection — ${redactUrl(url)}`,
-      code: 'SSRF_BLOCKED',
+      code: SSRF_BLOCKED,
     });
   }
 
@@ -451,7 +451,7 @@ async function handleMap(req, res) {
     return jsonRes(res, 400, {
       ok: false,
       error: `URL blocked by SSRF protection — ${redactUrl(url)}`,
-      code: 'SSRF_BLOCKED',
+      code: SSRF_BLOCKED,
     });
   }
 
@@ -518,7 +518,7 @@ async function handleCrawl(req, res) {
     return jsonRes(res, 400, {
       ok: false,
       error: `URL blocked by SSRF protection — ${redactUrl(url)}`,
-      code: 'SSRF_BLOCKED',
+      code: SSRF_BLOCKED,
     });
   }
 
@@ -724,6 +724,10 @@ export async function startServer({ port = 7717, host } = {}) {
 }
 
 export { parseQuery, addCors, handleRequest, scrapeUrl, VERSION };
+// test-only: allows toggling auth requirement without starting a real server
+export function _setAuthRequired(v) {
+  _authRequired = v;
+}
 
 // why: guard prevents startServer from running when imported by scrape.mjs or tests
 if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
