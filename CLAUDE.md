@@ -2,7 +2,7 @@
 
 ## Identity
 
-Lightweight web scraper CLI for AI agents and servers. 4-tier auto-escalation (ultralight→light→balanced→heavy), LLM-friendly Markdown/HTML/JSON output. Runs on $5 VPS, laptop, or Android/Termux (2.7GB RAM min). 10 npm dependencies, ~10-50MB idle RAM. MIT license.
+Lightweight web scraper CLI for AI agents and servers. 4-tier auto-escalation (ultralight→light→balanced→heavy), LLM-friendly Markdown/HTML/JSON output. Runs on $5 VPS, laptop, or Android/Termux (2.7GB RAM min). 8 npm dependencies, ~10-50MB idle RAM. MIT license.
 
 ## Architecture
 
@@ -31,7 +31,7 @@ MCP: lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 935 tests
+cd src && npm test                    # Lint + format + 951 tests
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
