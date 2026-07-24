@@ -18,7 +18,7 @@ const OOM_RE = /out of memory|OOM|heap\s+(size|limit|exceed|out|overflow)|killed
  * @param {number} [opts.intervalMs=1500] - Minimum ms between requests
  * @returns {Function} Async rate-limit function
  */
-export function createRateLimiter({ intervalMs = DEFAULT_RATE_LIMIT_MS } = {}) {
+function createRateLimiter({ intervalMs = DEFAULT_RATE_LIMIT_MS } = {}) {
   let nextAllowedTime = 0;
   return async function rateLimit() {
     const now = Date.now();
