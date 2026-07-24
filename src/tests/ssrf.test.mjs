@@ -212,3 +212,33 @@ describe('DNS cache — security', () => {
     assert.equal(stillBlocked, false, 'blocked entry must survive LRU eviction');
   });
 });
+
+// SSRF bypass vectors — integer and hex-encoded IPs
+describe('SSRF bypass vectors', () => {
+  it('blocks integer-form IP (127.0.0.1 = 2130706433)', async () => {
+    clearDnsCache();
+    // 127.0.0.1 in decimal = 2130706433
+    assert.ok(!(await validateUrl('http://2130706433/admin')));
+  });
+
+  it('blocks integer-form IP (10.0.0.1 = 167772161)', async () => {
+    clearDnsCache();
+    // 10.0.0.1 in decimal = 167772161
+    assert.ok(!(await validateUrl('http://167772161/admin')));
+  });
+
+  it('blocks hex-form IP (0x7f000001 = 127.0.0.1)', async () => {
+    clearDnsCache();
+    assert.ok(!(await validateUrl('http://0x7f000001/admin')));
+  });
+
+  it('blocks octal-form IP (0177.0.0.1 = 127.0.0.1)', async () => {
+    clearDnsCache();
+    assert.ok(!(await validateUrl('http://0177.0.0.1/admin')));
+  });
+
+  it('blocks mixed-notation (0x7f.0.0.1 = 127.0.0.1)', async () => {
+    clearDnsCache();
+    assert.ok(!(await validateUrl('http://0x7f.0.0.1/admin')));
+  });
+});

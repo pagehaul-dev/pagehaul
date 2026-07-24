@@ -67,7 +67,7 @@ export function normalizeUrl(url) {
  * @param {string} [selector] - Optional CSS selector for scoped extraction
  * @returns {string} Cache key safe for filenames
  */
-function getCacheKey(url, tier, format, selector) {
+export function getCacheKey(url, tier, format, selector) {
   return createHash('sha256')
     .update(`${normalizeUrl(url)}|${tier}|${format}|${selector || ''}`)
     .digest('hex')

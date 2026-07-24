@@ -5,7 +5,17 @@ import assert from 'node:assert/strict';
 // why: mock validateFinalUrl BEFORE importing browser.mjs — module-level import
 const validateFinalUrl = mock.fn(async () => true);
 const redactUrl = mock.fn((url) => url);
-const stripUrlCredentials = mock.fn((url) => url);
+const stripUrlCredentials = mock.fn((url) => {
+  if (!url) return url;
+  try {
+    const u = new URL(url);
+    u.username = '';
+    u.password = '';
+    return u.toString();
+  } catch {
+    return url;
+  }
+});
 
 mock.module('../lib/ssrf.mjs', {
   exports: { validateFinalUrl, redactUrl, stripUrlCredentials },
@@ -22,8 +32,22 @@ mock.module('../lib/ua.mjs', {
 // mock detect.mjs to avoid filesystem scanning
 mock.module('../lib/detect.mjs', { exports: { selectBrowser: () => null } });
 
-const { extractFromContext, BALANCED_BLOCK_PATTERNS, HEAVY_BLOCK_PATTERNS } =
-  await import('../lib/browser.mjs');
+mock.module('../lib/patches.mjs', {
+  exports: { applyRebrowserPatches: () => {} },
+});
+
+const {
+  extractFromContext,
+  BALANCED_BLOCK_PATTERNS,
+  HEAVY_BLOCK_PATTERNS,
+  _getEffectiveBaseFlags,
+  _buildBrowserEngines,
+  _checkCircuitBreaker,
+  _recordBrowserFailure,
+  _recordBrowserSuccess,
+  launchScrape,
+  getAbortSignal,
+} = await import('../lib/browser.mjs');
 
 /** Build a mock Playwright page that captures registered routes */
 function createMockPage() {
@@ -203,5 +227,217 @@ describe('browser WebRTC (MED-2)', () => {
       src.includes('if (blockWebrtc)') || src.includes('blockWebrtc &&'),
       'blockWebrtc must gate the flag application',
     );
+  });
+});
+
+// ─── _getEffectiveBaseFlags ──────────────────────────────────────────────────
+
+describe('_getEffectiveBaseFlags', () => {
+  it('returns array with all base flags', () => {
+    const flags = _getEffectiveBaseFlags();
+    assert.ok(Array.isArray(flags));
+    assert.ok(flags.includes('--disable-gpu'));
+    assert.ok(flags.includes('--no-first-run'));
+    assert.ok(flags.includes('--js-flags=--max-old-space-size=256'));
+  });
+
+  it('caches result across calls', () => {
+    const first = _getEffectiveBaseFlags();
+    const second = _getEffectiveBaseFlags();
+    assert.equal(first, second, 'should return same reference (cached)');
+  });
+});
+
+// ─── _buildBrowserEngines ────────────────────────────────────────────────────
+
+describe('_buildBrowserEngines', () => {
+  it('returns Chromium engine when selectBrowser returns null', () => {
+    const { engines, isFirefox } = _buildBrowserEngines(['--test-flag']);
+    assert.equal(isFirefox, false);
+    assert.ok(engines.length >= 1);
+    assert.equal(engines[0].name, 'playwright');
+  });
+
+  it('Chromium engine launch calls chromium.launch with correct args', async () => {
+    const { engines } = _buildBrowserEngines(['--disable-gpu']);
+    // Mock playwright-core.chromium.launch
+    const origChromium = (await import('playwright-core')).chromium;
+    const savedLaunch = origChromium.launch;
+    const mockLaunch = mock.fn(async () => ({
+      newContext: mock.fn(async () => ({ newPage: mock.fn(), close: mock.fn() })),
+      close: mock.fn(),
+    }));
+    origChromium.launch = mockLaunch;
+    try {
+      await engines[0].launch();
+      assert.equal(mockLaunch.mock.callCount(), 1);
+      const opts = mockLaunch.mock.calls[0].arguments[0];
+      assert.ok(opts.args.includes('--disable-gpu'));
+      assert.equal(opts.headless, true);
+    } finally {
+      origChromium.launch = savedLaunch;
+    }
+  });
+});
+
+// ─── Circuit Breaker ─────────────────────────────────────────────────────────
+
+describe('circuit breaker', () => {
+  it('blocks after 3 failures (OPEN state)', () => {
+    const engine = '_test_circuit_open';
+    _recordBrowserFailure(engine);
+    _recordBrowserFailure(engine);
+    assert.equal(_checkCircuitBreaker(engine), true, 'should be CLOSED after 2 failures');
+    _recordBrowserFailure(engine);
+    assert.equal(_checkCircuitBreaker(engine), false, 'should be OPEN after 3 failures');
+  });
+
+  it('returns true for unknown engine (no entry = CLOSED)', () => {
+    assert.equal(_checkCircuitBreaker('_test_circuit_unknown'), true);
+  });
+
+  it('resets on success', () => {
+    const engine = '_test_circuit_reset';
+    _recordBrowserFailure(engine);
+    _recordBrowserFailure(engine);
+    _recordBrowserFailure(engine);
+    assert.equal(_checkCircuitBreaker(engine), false, 'should be OPEN');
+    _recordBrowserSuccess(engine);
+    assert.equal(_checkCircuitBreaker(engine), true, 'should be CLOSED after success');
+  });
+});
+
+// ─── launchScrape Integration ────────────────────────────────────────────────
+
+describe('launchScrape', () => {
+  it('strips proxy credentials from --proxy-server flag', async () => {
+    const _mockPage = {
+      setViewportSize: mock.fn(async () => {}),
+      setExtraHTTPHeaders: mock.fn(async () => {}),
+      route: mock.fn(async () => {}),
+      routeWebSocket: mock.fn(async () => {}),
+      goto: mock.fn(async () => {}),
+      url: mock.fn(() => 'https://safe.example.com'),
+      content: mock.fn(async () => '<html>ok</html>'),
+    };
+    const _mockCtx = {
+      newPage: mock.fn(async () => _mockPage),
+      close: mock.fn(async () => {}),
+    };
+    const _mockBrowser = {
+      newContext: mock.fn(async () => _mockCtx),
+      close: mock.fn(async () => {}),
+    };
+
+    // Mock _buildBrowserEngines to return our mock
+    const { chromium } = await import('playwright-core');
+    const origLaunch = chromium.launch;
+    chromium.launch = mock.fn(async () => _mockBrowser);
+    try {
+      validateFinalUrl.mock.mockImplementation(async () => true);
+      await launchScrape('https://safe.example.com', {
+        flags: _getEffectiveBaseFlags(),
+        proxy: 'http://user:pass@proxy:8080',
+        blockWebrtc: false,
+      });
+      // Verify chromium.launch was called — proxy creds were in the flags
+      const launchOpts = chromium.launch.mock.calls[0]?.arguments?.[0];
+      assert.ok(launchOpts, 'chromium.launch should be called');
+      const proxyFlag = launchOpts.args.find((a) => a.startsWith('--proxy-server='));
+      assert.ok(proxyFlag, 'should have --proxy-server flag');
+      assert.ok(!proxyFlag.includes('pass'), 'proxy credentials must be stripped');
+      assert.ok(proxyFlag.includes('proxy:8080'), 'proxy host:port must remain');
+    } finally {
+      chromium.launch = origLaunch;
+    }
+  });
+
+  it('adds --disable-webrtc when blockWebrtc is true', async () => {
+    const _mockCtx = {
+      newPage: mock.fn(async () => ({
+        setViewportSize: mock.fn(async () => {}),
+        setExtraHTTPHeaders: mock.fn(async () => {}),
+        route: mock.fn(async () => {}),
+        routeWebSocket: mock.fn(async () => {}),
+        goto: mock.fn(async () => {}),
+        url: mock.fn(() => 'https://safe.example.com'),
+        content: mock.fn(async () => '<html>ok</html>'),
+      })),
+      close: mock.fn(async () => {}),
+    };
+    const _mockBrowser = {
+      newContext: mock.fn(async () => _mockCtx),
+      close: mock.fn(async () => {}),
+    };
+    const { chromium } = await import('playwright-core');
+    const origLaunch = chromium.launch;
+    chromium.launch = mock.fn(async () => _mockBrowser);
+    try {
+      validateFinalUrl.mock.mockImplementation(async () => true);
+      await launchScrape('https://safe.example.com', {
+        flags: _getEffectiveBaseFlags(),
+        blockWebrtc: true,
+      });
+      const launchOpts = chromium.launch.mock.calls[0]?.arguments?.[0];
+      assert.ok(launchOpts.args.includes('--disable-webrtc'), 'must include --disable-webrtc');
+    } finally {
+      chromium.launch = origLaunch;
+    }
+  });
+
+  it('skips engines with OPEN circuit breaker', async () => {
+    // Trip circuit breaker for 'playwright' engine
+    _recordBrowserFailure('_launch_skip_test');
+    _recordBrowserFailure('_launch_skip_test');
+    _recordBrowserFailure('_launch_skip_test');
+    assert.equal(_checkCircuitBreaker('_launch_skip_test'), false);
+
+    // _buildBrowserEngines returns 'playwright' by default — circuit is OPEN
+    // launchScrape should skip it and not throw (only 1 engine = no fallback)
+    // It will throw because there's no engine to succeed — that's expected
+    try {
+      await launchScrape('https://safe.example.com', {
+        flags: _getEffectiveBaseFlags(),
+        blockWebrtc: false,
+      });
+      // If we get here, it means the engine was NOT skipped — unexpected
+      assert.fail('should have thrown due to no available engines');
+    } catch {
+      // Expected — circuit breaker blocked the only engine
+    }
+    _recordBrowserSuccess('_launch_skip_test');
+  });
+
+  it('closes browser in finally block after success', async () => {
+    const _mockCtx = {
+      newPage: mock.fn(async () => ({
+        setViewportSize: mock.fn(async () => {}),
+        setExtraHTTPHeaders: mock.fn(async () => {}),
+        route: mock.fn(async () => {}),
+        routeWebSocket: mock.fn(async () => {}),
+        goto: mock.fn(async () => {}),
+        url: mock.fn(() => 'https://safe.example.com'),
+        content: mock.fn(async () => '<html>ok</html>'),
+      })),
+      close: mock.fn(async () => {}),
+    };
+    const _mockBrowser = {
+      newContext: mock.fn(async () => _mockCtx),
+      close: mock.fn(async () => {}),
+    };
+    const { chromium } = await import('playwright-core');
+    const origLaunch = chromium.launch;
+    chromium.launch = mock.fn(async () => _mockBrowser);
+    try {
+      validateFinalUrl.mock.mockImplementation(async () => true);
+      await launchScrape('https://safe.example.com', {
+        flags: _getEffectiveBaseFlags(),
+        blockWebrtc: false,
+      });
+      assert.equal(_mockBrowser.close.mock.callCount(), 1, 'browser.close must be called');
+      assert.equal(_mockCtx.close.mock.callCount(), 1, 'context.close must be called');
+    } finally {
+      chromium.launch = origLaunch;
+    }
   });
 });

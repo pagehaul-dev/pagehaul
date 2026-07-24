@@ -14,7 +14,6 @@ function createMockPage(evaluateResult = { type: null, selector: null }) {
   return {
     evaluate: mock.fn(async () => evaluateResult),
     $: mock.fn(async () => null),
-    $: mock.fn(async () => null),
     boundingBox: mock.fn(async () => null),
     waitForFunction: mock.fn(async () => {}),
     mouse: {
@@ -180,5 +179,103 @@ describe('handleCloudflareChallenge', () => {
     // should have logged success
     const successLog = log.mock.calls.find((c) => c.arguments[0].includes('succeeded'));
     assert.ok(successLog, 'should log solve succeeded');
+  });
+
+  it('logs when solve attempted but challenge persists', async () => {
+    const page = createMockPage();
+    // Always detect challenge (never resolves)
+    page.evaluate.mock.mockImplementation(async () => ({
+      type: 'interstitial',
+      selector: '#challenge-running',
+    }));
+    page.$.mock.mockImplementation(async (sel) => {
+      if (sel === '#challenge-stage input[type="checkbox"]') {
+        return { boundingBox: async () => ({ x: 10, y: 10, width: 20, height: 20 }) };
+      }
+      return null;
+    });
+    page.waitForFunction.mock.mockImplementation(async () => {});
+    page.content.mock.mockImplementation(async () => '<html>still challenged</html>');
+    const log = mock.fn();
+
+    await handleCloudflareChallenge(page, 'https://example.com', {
+      maxAttempts: 2,
+      timeBudget: 60000,
+      log,
+    });
+    const persistLog = log.mock.calls.find((c) => c.arguments[0].includes('persists'));
+    assert.ok(persistLog, 'should log challenge persists');
+  });
+});
+
+// ─── Turnstile auto-solve and fallback paths ──────────────────────────────────
+
+describe('solveTurnstileChallenge — turnstile type', () => {
+  it('returns true when auto-solve via waitForFunction succeeds', async () => {
+    const page = createMockPage();
+    // waitForFunction resolves = auto-solve worked
+    page.waitForFunction.mock.mockImplementation(async () => {});
+    const result = await solveTurnstileChallenge(page, 'turnstile', 'iframe[src*="challenges"]');
+    assert.equal(result, true);
+  });
+
+  it('returns true when fallback click succeeds (waitForFunction rejects, element has box)', async () => {
+    const page = createMockPage();
+    // waitForFunction rejects = auto-solve didn't work
+    page.waitForFunction.mock.mockImplementation(async () => {
+      throw new Error('timeout');
+    });
+    // $ returns an element with a bounding box
+    page.$.mock.mockImplementation(async () => ({
+      boundingBox: async () => ({ x: 10, y: 10, width: 50, height: 50 }),
+    }));
+    const result = await solveTurnstileChallenge(page, 'turnstile', 'div.cf-turnstile');
+    assert.equal(result, true);
+  });
+
+  it('returns false when no element found for fallback click', async () => {
+    const page = createMockPage();
+    // waitForFunction rejects
+    page.waitForFunction.mock.mockImplementation(async () => {
+      throw new Error('timeout');
+    });
+    // $ returns null — no element to click
+    page.$.mock.mockImplementation(async () => null);
+    const result = await solveTurnstileChallenge(page, 'turnstile', 'div.missing');
+    assert.equal(result, false);
+  });
+
+  it('returns false when element has no bounding box', async () => {
+    const page = createMockPage();
+    page.waitForFunction.mock.mockImplementation(async () => {
+      throw new Error('timeout');
+    });
+    // $ returns element but boundingBox returns null
+    page.$.mock.mockImplementation(async () => ({
+      boundingBox: async () => null,
+    }));
+    const result = await solveTurnstileChallenge(page, 'turnstile', 'div.cf-turnstile');
+    assert.equal(result, false);
+  });
+});
+
+// ─── Interstitial waitForFunction timeout (catch block) ───────────────────────
+
+describe('_solveInterstitial — timeout catch path', () => {
+  it('returns true when checkbox found but waitForFunction times out', async () => {
+    const page = createMockPage();
+    // checkbox found with bounding box
+    page.$.mock.mockImplementation(async (sel) => {
+      if (sel === '#challenge-stage input[type="checkbox"]') {
+        return { boundingBox: async () => ({ x: 10, y: 10, width: 20, height: 20 }) };
+      }
+      return null;
+    });
+    // waitForFunction rejects (timeout) — the .catch(() => {}) should swallow it
+    page.waitForFunction.mock.mockImplementation(async () => {
+      throw new Error('Timeout 10000ms exceeded');
+    });
+    const result = await solveTurnstileChallenge(page, 'interstitial', '#challenge-running');
+    assert.equal(result, true, 'should still return true after waitForFunction timeout');
   });
 });
