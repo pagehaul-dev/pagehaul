@@ -771,8 +771,9 @@ describe('/crawl tierHint', () => {
 describe('/crawl error path', () => {
   it('returns error JSONL on crawl failure', async () => {
     _resetScrapeMocks();
-    _mockCrawl.mock.mockImplementation(async () => {
+    _mockCrawl.mock.mockImplementation(async function* () {
       throw new Error('network error');
+      yield undefined; // eslint-disable-line no-unreachable -- generator must have yield
     });
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/crawl?url=https://example.com', 'ep-crawl-err'), res);

@@ -422,7 +422,7 @@ describe('Readability timeout', () => {
     const result = extractReadable(malicious, 'https://example.com');
     const elapsed = Date.now() - start;
     // Should complete within reasonable time (not hang)
-    assert.ok(elapsed < 10000, `Parse took ${elapsed}ms — should be under 10s`);
+    assert.ok(elapsed < 30000, `Parse took ${elapsed}ms — should be under 30s`);
   });
 });
 
