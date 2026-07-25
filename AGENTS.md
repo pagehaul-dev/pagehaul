@@ -54,7 +54,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | `src/lib/args.mjs` | CLI argument parsing: parseArgs, printHelp, printSubcommandHelp, SUBCOMMANDS, DEPRECATED_FLAGS, SUBCOMMAND_FLAGS. Extracted from scrape.mjs. Color helper with ANSI bold/dim/cyan for --help output (respects NO_COLOR and !isTTY). Enhanced printSubcommandHelp: serve help lists 6 endpoints (/scrape, /crawl, /extract, /map, /health, /), crawl help uses correct throttle default "0 = disabled" (was "2000ms"). printHelp for doctor/config/completion/init subcommands |
 | `src/lib/mcp.mjs` | MCP server (4 tools) over stdio. Imports scrapeUrl from lib/scrape.mjs (was serve.mjs). Generic error responses hide internals from clients (SEC-027), readline sequential stdin processing eliminates buffer race condition (SEC-009), Number coercion + isNaN + range guards on crawl params to reject non-numeric/negative depth/maxPages/delay, _withTimeout (120s) prevents stuck handlers from blocking subsequent requests — clearTimeout in finally block prevents timer leak. SEC-044: crawl memory cap (50 results or 10MB cumulative JSON, strips html field from results). SEC-051: sanitized error responses via safeMsg construction. SEC-052: prototype guard on tierHint Object.entries. rl.on('error', gracefulShutdown) handler for readline errors. process-level unhandledRejection/uncaughtException handlers — uncaughtException calls process.exit(1) |
 | `src/lib/engine.mjs` | Tier engine: autoEscalate, TIER_ORDER, TIER_FETCH, getRetryCount, VALID_TIERS, VALID_FORMATS |
-| `src/lib/errors.mjs` | Structured error codes: PagehaulError class with machine-readable codes (SSRF_BLOCKED, FETCH_FAILED, TIER_FAILED, etc.), HTTP status mapping (CODE_TO_STATUS), createError factory. Exports SSRF_BLOCKED constant used by serve.mjs (replaces local string). Used by HTTP/MCP entry points for status code mapping without fragile regex |
+| `src/lib/errors.mjs` | Structured error codes: PagehaulError class with machine-readable codes (SSRF_BLOCKED, FETCH_FAILED, TIER_FAILED, etc.), HTTP status mapping (CODE_TO_STATUS), createError factory. Exports SSRF_BLOCKED constant used by serve.mjs (replaces local string for side-effect-free comparison). Used by HTTP/MCP entry points for status code mapping without fragile regex |
 | `src/lib/index.d.ts` | TypeScript type declarations for public API: CrawlOptions, CrawlResult, WafResult, scrapeUrl, crawl (AsyncGenerator), autoEscalate, getRetryCount, extractStructured, parseExtractSpec, formatOutput, validateUrl, redactUrl, clearDnsCache, stripUrlCredentials, validatePath, fetchSitemap, detectWaf, and VERSION |
 | `src/lib/logger.mjs` | Structured JSON logging: createLogger({module}) factory, opt-in via JSON_LOG=true. Backward-compatible callable interface |
 | `src/lib/metrics.mjs` | Prometheus /metrics endpoint: uptime, request counts (ok/error), active scrapes, RSS memory. Text format, no new dependencies |
@@ -63,7 +63,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | `src/lib/browser-pool.mjs` | Browser pool: createBrowserPool, closeBrowserPool (reuses one Chromium with incognito contexts). Proxy credential stripping uses stripUrlCredentials from ssrf.mjs (was inline URL parsing) |
 | `src/lib/patches.mjs` | rebrowser-patches helper: applyRebrowserPatches(idempotent, Chromium-only). Extracted from browser.mjs (commit 82204fb). SEC-041: version allowlist (v1.0.19 only) prevents supply-chain RCE |
 | `src/lib/ssrf.mjs` | SSRF protection (DNS + net.BlockList). stripUrlCredentials (consolidated from 2 identical credential strippers). validatePath (shared path traversal guard). DNS cache TTL 5s (reduced from 30s) |
-| `src/lib/constants.mjs` | Shared numeric constants: MAX_HOPS=10, MAX_BODY_SIZE=50MB. Imported by browser.mjs, fetch.mjs, robots.mjs — single source of truth to prevent drift |
+| `src/lib/constants.mjs` | Shared numeric constants: MAX_HOPS=10 (max redirect hops per request), MAX_BODY_SIZE=50MB (OOM prevention ceiling). Imported by browser.mjs, fetch.mjs, robots.mjs — single source of truth to prevent drift |
 | `src/lib/format.mjs` | DOMPurify + Readability + turndown output |
 | `src/lib/crawl.mjs` | BFS crawl engine (async generator). SEC-052: prototype guard on tierHint. SEC-064: crawl progress logging (start + completion with stats). SEC-066: informational warning when robots.txt checking disabled, checkpoint v2 depth restore. SEC-068: HTML truncation to 500KB per page to prevent memory blowup |
 | `src/lib/extract.mjs` | Structured CSS extraction |
@@ -85,7 +85,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 941 tests
+cd src && npm test                    # Lint + format + 915 tests (add PAGEHAUL_E2E=1 for +16 E2E)
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -112,7 +112,7 @@ docker build -f Dockerfile.full -t pagehaul/scrape:full .  # Build full image
 ## Testing
 
 ```bash
-cd src && npm test    # Run all tests (includes ESLint + Prettier + 941 tests: unit, regression, adversarial, security, performance, edge-cases, e2e, reliability)
+cd src && npm test    # Run all tests (includes ESLint + Prettier + 915 tests: unit, regression, adversarial, security, performance, edge-cases, reliability; add PAGEHAUL_E2E=1 for +16 E2E)
 cd src && npm run test:fast    # Fast subset: unit tests only (excludes integration, regression, adversarial, E2E smoke)
 cd src && npm run test:regression    # Issue-traced regression tests (20 tests)
 cd src && npm run test:adversarial    # Hostile input tests (107 tests)
