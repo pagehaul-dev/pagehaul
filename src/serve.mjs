@@ -691,7 +691,11 @@ export async function startServer({ port = 7717, host } = {}) {
     server.close(() => process.exit(0));
     const forceExit = setTimeout(() => {
       try {
-        execFileSync('pkill', ['-f', 'chromium.*--headless'], { stdio: 'ignore' });
+        execFileSync(
+          'pkill',
+          ['-f', 'chromium.*--headless', '-u', String(process.getuid?.() ?? 0)],
+          { timeout: 2000, stdio: 'ignore' },
+        );
       } catch {}
       process.exit(1);
     }, 10_000);
