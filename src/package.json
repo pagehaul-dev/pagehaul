@@ -20,7 +20,8 @@
     "LICENSE",
     "README.md",
     "CHANGELOG.md",
-    "SECURITY.md"
+    "SECURITY.md",
+    "QUICKSTART.md"
   ],
   "bin": {
     "pagehaul": "./pagehaul.mjs"
