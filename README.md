@@ -149,7 +149,7 @@ Auto mode tries each tier in order and stops at the first one that passes the qu
 
 ## API Reference
 
-Import from `pagehaul` for programmatic use (13 exports):
+Import from `pagehaul` for programmatic use (16 exports):
 
 ```js
 import {
@@ -162,8 +162,11 @@ import {
   parseExtractSpec,
   validateUrl,
   redactUrl,
+  stripUrlCredentials,
+  validatePath,
   clearDnsCache,
   fetchSitemap,
+  detectWaf,
   getRetryCount,
   VERSION,
 } from "pagehaul";
@@ -295,10 +298,17 @@ Create `scrape.config.json` in your project root:
 {
   "tier": "auto",
   "format": "markdown",
-  "timeout": 20000,
-  "checkRobots": false,
-  "crawlDepth": 2,
-  "crawlMaxPages": 50
+  "timeout": null,
+  "waitUntil": null,
+  "proxy": null,
+  "concurrency": 1,
+  "tierCap": null,
+  "noCache": false,
+  "noRateLimit": false,
+  "verbose": false,
+  "quiet": false,
+  "headers": [],
+  "browser": "auto"
 }
 ```
 

@@ -339,7 +339,7 @@ cd src && node --test tests/integration-scrape.test.mjs --test-name-pattern="fil
 | OnePlus 12 | 16GB | 14 | 149.x | | |
 | Xiaomi Pad 6 | 8GB | 13 | 149.x | | Tablet form factor |
 
-Run all functional tests (TF-01 through TF-17) on each device before creating a release.
+Run all functional tests (TF-01 through TF-26) on each device before creating a release.
 
 ---
 

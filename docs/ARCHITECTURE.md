@@ -7,7 +7,7 @@ scrape.sh (bash wrapper)
   Sources .env, sets NODE_OPTIONS, calls scrape.mjs
                     │
                     ▼
-scrape.mjs (entry point — ~660 lines)
+scrape.mjs (entry point — 913 lines)
   CLI Parser → Config → Browser Detection → Proxy List → SSRF Check → Rate Limiter → Cache Check
                                     │
                     ┌───────────────┴───────────────┐
@@ -51,8 +51,8 @@ scrape.mjs (entry point — ~660 lines)
 
 ```
 src/
-├── scrape.mjs          Entry point: CLI, dispatch, auto-scrape, batch (~660 lines)
-├── serve.mjs           HTTP server: startServer, parseQuery, CORS, SSRF (~200 lines)
+├── scrape.mjs          Entry point: CLI, dispatch, auto-scrape, batch (913 lines)
+├── serve.mjs           HTTP server: startServer, parseQuery, CORS, SSRF (742 lines)
 ├── pagehaul.mjs        ESM entry: imports scrape.mjs for programmatic use
 ├── lib/
 │   ├── ssrf.mjs        SSRF protection: validateUrl, validateFinalUrl
@@ -62,7 +62,7 @@ src/
 │   ├── browser.mjs     Browser context: extractFromContext (SSRF-intercepted page.goto), waitForSelector
 │   ├── browser-pool.mjs Browser pool: getBrowser, releaseBrowser — Chromium lifecycle management
 │   ├── engine.mjs      Shared tier engine: TIER_ORDER, TIER_FETCH, autoEscalate (extracted from scrape.mjs)
-│   ├── format.mjs      Output: extractReadable, htmlToMarkdown, cleanHtml, formatOutput, extractTables, addLinkFooter, extractMetadata
+│   ├── format.mjs      Output: extractReadable, htmlToMarkdown, cleanHtml, formatOutput, extractTables, extractMetadata
 │   ├── retry.mjs       Error handling: withRetry (classification), rateLimit
 │   ├── config.mjs      Config file loading: loadConfig (cwd + ~/.scrape/config.json, defaults incl browser:'auto')
 │   ├── detect.mjs      Browser detection: detectBrowsers, selectBrowser, formatBrowserList, printBrowserInfo (Chrome/Chromium/Firefox/Edge)
@@ -85,8 +85,7 @@ src/
 │   ├── cache.test.mjs        Cache: read/write round-trip, TTL expiry, LRU eviction
 │   ├── format.test.mjs       Output: markdown/html/json branches, selector, front matter, link dedup
 │   ├── robots-extra.test.mjs Sitemap fetch: XML parsing, error handling
-│   ├── detect.test.mjs       Browser detection: 22 tests covering PATH/macOS/env overrides, selectBrowser
-│   └── setup-mocks.mjs       Shared mock declarations for engine tests
+│   └── detect.test.mjs       Browser detection: 22 tests covering PATH/macOS/env overrides, selectBrowser
 └── package.json
 ```
 
@@ -197,11 +196,11 @@ User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
 
 | Package | Version | Purpose | License |
 |---------|---------|---------|---------|
-| impit | ^0.14.2 | TLS-compatible HTTP client | MIT |
+| impit | 0.14.3 | TLS-compatible HTTP client | MIT |
 | playwright-core | ^1.60.0 | Browser automation (Chromium/Firefox) | Apache-2.0 |
 | cheerio | ^1.2.0 | HTML parsing for content extraction | MIT |
 | @mozilla/readability | ^0.6.0 | Article content extraction | Apache-2.0 |
 | turndown | ^7.2.4 | HTML-to-Markdown conversion | MIT |
 | dompurify | ^3.4.12 | XSS sanitization for HTML output | MPL-2.0/Apache-2.0 |
-| happy-dom | ^20.10.6 | DOM implementation for DOMPurify | MIT |
-| rebrowser-patches | ^1.0.19 | CDP detection fix for Chromium | MIT |
+| happy-dom | 20.11.1 | DOM implementation for DOMPurify | MIT |
+| rebrowser-patches | 1.0.19 | CDP detection fix for Chromium | MIT |
