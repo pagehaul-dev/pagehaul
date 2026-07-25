@@ -376,8 +376,9 @@ describe('runCrawl', () => {
 
   it('handles crawl errors', async () => {
     _resetAll();
-    _mockCrawl.mock.mockImplementation(async () => {
+    _mockCrawl.mock.mockImplementation(async function* () {
       throw new Error('crawl crashed');
+      yield undefined; // eslint-disable-line no-unreachable -- generator must have yield
     });
     const prevExitCode = process.exitCode;
     await runCrawl({ url: 'https://example.com' });
