@@ -90,7 +90,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 ### Version Pinning Strategy (SEC-068)
 
 Dependencies use two pinning levels based on execution risk:
-- **Exact-pin** (no caret/tilde): packages whose code is `exec`'d at runtime — `impit` (0.14.2), `rebrowser-patches` (1.0.19). Supply-chain compromise of these = full process RCE.
+- **Exact-pin** (no caret/tilde): packages whose code is `exec`'d at runtime — `impit` (0.14.3), `rebrowser-patches` (1.0.19). Supply-chain compromise of these = full process RCE.
 - **Caret-pin** (`^`): packages whose code is imported as a library — `cheerio`, `dompurify`, `happy-dom`, `@mozilla/readability`, `turndown`, `playwright-core`. These run in-memory with no system exec. Caret allows patch updates within semver range.
 
 This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surface; caret-pinning what you import allows security patches without manual intervention.
