@@ -24,7 +24,7 @@ cd ~/scrape && npm install
 If it still fails, try without the heavy packages:
 ```bash
 cd ~/scrape
-npm install playwright-core cheerio @mozilla/readability turndown
+npm install patchright-core cheerio @mozilla/readability turndown
 # You lose: TLS-fingerprinted HTTP (ultralight) and stealth (Chromium)
 # You keep: content cleanup, Markdown, all tiers except stealth
 ```
@@ -37,11 +37,9 @@ Error: Unsupported platform: android
     at /data/data/.../coreBundle.js:28752:13
 ```
 
-**Cause:** `npm update playwright-core` overwrote the Android platform patch.
-
-**Fix:** 
+**Cause:** This error no longer occurs with patchright-core, which includes built-in Android platform support. If you see this, update to the latest version:
 ```bash
-bash ~/scrape/patch-playwright.sh
+cd ~/scrape && npm install
 ```
 
 ### "Cannot find module 'got-scraping'"
@@ -68,7 +66,6 @@ Error: spawn /data/data/com.termux/files/usr/bin/chromium-browser ENOENT
 ```bash
 pkg install chromium -y
 chromium-browser --version  # Verify installation
-bash ~/scrape/patch-playwright.sh  # Re-patch
 ```
 
 ### Chromium crashes ("Out of memory")
@@ -113,7 +110,6 @@ pkill -f firefox            # If using Firefox
 ```bash
 rm -rf ~/scrape/node_modules ~/scrape/package-lock.json
 cd ~/scrape && npm install
-bash ~/scrape/patch-playwright.sh  # Re-patch playwright for Termux
 ```
 
 ### Disk space filling up
@@ -184,9 +180,9 @@ pagehaul auto-detects Chrome, Chromium, Firefox, and Edge. Use `--browser=firefo
 
 ### Firefox stealth not available
 ```
-[config] Stealth: unavailable (rebrowser-patches is Chromium-only)
+[config] Stealth: unavailable (patchright is Chromium-only)
 ```
-This is expected — rebrowser-patches only patches Chromium's CDP fingerprint. Firefox uses playwright's built-in fingerprinting instead. For sites requiring stealth, use Chromium.
+This is expected — patchright stealth only works with Chromium. Firefox uses patchright-core's built-in fingerprinting instead. For sites requiring stealth, use Chromium.
 
 ## Still Stuck?
 

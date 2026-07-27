@@ -61,14 +61,38 @@ const TOOLS = [
     },
     outputSchema: {
       type: 'object',
-      properties: { content: { type: 'string' }, tier: { type: 'string' } },
+      properties: {
+        content: {
+          type: 'string',
+          description:
+            'Scraped content in requested format (markdown/html/json), wrapped in content framing delimiters',
+        },
+        tier: {
+          type: 'string',
+          description: 'Tier used for scraping (ultralight/light/balanced/heavy)',
+        },
+        waf: {
+          type: 'object',
+          description: 'WAF detection result',
+          properties: {
+            detected: { type: 'boolean', description: 'Whether a WAF was detected' },
+            vendor: { type: ['string', 'null'], description: 'WAF vendor name or null' },
+            confidence: { type: 'number', description: 'Detection confidence (0-1)' },
+            evidence: {
+              type: 'array',
+              items: { type: 'string' },
+              description: 'Evidence patterns that matched',
+            },
+          },
+        },
+      },
     },
   },
   {
     name: 'crawl',
     title: 'BFS Crawl',
     description:
-      'BFS crawl starting from a seed URL, returns pages with raw HTML, depth, and discovered links.',
+      'BFS crawl starting from a seed URL, returns pages with depth and discovered links.',
     annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: 'object',
@@ -113,9 +137,13 @@ const TOOLS = [
       items: {
         type: 'object',
         properties: {
-          url: { type: 'string' },
-          html: { type: 'string' },
-          depth: { type: 'number' },
+          url: { type: 'string', description: 'Page URL' },
+          depth: { type: 'number', description: 'Link-follow depth from seed' },
+          links: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Discovered links on this page',
+          },
         },
       },
     },
@@ -140,7 +168,21 @@ const TOOLS = [
     },
     outputSchema: {
       type: 'object',
-      properties: { fields: { type: 'object' }, meta: { type: 'object' } },
+      properties: {
+        fields: {
+          type: 'object',
+          description:
+            'Extracted field values keyed by field name, each with value, selector, offset',
+        },
+        meta: {
+          type: 'object',
+          description: 'Extraction metadata (url, fieldCount)',
+          properties: {
+            url: { type: 'string', description: 'Source URL' },
+            fieldCount: { type: 'number', description: 'Number of fields extracted' },
+          },
+        },
+      },
     },
   },
   {
@@ -219,6 +261,28 @@ const _withTimeout = (promise, ms = 120000) => {
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
+// ─── CONTENT FRAMING ──────────────────────────────────────────────────────────
+// SEC-AUDIT: defense-in-depth against indirect prompt injection in MCP results.
+// Delimiters provide a clear boundary between tool results and external data,
+// helping LLM agents distinguish system output from scraped content.
+const FRAMING_PREFIX = '[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]';
+const FRAMING_SUFFIX = '[END PAGEHAUL OUTPUT]';
+
+const _frameContent = (text) => `${FRAMING_PREFIX}\n${text}\n${FRAMING_SUFFIX}`;
+
+/**
+ * Truncate title and description fields in a JSON-formatted scrape result.
+ * Title capped at 500 chars, description at 1000 chars.
+ * @param {string} jsonStr - JSON string from formatJson
+ * @returns {string} JSON string with truncated fields
+ */
+const _truncateJsonFields = (jsonStr) => {
+  const parsed = JSON.parse(jsonStr);
+  if (parsed.title) parsed.title = parsed.title.slice(0, 500);
+  if (parsed.description) parsed.description = parsed.description.slice(0, 1000);
+  return JSON.stringify(parsed, null, 2);
+};
+
 // ─── Tool handlers ───────────────────────────────────────────────────────────
 
 // SEC-051: sanitized error responses — err.message may leak internal paths/details
@@ -252,16 +316,19 @@ async function _ssrfGuard(url, id) {
 const TOOL_HANDLERS = {
   scrape: async (args, id) => {
     try {
-      const { content, tier, waf } = await scrapeUrl(
-        args.url,
-        args.tier || 'auto',
-        args.format || 'markdown',
-        { selector: args.selector },
-      );
+      const format = args.format || 'markdown';
+      const { content, tier, waf } = await scrapeUrl(args.url, args.tier || 'auto', format, {
+        selector: args.selector,
+      });
+      let output = content;
+      if (format === 'json') {
+        output = _truncateJsonFields(output);
+      }
+      output = _frameContent(output);
       return rpcResult(id, {
-        content: [{ type: 'text', text: content }],
+        content: [{ type: 'text', text: output }],
         // why: metadata helps the agent decide if it needs to retry with a different tier
-        _meta: { tier, format: args.format || 'markdown', waf },
+        _meta: { tier, format, waf },
       });
     } catch (err) {
       return rpcResult(id, _mcpError('scrape', _redact(args.url), err));
@@ -270,7 +337,7 @@ const TOOL_HANDLERS = {
 
   crawl: async (args, id) => {
     try {
-      const { crawl } = await import('../lib/crawl.mjs');
+      const { crawl, normalizeCrawlParams } = await import('./crawl.mjs');
       const blocked = await _ssrfGuard(args.url, id);
       if (blocked) return blocked;
       // SEC-044: memory cap — cap at 50 results or 10MB cumulative JSON, whichever hit first
@@ -278,35 +345,23 @@ const TOOL_HANDLERS = {
       const CRAWL_MAX_RESULTS = 50;
       const CRAWL_MAX_BYTES = 10 * 1024 * 1024;
       let totalBytes = 0;
-      // why: isNaN + negative guards — Number("-100") = -100 (truthy), bypasses || fallback
-      let maxPages = Number(args.maxPages) || 50;
-      if (isNaN(maxPages) || maxPages < 1) maxPages = 50;
-      maxPages = Math.min(maxPages, 50);
-      let maxDepth = Number(args.maxDepth) || 2;
-      if (isNaN(maxDepth) || maxDepth < 0) maxDepth = 2;
-      if (maxDepth > 10) maxDepth = 10;
-      // why: isNaN guard — Number("-100") = -100 (truthy), bypasses || 1000 fallback.
-      // Minimum 1000ms prevents SSRF amplification via rapid-fire requests.
-      let delay = Number(args.delay) || 1000;
-      if (isNaN(delay) || delay < 1000) delay = 1000;
+      const {
+        depth: maxDepth,
+        maxPages,
+        delay,
+      } = normalizeCrawlParams({
+        depth: args.maxDepth,
+        maxPages: args.maxPages,
+        delay: args.delay,
+      });
       // SEC-052: prototype guard — reject inherited properties on tierHint
       let tierHint = null;
       if (args.tierHint && typeof args.tierHint === 'object') {
-        const { TIER_ORDER } = await import('../lib/engine.mjs');
-        for (const [domain, tier] of Object.entries(args.tierHint)) {
-          if (!Object.hasOwn(args.tierHint, domain)) continue;
-          if (!TIER_ORDER.includes(tier)) {
-            return rpcResult(
-              id,
-              _mcpError(
-                'crawl',
-                args.url,
-                new Error(
-                  `Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`,
-                ),
-              ),
-            );
-          }
+        const { validateTierHint } = await import('./engine.mjs');
+        try {
+          validateTierHint(args.tierHint);
+        } catch (err) {
+          return rpcResult(id, _mcpError('crawl', args.url, err));
         }
         tierHint = args.tierHint;
       }
@@ -334,7 +389,7 @@ const TOOL_HANDLERS = {
         results.push(stripped);
       }
       return rpcResult(id, {
-        content: [{ type: 'text', text: JSON.stringify(results) }],
+        content: [{ type: 'text', text: _frameContent(JSON.stringify(results)) }],
       });
     } catch (err) {
       return rpcResult(id, _mcpError('crawl', _redact(args.url), err));
@@ -354,12 +409,12 @@ const TOOL_HANDLERS = {
       });
     }
     try {
-      const { fetchAndExtract } = await import('../lib/extract.mjs');
+      const { fetchAndExtract } = await import('./extract.mjs');
       const blocked = await _ssrfGuard(args.url, id);
       if (blocked) return blocked;
       const result = await fetchAndExtract(args.url, args.spec);
       return rpcResult(id, {
-        content: [{ type: 'text', text: JSON.stringify(result) }],
+        content: [{ type: 'text', text: _frameContent(JSON.stringify(result)) }],
       });
     } catch (err) {
       return rpcResult(id, _mcpError('extract', _redact(args.url), err));
@@ -368,7 +423,7 @@ const TOOL_HANDLERS = {
 
   map: async (args, id) => {
     try {
-      const { fetchSitemap } = await import('../lib/robots.mjs');
+      const { fetchSitemap } = await import('./robots.mjs');
       const blocked = await _ssrfGuard(args.url, id);
       if (blocked) return blocked;
       const sitemapUrls = await fetchSitemap(args.url);
@@ -380,7 +435,7 @@ const TOOL_HANDLERS = {
         }
       }
       return rpcResult(id, {
-        content: [{ type: 'text', text: JSON.stringify(validated) }],
+        content: [{ type: 'text', text: _frameContent(JSON.stringify(validated)) }],
       });
     } catch (err) {
       return rpcResult(id, _mcpError('map', _redact(args.url), err));
@@ -388,7 +443,7 @@ const TOOL_HANDLERS = {
   },
 };
 
-export { handleRequest, TOOLS, TOOL_HANDLERS, _withTimeout };
+export { handleRequest, TOOLS, _withTimeout, _frameContent, _truncateJsonFields };
 
 // ─── Stdio transport ──────────────────────────────────────────────────────────
 // why: MCP stdio transport reads newline-delimited JSON-RPC from stdin,
@@ -441,7 +496,7 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
     if (_shuttingDown) return;
     _shuttingDown = true;
     try {
-      const { closeBrowserPool } = await import('../lib/browser-pool.mjs');
+      const { closeBrowserPool } = await import('./browser-pool.mjs');
       await closeBrowserPool();
     } catch {
       /* ponytail: pool may not be initialized */

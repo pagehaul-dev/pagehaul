@@ -11,6 +11,15 @@ import { validatePath } from './ssrf.mjs';
 
 // SEC-066: v2 stores depth alongside URL in queue (v1 lost depth on resume)
 const CHECKPOINT_VERSION = 2;
+// why: cap at 200 results — prevents unbounded checkpoint file growth during long crawls.
+// .slice(-200) keeps the N most recent results (crawl order), discarding the oldest.
+const MAX_CHECKPOINT_RESULTS = 200;
+// why: cap visited to last 10K entries — 60K+ visited URLs serializes to 20MB+ JSON.
+// .slice(-10_000) keeps the most recent entries for resume dedup.
+const MAX_CHECKPOINT_VISITED = 10_000;
+// why: reject checkpoint files >10MB on load — prevents OOM on `readFileSync` + `JSON.parse`.
+// A 10MB checkpoint is already 3x normal size (corrupted or from pre-cap saves).
+const MAX_CHECKPOINT_FILE_SIZE = 10 * 1024 * 1024;
 
 // ─── SAVE ────────────────────────────────────────────────────────────────────
 
@@ -26,12 +35,14 @@ const CHECKPOINT_VERSION = 2;
  * @param {object} [state.meta] - Optional metadata (seedUrl, maxDepth, etc.)
  */
 export function saveCheckpoint(checkpointPath, state) {
+  // why: cap queue to unprocessed entries only (slice from head) — saves ~60% on large crawls.
+  // why: cap visited to last 10K — prevents 20MB+ JSON from 50K+ visited URLs.
   const data = {
     version: CHECKPOINT_VERSION,
-    queue: state.queue,
-    visited: state.visited,
-    results: state.results,
-    head: state.head,
+    queue: state.queue.slice(state.head),
+    visited: (state.visited || []).slice(-MAX_CHECKPOINT_VISITED),
+    results: (state.results || []).slice(-MAX_CHECKPOINT_RESULTS),
+    head: 0,
     meta: state.meta || {},
   };
   const json = JSON.stringify(data);
@@ -54,6 +65,19 @@ export function saveCheckpoint(checkpointPath, state) {
  * @returns {object|null} Parsed state with visited as Set, or null if no valid checkpoint
  */
 export function loadCheckpoint(checkpointPath) {
+  // why: reject oversized files before readFileSync — prevents OOM on corrupted/pre-cap checkpoints.
+  // statSync is <1ms (cached by OS), avoids reading 10MB+ into memory just to JSON.parse it.
+  try {
+    const stat = fs.statSync(checkpointPath);
+    if (stat.size > MAX_CHECKPOINT_FILE_SIZE) {
+      console.warn(
+        `[checkpoint] file too large: ${stat.size} bytes (max ${MAX_CHECKPOINT_FILE_SIZE}) — ${checkpointPath}`,
+      );
+      return null;
+    }
+  } catch {
+    return null;
+  }
   let raw;
   try {
     raw = fs.readFileSync(checkpointPath, 'utf8');

@@ -24,6 +24,10 @@
 - **Error message redaction in /crawl endpoint** — Crawl endpoint error responses now strip internal details.
 - **Crawl depth cap at 10** — Server-side /crawl endpoint now caps maxDepth at 10.
 
+### Changed
+- **Replaced rebrowser-patches + playwright-core with patchright-core** — Playwright fork (Apache-2.0) with built-in Chromium stealth. Eliminates `execFileSync` monkey-patching of a third-party file. Runtime deps reduced from 8 to 7. Dead dependency (rebrowser-patches: Chromium 136, 12 versions behind) fully removed.
+- **Enriched MCP outputSchema** — All 4 MCP tools now declare accurate output schemas (scrape, crawl, extract, map). Helps LLM agents understand response shapes without sampling.
+
 ### Fixed
 - **Flaky retry timing test** — Replaced absolute timing assertion with relative comparison.
 - **Deterministic rate-limit map pruning** — Replaced probabilistic `Math.random() < 0.01` sweep with deterministic counter-based pruning (every 100 requests).

@@ -48,6 +48,8 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - **Checkpoint symlink TOCTOU**: `saveCheckpoint` uses `fs.openSync('wx')` to atomically create the temp file — fails if the path is a symlink, preventing TOCTOU attacks where an attacker replaces the temp path with a symlink between creation and write
 - **Config file validation**: Tier/tierCap validated against allowlist (`ultralight/light/balanced/heavy`), proxy URLs validated via `new URL()`, concurrency validated as integer 1-32, browser path must be absolute — invalid values silently fall back to defaults (GAP-6)
 - **CSS selector length cap**: Extract selectors capped at 200 characters to prevent ReDoS on adversarial selectors (MED-6)
+- **Checkpoint serialization caps**: Checkpoint files cap results at 200 (most recent), visited at 10K entries (prevents 20MB+ JSON from 50K+ visited URLs), and reject files >10MB on load via `statSync` before `readFileSync` (prevents OOM on corrupted checkpoints)
+- **Streaming robots.txt body read**: `fetchRobotsTxt` uses streaming `response.body` with a 50MB byte cap (via `ReadableStream`) instead of `res.text()` — prevents OOM on adversarial robots.txt or HTML error pages served as `text/plain`
 
 ### HTML Sanitization (Defense-in-Depth)
 - **DOMPurify** is the primary HTML sanitizer — blocks `<script>`, `<iframe>`, `<embed>`, `<object>`, `<svg>`, `on*` handlers, and dangerous URI schemes (`javascript:`, `data:`, `vbscript:`)
@@ -67,7 +69,11 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
   - `--disable-webrtc` — **always enabled by default** to prevent WebRTC ICE candidate IP leaks (MED-2). Internal IP addresses are never exposed to remote pages.
 - No extensions loaded
 - No persistent profile (fresh every launch)
-- **WebSocket SSRF interception**: `page.routeWebSocket()` intercepts WebSocket upgrade requests in browser tiers — malicious pages cannot use `ws://` to reach internal services (HIGH-1)
+- **WebSocket SSRF interception**: `page.routeWebSocket()` unconditionally blocks all WebSocket connections in browser tiers — pagehaul is an HTTP scraper, not a WebSocket client, and MCP runs over stdio only. No legitimate WebSocket usage exists.
+- **Browser scheme whitelist**: `extractFromContext` blocks non-HTTP schemes (`file://`, `data:`, `blob:`, `javascript:`) via fast string prefix check before SSRF validation — pagehaul is an HTTP-only scraper; non-HTTP schemes are never legitimate
+- **validateUrl replaces validateFinalUrl**: All 4 browser-tier SSRF checks use `validateUrl` (checkProtocol: true) instead of `validateFinalUrl` (checkProtocol: false) — blocks `file://` URLs that bypass IP-based SSRF checks
+- **Post-solve SSRF re-validation**: After Cloudflare Turnstile solve (30s window), `page.url()` is re-validated via `validateUrl` — page may have navigated during the solve window to an internal URL
+- **Circuit breaker error classification**: Browser circuit breaker only trips on infrastructure errors (timeout, crash, OOM, AbortError) — content errors (DOM too large, SSRF block, "Response too large") indicate the page loaded but isn't usable, not that the browser engine is broken
 - **Firefox alternative**: When Firefox is detected or selected via `--browser`, Chromium sandbox issues are avoided entirely. Firefox uses playwright's built-in fingerprinting.
 - **Browser auto-detection**: `lib/detect.mjs` scans PATH and macOS `/Applications/` for installed browsers. Results are cached after first call.
 - **`--browser` flag**: Explicitly selects browser: `auto|chromium|chrome|firefox|edge`. Default: auto (detect best available). Can also set via `PAGEHAUL_BROWSER` env var.
@@ -82,7 +88,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - Dependencies are pinned in `package.json`
 - Run `npm audit` before each release
 - **Lifecycle script isolation**: `npm ci --ignore-scripts` prevents postinstall hooks from executing supply-chain payloads. `npm rebuild --ignore-scripts=false` is NOT used (MED-8) — pagehaul has no native addons requiring rebuild.
-- **rebrowser-patches integrity**: SHA-256 hash verification on `patcher.js` before execution prevents supply-chain RCE via compromised node_modules (MED-5). Hash is updated manually when upgrading.
+- **patchright-core supply chain**: Patchright is a Playwright fork (Apache-2.0) with built-in Chromium stealth — no external monkey-patching or runtime patcher script. Exact-pinned at 1.61.1 to prevent silent behavioral changes.
 - Known deprecations are tracked but not critical:
   - `glob@7` — widely used, no known vulnerability
   - `rimraf` pre-v4 — only used in transitive deps
@@ -90,8 +96,8 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 ### Version Pinning Strategy (SEC-068)
 
 Dependencies use two pinning levels based on execution risk:
-- **Exact-pin** (no caret/tilde): `impit` (0.14.3) — exec'd at runtime, supply-chain compromise = full process RCE. `rebrowser-patches` (1.0.19) — exec'd patcher, pinned to prevent supply-chain injection. `happy-dom` (20.11.1) — pinned for DOMPurify compatibility stability (migration from jsdom).
-- **Caret-pin** (`^`): packages whose code is imported as a library — `cheerio`, `dompurify`, `@mozilla/readability`, `turndown`, `playwright-core`. These run in-memory with no system exec. Caret allows patch updates within semver range.
+- **Exact-pin** (no caret/tilde): `impit` (0.14.3) — exec'd at runtime, supply-chain compromise = full process RCE. `patchright-core` (1.61.1) — Playwright fork with built-in stealth, exact-pinned to prevent silent behavioral changes. `happy-dom` (20.11.1) — pinned for DOMPurify compatibility stability (migration from jsdom).
+- **Caret-pin** (`^`): packages whose code is imported as a library — `cheerio`, `dompurify`, `@mozilla/readability`, `turndown`. These run in-memory with no system exec. Caret allows patch updates within semver range.
 
 This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surface; caret-pinning what you import allows security patches without manual intervention.
 
@@ -100,7 +106,7 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 - **`npm ci` in CI and install script**: Both `.github/workflows/ci.yml` and `install.sh` use `npm ci` (not `npm install`) to install from the lockfile, preventing silent dependency resolution changes.
 - **`npm audit` in CI**: Every push runs `npm audit --audit-level=moderate` to catch known vulnerabilities in all dependencies.
 - **Installer integrity**: `install-verified.sh` uses git commit pinning — it verifies the remote HEAD matches a pinned commit hash before downloading, and fetches `install.sh` and `install.sh.sha256` from that exact commit via `raw.githubusercontent.com`. `install.sh.sha256` provides an additional SHA-256 checksum layer.
-- **Single-maintainer dependency monitoring**: `impit` and `rebrowser-patches` are maintained by single developers. These are monitored via `npm audit` and checked during dependency update cycles.
+- **Single-maintainer dependency monitoring**: `impit` is maintained by a single developer. This is monitored via `npm audit` and checked during dependency update cycles.
 - **Manual update workflow**: To update a dependency, run `npm update <pkg>`, then update the pinned commit in `install-verified.sh`, and regenerate the installer checksum: `sha256sum install.sh > install.sh.sha256`. All updates are reviewed before merge.
 
 ### Data Handling
@@ -115,6 +121,30 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 - **Crawl memory guard**: Without checkpointing enabled, crawl results are not accumulated in memory — the generator yields and discards sequentially, preventing unbounded array growth (HIGH-3)
 - **Crawl queue growth ceiling**: BFS queue capped at 60,000 entries — prevents unbounded memory growth on link-heavy sites even when `visited` set hasn't reached its 50K ceiling
 - **Rate limit off-by-one fix**: Rate limit check now validates `hits.length >= RATE_MAX` before recording the hit — prevents the previous behavior where 31 requests could slip through a 30-request limit (push-before-check allowed one extra)
+- **/metrics behind auth gate**: `/metrics` endpoint is now behind `checkAuth()` on ALL binds (not just non-loopback) — Prometheus scrapers need auth proxy; unauthenticated RSS data enables targeted DoS
+- **CORS Authorization header**: `Access-Control-Allow-Headers` includes `Authorization` — browser clients need to send Bearer tokens in preflight-allowed headers
+- **Health endpoint RSS stripped**: Deep health response reports `memory.ok` (boolean) only — numeric RSS bytes stripped to prevent memory-monitoring-based targeted DoS from unauthenticated callers
+
+### MCP Content Framing
+- **Prompt injection defense**: All MCP tool responses are wrapped with `[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]` / `[END PAGEHAUL OUTPUT]` delimiters to signal LLMs that content is untrusted external data
+- **JSON field truncation**: Title capped at 500 chars, description at 1000 chars in MCP responses to prevent oversized payloads
+
+### Output Sanitization
+- **Control character stripping**: All output formats (HTML/JSON/Markdown) strip ANSI escape sequences, Unicode invisible characters (ZWJ, ZWNJ, bidi overrides, BOM), and control chars (0x00-0x1F) at the `formatOutput()` return point
+- **Data URI blocking**: All `data:` URIs are stripped from HTML output (defense-in-depth for SVG/script payloads that DOMPurify may miss)
+- **5MB HTML size gate**: Input HTML truncated at 5MB before processing to prevent memory amplification
+- **1MB Readability cap**: Readability input capped at 1MB to prevent DoS via adversarial HTML
+- **CLI error control char sanitization**: `formatCliError()` in `scrape.mjs` strips control characters (`\x00-\x1f`, `\x7f-\x9f`) from error messages before printing — prevents terminal injection via adversarial upstream servers that include escape sequences or cursor-control characters in error responses
+- **JSON link array cap**: `formatJson` caps extracted links at 5,000 entries (returns early from `$('a[href]').each`) — prevents unbounded memory allocation on pages with 50K+ anchor tags
+- **Single-cheerio DOM optimization**: `cleanHtmlFrom$`, `extractMetadataFrom$`, `formatJson`, and `formatMarkdown` share a single `cheerio.load()` call via the `$` parameter instead of each calling `cheerio.load()` independently — 5x memory reduction on large pages (one DOM tree vs. 4-5 separate trees)
+
+### Supply Chain
+- **Docker image pinning**: Base images pinned to SHA256 digests (not mutable tags)
+- **Install verification**: `install-verified.sh` requires pinned commit hash — no unverified fallback downloads
+- **CI docs sync**: Vault sync verification in CI prevents drift between vault and root docs
+
+### DNS Cache Window
+- **5-second cache window**: DNS results are cached for 5 seconds to balance security (fast rebinding detection) against performance (avoiding repeated lookups). This is a documented trade-off — shorter windows increase security but degrade crawl performance.
 
 ## LAN / TLS Access via Reverse Proxy
 

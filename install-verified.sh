@@ -48,24 +48,20 @@ if [ -n "$REPO_RAW_URL" ] && command -v git &>/dev/null; then
   fi
 fi
 
-# why: download from pinned commit when possible, fallback to BASE_URL for non-GitHub repos
+# why: download from pinned commit — no unverified fallback
 COMMIT_URL="${REPO_RAW_URL}/${PINNED_COMMIT}"
 
 echo "Downloading install script and checksum..."
 if ! curl -fsSL "${COMMIT_URL}/install.sh" -o "$TMPDIR/install.sh" 2>/dev/null; then
-  # fallback to BASE_URL for non-GitHub repos
-  if ! curl -fsSL "${BASE_URL}/install.sh" -o "$TMPDIR/install.sh"; then
-    echo -e "${RED}Failed to download install.sh${NC}"
-    exit 1
-  fi
+  echo -e "${RED}Failed to download install.sh from pinned commit.${NC}"
+  echo "Aborting for security. Check your network and try again."
+  echo "Pinned commit: ${PINNED_COMMIT}"
+  exit 1
 fi
 if ! curl -fsSL "${COMMIT_URL}/install.sh.sha256" -o "$TMPDIR/install.sh.sha256" 2>/dev/null; then
-  if ! curl -fsSL "${BASE_URL}/install.sh.sha256" -o "$TMPDIR/install.sh.sha256"; then
-    echo -e "${RED}Failed to download install.sh.sha256${NC}"
-    echo "If the checksum file is not yet published, use the unverified install:"
-    echo "  curl -fsSL <url>/install.sh | bash"
-    exit 1
-  fi
+  echo -e "${RED}Failed to download install.sh.sha256 from pinned commit.${NC}"
+  echo "Aborting for security. Check your network and try again."
+  exit 1
 fi
 
 # why: SHA-256 verification — rejects any tampered script

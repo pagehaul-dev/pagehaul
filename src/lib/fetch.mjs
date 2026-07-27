@@ -64,15 +64,14 @@ function assertNotBinary(response) {
 }
 
 /**
- * Follow redirect chain with per-hop SSRF validation, then read body.
- * Covers: redirect loop + Content-Length check + binary detection + body size check.
- * Returns { text, response } so caller can post-process (e.g. markdown prefix).
+ * Follow redirect chain with per-hop SSRF validation.
+ * Extracted so fetch.mjs and robots.mjs share the same redirect + SSRF logic.
  *
  * @param {string} startUrl
  * @param {Function} fetchFn - async (url) => Response — performs one HTTP fetch
- * @returns {{ text: string, response: Response }} final body + raw response
+ * @returns {Response} final non-redirect response
  */
-async function _followRedirects(startUrl, fetchFn) {
+export async function followRedirects(startUrl, fetchFn) {
   let currentUrl = startUrl;
   for (let hop = 0; hop < MAX_HOPS; hop++) {
     const response = await fetchFn(currentUrl);
@@ -98,17 +97,7 @@ async function _followRedirects(startUrl, fetchFn) {
       throw new Error(`SSRF blocked: redirected to ${new URL(response.url).hostname}`);
     }
 
-    // Content-Length upfront check — prevents OOM for known-size responses
-    const cl = parseInt(response.headers.get('content-length') || '0', 10);
-    if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
-
-    // Binary content detection — prevents raw binary dump to stdout/terminal
-    assertNotBinary(response);
-
-    const text = await response.text();
-    // why: enforce limit after read — CL may be absent or mismatched
-    if (text.length > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
-    return { text, response };
+    return response;
   }
   throw new Error(`Too many redirects (>${MAX_HOPS})`);
 }
@@ -130,7 +119,12 @@ async function _fetchUltraLightImpl(url, options = {}) {
   if (options.proxy) opts.proxyUrl = stripProxyCredentials(options.proxy);
   const impit = new Impit(opts);
 
-  const { text } = await _followRedirects(url, (u) => impit.fetch(u));
+  const response = await followRedirects(url, (u) => impit.fetch(u));
+  const cl = parseInt(response.headers.get('content-length') || '0', 10);
+  if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
+  assertNotBinary(response);
+  const text = await response.text();
+  if (text.length > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
   return text;
 }
 
@@ -160,9 +154,14 @@ async function _fetchLightImpl(url, options = {}) {
   if (options.proxy && ProxyAgent)
     fetchOpts.dispatcher = new ProxyAgent(stripProxyCredentials(options.proxy));
 
-  const { text, response } = await _followRedirects(url, (u) => fetch(u, fetchOpts));
+  const response = await followRedirects(url, (u) => fetch(u, fetchOpts));
+  // ponytail: body read + size/binary checks — follows redirect chain
+  const cl = parseInt(response.headers.get('content-length') || '0', 10);
+  if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
+  assertNotBinary(response);
+  const text = await response.text();
+  if (text.length > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
   // ponytail: \x00MD: prefix — native markdown skips Readability+Turndown pipeline.
-  // Readability expects HTML; feeding it markdown mangles the output.
   const ct = response.headers.get('content-type') || '';
   if (ct.includes('text/markdown') || ct.includes('text/x-markdown')) {
     return '\x00MD:' + text;

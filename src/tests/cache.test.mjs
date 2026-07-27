@@ -118,6 +118,30 @@ describe('getCacheKey', () => {
   });
 });
 
+// _sweepExpired edge cases: missing cache dir (outer catch, lines 33-34)
+describe('_sweepExpired — missing cache dir', () => {
+  it('cacheWrite with nonexistent custom dir does not throw', () => {
+    const missingDir = `/tmp/pagehaul-test-cache-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+    assert.doesNotThrow(() => {
+      cacheWrite('https://sweep-missing-test.com', 'ultralight', 'markdown', '<p>test</p>', null, {
+        cacheDir: missingDir,
+      });
+    });
+  });
+});
+
+// cacheWrite failure (lines 147-149): write to unwritable location
+describe('cacheWrite — write failure', () => {
+  it('silently ignores write failure on unwritable path', () => {
+    // /dev/null is not a directory — mkdirSync or writeFileSync will fail
+    assert.doesNotThrow(() => {
+      cacheWrite('https://write-fail-test.com', 'ultralight', 'markdown', '<p>test</p>', null, {
+        cacheDir: '/dev/null',
+      });
+    });
+  });
+});
+
 describe('normalizeUrl', () => {
   // Note: detailed normalizeUrl tests are in scrape.test.mjs
   // These just verify the function is importable and works for cache keys

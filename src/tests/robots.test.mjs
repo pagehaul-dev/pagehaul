@@ -51,6 +51,7 @@ describe('SSRF redirect validation in robots.mjs', () => {
       // Second call: final destination
       return {
         ok: true,
+        headers: { get: () => null },
         text: async () => `<urlset><url><loc>https://example.com/page1</loc></url></urlset>`,
       };
     };
@@ -78,5 +79,70 @@ describe('SSRF redirect validation in robots.mjs', () => {
     const urls = await fetchSitemap('https://example.com/sitemap.xml');
     assert.deepEqual(urls, []);
     assert.equal(callCount, 10, 'should attempt 10 hops before giving up');
+  });
+});
+
+describe('streaming body read — robots.mjs', () => {
+  let savedFetch;
+
+  before(() => {
+    savedFetch = globalThis.fetch;
+  });
+  after(() => {
+    globalThis.fetch = savedFetch;
+  });
+
+  function makeReaderMock(chunks) {
+    let idx = 0;
+    return {
+      read: async () => {
+        if (idx >= chunks.length) return { done: true, value: undefined };
+        return { done: false, value: chunks[idx++] };
+      },
+      cancel: () => {},
+    };
+  }
+
+  it('normal body under 2MB returns text via streaming reader', async () => {
+    const body = Buffer.from('User-agent: *\nDisallow: /admin\n');
+    globalThis.fetch = async () => ({
+      ok: true,
+      headers: { get: (h) => (h === 'content-length' ? String(body.length) : null) },
+      body: { getReader: () => makeReaderMock([body]) },
+    });
+    // fetchSitemap uses _readBodyCapped — should parse loc tags from streamed body
+    const urls = await fetchSitemap('https://example.com/sitemap.xml');
+    // No <loc> tags in robots.txt-like content, but the body was read successfully
+    assert.ok(Array.isArray(urls));
+  });
+
+  it('body exceeding 2MB throws during streaming read', async () => {
+    const bigChunk = Buffer.alloc(3_000_000, 0x41); // 3MB
+    globalThis.fetch = async () => ({
+      ok: true,
+      headers: { get: () => null }, // no Content-Length
+      body: { getReader: () => makeReaderMock([bigChunk]) },
+    });
+    const urls = await fetchSitemap('https://example.com/sitemap.xml');
+    // fetchSitemap catches the error and returns empty
+    assert.deepEqual(urls, []);
+  });
+
+  it('Content-Length > 2MB rejects before streaming starts', async () => {
+    let readerCalled = false;
+    globalThis.fetch = async () => ({
+      ok: true,
+      headers: { get: (h) => (h === 'content-length' ? '5000000' : null) },
+      body: {
+        getReader: () => {
+          readerCalled = true;
+          return makeReaderMock([]);
+        },
+        cancel: () => {},
+      },
+    });
+    const urls = await fetchSitemap('https://example.com/sitemap.xml');
+    assert.deepEqual(urls, []);
+    assert.ok(!readerCalled, 'reader should not be called when Content-Length exceeds cap');
   });
 });

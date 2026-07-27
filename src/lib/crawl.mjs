@@ -5,7 +5,7 @@
 // Defaults: maxDepth=2, maxPages=50, delay=1000ms
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
-import { autoEscalate, resolveTier, TIER_ORDER } from './engine.mjs';
+import { autoEscalate, resolveTier, validateTierHint } from './engine.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
@@ -18,6 +18,25 @@ const MEMORY_WARN_MB = 200;
 const MEMORY_STOP_MB = 400;
 
 const _defaultLog = createLogger({ module: 'crawl' });
+
+/**
+ * Normalize and clamp crawl parameters with NaN/negative guards.
+ * @param {Object} raw - raw params { depth, maxPages, delay }
+ * @param {Object} [caps] - { maxDepthCap, maxPagesCap, minDelay }
+ * @returns {{ depth: number, maxPages: number, delay: number }}
+ */
+export function normalizeCrawlParams(raw = {}, caps = {}) {
+  const { maxDepthCap = 10, maxPagesCap = 50, minDelay = 1000 } = caps;
+  let depth = parseInt(raw?.depth || '2', 10);
+  if (isNaN(depth) || depth < 0) depth = 2;
+  if (depth > maxDepthCap) depth = maxDepthCap;
+  let maxPages = parseInt(raw?.maxPages || '50', 10);
+  if (isNaN(maxPages) || maxPages < 1) maxPages = 50;
+  maxPages = Math.min(maxPages, maxPagesCap);
+  let delay = Number(raw?.delay) || 1000;
+  if (isNaN(delay) || delay < minDelay) delay = minDelay;
+  return { depth, maxPages, delay };
+}
 
 // ponytail: simple URL normalizer for dedup — strips fragment, trailing slash,
 // lowercases hostname to prevent duplicate crawls for case-variant URLs.
@@ -83,15 +102,7 @@ export async function* crawl(seedUrl, opts = {}) {
   if (tierHintFile) {
     try {
       const raw = JSON.parse(readFileSync(tierHintFile, 'utf8'));
-      // SEC-052: prototype guard — skip inherited properties
-      for (const [domain, tier] of Object.entries(raw)) {
-        if (!Object.hasOwn(raw, domain)) continue;
-        if (!TIER_ORDER.includes(tier)) {
-          throw new Error(
-            `Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`,
-          );
-        }
-      }
+      validateTierHint(raw);
       tierHint = raw;
     } catch (err) {
       if (err.message.includes('Invalid tier')) throw err;
@@ -100,15 +111,7 @@ export async function* crawl(seedUrl, opts = {}) {
       });
     }
   } else if (tierHintRaw) {
-    // SEC-052: prototype guard — skip inherited properties
-    for (const [domain, tier] of Object.entries(tierHintRaw)) {
-      if (!Object.hasOwn(tierHintRaw, domain)) continue;
-      if (!TIER_ORDER.includes(tier)) {
-        throw new Error(
-          `Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`,
-        );
-      }
-    }
+    validateTierHint(tierHintRaw);
     tierHint = tierHintRaw;
   }
 

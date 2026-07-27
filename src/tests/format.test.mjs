@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { describe, it } from 'node:test';
+import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   formatOutput,
@@ -559,4 +559,149 @@ describe('mXSS regression — DOMPurify + happy-dom', () => {
       assert.ok(!/<script/i.test(result), `no script: ${input.slice(0, 50)}`);
     }
   });
+});
+
+// cleanHtml: decodeURIComponent fallback (lines 216-217)
+// When an href/src contains invalid percent-encoding, decodeURIComponent throws
+// and the raw attribute value is used instead.
+describe('cleanHtml — malformed URI fallback (lines 216-217)', () => {
+  it('preserves href with invalid percent-encoding (decodeURIComponent throws)', () => {
+    const html = '<a href="%ZZ">link</a>';
+    const result = cleanHtml(html);
+    // The href should survive (not stripped) because the decode fails gracefully
+    assert.ok(result.includes('link'), 'link text should survive sanitization');
+  });
+});
+
+// extractTables: no thead, no tbody — all rows in flat tr list (lines 308-320)
+describe('extractTables — no thead, no tbody (lines 308-320)', () => {
+  it('extracts table with no thead and no tbody', () => {
+    const html = `
+      <html><body>
+        <p>Content for Readability</p>
+        <table>
+          <tr><td>A</td><td>B</td></tr>
+          <tr><td>1</td><td>2</td></tr>
+        </table>
+      </body></html>`;
+    const result = formatOutput(html, 'https://example.com', 'json');
+    const parsed = JSON.parse(result);
+    assert.ok(Array.isArray(parsed.tables), 'should have tables array');
+    assert.ok(parsed.tables.length > 0, 'should have at least one table');
+    const table = parsed.tables[0];
+    assert.equal(table.headers.length, 0, 'no thead means no headers from first row');
+    assert.equal(table.rows.length, 2, 'both rows should be data rows');
+    assert.deepEqual(table.rows[0], ['A', 'B']);
+    assert.deepEqual(table.rows[1], ['1', '2']);
+  });
+});
+
+// formatJson: link resolve failure → keep original href (lines 394-395)
+describe('formatJson — link resolve failure (lines 394-395)', () => {
+  it('keeps raw href when URL resolution fails', () => {
+    const html = `
+      <html><body>
+        <p>Content for extraction</p>
+        <a href="http://">Bad Link</a>
+      </body></html>`;
+    const result = formatOutput(html, 'https://example.com/', 'json');
+    const parsed = JSON.parse(result);
+    const bad = parsed.links.find((l) => l.text === 'Bad Link');
+    assert.ok(bad, 'link should exist');
+    assert.equal(bad.href, 'http://', 'raw href kept on resolve failure');
+  });
+});
+
+// formatMarkdown: link resolve failure → keep original href (lines 461-462)
+describe('formatMarkdown — link resolve failure (lines 461-462)', () => {
+  it('keeps raw href in link footer when URL resolution fails', () => {
+    const html = `
+      <html><body>
+        <p>Content for extraction</p>
+        <a href="http://">Fallback Link</a>
+      </body></html>`;
+    const result = formatOutput(html, 'https://example.com/', 'markdown');
+    const footerIdx = result.indexOf('## Links');
+    const footer = footerIdx >= 0 ? result.slice(footerIdx) : '';
+    assert.ok(footer.includes('http://'), 'raw href should appear in link footer');
+  });
+});
+
+// ── Task 1: CLI Security Hardening ──────────────────────────────────────────
+
+test('C4-001: cleanHtml blocks data:image/svg+ XSS payloads', () => {
+  const html =
+    '<html><body><img src="data:image/svg+xml,%3Csvg%20onload%3Dalert(1)%3E"></body></html>';
+  const result = cleanHtml(html);
+  assert.ok(!result.includes('data:image/svg'), 'data:image/svg+ URI should be stripped');
+  assert.ok(!result.includes('onload'), 'onload handler should be absent');
+});
+
+test('C4-001: cleanHtml blocks data:text/html payloads', () => {
+  const html = '<a href="data:text/html,<script>alert(1)</script>">click</a>';
+  const result = cleanHtml(html);
+  assert.ok(!result.includes('data:text/html'), 'data:text/html URI should be stripped');
+});
+
+test('C1-001: formatOutput HTML strips ANSI escape sequences', () => {
+  const html = '<html><body><p>\x1b[31mRED TEXT\x1b[0m</p></body></html>';
+  const result = formatOutput(html, 'https://example.com', 'html');
+  assert.ok(!result.includes('\x1b'), 'ANSI ESC (0x1B) should be stripped from HTML output');
+});
+
+// ── Task 2: CSV Safety + Markdown Header + JSON Title Sanitization ──────────
+
+test('C4-003: CSV output escapes newlines in table cells', () => {
+  const html =
+    '<html><body><table><tr><td>Line1<br>Line2</td><td>Value</td></tr></table></body></html>';
+  const result = formatOutput(html, 'https://example.com', 'markdown');
+  // Extract the CSV portion — check no bare newlines between quotes
+  const lines = result.split('\n');
+  const csvLines = lines.filter((l) => l.includes('"'));
+  for (const line of csvLines) {
+    // Count quotes — should be even (properly paired)
+    const quoteCount = (line.match(/"/g) || []).length;
+    assert.equal(quoteCount % 2, 0, `CSV line should have even quote count: ${line}`);
+  }
+});
+
+test('C4-003: CSV strips formula-injection prefixes', () => {
+  const html =
+    '<html><body><table><tr><td>=CMD("calc")</td><td>+SUM(A1:A10)</td></tr></table></body></html>';
+  const result = formatOutput(html, 'https://example.com', 'json');
+  const parsed = JSON.parse(result);
+  // CSV should have formula chars prefixed with single quote
+  const csv = parsed.tables[0].csv;
+  assert.ok(csv.includes("'=CMD"), '=CMD should be prefixed with single quote');
+  assert.ok(csv.includes("'+SUM"), '+SUM should be prefixed with single quote');
+  // The formula chars should NOT be at the start of any CSV field (bare)
+  assert.ok(!/^[=+\-@\t\r]/.test(csv), 'No bare formula prefix at start of CSV');
+});
+
+test('C4-002: JSON title has no HTML tags', () => {
+  const html =
+    '<html><head><title><img src=x onerror=alert(1)>Malicious</title></head><body><p>content</p></body></html>';
+  const result = formatOutput(html, 'https://example.com', 'json');
+  const parsed = JSON.parse(result);
+  assert.ok(!parsed.title.includes('<'), 'JSON title should not contain HTML tags');
+});
+
+test('C4-004: _sanitizeMd escapes newlines and backticks in titles', () => {
+  const html =
+    '<html><head><title>Title\n## Injected</title></head><body><p>content</p></body></html>';
+  const result = formatOutput(html, 'https://example.com', 'markdown');
+  // The \n should be replaced with space, so ## Injected is inline in the heading, not a new sub-header
+  assert.ok(!/^## Injected/m.test(result), 'Newline in title should not create sub-header');
+  assert.ok(
+    result.includes('# Title ## Injected'),
+    'Title should remain as inline text in the heading',
+  );
+});
+
+// ── Task 6: CLI Security Hardening ──────────────────────────────────────────
+test('C7-001: extractReadable handles oversized HTML gracefully', () => {
+  const oversizedHtml = '<html><body><p>' + 'x'.repeat(1_000_001) + '</p></body></html>';
+  const result = extractReadable(oversizedHtml, 'https://example.com');
+  // Should return a result (truncated) without crashing
+  assert.ok(result !== undefined, 'extractReadable should not crash on oversized HTML');
 });

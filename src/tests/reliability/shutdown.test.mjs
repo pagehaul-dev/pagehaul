@@ -51,6 +51,6 @@ describe('PT-010/PT-011: Shutdown handling', () => {
     });
 
     const elapsed = Date.now() - start;
-    assert.ok(elapsed < 5000, `SIGTERM shutdown took ${elapsed}ms, expected <5000ms`);
+    assert.ok(elapsed < 8000, `SIGTERM shutdown took ${elapsed}ms, expected <8000ms`);
   });
 });

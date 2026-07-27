@@ -323,3 +323,12 @@ export function validatePath(filePath) {
   }
   return real;
 }
+
+/**
+ * Standard SSRF-blocked error message with redacted URL.
+ * @param {string} url - the blocked URL
+ * @returns {string}
+ */
+export function ssrfBlockedError(url) {
+  return `URL blocked by SSRF protection — ${redactUrl(url)}`;
+}

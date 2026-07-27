@@ -73,8 +73,12 @@ export function parseExtractSpec(spec) {
       throw new Error(`Selector for "${field}" exceeds 200 chars (got ${selector.length})`);
     }
     // Security: reject prototype-polluting field names — prevents Object prototype pollution
-    if (['__proto__', 'constructor', 'prototype'].includes(field)) {
-      throw new Error(`Invalid field name: "${field}" (reserved)`);
+    const FORBIDDEN = ['__proto__', 'constructor', 'prototype'];
+    if (FORBIDDEN.some((f) => field.includes(f))) {
+      throw new Error(`Invalid field name: "${field}"`);
+    }
+    if (!/^[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(field)) {
+      throw new Error(`Invalid field name: "${field}"`);
     }
 
     return { field, selector, attr };
@@ -108,7 +112,18 @@ export function extractStructured(html, spec, url) {
     if (attr === 'text') {
       value = el.text().replace(/\s+/g, ' ').trim();
     } else if (attr === 'html') {
-      value = $.html(el).trim();
+      // SEC-AUDIT: cheerio-based XSS sanitization (C2-005) — strips script/style/noscript/iframe/object/embed
+      // and on* event handlers from extracted HTML content. Uses cheerio instead of DOMPurify because
+      // the project uses happy-dom (not jsdom), and DOMPurify's <script> strip doesn't work with happy-dom.
+      const raw = $.html(el).trim();
+      const $frag = cheerio.load(raw);
+      $frag('script, style, noscript, iframe, object, embed').remove();
+      $frag('*').each((_, e) => {
+        for (const a of Object.keys(e.attribs || {})) {
+          if (/^on/i.test(a)) $frag(e).removeAttr(a);
+        }
+      });
+      value = $frag('body').html() || $frag.html();
     } else {
       value = el.attr(attr) || null;
     }

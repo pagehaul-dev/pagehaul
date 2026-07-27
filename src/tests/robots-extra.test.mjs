@@ -18,6 +18,7 @@ describe('fetchSitemap', () => {
   it('returns URLs from valid sitemap XML', async () => {
     globalThis.fetch = async () => ({
       ok: true,
+      headers: { get: () => null },
       text: async () =>
         `<urlset><url><loc>https://example.com/p1</loc></url><url><loc>https://example.com/p2</loc></url></urlset>`,
     });
@@ -42,6 +43,7 @@ describe('fetchSitemap', () => {
   it('returns empty array for sitemap with no loc tags', async () => {
     globalThis.fetch = async () => ({
       ok: true,
+      headers: { get: () => null },
       text: async () => `<urlset></urlset>`,
     });
     const urls = await fetchSitemap('https://example.com/sitemap.xml');

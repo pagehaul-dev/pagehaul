@@ -3,43 +3,42 @@
 // Lightweight robots.txt parser and sitemap.xml fetcher.
 // Uses native fetch() — no dependencies.
 
-import { validateUrl, validateFinalUrl, redactUrl } from './ssrf.mjs';
-import { MAX_HOPS } from './constants.mjs';
+import { validateUrl, redactUrl } from './ssrf.mjs';
+import { followRedirects } from './fetch.mjs';
 
 // ─── DOMAIN CACHE ─────────────────────────────────────────────────────────────
 // why: batch mode scrapes many URLs per domain — fetching robots.txt once per domain
 // avoids redundant network calls. Entries expire after ROBOTS_CACHE_TTL (matches
 // DNS cache TTL in ssrf.mjs — 1 hour balances freshness vs network savings).
 
-// ─── SAFE FETCH WITH PER-HOP SSRF VALIDATION ─────────────────────────────────
-// why: fetch() follows redirects automatically without re-checking SSRF per hop.
-// An attacker-controlled redirect chain can reach 169.254.169.254 (cloud metadata).
-// This mirrors the redirect loop in fetchLight/fetchUltraLight (fetch.mjs).
-
-async function _safeFetchWithRedirects(url, opts = {}) {
-  let currentUrl = url;
-  for (let hop = 0; hop < MAX_HOPS; hop++) {
-    const res = await fetch(currentUrl, { ...opts, redirect: 'manual' });
-
-    if (res.status >= 300 && res.status < 400) {
-      const location = res.headers.get('location');
-      if (!location) throw new Error(`Redirect ${res.status} without Location header`);
-      const nextUrl = new URL(location, currentUrl).href;
-      if (!(await validateFinalUrl(nextUrl))) {
-        throw new Error(`SSRF blocked: redirect hop ${hop + 1} — ${redactUrl(nextUrl)}`);
-      }
-      currentUrl = nextUrl;
-      continue;
-    }
-
-    return res;
-  }
-  throw new Error(`Too many redirects (>${MAX_HOPS})`);
-}
-
 const _robotsCache = new Map();
 const MAX_ROBOTS_CACHE = 200;
 const ROBOTS_CACHE_TTL = 3600_000; // 1 hour — matches DNS cache TTL in ssrf.mjs
+
+// why: streaming body read with size cap — res.text() buffers entire body before returning,
+// so a 200MB response OOMs before any post-download size check can fire.
+async function _readBodyCapped(res, maxBytes = 2_000_000) {
+  const contentLength = Number(res.headers.get('content-length') || 0);
+  if (contentLength > maxBytes) {
+    res.body?.cancel?.();
+    throw new Error(`Response too large: ${contentLength} bytes (max ${maxBytes})`);
+  }
+  const reader = res.body?.getReader?.();
+  if (!reader) return await res.text(); // fallback for non-ReadableStream (test mocks)
+  const chunks = [];
+  let totalBytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    totalBytes += value.length;
+    if (totalBytes > maxBytes) {
+      reader.cancel();
+      throw new Error(`Response body exceeded ${maxBytes} bytes during read`);
+    }
+    chunks.push(value);
+  }
+  return new TextDecoder().decode(Buffer.concat(chunks));
+}
 
 /**
  * Fetch and parse robots.txt for a given URL.
@@ -53,18 +52,26 @@ export async function fetchRobotsTxt(baseUrl) {
     const domain = url.host;
     if (_robotsCache.has(domain)) {
       const cached = _robotsCache.get(domain);
-      if (Date.now() < cached.expiresAt) return cached.rules;
+      if (Date.now() < cached.expiresAt) {
+        // why: FIFO→LRU — delete+reinsert moves to end of Map iteration order
+        _robotsCache.delete(domain);
+        _robotsCache.set(domain, cached);
+        return cached.rules;
+      }
       _robotsCache.delete(domain); // expired — re-fetch
     }
     const robotsUrl = `${url.protocol}//${domain}/robots.txt`;
     if (!(await validateUrl(robotsUrl))) return { disallow: [], allow: [], sitemap: null };
-    const res = await _safeFetchWithRedirects(robotsUrl, {
-      signal: AbortSignal.timeout(5000),
-      headers: { 'User-Agent': 'pagehaul/1.0' },
-    });
+    const res = await followRedirects(robotsUrl, (u) =>
+      fetch(u, {
+        signal: AbortSignal.timeout(5000),
+        headers: { 'User-Agent': 'pagehaul/1.0' },
+        redirect: 'manual',
+      }),
+    );
     if (!res.ok) return { disallow: [], allow: [], sitemap: null };
 
-    const text = await res.text();
+    const text = await _readBodyCapped(res, 2_000_000);
     const lines = text.split('\n').map((l) => l.trim());
     const disallow = [];
     const allow = [];
@@ -148,13 +155,16 @@ export async function fetchSitemap(url) {
   try {
     if (!(await validateUrl(url))) return [];
     // Try to fetch as sitemap directly
-    const res = await _safeFetchWithRedirects(url, {
-      signal: AbortSignal.timeout(10000),
-      headers: { 'User-Agent': 'pagehaul/1.0' },
-    });
+    const res = await followRedirects(url, (u) =>
+      fetch(u, {
+        signal: AbortSignal.timeout(10000),
+        headers: { 'User-Agent': 'pagehaul/1.0' },
+        redirect: 'manual',
+      }),
+    );
     if (!res.ok) return [];
 
-    const text = await res.text();
+    const text = await _readBodyCapped(res, 2_000_000);
     const urls = [];
     // Extract <loc> tags — works for both sitemap and sitemap index
     const locRegex = /<loc>(.*?)<\/loc>/g;

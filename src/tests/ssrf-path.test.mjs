@@ -33,3 +33,22 @@ describe('validatePath — path traversal guard', () => {
     assert.throws(() => validatePath('/var/log/cron'), /Path outside safe boundary/);
   });
 });
+
+// Moved from scrape.test.mjs — CLI path validation tests
+describe('CLI path validation (consolidated)', () => {
+  it('rejects traversal via --batch file path (MED-7)', () => {
+    assert.throws(() => validatePath('/etc/passwd'), /Path outside safe boundary/);
+  });
+
+  it('rejects traversal via --proxy-list file path (MED-7)', () => {
+    assert.throws(() => validatePath('/etc/shadow'), /Path outside safe boundary/);
+  });
+
+  it('rejects traversal via --checkpoint-path (MED-7)', () => {
+    assert.throws(() => validatePath('/var/log/exfil.json'), /Path outside safe boundary/);
+  });
+
+  it('rejects traversal via --tier-hint file path (MED-7)', () => {
+    assert.throws(() => validatePath('../../../../tmp/hint.json'), /Path outside safe boundary/);
+  });
+});

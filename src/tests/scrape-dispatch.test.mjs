@@ -24,6 +24,7 @@ mock.module('../lib/ssrf.mjs', {
     redactUrl: _mockRedactUrl,
     clearDnsCache: mock.fn(),
     validatePath: _mockValidatePath,
+    ssrfBlockedError: mock.fn((u) => `URL blocked by SSRF protection — ${u}`),
   },
 });
 
@@ -45,6 +46,15 @@ mock.module('../lib/engine.mjs', {
     TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'],
     VALID_TIERS: ['ultralight', 'light', 'balanced', 'heavy', 'auto'],
     VALID_FORMATS: ['markdown', 'html', 'json'],
+    validateTierHint: (hint) => {
+      for (const [domain, tier] of Object.entries(hint)) {
+        if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {
+          throw new Error(
+            `Invalid tier "${tier}" for domain "${domain}" — valid: ultralight, light, balanced, heavy`,
+          );
+        }
+      }
+    },
   },
 });
 
@@ -129,7 +139,12 @@ const { runScrape, runBatch, runCrawl, runExtract } = await import('../scrape.mj
 const _mockCrawl = mock.fn(async function* () {
   yield { url: 'https://example.com', html: '<p>ok</p>', depth: 0, links: [] };
 });
-mock.module('../lib/crawl.mjs', { exports: { crawl: _mockCrawl } });
+mock.module('../lib/crawl.mjs', {
+  exports: {
+    crawl: _mockCrawl,
+    normalizeCrawlParams: () => ({ depth: 2, maxPages: 50, delay: 1000 }),
+  },
+});
 
 function _resetAll() {
   _mockValidateUrl.mock.resetCalls();
