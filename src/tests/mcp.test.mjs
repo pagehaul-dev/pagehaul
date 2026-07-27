@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleRequest, TOOLS, _withTimeout } from '../lib/mcp.mjs';
+import {
+  handleRequest,
+  TOOLS,
+  _withTimeout,
+  _frameContent,
+  _truncateJsonFields,
+} from '../lib/mcp.mjs';
 
 // ─── tools/list ───────────────────────────────────────────────────────────────
 
@@ -254,5 +260,48 @@ describe('_withTimeout', () => {
         return true;
       },
     );
+  });
+});
+
+// ─── Content framing ───────────────────────────────────────────────────────────
+
+describe('MCP content framing', () => {
+  it('C2-001: wraps text in content delimiters', () => {
+    const framed = _frameContent('test content');
+    assert.ok(framed.startsWith('[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]'));
+    assert.ok(framed.endsWith('[END PAGEHAUL OUTPUT]'));
+    assert.ok(framed.includes('test content'));
+  });
+
+  it('C2-001: handles empty content', () => {
+    const framed = _frameContent('');
+    assert.ok(framed.startsWith('[BEGIN'));
+    assert.ok(framed.endsWith('[END PAGEHAUL OUTPUT]'));
+  });
+
+  it('C2-003: truncates title to 500 chars in JSON', () => {
+    const longTitle = 'A'.repeat(1000);
+    const input = JSON.stringify({ title: longTitle, description: 'short desc' });
+    const result = _truncateJsonFields(input);
+    const parsed = JSON.parse(result);
+    assert.equal(parsed.title.length, 500);
+    assert.equal(parsed.description, 'short desc');
+  });
+
+  it('C2-003: truncates description to 1000 chars in JSON', () => {
+    const longDesc = 'B'.repeat(2000);
+    const input = JSON.stringify({ title: 'short', description: longDesc });
+    const result = _truncateJsonFields(input);
+    const parsed = JSON.parse(result);
+    assert.equal(parsed.title, 'short');
+    assert.equal(parsed.description.length, 1000);
+  });
+
+  it('C2-003: handles missing title and description', () => {
+    const input = JSON.stringify({ content: 'body', url: 'https://example.com' });
+    const result = _truncateJsonFields(input);
+    const parsed = JSON.parse(result);
+    assert.equal(parsed.content, 'body');
+    assert.equal(parsed.url, 'https://example.com');
   });
 });

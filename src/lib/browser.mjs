@@ -7,15 +7,11 @@ import { createRequire } from 'node:module';
 import { realpathSync, existsSync } from 'node:fs';
 import * as path from 'node:path';
 const require = createRequire(import.meta.url);
-import {
-  validateFinalUrl,
-  redactUrl,
-  stripUrlCredentials as stripProxyCredentials,
-} from './ssrf.mjs';
+import { validateUrl, redactUrl, stripUrlCredentials as stripProxyCredentials } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
 import { createLogger } from './logger.mjs';
-import { applyRebrowserPatches } from './patches.mjs';
+// why: patchright replaces rebrowser-patches — stealth via Playwright fork, not monkey-patching
 import { MAX_BODY_SIZE } from './constants.mjs';
 
 const _browserLog = createLogger({ module: 'browser' });
@@ -79,12 +75,43 @@ function recordBrowserSuccess(engineName) {
   _circuitBreakers.delete(engineName);
 }
 
+// why: distinguish infrastructure failures (trip circuit breaker) from content errors (don't trip).
+// Content errors like DOM size exceeded, SSRF block, or 'Response too large' indicate the page
+// loaded but isn't usable — not that the browser engine is broken.
+const _INFRA_ERROR_PATTERNS =
+  /timeout|crashed|OOM|AbortError|Navigation timeout|target closed|Session closed/i;
+function _isInfrastructureError(err) {
+  return _INFRA_ERROR_PATTERNS.test(err?.message || '');
+}
+
 // test-only exports — underscore prefix matches _trackBrowser convention
 export {
   checkCircuitBreaker as _checkCircuitBreaker,
   recordBrowserFailure as _recordBrowserFailure,
   recordBrowserSuccess as _recordBrowserSuccess,
 };
+
+/**
+ * Force-close a Playwright browser with timeout fallback to SIGKILL.
+ * browser.close() can hang if Chromium is unresponsive (OOM, crash, modal dialog).
+ * @param {import('patchright-core').Browser} browser
+ * @param {number} [timeoutMs=5000] — ms before fallback kill
+ */
+async function forceKillChromium(browser, timeoutMs = 5000) {
+  const pid = browser.process?.()?.pid;
+  try {
+    await Promise.race([
+      browser.close(),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('close timeout')), timeoutMs)),
+    ]);
+  } catch {
+    if (pid) {
+      try {
+        process.kill(pid, 'SIGKILL');
+      } catch {}
+    }
+  }
+}
 
 /**
  * Trigger shutdown: abort in-flight requests, force-close active browsers.
@@ -98,7 +125,7 @@ export function triggerShutdown(logFn = (msg) => _browserLog.error(msg)) {
   if (_activeBrowsers.size > 0) {
     logFn(`[pagehaul] closing ${_activeBrowsers.size} active browser(s)...`);
     for (const b of _activeBrowsers) {
-      b.close().catch(() => {});
+      forceKillChromium(b).catch(() => {});
     }
     _activeBrowsers.clear();
   }
@@ -224,7 +251,7 @@ export function _buildBrowserEngines(launchFlags = []) {
 
   // ponytail: shared Firefox launcher — deduplicates primary + fallback paths
   const launchFirefox = async () => {
-    const { firefox } = require('playwright-core');
+    const { firefox } = require('patchright-core');
     return firefox.launch({ executablePath: browser.path, headless: true, args: launchFlags });
   };
 
@@ -234,7 +261,7 @@ export function _buildBrowserEngines(launchFlags = []) {
       name: 'playwright-firefox',
       launch: launchFirefox,
       launchPersistentContext: async (userDataDir) => {
-        const { firefox } = require('playwright-core');
+        const { firefox } = require('patchright-core');
         return firefox.launchPersistentContext(userDataDir, { headless: true, args: launchFlags });
       },
     });
@@ -244,7 +271,7 @@ export function _buildBrowserEngines(launchFlags = []) {
     launch: isFirefox
       ? launchFirefox
       : async () => {
-          const { chromium } = require('playwright-core');
+          const { chromium } = require('patchright-core');
           return chromium.launch({
             executablePath: chromiumPath,
             headless: true,
@@ -253,14 +280,14 @@ export function _buildBrowserEngines(launchFlags = []) {
         },
     launchPersistentContext: isFirefox
       ? async (userDataDir) => {
-          const { firefox } = require('playwright-core');
+          const { firefox } = require('patchright-core');
           return firefox.launchPersistentContext(userDataDir, {
             headless: true,
             args: launchFlags,
           });
         }
       : async (userDataDir) => {
-          const { chromium } = require('playwright-core');
+          const { chromium } = require('patchright-core');
           return chromium.launchPersistentContext(userDataDir, {
             headless: true,
             args: launchFlags,
@@ -317,25 +344,27 @@ export async function extractFromContext(context, url, opts = {}) {
   // redirects, navigation). Validates every URL before Chromium connects.
   await page.route('**/*', async (route) => {
     const reqUrl = route.request().url();
-    if (!(await validateFinalUrl(reqUrl))) {
+    // SEC: scheme whitelist — block file://, data:, blob:, javascript: etc.
+    // pagehaul is an HTTP-only scraper; non-HTTP schemes are never legitimate.
+    if (!reqUrl.startsWith('http://') && !reqUrl.startsWith('https://')) {
+      return route.abort('blockedbyclient');
+    }
+    if (!(await validateUrl(reqUrl))) {
       return route.abort('blockedbyclient');
     }
     return route.continue();
   });
 
-  // SEC-AUDIT: WebSocket SSRF interception (HIGH-1) — page.route() doesn't intercept
-  // WebSocket upgrade requests. routeWebSocket() (Playwright 1.58+) closes this gap.
-  await page.routeWebSocket('**', async (ws) => {
-    if (!(await validateFinalUrl(ws.url()))) {
-      ws.abort('blockedbyclient');
-    }
-  });
+  // SEC: unconditional WebSocket block — pagehaul is an HTTP scraper, not a WebSocket client.
+  // MCP runs over stdio only; no legitimate WebSocket usage exists.
+  await page.routeWebSocket('**', (ws) => ws.abort('blockedbyclient'));
 
   try {
     // why: skip clearDnsCache — the 5s TTL in ssrf.mjs already handles TOCTOU.
     // Clearing the global cache before every browser nav destroyed DNS results
     // for ALL concurrent operations (HTTP tiers, crawl link validation, etc.).
-    if (!(await validateFinalUrl(url))) {
+    // SEC: validateUrl (checkProtocol: true) blocks file://, data: etc. — validateFinalUrl skips protocol check.
+    if (!(await validateUrl(url))) {
       throw new Error(`SSRF blocked: ${redactUrl(url)}`);
     }
     await page.goto(url, { waitUntil, timeout });
@@ -351,8 +380,9 @@ export async function extractFromContext(context, url, opts = {}) {
     ]).catch(() => null);
     if (content && content.length > 100) {
       // SSRF: validate final URL even in navigation-failure recovery path
+      // SEC: validateUrl (checkProtocol: true) — block file:// even in recovery
       const failedUrl = page.url();
-      if (failedUrl && failedUrl !== url && !(await validateFinalUrl(failedUrl))) {
+      if (failedUrl && failedUrl !== url && !(await validateUrl(failedUrl))) {
         let hostname = '(unknown)';
         try {
           hostname = new URL(failedUrl).hostname || '(empty)';
@@ -367,8 +397,9 @@ export async function extractFromContext(context, url, opts = {}) {
   }
 
   // SSRF: validate final URL after browser navigation
+  // SEC: validateUrl (checkProtocol: true) — block file://, data: etc.
   const resolvedUrl = page.url();
-  if (resolvedUrl !== url && !(await validateFinalUrl(resolvedUrl))) {
+  if (resolvedUrl !== url && !(await validateUrl(resolvedUrl))) {
     throw new Error(`SSRF blocked: redirected to ${new URL(resolvedUrl).hostname}`);
   }
 
@@ -381,6 +412,12 @@ export async function extractFromContext(context, url, opts = {}) {
     } catch {
       // ponytail: turnstile failure is non-fatal — return whatever content we have
     }
+  }
+
+  // SEC: re-validate URL after Turnstile solve — page may have navigated during 30s solve window
+  const postSolveUrl = page.url();
+  if (postSolveUrl !== url && !(await validateUrl(postSolveUrl))) {
+    throw new Error(`SSRF blocked after Turnstile: ${redactUrl(postSolveUrl)}`);
   }
 
   const html = await page.content();
@@ -450,9 +487,7 @@ async function launchScrape(
   // SEC-AUDIT: always block WebRTC — prevents IP leak even without proxy (MED-2)
   if (blockWebrtc) launchFlags = [...launchFlags, ...WEBRTC_FLAGS];
 
-  const { engines, isFirefox } = _buildBrowserEngines(launchFlags);
-
-  applyRebrowserPatches(isFirefox);
+  const { engines } = _buildBrowserEngines(launchFlags);
 
   for (let idx = 0; idx < engines.length; idx++) {
     const engine = engines[idx];
@@ -495,7 +530,10 @@ async function launchScrape(
       return content;
     } catch (err) {
       _browserLog.error(`${engine.name} failed: ${err.message}`, { url: redactUrl(url) });
-      recordBrowserFailure(engine.name);
+      // SEC: only trip circuit breaker on infrastructure failures (OOM, crash, timeout)
+      // Content errors (DOM too large, SSRF block) indicate the page loaded but isn't usable —
+      // not that the browser engine is broken.
+      if (_isInfrastructureError(err)) recordBrowserFailure(engine.name);
       if (idx === engines.length - 1) throw err;
     } finally {
       if (browser) _untrackBrowser(browser);
@@ -505,9 +543,7 @@ async function launchScrape(
         } catch {}
       }
       if (browser) {
-        try {
-          await browser.close();
-        } catch {}
+        await forceKillChromium(browser);
       }
     }
   }

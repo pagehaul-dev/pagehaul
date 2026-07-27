@@ -139,7 +139,7 @@ pagehaul uses a 4-tier system. Each tier trades resource usage for capability:
 | --------------- | ------------------------------------ | ---------- | -------- | ------------------------------------- |
 | ⚡ `ultralight` | impit (TLS fingerprint HTTP)         | ~30-50MB   | <3s      | 70% of pages — static + many JS-heavy |
 | 🟢 `light`      | Native fetch()                       | ~10MB      | <2s      | Simple static HTML                    |
-| 🟡 `balanced`   | Chromium + rebrowser-patches stealth | ~200-350MB | 8-15s    | JS-rendered pages, Cloudflare sites   |
+| 🟡 `balanced`   | Chromium + patchright stealth        | ~200-350MB | 8-15s    | JS-rendered pages, Cloudflare sites   |
 | 🔴 `heavy`      | Chromium full (networkidle)          | ~300-450MB | 15-45s   | Complex SPAs, auth pages              |
 | 🔄 `auto`       | Escalates ultralight → heavy         | Variable   | Variable | Default — best for most cases         |
 
@@ -419,7 +419,7 @@ pagehaul auto-detects installed browsers at startup:
 
 ```bash
 [config] Browser: Google Chrome (/usr/bin/google-chrome-stable) 🟡
-[config] Stealth: available (rebrowser-patches)
+[config] Stealth: available (patchright)
 [config] Tiers: ultralight ⚡ | light 🟢 | balanced 🟡 | heavy 🔴
 ```
 
@@ -450,7 +450,7 @@ pagehaul scrape https://example.com --browser=firefox
 | Feature                         | Description                                                                                       |
 | ------------------------------- | ------------------------------------------------------------------------------------------------- |
 | **4-tier auto-escalation**      | impit (TLS fingerprint HTTP) → fetch() → Chromium+stealth → Chromium full. Stops at first success |
-| **TLS-compatible HTTP**         | impit TLS fingerprinting + rebrowser-patches                                                      |
+| **TLS-compatible HTTP**         | impit TLS fingerprinting + patchright-core                                                         |
 | **UA rotation**                 | 40 real Chrome/Firefox/Edge user agents, random per request                                       |
 | **CAPTCHA detection**           | Detects reCAPTCHA, hCaptcha, Cloudflare Turnstile, generic CAPTCHA                                |
 | **Cloudflare Turnstile solver** | `--solve-cf` attempts to solve Cloudflare challenges (browser tiers, best-effort)                 |
@@ -501,8 +501,7 @@ pagehaul/
 ├── .node-version               # Pinned Node version
 ├── scripts/
 │   ├── scrape.sh               # Shell wrapper (sources .env, calls scrape.mjs)
-│   ├── patch-playwright.sh     # Android platform fix re-application
-│   └── update.sh               # Maintenance + re-patch + verify
+│   └── update.sh               # Maintenance + verify
 ├── src/
 │   ├── scrape.mjs              # Entry point: CLI, dispatch, auto-scrape, batch
 │   ├── serve.mjs               # HTTP server mode (scrape serve)

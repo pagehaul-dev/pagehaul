@@ -7,7 +7,7 @@
 
 > **Lightweight web scraper for AI agents and servers. Runs on Linux, macOS, and Android (Termux).**
 
-8 runtime dependencies, ~10-50MB idle RAM, MIT license. 4-tier auto-escalation from HTTP to browser, as needed.
+7 runtime dependencies, ~10-50MB idle RAM, MIT license. 4-tier auto-escalation from HTTP to browser, as needed.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install-verified.sh | bash
@@ -52,13 +52,13 @@ More information... [https://www.iana.org/domains/example](https://www.iana.org/
 | | pagehaul |
 |---|----------|
 | **Minimum RAM** | 2.7 GB (includes OS) |
-| **Dependencies** | 8 npm packages |
+| **Dependencies** | 7 npm packages |
 | **License** | MIT |
 | **Scraping tiers** | 4-tier auto-escalation (HTTP → browser, as needed) |
 | **Agent integration** | MCP server + HTTP API |
 | **Deploy targets** | Linux, macOS, Termux/Android |
 
-- **8 runtime dependencies** — installs in seconds
+- **7 runtime dependencies** — installs in seconds
 - **~10-50MB idle** — HTTP tiers handle most pages, no browser needed
 - **Runs anywhere** — $5 VPS, laptop, or Termux/Android
 - **Clean Markdown output** — LLM-ready Markdown vs raw HTML
@@ -111,7 +111,7 @@ pagehaul uses a 4-tier system. Each tier trades resource usage for capability:
 |------|--------|-----|------|----------|
 | ⚡ `ultralight` | impit (TLS fingerprint HTTP) | ~30-50MB | <3s | 70% of pages — static + many JS-heavy |
 | 🟢 `light` | Native fetch() | ~10MB | <2s | Simple static HTML |
-| 🟡 `balanced` | Chromium + rebrowser-patches stealth | ~200-350MB | 8-15s | JS-rendered pages, Cloudflare sites |
+| 🟡 `balanced` | Chromium + patchright stealth | ~200-350MB | 8-15s | JS-rendered pages, Cloudflare sites |
 | 🔴 `heavy` | Chromium full (networkidle) | ~300-450MB | 15-45s | Complex SPAs, auth pages |
 | 🔄 `auto` | Escalates ultralight → heavy | Variable | Variable | Default — best for most cases |
 
@@ -238,7 +238,7 @@ pagehaul auto-detects installed browsers at startup:
 
 ```bash
 [config] Browser: Google Chrome (/usr/bin/google-chrome-stable) 🟡
-[config] Stealth: available (rebrowser-patches)
+[config] Stealth: available (patchright)
 [config] Tiers: ultralight ⚡ | light 🟢 | balanced 🟡 | heavy 🔴
 ```
 
@@ -266,7 +266,7 @@ pagehaul scrape https://example.com --browser=firefox
 | Feature | Description |
 |---------|-------------|
 | **4-tier auto-escalation** | impit (TLS fingerprint HTTP) → fetch() → Chromium+stealth → Chromium full. Stops at first success |
-| **TLS-compatible HTTP** | impit TLS fingerprinting + rebrowser-patches |
+| **TLS-compatible HTTP** | impit TLS fingerprinting + patchright (Playwright fork with stealth) |
 | **UA rotation** | 40 real Chrome/Firefox/Edge user agents, random per request |
 | **CAPTCHA detection** | Detects reCAPTCHA, hCaptcha, Cloudflare Turnstile, generic CAPTCHA |
 | **Proxy rotation** | Round-robin from file or env var, per-URL in batch mode |
@@ -304,8 +304,7 @@ pagehaul/
 ├── .node-version               # Pinned Node version
 ├── scripts/
 │   ├── scrape.sh               # Shell wrapper (sources .env, calls scrape.mjs)
-│   ├── patch-playwright.sh     # Android platform fix re-application
-│   └── update.sh               # Maintenance + re-patch + verify
+│   └── update.sh               # Maintenance + verify
 ├── src/
 │   ├── scrape.mjs              # Entry point: CLI, dispatch, auto-scrape, batch
 │   ├── serve.mjs               # HTTP server mode (scrape serve)

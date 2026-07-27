@@ -2,7 +2,8 @@
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 
-// why: mock validateFinalUrl BEFORE importing browser.mjs — module-level import
+// why: mock validateUrl + validateFinalUrl BEFORE importing browser.mjs — module-level import
+const validateUrl = mock.fn(async () => true);
 const validateFinalUrl = mock.fn(async () => true);
 const redactUrl = mock.fn((url) => url);
 const stripUrlCredentials = mock.fn((url) => {
@@ -18,7 +19,7 @@ const stripUrlCredentials = mock.fn((url) => {
 });
 
 mock.module('../lib/ssrf.mjs', {
-  exports: { validateFinalUrl, redactUrl, stripUrlCredentials },
+  exports: { validateUrl, validateFinalUrl, redactUrl, stripUrlCredentials },
 });
 
 // mock ua.mjs to avoid detection side effects
@@ -31,10 +32,6 @@ mock.module('../lib/ua.mjs', {
 });
 // mock detect.mjs to avoid filesystem scanning
 mock.module('../lib/detect.mjs', { exports: { selectBrowser: () => null } });
-
-mock.module('../lib/patches.mjs', {
-  exports: { applyRebrowserPatches: () => {} },
-});
 
 const {
   extractFromContext,
@@ -89,11 +86,11 @@ describe('extractFromContext SSRF route interceptor', () => {
     assert.ok(ssrfRoute, 'SSRF route **/* must be registered');
   });
 
-  it('aborts requests when validateFinalUrl returns false', async () => {
+  it('aborts requests when validateUrl returns false', async () => {
     const page = createMockPage();
     const ctx = createMockContext(page);
-    // allow safe URLs, block internal/metadata URLs
-    validateFinalUrl.mock.mockImplementation(async (url) => {
+    // SEC: route interceptor now uses validateUrl — mock it to block internal IPs
+    validateUrl.mock.mockImplementation(async (url) => {
       return !url.includes('169.254.169.254');
     });
 
@@ -114,10 +111,11 @@ describe('extractFromContext SSRF route interceptor', () => {
     assert.equal(mockRoute.continue.mock.callCount(), 0, 'must not continue blocked request');
   });
 
-  it('continues requests when validateFinalUrl returns true', async () => {
+  it('continues requests when validateUrl returns true', async () => {
     const page = createMockPage();
     const ctx = createMockContext(page);
-    validateFinalUrl.mock.mockImplementation(async () => true);
+    // SEC: route interceptor now uses validateUrl — mock it to allow safe URLs
+    validateUrl.mock.mockImplementation(async () => true);
 
     await extractFromContext(ctx, 'https://safe.example.com');
 
@@ -131,6 +129,33 @@ describe('extractFromContext SSRF route interceptor', () => {
 
     assert.equal(mockRoute.continue.mock.callCount(), 1, 'must continue safe request');
     assert.equal(mockRoute.abort.mock.callCount(), 0, 'must not abort safe request');
+  });
+
+  it('aborts non-http schemes (file://, data:, javascript:)', async () => {
+    const page = createMockPage();
+    const ctx = createMockContext(page);
+
+    await extractFromContext(ctx, 'https://safe.example.com');
+
+    const ssrfRoute = page._routes.find((r) => r.pattern === '**/*');
+    for (const scheme of ['file:///etc/passwd', 'data:text/html,<script>', 'javascript:void(0)']) {
+      const mockRoute = {
+        request: () => ({ url: () => scheme }),
+        abort: mock.fn(async () => {}),
+        continue: mock.fn(async () => {}),
+      };
+      await ssrfRoute.handler(mockRoute);
+      assert.equal(
+        mockRoute.abort.mock.callCount(),
+        1,
+        `must abort ${scheme.split(':')[0]}: scheme`,
+      );
+      assert.equal(
+        mockRoute.continue.mock.callCount(),
+        0,
+        `must not continue ${scheme.split(':')[0]}:`,
+      );
+    }
   });
 });
 
@@ -175,10 +200,9 @@ describe('browser SSRF — WebSocket (HIGH-1)', () => {
     assert.equal(mockWs.abort.mock.callCount(), 1, 'must abort WebSocket to internal IP');
   });
 
-  it('allows WebSocket to safe external URLs', async () => {
+  it('unconditionally blocks all WebSockets (pagehaul is HTTP-only)', async () => {
     const page = createMockPage();
     const ctx = createMockContext(page);
-    validateFinalUrl.mock.mockImplementation(async () => true);
 
     await extractFromContext(ctx, 'https://safe.example.com');
 
@@ -190,7 +214,7 @@ describe('browser SSRF — WebSocket (HIGH-1)', () => {
     handler(mockWs);
     await new Promise((r) => setTimeout(r, 10));
 
-    assert.equal(mockWs.abort.mock.callCount(), 0, 'must not abort safe WebSocket');
+    assert.equal(mockWs.abort.mock.callCount(), 1, 'must abort all WebSockets');
   });
 });
 
@@ -260,8 +284,8 @@ describe('_buildBrowserEngines', () => {
 
   it('Chromium engine launch calls chromium.launch with correct args', async () => {
     const { engines } = _buildBrowserEngines(['--disable-gpu']);
-    // Mock playwright-core.chromium.launch
-    const origChromium = (await import('playwright-core')).chromium;
+    // Mock patchright-core.chromium.launch
+    const origChromium = (await import('patchright-core')).chromium;
     const savedLaunch = origChromium.launch;
     const mockLaunch = mock.fn(async () => ({
       newContext: mock.fn(async () => ({ newPage: mock.fn(), close: mock.fn() })),
@@ -330,7 +354,7 @@ describe('launchScrape', () => {
     };
 
     // Mock _buildBrowserEngines to return our mock
-    const { chromium } = await import('playwright-core');
+    const { chromium } = await import('patchright-core');
     const origLaunch = chromium.launch;
     chromium.launch = mock.fn(async () => _mockBrowser);
     try {
@@ -369,7 +393,7 @@ describe('launchScrape', () => {
       newContext: mock.fn(async () => _mockCtx),
       close: mock.fn(async () => {}),
     };
-    const { chromium } = await import('playwright-core');
+    const { chromium } = await import('patchright-core');
     const origLaunch = chromium.launch;
     chromium.launch = mock.fn(async () => _mockBrowser);
     try {
@@ -425,7 +449,7 @@ describe('launchScrape', () => {
       newContext: mock.fn(async () => _mockCtx),
       close: mock.fn(async () => {}),
     };
-    const { chromium } = await import('playwright-core');
+    const { chromium } = await import('patchright-core');
     const origLaunch = chromium.launch;
     chromium.launch = mock.fn(async () => _mockBrowser);
     try {

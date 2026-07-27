@@ -57,7 +57,7 @@ HTTP:     serve.mjs → [/scrape|/crawl|/extract|/health] → shared pipeline
 MCP:      lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 ```
 
-The tier engine (`engine.mjs`) tries the lightest fetch method first (HTTP via `impit`), then escalates to headless Chromium (`playwright-core`) only when needed. All tiers share the same SSRF validation (`ssrf.mjs`) and output formatting (`format.mjs`).
+The tier engine (`engine.mjs`) tries the lightest fetch method first (HTTP via `impit`), then escalates to headless Chromium (`patchright-core`) only when needed. All tiers share the same SSRF validation (`ssrf.mjs`) and output formatting (`format.mjs`). Shared helpers (import from canonical locations): `ssrfBlockedError` in `ssrf.mjs`, `validateTierHint` in `engine.mjs`, `normalizeCrawlParams` in `crawl.mjs`, `followRedirects` in `fetch.mjs`, `createSemaphore` in `serve.mjs`, `forceKillChromium` in `browser.mjs`.
 
 For full architecture details, see [AGENTS.md](AGENTS.md).
 
@@ -70,7 +70,7 @@ feat: add new tier for PDF scraping
 fix: handle empty body in assessContentQuality
 docs: update README with Windows notes
 perf: reduce Chromium memory by 40MB
-chore: update playwright-core to 1.52
+chore: update patchright-core to 1.62
 test: add batch mode test case
 refactor: rename _yv to _escapeYamlValue
 ```
@@ -92,7 +92,7 @@ refactor: rename _yv to _escapeYamlValue
 ### Running Tests
 
 ```bash
-cd src && npm test                    # Full test suite (936 tests)
+cd src && npm test                    # Full test suite (950 tests)
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs  # Lint
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore  # Format check
 ```
@@ -179,7 +179,7 @@ describe("autoEscalate", () => {
 | Adding a fetch tier     | `src/lib/fetch.mjs` (HTTP) or `src/lib/browser.mjs` (browser) |
 | Browser pool management | `src/lib/browser-pool.mjs`                                    |
 | Adding a CLI flag       | `src/lib/args.mjs` → `parseArgs()`                            |
-| Adding an MCP tool      | `src/lib/mcp.mjs` → `TOOLS` array + `TOOL_HANDLERS`           |
+| Adding an MCP tool      | `src/lib/mcp.mjs` → `TOOLS` array                            |
 | Changing output format  | `src/lib/format.mjs` → `formatOutput()`                       |
 | Fixing SSRF             | `src/lib/ssrf.mjs` → `validateUrl()`                          |
 | Browser detection       | `src/lib/detect.mjs`                                          |
@@ -236,7 +236,7 @@ Before submitting:
 | `src/serve.mjs`            | HTTP server for AI agents                                           |
 | `src/lib/engine.mjs`       | Shared tier engine (auto-escalation, tier selection)                |
 | `src/lib/fetch.mjs`        | HTTP tiers (ultralight/light)                                       |
-| `src/lib/browser.mjs`      | Browser tiers (balanced/heavy) via playwright-core                  |
+| `src/lib/browser.mjs`      | Browser tiers (balanced/heavy) via patchright-core                  |
 | `src/lib/browser-pool.mjs` | Browser instance pooling for batch mode                             |
 | `src/lib/args.mjs`         | CLI argument parsing, help text, ANSI color output                  |
 | `src/lib/doctor.mjs`       | Environment diagnostics (Node, config, browser, network, RAM, SSRF) |

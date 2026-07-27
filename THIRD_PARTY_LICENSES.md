@@ -17,8 +17,7 @@ This file supplements the existing `NOTICE` file at the repository root.
 | `dompurify` | (MPL-2.0 OR Apache-2.0) | XSS-safe HTML sanitization |
 | `happy-dom` | MIT | DOM implementation for server-side rendering |
 | `impit` | Apache-2.0 | HTTP client with anti-detection features |
-| `playwright-core` | Apache-2.0 | Browser automation (Chromium/Firefox/WebKit) |
-| `rebrowser-patches` | MIT | Browser fingerprint evasion patches |
+| `patchright-core` | Apache-2.0 | Playwright fork with built-in Chromium stealth |
 | `turndown` | MIT | HTML-to-Markdown conversion |
 
 ---

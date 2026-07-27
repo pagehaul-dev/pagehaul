@@ -10,7 +10,7 @@
 # Memory budget: 2.7GB total system RAM. Docker limit set in docker-compose.yml.
 
 # ─── Stage 1: Builder ────────────────────────────────────────────────────────
-FROM node:24-slim AS builder
+FROM node:24-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d AS builder
 WORKDIR /app
 COPY src/package.json src/package-lock.json ./
 # ponytail: --ignore-scripts prevents "prepare" lifecycle failing
@@ -20,7 +20,7 @@ COPY src/ ./
 RUN node -e "import('./lib/version.mjs').then(m => console.log('build-ok v' + m.VERSION))"
 
 # ─── Stage 2: Runtime ────────────────────────────────────────────────────────
-FROM node:24-slim AS runtime
+FROM node:24-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d AS runtime
 WORKDIR /app
 
 RUN groupadd -r pagehaul && useradd -r -g pagehaul -m pagehaul

@@ -118,8 +118,8 @@ src/
 ### lib/fetch.mjs (Fetch Tiers)
 - **fetchUltraLight** (Tier 0): impit (TLS-compatible HTTP), ~30MB RAM
 - **fetchLight** (Tier 1): native fetch(), ~0MB RAM, for static HTML
-- **launchScrape**: Shared browser launcher — lazy browser detection via `detect.mjs`. When Chromium detected: rebrowser-patches + playwright-core. When Firefox detected: playwright-core firefox
-- **scrapeBalanced** (Tier 2): Chromium + stealth (~200MB RAM) or Firefox (~150MB RAM) via playwright-core, blocks images/fonts/analytics
+- **launchScrape**: Shared browser launcher — lazy browser detection via `detect.mjs`. When Chromium detected: patchright-core (built-in stealth). When Firefox detected: patchright-core firefox
+- **scrapeBalanced** (Tier 2): Chromium + stealth (~200MB RAM) or Firefox (~150MB RAM) via patchright-core, blocks images/fonts/analytics
 - **scrapeHeavy** (Tier 3): Chromium full, ~350MB RAM, networkidle wait
 
 ### lib/engine.mjs (Shared Tier Engine)
@@ -183,7 +183,7 @@ User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
 14. assessContentQuality() checks: content score >= 40, no login wall, no CAPTCHA, real body content
 15. If CAPTCHA detected: log and break (escalation won't help)
 16. If quality gate passes: proceed. If not: escalate to light → balanced → heavy
-17. Balanced/heavy tiers: Chromium + stealth (or Firefox via playwright-core), random UA, custom headers, proxy rotated
+17. Balanced/heavy tiers: Chromium + stealth (or Firefox via patchright-core), random UA, custom headers, proxy rotated
 18. Pass raw HTML through Readability → clean article HTML
 19. Pass clean HTML through Turndown → Markdown
 20. Link footer: deduplicate + resolve all hrefs against base URL
@@ -197,10 +197,9 @@ User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
 | Package | Version | Purpose | License |
 |---------|---------|---------|---------|
 | impit | 0.14.3 | TLS-compatible HTTP client | MIT |
-| playwright-core | ^1.60.0 | Browser automation (Chromium/Firefox) | Apache-2.0 |
+| patchright-core | 1.61.1 | Playwright fork with built-in Chromium stealth | Apache-2.0 |
 | cheerio | ^1.2.0 | HTML parsing for content extraction | MIT |
 | @mozilla/readability | ^0.6.0 | Article content extraction | Apache-2.0 |
 | turndown | ^7.2.4 | HTML-to-Markdown conversion | MIT |
 | dompurify | ^3.4.12 | XSS sanitization for HTML output | MPL-2.0/Apache-2.0 |
 | happy-dom | 20.11.1 | DOM implementation for DOMPurify | MIT |
-| rebrowser-patches | 1.0.19 | CDP detection fix for Chromium | MIT |

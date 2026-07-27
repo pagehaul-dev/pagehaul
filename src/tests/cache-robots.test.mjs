@@ -89,6 +89,7 @@ describe('fetchRobotsTxt', () => {
     // why: mock fetch to avoid network dependency — tests parsing logic, not network
     globalThis.fetch = async () => ({
       ok: true,
+      headers: { get: () => null },
       text: async () => 'User-agent: *\nDisallow: /admin\nDisallow: /private\nAllow: /public',
     });
     const rules = await fetchRobotsTxt('https://example.com/robots.txt');
@@ -108,6 +109,7 @@ describe('fetchRobotsTxt', () => {
   it('caches by domain', async () => {
     globalThis.fetch = async () => ({
       ok: true,
+      headers: { get: () => null },
       text: async () => 'User-agent: *\nDisallow: /search',
     });
     const a = await fetchRobotsTxt('https://www.google.com/search');

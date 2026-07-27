@@ -7,6 +7,7 @@ import {
   validateRedirectUrl,
   clearDnsCache,
   redactUrl,
+  stripUrlCredentials,
 } from '../lib/ssrf.mjs';
 
 describe('validateUrl', () => {
@@ -240,5 +241,21 @@ describe('SSRF bypass vectors', () => {
   it('blocks mixed-notation (0x7f.0.0.1 = 127.0.0.1)', async () => {
     clearDnsCache();
     assert.ok(!(await validateUrl('http://0x7f.0.0.1/admin')));
+  });
+});
+
+// stripUrlCredentials catch block (lines 291-292): invalid URL falls through
+describe('stripUrlCredentials', () => {
+  it('returns raw string when URL is invalid', () => {
+    assert.equal(stripUrlCredentials('not-a-url'), 'not-a-url');
+  });
+
+  it('returns null/undefined as-is', () => {
+    assert.equal(stripUrlCredentials(null), null);
+    assert.equal(stripUrlCredentials(undefined), undefined);
+  });
+
+  it('strips credentials from valid URL', () => {
+    assert.equal(stripUrlCredentials('https://user:pass@example.com/'), 'https://example.com/');
   });
 });

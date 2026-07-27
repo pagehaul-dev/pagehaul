@@ -8,12 +8,21 @@ import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { PagehaulError } from '../lib/errors.mjs';
 
+// Strip content framing delimiters added by MCP server (SEC-049)
+const _stripFraming = (text) =>
+  text
+    .replace(/^\[BEGIN PAGEHAUL OUTPUT[^\]]*\]\n?/, '')
+    .replace(/\n?\[END PAGEHAUL OUTPUT\]$/, '');
+
 // ─── Mocks (BEFORE dynamic import) ────────────────────────────────────────────
 
-const _mockScrapeUrl = mock.fn(async (url, tier, format) => ({
-  content: `# Hello from ${url} (${tier}/${format})`,
-  tier: tier || 'auto',
-}));
+const _mockScrapeUrl = mock.fn(async (url, tier, format) => {
+  const content =
+    format === 'json'
+      ? JSON.stringify({ title: `Hello from ${url}`, tier: tier || 'auto', format })
+      : `# Hello from ${url} (${tier}/${format})`;
+  return { content, tier: tier || 'auto' };
+});
 
 mock.module('../lib/scrape.mjs', {
   exports: {
@@ -41,7 +50,11 @@ const _mockFetchSitemap = mock.fn(async () => [
 ]);
 
 mock.module('../lib/ssrf.mjs', {
-  exports: { validateUrl: _mockValidateUrl, redactUrl: (u) => u },
+  exports: {
+    validateUrl: _mockValidateUrl,
+    redactUrl: (u) => u,
+    ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
+  },
 });
 
 mock.module('../lib/extract.mjs', {
@@ -49,7 +62,10 @@ mock.module('../lib/extract.mjs', {
 });
 
 mock.module('../lib/crawl.mjs', {
-  exports: { crawl: _mockCrawl },
+  exports: {
+    crawl: _mockCrawl,
+    normalizeCrawlParams: () => ({ depth: 2, maxPages: 50, delay: 1000 }),
+  },
 });
 
 mock.module('../lib/robots.mjs', {
@@ -57,7 +73,18 @@ mock.module('../lib/robots.mjs', {
 });
 
 mock.module('../lib/engine.mjs', {
-  exports: { TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'] },
+  exports: {
+    TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'],
+    validateTierHint: (hint) => {
+      for (const [domain, tier] of Object.entries(hint)) {
+        if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {
+          throw new Error(
+            `Invalid tier "${tier}" for domain "${domain}" — valid: ultralight, light, balanced, heavy`,
+          );
+        }
+      }
+    },
+  },
 });
 
 // Dynamic import AFTER mocks
@@ -104,7 +131,7 @@ describe('MCP scrape tool (happy path)', () => {
       },
     });
     const parsed = JSON.parse(res);
-    assert.ok(parsed.result.content[0].text.includes('heavy/json'));
+    assert.ok(parsed.result.content[0].text.includes('"tier": "heavy"'));
   });
 
   it('passes selector to scrapeUrl', async () => {
@@ -162,7 +189,7 @@ describe('MCP crawl tool (happy path)', () => {
       params: { name: 'crawl', arguments: { url: 'https://example.com' } },
     });
     const parsed = JSON.parse(res);
-    const results = JSON.parse(parsed.result.content[0].text);
+    const results = JSON.parse(_stripFraming(parsed.result.content[0].text));
     assert.equal(results.length, 1);
     assert.equal(results[0].url, 'https://example.com');
   });
@@ -222,7 +249,7 @@ describe('MCP extract tool (happy path)', () => {
       params: { name: 'extract', arguments: { url: 'https://example.com', spec: 'title=h1|text' } },
     });
     const parsed = JSON.parse(res);
-    const result = JSON.parse(parsed.result.content[0].text);
+    const result = JSON.parse(_stripFraming(parsed.result.content[0].text));
     assert.ok(result.fields);
     assert.equal(result.fields.title, 'Example');
   });
@@ -266,7 +293,7 @@ describe('MCP map tool (happy path)', () => {
       params: { name: 'map', arguments: { url: 'https://example.com/sitemap.xml' } },
     });
     const parsed = JSON.parse(res);
-    const urls = JSON.parse(parsed.result.content[0].text);
+    const urls = JSON.parse(_stripFraming(parsed.result.content[0].text));
     assert.equal(urls.length, 2);
     assert.equal(urls[0], 'https://example.com/page1');
   });
@@ -285,7 +312,7 @@ describe('MCP map tool (happy path)', () => {
       params: { name: 'map', arguments: { url: 'https://example.com/sitemap.xml' } },
     });
     const parsed = JSON.parse(res);
-    const urls = JSON.parse(parsed.result.content[0].text);
+    const urls = JSON.parse(_stripFraming(parsed.result.content[0].text));
     assert.equal(urls.length, 2);
     assert.ok(!urls.includes('http://127.0.0.1/admin'));
   });
@@ -474,7 +501,7 @@ describe('MCP crawl html stripping', () => {
       params: { name: 'crawl', arguments: { url: 'https://example.com' } },
     });
     const parsed = JSON.parse(res);
-    const results = JSON.parse(parsed.result.content[0].text);
+    const results = JSON.parse(_stripFraming(parsed.result.content[0].text));
     assert.equal(results.length, 1);
     assert.equal(results[0].url, 'https://example.com');
     assert.equal(results[0].html, undefined, 'html should be stripped');
@@ -498,7 +525,7 @@ describe('MCP crawl CRAWL_MAX_RESULTS cap', () => {
       params: { name: 'crawl', arguments: { url: 'https://example.com', maxPages: 60 } },
     });
     const parsed = JSON.parse(res);
-    const results = JSON.parse(parsed.result.content[0].text);
+    const results = JSON.parse(_stripFraming(parsed.result.content[0].text));
     assert.equal(results.length, 50);
     assert.ok(callCount >= 50, 'should have yielded at least 50');
   });

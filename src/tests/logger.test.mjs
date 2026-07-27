@@ -1,21 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { describe, it, before, after } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createLogger } from '../lib/logger.mjs';
+import { createLogger, sanitizeForLog } from '../lib/logger.mjs';
 
 describe('createLogger', () => {
-  let origJsonLog;
-
-  before(() => {
-    origJsonLog = process.env.JSON_LOG;
-  });
-
-  after(() => {
-    // why: prevent env leak into other tests — council finding from performance reviewer
-    if (origJsonLog === undefined) delete process.env.JSON_LOG;
-    else process.env.JSON_LOG = origJsonLog;
-  });
-
   it('outputs text format by default', () => {
     const logs = [];
     const orig = console.log;
@@ -27,26 +15,6 @@ describe('createLogger', () => {
       assert.equal(logs[0][0], '[test] hello world');
     } finally {
       console.log = orig;
-    }
-  });
-
-  it('outputs JSON format when JSON_LOG=true', () => {
-    process.env.JSON_LOG = 'true';
-    const logs = [];
-    const orig = console.log;
-    console.log = (...args) => logs.push(args);
-    try {
-      const log = createLogger({ module: 'test' });
-      log('hello world');
-      assert.equal(logs.length, 1);
-      const parsed = JSON.parse(logs[0][0]);
-      assert.equal(parsed.level, 'info');
-      assert.equal(parsed.msg, 'hello world');
-      assert.equal(parsed.module, 'test');
-      assert.ok(parsed.ts); // ISO timestamp present
-    } finally {
-      console.log = orig;
-      delete process.env.JSON_LOG;
     }
   });
 
@@ -77,40 +45,21 @@ describe('createLogger', () => {
       console.error = orig;
     }
   });
+});
 
-  it('warn outputs JSON with level:warn when JSON_LOG=true', () => {
-    process.env.JSON_LOG = 'true';
-    const warns = [];
-    const orig = console.warn;
-    console.warn = (...args) => warns.push(args);
-    try {
-      const log = createLogger({ module: 'test' });
-      log.warn('warning');
-      assert.equal(warns.length, 1);
-      const parsed = JSON.parse(warns[0][0]);
-      assert.equal(parsed.level, 'warn');
-      assert.equal(parsed.msg, 'warning');
-    } finally {
-      console.warn = orig;
-      delete process.env.JSON_LOG;
-    }
+describe('sanitizeForLog', () => {
+  it('C5-002: strips newlines', () => {
+    const input = 'line1\n[FAKE] forged log entry';
+    const result = sanitizeForLog(input);
+    assert.ok(!result.includes('\n'), 'Newlines should be stripped');
+    assert.ok(result.includes('line1'), 'Content preserved');
   });
 
-  it('includes extra fields in JSON output', () => {
-    process.env.JSON_LOG = 'true';
-    const logs = [];
-    const orig = console.log;
-    console.log = (...args) => logs.push(args);
-    try {
-      const log = createLogger({ module: 'test' });
-      log('hello', { requestId: 42 });
-      assert.equal(logs.length, 1);
-      const parsed = JSON.parse(logs[0][0]);
-      assert.equal(parsed.requestId, 42);
-      assert.equal(parsed.msg, 'hello');
-    } finally {
-      console.log = orig;
-      delete process.env.JSON_LOG;
-    }
+  it('C5-003: strips control characters', () => {
+    const input = 'Error: HTTP 404: Not\x00\x1b[31mFound';
+    const result = sanitizeForLog(input);
+    assert.ok(!result.includes('\x00'), 'NULL byte should be stripped');
+    assert.ok(!result.includes('\x1b'), 'ANSI ESC should be stripped');
+    assert.ok(result.includes('Not'), 'Visible content preserved');
   });
 });

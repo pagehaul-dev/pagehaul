@@ -90,9 +90,10 @@ describe('STATE-002: Checkpoint save/resume', () => {
     const loaded = loadCheckpoint(ckptPath);
 
     assert.ok(loaded, 'Should load checkpoint');
-    assert.deepEqual(loaded.queue, state.queue);
+    // why: queue sliced from head — only unprocessed entries saved (head=1 → [b])
+    assert.deepEqual(loaded.queue, ['http://b.com']);
     assert.deepEqual(loaded.results, state.results);
-    assert.equal(loaded.head, 1);
+    assert.equal(loaded.head, 0, 'head resets to 0 (unprocessed start at index 0)');
     assert.deepEqual(loaded.meta, state.meta);
     assert.ok(loaded.visited instanceof Set, 'visited should be reconstructed as Set');
     assert.ok(loaded.visited.has('http://a.com'), 'visited should contain a.com');

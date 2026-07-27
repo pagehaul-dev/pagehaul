@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { describe, it, before, after } from 'node:test';
+import { describe, it, before, after, test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
@@ -52,10 +52,12 @@ describe('saveCheckpoint / loadCheckpoint', () => {
     saveCheckpoint(p, state);
     const loaded = loadCheckpoint(p);
 
-    assert.deepEqual(loaded.queue, state.queue);
+    // why: queue is sliced from head — only unprocessed entries saved (head=1 → [b])
+    // why: head resets to 0 after save (unprocessed entries start at index 0)
+    assert.deepEqual(loaded.queue, [{ url: 'https://b.com', depth: 1 }]);
     assert.deepEqual([...loaded.visited], state.visited);
     assert.deepEqual(loaded.results, state.results);
-    assert.equal(loaded.head, 1);
+    assert.equal(loaded.head, 0);
     assert.deepEqual(loaded.meta, state.meta);
     assert.equal(loaded.version, 2);
   });
@@ -201,4 +203,57 @@ describe('createCheckpointPath', () => {
       /safe boundary/,
     );
   });
+});
+
+// ── Task 6: CLI Security Hardening ──────────────────────────────────────────
+test('C7-004: saveCheckpoint caps results array at 200', () => {
+  const p = path.join(TMP_DIR, 'capped-results.json');
+  trackFile(p);
+  const largeResults = Array.from({ length: 300 }, (_, i) => ({
+    url: `https://example.com/page/${i}`,
+    text: 'x'.repeat(200),
+  }));
+  const state = { queue: [], visited: [], results: largeResults, head: 0 };
+  saveCheckpoint(p, state);
+  const loaded = loadCheckpoint(p);
+  assert.equal(loaded.results.length, 200, 'Results should be capped at 200');
+  // Should have the LAST 200 results (most recent)
+  assert.equal(loaded.results[0].url, 'https://example.com/page/100');
+});
+
+// ── Task 3: Checkpoint serialization caps + file size guard ─────────────────
+
+test('saveCheckpoint: queue is sliced from head (only unprocessed entries saved)', () => {
+  const p = path.join(TMP_DIR, 'queue-cap.json');
+  trackFile(p);
+  const queue = [
+    { url: 'https://a.com', depth: 0 },
+    { url: 'https://b.com', depth: 1 },
+    { url: 'https://c.com', depth: 2 },
+  ];
+  saveCheckpoint(p, { queue, visited: [], results: [], head: 2 });
+  const loaded = loadCheckpoint(p);
+  assert.deepEqual(loaded.queue, [{ url: 'https://c.com', depth: 2 }]);
+  assert.equal(loaded.head, 0, 'head resets to 0 after save (unprocessed start at index 0)');
+});
+
+test('saveCheckpoint: visited capped at last 10K entries', () => {
+  const p = path.join(TMP_DIR, 'visited-cap.json');
+  trackFile(p);
+  const visited = Array.from({ length: 15_000 }, (_, i) => `https://page${i}.com`);
+  saveCheckpoint(p, { queue: [], visited, results: [], head: 0 });
+  const loaded = loadCheckpoint(p);
+  assert.equal(loaded.visited.size, 10_000, 'visited capped at 10K');
+  // Should keep the LAST 10K entries
+  assert.ok(loaded.visited.has('https://page14999.com'), 'most recent entries preserved');
+  assert.ok(!loaded.visited.has('https://page0.com'), 'oldest entries dropped');
+});
+
+test('loadCheckpoint: returns null for file >10MB', () => {
+  const p = path.join(TMP_DIR, 'oversized.json');
+  trackFile(p);
+  // Write a file >10MB
+  const bigContent = 'x'.repeat(11 * 1024 * 1024);
+  fs.writeFileSync(p, bigContent, 'utf8');
+  assert.equal(loadCheckpoint(p), null, 'should reject oversized file');
 });

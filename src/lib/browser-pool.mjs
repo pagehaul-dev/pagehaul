@@ -11,7 +11,6 @@ import {
   _untrackBrowser,
   CHROMIUM_COMMON_FLAGS,
 } from './browser.mjs';
-import { applyRebrowserPatches } from './patches.mjs';
 import { stripUrlCredentials as stripProxyCredentials } from './ssrf.mjs';
 
 // ─── Browser Pool ─────────────────────────────────────────────────────────────
@@ -53,11 +52,9 @@ export async function createBrowserPool(opts = {}) {
   const poolProxyClean = stripProxyCredentials(proxy);
   const launchFlags = proxy ? [...baseFlags, `--proxy-server=${poolProxyClean}`] : baseFlags;
 
-  const { engines, isFirefox } = _buildBrowserEngines(launchFlags);
+  const { engines } = _buildBrowserEngines(launchFlags);
   const mutex = _createMutex();
   let _urlCount = 0;
-
-  applyRebrowserPatches(isFirefox);
 
   // why: launch helper — extracted so borrow() can re-launch after TTL restart
   async function _launchBrowser() {

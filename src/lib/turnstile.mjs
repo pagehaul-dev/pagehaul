@@ -30,7 +30,7 @@ const TURNSTILE_SELECTORS = [
 /**
  * Detect if a page is showing a Cloudflare challenge.
  * Uses Playwright page.evaluate() to inspect the DOM — no network requests.
- * @param {import('playwright-core').Page} page - Playwright page
+ * @param {import('patchright-core').Page} page - Playwright page
  * @returns {Promise<{type: 'interstitial'|'turnstile'|null, selector: string|null}>}
  */
 export async function detectCloudflareChallenge(page) {
@@ -83,7 +83,7 @@ const CHECKBOX_SELECTORS = [
 
 /**
  * Attempt to solve a Cloudflare interstitial challenge by clicking the verification checkbox.
- * @param {import('playwright-core').Page} page - Playwright page (must be on challenge page)
+ * @param {import('patchright-core').Page} page - Playwright page (must be on challenge page)
  * @returns {Promise<boolean>} True if solve appeared to succeed (page content changed)
  */
 async function _solveInterstitial(page) {
@@ -121,7 +121,7 @@ async function _solveInterstitial(page) {
 /**
  * Attempt to solve a Turnstile widget challenge.
  * Many Turnstile widgets auto-solve after a short delay — this waits for that.
- * @param {import('playwright-core').Page} page - Playwright page
+ * @param {import('patchright-core').Page} page - Playwright page
  * @param {string} selector - CSS selector for the Turnstile element
  * @returns {Promise<boolean>} True if solve appeared to succeed
  */
@@ -171,7 +171,7 @@ async function _solveTurnstile(page, selector) {
 
 /**
  * Attempt to solve a detected Cloudflare challenge.
- * @param {import('playwright-core').Page} page - Playwright page
+ * @param {import('patchright-core').Page} page - Playwright page
  * @param {'interstitial'|'turnstile'} type - Challenge type
  * @param {string} selector - CSS selector of the challenge element
  * @returns {Promise<boolean>} True if solve appeared to succeed
@@ -188,7 +188,7 @@ export async function solveTurnstileChallenge(page, type, selector) {
  * Detect and attempt to solve a Cloudflare challenge on the current page.
  * Budget-limited: maxAttempts × timeBudget prevents infinite retry loops.
  * MUST be called from a context with SSRF route interceptor (extractFromContext).
- * @param {import('playwright-core').Page} page - Playwright page
+ * @param {import('patchright-core').Page} page - Playwright page
  * @param {string} url - URL being scraped (for logging only)
  * @param {Object} [options]
  * @param {number} [options.maxAttempts=3] - Maximum solve attempts

@@ -82,17 +82,16 @@ Yes. Works on any Android device with Termux. Performance depends on RAM.
 ## Troubleshooting
 
 ### "Unsupported platform: android"
-Run the patch script:
+This error no longer occurs with patchright-core, which includes built-in Android platform support. If you see this on an older installation, update to the latest version:
 ```bash
-bash ~/scrape/patch-playwright.sh
+cd ~/scrape && npm install
 ```
-This happens after every `npm update playwright-core`. The Android platform check must be re-applied.
 
 ### "Chromium not found" or "No browser found"
 pagehaul auto-detects browsers. If none are found:
 1. **Linux**: Install a browser: `sudo apt install chromium-browser` or `sudo apt install firefox`
 2. **macOS**: Chrome or Firefox should already be installed at `/Applications/`
-3. **Android/Termux**: `pkg install chromium -y` then re-patch playwright-core
+3. **Android/Termux**: `pkg install chromium -y`
 You can also set `CHROMIUM_PATH=/path/to/browser` in your `.env` file.
 
 ### The output is just "Loading..."
@@ -103,7 +102,7 @@ Run the update script:
 ```bash
 ~/scrape/update.sh
 ```
-This re-patches playwright-core, verifies browsers, and cleans the cache.
+This updates dependencies, verifies browsers, and cleans the cache.
 
 ## Security
 

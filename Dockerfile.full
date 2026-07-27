@@ -9,10 +9,10 @@
 #
 # Multi-arch: docker buildx build --platform linux/amd64,linux/arm64 -f Dockerfile.full -t pagehaul/scrape:full .
 # Memory budget: 2.7GB total system RAM. Docker limit set in docker-compose.yml.
-# why: node:24-slim over Alpine — musl causes native module issues (cheerio, playwright-core).
+# why: node:24-slim over Alpine — musl causes native module issues (cheerio, patchright-core).
 
 # ─── Stage 1: Builder ────────────────────────────────────────────────────────
-FROM node:24-slim AS builder
+FROM node:24-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d AS builder
 WORKDIR /app
 COPY src/package.json src/package-lock.json ./
 # ponytail: --ignore-scripts prevents "prepare" lifecycle failing
@@ -22,7 +22,7 @@ COPY src/ ./
 RUN node -e "import('./lib/version.mjs').then(m => console.log('build-ok v' + m.VERSION))"
 
 # ─── Stage 2: Runtime ────────────────────────────────────────────────────────
-FROM node:24-slim AS runtime
+FROM node:24-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d AS runtime
 WORKDIR /app
 
 # why: non-root user — container security baseline. Never run as root.
@@ -52,14 +52,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libwayland-client0 \
   && rm -rf /var/lib/apt/lists/*
 
-# why: install Chromium via Playwright — copy node_modules first so we use the pinned
-# playwright-core version (^1.60.0 from package-lock.json), not whatever npx resolves.
-# npx resolves the full "playwright" package from registry which may install a different
-# browser revision than what playwright-core expects — causing silent "browser not found" at runtime.
+# why: install Chromium via patchright-core (Playwright fork with stealth) — copy node_modules
+# first so we use the pinned version, not whatever npx resolves.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pagehaul/browsers
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
-RUN node node_modules/.bin/playwright-core install chromium
+RUN node node_modules/.bin/patchright-core install chromium
 
 COPY --from=builder /app/ ./src/
 

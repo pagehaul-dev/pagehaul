@@ -18,7 +18,7 @@ echo "Browser check (auto-detected):"
 echo "  Chromium: $(which chromium-browser 2>/dev/null || echo MISSING)"
 echo "  Chrome: $(which google-chrome-stable 2>/dev/null || echo MISSING)"
 echo "  Firefox: $(which firefox 2>/dev/null || echo MISSING)"
-echo "Playwright patched: $(grep -c 'android' node_modules/playwright-core/lib/coreBundle.js)"
+echo "Stealth available: $(node -e "try { require('patchright-core'); console.log('yes') } catch { console.log('no') }")"
 ```
 
 ---

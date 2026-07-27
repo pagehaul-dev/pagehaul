@@ -31,7 +31,7 @@
 
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { validateUrl, redactUrl, validatePath } from './lib/ssrf.mjs';
+import { validateUrl, redactUrl, validatePath, ssrfBlockedError } from './lib/ssrf.mjs';
 import { cacheRead, cacheWrite } from './lib/cache.mjs';
 import { rateLimit, withRetry } from './lib/retry.mjs';
 import { TIER_ORDER, TIER_FETCH, autoEscalate, VALID_TIERS, VALID_FORMATS } from './lib/engine.mjs';
@@ -75,9 +75,16 @@ function logVerbose(msg) {
 function logError(msg) {
   console.error(msg);
 }
+// SEC: strip control characters (ANSI escapes, newlines, null bytes) from error messages
+// to prevent terminal injection from adversarial upstream servers
+function _sanitizeControlChars(str) {
+  // eslint-disable-next-line no-control-regex -- SEC: intentional match for terminal injection prevention
+  return str.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
+}
 function formatCliError(err) {
-  if (err instanceof PagehaulError) return `Error [${err.code}]: ${err.message}`;
-  return `Error: ${err.message}`;
+  const msg = _sanitizeControlChars(err.message || 'unknown error');
+  if (err instanceof PagehaulError) return `Error [${err.code}]: ${msg}`;
+  return `Error: ${msg}`;
 }
 
 /**
@@ -139,7 +146,7 @@ async function runScrape(
   }
 
   if (!(await validateUrl(url))) {
-    throw new Error(`URL blocked by SSRF protection — ${redactUrl(url)}`);
+    throw new Error(ssrfBlockedError(url));
   }
 
   // why: --check-robots fetches robots.txt and skips disallowed URLs
@@ -174,8 +181,7 @@ async function runScrape(
 
   // why: clig.dev — "print something in <100ms, before any network request."
   // Users see immediate feedback before Chromium launches (500ms-2s).
-  const shortUrl = url.length > 60 ? url.slice(0, 57) + '...' : url;
-  log(`[${tier}] fetching ${shortUrl}`);
+  log(`[${tier}] fetching ${redactUrl(url)}`);
 
   const startTime = Date.now();
   let html;
@@ -223,7 +229,7 @@ async function runScrape(
     }
     log(`[${tier}] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s, ${html.length} chars`);
   } catch (err) {
-    logError(formatCliError(err));
+    logError(`scrape failed: ${redactUrl(url)} — ${formatCliError(err)}`);
     throw err;
   }
 
@@ -433,7 +439,7 @@ async function runSitemap(merged) {
 async function runExtract(merged) {
   if (!merged.url) throw new Error('URL is required for extraction');
   if (!(await validateUrl(merged.url))) {
-    throw new Error(`URL blocked by SSRF protection — ${redactUrl(merged.url)}`);
+    throw new Error(ssrfBlockedError(merged.url));
   }
 
   const noCache = merged['no-cache'] || merged.noCache;
@@ -464,18 +470,12 @@ async function runCrawl(merged) {
   if (!(await validateUrl(merged.url))) {
     throw new Error(`Crawl seed URL blocked by SSRF protection — ${redactUrl(merged.url)}`);
   }
-  const { crawl } = await import('./lib/crawl.mjs');
+  const { crawl, normalizeCrawlParams } = await import('./lib/crawl.mjs');
   const { createCheckpointPath, hasCheckpoint } = await import('./lib/checkpoint.mjs');
-  // why: isNaN guards — parseInt on non-numeric strings returns NaN, which propagates to crawl.mjs
-  let depth = parseInt(merged['crawl-depth'] || '2', 10);
-  if (isNaN(depth) || depth < 0) depth = 2;
-  if (depth > 10) depth = 10;
-  let maxPages = parseInt(merged['crawl-max-pages'] || '50', 10);
-  if (isNaN(maxPages) || maxPages < 1) maxPages = 50;
-  maxPages = Math.min(maxPages, 200);
-  // why: minimum 1000ms delay — prevents SSRF amplification (rapid-fire requests)
-  let delay = Number(merged.delay) || 1000;
-  if (isNaN(delay) || delay < 1000) delay = 1000;
+  const { depth, maxPages, delay } = normalizeCrawlParams(
+    { depth: merged['crawl-depth'], maxPages: merged['crawl-max-pages'], delay: merged.delay },
+    { maxPagesCap: 200 },
+  );
 
   // Checkpoint options
   const checkpoint = !!merged.checkpoint;

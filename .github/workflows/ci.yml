@@ -25,6 +25,9 @@ jobs:
             node-version: 24
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - name: Verify docs sync
+        if: runner.os == 'Linux'
+        run: node scripts/sync-docs.mjs --check
       - name: Dependency review
         if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@da24556b598a862d033c8f85f505773e1c3b07dc # v4.6.0
@@ -46,8 +49,8 @@ jobs:
         run: cd src && npm run lint
       - name: Format check
         run: cd src && npm run format:check
-      - name: Test
-        run: cd src && npm test
+      - name: Test (CI subset — excludes E2E)
+        run: cd src && npm run test:ci
       - name: Upload coverage
         if: matrix.os == 'ubuntu-latest' && matrix.node-version == 24
         uses: codecov/codecov-action@13d1a1a838f66b7d0918c6b0f2f6d8c93c570752
@@ -71,7 +74,7 @@ jobs:
       - name: Build lite image
         run: docker build -f Dockerfile.lite -t pagehaul/scrape:lite .
       - name: Test lite image (HTTP tier)
-        run: docker run --rm --network host pagehaul/scrape:lite node src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
+        run: docker run --rm pagehaul/scrape:lite node src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
       - name: Build full image
         run: docker build -f Dockerfile.full -t pagehaul/scrape:full .
 

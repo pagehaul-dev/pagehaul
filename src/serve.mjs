@@ -8,7 +8,7 @@ import { randomUUID } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
-import { validateUrl, redactUrl } from './lib/ssrf.mjs';
+import { validateUrl, redactUrl, ssrfBlockedError } from './lib/ssrf.mjs';
 import { VALID_TIERS, VALID_FORMATS } from './lib/engine.mjs';
 import { cacheRead, cacheWrite, normalizeUrl } from './lib/cache.mjs';
 import { fetchAndExtract } from './lib/extract.mjs';
@@ -106,7 +106,7 @@ function addCors(req, res) {
   if (origin && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
-    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   }
 
   // Security headers (defense-in-depth)
@@ -282,12 +282,14 @@ async function handleHealthDeep(_req, res) {
 
   // Memory check
   const rssMB = Math.round(process.memoryUsage().rss / 1024 / 1024);
-  checks.memory = { rssMB, ok: rssMB < 2048 };
+  // SEC: strip numeric RSS from response — prevents targeted DoS via memory monitoring
+  checks.memory = { ok: rssMB < 2048 };
 
   // Tier availability — HTTP tiers always available
   checks.tiers = { ultralight: true, light: true };
 
   const ok = checks.dns === 'ok' && checks.memory.ok;
+  addCors(_req, res);
   res.writeHead(ok ? 200 : 503, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ ok, checks }));
 }
@@ -330,7 +332,7 @@ async function handleScrape(req, res) {
     if (!(await validateUrl(params.url))) {
       return jsonRes(res, 400, {
         ok: false,
-        error: `URL blocked by SSRF protection — ${redactUrl(params.url)}`,
+        error: ssrfBlockedError(params.url),
         code: SSRF_BLOCKED,
       });
     }
@@ -370,7 +372,18 @@ async function handleScrape(req, res) {
     }
     const { content, tier, waf } = await inflightPromise;
     recordScrape('ok');
-    jsonRes(res, 200, { ok: true, tier, format: params.format, content, waf });
+    // why: formatOutput('json') returns JSON.stringify(...) — a string.
+    // jsonRes will stringify again, double-encoding content as an escaped string.
+    // Parse it back to object so jsonRes produces correct nested JSON.
+    let responseContent = content;
+    if (params.format === 'json' && typeof content === 'string') {
+      try {
+        responseContent = JSON.parse(content);
+      } catch {
+        /* keep as string */
+      }
+    }
+    jsonRes(res, 200, { ok: true, tier, format: params.format, content: responseContent, waf });
   } catch (err) {
     // ponytail: log with redacted URL — never echo credentials in error output
     const redacted = params?.url ? redactUrl(params.url) : 'unknown';
@@ -402,7 +415,7 @@ async function handleExtract(req, res) {
   if (!(await validateUrl(url))) {
     return jsonRes(res, 400, {
       ok: false,
-      error: `URL blocked by SSRF protection — ${redactUrl(url)}`,
+      error: ssrfBlockedError(url),
       code: SSRF_BLOCKED,
     });
   }
@@ -450,7 +463,7 @@ async function handleMap(req, res) {
   if (!(await validateUrl(url))) {
     return jsonRes(res, 400, {
       ok: false,
-      error: `URL blocked by SSRF protection — ${redactUrl(url)}`,
+      error: ssrfBlockedError(url),
       code: SSRF_BLOCKED,
     });
   }
@@ -473,36 +486,11 @@ async function handleMap(req, res) {
 // ─── CRAWL CONCURRENCY GUARD ────────────────────────────────────────────────
 // SEC-045: limits concurrent crawls — each can consume 100+ pages of HTML in memory
 const MAX_CONCURRENT_CRAWLS = 3;
-let _crawlActive = 0;
-const _crawlQueue = [];
-
-async function acquireCrawl(timeout = 60000) {
-  if (_crawlActive < MAX_CONCURRENT_CRAWLS) {
-    _crawlActive++;
-    return;
-  }
-  let resolve;
-  const wait = new Promise((r) => {
-    resolve = r;
-    _crawlQueue.push(resolve);
-  });
-  const timer = new Promise((_, reject) =>
-    setTimeout(() => {
-      const idx = _crawlQueue.indexOf(resolve);
-      if (idx !== -1) _crawlQueue.splice(idx, 1);
-      reject(new Error('crawl semaphore timeout — too many concurrent crawls'));
-    }, timeout),
-  );
-  await Promise.race([wait, timer]);
-}
-
-function releaseCrawl() {
-  _crawlActive--;
-  if (_crawlQueue.length) {
-    _crawlActive++;
-    _crawlQueue.shift()();
-  }
-}
+const crawlSemaphore = createSemaphore(
+  MAX_CONCURRENT_CRAWLS,
+  60000,
+  'crawl semaphore timeout — too many concurrent crawls',
+);
 
 async function handleCrawl(req, res) {
   const ip = normalizeIp(req.socket?.remoteAddress || 'unknown');
@@ -517,26 +505,18 @@ async function handleCrawl(req, res) {
   if (!(await validateUrl(url))) {
     return jsonRes(res, 400, {
       ok: false,
-      error: `URL blocked by SSRF protection — ${redactUrl(url)}`,
+      error: ssrfBlockedError(url),
       code: SSRF_BLOCKED,
     });
   }
 
   // why: isNaN guards prevent NaN propagation (parseInt on non-numeric strings returns NaN)
-  // Math.min(NaN, 200) = NaN, and setTimeout(fn, NaN) = setTimeout(fn, 0) = no delay
-  let depth = parseInt(query.depth || '2', 10);
-  let maxPages = Math.min(parseInt(query.maxPages || '50', 10), 50);
-  let delay = parseInt(query.delay || '1000', 10);
-  if (isNaN(depth) || depth < 0) depth = 2;
-  // why: cap at 10 — matches MCP crawl handler. Each depth level multiplies pages exponentially.
-  if (depth > 10) depth = 10;
-  if (isNaN(maxPages) || maxPages < 1) maxPages = 50;
-  // why: minimum 1000ms delay — prevents SSRF amplification (200 requests with delay=0)
-  if (isNaN(delay) || delay < 1000) delay = 1000;
+  const { normalizeCrawlParams } = await import('./lib/crawl.mjs');
+  const { depth, maxPages, delay } = normalizeCrawlParams(query);
 
   // SEC-045: acquire crawl semaphore before starting
   try {
-    await acquireCrawl();
+    await crawlSemaphore.acquire();
   } catch {
     return jsonRes(res, 429, {
       ok: false,
@@ -549,16 +529,8 @@ async function handleCrawl(req, res) {
   if (query.tierHint) {
     try {
       const parsed = JSON.parse(query.tierHint);
-      // Validate tier values at parse time — fail-fast before crawl starts
-      const { TIER_ORDER } = await import('./lib/engine.mjs');
-      for (const [, tier] of Object.entries(parsed)) {
-        if (!TIER_ORDER.includes(tier)) {
-          return jsonRes(res, 400, {
-            ok: false,
-            error: `Invalid tier "${tier}" in tierHint — valid: ${TIER_ORDER.join(', ')}`,
-          });
-        }
-      }
+      const { validateTierHint } = await import('./lib/engine.mjs');
+      validateTierHint(parsed);
       // Write parsed tierHint to a temp file for crawl.mjs to consume
       const { writeFileSync } = await import('fs');
       const { join } = await import('path');
@@ -566,7 +538,8 @@ async function handleCrawl(req, res) {
       // SEC-064: restrict temp file to owner-only on shared systems
       writeFileSync(tierHintFile, JSON.stringify(parsed), { mode: 0o600 });
     } catch (err) {
-      if (err.message.includes('Invalid tier')) throw err;
+      if (err.message.includes('Invalid tier'))
+        return jsonRes(res, 400, { ok: false, error: err.message });
       return jsonRes(res, 400, { ok: false, error: 'Invalid tierHint JSON' });
     }
   }
@@ -608,7 +581,7 @@ async function handleCrawl(req, res) {
         (await import('fs')).unlinkSync(tierHintFile);
       } catch {}
     }
-    releaseCrawl();
+    crawlSemaphore.release();
     recordScrape('ok');
     res.end();
   }
@@ -630,12 +603,14 @@ async function handleRequest(req, res) {
 
   if (path === '/' || path === '') return handleRoot(req, res);
   if (path === '/health') return handleHealth(req, res);
-  if (path === '/metrics') return handleMetricsResponse(req, res, _active);
 
   // SEC-042: require Bearer token on non-loopback binds
   if (!checkAuth(req)) {
     return jsonRes(res, 401, { ok: false, error: 'Missing or invalid Authorization header' });
   }
+
+  // why: /metrics behind auth on ALL binds — Prometheus scrapers should use auth proxy
+  if (path === '/metrics') return handleMetricsResponse(req, res, _active);
 
   if (path === '/scrape') return handleScrape(req, res);
   if (path === '/crawl') return handleCrawl(req, res);

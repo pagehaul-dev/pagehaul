@@ -22,6 +22,7 @@ mock.module('../lib/ssrf.mjs', {
     validateUrl: _mockValidateUrl,
     validateFinalUrl: _mockValidateUrl,
     redactUrl: (u) => u,
+    ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
   },
 });
 mock.module('../lib/engine.mjs', {
@@ -37,6 +38,15 @@ mock.module('../lib/engine.mjs', {
     VALID_TIERS: ['ultralight', 'light', 'balanced', 'heavy', 'auto'],
     VALID_FORMATS: ['markdown', 'html', 'json'],
     getRetryCount: (tier) => (tier === 'ultralight' || tier === 'light' ? 2 : 1),
+    validateTierHint: (hint) => {
+      for (const [domain, tier] of Object.entries(hint)) {
+        if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {
+          throw new Error(
+            `Invalid tier "${tier}" for domain "${domain}" — valid: ultralight, light, balanced, heavy`,
+          );
+        }
+      }
+    },
   },
 });
 mock.module('../lib/retry.mjs', {
@@ -61,7 +71,10 @@ const _mockCrawl = mock.fn(async function* () {
   yield { url: 'https://example.com', html: '<p>content</p>', depth: 0, links: [] };
 });
 mock.module('../lib/crawl.mjs', {
-  exports: { crawl: _mockCrawl },
+  exports: {
+    crawl: _mockCrawl,
+    normalizeCrawlParams: () => ({ depth: 2, maxPages: 50, delay: 1000 }),
+  },
 });
 mock.module('../lib/checkpoint.mjs', {
   exports: { createCheckpointPath: () => '/tmp/test.json', hasCheckpoint: () => false },
@@ -703,6 +716,41 @@ describe('Handler routing', () => {
     assert.ok(res.jsonBody.checks);
     assert.ok('memory' in res.jsonBody.checks);
     assert.ok('tiers' in res.jsonBody.checks);
+  });
+
+  it('C3-001: /health?deep=true includes security headers', async () => {
+    const res = fakeRes();
+    await handleRequest(fakeReq('GET', '/health?deep=true', 'ep-deep-hdr'), res);
+    assert.equal(res.headers['X-Content-Type-Options'], 'nosniff');
+    assert.ok(res.headers['Content-Security-Policy'], 'CSP should be set');
+  });
+
+  it('C3-005: /scrape?format=json response content is object, not double-encoded string', async () => {
+    _resetScrapeMocks();
+    // why: make formatOutput return a real JSON string for format=json.
+    // The default mock returns a plain string `[json] ...`, which doesn't trigger the
+    // double-encoding bug. Return a JSON.stringify'd object so we can detect
+    // whether jsonRes re-stringifies it.
+    _mockFormatOutput.mock.mockImplementation((html, url, format) => {
+      if (format === 'json') return JSON.stringify({ foo: 'bar', url });
+      return `[${format}] ${html.slice(0, 50)}`;
+    });
+    _mockValidateUrl.mock.mockImplementation(async () => true);
+    const res = fakeRes();
+    await handleRequest(
+      fakeReq('GET', '/scrape?url=https://example.com&format=json', 'ep-json-enc'),
+      res,
+    );
+    assert.equal(res.statusCode, 200);
+    // Before fix: res.jsonBody.content is a string (double-encoded).
+    // After fix: it should be the parsed object { foo: 'bar', url: 'https://example.com' }.
+    assert.equal(
+      typeof res.jsonBody.content,
+      'object',
+      'content should be object, not double-encoded string',
+    );
+    assert.equal(res.jsonBody.content.foo, 'bar');
+    assert.equal(res.jsonBody.content.url, 'https://example.com');
   });
 
   it('OPTIONS returns 204 for CORS preflight', async () => {

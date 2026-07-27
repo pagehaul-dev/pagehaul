@@ -55,6 +55,12 @@ function _preCleanHtml(html) {
  * @returns {Object|null} Parsed article with title, content, textContent, excerpt — or null
  */
 export function extractReadable(html, _url) {
+  // Size gate: cap input at 1MB to prevent Readability from consuming excessive memory
+  // on adversarial HTML (deeply nested divs, massive tables, etc.)
+  if (html.length > 1_000_000) {
+    html = html.slice(0, 1_000_000);
+    // ponytail: truncate at 1MB — Readability returns partial content, not an error
+  }
   // why: extract before try — catch reuses `cleaned` instead of re-parsing the full HTML.
   // Readability's error means the DOM was malformed; cheerio fallback gets the same
   // pre-clean treatment for nav/cookie/ad removal without a redundant parse+serialize.
@@ -127,7 +133,7 @@ export function htmlToMarkdown(html) {
  * @param {string} html - Raw HTML to clean
  * @returns {string} Cleaned HTML with only content elements
  */
-export function cleanHtml(html) {
+export function cleanHtmlFrom$({ html }) {
   // why: DOMPurify (cure53, OpenSSF certified) strips event handlers, javascript: URIs,
   // DOM clobbering, and mXSS — classes of XSS that regex-based cleaning missed.
   const cleaned = domPurify.sanitize(html, {
@@ -194,40 +200,39 @@ export function cleanHtml(html) {
   // on* event handler strip is defense-in-depth — DOMPurify handles this, but
   // happy-dom backend has edge cases where on* attrs leak through on multi-element docs.
   // ponytail: universal strip — covers all ~100+ on* handlers, not just the 9 common ones.
-  const $ = cheerio.load(cleaned);
+  const $parsed = cheerio.load(cleaned);
   // why: strip dangerous tags DOMPurify+happy-dom may not fully remove — same set as _preCleanHtml()
   // but _preCleanHtml() only runs before Readability, not in the cleanHtml() HTML-output pipeline.
-  $('script, style, noscript, iframe, object, embed').remove();
-  $('*').each((_, el) => {
+  $parsed('script, style, noscript, iframe, object, embed').remove();
+  $parsed('*').each((_, el) => {
     for (const attr of Object.keys(el.attribs || {})) {
-      if (attr.startsWith('on')) $(el).removeAttr(attr);
+      if (attr.startsWith('on')) $parsed(el).removeAttr(attr);
     }
   });
   // why: defense-in-depth — DOMPurify doesn't strip javascript: URIs when using happy-dom backend.
   // cheerio catches what DOMPurify misses.
   // SEC-AUDIT: decode before checking (CRIT-1), check dangerous schemes not just javascript: (HIGH-5),
   // cover src/action/formaction/xlink:href (MED-13, MED-14).
-  $('[href*=":"],[src*=":"],[action*=":"],[formaction*=":"],[xlink\\:href*=":"]').each((_, el) => {
-    for (const attr of Object.keys(el.attribs || {})) {
-      let val;
-      try {
-        val = decodeURIComponent(el.attribs[attr]);
-      } catch {
-        val = el.attribs[attr];
+  $parsed('[href*=":"],[src*=":"],[action*=":"],[formaction*=":"],[xlink\\:href*=":"]').each(
+    (_, el) => {
+      for (const attr of Object.keys(el.attribs || {})) {
+        let val;
+        try {
+          val = decodeURIComponent(el.attribs[attr]);
+        } catch {
+          val = el.attribs[attr];
+        }
+        if (/^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val) || /^\s*data\s*:/i.test(val)) {
+          $parsed(el).removeAttr(attr);
+        }
       }
-      if (
-        /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val) ||
-        /^\s*data\s*:\s*(?:text\/html|application\/x|text\/x)/i.test(val)
-      ) {
-        $(el).removeAttr(attr);
-      }
-    }
-  });
-  $(
+    },
+  );
+  $parsed(
     'nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement, ' +
       '.cookie-consent, .popup, .modal, #cookie-notice, [role="navigation"]',
   ).remove();
-  return $.html();
+  return $parsed.html();
 }
 
 /**
@@ -236,8 +241,7 @@ export function cleanHtml(html) {
  * @param {string} html - Raw HTML content
  * @returns {Object} Metadata object with jsonLd, openGraph, twitterCard arrays/maps
  */
-export function extractMetadata(html) {
-  const $ = cheerio.load(html);
+export function extractMetadataFrom$({ $ }) {
   const jsonLd = [];
   // ponytail: rate-limited warning — JSON-LD parse errors are common on malformed sites,
   // logging every one would flood stderr in batch mode
@@ -320,7 +324,13 @@ export function extractTables(html) {
     }
 
     const csvRows = [headers, ...rows].map((r) =>
-      r.map((c) => `"${c.replace(/"/g, '""')}"`).join(','),
+      r
+        .map((c) => {
+          let cell = c.replace(/[\r\n]+/g, ' '); // strip newlines
+          cell = cell.replace(/^([=+\-@\t\r])/, "'$1"); // neutralize formula prefix
+          return `"${cell.replace(/"/g, '""')}"`;
+        })
+        .join(','),
     );
     tables.push({ headers, rows, csv: csvRows.join('\n') });
   });
@@ -341,19 +351,33 @@ const _escapeYamlValue = (s) =>
 
 // SEC-AUDIT: strip control chars from markdown body output (MED-11 defense-in-depth)
 // why: control chars survive through Readability -> turndown and can inject into downstream parsers
-// eslint-disable-next-line no-control-regex -- SEC-AUDIT: intentional control char strip (MED-11)
-const _stripControlChars = (s) => s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, ' ');
+// SEC-AUDIT: strip control chars AND Unicode invisible/formatting characters
+// that can be used for bidi attacks, zero-width injection, or parser confusion.
+// ponytail: extended — covers ZWJ/ZWNJ, bidi overrides, word joiners, soft hyphen, BOM
+const _stripControlChars = (s) =>
+  s.replace(
+    // eslint-disable-next-line no-control-regex -- SEC-AUDIT: intentional control char strip (MED-11)
+    /[\x00-\x08\x0b\x0c\x0e-\x1f\u200b\u200c\u200e\u200f\u2060\u2066\u2067\u2068\u2069\ufeff\u00ad\u200d]/g,
+    ' ',
+  );
 
 function buildFrontMatter(article, metadata) {
+  const MAX_TITLE_LEN = 500;
+  const MAX_DESC_LEN = 1000;
+
+  const title = article?.title ? article.title.slice(0, MAX_TITLE_LEN) : '';
+  const description = metadata.openGraph.description
+    ? metadata.openGraph.description.slice(0, MAX_DESC_LEN)
+    : '';
+
   const lines = ['---'];
-  if (article?.title) lines.push(`title: "${_escapeYamlValue(article.title)}"`);
+  if (title) lines.push(`title: "${_escapeYamlValue(title)}"`);
   if (article?.byline) lines.push(`author: "${_escapeYamlValue(article.byline)}"`);
   if (metadata.openGraph.site_name)
     lines.push(`site: "${_escapeYamlValue(metadata.openGraph.site_name)}"`);
   if (metadata.openGraph.type) lines.push(`type: "${_escapeYamlValue(metadata.openGraph.type)}"`);
   if (metadata.openGraph.url) lines.push(`url: "${_escapeYamlValue(metadata.openGraph.url)}"`);
-  if (metadata.openGraph.description)
-    lines.push(`description: "${_escapeYamlValue(metadata.openGraph.description)}"`);
+  if (description) lines.push(`description: "${_escapeYamlValue(description)}"`);
   if (metadata.openGraph.image)
     lines.push(`image: "${_escapeYamlValue(metadata.openGraph.image)}"`);
   if (metadata.twitterCard.card)
@@ -378,12 +402,12 @@ function buildFrontMatter(article, metadata) {
  * @param {Object} metadata - Extracted metadata
  * @returns {string} JSON string
  */
-function formatJson(html, url, metadata) {
+function formatJson({ $, html, url, metadata }) {
   const article = extractReadable(html, url);
-  const $ = cheerio.load(html);
-  const title = article?.title || $('title').text().trim() || '';
-  const description = $('meta[name="description"]').attr('content') || '';
+  const title = (article?.title || $('title').text().trim() || '').replace(/<[^>]*>/g, '');
+  const description = ($('meta[name="description"]').attr('content') || '').replace(/<[^>]*>/g, '');
   const links = [];
+  let linkCount = 0;
   $('a[href]').each((i, el) => {
     const href = $(el).attr('href');
     if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
@@ -394,6 +418,7 @@ function formatJson(html, url, metadata) {
         /* keep original */
       }
       links.push({ text: $(el).text().trim().slice(0, 100), href: stripCredentials(resolvedHref) });
+      if (++linkCount >= 5000) return false; // cap link array at 5K entries
     }
   });
   const tables = extractTables(html);
@@ -431,21 +456,26 @@ function formatJson(html, url, metadata) {
  * @param {boolean} [opts.showMetadata] - Include YAML front matter
  * @returns {string} Markdown text
  */
-function formatMarkdown(html, url, metadata, { showMetadata } = {}) {
+function formatMarkdown({ $, html, url, metadata, showMetadata }) {
   const article = extractReadable(html, url);
-  const $ = cheerio.load(html);
   let markdown = '';
   // why: --metadata adds YAML front matter for LLM context; off by default
   if (showMetadata) markdown += buildFrontMatter(article, metadata) + '\n\n';
   if (article?.content) {
     // why: sanitize Readability output the same as fallback path — article.content may contain residual unsafe HTML
-    const _sanitizeMd = (s) => s.replace(/[()[\]]/g, '\\$&');
-    const body = _stripControlChars(htmlToMarkdown(cleanHtml(article.content)));
+    const _sanitizeMd = (s) => {
+      if (!s) return '';
+      return s
+        .replace(/[\r\n]+/g, ' ') // newlines → spaces
+        .replace(/`/g, '\\`') // escape backticks
+        .replace(/[()[\]]/g, '\\$&'); // escape brackets
+    };
+    const body = _stripControlChars(htmlToMarkdown(cleanHtmlFrom$({ html: article.content })));
     const header = `# ${_sanitizeMd(article.title || '')}\n\n`;
     const meta = article.byline ? `*By ${_sanitizeMd(article.byline)}*\n\n` : '';
     markdown += header + meta + body;
   } else {
-    markdown += _stripControlChars(htmlToMarkdown(cleanHtml(html)));
+    markdown += _stripControlChars(htmlToMarkdown(cleanHtmlFrom$({ html })));
   }
   // Link footer: deduplicated URLs (like Jina Reader's X-With-Links-Summary)
   const seen = new Set();
@@ -471,7 +501,8 @@ function formatMarkdown(html, url, metadata, { showMetadata } = {}) {
         .trim()
         .slice(0, 80) || resolved;
     if (!text) return; // skip empty links (HN vote arrows, etc.)
-    urlList.push(`- [${text}](${stripCredentials(resolved)})`);
+    urlList.push(`- [${text}](${stripCredentials(resolved).replace(/[)\]]/g, '\\$&')})`);
+    if (urlList.length >= 5000) return false; // cap link footer at 5K entries
   });
   if (urlList.length > 0) {
     markdown += `\n\n---\n\n## Links\n\n${urlList.join('\n')}`;
@@ -495,6 +526,11 @@ function formatMarkdown(html, url, metadata, { showMetadata } = {}) {
  * @returns {string} Formatted output ready for stdout or file
  */
 export function formatOutput(html, url, format, { selector, showMetadata } = {}) {
+  // Size gate — prevent memory amplification from oversized single-page HTML
+  if (html.length > 5_000_000) {
+    html = html.slice(0, 5_000_000);
+    // ponytail: truncate at 5MB to cap cheerio DOM tree memory
+  }
   // why: CSS selector scoping — extracts only matching element's HTML before processing
   // SEC-053: reject overly long selectors (DoS via ReDoS or catastrophic backtracking)
   if (selector) {
@@ -504,12 +540,21 @@ export function formatOutput(html, url, format, { selector, showMetadata } = {})
     if (scoped) html = `<div>${scoped}</div>`;
   }
 
-  const metadata = extractMetadata(html);
+  const $ = cheerio.load(html);
+  const metadata = extractMetadataFrom$({ $ });
 
-  return { markdown: formatMarkdown, html: cleanHtml, json: formatJson }[format || 'markdown'](
-    html,
-    url,
-    metadata,
-    { showMetadata },
-  );
+  const output = { markdown: formatMarkdown, html: cleanHtmlFrom$, json: formatJson }[
+    format || 'markdown'
+  ]({ $, html, url, metadata, showMetadata });
+  return _stripControlChars(output);
+}
+
+// Backward compat wrapper — used by tests only (mcp.mjs does NOT import cleanHtml)
+export function cleanHtml(html) {
+  return cleanHtmlFrom$({ $: cheerio.load(html), html });
+}
+
+// Backward compat wrapper — exported, used in 3 test files
+export function extractMetadata(html) {
+  return extractMetadataFrom$({ $: cheerio.load(html) });
 }

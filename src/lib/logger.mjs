@@ -4,26 +4,29 @@
 // createLogger returns a callable (msg) => void for backward-compat with
 // crawl.mjs log param and browser.mjs triggerShutdown logFn.
 
-const _useJson = () => process.env.JSON_LOG === 'true';
-const _ts = () => new Date().toISOString();
+export function sanitizeForLog(msg) {
+  if (typeof msg !== 'string') return String(msg);
+  // eslint-disable-next-line no-control-regex
+  return msg.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').replace(/[\r\n]+/g, ' ');
+}
 
 export function createLogger(context = {}) {
   const mod = context.module || 'app';
   const log = (msg, extra = {}) => {
-    if (_useJson())
-      console.log(JSON.stringify({ level: 'info', ts: _ts(), msg, ...context, ...extra }));
-    else console.log(`[${mod}] ${msg}`);
+    const safeMsg = sanitizeForLog(msg);
+    const extraStr = extra && Object.keys(extra).length ? ` ${JSON.stringify(extra)}` : '';
+    console.log(`[${mod}] ${safeMsg}${extraStr}`);
   };
   log.info = log;
   log.warn = (msg, extra = {}) => {
-    if (_useJson())
-      console.warn(JSON.stringify({ level: 'warn', ts: _ts(), msg, ...context, ...extra }));
-    else console.warn(`[${mod}] WARN: ${msg}`);
+    const safeMsg = sanitizeForLog(msg);
+    const extraStr = extra && Object.keys(extra).length ? ` ${JSON.stringify(extra)}` : '';
+    console.warn(`[${mod}] WARN: ${safeMsg}${extraStr}`);
   };
   log.error = (msg, extra = {}) => {
-    if (_useJson())
-      console.error(JSON.stringify({ level: 'error', ts: _ts(), msg, ...context, ...extra }));
-    else console.error(`[${mod}] ERROR: ${msg}`);
+    const safeMsg = sanitizeForLog(msg);
+    const extraStr = extra && Object.keys(extra).length ? ` ${JSON.stringify(extra)}` : '';
+    console.error(`[${mod}] ERROR: ${safeMsg}${extraStr}`);
   };
   return log;
 }

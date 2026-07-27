@@ -21,6 +21,23 @@ export const TIER_FETCH = {
 };
 
 /**
+ * Validate tier hint map — reject prototype-polluted entries and invalid tier names.
+ * @param {Record<string, string>} tierHint - domain → tier mapping
+ * @throws {Error} if any tier name is not in TIER_ORDER
+ */
+export function validateTierHint(tierHint) {
+  if (!tierHint || typeof tierHint !== 'object') return;
+  for (const [domain, tier] of Object.entries(tierHint)) {
+    if (!Object.hasOwn(tierHint, domain)) continue;
+    if (!TIER_ORDER.includes(tier)) {
+      throw new Error(
+        `Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`,
+      );
+    }
+  }
+}
+
+/**
  * Get retry count for a tier. HTTP tiers get 2 (fast, cheap), browser tiers get 1 (expensive).
  * @param {string} tier
  * @returns {number}
