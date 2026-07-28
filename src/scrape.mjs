@@ -37,7 +37,7 @@ import { rateLimit, withRetry } from './lib/retry.mjs';
 import { TIER_ORDER, TIER_FETCH, autoEscalate, VALID_TIERS, VALID_FORMATS } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
 import { loadConfig } from './lib/config.mjs';
-import { loadProxyList, createRotator, redactProxy } from './lib/proxy.mjs';
+import { loadProxyList, createRotator, redactProxy, getEnvProxy } from './lib/proxy.mjs';
 import {
   triggerShutdown,
   extractFromContext,
@@ -769,6 +769,12 @@ async function main() {
     : null;
   if (rotator) log(`[proxy] loaded ${rotator.count} proxies (${rotator.strategy} strategy)`);
 
+  // why: env var proxy as fallback — CLI --proxy takes precedence over env vars
+  const envProxy = merged.url?.startsWith('http')
+    ? getEnvProxy(new URL(merged.url).hostname)
+    : null;
+  if (envProxy) log(`[proxy] using env var: ${redactProxy(envProxy)}`);
+
   // why: merge config headers with CLI headers; CLI wins on key collision
   // ponytail: normalize config.headers — defaults to [] (array) but spread as object.
   // Array spread produces { "0": "Key: Value" } — silently breaks custom headers.
@@ -825,7 +831,7 @@ async function main() {
           noRateLimit: merged['no-rate-limit'] || merged.noRateLimit,
           timeout: merged.timeout,
           waitUntil: merged['wait-until'] || merged.waitUntil,
-          proxy: merged.proxy,
+          proxy: merged.proxy || envProxy,
           concurrency: merged.concurrency,
           maxTierIdx,
           selector: merged.selector,
@@ -854,7 +860,7 @@ async function main() {
           noRateLimit: merged['no-rate-limit'] || merged.noRateLimit,
           timeout: merged.timeout,
           waitUntil: merged['wait-until'] || merged.waitUntil,
-          proxy: merged.proxy || (rotator ? rotator.next() : undefined),
+          proxy: merged.proxy || (rotator ? rotator.next() : undefined) || envProxy,
           maxTierIdx,
           selector: merged.selector,
           showMetadata: merged.metadata,
