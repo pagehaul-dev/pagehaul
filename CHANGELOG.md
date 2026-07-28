@@ -20,6 +20,15 @@
 - **CLI subcommand migration** — Modal flags (`--crawl`, `--extract`, `--sitemap`) replaced by proper subcommands: `pagehaul scrape/crawl/extract/map/serve`. Old flags still work with deprecation warnings for backward compatibility. `--batch` remains a flag within `scrape` subcommand.
 
 ### Added
+- **Env var proxy support** — `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` env vars with `NO_PROXY` bypass. Bare entries match host + subdomains; leading-dot entries match subdomains only. Precedence: `--proxy` flag > env var > config file
+- **Client hints headers** — Tier 1 (light) now sends `sec-ch-ua-*` and `sec-fetch-*` headers matching real Chrome fingerprint. Derived from the active User-Agent string
+- **Per-domain cookie jar** — In-memory cookie storage with 30-minute TTL and 5,000 domain cap. Tier 1 stores `Set-Cookie` headers and replays them on subsequent requests to the same domain
+- **Request throttling** — 200–800ms randomized delay between Tier 1 requests to the same domain. Prevents aggressive crawling patterns that trigger anti-bot detection
+- **CRLF header injection prevention** — `validateHeader()` in `ssrf.mjs` rejects header names with non-ASCII or control characters and header values containing CR/LF. Applied to all `--header` CLI input
+- **openGraph/twitterCard prototype pollution guard** — `extractMetadataFrom$` filters `__proto__` and `constructor` keys from `<meta property="og:*">` and `<meta name="twitter:*">` extraction via `Object.hasOwn(Object.prototype, prop)`
+- **Configurable crawl memory limit** — `maxMemoryMB` option overrides default 400MB hard stop. Warning threshold (200MB) now flushes checkpoint to disk to prevent OOM from accumulated results
+- **npm provenance** — Sigstore-backed build attestation via `npm publish --provenance --access public`. CI runs `npm audit signatures` to verify registry signatures
+- **Security regression test suite** — 19 tests in `tests/security/test-hardening.test.mjs` covering CRLF validation, prototype pollution, cookie jar, throttling, and env var proxy. Runnable via `npm run test:security`
 - **WAF detection** — `lib/waf.mjs` detects 9 WAF vendors (Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5 BIG-IP, Sucuri, Barracuda) via header and body pattern matching. Returns vendor, confidence, and evidence array
 - **Pre-commit hooks** — `simple-git-hooks` runs ESLint + Prettier on staged `.mjs` files before commit
 - **Checkpoint v2** — Queue entries now store `{url, depth}` objects (v1 stored URL strings, losing depth on resume). Automatic migration from v1 checkpoints
@@ -51,6 +60,11 @@
 - **scrapeUrl() tests** for shared pipeline
 
 ### Security
+- **CRLF header injection prevention** — `validateHeader()` rejects CR/LF in header names (RFC 7230 token charset) and values. Prevents header injection via `--header "X-Inject: val\r\nEvil: true"` (OWASP HTTP Header Injection)
+- **openGraph/twitterCard prototype pollution** — `Object.hasOwn(Object.prototype, prop)` guard blocks `__proto__`, `constructor`, and `prototype` keys from `<meta property="og:*">` and `<meta name="twitter:*">`. Prevents pollution of Object.prototype via adversarial HTML metadata
+- **Env var proxy trust model** — `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` are trusted environment inputs. An attacker who controls the environment (shared hosting, CI runner, container) can redirect all HTTP traffic through a proxy they control. Mitigation: env vars are documented as trusted; `--proxy` flag takes precedence; `NO_PROXY` bypass is host-only (no wildcard)
+- **Screenshot path validation** — `browser.mjs` uses `validatePath()` (resolve + realpathSync boundary check) instead of inline path validation. Fail-closed: path outside allowed directories is rejected silently
+- **npm provenance attestation** — Sigstore-backed build provenance via `--provenance` flag on `npm publish`. Verifiers can confirm the published package was built from the exact GitHub commit via `npm audit signatures`
 - **Auth bypass fix (CRITICAL)** — `_authRequired` now enforced when binding to non-loopback addresses. Previously, auth was not enforced on `0.0.0.0`
 - **MCP error sanitization** — `_mcpError()` no longer includes `err.message` in client responses. Server-side logs full error; client receives only action + redacted URL
 - **URL redaction in error messages** — All error paths in `fetch.mjs`, `robots.mjs`, `browser.mjs`, `crawl.mjs`, `ssrf.mjs` now use `redactUrl()` to prevent leaking internal paths, query strings, or API keys
