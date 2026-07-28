@@ -15,22 +15,24 @@ before(async () => {
     stdio: 'pipe',
     env: { ...process.env, PAGEHAUL_PORT: String(PORT), PAGEHAUL_HOST: '127.0.0.1' },
   });
-  // Wait for server to be ready
+  // Wait for server to be ready — server logs "listening" to stdout via console.log
   await new Promise((resolve) => {
     let started = false;
-    server.stderr.on('data', (chunk) => {
-      if (!started && chunk.includes('listening')) {
+    const onReady = (chunk) => {
+      if (!started && chunk.toString().includes('listening')) {
         started = true;
         resolve();
       }
-    });
-    // Fallback timeout
+    };
+    server.stdout.on('data', onReady);
+    server.stderr.on('data', onReady);
+    // Fallback timeout — 10s for cold-start on constrained devices
     setTimeout(() => {
       if (!started) {
         started = true;
         resolve();
       }
-    }, 3000);
+    }, 10000);
   });
 });
 
