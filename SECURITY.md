@@ -48,6 +48,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - **Checkpoint symlink TOCTOU**: `saveCheckpoint` uses `fs.openSync('wx')` to atomically create the temp file — fails if the path is a symlink, preventing TOCTOU attacks where an attacker replaces the temp path with a symlink between creation and write
 - **Config file validation**: Tier/tierCap validated against allowlist (`ultralight/light/balanced/heavy`), proxy URLs validated via `new URL()`, concurrency validated as integer 1-32, browser path must be absolute — invalid values silently fall back to defaults (GAP-6)
 - **CSS selector length cap**: Extract selectors capped at 200 characters to prevent ReDoS on adversarial selectors (MED-6)
+- **CRLF header injection prevention**: `validateHeader()` in `ssrf.mjs` validates all `--header` CLI input. Header names must match RFC 7230 token charset (`[!-~]+`) — rejects control characters, spaces, and non-ASCII. Header values must not contain CR (`\r`) or LF (`\n`). Prevents HTTP header injection attacks where a crafted `--header "X-Inj: val\r\nEvil: true"` could inject arbitrary headers into upstream requests.
 - **Checkpoint serialization caps**: Checkpoint files cap results at 200 (most recent), visited at 10K entries (prevents 20MB+ JSON from 50K+ visited URLs), and reject files >10MB on load via `statSync` before `readFileSync` (prevents OOM on corrupted checkpoints)
 - **Streaming robots.txt body read**: `fetchRobotsTxt` uses streaming `response.body` with a 50MB byte cap (via `ReadableStream`) instead of `res.text()` — prevents OOM on adversarial robots.txt or HTML error pages served as `text/plain`
 
@@ -58,6 +59,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - **Markdown injection prevention**: YAML front matter escapes control characters (NUL, BEL, ESC); markdown link footer escapes brackets `[]` to prevent `[injected](phishing.com)` injection (MED-11, GAP-8)
 - **Raw HTML stripping**: HTTP `/crawl` results strip the `html` field to match MCP behavior — only formatted output (markdown/HTML/JSON) passes through DOMPurify + cheerio sanitization (HIGH-4)
 - **mXSS regression tests**: 7 mutation-based XSS test cases cover DOM parser/serializer divergence vectors — SVG/MathML namespace confusion, HTML comment abuse, encoding tricks (null bytes, tabs, newlines in `javascript:` URIs), DOM clobbering, base64-encoded `data:text/html`, and nested encoding bypass. Verified with cheerio DOM parsing (not raw string matching) to distinguish inert entity-encoded payloads from active attribute injection. (`tests/format.test.mjs`)
+- **openGraph/twitterCard prototype pollution guard**: `extractMetadataFrom$` in `format.mjs` filters `__proto__`, `constructor`, and `prototype` keys from `<meta property="og:*">` and `<meta name="twitter:*">` extraction via `Object.hasOwn(Object.prototype, prop)`. Prevents pollution of `Object.prototype` through adversarial HTML metadata — a page with `<meta property="og:constructor" content="evil">` would otherwise set `Object.prototype.constructor` if cheerio's attribute mapping assigned directly
 
 ### Browser Security
 - `--no-sandbox` is necessary on Termux (Android doesn't support user namespaces)
@@ -125,6 +127,18 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 - **CORS Authorization header**: `Access-Control-Allow-Headers` includes `Authorization` — browser clients need to send Bearer tokens in preflight-allowed headers
 - **Health endpoint RSS stripped**: Deep health response reports `memory.ok` (boolean) only — numeric RSS bytes stripped to prevent memory-monitoring-based targeted DoS from unauthenticated callers
 - **HSTS header**: Non-loopback responses include `Strict-Transport-Security: max-age=31536000; includeSubDomains` — enforces HTTPS for browsers that connect over TLS
+- **Proxy silent fallback**: When a proxy connection fails with infrastructure errors (`ECONNREFUSED`, `ETIMEDOUT`, `ENOTFOUND`, `ECONNRESET`), the fetch silently retries without proxy. This exposes the server's real IP to the target. HTTP 4xx/5xx errors do NOT trigger fallback (they indicate the proxy connected successfully). Operators using proxies for IP anonymity should ensure proxy health monitoring is in place
+
+### Anti-Bot Fingerprinting (Tier 1 Only)
+- **Client hints headers**: Tier 1 (light) sends `sec-ch-ua`, `sec-ch-ua-mobile`, `sec-ch-ua-platform`, `sec-fetch-dest`, `sec-fetch-mode`, `sec-fetch-site`, and `sec-fetch-user` headers. Values are derived from the active User-Agent string to match what real Chrome sends — anti-bot systems check header consistency
+- **Per-domain cookie jar**: In-memory Map with 30-minute TTL and 5,000 domain cap. Tier 1 stores `Set-Cookie` headers from responses and replays them on subsequent requests to the same domain. Enables session persistence for sites that set cookies on first visit (e.g., Cloudflare `__cf_bm`). No cross-domain cookie leakage — keys are hostname-scoped
+- **Cookie jar cross-session leakage**: In CLI mode, cookies from a crawl to `example.com` are reused on the next scrape of the same domain. In server mode, concurrent users share one cookie jar — User A's cookies may be sent with User B's requests to the same domain. Cookies are domain-scoped only (no Path/Secure/HttpOnly/SameSite semantics). This is acceptable for anti-detection scraping (cookies mimic a real browser session), but operators in multi-user server mode should be aware
+- **Request throttling**: 200–800ms randomized delay between Tier 1 requests to the same domain. First request per domain is instantaneous (no prior timestamp). Prevents aggressive crawling patterns that trigger rate-limiting or IP bans
+
+### Environment Variable Trust Model
+- **Proxy env vars are trusted inputs**: `HTTP_PROXY`, `HTTPS_PROXY`, `ALL_PROXY`, and `NO_PROXY` are read from the process environment. An attacker who controls the environment (shared hosting, CI runner, container with write access to env) can redirect all HTTP traffic through a proxy they control — including intercepting scraped content, modifying responses, or logging all URLs and headers
+- **Mitigation**: The `--proxy` CLI flag always takes precedence over env vars. `NO_PROXY` bypass is host-only (no wildcard `*` except the literal `*` value which bypasses all). Proxy credentials in URLs are stripped from logs via `redactUrl()`. Env var proxy is documented as a convenience feature for personal/workstation use — production deployments should use the `--proxy` flag or config file
+- **DNS leak prevention**: Cookie jar and throttle state are held in-process memory only — never written to disk, never sent to third parties. `clearCookieJar()` resets both cookie and throttle state (used in tests)
 
 ### MCP Content Framing
 - **Prompt injection defense**: All MCP tool responses are wrapped with `[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]` / `[END PAGEHAUL OUTPUT]` delimiters to signal LLMs that content is untrusted external data
@@ -143,6 +157,8 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 - **Docker image pinning**: Base images pinned to SHA256 digests (not mutable tags)
 - **Install verification**: `install-verified.sh` requires pinned commit hash — no unverified fallback downloads
 - **CI docs sync**: Vault sync verification in CI prevents drift between vault and root docs
+- **SLSA provenance**: Release workflow uses `npm publish --provenance` with `id-token: write` permission — generates Sigstore-signed build provenance attestations for every published package. Consumers can verify the package was built by the pagehaul CI pipeline
+- **Package signature verification**: Release workflow runs `npm audit signatures` before publish — verifies all dependency signatures match the npm registry, catching compromised or tampered packages in the dependency tree
 
 ### DNS Cache Window
 - **5-second cache window**: DNS results are cached for 5 seconds to balance security (fast rebinding detection) against performance (avoiding repeated lookups). This is a documented trade-off — shorter windows increase security but degrade crawl performance.
@@ -192,6 +208,7 @@ scrape.local {
 2. **npm dependencies** — we rely on third-party packages. Each has its own attack surface.
 3. **No WebView sandboxing** — the scraper is CLI-based, not a sandboxed app. For sandboxed web scraping, use the native Android app version.
 4. **DNS rebinding TOCTOU (time-of-check-time-of-use)** — DNS resolution validates the target IP at time T, but the TCP connection is established at time T+δ. The DNS cache TTL is 5 seconds (`DNS_CACHE_TTL` in `ssrf.mjs`), meaning a malicious DNS record could point to a safe IP during validation, then switch to an internal IP before the connection is established. Mitigation: the 5-second TTL minimizes the window. No perfect fix exists without DNS-over-HTTPS or connection-time revalidation (both require DNS pipeline refactoring). This is documented, not patched — a fix is tracked in the competitive roadmap.
+5. **Crawl memory without checkpointing** — Without `--checkpoint`, the BFS queue (up to 60K entries) and visited set (up to 50K entries) accumulate in memory for the entire crawl lifetime. The `maxMemoryMB` RSS guard defaults to 400MB hard-stop, but queue/visited growth precedes RSS growth. For large crawls on memory-constrained devices (<1GB free), enable `--checkpoint` to flush results periodically
 
 ## Dependency Security
 

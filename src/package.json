@@ -40,6 +40,7 @@
     "test:edge-cases": "node --experimental-test-module-mocks --test tests/edge-cases/*.test.mjs",
     "test:e2e": "node --experimental-test-module-mocks --test tests/e2e/*.test.mjs",
     "test:reliability": "node --experimental-test-module-mocks --test tests/reliability/*.test.mjs",
+    "test:security": "node --experimental-test-module-mocks --test tests/security/test-hardening.test.mjs",
     "lint": "eslint lib/ serve.mjs scrape.mjs pagehaul.mjs",
     "lint:fix": "eslint --fix lib/ serve.mjs scrape.mjs pagehaul.mjs",
     "format": "prettier --write '**/*.mjs' --ignore-path .gitignore",
