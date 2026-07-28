@@ -73,6 +73,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | `src/lib/doctor.mjs` | Environment diagnostics (doctor subcommand): 6 checks (Node.js version via compareVersions, config file/values, browser via selectBrowser, network with 5s AbortSignal.timeout, RAM thresholds, SSRF self-test). Follows _real* + public wrapper testability pattern from extract.mjs |
 | `src/lib/completions.mjs` | Shell completion generators for bash, zsh, fish. Subcommands sourced from SUBCOMMANDS set. Per-subcommand flags from SUBCOMMAND_FLAGS export. Flag value completions for --tier, --format, --browser, --wait-until. Generates bash (compgen/complete), zsh (compadd/compdef), fish (complete -c) scripts. Returns empty string for unknown shells |
 | `src/tests/completions.test.mjs` | Shell completion tests: 5 tests covering bash/zsh/fish output format, subcommand presence in all shells, unknown shell returns empty. Commit 57f6664 |
+| `src/tests/security/test-hardening.test.mjs` | Security hardening regression tests (19 tests): CRLF header injection (validateHeader), openGraph/twitterCard prototype pollution filtering (extractMetadata), per-domain cookie jar (getCookies/setCookies/clearCookieJar), request throttling (throttleRequest), env var proxy (getEnvProxy with NO_PROXY matching). Imports from ssrf.mjs, format.mjs, fetch.mjs, proxy.mjs |
 | `src/.npmrc` | npm config hardening: ignore-scripts=true, save-exact=true, provenance=true — supply chain security |
 | `src/package.json` | Package manifest: 7 runtime deps, `sideEffects: false` for tree-shaking, `test:ci` script (excludes E2E), keywords (web-scraper, crawler, mcp, ai-agent, node, termux, android), strict engine enforcement (node >=24.17.0). patchright-core 1.61.1 replaces playwright-core |
 | `.dockerignore` | Docker build context exclusions — keeps context lean by excluding node_modules, .cache, .git, .github, .claude, vault |
@@ -85,7 +86,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 950 tests (add PAGEHAUL_E2E=1 for +6 E2E)
+cd src && npm test                    # Lint + format + 969 tests (add PAGEHAUL_E2E=1 for +6 E2E)
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -112,7 +113,7 @@ docker build -f Dockerfile.full -t pagehaul/scrape:full .  # Build full image
 ## Testing
 
 ```bash
-cd src && npm test    # Run all tests (includes ESLint + Prettier + 950 tests: unit, regression, adversarial, security, performance, edge-cases, reliability; add PAGEHAUL_E2E=1 for +6 E2E)
+cd src && npm test    # Run all tests (includes ESLint + Prettier + 969 tests: unit, regression, adversarial, security, performance, edge-cases, reliability; add PAGEHAUL_E2E=1 for +6 E2E)
 cd src && npm run test:fast    # Fast subset: unit tests only (excludes integration, regression, adversarial, E2E smoke)
 cd src && npm run test:regression    # Issue-traced regression tests (20 tests)
 cd src && npm run test:adversarial    # Hostile input tests (107 tests)
@@ -140,6 +141,7 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - `PAGEHAULT_PORT` env var sets the server port (fallback to `--port` flag, then 7717). `PAGEHAULT_HOST` env var sets the bind address (fallback to `--host` flag, then `127.0.0.1`).
 - Undici ProxyAgent loaded via try/catch — proxy support silently disabled if undici is unavailable (Node &lt; 18)
 - `--proxy-list` creates a round-robin rotator; each URL in a batch chunk gets the next proxy
+- Proxy env var precedence: `--proxy` flag > `HTTP_PROXY` env > config file `proxy` key > no proxy (direct). `NO_PROXY` matching: bare entries (e.g. `example.com`) match host + subdomains; leading-dot entries (e.g. `.example.com`) match subdomains only. Both uppercase and lowercase env var names work
 - `robots.txt` is opt-in via `--check-robots` flag — not checked by default (unlike what earlier docs said)
 - `robots.txt` cache (robots.mjs): Entries expire after 1 hour (ROBOTS_CACHE_TTL=3600000). LRU cache capped at 64 entries (was unbounded). Streaming body read with 50MB byte cap via `ReadableStream` instead of `res.text` — prevents OOM on adversarial robots.txt or HTML error pages served as `text/plain`. Cache lookup checks `cached.expiresAt` — expired entries are deleted before re-fetch.
 - MCP server runs over stdio — no HTTP server, no network port. It imports `scrapeUrl` from `serve.mjs` but does not start the HTTP server.
@@ -242,6 +244,7 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - Round 4 — CORS Authorization header (serve.mjs): `Access-Control-Allow-Headers` includes `Authorization` — browser clients need to send Bearer tokens in preflight-allowed headers.
 - Round 4 — health RSS strip (serve.mjs): Deep health response reports `memory.ok` (boolean) only — numeric RSS bytes stripped to prevent memory-monitoring-based targeted DoS from unauthenticated callers.
 - Round 4 — CLI error sanitization (scrape.mjs): `formatCliError` strips control characters (`\x00-\x1f`, `\x7f-\x9f`) from error messages before printing — prevents terminal injection via adversarial upstream servers. Requires `eslint-disable-next-line no-control-regex` for intentional regex match.
+- Security hardening test suite (test-hardening.test.mjs, 19 tests): Regression tests covering CRLF header injection (validateHeader — rejects `\r\n`, `\n`, non-ASCII names), openGraph/twitterCard prototype pollution (extractMetadata — filters `__proto__`, `constructor` from meta keys), per-domain cookie jar (getCookies/setCookies/clearCookieJar — store, retrieve, multi-header parse, reset), request throttling (throttleRequest — skipThrottle instant, 200ms base delay enforcement), env var proxy (getEnvProxy — HTTP_PROXY read, NO_PROXY matching, env restoration). Imports from ssrf.mjs, format.mjs, fetch.mjs, proxy.mjs.
 
 ### Scrapling Gap Closure Plan — Design Decisions
 
