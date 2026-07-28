@@ -31,7 +31,13 @@
 
 import * as fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { validateUrl, redactUrl, validatePath, ssrfBlockedError } from './lib/ssrf.mjs';
+import {
+  validateUrl,
+  redactUrl,
+  validatePath,
+  ssrfBlockedError,
+  validateHeader,
+} from './lib/ssrf.mjs';
 import { cacheRead, cacheWrite } from './lib/cache.mjs';
 import { rateLimit, withRetry } from './lib/retry.mjs';
 import { TIER_ORDER, TIER_FETCH, autoEscalate, VALID_TIERS, VALID_FORMATS } from './lib/engine.mjs';
@@ -789,7 +795,12 @@ async function main() {
   const cliHeaders = {};
   for (const h of merged.headers || []) {
     const idx = h.indexOf(':');
-    if (idx > 0) cliHeaders[h.slice(0, idx).trim()] = h.slice(idx + 1).trim();
+    if (idx > 0) {
+      const name = h.slice(0, idx).trim();
+      const value = h.slice(idx + 1).trim();
+      validateHeader(name, value);
+      cliHeaders[name] = value;
+    }
   }
   const customHeaders = { ...configHeaders, ...cliHeaders };
   const hasCustomHeaders = Object.keys(customHeaders).length > 0;

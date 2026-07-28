@@ -4,10 +4,14 @@
 // Tier 3: Chromium full, networkidle wait (~350MB RAM)
 
 import { createRequire } from 'node:module';
-import { realpathSync, existsSync } from 'node:fs';
-import * as path from 'node:path';
+import { existsSync } from 'node:fs';
 const require = createRequire(import.meta.url);
-import { validateUrl, redactUrl, stripUrlCredentials as stripProxyCredentials } from './ssrf.mjs';
+import {
+  validateUrl,
+  redactUrl,
+  stripUrlCredentials as stripProxyCredentials,
+  validatePath,
+} from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
 import { createLogger } from './logger.mjs';
@@ -430,19 +434,15 @@ export async function extractFromContext(context, url, opts = {}) {
   if (screenshot) {
     try {
       const dir = typeof screenshot === 'string' ? screenshot : '.';
-      // Security: resolve symlinks and validate directory is within safe boundaries
-      const resolved = path.resolve(dir);
-      const real = realpathSync(resolved);
-      const cwd = process.cwd() + path.sep;
-      const home = (process.env.HOME || '') + path.sep;
-      if (
-        !real.startsWith(cwd) &&
-        real !== cwd.slice(0, -1) &&
-        !real.startsWith(home) &&
-        real !== home.slice(0, -1)
-      ) {
+      // ponytail: canonical path validation — replaces inline check with shared validatePath
+      let real;
+      try {
+        real = validatePath(dir);
+      } catch {
         console.error('[screenshot] blocked — path is outside allowed directories');
-      } else {
+        return;
+      }
+      {
         const domain = new URL(url).hostname.replace(/^www\./, '');
         // ponytail: random suffix prevents collision from concurrent screenshots
         const filePath = `${real}/${domain}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;

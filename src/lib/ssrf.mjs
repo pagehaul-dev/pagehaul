@@ -332,3 +332,22 @@ export function validatePath(filePath) {
 export function ssrfBlockedError(url) {
   return `URL blocked by SSRF protection — ${redactUrl(url)}`;
 }
+
+/**
+ * Validate an HTTP header name and value for CRLF injection.
+ * Validates both name (RFC 7230 token charset) and value (no CR/LF).
+ * @param {string} name - Header name
+ * @param {string} value - Header value
+ * @throws {Error} If name or value contains \r or \n, or name has invalid chars
+ */
+export function validateHeader(name, value) {
+  if (typeof name !== 'string' || typeof value !== 'string') {
+    throw new Error('Header name and value must be strings');
+  }
+  if (/[\r\n]/.test(name) || !/^[!-~]+$/.test(name)) {
+    throw new Error(`Invalid header name "${name}" — contains control characters or non-ASCII`);
+  }
+  if (/[\r\n]/.test(value)) {
+    throw new Error(`Header value for "${name}" contains CRLF — possible header injection`);
+  }
+}

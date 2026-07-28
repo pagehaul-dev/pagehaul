@@ -81,6 +81,7 @@ export async function* crawl(seedUrl, opts = {}) {
     tierHintFile,
     throttle: throttleDelay,
     maxConcurrent = 3,
+    maxMemoryMB,
     // ponytail: test injection override — callers don't set this
     _autoEscalate = autoEscalate,
   } = opts;
@@ -221,13 +222,26 @@ export async function* crawl(seedUrl, opts = {}) {
     pagesFetched++;
 
     // Memory guard — prevent OOM on 2.7GB devices during large crawls
+    // ponytail: RSS is per-process — doesn't include Chromium child, but guards against Node heap growth
     const rssMB = Math.round(process.memoryUsage().rss / 1024 / 1024);
-    if (rssMB > MEMORY_STOP_MB) {
-      log(`[crawl] memory limit reached (${rssMB}MB RSS > ${MEMORY_STOP_MB}MB), stopping`);
+    const stopMB = maxMemoryMB || MEMORY_STOP_MB;
+    if (rssMB > stopMB) {
+      log(`[crawl] memory limit reached (${rssMB}MB RSS > ${stopMB}MB), stopping`);
       break;
     }
     if (rssMB > MEMORY_WARN_MB) {
       log(`[crawl] WARNING: high memory usage (${rssMB}MB RSS)`);
+      // Flush checkpoint to disk when memory is high — prevents accumulated results from OOMing
+      if (checkpoint && cpPath && results.length > 0) {
+        saveCheckpoint(cpPath, {
+          queue: queue.map((q) => ({ url: q.url, depth: q.depth })),
+          visited: [...visited],
+          results,
+          head,
+          meta: { seedUrl, maxDepth, maxPages },
+        });
+        log(`[checkpoint] flushed at ${rssMB}MB RSS — ${results.length} results saved`);
+      }
     }
 
     // Extract links using cheerio
