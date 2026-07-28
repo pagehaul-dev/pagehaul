@@ -78,7 +78,12 @@ src/
 │   ├── extract.mjs     Structured extraction: extractStructured (selector, JSON, table, metadata)
 │   └── mcp.mjs         MCP server: JSON-RPC 2.0 over stdio, tools/call dispatch
 ├── tests/
-│   ├── scrape.test.mjs       Unit tests: SSRF, quality, format, CLI, UA, proxy, robots, CAPTCHA
+│   ├── ssrf.test.mjs          Unit tests: SSRF validation, blocked URLs, redactUrl
+│   ├── quality.test.mjs       Unit tests: quality scoring, threshold gates
+│   ├── format.test.mjs        Unit tests: markdown/html/json output, selector, front matter
+│   ├── ua-proxy.test.mjs      Unit tests: user-agent rotation, proxy selection
+│   ├── args-config.test.mjs   Unit tests: CLI args parsing, config cascade
+│   ├── cache-robots.test.mjs  Unit tests: cache round-trip, robots.txt parsing
 │   ├── serve.test.mjs        Server tests: query parsing, CORS, SSRF, validation
 │   ├── engine.test.mjs       Tier engine: autoEscalate escalation, quality gates, CAPTCHA/login/SPA
 │   ├── retry.test.mjs        Retry + rate limit: error classification (SSL/OOM/429), backoff, timing
