@@ -128,6 +128,31 @@ async function _fetchUltraLightImpl(url, options = {}) {
   return text;
 }
 
+// ─── Client Hints (Tier 1 only) ─────────────────────────────────────────────
+// ponytail: "Not(A:Brand" version must track Chrome — check every 6 months
+function deriveClientHints(ua) {
+  if (!ua.includes('Chrome') || ua.includes('Edg/')) return {};
+  const chromeMatch = ua.match(/Chrome\/(\d+)/);
+  if (!chromeMatch) return {};
+  const v = chromeMatch[1];
+  return {
+    'sec-ch-ua': `"Chromium";v="${v}", "Google Chrome";v="${v}", "Not(A:Brand";v="24"`,
+    'sec-ch-ua-mobile': ua.includes('Mobile') ? '?1' : '?0',
+    'sec-ch-ua-platform': ua.includes('Windows')
+      ? '"Windows"'
+      : ua.includes('Macintosh')
+        ? '"macOS"'
+        : ua.includes('Linux')
+          ? '"Linux"'
+          : '"Android"',
+    'sec-fetch-dest': 'document',
+    'sec-fetch-mode': 'navigate',
+    'sec-fetch-site': 'none',
+    'sec-fetch-user': '?1',
+  };
+}
+export { deriveClientHints };
+
 // ─── Tier 1: Light ──────────────────────────────────────────────────────────
 
 /** Tier 1: native fetch(), ~0MB RAM. Fastest for static HTML. @returns {Promise<string>} Raw HTML */
@@ -143,6 +168,7 @@ async function _fetchLightImpl(url, options = {}) {
     Accept: 'text/markdown, text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
     'Accept-Language': 'en-US,en;q=0.5',
     'Accept-Encoding': 'gzip, deflate, br',
+    ...deriveClientHints(ua),
   };
   if (options.googleSearch) baseHeaders['Referer'] = 'https://www.google.com/';
 
