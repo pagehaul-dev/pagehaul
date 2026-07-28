@@ -118,3 +118,39 @@ export function redactProxy(proxyUrl) {
   } catch {}
   return proxyUrl;
 }
+
+/**
+ * Get proxy URL from standard environment variables.
+ * Checks: HTTP_PROXY → HTTPS_PROXY → ALL_PROXY (first non-empty wins).
+ * Respects NO_PROXY for host bypass (returns null for NO_PROXY-matched hosts).
+ * Known limitations: does not handle CIDR, port-suffixed, or wildcard-prefix NO_PROXY entries.
+ * @param {string} [targetHost] - Target hostname to check against NO_PROXY
+ * @returns {string|null} Proxy URL from env, or null
+ */
+export function getEnvProxy(targetHost) {
+  const noProxy = process.env.NO_PROXY || process.env.no_proxy || '';
+  if (targetHost && noProxy) {
+    const hosts = noProxy.split(',').map((h) => h.trim().toLowerCase());
+    if (hosts.includes('*')) return null;
+    const h = targetHost.toLowerCase();
+    // Handle both bare entry (example.com) and leading-dot entry (.example.com)
+    if (
+      hosts.some((entry) => {
+        if (entry.startsWith('.')) {
+          return h === entry.slice(1) || h.endsWith(entry);
+        }
+        return h === entry || h.endsWith('.' + entry);
+      })
+    )
+      return null;
+  }
+  return (
+    process.env.HTTP_PROXY ||
+    process.env.http_proxy ||
+    process.env.HTTPS_PROXY ||
+    process.env.https_proxy ||
+    process.env.ALL_PROXY ||
+    process.env.all_proxy ||
+    null
+  );
+}
