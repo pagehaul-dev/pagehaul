@@ -12,7 +12,7 @@ export {
 } from './ssrf.mjs';
 export { autoEscalate, getRetryCount } from './engine.mjs';
 export { fetchAndExtract, extractStructured, parseExtractSpec } from './extract.mjs';
-export { crawl } from './crawl.mjs';
+export { crawl, normalizeCrawlParams } from './crawl.mjs';
 export { fetchSitemap } from './robots.mjs';
 export { formatOutput } from './format.mjs';
 export { detectWaf } from './waf.mjs';
