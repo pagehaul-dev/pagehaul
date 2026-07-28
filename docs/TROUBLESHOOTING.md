@@ -42,19 +42,6 @@ Error: Unsupported platform: android
 cd ~/scrape && npm install
 ```
 
-### "Cannot find module 'got-scraping'"
-```
-SyntaxError: The requested module 'got-scraping' does not provide an export named 'gotScraping'
-```
-
-**Fix:** Use the named import correctly:
-```javascript
-// ✅ Correct
-import { gotScraping } from 'got-scraping';
-// ❌ Wrong
-import gotScraping from 'got-scraping';
-```
-
 ### "Error: spawn chromium-browser ENOENT"
 ```
 Error: spawn /data/data/com.termux/files/usr/bin/chromium-browser ENOENT
