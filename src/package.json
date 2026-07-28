@@ -3,6 +3,7 @@
   "version": "1.6.0",
   "description": "Lightweight web scraper CLI — outputs LLM-friendly Markdown, HTML, or JSON. Runs anywhere, even on your phone.",
   "type": "module",
+  "sideEffects": false,
   "main": "./lib/index.mjs",
   "types": "./lib/index.d.ts",
   "exports": {
