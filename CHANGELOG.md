@@ -96,14 +96,14 @@
 - **URL redaction in browser.mjs errors** — All error paths now use `redactUrl()` from ssrf.mjs
 
 ### Removed
-- **puppeteer-extra dependency** — Benchmarks showed <5% stealth delta; `rebrowser-patches` covers critical evasions. Runtime deps reduced from 10 to 8.
+- **puppeteer-extra dependency** — Benchmarks showed <5% stealth delta; `rebrowser-patches` covers critical evasions. Runtime deps reduced from 10 to 7.
 - **Unused test helper** — Removed `setup-mocks.mjs` (zero imports anywhere).
 - **Unused imports** — Cleaned up across source files.
 
 ### Docs
 - **Replaced "anti-detection" language** — 7 locations across README, ARCHITECTURE, TROUBLESHOOTING, install.sh. Legal risk mitigation.
-- **Rewrote ARCHITECTURE.md dependency table** — Updated to match actual 8 runtime deps (was listing removed packages)
-- **Fixed dep count** — README now correctly says 8 runtime dependencies (was 10)
+- **Rewrote ARCHITECTURE.md dependency table** — Updated to match actual 7 runtime deps (was listing removed packages)
+- **Fixed dep count** — README now correctly says 7 runtime dependencies (was 10)
 - **Added Responsible Use section** — README
 - **Fixed SECURITY.md placeholder email** — Replaced with actual contact
 - **Added SPDX license headers** to all source files
