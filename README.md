@@ -8,7 +8,7 @@
 
 > **Lightweight web scraper for AI agents and servers. Runs on Linux, macOS, and Android (Termux).**
 
-8 runtime dependencies, ~10-50MB idle RAM, MIT license. 4-tier auto-escalation from HTTP to browser, as needed.
+7 runtime dependencies, ~10-50MB idle RAM, MIT license. 4-tier auto-escalation from HTTP to browser, as needed.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install-verified.sh | bash
@@ -66,13 +66,13 @@ More information... [https://www.iana.org/domains/example](https://www.iana.org/
 |                       | pagehaul                                           |
 | --------------------- | -------------------------------------------------- |
 | **Minimum RAM**       | 2.7 GB (includes OS)                               |
-| **Dependencies**      | 8 npm packages                                     |
+| **Dependencies**      | 7 npm packages                                     |
 | **License**           | MIT                                                |
 | **Scraping tiers**    | 4-tier auto-escalation (HTTP → browser, as needed) |
 | **Agent integration** | MCP server + HTTP API                              |
 | **Deploy targets**    | Linux, macOS, Termux/Android                       |
 
-- **8 runtime dependencies** — installs in seconds
+- **7 runtime dependencies** — installs in seconds
 - **~10-50MB idle** — HTTP tiers handle most pages, no browser needed
 - **Runs anywhere** — $5 VPS, laptop, or Termux/Android
 - **Clean Markdown output** — LLM-ready Markdown vs raw HTML
