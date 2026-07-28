@@ -705,3 +705,26 @@ test('C7-001: extractReadable handles oversized HTML gracefully', () => {
   // Should return a result (truncated) without crashing
   assert.ok(result !== undefined, 'extractReadable should not crash on oversized HTML');
 });
+
+// ── JSON-LD metadata sanitization ────────────────────────────────────────────
+test('sanitizes control characters in JSON-LD metadata via existing defense layers', () => {
+  // JSON-LD with control chars (NUL, ESC, BEL) in name and description
+  const html = `<html><head>
+<script type="application/ld+json">{"@type":"WebPage","name":"Evil\x00\x1b\x07 Page","headline":"Bad\x00 Title"}</script>
+</head><body><p>content</p></body></html>`;
+
+  // Markdown: _escapeYamlValue strips control chars from JSON-LD fields in front matter
+  const md = formatOutput(html, 'https://example.com', 'markdown');
+  assert.ok(!md.includes('\x00'), 'markdown output should not contain NUL bytes');
+  assert.ok(!md.includes('\x1b'), 'markdown output should not contain ESC bytes');
+
+  // JSON: _stripControlChars applied at formatOutput return point (line 549)
+  const json = formatOutput(html, 'https://example.com', 'json');
+  assert.ok(!json.includes('\x00'), 'json output should not contain NUL bytes');
+  assert.ok(!json.includes('\x1b'), 'json output should not contain ESC bytes');
+
+  // HTML: _stripControlChars applied at formatOutput return point
+  const htmlOut = formatOutput(html, 'https://example.com', 'html');
+  assert.ok(!htmlOut.includes('\x00'), 'html output should not contain NUL bytes');
+  assert.ok(!htmlOut.includes('\x1b'), 'html output should not contain ESC bytes');
+});
