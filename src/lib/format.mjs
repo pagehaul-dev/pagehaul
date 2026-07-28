@@ -257,13 +257,15 @@ export function extractMetadataFrom$({ $ }) {
   const openGraph = {};
   $('meta[property^="og:"]').each((_, el) => {
     const prop = $(el).attr('property')?.replace('og:', '') || '';
-    if (prop) openGraph[prop] = $(el).attr('content') || '';
+    if (prop && !Object.hasOwn(Object.prototype, prop))
+      openGraph[prop] = $(el).attr('content') || '';
   });
 
   const twitterCard = {};
   $('meta[name^="twitter:"]').each((_, el) => {
     const name = $(el).attr('name')?.replace('twitter:', '') || '';
-    twitterCard[name] = $(el).attr('content') || '';
+    if (name && !Object.hasOwn(Object.prototype, name))
+      twitterCard[name] = $(el).attr('content') || '';
   });
 
   return { jsonLd, openGraph, twitterCard };
