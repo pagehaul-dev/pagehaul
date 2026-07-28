@@ -18,11 +18,14 @@ import { scrapeUrl } from './scrape.mjs';
 import { VERSION } from './version.mjs';
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { PagehaulError } from './errors.mjs';
+import { loadConfig } from './config.mjs';
 
 // why: lazy imports in each handler — crawl, fetch, extract, robots modules
 // are imported dynamically when first called, not at module load time. This avoids
 // test runner hangs caused by static imports of heavy dependencies (cheerio, etc.).
 // ssrf.mjs (validateUrl, redactUrl) is imported statically — it has no heavy deps.
+
+const config = loadConfig();
 
 const TOOLS = [
   {
@@ -316,10 +319,15 @@ async function _ssrfGuard(url, id) {
 const TOOL_HANDLERS = {
   scrape: async (args, id) => {
     try {
-      const format = args.format || 'markdown';
-      const { content, tier, waf } = await scrapeUrl(args.url, args.tier || 'auto', format, {
-        selector: args.selector,
-      });
+      const format = args.format || config.format || 'markdown';
+      const { content, tier, waf } = await scrapeUrl(
+        args.url,
+        args.tier || config.tier || 'auto',
+        format,
+        {
+          selector: args.selector,
+        },
+      );
       let output = content;
       if (format === 'json') {
         output = _truncateJsonFields(output);
