@@ -81,6 +81,25 @@ More information... [https://www.iana.org/domains/example](https://www.iana.org/
 
 ---
 
+## Comparison
+
+| Feature | pagehaul | Firecrawl | Scrapling | Crawlee |
+| ------- | -------- | --------- | --------- | ------- |
+| **Runtime** | Node.js | Cloud API / self-host | Python | Node.js |
+| **Min RAM** | 2.7 GB | Cloud / 4 GB self-host | ~500 MB | ~1 GB |
+| **Dependencies** | 7 | 4–5 (SDK) | 6–11 | 14 (`@crawlee/*`) |
+| **Proxy support** | ✅ Built-in + env vars | ✅ Cloud only / DIY self-host | ✅ Built-in rotator | ✅ Built-in rotation |
+| **License** | MIT | AGPL-3.0 (core) | BSD-3-Clause | Apache-2.0 |
+| **Browser tiers** | ✅ Chromium + stealth | ✅ Cloud browser | ✅ Playwright | ✅ Playwright |
+| **MCP server** | ✅ Built-in | ❌ | ❌ | ❌ |
+| **Runs on phone** | ✅ Termux | ❌ | ❌ | ❌ |
+| **Offline capable** | ✅ | ❌ | ✅ | ✅ |
+| **Price** | Free forever | Freemium (1K credits/mo) | Free | Free |
+
+**Key difference:** pagehaul is the only scraper that runs on a $5 VPS or Android phone with a built-in MCP server — no cloud API required, no account needed, no data leaves your machine.
+
+---
+
 ## Quick Start
 
 ```bash
@@ -319,6 +338,48 @@ CLI flags always take precedence:
 ```bash
 pagehaul scrape https://example.com --tier=light --format=json  # overrides config
 ```
+
+---
+
+## Proxy Support
+
+pagehaul is proxy-ready out of the box. HTTP tiers use your system proxy automatically — no config needed if your environment already has `HTTP_PROXY` set.
+
+### Environment Variables
+
+pagehaul reads standard proxy env vars (lowercase and UPPERCASE both work):
+
+| Variable | Example |
+| -------- | ------- |
+| `HTTP_PROXY` | `http://user:pass@proxy.example.com:8080` |
+| `HTTPS_PROXY` | `http://proxy.example.com:8080` |
+| `ALL_PROXY` | `socks5://localhost:1080` |
+| `NO_PROXY` | `localhost,127.0.0.1,.internal.corp` |
+
+**NO_PROXY matching:** Bare entries (e.g. `example.com`) match the host and its subdomains. Leading-dot entries (e.g. `.example.com`) match subdomains only.
+
+### CLI Flags
+
+```bash
+# Single proxy
+pagehaul scrape https://example.com --proxy=http://proxy:8080
+
+# Proxy list (round-robin rotation)
+pagehaul scrape --batch urls.txt --proxy-list=proxies.txt
+
+# Rotation strategies
+pagehaul scrape --batch urls.txt --proxy-list=proxies.txt --proxy-strategy=random
+```
+
+**Precedence:** `--proxy` flag → `HTTP_PROXY` env → config file `proxy` key → no proxy (direct).
+
+### Supported Protocols
+
+| Protocol | Tier Support | Notes |
+| -------- | ------------ | ----- |
+| `http://` | All tiers | Full support |
+| `https://` | All tiers | Full support |
+| `socks5://` | Light tier | Via undici ProxyAgent |
 
 ---
 
@@ -603,6 +664,25 @@ Proxy rotation, JavaScript rendering, and structured data extraction — all via
 <p align="center">
   <a href="https://pagehaul.dev/cloud">
     <img src="https://img.shields.io/badge/Join_the_Waitlist-0d1117?style=for-the-badge&logo=github&labelColor=0d1117&color=58a6ff&label=Join+the+Waitlist" alt="Join the Waitlist" />
+  </a>
+</p>
+
+---
+
+## Sponsors
+
+Sponsor pagehaul to keep it free, MIT, and maintained.
+
+| Tier | Perks |
+| ---- | ----- |
+| ☕ **Coffee** | Name in README |
+| 🚀 **Backer** | Name + logo in README |
+| ⭐ **Sponsor** | Name + logo + priority issue support |
+| 🏢 **Enterprise** | Custom integrations, dedicated support, SLA |
+
+<p align="center">
+  <a href="https://github.com/sponsors/light-0x01">
+    <img src="https://img.shields.io/badge/Sponsor_on_GitHub-ea4aaa?style=for-the-badge&logo=github-sponsors&logoColor=white" alt="Sponsor pagehaul on GitHub" />
   </a>
 </p>
 
