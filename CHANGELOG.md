@@ -86,7 +86,6 @@
 
 ### Changed
 - **Extracted `scrapeUrl()` into `lib/scrape.mjs`** — Shared orchestration for HTTP, MCP, and programmatic API. lib modules no longer import from server entry points
-- **HSTS header on non-loopback HTTP responses** — `Strict-Transport-Security: max-age=31536000; includeSubDomains` on non-localhost requests
 - **README restructured** — Architecture diagram, comparison table, API reference, stat cards
 - **Refactored scrape.mjs** — Extracted `fetchAndExtract()`, mode handlers (`handleScrape`, `handleCrawl`, `handleExtract`), and `VERSION` to dedicated modules
 - **Removed fetch.mjs barrel re-exports** — Updated all imports to direct module paths
