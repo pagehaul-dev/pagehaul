@@ -153,6 +153,75 @@ function deriveClientHints(ua) {
 }
 export { deriveClientHints };
 
+// ─── Cookie Jar + Request Throttling (Tier 1 only) ─────────────────────────
+const _cookieJar = new Map(); // Map<domain, {cookies: string, expires: number}>
+const _lastRequestTime = new Map(); // Map<domain, number> (Date.now() timestamps)
+const COOKIE_TTL_MS = 30 * 60 * 1000; // 30 minutes — matches __cf_bm TTL
+const DOMAIN_MAP_MAX = 5000; // matches crawl dedup ceiling
+const THROTTLE_MIN_MS = 200;
+const THROTTLE_MAX_MS = 800;
+
+/**
+ * Parse Set-Cookie headers and store cookies per domain.
+ * Extracts only name=value pairs, ignores Path/Domain/HttpOnly/Secure/SameSite attributes.
+ * Evicts expired entries on write. Enforces DOMAIN_MAP_MAX cap (evicts oldest).
+ * @param {string} domain
+ * @param {string[]|null} setCookieHeaders - Array of raw Set-Cookie header values, or null
+ */
+export function setCookies(domain, setCookieHeaders) {
+  if (!setCookieHeaders || !setCookieHeaders.length) return;
+  const now = Date.now();
+  for (const [key, val] of _cookieJar) {
+    if (val.expires < now) _cookieJar.delete(key);
+  }
+  while (_cookieJar.size >= DOMAIN_MAP_MAX) {
+    _cookieJar.delete(_cookieJar.keys().next().value);
+  }
+  const pairs = setCookieHeaders.map((h) => h.split(';')[0].trim()).filter(Boolean);
+  if (pairs.length) {
+    _cookieJar.set(domain, { cookies: pairs.join('; '), expires: now + COOKIE_TTL_MS });
+  }
+}
+
+/**
+ * Get stored cookies for a domain as a Cookie header value.
+ * Returns null if no cookies or all expired.
+ * @param {string} domain
+ * @returns {string|null}
+ */
+export function getCookies(domain) {
+  const entry = _cookieJar.get(domain);
+  if (!entry) return null;
+  if (entry.expires < Date.now()) {
+    _cookieJar.delete(domain);
+    return null;
+  }
+  return entry.cookies;
+}
+
+/**
+ * Random delay (200-800ms + jitter) before request to same domain.
+ * Skipped when called from crawl.mjs (which has its own createDomainRateLimiter).
+ * @param {string} domain
+ * @param {boolean} [skipThrottle=false]
+ */
+export async function throttleRequest(domain, skipThrottle = false) {
+  if (skipThrottle) return;
+  const now = Date.now();
+  const last = _lastRequestTime.get(domain) || 0;
+  const elapsed = now - last;
+  const base = THROTTLE_MIN_MS + Math.random() * (THROTTLE_MAX_MS - THROTTLE_MIN_MS);
+  const delay = Math.max(0, base - elapsed);
+  if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+  _lastRequestTime.set(domain, Date.now());
+}
+
+/** Reset cookie jar and throttle state — test-only. */
+export function clearCookieJar() {
+  _cookieJar.clear();
+  _lastRequestTime.clear();
+}
+
 // ─── Tier 1: Light ──────────────────────────────────────────────────────────
 
 /** Tier 1: native fetch(), ~0MB RAM. Fastest for static HTML. @returns {Promise<string>} Raw HTML */
@@ -162,6 +231,9 @@ export function fetchLight(url, options = {}) {
 
 /** Internal implementation — called with or without proxy for fallback. */
 async function _fetchLightImpl(url, options = {}) {
+  const hostname = new URL(url).hostname;
+  await throttleRequest(hostname, options?.skipThrottle);
+
   const ua = options.noRotateUA ? DEFAULT_USER_AGENT : randomUA();
   const baseHeaders = {
     'User-Agent': ua,
@@ -171,6 +243,8 @@ async function _fetchLightImpl(url, options = {}) {
     ...deriveClientHints(ua),
   };
   if (options.googleSearch) baseHeaders['Referer'] = 'https://www.google.com/';
+  const storedCookies = getCookies(hostname);
+  if (storedCookies) baseHeaders['Cookie'] = storedCookies;
 
   const fetchOpts = {
     headers: { ...baseHeaders, ...options.customHeaders },
@@ -181,6 +255,8 @@ async function _fetchLightImpl(url, options = {}) {
     fetchOpts.dispatcher = new ProxyAgent(stripProxyCredentials(options.proxy));
 
   const response = await followRedirects(url, (u) => fetch(u, fetchOpts));
+  // ponytail: parse Set-Cookie for cookie jar persistence across requests
+  setCookies(hostname, response.headers.getSetCookie?.() || null);
   // ponytail: body read + size/binary checks — follows redirect chain
   const cl = parseInt(response.headers.get('content-length') || '0', 10);
   if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);

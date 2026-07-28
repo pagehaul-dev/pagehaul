@@ -210,7 +210,7 @@ export async function* crawl(seedUrl, opts = {}) {
     if (limiter) await limiter.throttle(url);
     let html;
     try {
-      html = await _autoEscalate(url, {}, { log, maxTierIdx });
+      html = await _autoEscalate(url, { skipThrottle: true }, { log, maxTierIdx });
     } catch (err) {
       log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message}`);
       if (limiter) limiter.release();
