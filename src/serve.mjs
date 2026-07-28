@@ -604,6 +604,11 @@ async function handleRequest(req, res) {
   if (path === '/' || path === '') return handleRoot(req, res);
   if (path === '/health') return handleHealth(req, res);
 
+  // HSTS on non-loopback — transport header, not auth-gated
+  if (_isNonLoopback(req.socket?.remoteAddress)) {
+    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+
   // SEC-042: require Bearer token on non-loopback binds
   if (!checkAuth(req)) {
     return jsonRes(res, 401, { ok: false, error: 'Missing or invalid Authorization header' });
