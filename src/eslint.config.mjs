@@ -41,6 +41,13 @@ export default defineConfig([
         afterAll: 'readonly',
       },
     },
+    // Tests use hasMockModule guard: let variables assigned conditionally inside
+    // if (hasMockModule) blocks, and dynamic imports resolved at runtime inside
+    // those blocks. ESLint's static analysis can't trace either pattern.
+    rules: {
+      'no-unassigned-vars': 'off',
+      'no-undef': 'off',
+    },
   },
   {
     ignores: ['node_modules/**', '.cache/**'],

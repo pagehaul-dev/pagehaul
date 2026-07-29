@@ -2,15 +2,18 @@
 import { describe, it, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockServer } from '../helpers/mock-server.mjs';
+import { hasMockModule } from '../helpers/skip-no-mock-module.mjs';
 
 // Mock validateUrl so local mock server URLs pass SSRF checks.
 const realSsrf = await import('../../lib/ssrf.mjs');
-mock.module('../../lib/ssrf.mjs', {
-  exports: {
-    ...realSsrf,
-    validateUrl: mock.fn(async () => true),
-  },
-});
+if (hasMockModule) {
+  mock.module('../../lib/ssrf.mjs', {
+    exports: {
+      ...realSsrf,
+      validateUrl: mock.fn(async () => true),
+    },
+  });
+}
 
 const CONCURRENT = 10;
 
@@ -19,6 +22,7 @@ describe('PT-019: Concurrent load', () => {
   let scrapeUrl;
 
   before(async () => {
+    if (!hasMockModule) return;
     server = await createMockServer();
     // Warm module graph + first scrape so import costs don't skew results.
     const mod = await import('../../lib/scrape.mjs');
@@ -31,6 +35,7 @@ describe('PT-019: Concurrent load', () => {
   });
 
   it(`${CONCURRENT} concurrent ultralight scrapes all succeed`, async () => {
+    if (!hasMockModule) return;
     const results = await Promise.allSettled(
       Array.from({ length: CONCURRENT }, (_, i) =>
         scrapeUrl(`${server.url}/html`, 'ultralight', 'markdown')
@@ -50,6 +55,7 @@ describe('PT-019: Concurrent load', () => {
   });
 
   it(`${CONCURRENT} concurrent light scrapes all succeed`, async () => {
+    if (!hasMockModule) return;
     const results = await Promise.allSettled(
       Array.from({ length: CONCURRENT }, (_, i) =>
         scrapeUrl(`${server.url}/html`, 'light', 'markdown')

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
+import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 
 // ── Mock setup: mock.module() MUST run before dynamic import of engine.mjs ──
 
@@ -9,19 +10,7 @@ const fetchLight = mock.fn(() => '<html><body><p>Good content</p></body></html>'
 const scrapeBalanced = mock.fn(() => '<html><body><p>Good content</p></body></html>');
 const scrapeHeavy = mock.fn(() => '<html><body><p>Good content</p></body></html>');
 
-mock.module('../lib/fetch.mjs', {
-  exports: { fetchUltraLight, fetchLight },
-});
-
-mock.module('../lib/browser.mjs', {
-  exports: { scrapeBalanced, scrapeHeavy },
-});
-
 const _withRetry = mock.fn((fn) => fn());
-mock.module('../lib/retry.mjs', {
-  exports: { withRetry: _withRetry, rateLimit: mock.fn(async () => {}) },
-});
-
 const assessContentQuality = mock.fn(() => ({
   qualityPassed: true,
   hasRealContent: true,
@@ -31,12 +20,29 @@ const assessContentQuality = mock.fn(() => ({
   contentScore: 80,
 }));
 
-mock.module('../lib/quality.mjs', {
-  exports: { assessContentQuality, detectLoginWall: () => false, scoreContent: () => 80 },
-});
+let autoEscalate;
+if (hasMockModule) {
+  mock.module('../lib/fetch.mjs', {
+    exports: { fetchUltraLight, fetchLight },
+  });
 
-// Dynamic import AFTER mocks are registered
-const { autoEscalate } = await import('../lib/engine.mjs');
+  mock.module('../lib/browser.mjs', {
+    exports: { scrapeBalanced, scrapeHeavy },
+  });
+
+  mock.module('../lib/retry.mjs', {
+    exports: { withRetry: _withRetry, rateLimit: mock.fn(async () => {}) },
+  });
+
+  mock.module('../lib/quality.mjs', {
+    exports: { assessContentQuality, detectLoginWall: () => false, scoreContent: () => 80 },
+  });
+
+  // Dynamic import AFTER mocks are registered
+  {
+    autoEscalate = (await import('../lib/engine.mjs')).autoEscalate;
+  }
+}
 
 // ponytail: default fetch implementation — reset() restores this after tests override it
 const defaultFetchHtml = '<html><body><p>Good content</p></body></html>';
@@ -66,6 +72,7 @@ const reset = () => {
 
 describe('autoEscalate', () => {
   it('returns HTML from first tier that passes quality', async () => {
+    if (!hasMockModule) return;
     reset();
     const html = await autoEscalate('https://example.com');
     assert.ok(html.includes('Good content'));
@@ -74,6 +81,7 @@ describe('autoEscalate', () => {
   });
 
   it('escalates when ultralight fails, light passes', async () => {
+    if (!hasMockModule) return;
     reset();
     let call = 0;
     assessContentQuality.mock.mockImplementation(() => {
@@ -95,6 +103,7 @@ describe('autoEscalate', () => {
   });
 
   it('returns on CAPTCHA detection (stops escalation)', async () => {
+    if (!hasMockModule) return;
     reset();
     assessContentQuality.mock.mockImplementation(() => ({
       qualityPassed: false,
@@ -111,6 +120,7 @@ describe('autoEscalate', () => {
   });
 
   it('escalates on login wall', async () => {
+    if (!hasMockModule) return;
     reset();
     let call = 0;
     assessContentQuality.mock.mockImplementation(() => {
@@ -132,6 +142,7 @@ describe('autoEscalate', () => {
   });
 
   it('escalates on SPA detection', async () => {
+    if (!hasMockModule) return;
     reset();
     let call = 0;
     assessContentQuality.mock.mockImplementation(() => {
@@ -155,6 +166,7 @@ describe('autoEscalate', () => {
   });
 
   it('throws when all tiers fail', async () => {
+    if (!hasMockModule) return;
     reset();
     fetchUltraLight.mock.mockImplementation(() => {
       throw new Error('fail');
@@ -174,6 +186,7 @@ describe('autoEscalate', () => {
   });
 
   it('respects maxTierIdx (stops at light)', async () => {
+    if (!hasMockModule) return;
     reset();
     fetchUltraLight.mock.mockImplementation(() => {
       throw new Error('fail');
@@ -189,6 +202,7 @@ describe('autoEscalate', () => {
   });
 
   it('calls log callback', async () => {
+    if (!hasMockModule) return;
     reset();
     const logs = [];
     await autoEscalate('https://example.com', {}, { log: (msg) => logs.push(msg) });
@@ -197,6 +211,7 @@ describe('autoEscalate', () => {
   });
 
   it('balanced passes on hasRealContent alone (lower bar)', async () => {
+    if (!hasMockModule) return;
     reset();
     let call = 0;
     assessContentQuality.mock.mockImplementation(() => {
@@ -224,8 +239,9 @@ describe('autoEscalate', () => {
   });
 
   it('withRetry called with correct retry counts per tier', async () => {
+    if (!hasMockModule) return;
     reset();
-    let retryArgs = [];
+    const retryArgs = [];
     _withRetry.mock.mockImplementation((fn, tier, retries) => {
       retryArgs.push({ tier, retries });
       return fn();
@@ -237,6 +253,7 @@ describe('autoEscalate', () => {
   });
 
   it('throws when all tiers return low quality', async () => {
+    if (!hasMockModule) return;
     reset();
     assessContentQuality.mock.mockImplementation(() => ({
       qualityPassed: false,

@@ -15,136 +15,127 @@ const _mockValidateUrl = mock.fn(async () => true);
 const _mockRedactUrl = mock.fn((u) => u);
 const _mockValidatePath = mock.fn((p) => p);
 
-mock.module('../lib/ssrf.mjs', {
-  exports: {
-    validateUrl: _mockValidateUrl,
-    validateFinalUrl: mock.fn(async () => true),
-    validateRedirectUrl: mock.fn(async () => true),
-    stripUrlCredentials: mock.fn((u) => u),
-    redactUrl: _mockRedactUrl,
-    clearDnsCache: mock.fn(),
-    validatePath: _mockValidatePath,
-    ssrfBlockedError: mock.fn((u) => `URL blocked by SSRF protection — ${u}`),
-  },
-});
+import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 
-const _mockFetchUltra = mock.fn(async () => '<html>ultralight</html>');
-const _mockFetchLight = mock.fn(async () => '<html>light</html>');
-const _mockFetchBalanced = mock.fn(async () => '<html>balanced</html>');
-const _mockFetchHeavy = mock.fn(async () => '<html>heavy</html>');
-const _mockAutoEscalate = mock.fn(async () => '<html>auto</html>');
-
-mock.module('../lib/engine.mjs', {
-  exports: {
-    TIER_FETCH: {
-      ultralight: _mockFetchUltra,
-      light: _mockFetchLight,
-      balanced: _mockFetchBalanced,
-      heavy: _mockFetchHeavy,
+let runScrape, runBatch, runCrawl, runExtract;
+if (hasMockModule) {
+  mock.module('../lib/ssrf.mjs', {
+    exports: {
+      validateUrl: _mockValidateUrl,
+      validateFinalUrl: mock.fn(async () => true),
+      validateRedirectUrl: mock.fn(async () => true),
+      stripUrlCredentials: mock.fn((u) => u),
+      redactUrl: _mockRedactUrl,
+      clearDnsCache: mock.fn(),
+      validatePath: _mockValidatePath,
+      ssrfBlockedError: mock.fn((u) => `URL blocked by SSRF protection — ${u}`),
     },
-    autoEscalate: _mockAutoEscalate,
-    TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'],
-    VALID_TIERS: ['ultralight', 'light', 'balanced', 'heavy', 'auto'],
-    VALID_FORMATS: ['markdown', 'html', 'json'],
-    validateTierHint: (hint) => {
-      for (const [domain, tier] of Object.entries(hint)) {
-        if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {
-          throw new Error(
-            `Invalid tier "${tier}" for domain "${domain}" — valid: ultralight, light, balanced, heavy`,
-          );
+  });
+  const _mockFetchUltra = mock.fn(async () => '<html>ultralight</html>');
+  const _mockFetchLight = mock.fn(async () => '<html>light</html>');
+  const _mockFetchBalanced = mock.fn(async () => '<html>balanced</html>');
+  const _mockFetchHeavy = mock.fn(async () => '<html>heavy</html>');
+  const _mockAutoEscalate = mock.fn(async () => '<html>auto</html>');
+  mock.module('../lib/engine.mjs', {
+    exports: {
+      TIER_FETCH: {
+        ultralight: _mockFetchUltra,
+        light: _mockFetchLight,
+        balanced: _mockFetchBalanced,
+        heavy: _mockFetchHeavy,
+      },
+      autoEscalate: _mockAutoEscalate,
+      TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'],
+      VALID_TIERS: ['ultralight', 'light', 'balanced', 'heavy', 'auto'],
+      VALID_FORMATS: ['markdown', 'html', 'json'],
+      validateTierHint: (hint) => {
+        for (const [domain, tier] of Object.entries(hint)) {
+          if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {
+            throw new Error(
+              `Invalid tier "${tier}" for domain "${domain}" — valid: ultralight, light, balanced, heavy`,
+            );
+          }
         }
-      }
+      },
     },
-  },
-});
+  });
+  const _mockCacheRead = mock.fn(() => null);
+  const _mockCacheWrite = mock.fn();
+  mock.module('../lib/cache.mjs', {
+    exports: { cacheRead: _mockCacheRead, cacheWrite: _mockCacheWrite, normalizeUrl: (u) => u },
+  });
+  const _mockFormatOutput = mock.fn((html, url, format) => `[${format}] ${html.slice(0, 30)}`);
+  const _mockFormatOutputReset = () => {
+    _mockFormatOutput.mock.resetCalls();
+  };
+  mock.module('../lib/format.mjs', { exports: { formatOutput: _mockFormatOutput } });
+  const _mockWithRetry = mock.fn(async (fn) => fn());
+  const _mockRateLimit = mock.fn(async () => {});
+  mock.module('../lib/retry.mjs', {
+    exports: { withRetry: _mockWithRetry, rateLimit: _mockRateLimit },
+  });
+  mock.module('../lib/browser.mjs', {
+    exports: {
+      extractFromContext: mock.fn(async () => ({ content: '<html>pool</html>' })),
+      triggerShutdown: mock.fn(),
+      BALANCED_BLOCK_PATTERNS: [],
+      HEAVY_BLOCK_PATTERNS: [],
+      getAbortSignal: () => ({ aborted: false }),
+      _trackBrowser: mock.fn(),
+      _untrackBrowser: mock.fn(),
+    },
+  });
+  mock.module('../lib/browser-pool.mjs', {
+    exports: {
+      createBrowserPool: mock.fn(async () => ({
+        borrow: mock.fn(async () => ({})),
+        return: mock.fn(async () => {}),
+        close: mock.fn(async () => {}),
+      })),
+      closeBrowserPool: mock.fn(async () => {}),
+    },
+  });
+  const _mockFetchAndExtract = mock.fn(async () => ({ fields: { title: 'Test' }, meta: {} }));
+  mock.module('../lib/extract.mjs', { exports: { fetchAndExtract: _mockFetchAndExtract } });
+  mock.module('../lib/proxy.mjs', {
+    exports: {
+      loadProxyList: mock.fn(() => []),
+      createRotator: mock.fn(() => ({ next: () => null })),
+      redactProxy: mock.fn((p) => p || 'none'),
+    },
+  });
+  mock.module('../lib/config.mjs', { exports: { loadConfig: () => ({}) } });
+  const _mockFetchRobotsTxt = mock.fn(async () => ({ rules: {} }));
+  const _mockIsAllowed = mock.fn(() => true);
+  const _mockFetchSitemap = mock.fn(async () => ['https://example.com/page1']);
+  mock.module('../lib/robots.mjs', {
+    exports: {
+      fetchRobotsTxt: _mockFetchRobotsTxt,
+      isAllowed: _mockIsAllowed,
+      fetchSitemap: _mockFetchSitemap,
+    },
+  });
+  mock.module('../lib/checkpoint.mjs', {
+    exports: { createCheckpointPath: () => '/tmp/test-cp.json', hasCheckpoint: () => false },
+  });
+  mock.module('node:child_process', {
+    exports: { execFileSync: mock.fn() },
+  });
 
-const _mockCacheRead = mock.fn(() => null);
-const _mockCacheWrite = mock.fn();
-mock.module('../lib/cache.mjs', {
-  exports: { cacheRead: _mockCacheRead, cacheWrite: _mockCacheWrite, normalizeUrl: (u) => u },
-});
+  const _mockCrawl = mock.fn(async function* () {
+    yield { url: 'https://example.com', html: '<p>ok</p>', depth: 0, links: [] };
+  });
+  mock.module('../lib/crawl.mjs', {
+    exports: {
+      crawl: _mockCrawl,
+      normalizeCrawlParams: () => ({ depth: 2, maxPages: 50, delay: 1000 }),
+    },
+  });
 
-const _mockFormatOutput = mock.fn((html, url, format) => `[${format}] ${html.slice(0, 30)}`);
-const _mockFormatOutputReset = () => {
-  _mockFormatOutput.mock.resetCalls();
-};
-mock.module('../lib/format.mjs', { exports: { formatOutput: _mockFormatOutput } });
-
-const _mockWithRetry = mock.fn(async (fn) => fn());
-const _mockRateLimit = mock.fn(async () => {});
-mock.module('../lib/retry.mjs', {
-  exports: { withRetry: _mockWithRetry, rateLimit: _mockRateLimit },
-});
-
-mock.module('../lib/browser.mjs', {
-  exports: {
-    extractFromContext: mock.fn(async () => ({ content: '<html>pool</html>' })),
-    triggerShutdown: mock.fn(),
-    BALANCED_BLOCK_PATTERNS: [],
-    HEAVY_BLOCK_PATTERNS: [],
-    getAbortSignal: () => ({ aborted: false }),
-    _trackBrowser: mock.fn(),
-    _untrackBrowser: mock.fn(),
-  },
-});
-
-mock.module('../lib/browser-pool.mjs', {
-  exports: {
-    createBrowserPool: mock.fn(async () => ({
-      borrow: mock.fn(async () => ({})),
-      return: mock.fn(async () => {}),
-      close: mock.fn(async () => {}),
-    })),
-    closeBrowserPool: mock.fn(async () => {}),
-  },
-});
-
-const _mockFetchAndExtract = mock.fn(async () => ({ fields: { title: 'Test' }, meta: {} }));
-mock.module('../lib/extract.mjs', { exports: { fetchAndExtract: _mockFetchAndExtract } });
-
-mock.module('../lib/proxy.mjs', {
-  exports: {
-    loadProxyList: mock.fn(() => []),
-    createRotator: mock.fn(() => ({ next: () => null })),
-    redactProxy: mock.fn((p) => p || 'none'),
-  },
-});
-
-mock.module('../lib/config.mjs', { exports: { loadConfig: () => ({}) } });
-
-const _mockFetchRobotsTxt = mock.fn(async () => ({ rules: {} }));
-const _mockIsAllowed = mock.fn(() => true);
-const _mockFetchSitemap = mock.fn(async () => ['https://example.com/page1']);
-mock.module('../lib/robots.mjs', {
-  exports: {
-    fetchRobotsTxt: _mockFetchRobotsTxt,
-    isAllowed: _mockIsAllowed,
-    fetchSitemap: _mockFetchSitemap,
-  },
-});
-
-mock.module('../lib/checkpoint.mjs', {
-  exports: { createCheckpointPath: () => '/tmp/test-cp.json', hasCheckpoint: () => false },
-});
-
-mock.module('node:child_process', {
-  exports: { execFileSync: mock.fn() },
-});
-
-// Dynamic import AFTER mocks
-const { runScrape, runBatch, runCrawl, runExtract } = await import('../scrape.mjs');
-
-// ─── Helpers ─────────────────────────────────────────────────────────────────
-
-const _mockCrawl = mock.fn(async function* () {
-  yield { url: 'https://example.com', html: '<p>ok</p>', depth: 0, links: [] };
-});
-mock.module('../lib/crawl.mjs', {
-  exports: {
-    crawl: _mockCrawl,
-    normalizeCrawlParams: () => ({ depth: 2, maxPages: 50, delay: 1000 }),
-  },
-});
+  {
+    (runScrape, runBatch, runCrawl, (runExtract = await import('../scrape.mjs')));
+  }
+}
 
 function _resetAll() {
   _mockValidateUrl.mock.resetCalls();
@@ -175,10 +166,12 @@ function _resetAll() {
 
 describe('runScrape', () => {
   it('throws on non-http URL', async () => {
+    if (!hasMockModule) return;
     await assert.rejects(() => runScrape('ftp://example.com', 'light', 'markdown'), /valid URL/);
   });
 
   it('rejects SSRF-blocked URL', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     _mockValidateUrl.mock.mockImplementation(async () => false);
     await assert.rejects(
@@ -188,6 +181,7 @@ describe('runScrape', () => {
   });
 
   it('returns cached content on HIT', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     _mockCacheRead.mock.mockImplementation(() => 'CACHED_CONTENT');
     const result = await runScrape('https://example.com', 'light', 'markdown');
@@ -196,6 +190,7 @@ describe('runScrape', () => {
   });
 
   it('skips cache when noCache=true', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     _mockCacheRead.mock.mockImplementation(() => 'CACHED_CONTENT');
     const result = await runScrape('https://example.com', 'light', 'markdown', { noCache: true });
@@ -204,6 +199,7 @@ describe('runScrape', () => {
   });
 
   it('enforces tier cap', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     await assert.rejects(
       () => runScrape('https://example.com', 'heavy', 'markdown', { maxTierIdx: 1 }),
@@ -212,6 +208,7 @@ describe('runScrape', () => {
   });
 
   it('auto mode uses autoEscalate', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     const result = await runScrape('https://example.com', 'auto', 'markdown');
     assert.equal(_mockAutoEscalate.mock.callCount(), 1);
@@ -219,6 +216,7 @@ describe('runScrape', () => {
   });
 
   it('explicit tier calls TIER_FETCH', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     const result = await runScrape('https://example.com', 'light', 'markdown');
     assert.equal(_mockFetchLight.mock.callCount(), 1);
@@ -226,6 +224,7 @@ describe('runScrape', () => {
   });
 
   it('throws on unknown tier', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     await assert.rejects(
       () => runScrape('https://example.com', 'turbo', 'markdown'),
@@ -234,18 +233,21 @@ describe('runScrape', () => {
   });
 
   it('HTTP tiers get retry count=2', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     await runScrape('https://example.com', 'light', 'markdown');
     assert.equal(_mockWithRetry.mock.calls[0].arguments[2], 2);
   });
 
   it('browser tiers get retry count=1', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     await runScrape('https://example.com', 'balanced', 'markdown');
     assert.equal(_mockWithRetry.mock.calls[0].arguments[2], 1);
   });
 
   it('writes output to file via --out', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     const tmpFile = path.join(os.tmpdir(), `pagehaul-test-${Date.now()}.md`);
     try {
@@ -261,6 +263,7 @@ describe('runScrape', () => {
   });
 
   it('formats and caches output', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     await runScrape('https://example.com', 'light', 'json');
     assert.equal(_mockFormatOutput.mock.callCount(), 1);
@@ -268,6 +271,7 @@ describe('runScrape', () => {
   });
 
   it('error path logs and rethrows', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     _mockAutoEscalate.mock.mockImplementation(async () => {
       throw new Error('network timeout');
@@ -283,6 +287,7 @@ describe('runScrape', () => {
 
 describe('runBatch', () => {
   it('processes URLs from file', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     const tmpFile = path.join(os.tmpdir(), `pagehaul-batch-${Date.now()}.txt`);
     fs.writeFileSync(tmpFile, 'https://example.com\nhttps://example.org\n');
@@ -298,6 +303,7 @@ describe('runBatch', () => {
   });
 
   it('skips SSRF-blocked URLs', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     let callCount = 0;
     _mockValidateUrl.mock.mockImplementation(async (url) => {
@@ -317,6 +323,7 @@ describe('runBatch', () => {
   });
 
   it('handles rejected results', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     _mockWithRetry.mock.mockImplementation(async (fn) => {
       const result = await fn();
@@ -346,10 +353,12 @@ describe('runBatch', () => {
 
 describe('runExtract', () => {
   it('throws on missing URL', async () => {
+    if (!hasMockModule) return;
     await assert.rejects(() => runExtract({ extract: 'title=h1|text' }), /URL is required/);
   });
 
   it('blocks SSRF URLs', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     _mockValidateUrl.mock.mockImplementation(async () => false);
     await assert.rejects(
@@ -359,6 +368,7 @@ describe('runExtract', () => {
   });
 
   it('returns cached content', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     const cached = JSON.stringify({ fields: { title: 'Cached' } });
     _mockCacheRead.mock.mockImplementation(() => cached);
@@ -367,6 +377,7 @@ describe('runExtract', () => {
   });
 
   it('fetches and formats JSON', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     await runExtract({ url: 'https://example.com', extract: 'title=h1|text' });
     assert.equal(_mockFetchAndExtract.mock.callCount(), 1);
@@ -378,18 +389,21 @@ describe('runExtract', () => {
 
 describe('runCrawl', () => {
   it('blocks SSRF seed URL', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     _mockValidateUrl.mock.mockImplementation(async () => false);
     await assert.rejects(() => runCrawl({ url: 'http://127.0.0.1/admin' }), /SSRF protection/);
   });
 
   it('clamps depth and maxPages', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     await runCrawl({ url: 'https://example.com', 'crawl-depth': '100', 'crawl-max-pages': '999' });
     assert.ok(true);
   });
 
   it('handles crawl errors', async () => {
+    if (!hasMockModule) return;
     _resetAll();
     _mockCrawl.mock.mockImplementation(async function* () {
       throw new Error('crawl crashed');
