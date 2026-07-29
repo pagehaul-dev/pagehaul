@@ -31,19 +31,35 @@ import { handleDoctor, handleConfig, handleCompletion, handleInit } from './admi
 // ─── MAIN DISPATCH ────────────────────────────────────────────────────────────
 
 /**
+ * Options for runScrape and runBatch.
+ * @typedef {Object} ScrapeOptions
+ * @property {string} [out] - File path to write output
+ * @property {boolean} [noCache] - Skip disk cache
+ * @property {boolean} [noRateLimit] - Skip rate limiting
+ * @property {number} [timeout] - Request timeout in ms
+ * @property {string} [waitUntil] - Browser page load strategy
+ * @property {string} [proxy] - HTTP/SOCKS5 proxy URL
+ * @property {number} [maxTierIdx] - Maximum tier index for auto-escalation
+ * @property {string} [selector] - CSS selector for scoped extraction
+ * @property {boolean} [showMetadata] - Include page metadata in output
+ * @property {Object} [customHeaders] - Custom HTTP headers
+ * @property {string|boolean} [screenshot] - Screenshot output path or true
+ * @property {boolean} [noRotateUA] - Disable User-Agent rotation
+ * @property {boolean} [checkRobots] - Respect robots.txt
+ * @property {string} [session] - Session ID for browser persistence
+ * @property {boolean} [blockWebrtc] - Block WebRTC in browser tiers
+ * @property {boolean} [canvasNoise] - Add canvas fingerprint noise
+ * @property {boolean} [googleSearch] - Use Google search User-Agent
+ * @property {boolean} [solveCf] - Attempt Cloudflare challenge solving
+ */
+
+/**
  * Scrape a single URL through the specified tier (or auto-detect).
  * Handles SSRF validation, cache read/write, rate limiting, formatting, and file output.
  * @param {string} url - URL to scrape (must be http/https)
  * @param {string} tier - Tier to use: 'auto'|'ultralight'|'light'|'balanced'|'heavy'
  * @param {string} format - Output format: 'markdown'|'html'|'json'
- * @param {Object} [opts] - Options
- * @param {string} [opts.out] - File path to write output
- * @param {boolean} [opts.noCache] - Skip disk cache
- * @param {boolean} [opts.noRateLimit] - Skip rate limiting
- * @param {number} [opts.timeout] - Override default timeout
- * @param {string} [opts.waitUntil] - Override browser wait strategy
- * @param {string} [opts.proxy] - HTTP(S) proxy URL
- * @param {number} [opts.maxTierIdx] - Maximum tier index allowed (from profile cap)
+ * @param {ScrapeOptions} [opts] - Options
  * @returns {Promise<string>} Formatted output
  */
 async function runScrape(
@@ -194,7 +210,7 @@ async function runScrape(
  * Reads URLs from file (one per line, # comments ignored), processes in chunks.
  * Outputs results to stdout separated by ---. Progress logged under --verbose.
  * @param {string} file - Path to file containing URLs (one per line)
- * @param {Object} opts - Batch options (same as runScrape, plus concurrency)
+ * @param {ScrapeOptions & { concurrency?: number }} opts - Batch options (extends ScrapeOptions)
  */
 async function runBatch(
   file,
