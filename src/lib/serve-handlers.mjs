@@ -5,6 +5,13 @@
 import { randomUUID } from 'node:crypto';
 import { validateUrl, redactUrl, ssrfBlockedError } from './ssrf.mjs';
 import { VALID_TIERS, VALID_FORMATS } from './engine.mjs';
+import {
+  PagehaulError,
+  INVALID_URL,
+  INVALID_TIER,
+  MISSING_FIELD,
+  FORMAT_INVALID,
+} from './errors.mjs';
 import { cacheRead, cacheWrite, normalizeUrl } from './cache.mjs';
 import { fetchAndExtract } from './extract.mjs';
 import { fetchSitemap } from './robots.mjs';
@@ -29,24 +36,30 @@ import {
  */
 export async function parseScrapeQuery(query) {
   const url = query.url;
-  if (!url) throw new Error('url parameter required');
+  if (!url) throw new PagehaulError(MISSING_FIELD, 'url parameter required');
 
   let parsedUrl;
   try {
     parsedUrl = new URL(url);
   } catch {
-    throw new Error('url must be a valid URL (http:// or https://)');
+    throw new PagehaulError(INVALID_URL, 'url must be a valid URL (http:// or https://)');
   }
   if (!['http:', 'https:'].includes(parsedUrl.protocol))
-    throw new Error('url must use http:// or https://');
+    throw new PagehaulError(INVALID_URL, 'url must use http:// or https://');
 
   const tier = (query.tier || 'auto').toLowerCase();
   if (!VALID_TIERS.includes(tier))
-    throw new Error(`invalid tier '${query.tier}' — use: ${VALID_TIERS.join(', ')}`);
+    throw new PagehaulError(
+      INVALID_TIER,
+      `invalid tier '${query.tier}' — use: ${VALID_TIERS.join(', ')}`,
+    );
 
   const format = (query.format || 'markdown').toLowerCase();
   if (!VALID_FORMATS.includes(format))
-    throw new Error(`invalid format '${query.format}' — use: ${VALID_FORMATS.join(', ')}`);
+    throw new PagehaulError(
+      FORMAT_INVALID,
+      `invalid format '${query.format}' — use: ${VALID_FORMATS.join(', ')}`,
+    );
 
   const selector = query.selector || undefined;
   return { url, tier, format, selector };

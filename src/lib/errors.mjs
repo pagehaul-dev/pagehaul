@@ -13,6 +13,9 @@ export const WAF_BLOCKED = 'WAF_BLOCKED';
 export const MEMORY_LIMIT = 'MEMORY_LIMIT';
 export const EXTRACTION_FAILED = 'EXTRACTION_FAILED';
 export const PATH_TRAVERSAL = 'PATH_TRAVERSAL';
+export const MISSING_FIELD = 'MISSING_FIELD';
+export const FORMAT_INVALID = 'FORMAT_INVALID';
+export const HEADER_INVALID = 'HEADER_INVALID';
 
 /**
  * Error message template: [CODE] message. Suggestion: action
@@ -34,6 +37,9 @@ function defaultSuggestion(code) {
     MEMORY_LIMIT: 'Reduce page complexity or crawl size',
     EXTRACTION_FAILED: 'Check the --extract spec format and selectors',
     PATH_TRAVERSAL: 'Use a path within the current or home directory',
+    MISSING_FIELD: 'Provide the required parameter',
+    FORMAT_INVALID: 'Use one of: markdown, html, json',
+    HEADER_INVALID: 'Use valid ASCII header names without CRLF characters',
   };
   return map[code];
 }

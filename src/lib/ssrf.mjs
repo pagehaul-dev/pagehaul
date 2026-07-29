@@ -12,7 +12,7 @@ import * as net from 'node:net';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { PagehaulError, PATH_TRAVERSAL } from './errors.mjs';
+import { PagehaulError, PATH_TRAVERSAL, HEADER_INVALID } from './errors.mjs';
 
 // ─── BLOCKED IP RANGES (built at module load via net.BlockList) ──────────────
 // Covers all RFC 1918, RFC 5735, RFC 5737, RFC 6598, RFC 6890, CGNAT,
@@ -380,12 +380,18 @@ export function ssrfBlockedError(url) {
  */
 export function validateHeader(name, value) {
   if (typeof name !== 'string' || typeof value !== 'string') {
-    throw new Error('Header name and value must be strings');
+    throw new PagehaulError(HEADER_INVALID, 'Header name and value must be strings');
   }
   if (/[\r\n]/.test(name) || !/^[!-~]+$/.test(name)) {
-    throw new Error(`Invalid header name "${name}" — contains control characters or non-ASCII`);
+    throw new PagehaulError(
+      HEADER_INVALID,
+      `Invalid header name "${name}" — contains control characters or non-ASCII`,
+    );
   }
   if (/[\r\n]/.test(value)) {
-    throw new Error(`Header value for "${name}" contains CRLF — possible header injection`);
+    throw new PagehaulError(
+      HEADER_INVALID,
+      `Header value for "${name}" contains CRLF — possible header injection`,
+    );
   }
 }
