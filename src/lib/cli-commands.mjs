@@ -27,6 +27,15 @@ import {
 import { VERSION } from './version.mjs';
 import { log, logVerbose, logError, formatCliError, setVerbosity, isQuiet } from './cli-utils.mjs';
 import { handleDoctor, handleConfig, handleCompletion, handleInit } from './admin-commands.mjs';
+import {
+  PagehaulError,
+  INVALID_URL,
+  INVALID_TIER,
+  TIER_EXCEEDED,
+  SSRF_BLOCKED,
+  CRAWL_ABORTED,
+  MISSING_FIELD,
+} from './errors.mjs';
 
 // ─── MAIN DISPATCH ────────────────────────────────────────────────────────────
 
@@ -88,7 +97,7 @@ async function runScrape(
   } = {},
 ) {
   if (!url || !url.startsWith('http')) {
-    throw new Error('Provide a valid URL (http:// or https://)');
+    throw new PagehaulError(INVALID_URL, 'Provide a valid URL (http:// or https://)');
   }
 
   if (!(await validateUrl(url))) {
@@ -100,13 +109,14 @@ async function runScrape(
     const { fetchRobotsTxt, isAllowed } = await import('./robots.mjs');
     const rules = await fetchRobotsTxt(url);
     if (!isAllowed(url, rules)) {
-      throw new Error(`Blocked by robots.txt — ${redactUrl(url)}`);
+      throw new PagehaulError(CRAWL_ABORTED, `Blocked by robots.txt — ${redactUrl(url)}`);
     }
   }
 
   // why: tier cap enforcement — PROFILE=lite in .env or --tierCap in config
   if (maxTierIdx !== undefined && tier !== 'auto' && TIER_ORDER.indexOf(tier) > maxTierIdx) {
-    throw new Error(
+    throw new PagehaulError(
+      TIER_EXCEEDED,
       `Tier '${tier}' exceeds profile cap (max: ${TIER_ORDER[maxTierIdx]}). Use --tier=auto.`,
     );
   }
@@ -153,7 +163,7 @@ async function runScrape(
       );
     } else {
       const fetch = TIER_FETCH[tier];
-      if (!fetch) throw new Error(`Unknown tier: ${tier}`);
+      if (!fetch) throw new PagehaulError(INVALID_TIER, `Unknown tier: ${tier}`);
       const opts = {};
       if (timeout) opts.timeout = Number(timeout);
       if (waitUntil) opts.waitUntil = waitUntil;
@@ -381,7 +391,10 @@ async function runSitemap(merged) {
   const sitemapUrl = typeof merged.sitemap === 'string' ? merged.sitemap : merged.url;
   // Security: validate sitemap URL before fetching — prevents SSRF via --sitemap
   if (!(await validateUrl(sitemapUrl))) {
-    throw new Error(`Sitemap URL blocked by SSRF protection — ${redactUrl(sitemapUrl)}`);
+    throw new PagehaulError(
+      SSRF_BLOCKED,
+      `Sitemap URL blocked by SSRF protection — ${redactUrl(sitemapUrl)}`,
+    );
   }
   const urls = await fetchSitemap(sitemapUrl);
   for (const u of urls) process.stdout.write(u + '\n');
@@ -392,7 +405,7 @@ async function runSitemap(merged) {
  * @param {Object} merged - Merged config+CLI args
  */
 async function runExtract(merged) {
-  if (!merged.url) throw new Error('URL is required for extraction');
+  if (!merged.url) throw new PagehaulError(MISSING_FIELD, 'URL is required for extraction');
   if (!(await validateUrl(merged.url))) {
     throw new Error(ssrfBlockedError(merged.url));
   }
@@ -423,7 +436,10 @@ async function runExtract(merged) {
 async function runCrawl(merged) {
   // Security: validate seed URL before crawling — prevents SSRF via --crawl
   if (!(await validateUrl(merged.url))) {
-    throw new Error(`Crawl seed URL blocked by SSRF protection — ${redactUrl(merged.url)}`);
+    throw new PagehaulError(
+      SSRF_BLOCKED,
+      `Crawl seed URL blocked by SSRF protection — ${redactUrl(merged.url)}`,
+    );
   }
   const { crawl, normalizeCrawlParams } = await import('./crawl.mjs');
   const { createCheckpointPath, hasCheckpoint } = await import('./checkpoint.mjs');
