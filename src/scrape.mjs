@@ -42,6 +42,7 @@ import { cacheRead, cacheWrite } from './lib/cache.mjs';
 import { rateLimit, withRetry } from './lib/retry.mjs';
 import { TIER_ORDER, TIER_FETCH, autoEscalate, VALID_TIERS, VALID_FORMATS } from './lib/engine.mjs';
 import { formatOutput } from './lib/format.mjs';
+import { detectWaf } from './lib/waf.mjs';
 import { loadConfig } from './lib/config.mjs';
 import { loadProxyList, createRotator, redactProxy, getEnvProxy } from './lib/proxy.mjs';
 import {
@@ -237,6 +238,15 @@ async function runScrape(
   } catch (err) {
     logError(`scrape failed: ${redactUrl(url)} — ${formatCliError(err)}`);
     throw err;
+  }
+
+  // why: surface WAF detection to CLI users — JSON output has the `waf` field,
+  // but CLI users see challenge page HTML with no feedback.
+  const waf = detectWaf(null, html);
+  if (waf.detected && !_quiet) {
+    process.stderr.write(
+      `⚠ WAF detected: ${waf.vendor} (${Math.round(waf.confidence * 100)}% confidence)\n`,
+    );
   }
 
   const output = formatOutput(html, url, format, { selector, showMetadata });
