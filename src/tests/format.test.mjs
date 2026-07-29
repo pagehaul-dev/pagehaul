@@ -1,13 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, it, test } from 'node:test';
 import assert from 'node:assert/strict';
-import {
-  formatOutput,
-  extractReadable,
-  cleanHtml,
-  htmlToMarkdown,
-  extractMetadata,
-} from '../lib/format.mjs';
+import { formatOutput, extractReadable, cleanHtml, htmlToMarkdown } from '../lib/format.mjs';
 
 // why: cheerio needed to parse cleanHtml output and verify no on* attrs on elements
 import { createRequire } from 'node:module';
@@ -419,7 +413,7 @@ describe('Readability timeout', () => {
     const malicious =
       '<div>' + '<p>'.repeat(10000) + 'x'.repeat(100000) + '</p>'.repeat(10000) + '</div>';
     const start = Date.now();
-    const result = extractReadable(malicious, 'https://example.com');
+    extractReadable(malicious, 'https://example.com');
     const elapsed = Date.now() - start;
     // Should complete within reasonable time (not hang)
     assert.ok(elapsed < 30000, `Parse took ${elapsed}ms — should be under 30s`);
@@ -727,4 +721,55 @@ test('sanitizes control characters in JSON-LD metadata via existing defense laye
   const htmlOut = formatOutput(html, 'https://example.com', 'html');
   assert.ok(!htmlOut.includes('\x00'), 'html output should not contain NUL bytes');
   assert.ok(!htmlOut.includes('\x1b'), 'html output should not contain ESC bytes');
+});
+
+// ── Markdown URL escaping ────────────────────────────────────────────────────
+test('markdown URL escaping: parentheses in URL', () => {
+  const html = `<html><head><title>T</title></head><body>
+<p><a href="https://en.wikipedia.org/wiki/Foo_(bar)">link</a></p>
+</body></html>`;
+  const md = formatOutput(html, 'https://example.com', 'markdown');
+  // The URL in the link footer should be percent-encoded, not contain bare parens
+  assert.ok(md.includes('%28'), 'opening paren should be percent-encoded');
+  assert.ok(md.includes('%29'), 'closing paren should be percent-encoded');
+});
+
+test('markdown URL escaping: angle brackets in URL', () => {
+  const html = `<html><head><title>T</title></head><body>
+<p><a href="https://example.com/page?a=1&lt;b=2&gt;">link</a></p>
+</body></html>`;
+  const md = formatOutput(html, 'https://example.com', 'markdown');
+  // Decode the entity back — cheerio will have interpreted &lt; and &gt;
+  const decoded = decodeURIComponent(md.match(/\((https:\/\/example\.com\/[^)]+)\)/)?.[1] || '');
+  assert.ok(decoded.includes('<'), 'raw angle bracket present in resolved URL');
+  // Re-check the actual markdown output — the encoded form should appear
+  assert.ok(md.includes('%3C') || md.includes('%3E'), 'angle brackets should be percent-encoded');
+});
+
+test('markdown URL escaping: pipe in URL', () => {
+  const html = `<html><head><title>T</title></head><body>
+<p><a href="https://example.com/page?a=1|2">link</a></p>
+</body></html>`;
+  const md = formatOutput(html, 'https://example.com', 'markdown');
+  assert.ok(md.includes('%7C'), 'pipe should be percent-encoded');
+});
+
+test('markdown URL escaping: URL with multiple special chars', () => {
+  const html = `<html><head><title>T</title></head><body>
+<p><a href="https://example.com/path_(1)|with<chars>">link</a></p>
+</body></html>`;
+  const md = formatOutput(html, 'https://example.com', 'markdown');
+  assert.ok(md.includes('%28'), '( → %28');
+  assert.ok(md.includes('%29'), ') → %29');
+  assert.ok(md.includes('%7C'), '| → %7C');
+  assert.ok(md.includes('%3C'), '< → %3C');
+  assert.ok(md.includes('%3E'), '> → %3E');
+});
+
+test('markdown URL escaping: clean URL passes through unchanged', () => {
+  const html = `<html><head><title>T</title></head><body>
+<p><a href="https://example.com/simple/path">link</a></p>
+</body></html>`;
+  const md = formatOutput(html, 'https://example.com', 'markdown');
+  assert.ok(md.includes('(https://example.com/simple/path)'), 'clean URL should not be altered');
 });

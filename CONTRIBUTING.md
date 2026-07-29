@@ -57,7 +57,7 @@ HTTP:     serve.mjs → [/scrape|/crawl|/extract|/health] → shared pipeline
 MCP:      lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 ```
 
-The tier engine (`engine.mjs`) tries the lightest fetch method first (HTTP via `impit`), then escalates to headless Chromium (`patchright-core`) only when needed. All tiers share the same SSRF validation (`ssrf.mjs`) and output formatting (`format.mjs`). Shared helpers (import from canonical locations): `ssrfBlockedError` in `ssrf.mjs`, `validateTierHint` in `engine.mjs`, `normalizeCrawlParams` in `crawl.mjs`, `followRedirects` in `fetch.mjs`, `createSemaphore` in `serve.mjs`, `forceKillChromium` in `browser.mjs`.
+The tier engine (`engine.mjs`) tries the lightest fetch method first (HTTP via `impit`), then escalates to headless Chromium (`patchright-core`) only when needed. All tiers share the same SSRF validation (`ssrf.mjs`) and output formatting (`format.mjs`). Shared helpers (import from canonical locations): `ssrfBlockedError` in `ssrf.mjs`, `validateTierHint` in `engine.mjs`, `normalizeCrawlParams` in `crawl.mjs`, `followRedirects` in `fetch.mjs`, `createSemaphore` in `serve-helpers.mjs`, `forceKillChromium` in `browser.mjs`.
 
 For full architecture details, see [AGENTS.md](AGENTS.md).
 
@@ -173,9 +173,13 @@ describe("autoEscalate", () => {
 | What you're working on  | Look at                                                       |
 | ----------------------- | ------------------------------------------------------------- |
 | CLI argument parsing    | `src/lib/args.mjs` → `parseArgs()`, `printHelp()`             |
+| CLI command dispatch    | `src/lib/cli-commands.mjs` → `runScrape()`, `runCrawl()`, etc. |
+| CLI utility functions   | `src/lib/cli-utils.mjs` → `log()`, `logVerbose()`, `logError()` |
+| HTTP route handlers     | `src/lib/serve-handlers.mjs` → `handleScrape()`, `handleCrawl()` |
+| HTTP server helpers     | `src/lib/serve-helpers.mjs` → auth, rate limiting, CORS        |
+| Error codes             | `src/lib/errors.mjs` → `PagehaulError` + 14 error codes       |
 | Environment diagnostics | `src/lib/doctor.mjs` → `runDoctor()`                          |
 | Shell completions       | `src/lib/completions.mjs` → `generateCompletions()`           |
-| Config display          | `src/scrape.mjs` (config handler in main())                   |
 | Adding a fetch tier     | `src/lib/fetch.mjs` (HTTP) or `src/lib/browser.mjs` (browser) |
 | Browser pool management | `src/lib/browser-pool.mjs`                                    |
 | Adding a CLI flag       | `src/lib/args.mjs` → `parseArgs()`                            |
@@ -232,8 +236,13 @@ Before submitting:
 
 | Module                     | Purpose                                                             |
 | -------------------------- | ------------------------------------------------------------------- |
-| `src/scrape.mjs`           | Entry point: CLI, dispatch, batch mode                              |
-| `src/serve.mjs`            | HTTP server for AI agents                                           |
+| `src/scrape.mjs`           | Entry point: CLI dispatch (~95 lines)                               |
+| `src/serve.mjs`            | HTTP entry point + request router (~185 lines)                      |
+| `src/lib/serve-helpers.mjs`| Auth, rate limiting, CORS, response helpers                         |
+| `src/lib/serve-handlers.mjs`| Route handlers: scrape, crawl, extract, map, health                |
+| `src/lib/cli-commands.mjs` | CLI command implementations (scrape, crawl, extract, etc.)          |
+| `src/lib/cli-utils.mjs`    | CLI utility functions                                               |
+| `src/lib/errors.mjs`       | `PagehaulError` class with 14 structured error codes                |
 | `src/lib/engine.mjs`       | Shared tier engine (auto-escalation, tier selection)                |
 | `src/lib/fetch.mjs`        | HTTP tiers (ultralight/light)                                       |
 | `src/lib/browser.mjs`      | Browser tiers (balanced/heavy) via patchright-core                  |

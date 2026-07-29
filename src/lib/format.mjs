@@ -351,6 +351,11 @@ const _escapeYamlValue = (s) =>
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x85\u2028\u2029]+/g, ' ')
     .replace(/[\r\n]+/g, ' ');
 
+// ponytail: percent-encode chars that break markdown [text](url) syntax
+// encodeURIComponent doesn't encode ( ) — they're valid URI chars — but they break markdown link syntax
+const _MD_URL_ENCODE = { '(': '%28', ')': '%29', '<': '%3C', '>': '%3E', '|': '%7C', ']': '%5D' };
+const _escapeMarkdownUrl = (u) => u.replace(/[()<>|\]]/g, (c) => _MD_URL_ENCODE[c]);
+
 // SEC-AUDIT: strip control chars from markdown body output (MED-11 defense-in-depth)
 // why: control chars survive through Readability -> turndown and can inject into downstream parsers
 // SEC-AUDIT: strip control chars AND Unicode invisible/formatting characters
@@ -503,7 +508,7 @@ function formatMarkdown({ $, html, url, metadata, showMetadata }) {
         .trim()
         .slice(0, 80) || resolved;
     if (!text) return; // skip empty links (HN vote arrows, etc.)
-    urlList.push(`- [${text}](${stripCredentials(resolved).replace(/[)\]]/g, '\\$&')})`);
+    urlList.push(`- [${text}](${_escapeMarkdownUrl(stripCredentials(resolved))})`);
     if (urlList.length >= 5000) return false; // cap link footer at 5K entries
   });
   if (urlList.length > 0) {

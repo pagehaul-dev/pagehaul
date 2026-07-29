@@ -8,6 +8,7 @@ import { scrapeBalanced, scrapeHeavy } from './browser.mjs';
 import { assessContentQuality } from './quality.mjs';
 import { withRetry } from './retry.mjs';
 import { redactUrl } from './ssrf.mjs';
+import { PagehaulError, INVALID_TIER, TIER_EXCEEDED } from './errors.mjs';
 
 export const TIER_ORDER = ['ultralight', 'light', 'balanced', 'heavy'];
 export const VALID_TIERS = [...TIER_ORDER, 'auto'];
@@ -30,7 +31,8 @@ export function validateTierHint(tierHint) {
   for (const [domain, tier] of Object.entries(tierHint)) {
     if (!Object.hasOwn(tierHint, domain)) continue;
     if (!TIER_ORDER.includes(tier)) {
-      throw new Error(
+      throw new PagehaulError(
+        INVALID_TIER,
         `Invalid tier "${tier}" for domain "${domain}" — valid: ${TIER_ORDER.join(', ')}`,
       );
     }
@@ -105,7 +107,7 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
       log(`[auto] ${tier} failed (${err.message}), ${elapsed}ms${isLast ? '' : ', escalating...'}`);
     }
   }
-  throw new Error(`All tiers failed for ${redactUrl(url)}`);
+  throw new PagehaulError(TIER_EXCEEDED, `All tiers failed for ${redactUrl(url)}`);
 }
 
 /**

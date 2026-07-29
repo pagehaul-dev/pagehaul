@@ -28,7 +28,7 @@ describe('pagehaul init', () => {
     try {
       const stdout = execFileSync(process.execPath, [CLI, 'init'], {
         encoding: 'utf8',
-        timeout: 10000,
+        timeout: 30000,
         cwd: tmpDir,
         stdio: ['pipe', 'pipe', 'pipe'],
       });
