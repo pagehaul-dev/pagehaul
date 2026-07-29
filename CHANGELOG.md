@@ -16,6 +16,24 @@
 
 ## [Unreleased]
 
+<!-- Template for next release. Move to a versioned section when cutting a release. -->
+
+### Added
+
+### Changed
+
+### Fixed
+
+### Security
+
+### Docs
+
+---
+
+## [2.0.0] — 2026-07-29
+
+> **Major version bump.** CLI subcommands replace modal flags (breaking change).
+
 ### Changed (BREAKING)
 - **CLI subcommand migration** — Modal flags (`--crawl`, `--extract`, `--sitemap`) replaced by proper subcommands: `pagehaul scrape/crawl/extract/map/serve`. Old flags still work with deprecation warnings for backward compatibility. `--batch` remains a flag within `scrape` subcommand.
 
@@ -75,6 +93,10 @@
 - **Browser-tier SSRF interceptor** — `page.route()` validates every outbound request in `extractFromContext()`. Prevents attacker-controlled redirect to cloud metadata.
 - **cleanHtml script/style tag stripping** — HTML output now strips `<script>`, `<style>`, and event handlers. DOMPurify + happy-dom doesn't strip `<script>` tags — cheerio defense-in-depth fills the gap.
 - **MCP crawl minimum delay guard** — Prevents abuse via negative or zero delay values.
+- **Timing-safe Bearer token comparison (T1)** — `checkAuth()` uses `crypto.timingSafeEqual` with Buffer comparison. Self-compare on length mismatch prevents timing side-channel on non-loopback binds (OWASP Authentication Timing Attack)
+- **Crawl metrics double-count fix (T2)** — `handleCrawl()` now records `ok` or `error` exactly once via outcome tracking. Previously `recordScrape('ok')` in `finally` fired unconditionally, double-counting on crawl failure
+- **Structured error codes (T3)** — `PagehaulError` class with 14 typed error codes (`SSRF_BLOCKED`, `INVALID_URL`, `TIER_EXCEEDED`, `BROWSER_TIMEOUT`, `WAF_BLOCKED`, etc.). `meta` field for debug context. AI-parseable `[CODE] message. Suggestion: action` format. All consumers migrated from raw `throw new Error()`
+- **validatePath fail-closed fix (T4)** — `validatePath()` in ssrf.mjs now rejects on `realpathSync` failure instead of falling back to unresolved path. Null bytes stripped before resolution. Prevents symlink-following to escape boundary checks
 - **IPv6 bracket stripping + Teredo/6to4 blocking** — `resolveAndCheck()` strips brackets from IPv6 hostnames before DNS lookup. Added `2001::/32` (Teredo) and `2002::/16` (6to4) to IPv6 BlockList.
 - **NUL byte SSRF bypass guard** — Blocks URLs containing `\0` or `%00` before URL parsing. Node <24.17.0 truncates hostnames at NUL bytes.
 - **Per-hop SSRF validation for robots.mjs redirects** — OWASP-mandated redirect chain validation. Each hop re-validates scheme, DNS, and IP classification.

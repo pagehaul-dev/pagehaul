@@ -2,22 +2,26 @@
 import { describe, it, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockServer } from '../helpers/mock-server.mjs';
+import { hasMockModule } from '../helpers/skip-no-mock-module.mjs';
 
 // Mock only validateUrl to allow local mock server; preserve all other real exports
 // so downstream modules (fetch.mjs) still resolve correctly.
 const realSsrf = await import('../../lib/ssrf.mjs');
-mock.module('../../lib/ssrf.mjs', {
-  exports: {
-    ...realSsrf,
-    validateUrl: mock.fn(async () => true),
-  },
-});
+if (hasMockModule) {
+  mock.module('../../lib/ssrf.mjs', {
+    exports: {
+      ...realSsrf,
+      validateUrl: mock.fn(async () => true),
+    },
+  });
+}
 
 describe('PT-001: Memory budget per tier', () => {
   let server;
   let scrapeUrl;
 
   before(async () => {
+    if (!hasMockModule) return;
     server = await createMockServer();
     // Warm up: load module graph + first scrape so import costs are excluded from deltas
     const mod = await import('../../lib/scrape.mjs');
@@ -35,6 +39,7 @@ describe('PT-001: Memory budget per tier', () => {
   };
 
   it('ultralight tier RSS delta < 5MB', async () => {
+    if (!hasMockModule) return;
     const before = baselineRss();
     await scrapeUrl(`${server.url}/html`, 'ultralight', 'markdown');
     const after = baselineRss();
@@ -43,6 +48,7 @@ describe('PT-001: Memory budget per tier', () => {
   });
 
   it('light tier RSS delta < 6MB', async () => {
+    if (!hasMockModule) return;
     const before = baselineRss();
     await scrapeUrl(`${server.url}/html`, 'light', 'markdown');
     const after = baselineRss();

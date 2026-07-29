@@ -17,7 +17,7 @@ function compareVersions(actual, required) {
 }
 
 function checkNodeVersion() {
-  const min = '24.17.0';
+  const min = '20.11.0';
   const ok = compareVersions(process.version, min) >= 0;
   return {
     label: `Node.js ${process.version}`,

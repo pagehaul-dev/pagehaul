@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Changed
+- **Version reset to 0.1.0** — Project was local-only during 1.x development. Reset to 0.1.0 for first public release on GitHub.
+
 ### Added
 - **Programmatic API** — `lib/index.mjs` exports `scrapeUrl()`, `crawl (generator)`, `extractStructured()` for library use
 - **Examples directory** — `examples/` with programmatic API usage samples

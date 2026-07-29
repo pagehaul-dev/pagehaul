@@ -1,0 +1,164 @@
+// SPDX-License-Identifier: MIT
+// Serve helpers — auth, rate limiting, response utilities, semaphore factory.
+// why: extracted from serve.mjs to keep entry point under 200 lines.
+
+import { timingSafeEqual } from 'node:crypto';
+import { PagehaulError } from './errors.mjs';
+
+// ─── AUTH (non-loopback) ───────────────────────────────────────────────────
+// SEC-042: When host !== 127.0.0.1, require PAGEHAUL_API_KEY env var.
+// why: mutable — set by startServer() after resolving actual bind address.
+let _authRequired = false;
+
+function _isNonLoopback(host) {
+  return host && host !== '127.0.0.1' && host !== '::1' && host !== 'localhost' && host !== '';
+}
+
+function checkAuth(req) {
+  if (!_authRequired) return true;
+  const key = process.env.PAGEHAUL_API_KEY;
+  if (!key) return false;
+  const auth = req.headers.authorization || '';
+  const expected = `Bearer ${key}`;
+  // SEC-042: timing-safe comparison prevents character-by-character oracle attacks.
+  const bufAuth = Buffer.from(auth);
+  const bufExpected = Buffer.from(expected);
+  if (bufAuth.length !== bufExpected.length) {
+    timingSafeEqual(bufAuth, bufAuth); // self-compare to avoid length oracle
+    return false;
+  }
+  return timingSafeEqual(bufAuth, bufExpected);
+}
+
+// ─── RESPONSE HELPERS ──────────────────────────────────────────────────────
+
+function jsonRes(res, status, body) {
+  const data = JSON.stringify(body);
+  res.writeHead(status, {
+    'Content-Type': 'application/json; charset=utf-8',
+    'Content-Length': Buffer.byteLength(data),
+  });
+  res.end(data);
+}
+
+// ponytail: thin wrapper — adds machine-readable `code` when err is PagehaulError
+function jsonError(res, status, message, err) {
+  const code = err instanceof PagehaulError ? err.code : undefined;
+  jsonRes(res, status, { ok: false, error: message, ...(code && { code }) });
+}
+
+function addCors(req, res) {
+  const origin = req.headers.origin;
+  if (origin && /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/.test(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  }
+  // Security headers (defense-in-depth)
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+  res.setHeader(
+    'Content-Security-Policy',
+    "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+  );
+}
+
+function parseQuery(urlStr) {
+  try {
+    return Object.fromEntries(new URL(urlStr, 'http://x').searchParams);
+  } catch {
+    return {};
+  }
+}
+
+// ─── RATE LIMITING (sliding window, per-IP) ────────────────────────────────
+// why: prevents a single client from OOMing the device with rapid scrape requests.
+const RATE_WINDOW = 60_000;
+const RATE_MAX = 30;
+const _ipHits = new Map();
+const RATE_MAP_MAX = 1000;
+let _sweepCounter = 0;
+
+function _pruneRateLimits(now) {
+  for (const [key, ts] of _ipHits) {
+    if (ts.every((t) => now - t >= RATE_WINDOW)) _ipHits.delete(key);
+  }
+  if (_ipHits.size > RATE_MAP_MAX) {
+    const sorted = [..._ipHits.entries()].sort((a, b) => Math.min(...a[1]) - Math.min(...b[1]));
+    for (let i = 0; i < sorted.length - RATE_MAP_MAX; i++) _ipHits.delete(sorted[i][0]);
+  }
+}
+
+function checkRateLimit(ip) {
+  const now = Date.now();
+  const hits = (_ipHits.get(ip) || []).filter((t) => now - t < RATE_WINDOW);
+  if (++_sweepCounter % 100 === 0) _pruneRateLimits(now);
+  if (hits.length >= RATE_MAX) return false;
+  hits.push(now);
+  _ipHits.set(ip, hits);
+  return true;
+}
+
+// why: normalize IPv6-mapped IPv4 — ::ffff:127.0.0.1 and 127.0.0.1 must share rate limit
+function normalizeIp(addr) {
+  if (!addr || addr === 'unknown') return 'unknown';
+  if (addr.startsWith('::ffff:')) return addr.slice(7);
+  return addr;
+}
+
+// ─── CONCURRENCY SEMAPHORE ─────────────────────────────────────────────────
+// why: factory deduplicates two structurally identical semaphores (scrape + crawl)
+function createSemaphore(max, timeout, label) {
+  let active = 0;
+  const queue = [];
+  return {
+    acquire() {
+      if (active < max) {
+        active++;
+        return Promise.resolve();
+      }
+      let resolve;
+      const wait = new Promise((r) => {
+        resolve = r;
+        queue.push(resolve);
+      });
+      const timer = new Promise((_, reject) =>
+        setTimeout(() => {
+          const idx = queue.indexOf(resolve);
+          if (idx !== -1) queue.splice(idx, 1);
+          reject(new Error(`${label} — too many concurrent operations`));
+        }, timeout),
+      );
+      return Promise.race([wait, timer]);
+    },
+    release() {
+      active--;
+      if (queue.length) {
+        active++;
+        queue.shift()();
+      }
+    },
+  };
+}
+
+// ─── EXPORTS ───────────────────────────────────────────────────────────────
+
+export {
+  checkAuth,
+  _isNonLoopback,
+  jsonRes,
+  jsonError,
+  addCors,
+  parseQuery,
+  checkRateLimit,
+  RATE_MAX,
+  normalizeIp,
+  createSemaphore,
+};
+
+// test-only: allows toggling auth requirement without starting a real server
+export function _setAuthRequired(v) {
+  _authRequired = v;
+}

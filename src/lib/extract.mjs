@@ -8,6 +8,7 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const cheerio = require('cheerio');
+import { PagehaulError, EXTRACTION_FAILED } from './errors.mjs';
 
 const MAX_FIELDS = 37;
 
@@ -40,18 +41,24 @@ export async function fetchAndExtract(url, spec, { timeout } = {}) {
  */
 export function parseExtractSpec(spec) {
   if (!spec || typeof spec !== 'string') {
-    throw new Error('Extract spec must be a non-empty string');
+    throw new PagehaulError(EXTRACTION_FAILED, 'Extract spec must be a non-empty string');
   }
 
   const parts = spec.split(',');
   if (parts.length > MAX_FIELDS) {
-    throw new Error(`Extract spec exceeds ${MAX_FIELDS} fields (got ${parts.length})`);
+    throw new PagehaulError(
+      EXTRACTION_FAILED,
+      `Extract spec exceeds ${MAX_FIELDS} fields (got ${parts.length})`,
+    );
   }
 
   return parts.map((part, i) => {
     const eqIdx = part.indexOf('=');
     if (eqIdx < 0)
-      throw new Error(`Invalid field at position ${i}: "${part}" — expected field=selector|attr`);
+      throw new PagehaulError(
+        EXTRACTION_FAILED,
+        `Invalid field at position ${i}: "${part}" — expected field=selector|attr`,
+      );
 
     const field = part.slice(0, eqIdx).trim();
     const rest = part.slice(eqIdx + 1);
@@ -66,19 +73,23 @@ export function parseExtractSpec(spec) {
       attr = rest.slice(pipeIdx + 1).trim() || 'text';
     }
 
-    if (!field) throw new Error(`Empty field name at position ${i}`);
-    if (!selector) throw new Error(`Empty selector for field "${field}"`);
+    if (!field) throw new PagehaulError(EXTRACTION_FAILED, `Empty field name at position ${i}`);
+    if (!selector)
+      throw new PagehaulError(EXTRACTION_FAILED, `Empty selector for field "${field}"`);
     // SEC-AUDIT: cap selector length to prevent ReDoS on adversarial selectors (MED-6)
     if (selector.length > 200) {
-      throw new Error(`Selector for "${field}" exceeds 200 chars (got ${selector.length})`);
+      throw new PagehaulError(
+        EXTRACTION_FAILED,
+        `Selector for "${field}" exceeds 200 chars (got ${selector.length})`,
+      );
     }
     // Security: reject prototype-polluting field names — prevents Object prototype pollution
     const FORBIDDEN = ['__proto__', 'constructor', 'prototype'];
     if (FORBIDDEN.some((f) => field.includes(f))) {
-      throw new Error(`Invalid field name: "${field}"`);
+      throw new PagehaulError(EXTRACTION_FAILED, `Invalid field name: "${field}"`);
     }
     if (!/^[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(field)) {
-      throw new Error(`Invalid field name: "${field}"`);
+      throw new PagehaulError(EXTRACTION_FAILED, `Invalid field name: "${field}"`);
     }
 
     return { field, selector, attr };
@@ -94,8 +105,8 @@ export function parseExtractSpec(spec) {
  * @returns {Object} Extracted data with source attribution
  */
 export function extractStructured(html, spec, url) {
-  if (!html) throw new Error('HTML content is required');
-  if (!spec) throw new Error('Extract spec is required');
+  if (!html) throw new PagehaulError(EXTRACTION_FAILED, 'HTML content is required');
+  if (!spec) throw new PagehaulError(EXTRACTION_FAILED, 'Extract spec is required');
 
   const plan = parseExtractSpec(spec);
   const $ = cheerio.load(html);
