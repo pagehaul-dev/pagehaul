@@ -81,22 +81,40 @@ complete -c pagehaul -f
 # Subcommands
 complete -c pagehaul -n "__fish_use_subcommand" ${subList}
 
-# Flag values
-complete -c pagehaul -n "__fish_seen_subcommand_from scrape crawl extract" -l tier -a "ultralight light balanced heavy auto"
-complete -c pagehaul -n "__fish_seen_subcommand_from scrape crawl extract" -l format -a "markdown html json"
-complete -c pagehaul -n "__fish_seen_subcommand_from scrape crawl extract" -l browser -a "auto chromium chrome firefox edge"
-complete -c pagehaul -n "__fish_seen_subcommand_from scrape crawl extract" -l wait-until -a "domcontentloaded load networkidle"
+# Flag values (subcommand-scoped)
+complete -c pagehaul -n "__fish_seen_subcommand_from scrape crawl extract" -l tier -a "ultralight light balanced heavy auto" -d "Scraping tier"
+complete -c pagehaul -n "__fish_seen_subcommand_from scrape crawl extract" -l format -a "markdown html json" -d "Output format"
+complete -c pagehaul -n "__fish_seen_subcommand_from scrape crawl extract" -l browser -a "auto chromium chrome firefox edge" -d "Browser engine"
+complete -c pagehaul -n "__fish_seen_subcommand_from scrape crawl extract" -l wait-until -a "domcontentloaded load networkidle" -d "Page load strategy"
 
 # Flags (all subcommands)
-complete -c pagehaul -l tier -d "Scraping tier"
-complete -c pagehaul -l format -d "Output format"
 complete -c pagehaul -l timeout -d "Request timeout (ms)"
 complete -c pagehaul -l proxy -d "Proxy URL"
-complete -c pagehaul -l browser -d "Browser engine"
 complete -c pagehaul -l out -d "Output file"
+complete -c pagehaul -l selector -d "CSS selector for extraction"
+complete -c pagehaul -l no-cache -d "Skip disk cache"
+complete -c pagehaul -l no-rate-limit -d "Skip rate limiting"
 complete -c pagehaul -l verbose -d "Show tier selection info"
 complete -c pagehaul -l quiet -d "Suppress non-error output"
 complete -c pagehaul -l help -d "Show help"
+
+# Crawl-specific flags
+complete -c pagehaul -n "__fish_seen_subcommand_from crawl" -l crawl-depth -d "Max link-follow depth"
+complete -c pagehaul -n "__fish_seen_subcommand_from crawl" -l crawl-max-pages -d "Max pages to fetch"
+complete -c pagehaul -n "__fish_seen_subcommand_from crawl" -l checkpoint -d "Enable checkpoint saves"
+complete -c pagehaul -n "__fish_seen_subcommand_from crawl" -l throttle -d "Per-domain delay (ms)"
+complete -c pagehaul -n "__fish_seen_subcommand_from crawl" -l check-robots -d "Respect robots.txt"
+
+# Scrape-specific flags
+complete -c pagehaul -n "__fish_seen_subcommand_from scrape" -l screenshot -d "Screenshot output path"
+complete -c pagehaul -n "__fish_seen_subcommand_from scrape" -l solve-cf -d "Attempt Cloudflare solving"
+complete -c pagehaul -n "__fish_seen_subcommand_from scrape" -l block-webrtc -d "Block WebRTC"
+complete -c pagehaul -n "__fish_seen_subcommand_from scrape" -l canvas-noise -d "Add canvas fingerprint noise"
+complete -c pagehaul -n "__fish_seen_subcommand_from scrape" -l google-search -d "Use Google search UA"
+complete -c pagehaul -n "__fish_seen_subcommand_from scrape" -l session -d "Session ID for persistence"
+
+# Map-specific flags
+complete -c pagehaul -n "__fish_seen_subcommand_from map" -l sitemap -d "Sitemap URL"
 `;
 }
 
