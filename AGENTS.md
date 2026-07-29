@@ -8,7 +8,7 @@ Lightweight web scraper CLI built for AI agents and servers, with 4-tier auto-es
 
 | Layer | Tech |
 |-------|------|
-| Runtime | Node.js >=24.17.0 (ES modules, `.mjs`, strict engine enforcement) |
+| Runtime | Node.js >=20.11.0 (ES modules, `.mjs`, strict engine enforcement) |
 | HTTP | impit (TLS fingerprint impersonation, replaces got-scraping), native fetch |
 | Browser | patchright-core (Playwright fork with built-in Chromium stealth) |
 | HTML | happy-dom (DOMPurify + Readability DOM backend, replaces jsdom), cheerio (cleanup), @mozilla/readability (article extraction) |
@@ -74,7 +74,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | `src/lib/completions.mjs` | Shell completion generators for bash, zsh, fish. Subcommands sourced from SUBCOMMANDS set. Per-subcommand flags from SUBCOMMAND_FLAGS export. Flag value completions for --tier, --format, --browser, --wait-until. Generates bash (compgen/complete), zsh (compadd/compdef), fish (complete -c) scripts. Returns empty string for unknown shells |
 | `src/tests/completions.test.mjs` | Shell completion tests: 5 tests covering bash/zsh/fish output format, subcommand presence in all shells, unknown shell returns empty. Commit 57f6664 |
 | `src/.npmrc` | npm config hardening: ignore-scripts=true, save-exact=true, provenance=true — supply chain security |
-| `src/package.json` | Package manifest: 7 runtime deps, `sideEffects: false` for tree-shaking, `test:ci` script (excludes E2E), keywords (web-scraper, crawler, mcp, ai-agent, node, termux, android), strict engine enforcement (node >=24.17.0). patchright-core 1.61.1 replaces playwright-core |
+| `src/package.json` | Package manifest: 7 runtime deps, `sideEffects: false` for tree-shaking, `test:ci` script (excludes E2E), keywords (web-scraper, crawler, mcp, ai-agent, node, termux, android), strict engine enforcement (node >=20.11.0). patchright-core 1.61.1 replaces playwright-core |
 | `.dockerignore` | Docker build context exclusions — keeps context lean by excluding node_modules, .cache, .git, .github, .claude, vault |
 | `Dockerfile.full` | Full multi-stage Dockerfile (~450MB final): all 4 tiers with Chromium, multi-arch (linux/amd64+arm64), node:24-slim, non-root pagehaul user, HEALTHCHECK, EXPOSE 7717 |
 | `Dockerfile.lite` | Lite multi-stage Dockerfile (~80MB final): HTTP-only tiers (ultralight+light), no Chromium, node:24-slim, non-root pagehaul user, HEALTHCHECK, EXPOSE 7717 |
@@ -85,7 +85,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + 950 tests (add PAGEHAUL_E2E=1 for +6 E2E)
+cd src && npm test                    # Lint + format + 980 tests (add PAGEHAUL_E2E=1 for +6 E2E)
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -112,7 +112,7 @@ docker build -f Dockerfile.full -t pagehaul/scrape:full .  # Build full image
 ## Testing
 
 ```bash
-cd src && npm test    # Run all tests (includes ESLint + Prettier + 950 tests: unit, regression, adversarial, security, performance, edge-cases, reliability; add PAGEHAUL_E2E=1 for +6 E2E)
+cd src && npm test    # Run all tests (includes ESLint + Prettier + 980 tests: unit, regression, adversarial, security, performance, edge-cases, reliability; add PAGEHAUL_E2E=1 for +6 E2E)
 cd src && npm run test:fast    # Fast subset: unit tests only (excludes integration, regression, adversarial, E2E smoke)
 cd src && npm run test:regression    # Issue-traced regression tests (20 tests)
 cd src && npm run test:adversarial    # Hostile input tests (107 tests)

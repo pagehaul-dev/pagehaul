@@ -92,7 +92,7 @@ refactor: rename _yv to _escapeYamlValue
 ### Running Tests
 
 ```bash
-cd src && npm test                    # Full test suite (950 tests)
+cd src && npm test                    # Full test suite (980 tests)
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs  # Lint
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore  # Format check
 ```
@@ -135,7 +135,7 @@ describe("functionName", () => {
 
 ### Mocking Pattern
 
-pagehaul uses Node's built-in `mock.module()` for module-level mocking. Mocks must be registered **before** dynamic import of the module under test:
+pagehaul uses Node's built-in `mock.module()` for module-level mocking. Mocks must be registered **before** dynamic import of the module under test. On Node <24.17, `mock.module()` is unavailable — tests use the `hasMockModule` guard (`tests/helpers/skip-no-mock-module.mjs`) to gracefully skip module-mocking tests. The `test-runner.mjs` script automatically passes `--experimental-test-module-mocks` on Node 24.17+:
 
 ```javascript
 import { describe, it, mock } from "node:test";
