@@ -1,0 +1,69 @@
+// SPDX-License-Identifier: MIT
+// ─── CLI LOGGING UTILITIES ──────────────────────────────────────────────────
+// Shared by scrape.mjs and cli-commands.mjs — lightweight, no deps beyond errors.mjs
+
+import { PagehaulError } from './errors.mjs';
+
+let _quiet = false;
+let _verbose = false;
+
+/**
+ * Log a message to stderr (suppressed under --quiet).
+ * @param {string} msg
+ */
+export function log(msg) {
+  if (!_quiet) console.error(msg);
+}
+
+/**
+ * Log a verbose message to stderr (shown only under --verbose, suppressed under --quiet).
+ * @param {string} msg
+ */
+export function logVerbose(msg) {
+  if (_verbose && !_quiet) console.error(msg);
+}
+
+/**
+ * Log an error message to stderr (always shown, even under --quiet).
+ * @param {string} msg
+ */
+export function logError(msg) {
+  console.error(msg);
+}
+
+/**
+ * Check if quiet mode is active (used by command handlers for WAF warnings etc.).
+ * @returns {boolean}
+ */
+export function isQuiet() {
+  return _quiet;
+}
+
+/**
+ * Set verbosity level for log output.
+ * @param {Object} [opts] - Verbosity options
+ * @param {boolean} [opts.quiet=false] - Suppress all stderr except errors
+ * @param {boolean} [opts.verbose=false] - Show detailed tier selection and timing info
+ */
+export function setVerbosity({ quiet = false, verbose = false } = {}) {
+  _quiet = quiet;
+  _verbose = verbose;
+}
+
+// SEC: strip control characters (ANSI escapes, newlines, null bytes) from error messages
+// to prevent terminal injection from adversarial upstream servers
+function _sanitizeControlChars(str) {
+  // eslint-disable-next-line no-control-regex -- SEC: intentional match for terminal injection prevention
+  return str.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
+}
+
+/**
+ * Format an error for CLI display with error code when applicable.
+ * @param {Error} err
+ * @returns {string}
+ */
+export function formatCliError(err) {
+  const msg = _sanitizeControlChars(err.message || 'unknown error');
+  if (err instanceof PagehaulError) return `Error [${err.code}]: ${msg}`;
+  return `Error: ${msg}`;
+}

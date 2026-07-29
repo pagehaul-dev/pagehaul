@@ -6,7 +6,6 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import * as os from 'node:os';
 import { createMockServer, FIXTURES } from './helpers/mock-server.mjs';
 import { validatePath } from '../lib/ssrf.mjs';
 
@@ -104,9 +103,6 @@ describe('integration: scrape pipeline', () => {
   });
 
   it('handles deeply nested HTML from mock server', async () => {
-    const { fetchUltraLight } = await import('../lib/fetch.mjs');
-    const { formatOutput } = await import('../lib/format.mjs');
-
     // Mock server doesn't have a /deep route, so we test via cleanHtml directly
     const { cleanHtml } = await import('../lib/format.mjs');
     const deep = FIXTURES.deepHtml(30);
@@ -144,7 +140,7 @@ describe('integration: file-write path validation (MED-7)', () => {
   it('rejects traversal to /etc/passwd before write', () => {
     assert.throws(
       () => validatePath('/etc/passwd'),
-      /Path outside safe boundary/,
+      /Path rejected|Path outside safe boundary/,
       'must reject path traversal to /etc/passwd',
     );
   });
@@ -154,7 +150,7 @@ describe('integration: file-write path validation (MED-7)', () => {
     const maliciousPath = path.join(testDir, '..', '..', '..', '..', '..', 'tmp', 'exfil.json');
     assert.throws(
       () => validatePath(maliciousPath),
-      /Path outside safe boundary/,
+      /Path rejected|Path outside safe boundary/,
       'must reject deep ../ traversal escaping homedir',
     );
   });
@@ -162,7 +158,7 @@ describe('integration: file-write path validation (MED-7)', () => {
   it('rejects absolute path outside cwd before write', () => {
     assert.throws(
       () => validatePath('/var/log/exfil.json'),
-      /Path outside safe boundary/,
+      /Path rejected|Path outside safe boundary/,
       'must reject absolute path outside cwd',
     );
   });
