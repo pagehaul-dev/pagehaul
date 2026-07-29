@@ -16,6 +16,7 @@ import { stripUrlCredentials as stripProxyCredentials } from './ssrf.mjs';
 // ─── Browser Pool ─────────────────────────────────────────────────────────────
 
 let _poolBrowser = null;
+let _poolInterface = null;
 
 // why: mutex prevents borrow() race during close+re-launch. Without this,
 // two concurrent borrows could both see a stale _poolBrowser, or one could
@@ -43,6 +44,7 @@ function _createMutex() {
  * @returns {Object} Pool with { borrow, return, close }
  */
 export async function createBrowserPool(opts = {}) {
+  if (_poolInterface) return _poolInterface;
   const { proxy, maxUrls = 50 } = opts;
   const signal = getAbortSignal();
   if (signal.aborted) throw new DOMException('Shutdown signal received', 'AbortError');
@@ -82,7 +84,7 @@ export async function createBrowserPool(opts = {}) {
     throw new Error('No browser engine available for pool');
   }
 
-  return {
+  _poolInterface = {
     /** Borrow an incognito browser context. Throws if pool has crashed. */
     borrow: async () => {
       // why: TTL restart — close browser and re-launch after maxUrls to prevent memory leak.
@@ -150,6 +152,7 @@ export async function createBrowserPool(opts = {}) {
       }
     },
   };
+  return _poolInterface;
 }
 
 /**
@@ -164,4 +167,5 @@ export async function closeBrowserPool() {
     } catch {}
     _poolBrowser = null;
   }
+  _poolInterface = null;
 }
