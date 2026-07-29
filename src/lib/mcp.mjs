@@ -319,6 +319,8 @@ async function _ssrfGuard(url, id) {
 const TOOL_HANDLERS = {
   scrape: async (args, id) => {
     try {
+      const blocked = await _ssrfGuard(args.url, id);
+      if (blocked) return blocked;
       const format = args.format || config.format || 'markdown';
       const { content, tier, waf } = await scrapeUrl(
         args.url,
@@ -369,7 +371,7 @@ const TOOL_HANDLERS = {
         try {
           validateTierHint(args.tierHint);
         } catch (err) {
-          return rpcResult(id, _mcpError('crawl', args.url, err));
+          return rpcResult(id, _mcpError('crawl', _redact(args.url), err));
         }
         tierHint = args.tierHint;
       }
