@@ -1,0 +1,146 @@
+// SPDX-License-Identifier: MIT
+// ─── ADMIN SUBCOMMAND HANDLERS ─────────────────────────────────────────────
+// Extracted from cli-commands.mjs for cohesion. These handlers run before
+// scrape setup — they don't need browser, proxy, or URL validation.
+// Admin handlers use raw console.log/process.exit, NOT cli-utils.mjs helpers.
+
+/**
+ * Run system diagnostics.
+ * @param {object} cli - Parsed CLI flags
+ */
+export async function handleDoctor(cli) {
+  const { runDoctor } = await import('./doctor.mjs');
+  await runDoctor();
+}
+
+/**
+ * Show or locate config files.
+ * @param {object} cli - Parsed CLI flags (uses cli.path, cli.raw)
+ * @param {string[]} args - Raw positional args
+ */
+export async function handleConfig(cli, args) {
+  const fs = await import('node:fs');
+  const pathMod = await import('node:path');
+  const { loadConfig, DEFAULTS } = await import('./config.mjs');
+  const { redactProxy } = await import('./proxy.mjs');
+  const config = loadConfig();
+
+  const findConfigFile = () => {
+    const candidates = [
+      pathMod.default.join(process.cwd(), 'scrape.config.json'),
+      pathMod.default.join(process.env.HOME || '', '.scrape', 'config.json'),
+    ];
+    return candidates.find((c) => fs.default.existsSync(c));
+  };
+
+  if (cli.path) {
+    const found = findConfigFile();
+    if (found) {
+      console.log(found);
+    } else {
+      console.error('No config file found (using defaults)');
+    }
+  } else if (cli.raw) {
+    const found = findConfigFile();
+    if (found) {
+      console.error(
+        'Warning: --raw output may contain sensitive values (proxy credentials, API keys)',
+      );
+      console.log(fs.default.readFileSync(found, 'utf8'));
+    } else {
+      console.error('No config file found (using defaults)');
+    }
+  } else {
+    const found = findConfigFile();
+    console.log(`Config file: ${found || '(none — using defaults)'}`);
+    console.log('Resolved config:');
+    for (const [key] of Object.entries(DEFAULTS)) {
+      const val = config[key];
+      let display;
+      if (key === 'proxy' && val) {
+        display = redactProxy(val);
+      } else if (Array.isArray(val) && val.length === 0) {
+        display = '(none)';
+      } else if (val === null || val === undefined) {
+        display = '(default)';
+      } else {
+        display = String(val);
+      }
+      console.log(`  ${key.padEnd(14)}${display}`);
+    }
+    console.log('\nSource: CLI flags > scrape.config.json > ~/.scrape/config.json > defaults');
+  }
+}
+
+/**
+ * Generate shell completion script.
+ * @param {object} cli - Parsed CLI flags (uses cli.url as shell fallback)
+ * @param {string[]} args - Raw positional args
+ */
+export async function handleCompletion(cli, args) {
+  const shell = cli.url || args.find((a) => !a.startsWith('-') && a !== 'completion');
+  if (!shell || !['bash', 'zsh', 'fish'].includes(shell)) {
+    console.error('Usage: pagehaul completion <shell>');
+    console.error('Supported shells: bash, zsh, fish');
+    process.exit(1);
+  }
+  const { generateCompletions } = await import('./completions.mjs');
+  const script = generateCompletions(shell);
+  console.log(script);
+  console.error(`# Install: pagehaul completion ${shell} >> appropriate-config-file`);
+}
+
+/**
+ * Initialize scrape.config.json from example template.
+ * Uses import.meta.url to locate the example — must be called from the admin-commands module context.
+ */
+export async function handleInit() {
+  const fs = await import('node:fs');
+  const pathMod = await import('node:path');
+  const { fileURLToPath } = await import('node:url');
+
+  const targetPath = pathMod.default.join(process.cwd(), 'scrape.config.json');
+
+  try {
+    const examplePath = pathMod.default.join(
+      pathMod.default.dirname(
+        pathMod.default.dirname(pathMod.default.dirname(fileURLToPath(import.meta.url))),
+      ),
+      'scrape.config.json.example',
+    );
+
+    if (!fs.default.existsSync(examplePath)) {
+      console.error(
+        'Example config not found. See https://github.com/light-0x01/pagehaul#configuration',
+      );
+      process.exit(1);
+    }
+
+    const fd = fs.default.openSync(targetPath, 'wx');
+    fs.default.writeSync(fd, fs.default.readFileSync(examplePath));
+    fs.default.closeSync(fd);
+  } catch (err) {
+    if (err.code === 'EEXIST') {
+      console.error('scrape.config.json already exists. Delete it first to reinitialize.');
+      process.exit(1);
+    }
+    throw err;
+  }
+
+  console.log('Created scrape.config.json in current directory.\n');
+  console.log('Key settings:');
+  console.log('  tier        Which scraping engine to use (default: auto)');
+  console.log('              auto = try HTTP first, escalate to browser if needed');
+  console.log('              ultralight/light = HTTP only (fast, low RAM)');
+  console.log('              balanced/heavy = Chromium (handles JS sites, more RAM)\n');
+  console.log('  format      Output format (default: markdown)');
+  console.log('              markdown = LLM-friendly text');
+  console.log('              json = structured data with metadata');
+  console.log('              html = raw cleaned HTML\n');
+  console.log('  browser     Which browser for balanced/heavy tiers (default: auto)');
+  console.log('              auto = find installed browser automatically\n');
+  console.log('  proxy       Proxy URL for requests (default: none)');
+  console.log('              Format: http://host:port or socks5://host:port\n');
+  console.log("Edit scrape.config.json to customize. Most users don't need to — defaults work.");
+  console.log('Docs: https://github.com/light-0x01/pagehaul#configuration');
+}
