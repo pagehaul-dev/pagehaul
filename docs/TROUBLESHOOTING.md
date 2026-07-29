@@ -171,6 +171,60 @@ pagehaul auto-detects Chrome, Chromium, Firefox, and Edge. Use `--browser=firefo
 ```
 This is expected — patchright stealth only works with Chromium. Firefox uses patchright-core's built-in fingerprinting instead. For sites requiring stealth, use Chromium.
 
+## Error Codes
+
+All errors use the format `[CODE] message. Suggestion: action`.
+
+| Code | Suggestion |
+|------|------------|
+| `SSRF_BLOCKED` | URL targets a private IP. Use a public URL, or check your network config. |
+| `BROWSER_TIMEOUT` | Site is slow or requires JS rendering. Try `--tier=ultralight` first, or increase `--timeout`. |
+| `WAF_BLOCKED` | Site has anti-bot protection. Try `--tier=heavy`, add a proxy, or use `--google-search`. |
+| `BROWSER_CRASH` | Browser process crashed. Retry or use an HTTP tier (`ultralight`/`light`). |
+| `BROWSER_UNAVAILABLE` | No browser found. Install Chromium or set `CHROMIUM_PATH` in `.env`. |
+| `FETCH_FAILED` | Network error. Check the URL and network connectivity. |
+| `UPSTREAM_ERROR` | The server returned an error. Retry later. |
+| `EXTRACTION_FAILED` | Content extraction failed. The page may require JavaScript rendering — try a browser tier. |
+| `CRAWL_ABORTED` | Crawl hit its limits. Adjust `--crawl-depth` or `--crawl-max-pages`. |
+| `MEMORY_LIMIT` | Page too large for available memory. Try `--tier=ultralight` or reduce crawl size. |
+| `TIER_EXCEEDED` | Page couldn't be scraped at any tier. Try a simpler page or increase `maxTierIdx`. |
+| `INVALID_TIER` | Use one of: `ultralight`, `light`, `balanced`, `heavy`, `auto`. |
+| `INVALID_URL` | Provide a valid `http://` or `https://` URL. |
+| `PATH_TRAVERSAL` | File path escaped the working directory. Use a path within `cwd` or `~/`. |
+
+## Common Scenarios
+
+### "Nothing is returned" / empty output
+1. Check for `SSRF_BLOCKED` — the URL resolves to a private IP.
+2. Check network: `pagehaul doctor` verifies connectivity.
+3. Try a browser tier: `--tier=balanced` for JS-rendered pages.
+4. The page may be empty or return a login wall — try `--format=json` to see metadata.
+
+### Slow performance
+1. Use `--tier=ultralight` — completes in <3s for most pages.
+2. Reduce `--timeout` (default 15000ms) for faster failures.
+3. In batch mode, lower `--concurrency` to reduce resource contention.
+
+### WAF blocked / CAPTCHA detected
+1. Try `--tier=heavy` (full Chromium with networkidle wait).
+2. Add a proxy: `--proxy=http://proxy:8080` or `--proxy-list=proxies.txt`.
+3. Use `--google-search` to send a Google referer (bypasses referer-checking anti-bot).
+4. Use `--solve-cf` for Cloudflare Turnstile challenges (best-effort).
+
+### Memory issues / OOM
+1. Use `--tier=ultralight` (~30-50MB) instead of browser tiers (~200-450MB).
+2. Reduce `--crawl-max-pages` for crawl mode.
+3. Close background apps on low-RAM devices.
+4. Run `pagehaul doctor` to check available RAM.
+
+### Browser not found
+```bash
+pagehaul doctor  # Shows detected browsers
+# Install Chromium: sudo apt install chromium-browser
+# Or install Firefox: sudo apt install firefox
+# Or set path: echo "CHROMIUM_PATH=/path/to/chrome" >> .env
+```
+
 ## Still Stuck?
 
 Open a GitHub issue with:

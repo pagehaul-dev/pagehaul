@@ -16,6 +16,23 @@ export { crawl, normalizeCrawlParams } from './crawl.mjs';
 export { fetchSitemap } from './robots.mjs';
 export { formatOutput } from './format.mjs';
 export { detectWaf } from './waf.mjs';
+export {
+  PagehaulError,
+  SSRF_BLOCKED,
+  INVALID_URL,
+  INVALID_TIER,
+  TIER_EXCEEDED,
+  BROWSER_TIMEOUT,
+  BROWSER_CRASH,
+  BROWSER_UNAVAILABLE,
+  CRAWL_ABORTED,
+  FETCH_FAILED,
+  UPSTREAM_ERROR,
+  WAF_BLOCKED,
+  MEMORY_LIMIT,
+  EXTRACTION_FAILED,
+  PATH_TRAVERSAL,
+} from './errors.mjs';
 export { VERSION } from './version.mjs';
 
 // why: scrapeUrl is the shared orchestration function used by MCP and HTTP — re-export for library consumers

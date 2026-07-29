@@ -12,6 +12,7 @@ import { createDomainRateLimiter } from './retry.mjs';
 import { createLogger } from './logger.mjs';
 import { readFileSync } from 'node:fs';
 import * as cheerio from 'cheerio';
+import { PagehaulError, SSRF_BLOCKED } from './errors.mjs';
 
 // ponytail: memory guard — 2.7GB device; warn at 200MB RSS, hard-stop at 400MB RSS
 const MEMORY_WARN_MB = 200;
@@ -118,7 +119,10 @@ export async function* crawl(seedUrl, opts = {}) {
 
   // Validate seed URL before starting
   if (!(await validateUrl(seedUrl))) {
-    throw new Error(`Seed URL blocked by SSRF protection — ${redactUrl(seedUrl)}`);
+    throw new PagehaulError(
+      SSRF_BLOCKED,
+      `Seed URL blocked by SSRF protection — ${redactUrl(seedUrl)}`,
+    );
   }
 
   // SEC-064: crawl progress reporting — log start and completion

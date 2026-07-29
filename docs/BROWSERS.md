@@ -1,0 +1,44 @@
+# Browser Support — pagehaul
+
+pagehaul auto-detects installed browsers at startup:
+
+```bash
+[config] Browser: Google Chrome (/usr/bin/google-chrome-stable) 🟡
+[config] Stealth: available (patchright)
+[config] Tiers: ultralight ⚡ | light 🟢 | balanced 🟡 | heavy 🔴
+```
+
+## Supported Browsers
+
+- 🟡 Chromium (recommended — stealth evasion support)
+- 🟡 Google Chrome (stealth evasion support)
+- 🟢 Firefox (lighter alternative, ~150-250MB)
+- 🟡 Microsoft Edge
+
+## Choose a Specific Browser
+
+```bash
+pagehaul scrape https://example.com --browser=firefox
+```
+
+## No Browser Found
+
+```
+[config] WARNING: No browser found. Balanced/heavy tiers unavailable.
+         Install Chromium or set CHROMIUM_PATH in .env
+```
+
+**Fix:**
+```bash
+# Linux
+sudo apt install chromium-browser -y
+
+# macOS
+brew install --cask chromium
+
+# Termux
+pkg install chromium -y
+
+# Or set path explicitly
+echo "CHROMIUM_PATH=/path/to/chrome" >> .env
+```

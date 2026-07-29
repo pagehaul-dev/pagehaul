@@ -12,6 +12,7 @@ import * as net from 'node:net';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
+import { PagehaulError, PATH_TRAVERSAL } from './errors.mjs';
 
 // ─── BLOCKED IP RANGES (built at module load via net.BlockList) ──────────────
 // Covers all RFC 1918, RFC 5735, RFC 5737, RFC 6598, RFC 6890, CGNAT,
@@ -304,13 +305,50 @@ export function stripUrlCredentials(url) {
  * @throws {Error} If path escapes allowed directories
  */
 export function validatePath(filePath) {
+  // Null byte check BEFORE path.resolve() — prevents truncation-based
+  // SSRF bypass where the OS syscall truncates at \x00 while our
+  // validation sees the full string. Fail-closed: reject immediately.
+  if (typeof filePath !== 'string' || filePath.includes('\x00')) {
+    throw new PagehaulError(PATH_TRAVERSAL, 'Path rejected — contains null bytes');
+  }
+
   const resolved = path.resolve(filePath);
+
   let real;
   try {
     real = fs.realpathSync(resolved);
-  } catch {
-    real = resolved;
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      // Distinguish broken symlink from genuinely non-existent path
+      let isBrokenLink = false;
+      try {
+        isBrokenLink = fs.lstatSync(resolved).isSymbolicLink();
+      } catch {
+        // lstat also failed — path genuinely doesn't exist, resolve via parent
+      }
+      if (isBrokenLink) {
+        throw new PagehaulError(PATH_TRAVERSAL, 'Path rejected — broken symlink');
+      }
+      // Path doesn't exist — resolve parent for symlink-safe canonical path
+      const parent = path.dirname(resolved);
+      try {
+        const realParent = parent === resolved ? resolved : fs.realpathSync(parent);
+        real = path.join(realParent, path.basename(resolved));
+      } catch {
+        throw new PagehaulError(
+          PATH_TRAVERSAL,
+          'Path rejected — cannot resolve, broken symlink or permission denied',
+        );
+      }
+    } else {
+      // fail-closed: broken symlink or permission issue → reject
+      throw new PagehaulError(
+        PATH_TRAVERSAL,
+        'Path rejected — cannot resolve, broken symlink or permission denied',
+      );
+    }
   }
+
   const cwd = process.cwd() + path.sep;
   const home = os.homedir() + path.sep;
   if (
@@ -319,7 +357,7 @@ export function validatePath(filePath) {
     !real.startsWith(home) &&
     real !== home.slice(0, -1)
   ) {
-    throw new Error('Path outside safe boundary');
+    throw new PagehaulError(PATH_TRAVERSAL, 'Path outside safe boundary');
   }
   return real;
 }

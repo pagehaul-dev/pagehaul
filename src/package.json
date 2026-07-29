@@ -1,6 +1,6 @@
 {
   "name": "pagehaul",
-  "version": "1.6.0",
+  "version": "0.1.0",
   "description": "Lightweight web scraper CLI — outputs LLM-friendly Markdown, HTML, or JSON. Runs anywhere, even on your phone.",
   "type": "module",
   "sideEffects": false,
@@ -30,17 +30,17 @@
   "scripts": {
     "start": "node scrape.mjs",
     "mcp": "node lib/mcp.mjs",
-    "test": "node --experimental-test-module-mocks --experimental-test-coverage --test tests/*.mjs tests/regression/*.mjs tests/adversarial/*.mjs tests/security/*.mjs tests/integration/*.mjs tests/performance/*.mjs tests/edge-cases/*.mjs tests/e2e/*.mjs tests/reliability/*.mjs",
-    "test:ci": "node --experimental-test-module-mocks --experimental-test-coverage --test $(find tests -name '*.test.mjs' -not -path '*/e2e/*' -not -name 'e2e-smoke.test.mjs' | sort)",
-    "test:fast": "node --experimental-test-module-mocks --test $(find tests -name '*.test.mjs' -not -path '*/integration-*' -not -path '*/regression/*' -not -path '*/adversarial/*' | sort)",
-    "test:regression": "node --experimental-test-module-mocks --test tests/regression/*.mjs",
-    "test:adversarial": "node --experimental-test-module-mocks --test tests/adversarial/*.mjs",
-    "test:integration": "node --experimental-test-module-mocks --test tests/integration-*.test.mjs",
-    "test:performance": "node --experimental-test-module-mocks --test tests/performance/*.test.mjs",
-    "test:edge-cases": "node --experimental-test-module-mocks --test tests/edge-cases/*.test.mjs",
-    "test:e2e": "node --experimental-test-module-mocks --test tests/e2e/*.test.mjs",
-    "test:reliability": "node --experimental-test-module-mocks --test tests/reliability/*.test.mjs",
-    "test:security": "node --experimental-test-module-mocks --test tests/security/test-hardening.test.mjs",
+    "test": "node scripts/test-runner.mjs tests/*.mjs tests/regression/*.mjs tests/adversarial/*.mjs tests/security/*.mjs tests/integration/*.mjs tests/performance/*.mjs tests/edge-cases/*.mjs tests/e2e/*.mjs tests/reliability/*.mjs",
+    "test:ci": "node scripts/test-runner.mjs $(find tests -name '*.test.mjs' -not -path '*/e2e/*' -not -name 'e2e-smoke.test.mjs' | sort)",
+    "test:fast": "node scripts/test-runner.mjs $(find tests -name '*.test.mjs' -not -path '*/integration-*' -not -path '*/regression/*' -not -path '*/adversarial/*' | sort)",
+    "test:regression": "node scripts/test-runner.mjs tests/regression/*.mjs",
+    "test:adversarial": "node scripts/test-runner.mjs tests/adversarial/*.mjs",
+    "test:integration": "node scripts/test-runner.mjs tests/integration-*.test.mjs",
+    "test:performance": "node scripts/test-runner.mjs tests/performance/*.test.mjs",
+    "test:edge-cases": "node scripts/test-runner.mjs tests/edge-cases/*.test.mjs",
+    "test:e2e": "node scripts/test-runner.mjs tests/e2e/*.test.mjs",
+    "test:reliability": "node scripts/test-runner.mjs tests/reliability/*.test.mjs",
+    "test:security": "node scripts/test-runner.mjs tests/security/test-hardening.test.mjs",
     "lint": "eslint lib/ serve.mjs scrape.mjs pagehaul.mjs",
     "lint:fix": "eslint --fix lib/ serve.mjs scrape.mjs pagehaul.mjs",
     "format": "prettier --write '**/*.mjs' --ignore-path .gitignore",
@@ -65,8 +65,7 @@
     "puppeteer"
   ],
   "engines": {
-    "node": ">=24.17.0",
-    "strict": true
+    "node": ">=20.11.0"
   },
   "license": "MIT",
   "repository": {

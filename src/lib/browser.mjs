@@ -17,6 +17,14 @@ import { selectBrowser } from './detect.mjs';
 import { createLogger } from './logger.mjs';
 // why: patchright replaces rebrowser-patches — stealth via Playwright fork, not monkey-patching
 import { MAX_BODY_SIZE } from './constants.mjs';
+import {
+  PagehaulError,
+  SSRF_BLOCKED,
+  BROWSER_TIMEOUT,
+  BROWSER_CRASH,
+  BROWSER_UNAVAILABLE,
+  MEMORY_LIMIT,
+} from './errors.mjs';
 
 const _browserLog = createLogger({ module: 'browser' });
 
@@ -369,7 +377,7 @@ export async function extractFromContext(context, url, opts = {}) {
     // for ALL concurrent operations (HTTP tiers, crawl link validation, etc.).
     // SEC: validateUrl (checkProtocol: true) blocks file://, data: etc. — validateFinalUrl skips protocol check.
     if (!(await validateUrl(url))) {
-      throw new Error(`SSRF blocked: ${redactUrl(url)}`);
+      throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: ${redactUrl(url)}`);
     }
     await page.goto(url, { waitUntil, timeout });
   } catch (err) {
@@ -391,7 +399,7 @@ export async function extractFromContext(context, url, opts = {}) {
         try {
           hostname = new URL(failedUrl).hostname || '(empty)';
         } catch {}
-        throw new Error(`SSRF blocked: redirected to ${hostname}`, {
+        throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: redirected to ${hostname}`, {
           cause: err,
         });
       }
@@ -404,7 +412,10 @@ export async function extractFromContext(context, url, opts = {}) {
   // SEC: validateUrl (checkProtocol: true) — block file://, data: etc.
   const resolvedUrl = page.url();
   if (resolvedUrl !== url && !(await validateUrl(resolvedUrl))) {
-    throw new Error(`SSRF blocked: redirected to ${new URL(resolvedUrl).hostname}`);
+    throw new PagehaulError(
+      SSRF_BLOCKED,
+      `SSRF blocked: redirected to ${new URL(resolvedUrl).hostname}`,
+    );
   }
 
   // why: Cloudflare Turnstile solver — best-effort, only when solveCf is opt-in.
@@ -421,14 +432,20 @@ export async function extractFromContext(context, url, opts = {}) {
   // SEC: re-validate URL after Turnstile solve — page may have navigated during 30s solve window
   const postSolveUrl = page.url();
   if (postSolveUrl !== url && !(await validateUrl(postSolveUrl))) {
-    throw new Error(`SSRF blocked after Turnstile: ${redactUrl(postSolveUrl)}`);
+    throw new PagehaulError(
+      SSRF_BLOCKED,
+      `SSRF blocked after Turnstile: ${redactUrl(postSolveUrl)}`,
+    );
   }
 
   const html = await page.content();
 
   // why: 50MB DOM cap — matches HTTP tier MAX_BODY_SIZE, prevents OOM during serialization
   if (html.length > MAX_BODY_SIZE)
-    throw new Error(`DOM exceeds 50MB limit (${(html.length / 1024 / 1024).toFixed(1)}MB)`);
+    throw new PagehaulError(
+      MEMORY_LIMIT,
+      `DOM exceeds 50MB limit (${(html.length / 1024 / 1024).toFixed(1)}MB)`,
+    );
 
   // why: opt-in screenshot for debugging — saves full-page PNG after content is captured
   if (screenshot) {
@@ -456,6 +473,26 @@ export async function extractFromContext(context, url, opts = {}) {
   }
 
   return { content: html, finalUrl: resolvedUrl };
+}
+
+/**
+ * Map Playwright/patchright errors to PagehaulError with appropriate codes.
+ * Timeout → BROWSER_TIMEOUT, crash → BROWSER_CRASH, launch/install → BROWSER_UNAVAILABLE.
+ * @param {Error} err - Original error from Playwright/patchright
+ * @returns {Error} PagehaulError (if mapped) or original error
+ */
+function wrapBrowserError(err) {
+  const msg = err?.message || '';
+  if (/timeout|Navigation timeout/i.test(msg)) {
+    return new PagehaulError(BROWSER_TIMEOUT, err.message, { cause: err });
+  }
+  if (/crashed|target closed|Session closed/i.test(msg)) {
+    return new PagehaulError(BROWSER_CRASH, err.message, { cause: err });
+  }
+  if (/launch|install|executable|not found|Failed to launch/i.test(msg)) {
+    return new PagehaulError(BROWSER_UNAVAILABLE, err.message, { cause: err });
+  }
+  return err;
 }
 
 async function launchScrape(
@@ -534,7 +571,7 @@ async function launchScrape(
       // Content errors (DOM too large, SSRF block) indicate the page loaded but isn't usable —
       // not that the browser engine is broken.
       if (_isInfrastructureError(err)) recordBrowserFailure(engine.name);
-      if (idx === engines.length - 1) throw err;
+      if (idx === engines.length - 1) throw wrapBrowserError(err);
     } finally {
       if (browser) _untrackBrowser(browser);
       if (context) {

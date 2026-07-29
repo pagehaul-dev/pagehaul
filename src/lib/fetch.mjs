@@ -15,6 +15,7 @@ import {
 } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 import { MAX_HOPS, MAX_BODY_SIZE } from './constants.mjs';
+import { PagehaulError, SSRF_BLOCKED, FETCH_FAILED, UPSTREAM_ERROR } from './errors.mjs';
 
 // why: undici is bundled with Node 18+, no new dependency needed.
 // ProxyAgent is used by both got-scraping and native fetch via the dispatcher option.
@@ -57,7 +58,8 @@ const BINARY_APP_CT_RE =
 function assertNotBinary(response) {
   const ct = response.headers.get('content-type') || '';
   if (BINARY_CT_RE.test(ct) || BINARY_APP_CT_RE.test(ct)) {
-    throw new Error(
+    throw new PagehaulError(
+      FETCH_FAILED,
       `Binary content detected (${ct.split(';')[0].trim()}) — cannot be formatted as HTML/Markdown`,
     );
   }
@@ -79,27 +81,40 @@ export async function followRedirects(startUrl, fetchFn) {
     // Redirect handling
     if (response.status >= 300 && response.status < 400) {
       const location = response.headers.get('location');
-      if (!location) throw new Error(`Redirect ${response.status} without Location header`);
+      if (!location)
+        throw new PagehaulError(
+          FETCH_FAILED,
+          `Redirect ${response.status} without Location header`,
+        );
       const nextUrl = new URL(location, currentUrl).href;
       if (!(await validateRedirectUrl(nextUrl))) {
-        throw new Error(`SSRF blocked: redirect hop ${hop + 1} → ${redactUrl(nextUrl)}`);
+        throw new PagehaulError(
+          SSRF_BLOCKED,
+          `SSRF blocked: redirect hop ${hop + 1} → ${redactUrl(nextUrl)}`,
+        );
       }
       currentUrl = nextUrl;
       continue;
     }
 
     if (!response.ok) {
-      throw new Error(`HTTP ${response.status}: ${response.statusText}`);
+      if (response.status >= 500) {
+        throw new PagehaulError(UPSTREAM_ERROR, `HTTP ${response.status}: ${response.statusText}`);
+      }
+      throw new PagehaulError(FETCH_FAILED, `HTTP ${response.status}: ${response.statusText}`);
     }
 
     // SSRF: final URL check
     if (response.url && response.url !== startUrl && !(await validateFinalUrl(response.url))) {
-      throw new Error(`SSRF blocked: redirected to ${new URL(response.url).hostname}`);
+      throw new PagehaulError(
+        SSRF_BLOCKED,
+        `SSRF blocked: redirected to ${new URL(response.url).hostname}`,
+      );
     }
 
     return response;
   }
-  throw new Error(`Too many redirects (>${MAX_HOPS})`);
+  throw new PagehaulError(FETCH_FAILED, `Too many redirects (>${MAX_HOPS})`);
 }
 
 // ─── Tier 0: UltraLight ─────────────────────────────────────────────────────
@@ -121,10 +136,11 @@ async function _fetchUltraLightImpl(url, options = {}) {
 
   const response = await followRedirects(url, (u) => impit.fetch(u));
   const cl = parseInt(response.headers.get('content-length') || '0', 10);
-  if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
+  if (cl > MAX_BODY_SIZE) throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
   assertNotBinary(response);
   const text = await response.text();
-  if (text.length > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
+  if (text.length > MAX_BODY_SIZE)
+    throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
   return text;
 }
 
@@ -259,10 +275,11 @@ async function _fetchLightImpl(url, options = {}) {
   setCookies(hostname, response.headers.getSetCookie?.() || null);
   // ponytail: body read + size/binary checks — follows redirect chain
   const cl = parseInt(response.headers.get('content-length') || '0', 10);
-  if (cl > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
+  if (cl > MAX_BODY_SIZE) throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
   assertNotBinary(response);
   const text = await response.text();
-  if (text.length > MAX_BODY_SIZE) throw new Error(`Response body exceeds 50MB limit`);
+  if (text.length > MAX_BODY_SIZE)
+    throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
   // ponytail: \x00MD: prefix — native markdown skips Readability+Turndown pipeline.
   const ct = response.headers.get('content-type') || '';
   if (ct.includes('text/markdown') || ct.includes('text/x-markdown')) {

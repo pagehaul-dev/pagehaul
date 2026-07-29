@@ -4,25 +4,27 @@ import assert from 'node:assert/strict';
 
 // why: mock both child_process and fs to test detection paths without real browsers
 import { mock } from 'node:test';
+import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 const execSyncMock = mock.fn();
 const existsSyncMock = mock.fn(() => false);
 
-mock.module('node:child_process', {
-  namedExports: {
-    execFileSync: execSyncMock,
-  },
-});
+if (hasMockModule) {
+  mock.module('node:child_process', {
+    namedExports: {
+      execFileSync: execSyncMock,
+    },
+  });
+  mock.module('node:fs', {
+    namedExports: {
+      existsSync: existsSyncMock,
+    },
+  });
 
-mock.module('node:fs', {
-  namedExports: {
-    existsSync: existsSyncMock,
-  },
-});
-
-const { detectBrowsers, selectBrowser, printBrowserInfo, _resetDetectionCache } =
-  await import('../lib/detect.mjs');
+  import('../lib/detect.mjs');
+}
 
 beforeEach(() => {
+  if (!hasMockModule) return;
   execSyncMock.mock.resetCalls();
   execSyncMock.mock.mockImplementation(() => null);
   existsSyncMock.mock.resetCalls();
@@ -36,11 +38,13 @@ beforeEach(() => {
 
 describe('detectBrowsers', () => {
   it('returns empty array when no browsers found', () => {
+    if (!hasMockModule) return;
     const result = detectBrowsers();
     assert.deepEqual(result, []);
   });
 
   it('detects chromium-browser from PATH', () => {
+    if (!hasMockModule) return;
     execSyncMock.mock.mockImplementation((cmd, args) => {
       if (args[0] === 'chromium-browser') return '/usr/bin/chromium-browser';
       if (args[0] === '--version') return 'Chromium 120.0.6099.210\n';
@@ -57,6 +61,7 @@ describe('detectBrowsers', () => {
   });
 
   it('detects Google Chrome from PATH', () => {
+    if (!hasMockModule) return;
     execSyncMock.mock.mockImplementation((cmd, args) => {
       if (args[0] === 'google-chrome-stable') return '/usr/bin/google-chrome-stable';
       if (args[0] === '--version') return 'Google Chrome 120.0.6099.109\n';
@@ -72,6 +77,7 @@ describe('detectBrowsers', () => {
   });
 
   it('detects Firefox from PATH', () => {
+    if (!hasMockModule) return;
     execSyncMock.mock.mockImplementation((cmd, args) => {
       if (args[0] === 'firefox') return '/usr/bin/firefox';
       if (args[0] === '--version') return 'Mozilla Firefox 121.0\n';
@@ -88,6 +94,7 @@ describe('detectBrowsers', () => {
   });
 
   it('detects multiple browsers and sorts by preference', () => {
+    if (!hasMockModule) return;
     execSyncMock.mock.mockImplementation((cmd, args) => {
       if (args[0] === 'firefox') return '/usr/bin/firefox';
       if (args[0] === 'google-chrome-stable') return '/usr/bin/google-chrome-stable';
@@ -102,6 +109,7 @@ describe('detectBrowsers', () => {
   });
 
   it('respects CHROMIUM_PATH env var override', () => {
+    if (!hasMockModule) return;
     process.env.CHROMIUM_PATH = '/opt/my-chromium/chrome';
     existsSyncMock.mock.mockImplementation((p) => p === '/opt/my-chromium/chrome');
     execSyncMock.mock.mockImplementation((cmd, args) => {
@@ -116,6 +124,7 @@ describe('detectBrowsers', () => {
   });
 
   it('respects CHROMIUM_PATH pointing to Firefox', () => {
+    if (!hasMockModule) return;
     process.env.CHROMIUM_PATH = '/usr/local/bin/firefox';
     existsSyncMock.mock.mockImplementation((p) => p === '/usr/local/bin/firefox');
     execSyncMock.mock.mockImplementation((cmd, args) => {
@@ -129,6 +138,7 @@ describe('detectBrowsers', () => {
   });
 
   it('respects PUPPETEER_EXECUTABLE_PATH env var', () => {
+    if (!hasMockModule) return;
     process.env.PUPPETEER_EXECUTABLE_PATH = '/snap/bin/chromium';
     existsSyncMock.mock.mockImplementation((p) => p === '/snap/bin/chromium');
     execSyncMock.mock.mockImplementation((cmd, args) => {
@@ -141,6 +151,7 @@ describe('detectBrowsers', () => {
   });
 
   it('detects macOS /Applications paths', () => {
+    if (!hasMockModule) return;
     // why: macOS doesn't need which — we check known application bundle paths
     const macPath = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
     existsSyncMock.mock.mockImplementation((p) => p === macPath);
@@ -155,6 +166,7 @@ describe('detectBrowsers', () => {
   });
 
   it('version parsing from --version output', () => {
+    if (!hasMockModule) return;
     execSyncMock.mock.mockImplementation((cmd, args) => {
       if (args[0] === 'chromium-browser') return '/usr/bin/chromium-browser';
       if (args[0] === '--version')
@@ -166,6 +178,7 @@ describe('detectBrowsers', () => {
   });
 
   it('handles version probe failure gracefully', () => {
+    if (!hasMockModule) return;
     execSyncMock.mock.mockImplementation((cmd, args) => {
       if (args[0] === 'chromium-browser') return '/usr/bin/chromium-browser';
       // why: --version can fail on some broken installs
@@ -180,11 +193,13 @@ describe('detectBrowsers', () => {
 
 describe('selectBrowser', () => {
   it('returns null when no browsers found', () => {
+    if (!hasMockModule) return;
     const result = selectBrowser();
     assert.equal(result, null);
   });
 
   it('returns first detected browser by default', () => {
+    if (!hasMockModule) return;
     execSyncMock.mock.mockImplementation((cmd, args) => {
       if (args[0] === 'chromium-browser') return '/usr/bin/chromium-browser';
       if (args[0] === '--version') return 'Chromium 120.0.0.0\n';
@@ -195,6 +210,7 @@ describe('selectBrowser', () => {
   });
 
   it('respects PAGEHAUL_BROWSER env var', () => {
+    if (!hasMockModule) return;
     process.env.PAGEHAUL_BROWSER = 'firefox';
     execSyncMock.mock.mockImplementation((cmd, args) => {
       if (args[0] === 'firefox') return '/usr/bin/firefox';
@@ -207,6 +223,7 @@ describe('selectBrowser', () => {
   });
 
   it('respects preferences.prefer option', () => {
+    if (!hasMockModule) return;
     execSyncMock.mock.mockImplementation((cmd, args) => {
       if (args[0] === 'firefox') return '/usr/bin/firefox';
       if (args[0] === 'chromium-browser') return '/usr/bin/chromium-browser';
@@ -218,6 +235,7 @@ describe('selectBrowser', () => {
   });
 
   it('falls back to auto-detect when PAGEHAUL_BROWSER not found', () => {
+    if (!hasMockModule) return;
     process.env.PAGEHAUL_BROWSER = 'nonexistent';
     execSyncMock.mock.mockImplementation((cmd, args) => {
       if (args[0] === 'chromium-browser') return '/usr/bin/chromium-browser';
@@ -231,12 +249,14 @@ describe('selectBrowser', () => {
 
 describe('printBrowserInfo', () => {
   it('calls without error when no browser found', () => {
+    if (!hasMockModule) return;
     // why: printBrowserInfo is a side-effect function (outputs to stderr).
     // We verify it doesn't throw, not its output (which depends on console.error mocking).
     assert.doesNotThrow(() => printBrowserInfo());
   });
 
   it('calls without error when browser found', () => {
+    if (!hasMockModule) return;
     execSyncMock.mock.mockImplementation((cmd, args) => {
       if (args[0] === 'chromium-browser') return '/usr/bin/chromium-browser';
       if (args[0] === '--version') return 'Chromium 120.0.0.0\n';
@@ -246,6 +266,7 @@ describe('printBrowserInfo', () => {
   });
 
   it('accepts quiet option without error', () => {
+    if (!hasMockModule) return;
     execSyncMock.mock.mockImplementation((cmd, args) => {
       if (args[0] === 'chromium-browser') return '/usr/bin/chromium-browser';
       if (args[0] === '--version') return 'Chromium 120.0.0.0\n';

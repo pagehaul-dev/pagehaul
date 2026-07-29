@@ -9,7 +9,7 @@ import { TIER_FETCH, autoEscalate, getRetryCount } from './engine.mjs';
 import { withRetry } from './retry.mjs';
 import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
-import { PagehaulError, SSRF_BLOCKED } from './errors.mjs';
+import { PagehaulError, SSRF_BLOCKED, INVALID_TIER } from './errors.mjs';
 
 async function scrapeUrl(url, tier, format, { selector, proxy } = {}) {
   // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
@@ -22,7 +22,7 @@ async function scrapeUrl(url, tier, format, { selector, proxy } = {}) {
     html = await autoEscalate(url, { proxy: proxyUrl });
   } else {
     const fetchFn = TIER_FETCH[tier];
-    if (!fetchFn) throw new Error(`Unknown tier: ${tier}`);
+    if (!fetchFn) throw new PagehaulError(INVALID_TIER, `Unknown tier: ${tier}`);
     const retries = getRetryCount(tier);
     html = await withRetry(() => fetchFn(url, { proxy: proxyUrl }), tier, retries);
   }
