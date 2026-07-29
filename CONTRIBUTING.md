@@ -2,7 +2,7 @@
 
 ## Prerequisites
 
-- **Node.js >= 24.17.0** (required for security patches and `mock.module()` support)
+- **Node.js >= 20.11.0** (LTS; `mock.module()` tests are gated via `test-runner.mjs` — automatically enabled on Node 24.17+)
 - **npm** (comes with Node)
 - **Chromium or Firefox** (for browser tier testing — `pagehaul` auto-detects installed browsers)
 - **Git**
