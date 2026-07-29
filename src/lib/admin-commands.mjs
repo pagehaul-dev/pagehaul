@@ -8,7 +8,7 @@
  * Run system diagnostics.
  * @param {object} cli - Parsed CLI flags
  */
-export async function handleDoctor(cli) {
+export async function handleDoctor(_cli) {
   const { runDoctor } = await import('./doctor.mjs');
   await runDoctor();
 }
@@ -18,7 +18,7 @@ export async function handleDoctor(cli) {
  * @param {object} cli - Parsed CLI flags (uses cli.path, cli.raw)
  * @param {string[]} args - Raw positional args
  */
-export async function handleConfig(cli, args) {
+export async function handleConfig(cli, _args) {
   const fs = await import('node:fs');
   const pathMod = await import('node:path');
   const { loadConfig, DEFAULTS } = await import('./config.mjs');
