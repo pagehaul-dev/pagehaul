@@ -142,7 +142,11 @@ export async function* crawl(seedUrl, opts = {}) {
 
   const seedHost = new URL(seedUrl).hostname;
 
-  // BFS state — restore from checkpoint if available
+  // BFS state — memory-bounded by design:
+  //   visited:  capped at 50K unique URLs (~5MB) — ceiling enforced at line ~186
+  //   queue:    grows to visited.size in worst case (~12MB at 60K entries)
+  //   results:  capped at 200 entries on checkpoint save (~100MB worst case)
+  //   Combined worst case: ~117MB — well within 2.7GB RAM budget
   const visited = new Set();
   const queue = [{ url: seedUrl, depth: 0 }];
   let head = 0;
