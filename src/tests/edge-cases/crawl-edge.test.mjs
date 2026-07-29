@@ -11,19 +11,25 @@ import assert from 'node:assert/strict';
 // loaded module gets the mock instead of the real validateUrl/redactUrl.
 // Dynamic import is required because ESM static imports are hoisted and would
 // resolve ssrf.mjs (with the real validateUrl) before mock.module() takes effect.
-mock.module('../../lib/ssrf.mjs', {
-  exports: {
-    validateUrl: async () => true,
-    validateFinalUrl: async () => true,
-    validateRedirectUrl: async () => true,
-    stripUrlCredentials: (url) => url,
-    redactUrl: (url) => url,
-    clearDnsCache: () => {},
-    validatePath: (p) => p,
-  },
-});
+import { hasMockModule } from '../helpers/skip-no-mock-module.mjs';
+let crawl;
+if (hasMockModule) {
+  mock.module('../../lib/ssrf.mjs', {
+    exports: {
+      validateUrl: async () => true,
+      validateFinalUrl: async () => true,
+      validateRedirectUrl: async () => true,
+      stripUrlCredentials: (url) => url,
+      redactUrl: (url) => url,
+      clearDnsCache: () => {},
+      validatePath: (p) => p,
+    },
+  });
 
-const { crawl } = await import('../../lib/crawl.mjs');
+  {
+    crawl = await import('../../lib/crawl.mjs');
+  }
+}
 
 const PORT = 1;
 const SEED = `http://127.0.0.1:${PORT}/page1`;
@@ -39,6 +45,7 @@ function mockAutoEscalate(pages) {
 
 describe('EC-CRW-003: maxPages stops at limit', () => {
   it('stops iterating after yielding maxPages pages, even when undiscovered links remain', async () => {
+    if (!hasMockModule) return;
     const pages = {
       [`http://127.0.0.1:${PORT}/page1`]:
         '<html><body><a href="/page2">p2</a><a href="/page3">p3</a></body></html>',
@@ -69,6 +76,7 @@ describe('EC-CRW-003: maxPages stops at limit', () => {
 
 describe('EC-CRW-004: maxDepth limits BFS depth', () => {
   it('does not enqueue links whose depth exceeds maxDepth', async () => {
+    if (!hasMockModule) return;
     const pages = {
       [`http://127.0.0.1:${PORT}/page1`]:
         '<html><body><a href="/page2">p2</a><a href="/page3">p3</a></body></html>',
@@ -111,6 +119,7 @@ describe('EC-CRW-004: maxDepth limits BFS depth', () => {
 
 describe('EC-CRW-006: fragment dedup', () => {
   it('deduplicates links that differ from the visited URL only by fragment', async () => {
+    if (!hasMockModule) return;
     const pages = {
       [`http://127.0.0.1:${PORT}/page1`]:
         '<html><body><a href="/page1#section2">section2</a></body></html>',

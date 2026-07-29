@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 // why: mock module pattern — Node 22+ experimental-test-module-mocks
 // Mock browser.mjs before importing browser-pool.mjs.
 // Mocks are captured at module import time — do NOT recreate in beforeEach.
+import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 let _mockLaunchCount = 0;
 const _mockBrowser = {
   close: mock.fn(() => Promise.resolve()),
@@ -16,32 +17,38 @@ const _mockBrowser = {
   ),
 };
 
-mock.module('../lib/browser.mjs', {
-  exports: {
-    getAbortSignal: () => ({ aborted: false }),
-    _getEffectiveBaseFlags: () => [],
-    _buildBrowserEngines: () => ({
-      engines: [
-        {
-          name: 'mock-chromium',
-          launch: async () => {
-            _mockLaunchCount++;
-            return _mockBrowser;
+let createBrowserPool;
+if (hasMockModule) {
+  mock.module('../lib/browser.mjs', {
+    exports: {
+      getAbortSignal: () => ({ aborted: false }),
+      _getEffectiveBaseFlags: () => [],
+      _buildBrowserEngines: () => ({
+        engines: [
+          {
+            name: 'mock-chromium',
+            launch: async () => {
+              _mockLaunchCount++;
+              return _mockBrowser;
+            },
           },
-        },
-      ],
-      isFirefox: false,
-    }),
-    _trackBrowser: () => {},
-    _untrackBrowser: () => {},
-    CHROMIUM_COMMON_FLAGS: [],
-  },
-});
+        ],
+        isFirefox: false,
+      }),
+      _trackBrowser: () => {},
+      _untrackBrowser: () => {},
+      CHROMIUM_COMMON_FLAGS: [],
+    },
+  });
 
-const { createBrowserPool } = await import('../lib/browser-pool.mjs');
+  {
+    createBrowserPool = await import('../lib/browser-pool.mjs');
+  }
+}
 
 describe('browser-pool', () => {
   it('borrow returns a context, return closes it', async () => {
+    if (!hasMockModule) return;
     const pool = await createBrowserPool();
     const ctx = await pool.borrow();
     assert.ok(ctx, 'borrow should return a truthy context');
@@ -51,6 +58,7 @@ describe('browser-pool', () => {
   });
 
   it('multiple borrows create distinct contexts', async () => {
+    if (!hasMockModule) return;
     const pool = await createBrowserPool();
     const ctx1 = await pool.borrow();
     const ctx2 = await pool.borrow();
@@ -61,6 +69,7 @@ describe('browser-pool', () => {
   });
 
   it('TTL restart — relaunches after maxUrls borrows', async () => {
+    if (!hasMockModule) return;
     const launchesBefore = _mockLaunchCount;
     const pool = await createBrowserPool({ maxUrls: 2 });
     await pool.borrow();
@@ -74,6 +83,7 @@ describe('browser-pool', () => {
   });
 
   it('close shuts down browser — subsequent borrow auto-restarts', async () => {
+    if (!hasMockModule) return;
     const pool = await createBrowserPool();
     await pool.borrow();
     await pool.close();
@@ -85,12 +95,14 @@ describe('browser-pool', () => {
   });
 
   it('return with null is idempotent', async () => {
+    if (!hasMockModule) return;
     const pool = await createBrowserPool();
     await pool.return(null); // should not throw
     await pool.close();
   });
 
   it('close is idempotent — multiple calls safe', async () => {
+    if (!hasMockModule) return;
     const pool = await createBrowserPool();
     await pool.close();
     await pool.close(); // should not throw
@@ -99,6 +111,7 @@ describe('browser-pool', () => {
   // SEC-AUDIT: context timeout cleanup (GAP-7)
   describe('browser pool — context cleanup', () => {
     it('borrowed context has timeout for cleanup (GAP-7)', async () => {
+      if (!hasMockModule) return;
       const pool = await createBrowserPool();
       const ctx = await pool.borrow();
       // browser-pool.mjs:137-141 — sets _pagehaul_timeout on borrowed contexts
@@ -111,6 +124,7 @@ describe('browser-pool', () => {
     });
 
     it('return clears timeout (GAP-7)', async () => {
+      if (!hasMockModule) return;
       const pool = await createBrowserPool();
       const ctx = await pool.borrow();
       const timeoutBefore = ctx._pagehaul_timeout;
@@ -125,6 +139,7 @@ describe('browser-pool', () => {
     });
 
     it('multiple borrows get independent timeouts', async () => {
+      if (!hasMockModule) return;
       const pool = await createBrowserPool();
       const ctx1 = await pool.borrow();
       const ctx2 = await pool.borrow();

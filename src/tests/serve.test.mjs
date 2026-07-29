@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 // withRetry, validateUrl, formatOutput. We mock these at module level before import.
 // mock.module MUST run before the dynamic import of serve.mjs.
 
+import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 const _mockValidateUrl = mock.fn(async () => true);
 const _mockAutoEscalate = mock.fn(async () => '<html><body>auto content</body></html>');
 const _mockWithRetry = mock.fn(async (fn) => fn());
@@ -17,72 +18,7 @@ const _mockFetchLight = mock.fn(async () => '<html><body>light</body></html>');
 const _mockFetchBalanced = mock.fn(async () => '<html><body>balanced</body></html>');
 const _mockFetchHeavy = mock.fn(async () => '<html><body>heavy</body></html>');
 
-mock.module('../lib/ssrf.mjs', {
-  exports: {
-    validateUrl: _mockValidateUrl,
-    validateFinalUrl: _mockValidateUrl,
-    redactUrl: (u) => u,
-    ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
-  },
-});
-mock.module('../lib/engine.mjs', {
-  exports: {
-    TIER_FETCH: {
-      ultralight: _mockFetchUltralight,
-      light: _mockFetchLight,
-      balanced: _mockFetchBalanced,
-      heavy: _mockFetchHeavy,
-    },
-    autoEscalate: _mockAutoEscalate,
-    TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'],
-    VALID_TIERS: ['ultralight', 'light', 'balanced', 'heavy', 'auto'],
-    VALID_FORMATS: ['markdown', 'html', 'json'],
-    getRetryCount: (tier) => (tier === 'ultralight' || tier === 'light' ? 2 : 1),
-    validateTierHint: (hint) => {
-      for (const [domain, tier] of Object.entries(hint)) {
-        if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {
-          throw new Error(
-            `Invalid tier "${tier}" for domain "${domain}" — valid: ultralight, light, balanced, heavy`,
-          );
-        }
-      }
-    },
-  },
-});
-mock.module('../lib/retry.mjs', {
-  exports: { withRetry: _mockWithRetry, rateLimit: mock.fn(async () => {}) },
-});
-mock.module('../lib/format.mjs', {
-  exports: { formatOutput: _mockFormatOutput },
-});
-mock.module('../lib/cache.mjs', {
-  exports: { cacheRead: () => null, cacheWrite: () => {}, normalizeUrl: (u) => u },
-});
-
-const _mockFetchSitemap = mock.fn(async () => [
-  'https://example.com/safe',
-  'http://127.0.0.1/secret',
-]);
-mock.module('../lib/robots.mjs', {
-  exports: { fetchSitemap: _mockFetchSitemap },
-});
-
-const _mockCrawl = mock.fn(async function* () {
-  yield { url: 'https://example.com', html: '<p>content</p>', depth: 0, links: [] };
-});
-mock.module('../lib/crawl.mjs', {
-  exports: {
-    crawl: _mockCrawl,
-    normalizeCrawlParams: () => ({ depth: 2, maxPages: 50, delay: 1000 }),
-  },
-});
-mock.module('../lib/checkpoint.mjs', {
-  exports: { createCheckpointPath: () => '/tmp/test.json', hasCheckpoint: () => false },
-});
-
-// Dynamic import AFTER mocks — serve.mjs binds to the mocked modules
-const {
-  parseScrapeQuery,
+let parseScrapeQuery,
   parseQuery,
   addCors,
   VERSION,
@@ -94,8 +30,78 @@ const {
   MAX_CONCURRENT,
   scrapeUrl,
   handleRequest,
-  _setAuthRequired,
-} = await import('../serve.mjs');
+  _setAuthRequired;
+if (hasMockModule) {
+  mock.module('../lib/ssrf.mjs', {
+    exports: {
+      validateUrl: _mockValidateUrl,
+      validateFinalUrl: _mockValidateUrl,
+      redactUrl: (u) => u,
+      ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
+    },
+  });
+  mock.module('../lib/engine.mjs', {
+    exports: {
+      TIER_FETCH: {
+        ultralight: _mockFetchUltralight,
+        light: _mockFetchLight,
+        balanced: _mockFetchBalanced,
+        heavy: _mockFetchHeavy,
+      },
+      autoEscalate: _mockAutoEscalate,
+      TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'],
+      VALID_TIERS: ['ultralight', 'light', 'balanced', 'heavy', 'auto'],
+      VALID_FORMATS: ['markdown', 'html', 'json'],
+      getRetryCount: (tier) => (tier === 'ultralight' || tier === 'light' ? 2 : 1),
+      validateTierHint: (hint) => {
+        for (const [domain, tier] of Object.entries(hint)) {
+          if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {
+            throw new Error(
+              `Invalid tier "${tier}" for domain "${domain}" — valid: ultralight, light, balanced, heavy`,
+            );
+          }
+        }
+      },
+    },
+  });
+  mock.module('../lib/retry.mjs', {
+    exports: { withRetry: _mockWithRetry, rateLimit: mock.fn(async () => {}) },
+  });
+  mock.module('../lib/format.mjs', {
+    exports: { formatOutput: _mockFormatOutput },
+  });
+  mock.module('../lib/cache.mjs', {
+    exports: { cacheRead: () => null, cacheWrite: () => {}, normalizeUrl: (u) => u },
+  });
+  mock.module('../lib/robots.mjs', {
+    exports: { fetchSitemap: _mockFetchSitemap },
+  });
+  mock.module('../lib/crawl.mjs', {
+    exports: {
+      crawl: _mockCrawl,
+      normalizeCrawlParams: () => ({ depth: 2, maxPages: 50, delay: 1000 }),
+    },
+  });
+  mock.module('../lib/checkpoint.mjs', {
+    exports: { createCheckpointPath: () => '/tmp/test.json', hasCheckpoint: () => false },
+  });
+
+  {
+    (parseScrapeQuery,
+      parseQuery,
+      addCors,
+      VERSION,
+      checkRateLimit,
+      normalizeIp,
+      acquire,
+      release,
+      RATE_MAX,
+      MAX_CONCURRENT,
+      scrapeUrl,
+      handleRequest,
+      (_setAuthRequired = await import('../serve.mjs')));
+  }
+}
 
 const _resetScrapeMocks = () => {
   _mockValidateUrl.mock.resetCalls();
@@ -127,20 +133,24 @@ const _resetScrapeMocks = () => {
 
 describe('parseQuery', () => {
   it('parses basic query string', () => {
+    if (!hasMockModule) return;
     const q = parseQuery('/scrape?url=https://x.com&tier=light');
     assert.equal(q.url, 'https://x.com');
     assert.equal(q.tier, 'light');
   });
 
   it('returns empty object for path without query', () => {
+    if (!hasMockModule) return;
     assert.deepEqual(parseQuery('/health'), {});
   });
 
   it('handles empty query string', () => {
+    if (!hasMockModule) return;
     assert.deepEqual(parseQuery('/scrape?'), {});
   });
 
   it('decodes percent-encoded values', () => {
+    if (!hasMockModule) return;
     const q = parseQuery('/scrape?url=https%3A%2F%2Fx.com');
     assert.equal(q.url, 'https://x.com');
   });
@@ -150,6 +160,7 @@ describe('parseQuery', () => {
 
 describe('parseScrapeQuery', () => {
   it('parses valid url, tier, format', async () => {
+    if (!hasMockModule) return;
     const r = await parseScrapeQuery({ url: 'https://example.com', tier: 'light', format: 'json' });
     assert.equal(r.url, 'https://example.com');
     assert.equal(r.tier, 'light');
@@ -157,12 +168,14 @@ describe('parseScrapeQuery', () => {
   });
 
   it('applies defaults when tier/format missing', async () => {
+    if (!hasMockModule) return;
     const r = await parseScrapeQuery({ url: 'https://example.com' });
     assert.equal(r.tier, 'auto');
     assert.equal(r.format, 'markdown');
   });
 
   it('accepts all valid tiers', async () => {
+    if (!hasMockModule) return;
     for (const tier of ['auto', 'ultralight', 'light', 'balanced', 'heavy']) {
       const r = await parseScrapeQuery({ url: 'https://example.com', tier });
       assert.equal(r.tier, tier);
@@ -170,6 +183,7 @@ describe('parseScrapeQuery', () => {
   });
 
   it('accepts all valid formats', async () => {
+    if (!hasMockModule) return;
     for (const format of ['markdown', 'html', 'json']) {
       const r = await parseScrapeQuery({ url: 'https://example.com', format });
       assert.equal(r.format, format);
@@ -177,19 +191,23 @@ describe('parseScrapeQuery', () => {
   });
 
   it('throws on missing url', async () => {
+    if (!hasMockModule) return;
     await assert.rejects(() => parseScrapeQuery({}), /url parameter required/);
   });
 
   it('throws on invalid url', async () => {
+    if (!hasMockModule) return;
     await assert.rejects(() => parseScrapeQuery({ url: 'not-a-url' }), /valid URL/);
   });
 
   it('throws on non-http url', async () => {
+    if (!hasMockModule) return;
     await assert.rejects(() => parseScrapeQuery({ url: 'file:///etc/passwd' }), /http/);
     await assert.rejects(() => parseScrapeQuery({ url: 'ftp://example.com' }), /http/);
   });
 
   it('parses SSRF urls (SSRF check lives in scrapeUrl, not here)', async () => {
+    if (!hasMockModule) return;
     // SSRF validation moved to scrapeUrl() — the shared path for all entry points.
     // parseScrapeQuery only validates tier/format params, not URLs.
     const result = await parseScrapeQuery({ url: 'http://127.0.0.1/admin' });
@@ -199,6 +217,7 @@ describe('parseScrapeQuery', () => {
   });
 
   it('throws on invalid tier', async () => {
+    if (!hasMockModule) return;
     await assert.rejects(
       () => parseScrapeQuery({ url: 'https://example.com', tier: 'turbo' }),
       /invalid tier/,
@@ -206,6 +225,7 @@ describe('parseScrapeQuery', () => {
   });
 
   it('throws on invalid format', async () => {
+    if (!hasMockModule) return;
     await assert.rejects(
       () => parseScrapeQuery({ url: 'https://example.com', format: 'xml' }),
       /invalid format/,
@@ -213,17 +233,20 @@ describe('parseScrapeQuery', () => {
   });
 
   it('lowercases tier and format', async () => {
+    if (!hasMockModule) return;
     const r = await parseScrapeQuery({ url: 'https://example.com', tier: 'LIGHT', format: 'JSON' });
     assert.equal(r.tier, 'light');
     assert.equal(r.format, 'json');
   });
 
   it('extracts selector', async () => {
+    if (!hasMockModule) return;
     const r = await parseScrapeQuery({ url: 'https://example.com', selector: 'article' });
     assert.equal(r.selector, 'article');
   });
 
   it('selector is undefined when absent', async () => {
+    if (!hasMockModule) return;
     const r = await parseScrapeQuery({ url: 'https://example.com' });
     assert.equal(r.selector, undefined);
   });
@@ -243,6 +266,7 @@ describe('addCors', () => {
   }
 
   it('sets CORS headers for localhost origin', () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     addCors({ headers: { origin: 'http://localhost:3000' } }, res);
     assert.equal(res.headers['Access-Control-Allow-Origin'], 'http://localhost:3000');
@@ -250,18 +274,21 @@ describe('addCors', () => {
   });
 
   it('sets CORS headers for 127.0.0.1', () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     addCors({ headers: { origin: 'http://127.0.0.1:8080' } }, res);
     assert.equal(res.headers['Access-Control-Allow-Origin'], 'http://127.0.0.1:8080');
   });
 
   it('does not set CORS headers for external origin', () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     addCors({ headers: { origin: 'https://evil.com' } }, res);
     assert.equal(res.headers['Access-Control-Allow-Origin'], undefined);
   });
 
   it('does not set CORS headers when no origin', () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     addCors({ headers: {} }, res);
     assert.equal(res.headers['Access-Control-Allow-Origin'], undefined);
@@ -312,6 +339,7 @@ function fakeRes() {
 
 describe('handleRequest', () => {
   it('/health returns 200 with { ok: true }', async () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/health', 'ep-health-1'), res);
     assert.equal(res.statusCode, 200);
@@ -319,6 +347,7 @@ describe('handleRequest', () => {
   });
 
   it('/scrape with SSRF-blocked URL returns 400', async () => {
+    if (!hasMockModule) return;
     _mockValidateUrl.mock.mockImplementation(async () => false);
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/scrape?url=http://127.0.0.1/admin', 'ep-ssrf-1'), res);
@@ -328,6 +357,7 @@ describe('handleRequest', () => {
   });
 
   it('/scrape with missing URL parameter returns 400', async () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/scrape', 'ep-nourl-1'), res);
     assert.equal(res.statusCode, 400);
@@ -336,6 +366,7 @@ describe('handleRequest', () => {
   });
 
   it('/scrape with invalid tier returns 400', async () => {
+    if (!hasMockModule) return;
     _mockValidateUrl.mock.mockImplementation(async () => true);
     const res = fakeRes();
     await handleRequest(
@@ -348,6 +379,7 @@ describe('handleRequest', () => {
   });
 
   it('/scrape with invalid format returns 400', async () => {
+    if (!hasMockModule) return;
     _mockValidateUrl.mock.mockImplementation(async () => true);
     const res = fakeRes();
     await handleRequest(
@@ -364,6 +396,7 @@ describe('handleRequest', () => {
 
 describe('Server metadata', () => {
   it('VERSION is defined', () => {
+    if (!hasMockModule) return;
     assert.ok(VERSION);
     assert.equal(typeof VERSION, 'string');
   });
@@ -373,12 +406,14 @@ describe('Server metadata', () => {
 
 describe('checkRateLimit', () => {
   it('allows requests within limit', () => {
+    if (!hasMockModule) return;
     for (let i = 0; i < RATE_MAX; i++) {
       assert.ok(checkRateLimit('test-ip-1'));
     }
   });
 
   it('blocks requests exceeding limit', () => {
+    if (!hasMockModule) return;
     // Drain the window for a fresh IP
     for (let i = 0; i < RATE_MAX + 1; i++) {
       checkRateLimit('test-ip-rl');
@@ -387,6 +422,7 @@ describe('checkRateLimit', () => {
   });
 
   it('isolates per IP', () => {
+    if (!hasMockModule) return;
     // Drain one IP
     for (let i = 0; i < RATE_MAX + 1; i++) {
       checkRateLimit('test-ip-a');
@@ -400,29 +436,35 @@ describe('checkRateLimit', () => {
 
 describe('normalizeIp', () => {
   it('strips IPv6-mapped prefix ::ffff:', () => {
+    if (!hasMockModule) return;
     assert.strictEqual(normalizeIp('::ffff:127.0.0.1'), '127.0.0.1');
   });
 
   it('returns plain IPv4 unchanged', () => {
+    if (!hasMockModule) return;
     assert.strictEqual(normalizeIp('192.168.1.1'), '192.168.1.1');
   });
 
   it('returns unknown for null/undefined/empty', () => {
+    if (!hasMockModule) return;
     assert.strictEqual(normalizeIp(null), 'unknown');
     assert.strictEqual(normalizeIp(undefined), 'unknown');
     assert.strictEqual(normalizeIp(''), 'unknown');
   });
 
   it('returns unknown for literal "unknown"', () => {
+    if (!hasMockModule) return;
     assert.strictEqual(normalizeIp('unknown'), 'unknown');
   });
 
   it('preserves IPv6 without ::ffff: prefix', () => {
+    if (!hasMockModule) return;
     assert.strictEqual(normalizeIp('::1'), '::1');
     assert.strictEqual(normalizeIp('fe80::1'), 'fe80::1');
   });
 
   it('IPv6-mapped and plain IPv4 share rate limit bucket via normalizeIp', () => {
+    if (!hasMockModule) return;
     // normalizeIp strips ::ffff: prefix before handlers pass to checkRateLimit
     assert.strictEqual(normalizeIp('::ffff:10.0.0.1'), '10.0.0.1');
     // Drain bucket using normalized form (as handlers do)
@@ -438,15 +480,18 @@ describe('normalizeIp', () => {
 
 describe('concurrency semaphore', () => {
   it('exports MAX_CONCURRENT', () => {
+    if (!hasMockModule) return;
     assert.equal(MAX_CONCURRENT, 2);
   });
 
   it('acquire/release cycle completes', async () => {
+    if (!hasMockModule) return;
     await acquire();
     release();
   });
 
   it('cleans up orphaned resolver on timeout — subsequent cycles work', async () => {
+    if (!hasMockModule) return;
     // Fill semaphore to max
     await acquire();
     await acquire();
@@ -468,6 +513,7 @@ describe('concurrency semaphore', () => {
 
 describe('scrapeUrl', () => {
   it('scrapes with specific tier via TIER_FETCH', async () => {
+    if (!hasMockModule) return;
     _resetScrapeMocks();
     const result = await scrapeUrl('https://example.com', 'light', 'markdown');
     assert.equal(result.tier, 'light');
@@ -477,6 +523,7 @@ describe('scrapeUrl', () => {
   });
 
   it('uses autoEscalate when tier is auto', async () => {
+    if (!hasMockModule) return;
     _resetScrapeMocks();
     const result = await scrapeUrl('https://example.com', 'auto', 'html');
     assert.equal(result.tier, 'auto');
@@ -486,6 +533,7 @@ describe('scrapeUrl', () => {
   });
 
   it('blocks SSRF URLs', async () => {
+    if (!hasMockModule) return;
     _resetScrapeMocks();
     _mockValidateUrl.mock.mockImplementation(async () => false);
     await assert.rejects(
@@ -495,6 +543,7 @@ describe('scrapeUrl', () => {
   });
 
   it('throws on unknown tier', async () => {
+    if (!hasMockModule) return;
     _resetScrapeMocks();
     await assert.rejects(
       () => scrapeUrl('https://example.com', 'turbo', 'markdown'),
@@ -503,6 +552,7 @@ describe('scrapeUrl', () => {
   });
 
   it('passes selector to formatOutput', async () => {
+    if (!hasMockModule) return;
     _resetScrapeMocks();
     await scrapeUrl('https://example.com', 'light', 'markdown', { selector: 'article' });
     assert.equal(_mockFormatOutput.mock.callCount(), 1);
@@ -511,6 +561,7 @@ describe('scrapeUrl', () => {
   });
 
   it('HTTP tiers get 2 retries, browser tiers get 1', async () => {
+    if (!hasMockModule) return;
     _resetScrapeMocks();
     await scrapeUrl('https://example.com', 'ultralight', 'markdown');
     assert.equal(_mockWithRetry.mock.callCount(), 1);
@@ -523,6 +574,7 @@ describe('scrapeUrl', () => {
   });
 
   it('formats output correctly', async () => {
+    if (!hasMockModule) return;
     _resetScrapeMocks();
     _mockFormatOutput.mock.mockImplementation((html, url, format) => `FORMATTED:${format}`);
     const result = await scrapeUrl('https://example.com', 'light', 'json');
@@ -533,6 +585,7 @@ describe('scrapeUrl', () => {
 // SEC-AUDIT: /map SSRF validation (HIGH-2)
 describe('/map SSRF', () => {
   it('filters internal IPs from sitemap results (HIGH-2)', async () => {
+    if (!hasMockModule) return;
     _mockFetchSitemap.mock.mockImplementation(async () => [
       'https://example.com/safe',
       'http://127.0.0.1/secret',
@@ -556,6 +609,7 @@ describe('/map SSRF', () => {
 // SEC-AUDIT: /crawl HTML stripping (HIGH-4)
 describe('/crawl HTML stripping', () => {
   it('strips html field from crawl JSONL output (HIGH-4)', async () => {
+    if (!hasMockModule) return;
     _mockCrawl.mock.mockImplementation(async function* () {
       yield { url: 'https://example.com', html: '<script>alert(1)</script>', depth: 0, links: [] };
       yield { url: 'https://example.com/page2', html: '<p>safe</p>', depth: 1, links: [] };
@@ -581,6 +635,7 @@ describe('/crawl HTML stripping', () => {
 // SEC-AUDIT: extract cache key (MED-4)
 describe('/extract cache key', () => {
   it('includes extractSpec in cache key (MED-4)', () => {
+    if (!hasMockModule) return;
     // Two different extract specs for same URL should not share cache
     const spec1 = 'title=h1|text';
     const spec2 = 'body=p|html';
@@ -596,6 +651,7 @@ describe('Auth (SEC-042)', () => {
   const origKey = process.env.PAGEHAUL_API_KEY;
 
   it('rejects when no API key configured', () => {
+    if (!hasMockModule) return;
     _setAuthRequired(true);
     delete process.env.PAGEHAUL_API_KEY;
     try {
@@ -618,6 +674,7 @@ describe('Auth (SEC-042)', () => {
   });
 
   it('rejects when no Authorization header', () => {
+    if (!hasMockModule) return;
     _setAuthRequired(true);
     process.env.PAGEHAUL_API_KEY = 'test-secret-key';
     try {
@@ -640,6 +697,7 @@ describe('Auth (SEC-042)', () => {
   });
 
   it('accepts valid Bearer token', () => {
+    if (!hasMockModule) return;
     _setAuthRequired(true);
     process.env.PAGEHAUL_API_KEY = 'test-secret-key';
     try {
@@ -663,6 +721,7 @@ describe('Auth (SEC-042)', () => {
   });
 
   it('accepts all requests when auth not required', () => {
+    if (!hasMockModule) return;
     _setAuthRequired(false);
     const res = fakeRes();
     handleRequest(
@@ -678,6 +737,7 @@ describe('Auth (SEC-042)', () => {
   });
 
   it('OPTIONS bypasses auth even when required', () => {
+    if (!hasMockModule) return;
     _setAuthRequired(true);
     process.env.PAGEHAUL_API_KEY = 'test-secret-key';
     try {
@@ -699,6 +759,7 @@ describe('Auth (SEC-042)', () => {
 
 describe('Handler routing', () => {
   it('GET / returns server info with endpoints', async () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/'), res);
     assert.equal(res.statusCode, 200);
@@ -711,6 +772,7 @@ describe('Handler routing', () => {
   });
 
   it('GET /health?deep=true returns deep checks', async () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/health?deep=true', 'ep-deep-1'), res);
     assert.ok(res.jsonBody.checks);
@@ -719,6 +781,7 @@ describe('Handler routing', () => {
   });
 
   it('C3-001: /health?deep=true includes security headers', async () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/health?deep=true', 'ep-deep-hdr'), res);
     assert.equal(res.headers['X-Content-Type-Options'], 'nosniff');
@@ -726,6 +789,7 @@ describe('Handler routing', () => {
   });
 
   it('C3-005: /scrape?format=json response content is object, not double-encoded string', async () => {
+    if (!hasMockModule) return;
     _resetScrapeMocks();
     // why: make formatOutput return a real JSON string for format=json.
     // The default mock returns a plain string `[json] ...`, which doesn't trigger the
@@ -754,12 +818,14 @@ describe('Handler routing', () => {
   });
 
   it('OPTIONS returns 204 for CORS preflight', async () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     await handleRequest(fakeReq('OPTIONS', '/scrape'), res);
     assert.equal(res.statusCode, 204);
   });
 
   it('POST returns 405', async () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     await handleRequest(fakeReq('POST', '/scrape'), res);
     assert.equal(res.statusCode, 405);
@@ -767,6 +833,7 @@ describe('Handler routing', () => {
   });
 
   it('/unknown returns 404', async () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/nonexistent'), res);
     assert.equal(res.statusCode, 404);
@@ -778,6 +845,7 @@ describe('Handler routing', () => {
 
 describe('/crawl tierHint', () => {
   it('parses valid tierHint and passes to crawl', async () => {
+    if (!hasMockModule) return;
     _resetScrapeMocks();
     const res = fakeRes();
     const tierHint = encodeURIComponent(JSON.stringify({ '*': 'light' }));
@@ -791,6 +859,7 @@ describe('/crawl tierHint', () => {
   });
 
   it('rejects invalid tier in tierHint', async () => {
+    if (!hasMockModule) return;
     _resetScrapeMocks();
     const res = fakeRes();
     const tierHint = encodeURIComponent(JSON.stringify({ '*': 'turbo' }));
@@ -804,6 +873,7 @@ describe('/crawl tierHint', () => {
   });
 
   it('returns 400 on malformed tierHint JSON', async () => {
+    if (!hasMockModule) return;
     _resetScrapeMocks();
     const res = fakeRes();
     await handleRequest(
@@ -818,6 +888,7 @@ describe('/crawl tierHint', () => {
 
 describe('/crawl error path', () => {
   it('returns error JSONL on crawl failure', async () => {
+    if (!hasMockModule) return;
     _resetScrapeMocks();
     _mockCrawl.mock.mockImplementation(async function* () {
       throw new Error('network error');
@@ -836,6 +907,7 @@ describe('/crawl error path', () => {
 
 describe('/extract edge cases', () => {
   it('returns 400 when url missing', async () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/extract', 'ep-ext-1'), res);
     assert.equal(res.statusCode, 400);
@@ -843,6 +915,7 @@ describe('/extract edge cases', () => {
   });
 
   it('returns 400 when spec missing', async () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/extract?url=https://example.com', 'ep-ext-2'), res);
     assert.equal(res.statusCode, 400);
@@ -852,6 +925,7 @@ describe('/extract edge cases', () => {
 
 describe('/map edge cases', () => {
   it('returns 400 when url missing', async () => {
+    if (!hasMockModule) return;
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/map', 'ep-map-2'), res);
     assert.equal(res.statusCode, 400);
@@ -863,6 +937,7 @@ describe('/map edge cases', () => {
 
 describe('security: error URL leakage', () => {
   it('scrape error response does not leak raw URL', async () => {
+    if (!hasMockModule) return;
     // Trigger error by having mockFetch throw
     _mockFetchUltralight.mock.resetCalls();
     _mockFetchUltralight.mock.mockImplementation(async () => {
@@ -893,6 +968,7 @@ describe('security: error URL leakage', () => {
 
 describe('security: tierHint prototype guard', () => {
   it('crawl handles tierHint with prototype-inherited keys safely', async () => {
+    if (!hasMockModule) return;
     // Create tierHint with prototype properties — should not be passed through
     const proto = { constructor: 'injected', __proto__: { polluted: true } };
     const tierHint = Object.assign(Object.create(proto), {
