@@ -1,6 +1,6 @@
 # Third-Party Licenses
 
-This file lists the licenses of all runtime dependencies used by pagehaul.
+This file lists the licenses of all third-party dependencies used by pagehaul.
 MIT-licensed dependencies are noted in the table below but their full text
 is not included (MIT is permissive and short — see https://opensource.org/licenses/MIT).
 
@@ -8,7 +8,7 @@ Apache-2.0 and MPL-2.0 dependencies require license text distribution per
 their respective Section 4 (Apache) and Section 3.1 (MPL) requirements.
 This file supplements the existing `NOTICE` file at the repository root.
 
-## Dependency License Table
+## Runtime Dependencies
 
 | Dependency | License | Purpose |
 |-----------|---------|---------|
@@ -19,6 +19,12 @@ This file supplements the existing `NOTICE` file at the repository root.
 | `impit` | Apache-2.0 | HTTP client with anti-detection features |
 | `patchright-core` | Apache-2.0 | Playwright fork with built-in Chromium stealth |
 | `turndown` | MIT | HTML-to-Markdown conversion |
+
+## Non-Runtime Dependencies (media/docs only)
+
+| Dependency | License | Purpose |
+|-----------|---------|---------|
+| [Phosphor Icons](https://phosphoricons.com/) | MIT | SVG icons for README and documentation |
 
 ---
 

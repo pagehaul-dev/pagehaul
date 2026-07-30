@@ -1,8 +1,11 @@
 # PageHaul Docker Compose
 # Usage:
-#   docker compose up pagehaul-lite          # HTTP-only (~80MB image)
-#   docker compose up pagehaul-full          # All tiers with Chromium (~450MB image)
+#   docker compose up pagehaul-lite          # HTTP-only (~80MB image), host port 7718
+#   docker compose up pagehaul-full          # All tiers with Chromium (~450MB image), host port 7717
 #   docker compose run --rm pagehaul-lite scrape https://example.com  # CLI mode
+#
+# Note: lite maps to host 7718 to avoid port conflict when running both.
+# Full maps to host 7717 (default).
 
 services:
   pagehaul-lite:
@@ -10,7 +13,7 @@ services:
       context: .
       dockerfile: Dockerfile.lite
     ports:
-      - "7717:7717"
+      - "7718:7717"
     # why: 0.0.0.0 inside Docker is safe — container network boundary provides isolation.
     # 127.0.0.1 would make port mapping inert (server only listens on container loopback).
     environment:

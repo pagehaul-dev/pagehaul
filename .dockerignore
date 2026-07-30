@@ -25,6 +25,7 @@ TESTING.md
 CONTRIBUTING.md
 THIRD_PARTY_LICENSES.md
 CHANGELOG.md
-plan.md
 vault/
 .vault/
+Dockerfile*
+docker-compose*
