@@ -193,9 +193,9 @@ MIT
     "scraping", "headless", "chromium",
     "firecrawl", "playwright", "crawlee"
   ],
-  "repository": "https://github.com/light-0x01/pagehaul",
-  "homepage": "https://github.com/light-0x01/pagehaul#readme",
-  "bugs": "https://github.com/light-0x01/pagehaul/issues"
+  "repository": "https://github.com/pandabuild/pagehaul",
+  "homepage": "https://github.com/pandabuild/pagehaul#readme",
+  "bugs": "https://github.com/pandabuild/pagehaul/issues"
 }
 ```
 
@@ -343,7 +343,7 @@ Since npm renders via GitHub's GFM API, the same README works on both. But:
 | **About (description)** | ≤120 chars, primary keyword first | ⚠️ Check — should be "Lightweight web scraper for AI agents — 4-tier auto-escalation, MCP server, runs on $5 VPS" |
 | **Topics** | 6+ tags, single words preferred | ⚠️ Need to verify — should include: `web-scraper`, `cli`, `ai-agent`, `mcp`, `markdown`, `llm`, `crawler`, `headless`, `nodejs`, `chromium` |
 | **README first paragraph** | Primary keywords in first sentence | ✅ Good |
-| **Website** | Points to docs or GitHub | ⚠️ Should point to `github.com/light-0x01/pagehaul` |
+| **Website** | Points to docs or GitHub | ⚠️ Should point to `github.com/pandabuild/pagehaul` |
 
 ### GitHub Topics Strategy
 
@@ -587,7 +587,7 @@ Features:
 • Proxy rotation, CAPTCHA detection
 • Runs on Linux, macOS, Termux/Android
 
-GitHub: https://github.com/light-0x01/pagehaul
+GitHub: https://github.com/pandabuild/pagehaul
 ```
 
 ---

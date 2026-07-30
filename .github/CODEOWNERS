@@ -1,18 +1,18 @@
 # Default owner for everything
-* @light-0x01
+* @pandabuild
 
 # Security-sensitive paths require explicit review
-src/lib/ssrf.mjs @light-0x01
-src/lib/browser.mjs @light-0x01
-src/lib/browser-pool.mjs @light-0x01
-src/lib/detect.mjs @light-0x01
-src/lib/proxy.mjs @light-0x01
-src/serve.mjs @light-0x01
+src/lib/ssrf.mjs @pandabuild
+src/lib/browser.mjs @pandabuild
+src/lib/browser-pool.mjs @pandabuild
+src/lib/detect.mjs @pandabuild
+src/lib/proxy.mjs @pandabuild
+src/serve.mjs @pandabuild
 
 # Supply chain — install, deps, CI
-install.sh @light-0x01
-install-verified.sh @light-0x01
-src/package.json @light-0x01
-src/package-lock.json @light-0x01
-scripts/ @light-0x01
-.github/workflows/ @light-0x01
+install.sh @pandabuild
+install-verified.sh @pandabuild
+src/package.json @pandabuild
+src/package-lock.json @pandabuild
+scripts/ @pandabuild
+.github/workflows/ @pandabuild

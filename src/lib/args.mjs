@@ -217,7 +217,7 @@ pagehaul works out of the box.`,
 }
 
 function printHelp() {
-  console.log(`pagehaul v${VERSION} — The scraper that auto-escalates. 10 deps, MIT, fits on your phone.
+  console.log(`pagehaul v${VERSION} — The scraper that auto-escalates. 7 deps, MIT, fits on your phone.
 
 Usage: pagehaul <subcommand> [options]
 
@@ -249,7 +249,7 @@ ${color.bold('Examples:')}
   pagehaul map https://example.com/sitemap.xml           ${color.dim('# Sitemap URLs')}
   pagehaul serve --port=8080                             ${color.dim('# HTTP server')}
 
-Docs: https://github.com/light-0x01/pagehaul`);
+Docs: https://github.com/pandabuild/pagehaul`);
 }
 
 export { parseArgs, printHelp, printSubcommandHelp, SUBCOMMANDS, DEPRECATED_FLAGS, color };

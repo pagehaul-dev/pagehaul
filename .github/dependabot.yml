@@ -6,7 +6,7 @@ updates:
     schedule:
       interval: "weekly"
     reviewers:
-      - "light-0x01"
+      - "pandabuild"
     labels:
       - "dependencies"
     commit-message:
@@ -17,7 +17,7 @@ updates:
     schedule:
       interval: "weekly"
     reviewers:
-      - "light-0x01"
+      - "pandabuild"
     labels:
       - "ci"
     commit-message:

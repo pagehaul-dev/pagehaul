@@ -287,7 +287,7 @@ Before submitting:
 
 ## Good First Issues
 
-Look for issues labeled `good first issue` on the [GitHub Issues page](https://github.com/light-0x01/pagehaul/issues). Good first issues are typically:
+Look for issues labeled `good first issue` on the [GitHub Issues page](https://github.com/pandabuild/pagehaul/issues). Good first issues are typically:
 
 - Adding test cases for existing functionality
 - Improving error messages
