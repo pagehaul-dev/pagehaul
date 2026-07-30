@@ -6,12 +6,12 @@
   <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/v/pagehaul.svg" alt="npm version"></a>
   <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/dm/pagehaul.svg" alt="npm downloads"></a>
   <a href="https://packagephobia.com/result?p=pagehaul"><img src="https://packagephobia.com/badge?p=pagehaul" alt="install size"></a>
-  <a href="https://github.com/light-0x01/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/light-0x01/pagehaul?style=social" alt="GitHub stars"></a>
+  <a href="https://github.com/pandabuild/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pandabuild/pagehaul?style=social" alt="GitHub stars"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/light-0x01/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/light-0x01/pagehaul/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <a href="https://codecov.io/gh/light-0x01/pagehaul"><img src="https://codecov.io/gh/light-0x01/pagehaul/branch/main/graph/badge.svg" alt="code coverage"></a>
-  <a href="https://securityscorecards.dev"><img src="https://api.scorecard.dev/projects/github.com/light-0x01/pagehaul/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://codecov.io/gh/pandabuild/pagehaul"><img src="https://codecov.io/gh/pandabuild/pagehaul/branch/main/graph/badge.svg" alt="code coverage"></a>
+  <a href="https://securityscorecards.dev"><img src="https://api.scorecard.dev/projects/github.com/pandabuild/pagehaul/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D20.11.0-brightgreen.svg" alt="Node.js"></a>
 </p>
 <p align="center">
@@ -19,7 +19,7 @@
 </p>
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install-verified.sh | bash
+curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install-verified.sh | bash
 ```
 
 This downloads `install.sh`, verifies its SHA-256 checksum, then runs it. Prevents supply chain tampering.
@@ -28,7 +28,7 @@ This downloads `install.sh`, verifies its SHA-256 checksum, then runs it. Preven
 <summary>Manual install (without integrity check)</summary>
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install.sh | bash
 ```
 
 </details>
@@ -60,7 +60,7 @@ More information... [https://www.iana.org/domains/example](https://www.iana.org/
 
 ```bash
 # One-line install (VPS, laptop, or phone)
-curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install-verified.sh | bash
+curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install-verified.sh | bash
 
 # Scrape a page (auto-detect tier, Markdown output)
 pagehaul scrape https://httpbin.org/html
@@ -198,7 +198,7 @@ pagehaul runs on anything with Node.js — a $5 VPS, your laptop, or an Android 
 
 **On Linux VPS:**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install.sh | bash
 pagehaul serve
 ```
 Fits on a 2.7GB RAM VPS ($5/mo on most providers). The MCP server + HTTP API let AI agents fetch any page.
@@ -208,7 +208,7 @@ Fits on a 2.7GB RAM VPS ($5/mo on most providers). The MCP server + HTTP API let
 # Install F-Droid Termux (canonical distribution)
 # Then run:
 pkg update -y && pkg install -y nodejs
-curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install.sh | bash
 
 # Lite profile recommended for most phones (HTTP-only, ~10-50MB RAM)
 # Full profile needs Chromium: pkg install -y x11-repo chromium
@@ -387,5 +387,5 @@ Proxy rotation, JavaScript rendering, and structured data extraction — all via
 
 - **Pagehaul Cloud**: [pagehaul.dev/cloud](https://pagehaul.dev/cloud) — Join the waitlist
 - **Android App** (coming soon): Native app with the same engine — no Termux needed.
-- **GitHub Issues**: [Report bugs](https://github.com/light-0x01/pagehaul/issues)
-- **Discussions**: [Ask questions](https://github.com/light-0x01/pagehaul/discussions)
+- **GitHub Issues**: [Report bugs](https://github.com/pandabuild/pagehaul/issues)
+- **Discussions**: [Ask questions](https://github.com/pandabuild/pagehaul/discussions)

@@ -1,7 +1,7 @@
 {
   "name": "pagehaul",
   "version": "0.1.0",
-  "description": "Lightweight web scraper CLI — outputs LLM-friendly Markdown, HTML, or JSON. Runs anywhere, even on your phone.",
+  "description": "Self-hosted, open-source web scraper CLI with built-in MCP server — outputs LLM-friendly Markdown, HTML, or JSON. Runs anywhere, even on your phone.",
   "type": "module",
   "sideEffects": false,
   "main": "./lib/index.mjs",
@@ -50,19 +50,31 @@
   },
   "keywords": [
     "web-scraper",
+    "web-crawler",
     "crawler",
     "scrape",
     "llm",
     "mcp",
+    "mcp-server",
     "ai-agent",
     "markdown",
     "cli",
     "node",
+    "nodejs",
     "termux",
     "android",
     "lightweight",
     "playwright",
-    "puppeteer"
+    "puppeteer",
+    "ssrf",
+    "proxy-rotation",
+    "structured-extraction",
+    "batch-scraping",
+    "firecrawl-alternative",
+    "crawl4ai-alternative",
+    "self-hosted",
+    "data-extraction",
+    "web-scraping-tool"
   ],
   "engines": {
     "node": ">=20.11.0"
@@ -70,17 +82,17 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/light-0x01/pagehaul.git",
+    "url": "git+https://github.com/pandabuild/pagehaul.git",
     "directory": "src"
   },
   "bugs": {
-    "url": "https://github.com/light-0x01/pagehaul/issues"
+    "url": "https://github.com/pandabuild/pagehaul/issues"
   },
-  "homepage": "https://github.com/light-0x01/pagehaul#readme",
+  "homepage": "https://github.com/pandabuild/pagehaul#readme",
   "author": "Light / Max",
   "funding": {
     "type": "github",
-    "url": "https://github.com/sponsors/light-0x01"
+    "url": "https://github.com/sponsors/pandabuild"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",

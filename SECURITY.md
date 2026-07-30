@@ -4,13 +4,11 @@
 
 | Version | Supported          |
 |---------|--------------------|
-| >= 1.6  | ✅                 |
-| >= 1.0  | ✅ (limited support) |
-| < 1.0   | ❌ (archive-only)  |
+| 0.1.x   | ✅                 |
 
 ## Reporting a Vulnerability
 
-Email light-0x01@users.noreply.github.com with details. Do NOT post exploitable PoCs publicly or open a GitHub issue for security reports — private disclosure only.
+Email pandabuild@users.noreply.github.com with details. Do NOT post exploitable PoCs publicly or open a GitHub issue for security reports — private disclosure only.
 
 - **Response time**: We aim to acknowledge reports within 48 hours
 - **Disclosure policy**: We follow a coordinated 90-day disclosure policy

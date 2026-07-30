@@ -14,7 +14,7 @@ set -e
 # Update this hash when install.sh changes: git rev-parse HEAD
 PINNED_COMMIT="8ac9d0268be2395d7672c6442d687c8172a13449"
 
-REPO_URL="${TERMUX_SCRAPER_REPO:-https://github.com/light-0x01/pagehaul.git}"
+REPO_URL="${TERMUX_SCRAPER_REPO:-https://github.com/pandabuild/pagehaul.git}"
 BASE_URL="${TERMUX_SCRAPER_BASE:-$(dirname "${BASH_SOURCE[0]:-$0}" 2>/dev/null || echo "$REPO_URL")}"
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -78,7 +78,7 @@ else
 fi
 if ! (cd "$TMPDIR" && $VERIFY_CMD install.sh.sha256); then
   echo -e "${RED}Integrity check FAILED — script may have been tampered with.${NC}"
-  echo "Do NOT run the script. Report this at: https://github.com/light-0x01/pagehaul/issues"
+  echo "Do NOT run the script. Report this at: https://github.com/pandabuild/pagehaul/issues"
   exit 1
 fi
 
