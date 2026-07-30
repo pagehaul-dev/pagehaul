@@ -7,19 +7,16 @@
 MCP Server · Auto-escalation · SSRF protection · 7 deps · MIT license
 
 <p align="center">
-  <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/v/pagehaul.svg" alt="pagehaul npm version"></a>
-  <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/dm/pagehaul.svg" alt="pagehaul npm monthly downloads"></a>
-  <a href="https://packagephobia.com/result?p=pagehaul"><img src="https://packagephobia.com/badge?p=pagehaul" alt="pagehaul install size"></a>
-  <a href="https://github.com/pandabuild/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pandabuild/pagehaul?style=social" alt="GitHub stars"></a>
+  <a href="https://github.com/pandabuild/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pandabuild/pagehaul?style=social" alt="pagehaul GitHub stars"></a>
 </p>
 <p align="center">
   <a href="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml/badge.svg" alt="pagehaul CI build status"></a>
   <a href="https://codecov.io/gh/pandabuild/pagehaul"><img src="https://codecov.io/gh/pandabuild/pagehaul/branch/main/graph/badge.svg" alt="pagehaul code coverage"></a>
-  <a href="https://securityscorecards.dev"><img src="https://api.scorecard.dev/projects/github.com/pandabuild/pagehaul/badge" alt="OpenSSF Scorecard"></a>
-  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D20.11.0-brightgreen.svg" alt="Node.js"></a>
+  <a href="https://securityscorecards.dev"><img src="https://api.scorecard.dev/projects/github.com/pandabuild/pagehaul/badge" alt="pagehaul OpenSSF Scorecard"></a>
+  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D20.11.0-brightgreen.svg" alt="pagehaul requires Node.js 20.11+"></a>
 </p>
 <p align="center">
-  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT"></a>
+  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="pagehaul License: MIT"></a>
 </p>
 
 > **⚠️ v0.1.0 — Early release.** pagehaul is actively developed and API-stable, but the package is not yet published to npm. Install from source via the instructions below. Contributions and bug reports welcome.
@@ -31,23 +28,30 @@ MCP Server · Auto-escalation · SSRF protection · 7 deps · MIT license
 ## Install
 
 ```bash
-npm install -g pagehaul
-
-# or run without installing
-npx pagehaul scrape https://example.com
+git clone https://github.com/pandabuild/pagehaul.git
+cd pagehaul/src
+npm install
 ```
+
+Or use the one-line installer (with SHA-256 integrity check):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install-verified.sh | bash
+```
+
+> **npm:** `npm install -g pagehaul` will work once the package is published (planned for v0.2.0).
 
 ## Quick Start
 
 ```bash
 # scrape any page — auto-detects the lightest tier that works
-pagehaul scrape https://example.com
+node src/scrape.mjs scrape https://example.com
 
 # structured extraction
-pagehaul extract https://example.com --extract='title=h1|text, links=a|href'
+node src/scrape.mjs extract https://example.com --extract='title=h1|text, links=a|href'
 
 # crawl with depth limit
-pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
+node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 ```
 
 ---
@@ -233,12 +237,16 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 
 ## Docker
 
+Build locally — images are not yet published to a registry:
+
 ```bash
 # HTTP-only (~80MB image) — ultralight + light tiers
-docker run --rm -p 7718:7717 pagehaul/scrape:lite
+docker build -f Dockerfile.lite -t pagehaul:lite .
+docker run --rm -p 7718:7717 pagehaul:lite
 
 # Full (~450MB image) — all 4 tiers with Chromium
-docker run --rm -p 7717:7717 pagehaul/scrape:full
+docker build -f Dockerfile.full -t pagehaul:full .
+docker run --rm -p 7717:7717 pagehaul:full
 ```
 
 Or use docker compose: `docker compose up pagehaul-lite`
@@ -256,7 +264,7 @@ Or use docker compose: `docker compose up pagehaul-lite`
 - [ ] Checkpoint/resume for large crawls
 - [ ] Cloud API (hosted, optional — CLI remains MIT)
 
-See [COMPETITIVE-ROADMAP.md](.vault/plans/COMPETITIVE-ROADMAP.md) for the full 12-month plan.
+See the [Roadmap](#roadmap) section above for planned features.
 
 ---
 

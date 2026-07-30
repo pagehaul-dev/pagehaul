@@ -23,6 +23,9 @@ node src/serve.mjs                    # Direct invocation
 | GET | `/scrape` | `url`, `tier` | Specify tier: auto, ultralight, light, balanced, heavy |
 | GET | `/scrape` | `url`, `format` | Output format: markdown, html, json |
 | GET | `/scrape` | `url`, `selector` | CSS selector to scope extraction |
+| GET | `/crawl` | `url` (required), `depth`, `maxPages`, `delay`, `tier`, `format` | BFS crawl from seed URL (JSONL output) |
+| GET | `/extract` | `url` (required), `extract` | Extract structured data via CSS selectors |
+| GET | `/map` | `url` (required) | Discover URLs from sitemap.xml |
 
 ### Response Format
 
@@ -91,7 +94,7 @@ PAGEHAUL_PORT=7717
 
 ### Rate Limiting
 
-The default inter-request delay is 1500ms. To change it, edit the `DEFAULT_RATE_LIMIT_MS` constant near the top of `scrape.mjs`:
+The default inter-request delay is 1500ms. To change it, edit the `DEFAULT_RATE_LIMIT_MS` constant near the top of `scrape.mjs` (requires source edit):
 
 ```javascript
 const DEFAULT_RATE_LIMIT_MS = 3000; // 3 seconds between scrapes
@@ -114,7 +117,7 @@ Clear entire cache:
 rm -rf ~/scrape/.cache
 ```
 
-Change cache TTL (in scraper config section):
+Change cache TTL (requires source edit in scraper config section):
 ```javascript
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes instead of 5
 ```
@@ -128,7 +131,7 @@ pagehaul scrape https://example.com --no-rotate-ua
 
 ## Custom Viewport
 
-The default viewport is 1280x720. To change it, edit `DEFAULT_VIEWPORT` in `src/lib/fetch.mjs`:
+The default viewport is 1280x720. To change it, edit `DEFAULT_VIEWPORT` in `src/lib/fetch.mjs` (requires source edit):
 
 ```javascript
 // Mobile viewport
@@ -183,6 +186,24 @@ echo "0 6 * * * cd ~/scrape && node scrape.mjs --batch urls.txt --tier=ultraligh
 ```
 
 ## Integration with AI Agents
+
+### MCP Server (Recommended)
+
+MCP (Model Context Protocol) is the open standard for connecting AI agents to tools. Add one line to your MCP config and your agent can scrape, crawl, extract structured data, and map sitemaps.
+
+**Claude Code / Cline / Windsurf:**
+```json
+{
+  "mcpServers": {
+    "pagehaul": {
+      "command": "node",
+      "args": ["/path/to/pagehaul/src/lib/mcp.mjs"]
+    }
+  }
+}
+```
+
+The MCP server provides 4 tools: `scrape`, `crawl`, `extract`, and `map`.
 
 ### Hermes Agent
 ```bash

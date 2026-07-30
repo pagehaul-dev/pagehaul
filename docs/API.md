@@ -1,6 +1,6 @@
 # API Reference — pagehaul
 
-Import from `pagehaul` for programmatic use (16 exports):
+Import from `pagehaul` for programmatic use (17 exports):
 
 ```js
 import {
@@ -20,6 +20,7 @@ import {
   detectWaf,
   getRetryCount,
   VERSION,
+  PagehaulError,
 } from "pagehaul";
 ```
 
@@ -108,7 +109,7 @@ Fetch and parse `robots.txt` sitemap entries. Returns array of discovered URLs.
 
 ```js
 const retries = getRetryCount("balanced"); // Returns 1 for browser tiers, 2 for HTTP
-console.log(VERSION); // '1.6.0'
+console.log(VERSION); // '0.1.0'
 ```
 
 ## Error Handling
