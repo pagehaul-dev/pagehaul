@@ -4,13 +4,14 @@
 # Supports ultralight + light tiers only (no balanced/heavy).
 #
 # Build:  docker build -f Dockerfile.lite -t pagehaul/scrape:lite .
-# Run:    docker run --rm -p 7717:7717 pagehaul/scrape:lite
+# Run:    docker run --rm -p 7718:7717 pagehaul/scrape:lite
 # CLI:    docker run --rm pagehaul/scrape:lite scrape <url> --format=markdown
 #
 # Memory budget: 2.7GB total system RAM. Docker limit set in docker-compose.yml.
 
 # ─── Stage 1: Builder ────────────────────────────────────────────────────────
-FROM node:24-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d AS builder
+ARG NODE_VERSION=24
+FROM node:${NODE_VERSION}-slim AS builder
 WORKDIR /app
 COPY src/package.json src/package-lock.json ./
 # ponytail: --ignore-scripts prevents "prepare" lifecycle failing
@@ -20,7 +21,8 @@ COPY src/ ./
 RUN node -e "import('./lib/version.mjs').then(m => console.log('build-ok v' + m.VERSION))"
 
 # ─── Stage 2: Runtime ────────────────────────────────────────────────────────
-FROM node:24-slim@sha256:6f7b03f7c2c8e2e784dcf9295400527b9b1270fd37b7e9a7285cf83b6951452d AS runtime
+ARG NODE_VERSION
+FROM node:${NODE_VERSION}-slim AS runtime
 WORKDIR /app
 
 RUN groupadd -r pagehaul && useradd -r -g pagehaul -m pagehaul
@@ -29,8 +31,17 @@ COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
 COPY --from=builder /app/ ./src/
 
+# OCI labels
+LABEL org.opencontainers.image.title="pagehaul" \
+      org.opencontainers.image.description="Lightweight web scraper CLI — HTTP-only (no Chromium)" \
+      org.opencontainers.image.url="https://github.com/light-0x01/pagehaul" \
+      org.opencontainers.image.source="https://github.com/light-0x01/pagehaul" \
+      org.opencontainers.image.licenses="MIT" \
+      org.opencontainers.image.vendor="light-0x01"
+
 USER pagehaul
 EXPOSE 7717
+STOPSIGNAL SIGTERM
 
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD node -e "fetch('http://localhost:7717/health').then(r => r.ok ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))"

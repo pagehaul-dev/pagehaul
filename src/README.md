@@ -1,13 +1,22 @@
 # pagehaul
 
-[![CI](https://github.com/light-0x01/pagehaul/actions/workflows/ci.yml/badge.svg)](https://github.com/light-0x01/pagehaul/actions/workflows/ci.yml)
-[![npm version](https://img.shields.io/npm/v/pagehaul.svg)](https://www.npmjs.com/package/pagehaul)
-[![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](https://opensource.org/licenses/MIT)
-[![Downloads](https://img.shields.io/npm/dm/pagehaul)](https://www.npmjs.com/package/pagehaul)
+> **Web scraper that runs on a $5 VPS or Android phone — no cloud API, no account, no data leaves your machine.**
 
-> **Lightweight web scraper for AI agents and servers. Runs on Linux, macOS, and Android (Termux).**
-
-7 runtime dependencies, ~10-50MB idle RAM, MIT license. 4-tier auto-escalation from HTTP to browser, as needed.
+<p align="center">
+  <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/v/pagehaul.svg" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/dm/pagehaul.svg" alt="npm downloads"></a>
+  <a href="https://packagephobia.com/result?p=pagehaul"><img src="https://packagephobia.com/badge?p=pagehaul" alt="install size"></a>
+  <a href="https://github.com/light-0x01/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/light-0x01/pagehaul?style=social" alt="GitHub stars"></a>
+</p>
+<p align="center">
+  <a href="https://github.com/light-0x01/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/light-0x01/pagehaul/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://codecov.io/gh/light-0x01/pagehaul"><img src="https://codecov.io/gh/light-0x01/pagehaul/branch/main/graph/badge.svg" alt="code coverage"></a>
+  <a href="https://securityscorecards.dev"><img src="https://api.scorecard.dev/projects/github.com/light-0x01/pagehaul/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D20.11.0-brightgreen.svg" alt="Node.js"></a>
+</p>
+<p align="center">
+  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="License: MIT"></a>
+</p>
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/light-0x01/pagehaul/main/install-verified.sh | bash
@@ -47,26 +56,6 @@ More information... [https://www.iana.org/domains/example](https://www.iana.org/
 
 ---
 
-## Why pagehaul
-
-| | pagehaul |
-|---|----------|
-| **Minimum RAM** | 2.7 GB (includes OS) |
-| **Dependencies** | 7 npm packages |
-| **License** | MIT |
-| **Scraping tiers** | 4-tier auto-escalation (HTTP → browser, as needed) |
-| **Agent integration** | MCP server + HTTP API |
-| **Deploy targets** | Linux, macOS, Termux/Android |
-
-- **7 runtime dependencies** — installs in seconds
-- **~10-50MB idle** — HTTP tiers handle most pages, no browser needed
-- **Runs anywhere** — $5 VPS, laptop, or Termux/Android
-- **Clean Markdown output** — LLM-ready Markdown vs raw HTML
-- **MIT license** — no copyleft restrictions
-- **Private** — no API keys, no subscriptions, no data leaves your machine
-
----
-
 ## Quick Start
 
 ```bash
@@ -83,10 +72,10 @@ pagehaul scrape https://example.com --tier=ultralight --format=json
 pagehaul scrape https://example.com --out=page.md
 
 # Deep crawl a site (BFS, outputs JSONL)
-pagehaul scrape https://example.com --crawl --crawl-depth=3 --crawl-max-pages=100
+pagehaul crawl https://example.com --crawl-depth=3 --crawl-max-pages=100
 
 # Extract structured data (CSS selectors)
-pagehaul scrape https://example.com --extract='title=h1|text,price=.price|text'
+pagehaul extract https://example.com --extract='title=h1|text,price=.price|text'
 
 # Process a list of URLs
 pagehaul scrape --batch urls.txt
@@ -109,11 +98,11 @@ pagehaul uses a 4-tier system. Each tier trades resource usage for capability:
 
 | Tier | Method | RAM | Time | Best For |
 |------|--------|-----|------|----------|
-| ⚡ `ultralight` | impit (TLS fingerprint HTTP) | ~30-50MB | <3s | 70% of pages — static + many JS-heavy |
-| 🟢 `light` | Native fetch() | ~10MB | <2s | Simple static HTML |
-| 🟡 `balanced` | Chromium + patchright stealth | ~200-350MB | 8-15s | JS-rendered pages, Cloudflare sites |
-| 🔴 `heavy` | Chromium full (networkidle) | ~300-450MB | 15-45s | Complex SPAs, auth pages |
-| 🔄 `auto` | Escalates ultralight → heavy | Variable | Variable | Default — best for most cases |
+| `ultralight` | impit (TLS fingerprint HTTP) | ~30-50MB | <3s | 70% of pages — static + many JS-heavy |
+| `light` | Native fetch() | ~10MB | <2s | Simple static HTML |
+| `balanced` | Chromium + patchright stealth | ~200-350MB | 8-15s | JS-rendered pages, Cloudflare sites |
+| `heavy` | Chromium full (networkidle) | ~300-450MB | 15-45s | Complex SPAs, auth pages |
+| `auto` | Escalates ultralight → heavy | Variable | Variable | Default — best for most cases |
 
 Auto mode tries each tier in order and stops at the first one that passes the quality gate (text density ≥ 40, no login wall, no CAPTCHA).
 
@@ -243,10 +232,10 @@ pagehaul auto-detects installed browsers at startup:
 ```
 
 **Supported browsers:**
-- 🟡 Chromium (recommended — stealth evasion support)
-- 🟡 Google Chrome (stealth evasion support)
-- 🟢 Firefox (lighter alternative, ~150-250MB)
-- 🟡 Microsoft Edge
+- Chromium (recommended — stealth evasion support)
+- Google Chrome (stealth evasion support)
+- Firefox (lighter alternative, ~150-250MB)
+- Microsoft Edge
 
 **Choose a specific browser:**
 ```bash
@@ -366,7 +355,7 @@ MIT — see [LICENSE](LICENSE) for full terms.
 
 ---
 
-## ☁️ Pagehaul Cloud — Coming Soon
+## Cloud — Coming Soon
 
 **The power of pagehaul, zero setup.**
 
@@ -378,13 +367,13 @@ Proxy rotation, JavaScript rendering, and structured data extraction — all via
 | Markdown / HTML / JSON output | ✅ | ✅ |
 | 4-tier auto-escalation | ✅ | ✅ |
 | MCP server | ✅ | ✅ |
-| **Proxy rotation** | ❌ | ✅ Included |
+| **Proxy rotation** | ✅ `--proxy-list` | ✅ Included |
 | **Hosted browser rendering** | ❌ | ✅ No local Chromium needed |
 | **Structured data extraction** | ❌ | ✅ Schema-based |
 | **Webhook callbacks** | ❌ | ✅ |
 | **Usage dashboard** | ❌ | ✅ |
 
-> 💡 **The CLI will always be free and open source (MIT).** The cloud API is an optional hosted service for users who want server-side infrastructure without managing it.
+> The CLI will always be free and open source (MIT). The cloud API is an optional hosted service for users who want server-side infrastructure without managing it.
 
 <p align="center">
   <a href="https://pagehaul.dev/cloud">

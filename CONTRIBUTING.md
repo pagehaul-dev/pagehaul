@@ -92,7 +92,7 @@ refactor: rename _yv to _escapeYamlValue
 ### Running Tests
 
 ```bash
-cd src && npm test                    # Full test suite (980 tests)
+cd src && npm test                    # Full test suite (~1056 tests)
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs  # Lint
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore  # Format check
 ```
@@ -175,11 +175,22 @@ describe("autoEscalate", () => {
 | CLI argument parsing    | `src/lib/args.mjs` → `parseArgs()`, `printHelp()`             |
 | CLI command dispatch    | `src/lib/cli-commands.mjs` → `runScrape()`, `runCrawl()`, etc. |
 | CLI utility functions   | `src/lib/cli-utils.mjs` → `log()`, `logVerbose()`, `logError()` |
+| Admin subcommands       | `src/lib/admin-commands.mjs` → doctor, config, completion, init |
 | HTTP route handlers     | `src/lib/serve-handlers.mjs` → `handleScrape()`, `handleCrawl()` |
 | HTTP server helpers     | `src/lib/serve-helpers.mjs` → auth, rate limiting, CORS        |
-| Error codes             | `src/lib/errors.mjs` → `PagehaulError` + 14 error codes       |
+| Shared scrape logic     | `src/lib/scrape.mjs` → `scrapeUrl()`                          |
+| Error codes             | `src/lib/errors.mjs` → `PagehaulError` + 17 error codes       |
+| Config loading          | `src/lib/config.mjs` → `loadConfig()`                         |
 | Environment diagnostics | `src/lib/doctor.mjs` → `runDoctor()`                          |
 | Shell completions       | `src/lib/completions.mjs` → `generateCompletions()`           |
+| TypeScript types        | `src/lib/index.d.ts` → public API type declarations            |
+| WAF detection           | `src/lib/waf.mjs` → detects 9 WAF vendors                     |
+| Persistent sessions     | `src/lib/session.mjs` → browser session lifecycle              |
+| Turnstile solver        | `src/lib/turnstile.mjs` → Cloudflare Turnstile solving         |
+| Crawl checkpoints       | `src/lib/checkpoint.mjs` → save/load crawl progress            |
+| Logging                 | `src/lib/logger.mjs` → `createLogger()` with sanitization      |
+| Metrics                 | `src/lib/metrics.mjs` → Prometheus /metrics endpoint           |
+| Constants               | `src/lib/constants.mjs` → MAX_HOPS, MAX_BODY_SIZE              |
 | Adding a fetch tier     | `src/lib/fetch.mjs` (HTTP) or `src/lib/browser.mjs` (browser) |
 | Browser pool management | `src/lib/browser-pool.mjs`                                    |
 | Adding a CLI flag       | `src/lib/args.mjs` → `parseArgs()`                            |
@@ -236,32 +247,43 @@ Before submitting:
 
 | Module                     | Purpose                                                             |
 | -------------------------- | ------------------------------------------------------------------- |
-| `src/scrape.mjs`           | Entry point: CLI dispatch (~95 lines)                               |
-| `src/serve.mjs`            | HTTP entry point + request router (~185 lines)                      |
-| `src/lib/serve-helpers.mjs`| Auth, rate limiting, CORS, response helpers                         |
-| `src/lib/serve-handlers.mjs`| Route handlers: scrape, crawl, extract, map, health                |
-| `src/lib/cli-commands.mjs` | CLI command implementations (scrape, crawl, extract, etc.)          |
-| `src/lib/cli-utils.mjs`    | CLI utility functions                                               |
-| `src/lib/errors.mjs`       | `PagehaulError` class with 14 structured error codes                |
-| `src/lib/engine.mjs`       | Shared tier engine (auto-escalation, tier selection)                |
-| `src/lib/fetch.mjs`        | HTTP tiers (ultralight/light)                                       |
-| `src/lib/browser.mjs`      | Browser tiers (balanced/heavy) via patchright-core                  |
-| `src/lib/browser-pool.mjs` | Browser instance pooling for batch mode                             |
-| `src/lib/args.mjs`         | CLI argument parsing, help text, ANSI color output                  |
-| `src/lib/doctor.mjs`       | Environment diagnostics (Node, config, browser, network, RAM, SSRF) |
-| `src/lib/completions.mjs`  | Shell completion generators (bash, zsh, fish)                       |
-| `src/lib/crawl.mjs`        | Recursive BFS crawl with depth limiting                             |
-| `src/lib/detect.mjs`       | Browser auto-detection (Chrome/Chromium/Firefox/Edge)               |
-| `src/lib/format.mjs`       | Output formatting (Markdown/HTML/JSON)                              |
-| `src/lib/ssrf.mjs`         | SSRF protection (URL validation, DNS resolution)                    |
-| `src/lib/quality.mjs`      | Content quality scoring and login wall detection                    |
-| `src/lib/cache.mjs`        | Disk cache with LRU eviction                                        |
-| `src/lib/retry.mjs`        | Error classification and retry logic                                |
-| `src/lib/robots.mjs`       | robots.txt compliance and sitemap parsing                           |
-| `src/lib/ua.mjs`           | User-Agent rotation (40 real browser UAs)                           |
-| `src/lib/proxy.mjs`        | Proxy support with fallback                                         |
-| `src/lib/mcp.mjs`          | MCP server (JSON-RPC 2.0 over stdio)                                |
-| `src/lib/captcha.mjs`      | CAPTCHA detection                                                   |
+| `src/scrape.mjs`           | Entry point: subcommand dispatch (~95 lines)                        |
+| `src/serve.mjs`            | HTTP server: /scrape, /crawl, /extract, /map, /health (~186 lines)  |
+| `src/lib/cli-commands.mjs` | CLI command implementations (~758 lines)                            |
+| `src/lib/admin-commands.mjs`| Admin subcommands: doctor, config, completion, init (~146 lines)   |
+| `src/lib/cli-utils.mjs`    | CLI utility functions (~69 lines)                                   |
+| `src/lib/args.mjs`         | CLI argument parsing, help text (~327 lines)                        |
+| `src/lib/engine.mjs`       | Shared tier engine: autoEscalate, TIER_ORDER (~133 lines)           |
+| `src/lib/fetch.mjs`        | HTTP tiers + browser re-exports (~289 lines)                        |
+| `src/lib/browser.mjs`      | Browser tiers via patchright-core (~641 lines)                      |
+| `src/lib/browser-pool.mjs` | Browser instance pooling for batch mode (~171 lines)                |
+| `src/lib/scrape.mjs`       | Shared scrape orchestration: scrapeUrl (~34 lines)                  |
+| `src/lib/ssrf.mjs`         | SSRF protection: validateUrl, redactUrl, DNS cache (~397 lines)     |
+| `src/lib/format.mjs`       | Output: Readability + turndown + DOMPurify (~567 lines)             |
+| `src/lib/crawl.mjs`        | BFS crawl engine: async generator, checkpoint (~328 lines)          |
+| `src/lib/extract.mjs`      | Structured CSS extraction (~154 lines)                              |
+| `src/lib/mcp.mjs`          | MCP server: JSON-RPC 2.0 over stdio, 4 tools (~518 lines)          |
+| `src/lib/errors.mjs`       | `PagehaulError` class with 17 structured error codes (~72 lines)    |
+| `src/lib/quality.mjs`      | Content quality scoring and login wall detection (~133 lines)       |
+| `src/lib/cache.mjs`        | Disk cache with LRU eviction (~150 lines)                           |
+| `src/lib/retry.mjs`        | Error classification and retry logic (~161 lines)                   |
+| `src/lib/detect.mjs`       | Browser auto-detection (~275 lines)                                 |
+| `src/lib/config.mjs`       | Config file loading: loadConfig, DEFAULTS (~84 lines)               |
+| `src/lib/doctor.mjs`       | Environment diagnostics (~138 lines)                                |
+| `src/lib/completions.mjs`  | Shell completion generators: bash, zsh, fish (~132 lines)           |
+| `src/lib/robots.mjs`       | robots.txt compliance and sitemap parsing (~180 lines)              |
+| `src/lib/ua.mjs`           | User-Agent rotation: 40 real browser UAs (~61 lines)                |
+| `src/lib/proxy.mjs`        | Proxy rotation: loadProxyList, createRotator (~156 lines)           |
+| `src/lib/waf.mjs`          | WAF detection: 9 vendors (~95 lines)                                |
+| `src/lib/captcha.mjs`      | CAPTCHA detection (~44 lines)                                       |
+| `src/lib/turnstile.mjs`    | Cloudflare Turnstile solver (~244 lines)                            |
+| `src/lib/session.mjs`      | Persistent browser sessions (~48 lines)                             |
+| `src/lib/checkpoint.mjs`   | Crawl checkpoint save/restore (~132 lines)                          |
+| `src/lib/logger.mjs`       | Structured JSON logging with sanitization (~32 lines)               |
+| `src/lib/metrics.mjs`      | Prometheus /metrics endpoint (~44 lines)                            |
+| `src/lib/constants.mjs`    | Shared constants: MAX_HOPS, MAX_BODY_SIZE (~4 lines)                |
+| `src/lib/version.mjs`      | VERSION constant (~2 lines)                                         |
+| `src/lib/index.mjs`        | Public API re-exports (~40 lines)                                   |
 
 ## Good First Issues
 
