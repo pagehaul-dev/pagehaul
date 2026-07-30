@@ -11,7 +11,6 @@ import {
   _untrackBrowser,
   CHROMIUM_COMMON_FLAGS,
 } from './browser.mjs';
-import { stripUrlCredentials as stripProxyCredentials } from './ssrf.mjs';
 
 // ─── Browser Pool ─────────────────────────────────────────────────────────────
 
@@ -51,10 +50,8 @@ export async function createBrowserPool(opts = {}) {
 
   // why: balanced base flags — pool supports both balanced and heavy tiers via extractFromContext opts
   const baseFlags = [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS];
-  const poolProxyClean = stripProxyCredentials(proxy);
-  const launchFlags = proxy ? [...baseFlags, `--proxy-server=${poolProxyClean}`] : baseFlags;
 
-  const { engines } = _buildBrowserEngines(launchFlags);
+  const { engines } = _buildBrowserEngines(baseFlags, proxy || null);
   const mutex = _createMutex();
   let _urlCount = 0;
 

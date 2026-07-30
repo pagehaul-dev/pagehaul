@@ -128,16 +128,16 @@ export async function* crawl(seedUrl, opts = {}) {
   // SEC-064: crawl progress reporting — log start and completion
   log(`[crawl] starting: ${redactUrl(seedUrl)} (depth=${maxDepth}, maxPages=${maxPages})`);
 
-  // why: detect Chromium once at crawl start — avoids per-page browser failures on constrained systems.
-  // Caps to HTTP-only tiers (0-1) when browser binary is unavailable.
+  // why: detect any browser once at crawl start — avoids per-page browser failures on constrained systems.
+  // Caps to HTTP-only tiers (0-1) when no browser binary is available.
   let effectiveMaxTierIdx = 3;
   try {
-    const { execFileSync } = await import('node:child_process');
-    const browserPath = process.env.CHROMIUM_PATH || process.env.CHROME_PATH || 'chromium-browser';
-    execFileSync(browserPath, ['--version'], { stdio: 'ignore', timeout: 3000 });
+    const { selectBrowser } = await import('./detect.mjs');
+    const detected = selectBrowser();
+    if (!detected) throw new Error('No browser found');
   } catch {
     effectiveMaxTierIdx = 1;
-    log('[crawl] Chromium not found — limiting to HTTP tiers (ultralight/light)');
+    log('[crawl] No browser found — limiting to HTTP tiers (ultralight/light)');
   }
 
   const seedHost = new URL(seedUrl).hostname;
