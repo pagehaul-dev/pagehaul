@@ -6,12 +6,7 @@
 import { createRequire } from 'node:module';
 import { existsSync } from 'node:fs';
 const require = createRequire(import.meta.url);
-import {
-  validateUrl,
-  redactUrl,
-  stripUrlCredentials as stripProxyCredentials,
-  validatePath,
-} from './ssrf.mjs';
+import { validateUrl, redactUrl, validatePath } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
 import { createLogger } from './logger.mjs';
@@ -256,15 +251,25 @@ export const HEAVY_BLOCK_PATTERNS = [
 
 // ─── Shared Browser Launch ──────────────────────────────────────────────────
 
-export function _buildBrowserEngines(launchFlags = []) {
+export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
   const browser = getDetectedBrowser();
   const isFirefox = browser?.engine === 'firefox';
   const chromiumPath = getChromiumPath();
+  const proxyOption = proxyUrl ? { server: proxyUrl } : undefined;
+  // SEC: filter out Chromium-specific --proxy-server from args — proxy is now
+  // configured via the Playwright API's `proxy` option, which works for both
+  // Chromium and Firefox (via Juggler protocol). CLI flag only works for Chromium.
+  const chromiumFlags = launchFlags.filter((f) => !f.startsWith('--proxy-server'));
 
   // ponytail: shared Firefox launcher — deduplicates primary + fallback paths
   const launchFirefox = async () => {
     const { firefox } = require('patchright-core');
-    return firefox.launch({ executablePath: browser.path, headless: true, args: launchFlags });
+    return firefox.launch({
+      executablePath: browser.path,
+      headless: true,
+      proxy: proxyOption,
+      args: chromiumFlags,
+    });
   };
 
   const engines = [];
@@ -274,7 +279,11 @@ export function _buildBrowserEngines(launchFlags = []) {
       launch: launchFirefox,
       launchPersistentContext: async (userDataDir) => {
         const { firefox } = require('patchright-core');
-        return firefox.launchPersistentContext(userDataDir, { headless: true, args: launchFlags });
+        return firefox.launchPersistentContext(userDataDir, {
+          headless: true,
+          proxy: proxyOption,
+          args: chromiumFlags,
+        });
       },
     });
   }
@@ -286,8 +295,9 @@ export function _buildBrowserEngines(launchFlags = []) {
           const { chromium } = require('patchright-core');
           return chromium.launch({
             executablePath: chromiumPath,
-            headless: true,
-            args: launchFlags,
+            headless: 'shell',
+            proxy: proxyOption,
+            args: chromiumFlags,
           });
         },
     launchPersistentContext: isFirefox
@@ -295,17 +305,39 @@ export function _buildBrowserEngines(launchFlags = []) {
           const { firefox } = require('patchright-core');
           return firefox.launchPersistentContext(userDataDir, {
             headless: true,
-            args: launchFlags,
+            proxy: proxyOption,
+            args: chromiumFlags,
           });
         }
       : async (userDataDir) => {
           const { chromium } = require('patchright-core');
           return chromium.launchPersistentContext(userDataDir, {
-            headless: true,
-            args: launchFlags,
+            headless: 'shell',
+            proxy: proxyOption,
+            args: chromiumFlags,
           });
         },
   });
+
+  // SEC: Firefox fallback — when Chromium is selected, append Firefox as last resort.
+  // Different TLS fingerprint + JS engine bypasses Chromium-specific bot detection.
+  // Proxy uses Playwright API (not CLI flag) so it works for both engines.
+  // Firefox ignores Chromium-specific flags gracefully (degradation, not breakage).
+  // When isFirefox=true, the existing entries above already use Firefox — no extra fallback needed.
+  if (!isFirefox) {
+    engines.push({
+      name: 'playwright-firefox-fallback',
+      launch: launchFirefox,
+      launchPersistentContext: async (userDataDir) => {
+        const { firefox } = require('patchright-core');
+        return firefox.launchPersistentContext(userDataDir, {
+          headless: true,
+          proxy: proxyOption,
+          args: chromiumFlags,
+        });
+      },
+    });
+  }
 
   return { engines, isFirefox };
 }
@@ -516,15 +548,14 @@ async function launchScrape(
   const signal = getAbortSignal();
   if (signal.aborted) throw new DOMException('Shutdown signal received', 'AbortError');
 
-  // why: Chromium --proxy-server flag routes all traffic through the proxy.
-  // Applied once to flags array, not per-request — browsers don't support per-request proxy.
-  // ponytail: strip credentials — `--proxy-server` is visible in process listings (ps aux)
-  const proxyClean = stripProxyCredentials(proxy);
-  let launchFlags = proxy ? [...flags, `--proxy-server=${proxyClean}`] : flags;
+  // why: proxy is now configured via Playwright API's `proxy` option (not CLI flag).
+  // This works for both Chromium (CDP) and Firefox (Juggler) — the old --proxy-server
+  // CLI flag only worked for Chromium, causing proxy bypass when Firefox fallback activated.
   // SEC-AUDIT: always block WebRTC — prevents IP leak even without proxy (MED-2)
+  let launchFlags = [...flags];
   if (blockWebrtc) launchFlags = [...launchFlags, ...WEBRTC_FLAGS];
 
-  const { engines } = _buildBrowserEngines(launchFlags);
+  const { engines } = _buildBrowserEngines(launchFlags, proxy || null);
 
   for (let idx = 0; idx < engines.length; idx++) {
     const engine = engines[idx];
@@ -571,6 +602,9 @@ async function launchScrape(
       // Content errors (DOM too large, SSRF block) indicate the page loaded but isn't usable —
       // not that the browser engine is broken.
       if (_isInfrastructureError(err)) recordBrowserFailure(engine.name);
+      if (idx < engines.length - 1) {
+        _browserLog.warn(`${engine.name} failed, trying ${engines[idx + 1].name} fallback...`);
+      }
       if (idx === engines.length - 1) throw wrapBrowserError(err);
     } finally {
       if (browser) _untrackBrowser(browser);

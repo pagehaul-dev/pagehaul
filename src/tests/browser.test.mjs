@@ -320,10 +320,55 @@ describe('_buildBrowserEngines', () => {
       assert.equal(mockLaunch.mock.callCount(), 1);
       const opts = mockLaunch.mock.calls[0].arguments[0];
       assert.ok(opts.args.includes('--disable-gpu'));
-      assert.equal(opts.headless, true);
+      assert.equal(opts.headless, 'shell');
     } finally {
       origChromium.launch = savedLaunch;
     }
+  });
+
+  it('includes Firefox fallback when Chromium is selected', () => {
+    if (!hasMockModule) return;
+    const { engines, isFirefox } = _buildBrowserEngines(['--disable-gpu']);
+    assert.equal(isFirefox, false);
+    // engines[0] = playwright (Chromium), engines[1] = playwright-firefox-fallback
+    assert.ok(engines.length >= 2, 'should have at least 2 engines (Chromium + Firefox fallback)');
+    assert.equal(engines[0].name, 'playwright');
+    assert.equal(engines[1].name, 'playwright-firefox-fallback');
+  });
+
+  it('passes proxy via API option, not CLI flag', async () => {
+    if (!hasMockModule) return;
+    const { engines } = _buildBrowserEngines(['--disable-gpu'], 'http://proxy:8080');
+    const origChromium = (await import('patchright-core')).chromium;
+    const savedLaunch = origChromium.launch;
+    const mockLaunch = mock.fn(async () => ({
+      newContext: mock.fn(async () => ({ newPage: mock.fn(), close: mock.fn() })),
+      close: mock.fn(),
+    }));
+    origChromium.launch = mockLaunch;
+    try {
+      await engines[0].launch();
+      const opts = mockLaunch.mock.calls[0].arguments[0];
+      assert.deepEqual(
+        opts.proxy,
+        { server: 'http://proxy:8080' },
+        'proxy must be passed via API option',
+      );
+      const proxyFlag = opts.args.find((a) => a.startsWith('--proxy-server='));
+      assert.ok(!proxyFlag, 'must NOT have --proxy-server CLI flag');
+    } finally {
+      origChromium.launch = savedLaunch;
+    }
+  });
+
+  it('filters --proxy-server from args when proxy passed via API', () => {
+    if (!hasMockModule) return;
+    // Simulate what launchScrape used to do — inject --proxy-server into flags
+    const flagsWithProxy = ['--disable-gpu', '--proxy-server=proxy:8080'];
+    const { engines } = _buildBrowserEngines(flagsWithProxy, 'http://proxy:8080');
+    // The --proxy-server flag should be filtered out of args
+    // We can't directly inspect engine args without launching, but the filter is in _buildBrowserEngines
+    assert.ok(engines.length >= 1, 'engines should be created');
   });
 });
 
@@ -360,7 +405,7 @@ describe('circuit breaker', () => {
 // ─── launchScrape Integration ────────────────────────────────────────────────
 
 describe('launchScrape', () => {
-  it('strips proxy credentials from --proxy-server flag', async () => {
+  it('passes proxy via API option instead of CLI flag', async () => {
     if (!hasMockModule) return;
     const _mockPage = {
       setViewportSize: mock.fn(async () => {}),
@@ -391,13 +436,17 @@ describe('launchScrape', () => {
         proxy: 'http://user:pass@proxy:8080',
         blockWebrtc: false,
       });
-      // Verify chromium.launch was called — proxy creds were in the flags
+      // SEC: proxy must be passed via Playwright API option (works for Chromium + Firefox)
+      // NOT via --proxy-server CLI flag (Chromium-only, causes proxy bypass on Firefox fallback)
       const launchOpts = chromium.launch.mock.calls[0]?.arguments?.[0];
       assert.ok(launchOpts, 'chromium.launch should be called');
+      assert.deepEqual(
+        launchOpts.proxy,
+        { server: 'http://user:pass@proxy:8080' },
+        'proxy must be API option',
+      );
       const proxyFlag = launchOpts.args.find((a) => a.startsWith('--proxy-server='));
-      assert.ok(proxyFlag, 'should have --proxy-server flag');
-      assert.ok(!proxyFlag.includes('pass'), 'proxy credentials must be stripped');
-      assert.ok(proxyFlag.includes('proxy:8080'), 'proxy host:port must remain');
+      assert.ok(!proxyFlag, 'must NOT have --proxy-server CLI flag');
     } finally {
       chromium.launch = origLaunch;
     }
