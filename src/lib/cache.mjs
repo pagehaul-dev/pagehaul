@@ -13,11 +13,12 @@ const DEFAULT_CACHE_DIR = path.join(__dirname, '..', '.cache');
 const CACHE_TTL_MS = 5 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 100;
 
-// ponytail: one-time startup sweep per directory — removes expired files accumulated across restarts
-const _sweepDone = new Set();
+// SEC: periodic sweep — re-sweeps every 10 minutes for long-running servers
+let _lastSweep = 0;
 function _sweepExpired(cacheDir) {
-  if (_sweepDone.has(cacheDir)) return;
-  _sweepDone.add(cacheDir);
+  const now = Date.now();
+  if (now - _lastSweep < 600_000) return;
+  _lastSweep = now;
   try {
     const now = Date.now();
     for (const f of fs.readdirSync(cacheDir)) {
