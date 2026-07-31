@@ -38,12 +38,27 @@ npm test
 git add .
 git commit -m "feat: description"
 
-# Push requires explicit approval (pre-push hook safety gate):
+# Push requires your explicit approval (pre-push hook):
 git log --oneline @{upstream}..HEAD   # review what you're pushing
-PUSH_OK=1 git push origin feat/my-feature
+git push origin feat/my-feature       # hook prompts for confirmation
 
 # 7. Open a Pull Request
 ```
+
+## Git Hooks
+
+Hooks auto-install via `npm install` in `src/` (sets `core.hooksPath .githooks`). To install manually: `git config core.hooksPath .githooks`.
+
+**Pre-commit** (`.githooks/pre-commit`):
+- `sync-docs.mjs --check` — vault sync gate
+- `detect-private.mjs --staged` — secret scan of staged files
+- ESLint + Prettier on staged `.mjs` files
+
+**Pre-push** (`.githooks/pre-push`):
+- `detect-private.mjs --at-commit` — scans pushed blobs (not worktree)
+- Blocks push to main/master
+
+Hooks are advisory for contributors (bypassable with `git push --no-verify`), but the Claude Code enforcement layer (`.claude/settings.json`) provides agent-facing guards that cannot be bypassed by git flags.
 
 ## Architecture Overview
 
