@@ -27,6 +27,53 @@ Shared constants: constants.mjs (MAX_HOPS, MAX_BODY_SIZE)
 - **URL redaction**: All URLs in logs and error messages MUST use `redactUrl` from `src/lib/ssrf.mjs`. Never log raw URLs — they may contain API keys, tokens, or PII in query strings or userinfo.
 - **SPDX headers**: Every new source file MUST include `// SPDX-License-Identifier: MIT` as its first line. All existing source files already have this header.
 - **Publish guard**: Before any `git add .` or `git commit`, run `node scripts/detect-private.mjs --staged` to verify no private content (vault refs, secrets, internal docs) is staged. The pre-commit hook runs this automatically, but verify manually before force-adding (`git add -f`) anything. Never reference `.vault/`, `docs/superpowers/`, `security-audit-plan.md`, or internal session files in tracked files.
+- **File placement (MANDATORY)**: All internal/private files MUST go in `.vault/` — never at the project root. The root is for public OSS files only.
+
+  | File type | Location | Naming convention |
+  |-----------|----------|-------------------|
+  | Plans | `.vault/plans/` | `YYYY-MM-DD-<slug>.md` |
+  | Research | `.vault/research/` | `YYYY-MM-DD-<topic>.md` |
+  | Prompts | `.vault/prompts/` | `YYYY-MM-DD-<name>.md` |
+  | Reports | `.vault/reports/` | `YYYY-MM-DD-<name>.md` |
+  | Reviews | `.vault/reviews/` | `YYYY-MM-DD-<name>.md` |
+  | Drafts | `.vault/drafts/` | `<name>.md` |
+  | Session state | `CLAUDE-SESSION.md` (root, gitignored) | Auto-managed |
+  | Public docs | Project root | Standard names only |
+
+  **Allowed root files** (public OSS): `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `TESTING.md`, `QUICKSTART.md`, `THIRD_PARTY_LICENSES.md`, `AGENTS.md`, `CLAUDE.md`, `Dockerfile.*`, `.env.example`, config files (`package.json`, etc.), `scripts/*`, `docs/*`, `examples/*`, `benchmark/*`.
+
+  **Never at root**: `*plan*.md`, `*research*.md`, `*prompt*.md`, `*review*.md`, `*report*.md`, `*draft*.md`, `*audit*.md`, `security-audit-plan.md`. These belong in the appropriate `.vault/` subdirectory.
+
+## Git Workflow (MANDATORY)
+
+Agents MUST follow these rules for all git operations. No exceptions.
+
+### Branching
+- **NEVER commit to `main` directly.** Always create a feature branch first.
+- Branch naming: `git checkout -b <type>/<short-description>`
+- Valid prefixes: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`, `perf/`, `test/`, `ci/`
+- Example: `git checkout -b feat/proxy-support` or `fix/ssrf-ipv6-bypass`
+
+### Commits
+- Use conventional commits: `<type>(<scope>): <description>`
+- One logical change per commit. Never mix unrelated changes.
+- Run tests before committing: `cd src && npm test`
+- Never use `git add .` — stage files explicitly with `git add <file>` or `git add -p`
+
+### Pushing
+- **NEVER push without explicit user approval.** Always ask first.
+- **NEVER force push** (`--force`, `-f`) — this rewrites published history.
+- **NEVER push to `main` directly** — push feature branches only.
+
+### Merging
+- When work is complete: push the feature branch, then ask the user to create a PR or merge.
+- **Only merge to `main` when the user explicitly asks.** Default is PR workflow.
+- After merge, delete the feature branch locally and remotely.
+
+### User Override
+- If the user explicitly says "commit to main" or "push to main", that overrides the default branch rule.
+- If the user says "just commit" without specifying a branch, create a feature branch.
+- The user is always the final authority.
 
 ## Commands
 
