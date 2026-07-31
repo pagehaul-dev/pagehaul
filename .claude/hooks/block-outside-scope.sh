@@ -13,7 +13,10 @@ if [ -z "$FILE_PATH" ]; then
 fi
 
 # Get project root
-PROJECT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || pwd)
+PROJECT_ROOT=$(git rev-parse --show-toplevel 2>/dev/null || {
+  echo '{"decision":"deny","reason":"Cannot determine project root. Ensure this is a git repository."}'
+  exit 0
+})
 
 # Canonical absolute path; -m tolerates not-yet-existing files (Write tool target)
 ABS=$(realpath -m -- "$FILE_PATH" 2>/dev/null || echo "$FILE_PATH")
