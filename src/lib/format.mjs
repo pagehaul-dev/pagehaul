@@ -123,6 +123,19 @@ _turndown.addRule('stripDataUriImg', {
   replacement: () => '',
 });
 
+// SEC: strip javascript:/vbscript:/livescript: URIs from links and images in Markdown output
+_turndown.addRule('stripDangerousUri', {
+  filter: (node) => {
+    const tag = node.tagName;
+    if (tag === 'A')
+      return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(node.getAttribute('href') || '');
+    if (tag === 'IMG')
+      return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(node.getAttribute('src') || '');
+    return false;
+  },
+  replacement: () => '',
+});
+
 export function htmlToMarkdown(html) {
   return _turndown.turndown(html);
 }
@@ -203,7 +216,7 @@ export function cleanHtmlFrom$({ html }) {
   const $parsed = cheerio.load(cleaned);
   // why: strip dangerous tags DOMPurify+happy-dom may not fully remove — same set as _preCleanHtml()
   // but _preCleanHtml() only runs before Readability, not in the cleanHtml() HTML-output pipeline.
-  $parsed('script, style, noscript, iframe, object, embed').remove();
+  $parsed('script, style, noscript, iframe, object, embed, meta').remove();
   $parsed('*').each((_, el) => {
     for (const attr of Object.keys(el.attribs || {})) {
       if (attr.startsWith('on')) $parsed(el).removeAttr(attr);
@@ -364,7 +377,7 @@ const _escapeMarkdownUrl = (u) => u.replace(/[()<>|\]]/g, (c) => _MD_URL_ENCODE[
 const _stripControlChars = (s) =>
   s.replace(
     // eslint-disable-next-line no-control-regex -- SEC-AUDIT: intentional control char strip (MED-11)
-    /[\x00-\x08\x0b\x0c\x0e-\x1f\u200b\u200c\u200e\u200f\u2060\u2066\u2067\u2068\u2069\ufeff\u00ad\u200d]/g,
+    /[\x00-\x08\x0b\x0c\x0e-\x1f\u200b\u200c\u200e\u200f\u202a-\u202e\u2060\u2066\u2067\u2068\u2069\ufeff\u00ad\u200d]/g,
     ' ',
   );
 
