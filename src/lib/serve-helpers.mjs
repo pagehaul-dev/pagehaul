@@ -53,6 +53,7 @@ function addCors(req, res) {
     res.setHeader('Access-Control-Allow-Origin', origin);
     res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
     res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    res.setHeader('Vary', 'Origin');
   }
   // Security headers (defense-in-depth)
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -102,9 +103,17 @@ function checkRateLimit(ip) {
 }
 
 // why: normalize IPv6-mapped IPv4 — ::ffff:127.0.0.1 and 127.0.0.1 must share rate limit
+// why: /64 normalization prevents rate-limit bypass via 2^64 IPv6 addresses
 function normalizeIp(addr) {
   if (!addr || addr === 'unknown') return 'unknown';
   if (addr.startsWith('::ffff:')) return addr.slice(7);
+  // IPv6 /64 normalization — truncate to /64 prefix for rate limiting
+  if (addr.includes(':')) {
+    const parts = addr.split(':');
+    if (parts.length >= 4) {
+      return parts.slice(0, 4).join(':');
+    }
+  }
   return addr;
 }
 
