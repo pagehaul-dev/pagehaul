@@ -141,6 +141,8 @@ const CONTENT_SKIP_PATTERNS = [/\.env\.example$/i];
 const LEGIT_REF_FILES = [
   /CLAUDE\.md$/i,
   /AGENTS\.md$/i,
+  /SECURITY\.md$/i,
+  /CONTRIBUTING\.md$/i,
   /\.claude\//i,
   /scripts\/sync-docs\.mjs$/i,
   /\.gitignore$/i,
