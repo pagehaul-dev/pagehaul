@@ -12,6 +12,8 @@
  *   node scripts/detect-private.mjs --staged          # pre-commit
  *   node scripts/detect-private.mjs                   # pre-push (all tracked)
  *   node scripts/detect-private.mjs --staged --fix    # auto-remove offenders
+ *   node scripts/detect-private.mjs --at-commit <oid> [--since <base>]
+ *                                                     # scan pushed blobs (pre-push)
  *   node scripts/detect-private.mjs file1.mjs ...     # scan specific files
  */
 
@@ -25,7 +27,16 @@ const args = process.argv.slice(2);
 const FIX = args.includes("--fix");
 const STAGED = args.includes("--staged");
 const QUIET = args.includes("--quiet");
-const FILES = args.filter((a) => !a.startsWith("--"));
+
+// --at-commit mode: scan pushed blobs instead of worktree
+const AT_COMMIT_IDX = args.indexOf("--at-commit");
+const AT_COMMIT = AT_COMMIT_IDX !== -1 ? args[AT_COMMIT_IDX + 1] : null;
+const SINCE_IDX = args.indexOf("--since");
+const SINCE = SINCE_IDX !== -1 ? args[SINCE_IDX + 1] : null;
+
+const FILES = args.filter(
+  (a) => !a.startsWith("--") && a !== AT_COMMIT && a !== SINCE,
+);
 
 // ── File path patterns ──────────────────────────────────────────────────────
 // Match if the tracked file path contains any of these (case-insensitive).
@@ -51,6 +62,7 @@ const SENSITIVE_PATH_PATTERNS = [
   // Config files that commonly hold secrets
   /(^|\/)credentials/i,
   /(^|\/)secrets(\.|$)/i,
+  /(^|\/)\.netrc$/i,
   // Kilo AI agent state
   /(^|\/)\.kilo\//i,
   // Private vault and internal docs
@@ -66,41 +78,73 @@ const SENSITIVE_PATH_PATTERNS = [
 ];
 
 // ── Inline secret patterns ──────────────────────────────────────────────────
+// Split into REAL secrets (always flagged) and internal path references
+// (only flagged in non-legitimate files — CLAUDE.md, AGENTS.md, etc. may
+// reference vault paths without that being a secret leak).
 
-const SECRET_PATTERNS = [
+const REAL_SECRET_PATTERNS = [
   // Private key blocks (full PEM or single-line)
   /-----BEGIN\s+(RSA|EC|DSA|OPENSSH|PGP|PRIVATE)\s+KEY-----/i,
   // AWS
   /AKIA[0-9A-Z]{16}/,
-  // OpenAI
+  // OpenAI (regular + project keys)
   /sk-[a-zA-Z0-9]{20,}/,
+  /sk-proj-[a-zA-Z0-9]{20,}/,
   // Anthropic
   /sk-ant-[a-zA-Z0-9-]{20,}/,
   // GitHub
   /ghp_[a-zA-Z0-9]{36}/,
   /github_pat_[a-zA-Z0-9_]{20,}/,
-  // Internal path references (vault, superpowers, internal docs)
-  /\.vault\/[A-Za-z0-9_./-]+\.md/,
-  /docs\/superpowers\//,
-  /security-audit-plan\.md/,
-  /CLAUDE-SESSION\.md/,
+  // JWTs (three base64url segments separated by dots)
+  /eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}/,
   // Generic high-confidence tokens (stop at URL delimiters & | to avoid query string FPs)
   /(?:api[_-]?key|apikey)\s*[:=]\s*["']?[a-zA-Z0-9_-]{16,}/i,
   /(?:token|secret|password|passwd|pwd)\s*[:=]\s*["']?[^\s"'&|]{12,}/i,
   /(?:access[_-]?key|secret[_-]?key)\s*[:=]\s*["']?[a-zA-Z0-9_-]{12,}/i,
 ];
 
-// ── Allowlist: safe files that match sensitive patterns but should be tracked ─
+const INTERNAL_REF_PATTERNS = [
+  // Internal path references (vault, superpowers, internal docs)
+  /\.vault\/[A-Za-z0-9_./-]+\.md/,
+  /docs\/superpowers\//,
+  /security-audit-plan\.md/,
+  /CLAUDE-SESSION\.md/,
+];
 
-const ALLOWLIST_PATTERNS = [
+// Full set = real + internal
+const SECRET_PATTERNS = [...REAL_SECRET_PATTERNS, ...INTERNAL_REF_PATTERNS];
+
+// ── Allowlists ──────────────────────────────────────────────────────────────
+// Three separate concerns, not one:
+
+// PATH_ALLOWLIST: files that collide with SENSITIVE_PATH_PATTERNS but are
+// intentionally tracked. Exempt from path-pattern violation (not content scan).
+const PATH_ALLOWLIST_PATTERNS = [
   /\.env\.example$/i,
-  // These files legitimately reference internal paths (vault sync, gitignore config, docs)
   /\.gitignore$/i,
   /\.dockerignore$/i,
   /CLAUDE\.md$/i,
   /AGENTS\.md$/i,
   /scripts\/sync-docs\.mjs$/i,
   /scripts\/detect-private\.mjs$/i,
+  /\.claude\/settings\.json$/i,
+  /\.claude\/hooks\//i,
+];
+
+// CONTENT_SKIP: files that are exempt from content scanning entirely.
+// Only .env.example (holds fake creds by design).
+const CONTENT_SKIP_PATTERNS = [/\.env\.example$/i];
+
+// LEGIT_REF: files that legitimately reference internal paths (vault sync,
+// gitignore config, docs). Scanned for real secrets, but internal-ref
+// patterns are suppressed to avoid false positives.
+const LEGIT_REF_FILES = [
+  /CLAUDE\.md$/i,
+  /AGENTS\.md$/i,
+  /\.claude\//i,
+  /scripts\/sync-docs\.mjs$/i,
+  /\.gitignore$/i,
+  /\.dockerignore$/i,
 ];
 
 // ── Binary file extensions (skip content scanning — path patterns still apply) ─
@@ -183,10 +227,30 @@ function getGitFiles(staged) {
     .filter(Boolean);
 }
 
-/** Check if a file path matches any sensitive path pattern (allowlist excluded). */
+/** Get files changed between two commits (--at-commit mode). */
+function getAtCommitFiles(baseOid, commitOid) {
+  if (baseOid && baseOid !== "0000000000000000000000000000000000000000") {
+    return execFileSync(
+      "git",
+      ["diff", "--name-only", "--diff-filter=ACMR", baseOid, commitOid],
+      { encoding: "utf8", stdio: ["pipe", "pipe", "pipe"] },
+    )
+      .split("\n")
+      .filter(Boolean);
+  }
+  // No valid base — scan all files in the commit
+  return execFileSync("git", ["ls-tree", "-r", "--name-only", commitOid], {
+    encoding: "utf8",
+    stdio: ["pipe", "pipe", "pipe"],
+  })
+    .split("\n")
+    .filter(Boolean);
+}
+
+/** Check if a file path matches any sensitive path pattern (path allowlist excluded). */
 function matchesPathPattern(filePath) {
-  // Allowlist: safe files that match sensitive patterns but are intentionally tracked
-  if (ALLOWLIST_PATTERNS.some((p) => p.test(filePath))) return null;
+  // Path allowlist: safe files that match sensitive patterns but are intentionally tracked
+  if (PATH_ALLOWLIST_PATTERNS.some((p) => p.test(filePath))) return null;
 
   for (const pattern of SENSITIVE_PATH_PATTERNS) {
     if (pattern.test(filePath)) return pattern;
@@ -200,10 +264,10 @@ function isBinary(filePath) {
 }
 
 /** Check content for secret patterns. Returns first matching line number or null. */
-function findSecretPattern(content) {
+function findSecretPattern(content, patterns) {
   const lines = content.split("\n");
   for (let i = 0; i < lines.length; i++) {
-    for (const pattern of SECRET_PATTERNS) {
+    for (const pattern of patterns) {
       if (pattern.test(lines[i])) return i + 1;
     }
   }
@@ -253,8 +317,9 @@ function printViolation(filePath, type, detail) {
 
 // ── Main ────────────────────────────────────────────────────────────────────
 
-const targetFiles =
-  FILES.length > 0
+const targetFiles = AT_COMMIT
+  ? getAtCommitFiles(SINCE, AT_COMMIT)
+  : FILES.length > 0
     ? FILES.filter((f) => existsSync(f) && statSync(f).isFile())
     : getGitFiles(STAGED);
 
@@ -280,14 +345,26 @@ for (const filePath of targetFiles) {
   // 2. Binary files — skip content scanning
   if (isBinary(filePath)) continue;
 
-  // 3. Files that legitimately reference internal paths in their content
-  if (ALLOWLIST_PATTERNS.some((p) => p.test(filePath))) continue;
+  // 3. Content-skip files (e.g. .env.example) — skip entirely
+  if (CONTENT_SKIP_PATTERNS.some((p) => p.test(filePath))) continue;
 
-  // 4. Content scanning — in staged mode, read the index blob (not the worktree)
-  //    to prevent TOCTOU: a file can be staged with secrets then scrubbed in worktree
+  // 4. Content scanning — choose source based on mode
+  //    --at-commit: scan pushed blobs (git show <oid>:<path>)
+  //    --staged: scan index blob (git show :<path>) — prevents TOCTOU
+  //    default: scan worktree (readFileSync)
   try {
     let content;
-    if (STAGED) {
+    if (AT_COMMIT) {
+      try {
+        content = execFileSync("git", ["show", `${AT_COMMIT}:${filePath}`], {
+          encoding: "utf8",
+          stdio: ["pipe", "pipe", "pipe"],
+        });
+      } catch {
+        // File not in this commit — skip content scan
+        continue;
+      }
+    } else if (STAGED) {
       try {
         content = execFileSync("git", ["show", `:${filePath}`], {
           encoding: "utf8",
@@ -301,7 +378,12 @@ for (const filePath of targetFiles) {
       content = readFileSync(filePath, "utf8");
     }
 
-    const secretLine = findSecretPattern(content);
+    // Choose secret patterns: suppress internal-ref patterns for files that
+    // legitimately mention vault paths (CLAUDE.md, AGENTS.md, etc.)
+    const isLegitRef = LEGIT_REF_FILES.some((p) => p.test(filePath));
+    const secretPatterns = isLegitRef ? REAL_SECRET_PATTERNS : SECRET_PATTERNS;
+
+    const secretLine = findSecretPattern(content, secretPatterns);
     if (secretLine) {
       violations.push({
         file: filePath,
@@ -388,9 +470,6 @@ if (!QUIET) {
   console.error("");
   console.error("    Option B — Auto-fix (path violations only):");
   console.error("      node scripts/detect-private.mjs --staged --fix");
-  console.error("");
-  console.error("    Option C — Bypass (use with caution):");
-  console.error("      SKIP_SIMPLE_GIT_HOOKS=1 git commit");
   console.error("");
   console.error("    ⚠ If secrets are real: ROTATE them immediately.");
   console.error("");
