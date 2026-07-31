@@ -19,13 +19,8 @@ build/
 # Code intelligence (tool-generated, never commit)
 .codegraph/
 
-# Claude Code auto-memory
-.claude/auto-memory/
-
-# Claude Code plans, rules, skills (internal dev tooling)
-.claude/plans/
-.claude/rules/
-.claude/skills/
+# Claude Code (all — auto-memory, settings, plans, rules, skills, scheduled tasks)
+.claude/
 
 # Session state (auto-generated per-session, never committed)
 CLAUDE-SESSION.md
@@ -36,6 +31,12 @@ CLAUDE-SESSION.md
 # Git hooks (local only)
 .githooks/
 .push-approved
+
+# System dot-directories (never commit)
+.ssh/
+.gnupg/
+.aws/
+.kube/
 
 # Kilo AI agent state (private, never commit)
 .kilo/
