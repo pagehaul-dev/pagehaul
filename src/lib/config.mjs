@@ -6,7 +6,9 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import dns from 'node:dns';
 import { TIER_ORDER } from './engine.mjs';
+import { isBlocked } from './ssrf.mjs';
 
 // ponytail: export DEFAULTS — required by config subcommand handler in scrape.mjs
 export const DEFAULTS = {
@@ -54,6 +56,23 @@ export function loadConfig(startDir = process.cwd()) {
           new URL(parsed.proxy);
         } catch {
           delete parsed.proxy;
+        }
+        // SEC: SSRF validation — reject proxy hosts resolving to blocked IPs
+        // Skip localhost (user explicitly wants a local proxy)
+        if (parsed.proxy) {
+          try {
+            const hostname = new URL(parsed.proxy).hostname;
+            if (!/^(localhost|127\.0\.0\.1|::1)$/i.test(hostname)) {
+              const { address, family } = dns.lookupSync(hostname);
+              if (isBlocked(address, family)) {
+                console.warn('[config] Proxy URL resolves to blocked IP, ignoring proxy');
+                delete parsed.proxy;
+              }
+            }
+          } catch {
+            // DNS lookup failure (ENOTFOUND, etc.) = hostname doesn't resolve = not SSRF risk.
+            // Keep the proxy — it may resolve at runtime, or fail harmlessly.
+          }
         }
       }
       // SEC: validate concurrency (positive integer, capped at 32)
