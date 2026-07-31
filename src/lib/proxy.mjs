@@ -42,7 +42,7 @@ export function loadProxyList(source) {
       const weightMatch = fragment.match(/^weight=(\d+)$/);
       if (weightMatch) {
         const url = line.slice(0, hashIdx);
-        const weight = parseInt(weightMatch[1], 10);
+        const weight = Math.min(parseInt(weightMatch[1], 10) || 1, 100);
         urls.push(url);
         if (weight > 0) weights.set(url, weight);
         continue;
@@ -79,7 +79,7 @@ export function createRotator(proxies, opts = {}) {
     // Build weighted pool: each proxy repeated by its weight (default weight=1)
     const pool = [];
     for (const p of proxies) {
-      const w = weights.get(p) || 1;
+      const w = Math.min(weights.get(p) || 1, 100);
       for (let i = 0; i < w; i++) pool.push(p);
     }
     let idx = 0;
