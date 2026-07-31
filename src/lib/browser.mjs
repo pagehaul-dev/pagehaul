@@ -261,6 +261,22 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
   // Chromium and Firefox (via Juggler protocol). CLI flag only works for Chromium.
   const chromiumFlags = launchFlags.filter((f) => !f.startsWith('--proxy-server'));
 
+  // SEC: filter Chromium-only flags before Firefox launch — Firefox ignores unknown flags
+  // today, but this is undocumented patchright behavior that could break in future versions.
+  const CHROMIUM_ONLY = new Set([
+    '--disable-dev-shm-usage',
+    '--disable-extensions',
+    '--disable-background-networking',
+    '--disable-component-update',
+    '--disable-default-apps',
+    '--disable-sync',
+    '--disable-translate',
+    '--js-flags=--max-old-space-size=256',
+    '--no-sandbox',
+    '--disable-setuid-sandbox',
+  ]);
+  const firefoxFlags = chromiumFlags.filter((f) => !CHROMIUM_ONLY.has(f.split('=')[0]));
+
   // ponytail: shared Firefox launcher — deduplicates primary + fallback paths
   const launchFirefox = async () => {
     const { firefox } = require('patchright-core');
@@ -268,7 +284,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
       executablePath: browser.path,
       headless: true,
       proxy: proxyOption,
-      args: chromiumFlags,
+      args: firefoxFlags,
     });
   };
 
@@ -282,7 +298,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
         return firefox.launchPersistentContext(userDataDir, {
           headless: true,
           proxy: proxyOption,
-          args: chromiumFlags,
+          args: firefoxFlags,
         });
       },
     });
@@ -306,7 +322,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
           return firefox.launchPersistentContext(userDataDir, {
             headless: true,
             proxy: proxyOption,
-            args: chromiumFlags,
+            args: firefoxFlags,
           });
         }
       : async (userDataDir) => {
@@ -333,7 +349,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
         return firefox.launchPersistentContext(userDataDir, {
           headless: true,
           proxy: proxyOption,
-          args: chromiumFlags,
+          args: firefoxFlags,
         });
       },
     });
