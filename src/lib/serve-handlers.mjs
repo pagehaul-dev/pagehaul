@@ -375,6 +375,7 @@ export async function handleCrawl(req, res) {
   }
   let throttle = parseInt(query.throttle || '0', 10);
   if (isNaN(throttle) || throttle < 0) throttle = 0;
+  throttle = Math.min(throttle, 600000); // 10 min max — ponytail: slot held for 24h is a DoS vector
   let maxConcurrent = parseInt(query.maxConcurrent || '3', 10);
   if (isNaN(maxConcurrent) || maxConcurrent < 1) maxConcurrent = 3;
   maxConcurrent = Math.min(maxConcurrent, 10);

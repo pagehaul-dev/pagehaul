@@ -247,6 +247,9 @@ async function handleRequest(msg) {
     if (!handler) {
       return rpcError(id, -32602, `Unknown tool`);
     }
+    if (!args || typeof args !== 'object') {
+      return rpcError(id, -32602, `Invalid arguments for ${name || 'unknown tool'}`);
+    }
     return _withTimeout(handler(args, id));
   }
 
@@ -271,7 +274,10 @@ const _withTimeout = (promise, ms = 120000) => {
 const FRAMING_PREFIX = '[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]';
 const FRAMING_SUFFIX = '[END PAGEHAUL OUTPUT]';
 
-const _frameContent = (text) => `${FRAMING_PREFIX}\n${text}\n${FRAMING_SUFFIX}`;
+const _frameContent = (text) => {
+  const safe = text.replace(/\[END PAGEHAUL OUTPUT\]/g, '[END PAGEHAUL OUTPUT]\\u200b');
+  return `${FRAMING_PREFIX}\n${safe}\n${FRAMING_SUFFIX}`;
+};
 
 /**
  * Truncate title and description fields in a JSON-formatted scrape result.
@@ -335,6 +341,11 @@ const TOOL_HANDLERS = {
         output = _truncateJsonFields(output);
       }
       output = _frameContent(output);
+      // ponytail: 500KB cap prevents unbounded MCP response growth
+      const MAX_OUTPUT_BYTES = 500 * 1024;
+      if (output.length > MAX_OUTPUT_BYTES) {
+        output = output.slice(0, MAX_OUTPUT_BYTES) + '\n\n[TRUNCATED: output exceeded 500KB]';
+      }
       return rpcResult(id, {
         content: [{ type: 'text', text: output }],
         // why: metadata helps the agent decide if it needs to retry with a different tier
@@ -474,6 +485,10 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
     for await (const line of rl) {
       const trimmed = line.trim();
       if (!trimmed) continue;
+      if (trimmed.length > 1_000_000) {
+        console.error('[mcp] line too large, discarding');
+        continue;
+      }
 
       let msg;
       try {
