@@ -67,7 +67,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Cloudflare Turnstile solver** — `--solve-cf` attempts Cloudflare interstitial and Turnstile challenges (best-effort)
 - **Mixed-mode tier routing** — `--tier-hint=<file>` maps domains to max tiers for crawl
 - **npm provenance** — Sigstore-backed build attestation via `npm publish --provenance`
-- **Pre-commit hooks** — `simple-git-hooks` runs ESLint + Prettier on staged `.mjs` files
+- **Pre-commit hooks** — Git hooks (`.githooks/`) run ESLint + Prettier on staged `.mjs` files
 - **TypeScript declarations** — `lib/index.d.ts` with types for all exports
 - **Benchmark script** — `bench.mjs` measures tier performance across public URLs
 - **URL fuzz tests** — 69 adversarial tests for SSRF bypass attempts

@@ -63,7 +63,7 @@ const SENSITIVE_PATH_PATTERNS = [
   /(^|\/)credentials/i,
   /(^|\/)secrets(\.|$)/i,
   /(^|\/)\.netrc$/i,
-  // Kilo AI agent state
+  // Agent state directories (private, never tracked)
   /(^|\/)\.kilo\//i,
   // Private vault and internal docs
   /(^|\/)\.vault\//i,
@@ -133,6 +133,9 @@ const PATH_ALLOWLIST_PATTERNS = [
 
 // CONTENT_SKIP: files that are exempt from content scanning entirely.
 // Only .env.example (holds fake creds by design).
+// Note: .env.example also matches SENSITIVE_PATH_PATTERNS, so it's caught
+// by path-match before reaching this check. This array is defense-in-depth
+// for future content-skip entries that don't match any path pattern.
 const CONTENT_SKIP_PATTERNS = [/\.env\.example$/i];
 
 // LEGIT_REF: files that legitimately reference internal paths (vault sync,
