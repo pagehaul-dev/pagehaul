@@ -134,6 +134,15 @@ export function extractStructured(html, spec, url) {
           if (/^on/i.test(a)) $frag(e).removeAttr(a);
         }
       });
+      // SEC-AUDIT: strip javascript:/vbscript:/livescript: URIs from href/src/action/formaction
+      $frag('[href],[src],[action],[formaction]').each((_, el) => {
+        for (const attr of ['href', 'src', 'action', 'formaction', 'xlink:href']) {
+          const val = el.attribs?.[attr];
+          if (val && /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val)) {
+            el.attribs[attr] = '';
+          }
+        }
+      });
       value = $frag('body').html() || $frag.html();
     } else {
       value = el.attr(attr) || null;
