@@ -48,7 +48,18 @@ export function saveCheckpoint(checkpointPath, state) {
   const json = JSON.stringify(data);
   const tmpPath = checkpointPath + '.tmp';
   // SEC: use openSync with 'wx' flag to prevent symlink TOCTOU — fails if path is a symlink
-  const fd = fs.openSync(tmpPath, 'wx', 0o600);
+  // Handle concurrent crawls hitting the same tmp file: EEXIST means another process
+  // already started writing — open with 'w' to overwrite instead of crashing.
+  let fd;
+  try {
+    fd = fs.openSync(tmpPath, 'wx', 0o600);
+  } catch (err) {
+    if (err.code === 'EEXIST') {
+      fd = fs.openSync(tmpPath, 'w', 0o600);
+    } else {
+      throw err;
+    }
+  }
   try {
     fs.writeSync(fd, json, undefined, undefined, 0);
   } finally {
@@ -91,7 +102,8 @@ export function loadCheckpoint(checkpointPath) {
     return null;
   }
   if (!data || data.version !== CHECKPOINT_VERSION) return null;
-  if (!Array.isArray(data.queue) || typeof data.head !== 'number') return null;
+  if (!Array.isArray(data.queue) || typeof data.head !== 'number' || !Number.isFinite(data.head))
+    return null;
   // why: guard against corrupted checkpoints — results could be null/string, visited
   // could be a string (new Set("abc") → {"a","b","c"}) which silently corrupts BFS state
   if (!Array.isArray(data.results)) data.results = [];
