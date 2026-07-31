@@ -26,6 +26,7 @@ Shared constants: constants.mjs (MAX_HOPS, MAX_BODY_SIZE)
 - **Secrets**: No secrets in code — env vars only. Proxy credentials never in logs.
 - **URL redaction**: All URLs in logs and error messages MUST use `redactUrl` from `src/lib/ssrf.mjs`. Never log raw URLs — they may contain API keys, tokens, or PII in query strings or userinfo.
 - **SPDX headers**: Every new source file MUST include `// SPDX-License-Identifier: MIT` as its first line. All existing source files already have this header.
+- **Publish guard**: Before any `git add .` or `git commit`, run `node scripts/detect-private.mjs --staged` to verify no private content (vault refs, secrets, internal docs) is staged. The pre-commit hook runs this automatically, but verify manually before force-adding (`git add -f`) anything. Never reference `.vault/`, `docs/superpowers/`, `security-audit-plan.md`, or internal session files in tracked files.
 
 ## Commands
 

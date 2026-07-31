@@ -16,8 +16,7 @@ describe('validatePath — path traversal guard', () => {
   });
 
   it('rejects path escaping both cwd and home via deep ../', () => {
-    // From /home/light/projects/pagehaul/src, this resolves to /etc/shadow
-    // which is outside both cwd and homedir
+    // This resolves to /etc/shadow, which is outside both cwd and homedir
     assert.throws(
       () => validatePath('../../../../etc/shadow'),
       /outside safe boundary|cannot resolve|broken symlink/,
