@@ -67,7 +67,7 @@ for (const [ip, prefix] of [
  * @param {number} family - 4 or 6 (from dns.lookup result)
  * @returns {boolean} True if blocked
  */
-function isBlocked(ip, family) {
+export function isBlocked(ip, family) {
   // IPv4-mapped IPv6: extract embedded IPv4 and check against IPv4 list
   // why: net.BlockList with ::ffff:0.0.0.0/96 incorrectly blocks ALL IPv4
   // SocketAddresses, so we extract the embedded address and check explicitly.
@@ -250,6 +250,11 @@ export const validateRedirectUrl = async (url) => {
 // ponytail: exported for test isolation — clears DNS cache between test cases
 export function clearDnsCache() {
   DNS_CACHE.clear();
+}
+
+/** Return cached DNS addresses for host, or undefined if not cached. */
+export function dnsGetAddresses(host) {
+  return dnsCacheGet(host);
 }
 
 // ─── URL REDACTION ──────────────────────────────────────────────────────────
