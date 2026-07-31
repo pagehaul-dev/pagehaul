@@ -7,13 +7,10 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
-import {
-  validateFinalUrl,
-  validateRedirectUrl,
-  stripUrlCredentials as stripProxyCredentials,
-  redactUrl,
-} from './ssrf.mjs';
+import { validateFinalUrl, validateRedirectUrl, redactUrl, dnsGetAddresses } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
+import net from 'node:net';
+import tls from 'node:tls';
 import { MAX_HOPS, MAX_BODY_SIZE } from './constants.mjs';
 import { PagehaulError, SSRF_BLOCKED, FETCH_FAILED, UPSTREAM_ERROR } from './errors.mjs';
 
@@ -131,7 +128,10 @@ async function _fetchUltraLightImpl(url, options = {}) {
     timeout: Number(options.timeout) || 20000,
     followRedirects: false,
   };
-  if (options.proxy) opts.proxyUrl = stripProxyCredentials(options.proxy);
+  // ponytail: pass full credentials to proxy client; redactUrl handles logging
+  if (options.proxy) opts.proxyUrl = options.proxy;
+  // ponytail: DNS rebinding TOCTOU remains open for impit tier —
+  // no custom resolver API available in impit. See SECURITY.md § DNS Rebinding.
   const impit = new Impit(opts);
 
   const response = await followRedirects(url, (u) => impit.fetch(u));
@@ -267,8 +267,26 @@ async function _fetchLightImpl(url, options = {}) {
     signal: AbortSignal.timeout(Number(options.timeout) || 15000),
     redirect: 'manual',
   };
-  if (options.proxy && ProxyAgent)
-    fetchOpts.dispatcher = new ProxyAgent(stripProxyCredentials(options.proxy));
+  if (options.proxy && ProxyAgent) fetchOpts.dispatcher = new ProxyAgent(options.proxy);
+
+  // SEC: DNS rebinding mitigation — use cached DNS to prevent TOCTOU race.
+  // When DNS was resolved during validateUrl, pin this connection to the same IP.
+  // Cache miss = safe fallback to default resolver (no stale state to pin to).
+  // Only applies to non-proxy requests (ProxyAgent handles its own DNS).
+  if (!fetchOpts.dispatcher) {
+    const cached = dnsGetAddresses(hostname);
+    if (cached && cached.length > 0) {
+      const ip = cached[0];
+      fetchOpts.dispatcher = new (require('undici').Agent)({
+        connect: (opts, cb) => {
+          const port = Number(opts.port) || (opts.protocol === 'https:' ? 443 : 80);
+          const connectFn = opts.protocol === 'https:' ? tls.connect : net.connect;
+          // CRITICAL: servername must be the original hostname, not the IP — preserves TLS SNI
+          return connectFn({ host: ip, hostname: ip, port, servername: opts.hostname }, cb);
+        },
+      });
+    }
+  }
 
   const response = await followRedirects(url, (u) => fetch(u, fetchOpts));
   // ponytail: parse Set-Cookie for cookie jar persistence across requests
