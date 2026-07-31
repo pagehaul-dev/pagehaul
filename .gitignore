@@ -3,6 +3,8 @@ node_modules/
 src/.cache/
 .env
 .env.local
+.env.*
+!.env.example
 *.log
 *.tgz
 .DS_Store
@@ -18,7 +20,11 @@ build/
 .codegraph/
 
 # Claude Code auto-memory
-.claude/auto-memory/dirty-files*
+.claude/auto-memory/
+
+# Claude Code plans, rules, skills (internal dev tooling)
+.claude/plans/
+.claude/rules/
 .claude/skills/
 
 # Session state (auto-generated per-session, never committed)
@@ -40,3 +46,12 @@ CLAUDE-SESSION.md
 # User-local agent artifacts
 .agents/
 skills-lock.json
+
+# Windows metadata artifacts
+*:Zone.Identifier
+
+# Private/internal docs (AI agent planning, not product docs)
+docs/superpowers/
+.superpowers/
+security-audit-plan.md
+misc/
