@@ -46,7 +46,7 @@
     "format": "prettier --write '**/*.mjs' --ignore-path .gitignore",
     "format:check": "prettier --check '**/*.mjs' --ignore-path .gitignore",
     "prepublishOnly": "npm test",
-    "prepare": "simple-git-hooks && cp -f .githooks/pre-commit ../.githooks/pre-commit 2>/dev/null; cp -f .githooks/pre-push ../.githooks/pre-push 2>/dev/null; true"
+    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true"
   },
   "keywords": [
     "web-scraper",
@@ -107,10 +107,6 @@
     "@eslint/js": "^10.0.1",
     "eslint": "^10.7.0",
     "globals": "^17.7.0",
-    "prettier": "3.9.6",
-    "simple-git-hooks": "2.13.1"
-  },
-  "simple-git-hooks": {
-    "pre-commit": "node scripts/sync-docs.mjs --check || { echo '[hook] Vault out of sync — run: node scripts/sync-docs.mjs' >&2; exit 1; }; node scripts/detect-private.mjs --staged || exit 1; _tmpf=$(mktemp); trap 'rm -f \"$_tmpf\"' EXIT; git diff --cached -z --name-only --diff-filter=ACMR | grep -z '\\.mjs$' > \"$_tmpf\"; if [ -s \"$_tmpf\" ]; then xargs -0 src/node_modules/.bin/eslint --config src/eslint.config.mjs < \"$_tmpf\" && xargs -0 src/node_modules/.bin/prettier --write < \"$_tmpf\" && xargs -0 git add < \"$_tmpf\"; fi"
+    "prettier": "3.9.6"
   }
 }

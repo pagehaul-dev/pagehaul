@@ -1,0 +1,27 @@
+#!/bin/sh
+# pre-push — secret scan of pushed blobs + block push to main/master
+#
+# Reads refs from stdin (authoritative — no command parsing).
+# Scans pushed blobs via detect-private --at-commit, not the worktree.
+
+while read local_ref local_oid remote_ref remote_oid; do
+  [ -z "$local_ref" ] && continue
+
+  # Scan the blobs being pushed (fixes TOCTOU: worktree-scrubbed secrets still caught)
+  node scripts/detect-private.mjs --at-commit "$local_oid" --since "$remote_oid" 2>&1 || {
+    echo ""
+    echo "  Push blocked: private content found in pushed commits."
+    echo "  Fix the issues above, then push again."
+    echo ""
+    exit 1
+  }
+
+  # Block push to main/master (defense-in-depth — Layer A also blocks this)
+  case "$remote_ref" in
+    refs/heads/main|refs/heads/master)
+      echo "Blocked: pushing to $remote_ref — create a feature branch + PR instead." >&2
+      exit 1;;
+  esac
+done
+
+exit 0
