@@ -1,0 +1,90 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/block-commit-main.sh",
+            "timeout": 5,
+            "statusMessage": "Checking branch..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/block-push-main.sh",
+            "timeout": 5,
+            "statusMessage": "Checking push..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/block-bash-vault-placement.sh",
+            "timeout": 5,
+            "statusMessage": "Checking file placement..."
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/block-outside-scope.sh",
+            "timeout": 5,
+            "statusMessage": "Checking file scope..."
+          }
+        ]
+      },
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/block-vault-placement.sh",
+            "timeout": 5,
+            "statusMessage": "Checking file placement..."
+          }
+        ]
+      }
+    ]
+  },
+  "permissions": {
+    "deny": [
+      "Bash(git push --force *)",
+      "Bash(git push -f *)",
+      "Bash(git push --force-with-lease *)",
+      "Bash(git reset --hard *)",
+      "Bash(git clean -fd *)",
+      "Bash(rm -rf *)",
+      "Bash(git add -f *)",
+      "Bash(git add --force *)",
+      "Bash(git add -A *)",
+      "Bash(git add -u *)",
+      "Bash(git add --all *)",
+      "Bash(git add .)",
+      "Bash(git checkout .)",
+      "Bash(git checkout -- .)",
+      "Bash(git commit --no-verify *)",
+      "Bash(git push --no-verify *)",
+      "Bash(git -c core.hooksPath=*)"
+    ],
+    "allow": [
+      "Bash(git status *)",
+      "Bash(git log *)",
+      "Bash(git diff *)",
+      "Bash(git branch *)",
+      "Bash(git show *)",
+      "Bash(git add *)"
+    ]
+  }
+}
