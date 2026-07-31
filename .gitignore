@@ -19,8 +19,14 @@ build/
 # Code intelligence (tool-generated, never commit)
 .codegraph/
 
-# Claude Code (all — auto-memory, settings, plans, rules, skills, scheduled tasks)
-.claude/
+# Claude Code (tracked: .claude/hooks/ and .claude/settings.json for enforcement)
+# Everything else under .claude/ is auto-generated (plans, rules, skills, auto-memory)
+.claude/plans/
+.claude/rules/
+.claude/skills/
+.claude/auto-memory/
+.claude/scheduled_tasks*
+.claude/settings.local.json
 
 # Session state (auto-generated per-session, never committed)
 CLAUDE-SESSION.md
@@ -28,8 +34,7 @@ CLAUDE-SESSION.md
 # Execution state (ephemeral, never commit)
 .execution/
 
-# Git hooks (local only)
-.githooks/
+# Git hooks — tracked so they travel to clones
 .push-approved
 
 # System dot-directories (never commit)
