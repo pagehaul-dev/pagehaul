@@ -106,3 +106,4 @@ node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke t
 - `TESTING.md` — full test matrix
 - `CONTRIBUTING.md` — fork workflow, dev setup, PR checklist, release process
 - `THIRD_PARTY_LICENSES.md` — third-party dependency licenses (Apache-2.0 attributions)
+

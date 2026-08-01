@@ -24,17 +24,6 @@
         ]
       },
       {
-        "matcher": "Bash",
-        "hooks": [
-          {
-            "type": "command",
-            "command": "bash .claude/hooks/block-bash-vault-placement.sh",
-            "timeout": 5,
-            "statusMessage": "Checking file placement..."
-          }
-        ]
-      },
-      {
         "matcher": "Write|Edit",
         "hooks": [
           {
@@ -52,7 +41,18 @@
             "type": "command",
             "command": "bash .claude/hooks/block-vault-placement.sh",
             "timeout": 5,
-            "statusMessage": "Checking file placement..."
+            "statusMessage": "Checking vault placement..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/block-bash-vault-placement.sh",
+            "timeout": 5,
+            "statusMessage": "Checking vault placement..."
           }
         ]
       }

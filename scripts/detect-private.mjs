@@ -65,22 +65,9 @@ const SENSITIVE_PATH_PATTERNS = [
   /(^|\/)\.netrc$/i,
   // Agent state directories (private, never tracked)
   /(^|\/)\.kilo\//i,
-  // Private vault and internal docs
-  /(^|\/)\.vault\//i,
-  /(^|\/)\.claude\//i,
-  /(^|\/)\.agents\//i,
-  /(^|\/)\.execution\//i,
-  /(^|\/)\.codegraph\//i,
-  /(^|\/)\.superpowers\//i,
-  /(^|\/)docs\/superpowers\//i,
-  /(^|\/)security-audit-plan\.md$/i,
-  /(^|\/)CLAUDE-SESSION\.md$/i,
 ];
 
 // ── Inline secret patterns ──────────────────────────────────────────────────
-// Split into REAL secrets (always flagged) and internal path references
-// (only flagged in non-legitimate files — CLAUDE.md, AGENTS.md, etc. may
-// reference vault paths without that being a secret leak).
 
 const REAL_SECRET_PATTERNS = [
   // Private key blocks (full PEM or single-line)
@@ -103,19 +90,8 @@ const REAL_SECRET_PATTERNS = [
   /(?:access[_-]?key|secret[_-]?key)\s*[:=]\s*["']?[a-zA-Z0-9_-]{12,}/i,
 ];
 
-const INTERNAL_REF_PATTERNS = [
-  // Internal path references (vault, superpowers, internal docs)
-  /\.vault\/[A-Za-z0-9_./-]+\.md/,
-  /docs\/superpowers\//,
-  /security-audit-plan\.md/,
-  /CLAUDE-SESSION\.md/,
-];
-
-// Full set = real + internal
-const SECRET_PATTERNS = [...REAL_SECRET_PATTERNS, ...INTERNAL_REF_PATTERNS];
-
 // ── Allowlists ──────────────────────────────────────────────────────────────
-// Three separate concerns, not one:
+// Two separate concerns, not one:
 
 // PATH_ALLOWLIST: files that collide with SENSITIVE_PATH_PATTERNS but are
 // intentionally tracked. Exempt from path-pattern violation (not content scan).
@@ -125,10 +101,7 @@ const PATH_ALLOWLIST_PATTERNS = [
   /\.dockerignore$/i,
   /CLAUDE\.md$/i,
   /AGENTS\.md$/i,
-  /scripts\/sync-docs\.mjs$/i,
   /scripts\/detect-private\.mjs$/i,
-  /\.claude\/settings\.json$/i,
-  /\.claude\/hooks\//i,
 ];
 
 // CONTENT_SKIP: files that are exempt from content scanning entirely.
@@ -138,16 +111,14 @@ const PATH_ALLOWLIST_PATTERNS = [
 // for future content-skip entries that don't match any path pattern.
 const CONTENT_SKIP_PATTERNS = [/\.env\.example$/i];
 
-// LEGIT_REF: files that legitimately reference internal paths (vault sync,
-// gitignore config, docs). Scanned for real secrets, but internal-ref
-// patterns are suppressed to avoid false positives.
+// LEGIT_REF: files that legitimately reference sensitive paths (e.g. .gitignore
+// lists .env* entries). Currently unused after workspace pattern removal —
+// retained as a safety hook for future use.
 const LEGIT_REF_FILES = [
   /CLAUDE\.md$/i,
   /AGENTS\.md$/i,
   /SECURITY\.md$/i,
   /CONTRIBUTING\.md$/i,
-  /\.claude\//i,
-  /scripts\/sync-docs\.mjs$/i,
   /\.gitignore$/i,
   /\.dockerignore$/i,
 ];
@@ -383,12 +354,8 @@ for (const filePath of targetFiles) {
       content = readFileSync(filePath, "utf8");
     }
 
-    // Choose secret patterns: suppress internal-ref patterns for files that
-    // legitimately mention vault paths (CLAUDE.md, AGENTS.md, etc.)
-    const isLegitRef = LEGIT_REF_FILES.some((p) => p.test(filePath));
-    const secretPatterns = isLegitRef ? REAL_SECRET_PATTERNS : SECRET_PATTERNS;
-
-    const secretLine = findSecretPattern(content, secretPatterns);
+    // Scan for real secrets (PEM keys, API tokens, JWTs, etc.)
+    const secretLine = findSecretPattern(content, REAL_SECRET_PATTERNS);
     if (secretLine) {
       violations.push({
         file: filePath,

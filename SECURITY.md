@@ -208,18 +208,6 @@ scrape.local {
 4. **DNS rebinding TOCTOU (time-of-check-time-of-use)** — DNS resolution validates the target IP at time T, but the TCP connection is established at time T+δ. The DNS cache TTL is 5 seconds (`DNS_CACHE_TTL` in `ssrf.mjs`), meaning a malicious DNS record could point to a safe IP during validation, then switch to an internal IP before the connection is established. Mitigation: the 5-second TTL minimizes the window. No perfect fix exists without DNS-over-HTTPS or connection-time revalidation (both require DNS pipeline refactoring). This is documented, not patched — a fix is tracked in the competitive roadmap.
 5. **Crawl memory without checkpointing** — Without `--checkpoint`, the BFS queue (up to 60K entries) and visited set (up to 50K entries) accumulate in memory for the entire crawl lifetime. The `maxMemoryMB` RSS guard defaults to 400MB hard-stop, but queue/visited growth precedes RSS growth. For large crawls on memory-constrained devices (<1GB free), enable `--checkpoint` to flush results periodically
 
-## Enforcement Hook Limitations (Accepted Risks)
-
-The project uses three enforcement layers: Claude Code hooks (`.claude/settings.json`, primary enforcement for automated tooling), git hooks (`.githooks/`, defense-in-depth for humans), and `detect-private.mjs` (backstop secret scanner).
-
-**Accepted risks that cannot be fully mitigated:**
-
-- **Git hook bypasses** (`--no-verify`, env vars, `-c core.hooksPath=`): Inherent to git on dev machines. The Claude Code deny list blocks `--no-verify` and `-c core.hooksPath=*` for agent commands; human developers can still bypass git hooks. **Mitigation**: enable GitHub secret scanning (server-side, non-bypassable) for the repository.
-- **Shell alias bypass**: `git ci`, `git push` aliased commands are not detected by hook grep patterns. Cannot resolve aliases without shell expansion.
-- **Fused flags**: `git clean -fdx`, `git add -fA` cannot be exhaustively enumerated in the permission deny list. The pre-commit `detect-private.mjs` scan catches the staged result.
-- **Arbitrary Bash writes**: The `block-bash-vault-placement.sh` hook covers redirect/cp/mv targets for vault-name files, but arbitrary Bash (`cat > /tmp/...`) can bypass it. Full Bash-write enforcement would require a shell parser. The guard is an accident-stopper, not a security boundary.
-- **`.vault/` injection surface**: The global `CLAUDE.md` instructions treat `.vault/CLAUDE.md` as authoritative project context. A compromised process with write access to `.vault/` could plant directives. Current risk is low — `.vault/` is gitignored and local-only.
-
 ## Dependency Security
 
 Run these checks before releases:

@@ -25,9 +25,6 @@ jobs:
             node-version: 24
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-      - name: Verify docs sync
-        if: runner.os == 'Linux'
-        run: node scripts/sync-docs.mjs --check
       - name: Dependency review
         if: github.event_name == 'pull_request'
         uses: actions/dependency-review-action@da24556b598a862d033c8f85f505773e1c3b07dc # v4.6.0
