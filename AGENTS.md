@@ -258,3 +258,4 @@ node --experimental-test-module-mocks --test src/tests/fetch.test.mjs
 - **Tier matching is EXACT hostname**: Not hierarchical (no subdomain matching) — YAGNI. Exact hostname matching is simpler and covers all current use cases.
 - **Behavioral change: ultralight-first crawl**: Crawl now starts with ultralight tier before light (was light-first). This is a deliberate behavioral change accepted to reduce RAM on crawl pages.
 - **DomainRateLimiter as factory function**: `DomainRateLimiter` matches `retry.mjs`'s factory function pattern (not a class) — consistent with existing codebase conventions.
+

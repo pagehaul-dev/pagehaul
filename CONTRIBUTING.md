@@ -50,7 +50,6 @@ git push origin feat/my-feature       # hook prompts for confirmation
 Hooks auto-install via `npm install` in `src/` (sets `core.hooksPath .githooks`). To install manually: `git config core.hooksPath .githooks`.
 
 **Pre-commit** (`.githooks/pre-commit`):
-- `sync-docs.mjs --check` — verify internal docs are current
 - `detect-private.mjs --staged` — secret scan of staged files
 - ESLint + Prettier on staged `.mjs` files
 
@@ -58,7 +57,7 @@ Hooks auto-install via `npm install` in `src/` (sets `core.hooksPath .githooks`)
 - `detect-private.mjs --at-commit` — scans pushed blobs (not worktree)
 - Blocks push to main/master
 
-Hooks are advisory for contributors (bypassable with `git push --no-verify`), but the project-level hook configuration (`.claude/settings.json`) provides additional guards that cannot be bypassed by git flags.
+Hooks are advisory for contributors (bypassable with `git push --no-verify`).
 
 ## Architecture Overview
 

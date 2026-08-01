@@ -19,20 +19,12 @@ build/
 # Code intelligence (tool-generated, never commit)
 .codegraph/
 
-# Claude Code (tracked: .claude/hooks/ and .claude/settings.json for enforcement)
-# Everything else under .claude/ is auto-generated (plans, rules, skills, auto-memory)
+# Claude Code directories
 .claude/plans/
 .claude/rules/
 .claude/skills/
-.claude/auto-memory/
 .claude/scheduled_tasks*
 .claude/settings.local.json
-
-# Session state (auto-generated per-session, never committed)
-CLAUDE-SESSION.md
-
-# Execution state (ephemeral, never commit)
-.execution/
 
 # Git hooks — tracked so they travel to clones
 .push-approved
@@ -47,18 +39,19 @@ src/.githooks/
 # Kilo AI agent state (private, never commit)
 .kilo/
 
-# Private knowledge vault (local only, never published)
-.vault/
-
-# User-local agent artifacts
-.agents/
-skills-lock.json
-
 # Windows metadata artifacts
 *:Zone.Identifier
 
-# Private/internal docs (AI agent planning, not product docs)
+# ── Private workspace workflow (local only, never commit to public repo) ──────
+.vault/
+scripts/sync-docs.mjs
+scripts/init-workspace.mjs
+.claude/hooks/block-vault-placement.sh
+.claude/hooks/block-bash-vault-placement.sh
+.claude/auto-memory/
+CLAUDE-SESSION.md
+security-audit-plan.md
 docs/superpowers/
 .superpowers/
-security-audit-plan.md
-misc/
+.execution/
+.agents/
