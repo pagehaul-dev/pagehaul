@@ -41,6 +41,7 @@
     "test:e2e": "node scripts/test-runner.mjs tests/e2e/*.test.mjs",
     "test:reliability": "node scripts/test-runner.mjs tests/reliability/*.test.mjs",
     "test:security": "node scripts/test-runner.mjs tests/security/test-hardening.test.mjs",
+    "test:count": "node --test src/tests/*.test.mjs 2>&1 | tail -1",
     "lint": "eslint lib/ serve.mjs scrape.mjs pagehaul.mjs",
     "lint:fix": "eslint --fix lib/ serve.mjs scrape.mjs pagehaul.mjs",
     "format": "prettier --write '**/*.mjs' --ignore-path .gitignore",
