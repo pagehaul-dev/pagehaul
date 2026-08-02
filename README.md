@@ -1,14 +1,14 @@
-# pagehaul — Lightweight Web Scraper CLI with MCP Server for AI Agents
+# pagehaul — Lightweight Web Scraper CLI for AI Agents
 
 <p align="center">
   <img src="assets/cover/pagehaul-readme-cover.png" alt="pagehaul — lightweight web scraper CLI" width="600" loading="lazy">
 </p>
 
-> **Self-hosted web scraper for AI agents, developer tools, and automations — auto-escalates to the lightest fetch strategy that works.**
+**7 dependencies. ~50MB RAM. Runs on Android/Termux. Built-in MCP server.**
 
-**pagehaul** is a lightweight, self-hosted web scraper CLI with a built-in MCP server. It fetches any URL, renders JavaScript when needed, and outputs clean Markdown, HTML, or JSON — designed for AI agents and developers who need reliable web data without the infrastructure overhead. Four-tier auto-escalation means you never pick a fetch method; pagehaul starts with pure HTTP and escalates only when the content requires it.
+pagehaul fetches any URL, renders JavaScript when needed, and outputs clean Markdown, HTML, or JSON. Four-tier auto-escalation starts with pure HTTP and escalates only when content requires browser rendering. No cloud account. No API keys. No Docker.
 
-MCP Server · Auto-escalation · SSRF protection · 7 deps · MIT license
+> Self-hosted web scraper for AI agents, developer tools, and automations.
 
 <p align="center">
   <a href="https://github.com/pandabuild/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pandabuild/pagehaul?style=social" alt="pagehaul GitHub stars"></a>
@@ -80,14 +80,6 @@ node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=
 
 ---
 
-## 🤔 Why Another Scraper?
-
-Every web scraper I evaluated needed 4-8GB RAM, Docker, or both. I wanted something that runs on a $5 VPS and an Android phone via Termux.
-
-pagehaul is the answer: **7 runtime dependencies**, ~10-50MB idle RAM, and a 2.7GB total RAM budget that includes the OS. It doesn't need Docker, doesn't need a cloud account, and doesn't need a powerful machine. It starts with pure HTTP and only launches a browser when the content actually requires JavaScript rendering — which is less often than you'd think.
-
----
-
 ## ✨ Features
 
 | Feature | Details |
@@ -97,6 +89,25 @@ pagehaul is the answer: **7 runtime dependencies**, ~10-50MB idle RAM, and a 2.7
 | **Built-in MCP server** | JSON-RPC 2.0 over stdio — one config line and your AI agent gets scrape/crawl/extract/map tools. No bridge, no plugin. |
 | **Proxy rotation** | File-based proxy lists with round-robin. HTTP and SOCKS5. Zero config. |
 | **Built-in SSRF protection** | DNS + IP classification, per-hop redirect validation, private IP blocking. Every URL validated before any network call. |
+
+---
+
+## How pagehaul Compares
+
+*Last verified: August 2026. Sources: GitHub repos, npm, pyproject.toml.*
+
+| | pagehaul | Firecrawl | Crawl4AI | Crawlee |
+|---|---|---|---|---|
+| **Language** | Node.js | TypeScript/Python | Python | TypeScript |
+| **Runtime deps** | 7 | 77 | 34 | ~25+ |
+| **Idle RAM** | ~10-50MB | Cloud / GBs | 300MB+ | ~200MB+ |
+| **License** | MIT | AGPL-3.0 | Apache-2.0 | Apache-2.0 |
+| **Built-in MCP** | ✅ stdio | ✅ SSE/HTTP | Docker only | ❌ |
+| **Install** | npm/git clone | Docker or cloud | pip install | npm install |
+| **Runs on phone** | ✅ (Termux) | ❌ | ❌ | ❌ |
+| **API key needed** | No | Yes (cloud) | No | No |
+
+*Firecrawl and Crawl4AI are cloud/service-oriented. Crawlee is a framework (not a CLI). pagehaul is a self-contained CLI with built-in MCP — install and run, no infrastructure needed.*
 
 ---
 
@@ -153,14 +164,7 @@ curl "http://localhost:7717/scrape?url=https://example.com"
 
 ## ⚡ Performance
 
-Measured on a 2-core VPS (2GB RAM), median of 3 runs with mock server:
-
-| Tier | RAM | Latency | Best For |
-|------|-----|---------|----------|
-| `ultralight` | ~30-50MB | <300ms | Most pages |
-| `light` | ~10MB | <200ms | Simple static HTML |
-| `balanced` | ~200-350MB | 8-15s | JS-rendered pages |
-| `heavy` | ~300-450MB | 15-45s | Complex SPAs |
+Measured on a 2-core VPS (2GB RAM), median of 3 runs with mock server.
 
 Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. `auto` mode escalates ultralight → heavy, stops at first tier that passes the quality gate.
 
@@ -169,7 +173,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 | **Runtime dependencies** | 7 |
 | **Idle RAM** | ~10-50MB |
 | **Minimum RAM** | 2.7GB (including OS) |
-| **Test coverage** | ~1056 tests |
+| **Test coverage** | ~787 tests |
 | **License** | MIT |
 
 ---
