@@ -9,7 +9,14 @@ import * as fs from 'node:fs';
 import { validateUrl, redactUrl, validatePath, ssrfBlockedError, validateHeader } from './ssrf.mjs';
 import { cacheRead, cacheWrite } from './cache.mjs';
 import { rateLimit, withRetry } from './retry.mjs';
-import { TIER_ORDER, TIER_FETCH, autoEscalate, VALID_TIERS, VALID_FORMATS } from './engine.mjs';
+import {
+  TIER_ORDER,
+  TIER_FETCH,
+  autoEscalate,
+  getRetryCount,
+  VALID_TIERS,
+  VALID_FORMATS,
+} from './engine.mjs';
 import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
 import { loadConfig } from './config.mjs';
@@ -176,12 +183,7 @@ async function runScrape(
       if (canvasNoise) opts.canvasNoise = true;
       if (googleSearch) opts.googleSearch = true;
       if (solveCf) opts.solveCf = true;
-      // why: HTTP tiers get more retries (2) — transient failures are common and cheap to retry.
-      // Browser tiers get fewer retries (1) — each retry launches a new Chromium instance (~200MB RAM).
-      html =
-        tier === 'ultralight' || tier === 'light'
-          ? await withRetry(() => fetch(url, opts), tier, 2)
-          : await withRetry(() => fetch(url, opts), tier, 1);
+      html = await withRetry(() => fetch(url, opts), tier, getRetryCount(tier));
     }
     log(`[${tier}] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s, ${html.length} chars`);
   } catch (err) {
@@ -191,7 +193,7 @@ async function runScrape(
 
   // why: surface WAF detection to CLI users — JSON output has the `waf` field,
   // but CLI users see challenge page HTML with no feedback.
-  const waf = detectWaf(null, html);
+  const waf = detectWaf(html);
   if (waf.detected && !isQuiet()) {
     process.stderr.write(
       `⚠ WAF detected: ${waf.vendor} (${Math.round(waf.confidence * 100)}% confidence)\n`,
