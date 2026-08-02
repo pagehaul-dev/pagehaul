@@ -275,7 +275,7 @@ const FRAMING_PREFIX = '[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]';
 const FRAMING_SUFFIX = '[END PAGEHAUL OUTPUT]';
 
 const _frameContent = (text) => {
-  const safe = text.replace(/\[END PAGEHAUL OUTPUT\]/g, '[END PAGEHAUL OUTPUT]\\u200b');
+  const safe = text.replace(/\[END PAGEHAUL OUTPUT\]/gi, '[END PAGEHAUL OUTPUT]\\u200b');
   return `${FRAMING_PREFIX}\n${safe}\n${FRAMING_SUFFIX}`;
 };
 

@@ -377,7 +377,7 @@ const _escapeMarkdownUrl = (u) => u.replace(/[()<>|\]]/g, (c) => _MD_URL_ENCODE[
 const _stripControlChars = (s) =>
   s.replace(
     // eslint-disable-next-line no-control-regex -- SEC-AUDIT: intentional control char strip (MED-11)
-    /[\x00-\x08\x0b\x0c\x0e-\x1f\u200b\u200c\u200e\u200f\u202a-\u202e\u2060\u2066\u2067\u2068\u2069\ufeff\u00ad\u200d]/g,
+    /[\x00-\x08\x0b\x0c\x0e-\x1f\u200b\u200c\u200e\u200f\u2028\u2029\u202a-\u202e\u2060\u2066\u2067\u2068\u2069\ufeff\u00ad\u200d]/g,
     ' ',
   );
 

@@ -194,6 +194,15 @@ describe('formatOutput', () => {
     });
     assert.ok(typeof result === 'string');
   });
+
+  it('strips U+2028 and U+2029 from output (XSS-3)', () => {
+    const html = '<p>Hello World Foo</p>';
+    const result = formatOutput(html, 'https://example.com', 'markdown');
+    assert.ok(!result.includes(' '), 'U+2028 should be stripped');
+    assert.ok(!result.includes(' '), 'U+2029 should be stripped');
+    assert.ok(result.includes('Hello'));
+    assert.ok(result.includes('World'));
+  });
 });
 
 // L1: stripCredentials removes userinfo from output links
