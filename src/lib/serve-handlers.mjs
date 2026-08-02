@@ -21,8 +21,7 @@ import {
   jsonRes,
   jsonError,
   parseQuery,
-  checkRateLimit,
-  normalizeIp,
+  requireRateLimit,
   createSemaphore,
 } from './serve-helpers.mjs';
 
@@ -113,10 +112,7 @@ export function handleRoot(_req, res) {
 
 export function handleHealth(req, res) {
   // SEC-065: rate limit health endpoint — prevents abuse as a DDoS reflector
-  const ip = normalizeIp(req.socket?.remoteAddress || 'unknown');
-  if (!checkRateLimit(ip)) {
-    return jsonRes(res, 429, { ok: false, error: 'Rate limit exceeded' });
-  }
+  if (!requireRateLimit(req, res)) return;
 
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   if (url.searchParams.get('deep') === 'true') return handleHealthDeep(req, res);
@@ -150,10 +146,7 @@ async function handleHealthDeep(_req, res) {
 }
 
 export async function handleScrape(req, res) {
-  const ip = normalizeIp(req.socket?.remoteAddress || 'unknown');
-  if (!checkRateLimit(ip)) {
-    return jsonRes(res, 429, { ok: false, error: 'Rate limit exceeded. Try again shortly.' });
-  }
+  if (!requireRateLimit(req, res, 'Rate limit exceeded. Try again shortly.')) return;
 
   try {
     await acquire();
@@ -237,10 +230,7 @@ export async function handleScrape(req, res) {
 }
 
 export async function handleExtract(req, res) {
-  const ip = normalizeIp(req.socket?.remoteAddress || 'unknown');
-  if (!checkRateLimit(ip)) {
-    return jsonRes(res, 429, { ok: false, error: 'Rate limit exceeded — 30 requests/minute' });
-  }
+  if (!requireRateLimit(req, res, 'Rate limit exceeded — 30 requests/minute')) return;
 
   const query = parseQuery(req.url);
 
@@ -285,10 +275,7 @@ export async function handleExtract(req, res) {
 }
 
 export async function handleMap(req, res) {
-  const ip = normalizeIp(req.socket?.remoteAddress || 'unknown');
-  if (!checkRateLimit(ip)) {
-    return jsonRes(res, 429, { ok: false, error: 'Rate limit exceeded — 30 requests/minute' });
-  }
+  if (!requireRateLimit(req, res, 'Rate limit exceeded — 30 requests/minute')) return;
 
   const query = parseQuery(req.url);
   const url = query.url;
@@ -327,10 +314,7 @@ const crawlSemaphore = createSemaphore(
 );
 
 export async function handleCrawl(req, res) {
-  const ip = normalizeIp(req.socket?.remoteAddress || 'unknown');
-  if (!checkRateLimit(ip)) {
-    return jsonRes(res, 429, { ok: false, error: 'Rate limit exceeded. Try again shortly.' });
-  }
+  if (!requireRateLimit(req, res, 'Rate limit exceeded. Try again shortly.')) return;
 
   const query = parseQuery(req.url);
   const url = query.url;
