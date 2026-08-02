@@ -102,6 +102,16 @@ function checkRateLimit(ip) {
   return true;
 }
 
+// why: consolidates identical 3-line rate-limit guard repeated in 5 handlers
+function requireRateLimit(req, res, errorMessage = 'Rate limit exceeded') {
+  const ip = normalizeIp(req.socket?.remoteAddress || 'unknown');
+  if (!checkRateLimit(ip)) {
+    jsonRes(res, 429, { ok: false, error: errorMessage });
+    return false;
+  }
+  return true;
+}
+
 // why: normalize IPv6-mapped IPv4 — ::ffff:127.0.0.1 and 127.0.0.1 must share rate limit
 // why: /64 normalization prevents rate-limit bypass via 2^64 IPv6 addresses
 function normalizeIp(addr) {
@@ -162,6 +172,7 @@ export {
   addCors,
   parseQuery,
   checkRateLimit,
+  requireRateLimit,
   RATE_MAX,
   normalizeIp,
   createSemaphore,

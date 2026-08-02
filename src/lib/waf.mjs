@@ -3,9 +3,6 @@
 /**
  * WAF detection via body content.
  * Informational — tells the scraper which WAF protects a site.
- *
- * Headers are always null in production (detectWaf(null, html)).
- * Header-based detection code removed — only body pattern matching is active.
  */
 
 const WAFS = [
@@ -58,11 +55,10 @@ const WAFS = [
 
 /**
  * Detect WAF from response body content.
- * @param {Record<string,string>} _headers - backward-compat, unused (headers always null)
  * @param {string} body - response body
  * @returns {{ detected: boolean, vendor: string|null, confidence: number, evidence: string[] }}
  */
-export function detectWaf(_headers = {}, body = '') {
+export function detectWaf(body = '') {
   let bestVendor = null;
   let bestConfidence = 0;
   const bestEvidence = [];

@@ -23,6 +23,20 @@ import {
 
 const _browserLog = createLogger({ module: 'browser' });
 
+// ponytail: module-level constant — avoids rebuilding Set per _buildBrowserEngines() call
+const CHROMIUM_ONLY = new Set([
+  '--disable-dev-shm-usage',
+  '--disable-extensions',
+  '--disable-background-networking',
+  '--disable-component-update',
+  '--disable-default-apps',
+  '--disable-sync',
+  '--disable-translate',
+  '--js-flags=--max-old-space-size=256',
+  '--no-sandbox',
+  '--disable-setuid-sandbox',
+]);
+
 // why: signal handling — module-level AbortController lets the CLI signal shutdown.
 // launchScrape() checks abort.signal before each browser operation.
 // On SIGINT/SIGTERM, the handler calls triggerShutdown() which aborts in-flight
@@ -263,18 +277,6 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
 
   // SEC: filter Chromium-only flags before Firefox launch — Firefox ignores unknown flags
   // today, but this is undocumented patchright behavior that could break in future versions.
-  const CHROMIUM_ONLY = new Set([
-    '--disable-dev-shm-usage',
-    '--disable-extensions',
-    '--disable-background-networking',
-    '--disable-component-update',
-    '--disable-default-apps',
-    '--disable-sync',
-    '--disable-translate',
-    '--js-flags=--max-old-space-size=256',
-    '--no-sandbox',
-    '--disable-setuid-sandbox',
-  ]);
   const firefoxFlags = chromiumFlags.filter((f) => !CHROMIUM_ONLY.has(f.split('=')[0]));
 
   // ponytail: shared Firefox launcher — deduplicates primary + fallback paths
