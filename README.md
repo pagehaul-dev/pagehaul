@@ -24,6 +24,8 @@ pagehaul fetches any URL, renders JavaScript when needed, and outputs clean Mark
   <a href="https://github.com/pandabuild/pagehaul/issues"><img src="https://img.shields.io/github/issues/pandabuild/pagehaul?style=flat" alt="open issues"></a>
 </p>
 
+## Sponsors
+
 <!-- SPONSORS:BEGIN -->
 
 <p align="center">
@@ -84,11 +86,16 @@ node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=
 
 | Feature | Details |
 |---|---|
-| **4-tier auto-escalation** | Picks the lightest fetch method that works — HTTP → enhanced HTTP → headless browser → full browser. No manual tier selection. |
-| **7 dependencies, ~50MB RAM** | Runs on a $5 VPS, a laptop, or Android/Termux with 2.7GB total RAM. |
-| **Built-in MCP server** | JSON-RPC 2.0 over stdio — one config line and your AI agent gets scrape/crawl/extract/map tools. No bridge, no plugin. |
-| **Proxy rotation** | File-based proxy lists with round-robin. HTTP and SOCKS5. Zero config. |
-| **Built-in SSRF protection** | DNS + IP classification, per-hop redirect validation, private IP blocking. Every URL validated before any network call. |
+| **4-tier auto-escalation** | HTTP → enhanced HTTP → headless → full browser. Starts lightest, escalates on quality gate failure. |
+| **7 runtime dependencies** | Minimal footprint. Installs in seconds, no Docker required. |
+| **Built-in MCP server** | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map` tools. One config line for AI agents. |
+| **SSRF protection** | DNS + IP classification, per-hop redirect validation, private IP blocking. |
+| **Structured extraction** | Multi-field CSS selectors via `--extract`. field=selector\|attr format. |
+| **BFS deep crawl** | Configurable depth, page limit, same-domain scoping, checkpoint/resume. |
+| **Proxy rotation** | File-based proxy lists with round-robin. HTTP and SOCKS5. |
+| **Multiple output formats** | Markdown (default), HTML, JSON. |
+| **Cross-platform** | Linux, macOS, Android/Termux (2.7GB RAM minimum). |
+| **Session persistence** | `--session` preserves cookies/login state across scrapes. |
 
 ---
 
@@ -233,11 +240,11 @@ No. pagehaul runs entirely on your device. There are no API keys, no subscriptio
 **What's the minimum RAM?**
 2.7GB total including OS. The `ultralight` and `light` tiers use under 50MB. The `balanced` tier with Firefox uses ~150MB. `heavy` with Chromium uses ~350MB — use sparingly on low-RAM devices.
 
-**How does this compare to Firecrawl or crawl4ai?**
-Firecrawl is a cloud service with API rate limits and pricing tiers. crawl4ai is a Python library with heavier dependencies (34 runtime deps). It uses Docker for its MCP server. pagehaul has 7 runtime dependencies, installs in seconds, runs on a phone with 2.7GB RAM, and keeps all data local. No API keys required.
-
 **Can I run this on Android?**
-Yes. pagehaul runs on Android via Termux with 2.7GB RAM minimum. Use `--browser=firefox` on low-end devices for lower memory usage. No root required.
+pagehaul runs on Android via Termux. Setup requires `--no-sandbox` (disables Chromium sandboxing). Not recommended for scraping untrusted sites on mobile.
+
+**How does this compare to Firecrawl or crawl4ai?**
+Firecrawl is a cloud service with API rate limits and pricing tiers. crawl4ai is a Python library with heavier dependencies (34 runtime deps). It uses Docker for its MCP server. pagehaul has 7 runtime dependencies, installs in seconds, runs on a phone with 2.7GB RAM, and keeps all data local. No API keys required. See the [comparison table](#how-pagehaul-compares) for detailed specs.
 
 **Does it handle proxy rotation?**
 Yes. Create a text file with one proxy per line (HTTP or SOCKS5), pass `--proxy-list=proxies.txt`, and pagehaul rotates through them with round-robin. Zero configuration needed.
@@ -261,6 +268,7 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 | [TESTING.md](TESTING.md) | 🏗️ Test matrix and procedures |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 📐 Architecture overview and module map |
 | [docs/FAQ.md](docs/FAQ.md) | ❓ Frequently asked questions |
+| [docs/CROSS-DEVICE.md](docs/CROSS-DEVICE.md) | 📱 Android/Termux and multi-device setup |
 
 ---
 
