@@ -187,7 +187,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 
 ## 🔒 Security
 
-pagehaul is designed for untrusted URLs. Every request passes through SSRF protection before any network call:
+pagehaul is built for web scraping untrusted URLs. Every request passes through SSRF protection before any network call:
 
 - **DNS + IP classification** — blocks private IPs, link-local, cloud metadata endpoints (169.254.169.254)
 - **Per-hop redirect validation** — re-validates every redirect hop (no open redirect chains)
