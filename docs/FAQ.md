@@ -152,8 +152,5 @@ Firecrawl is a cloud-hosted service with API rate limits and pricing tiers. page
 ### How does this compare to ScrapingBee?
 ScrapingBee costs $49/mo for 5,000 API calls. pagehaul is free and unlimited. ScrapingBee works on any device. pagehaul keeps data local with no latency (localhost). Note: pagehaul is v0.1.0 — some features are still in development. See the roadmap.
 
-### How does this compare to the Android app version?
-The Android app (coming soon) is the same engine packaged as a native app. No Termux needed. No command line. Just install from Play Store and your AI agent can use it via HTTP API.
-
 ### How does this compare to running Playwright on a server?
 Servers have more RAM, faster CPUs, and no battery limits. A server Playwright setup can handle 100+ concurrent scrapes. This handles 1-10. But a server costs $5-50/mo, needs setup, and your data leaves your control. This is free, zero-setup, and private.
