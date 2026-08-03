@@ -249,7 +249,7 @@ ${color.bold('Examples:')}
   pagehaul map https://example.com/sitemap.xml           ${color.dim('# Sitemap URLs')}
   pagehaul serve --port=8080                             ${color.dim('# HTTP server')}
 
-Docs: https://github.com/pandabuild/pagehaul`);
+Docs: https://github.com/pagehaul-dev/pagehaul`);
 }
 
 export { parseArgs, printHelp, printSubcommandHelp, SUBCOMMANDS, DEPRECATED_FLAGS, color };

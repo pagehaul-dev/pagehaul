@@ -85,7 +85,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
   - `glob@7` — widely used, no known vulnerability
   - `rimraf` pre-v4 — only used in transitive deps
 
-### Version Pinning Strategy (SEC-068)
+### Version Pinning Strategy
 
 Dependencies use two pinning levels based on execution risk:
 - **Exact-pin** (no caret/tilde): packages whose code is `exec`'d at runtime — `impit` (0.14.3), `patchright-core` (1.61.1). Supply-chain compromise of these = full process RCE.

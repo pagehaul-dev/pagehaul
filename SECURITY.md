@@ -1,7 +1,7 @@
 # Security Policy & Considerations — pagehaul
 
-<a href="https://github.com/pandabuild/pagehaul/security/policy"><img src="https://img.shields.io/badge/Security-Policy-blue?style=flat" alt="Security Policy"></a>
-<a href="https://github.com/pandabuild/pagehaul/security/advisories/new"><img src="https://img.shields.io/badge/Disclosure-Private-red?style=flat" alt="Private Disclosure"></a>
+<a href="https://github.com/pagehaul-dev/pagehaul/security/policy"><img src="https://img.shields.io/badge/Security-Policy-blue?style=flat" alt="Security Policy"></a>
+<a href="https://github.com/pagehaul-dev/pagehaul/security/advisories/new"><img src="https://img.shields.io/badge/Disclosure-Private-red?style=flat" alt="Private Disclosure"></a>
 
 ## ✅ Supported Versions
 
@@ -96,7 +96,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
   - `glob@7` — widely used, no known vulnerability
   - `rimraf` pre-v4 — only used in transitive deps
 
-### Version Pinning Strategy (SEC-068)
+### Version Pinning Strategy
 
 Dependencies use two pinning levels based on execution risk:
 - **Exact-pin** (no caret/tilde): `impit` (0.14.3) — exec'd at runtime, supply-chain compromise = full process RCE. `patchright-core` (1.61.1) — Playwright fork with built-in stealth, exact-pinned to prevent silent behavioral changes. `happy-dom` (20.11.1) — pinned for DOMPurify compatibility stability (migration from jsdom).
@@ -157,7 +157,6 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 ### Supply Chain
 - **Docker image pinning**: Base images pinned to SHA256 digests (not mutable tags)
 - **Install verification**: `install-verified.sh` requires pinned commit hash — no unverified fallback downloads
-- **CI docs sync**: Automated check prevents drift between internal and public documentation
 - **SLSA provenance**: Release workflow uses `npm publish --provenance` with `id-token: write` permission — generates Sigstore-signed build provenance attestations for every published package. Consumers can verify the package was built by the pagehaul CI pipeline
 - **Package signature verification**: Release workflow runs `npm audit signatures` before publish — verifies all dependency signatures match the npm registry, catching compromised or tampered packages in the dependency tree
 

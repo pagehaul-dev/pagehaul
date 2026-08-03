@@ -111,7 +111,7 @@ export async function handleInit() {
 
     if (!fs.default.existsSync(examplePath)) {
       console.error(
-        'Example config not found. See https://github.com/pandabuild/pagehaul#configuration',
+        'Example config not found. See https://github.com/pagehaul-dev/pagehaul#configuration',
       );
       process.exit(1);
     }
@@ -142,5 +142,5 @@ export async function handleInit() {
   console.log('  proxy       Proxy URL for requests (default: none)');
   console.log('              Format: http://host:port or socks5://host:port\n');
   console.log("Edit scrape.config.json to customize. Most users don't need to — defaults work.");
-  console.log('Docs: https://github.com/pandabuild/pagehaul#configuration');
+  console.log('Docs: https://github.com/pagehaul-dev/pagehaul#configuration');
 }

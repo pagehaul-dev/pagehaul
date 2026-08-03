@@ -5,7 +5,7 @@ pagehaul runs on anything with Node.js — a $5 VPS, your laptop, or an Android 
 ## Linux VPS
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install.sh | bash
 pagehaul serve
 ```
 
@@ -17,7 +17,7 @@ Fits on a 2.7GB RAM VPS ($5/mo on most providers). The MCP server + HTTP API let
 # Install F-Droid Termux (canonical distribution)
 # Then run:
 pkg update -y && pkg install -y nodejs
-curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install.sh | bash
 
 # Lite profile recommended for most phones (HTTP-only, ~10-50MB RAM)
 # Full profile needs Chromium: pkg install -y x11-repo chromium
