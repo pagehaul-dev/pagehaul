@@ -22,6 +22,29 @@ No cloud account. No API keys. No Docker.
   <a href="https://github.com/pandabuild/pagehaul/issues"><img src="https://img.shields.io/github/issues/pandabuild/pagehaul?style=flat" alt="Issues"></a>
 </p>
 
+## Sponsors
+
+<!-- SPONSORS:BEGIN -->
+
+<p align="center">
+  <a href="https://instagram.com/zquare.design">
+    <img src="assets/sponsors/zquarare-design.png"
+         alt="ZQuarare Design — Cover image and branding design"
+         width="400" loading="lazy">
+  </a>
+</p>
+
+<p align="center">
+  <em>Sponsored by <a href="https://instagram.com/zquare.design">ZQuarare Design</a>
+  <a href="https://instagram.com/zquare.design"><img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Instagram @zquare.design"></a> · <a href="SPONSORS.md">See all sponsors</a></em>
+</p>
+
+<!-- SPONSORS:END -->
+
+<p align="center">
+  <em>Want your logo here? <a href="https://github.com/sponsors/pandabuild">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
+</p>
+
 **[Install](#install)** · **[Why pagehaul?](#why-pagehaul)** · **[Features](#features)** · **[How Auto-Tier Works](#how-auto-tier-works)** · **[For AI Agents](#for-ai-agents)** · **[Performance](#performance)** · **[Security](#security)** · **[CLI Reference](#cli-reference)** · **[FAQ](#faq)** · **[Sponsors](#sponsors)** · **[Roadmap](#roadmap)**
 
 ---
@@ -291,8 +314,6 @@ Or use docker compose: `docker compose up pagehaul-lite`
 
 ## 🤝 Contributing
 
-
-
 See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architecture overview.
 
 ## 📄 License
@@ -304,29 +325,6 @@ This tool fetches URLs you provide. Users are responsible for complying with web
 ---
 
 **Enjoying pagehaul? [Give it a star ⭐](https://github.com/pandabuild/pagehaul)** — one click, it's free, and it's how a solo project stays alive.
-
-## Sponsors
-
-<!-- SPONSORS:BEGIN -->
-
-<p align="center">
-  <a href="https://instagram.com/zquare.design">
-    <img src="assets/sponsors/zquarare-design.png"
-         alt="ZQuarare Design — Cover image and branding design"
-         width="400" loading="lazy">
-  </a>
-</p>
-
-<p align="center">
-  <em>Sponsored by <a href="https://instagram.com/zquare.design">ZQuarare Design</a>
-  <a href="https://instagram.com/zquare.design"><img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Instagram @zquare.design"></a> · <a href="SPONSORS.md">See all sponsors</a></em>
-</p>
-
-<!-- SPONSORS:END -->
-
-<p align="center">
-  <em>Want your logo here? <a href="https://github.com/sponsors/pandabuild">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
-</p>
 
 ---
 
