@@ -9,17 +9,18 @@ pagehaul fetches any URL, renders JavaScript only when needed, and returns clean
 No cloud account. No API keys. No Docker.
 
 <p align="center">
-  <a href="https://github.com/pandabuild/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pandabuild/pagehaul?style=social" alt="GitHub stars"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pagehaul-dev/pagehaul?style=social" alt="GitHub stars"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
-  <a href="https://codecov.io/gh/pandabuild/pagehaul"><img src="https://codecov.io/gh/pandabuild/pagehaul/branch/main/graph/badge.svg" alt="Coverage"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://codecov.io/gh/pagehaul-dev/pagehaul"><img src="https://codecov.io/gh/pagehaul-dev/pagehaul/branch/main/graph/badge.svg" alt="Coverage"></a>
+  <a href="https://securityscorecards.dev"><img src="https://api.scorecard.dev/projects/github.com/pagehaul-dev/pagehaul/badge" alt="OpenSSF Scorecard"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/pandabuild/pagehaul/forks"><img src="https://img.shields.io/github/forks/pandabuild/pagehaul?style=flat" alt="Forks"></a>
-  <a href="https://github.com/pandabuild/pagehaul/commits/main"><img src="https://img.shields.io/github/last-commit/pandabuild/pagehaul?style=flat" alt="Last commit"></a>
-  <a href="https://github.com/pandabuild/pagehaul/issues"><img src="https://img.shields.io/github/issues/pandabuild/pagehaul?style=flat" alt="Issues"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/forks"><img src="https://img.shields.io/github/forks/pagehaul-dev/pagehaul?style=flat" alt="Forks"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/commits/main"><img src="https://img.shields.io/github/last-commit/pagehaul-dev/pagehaul?style=flat" alt="Last commit"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/issues"><img src="https://img.shields.io/github/issues/pagehaul-dev/pagehaul?style=flat" alt="Issues"></a>
 </p>
 
 ## Sponsors
@@ -28,14 +29,14 @@ No cloud account. No API keys. No Docker.
 
 <p align="center">
   <a href="https://instagram.com/zquare.design">
-    <img src="assets/sponsors/zquarare-design.png"
-         alt="ZQuarare Design — Cover image and branding design"
+    <img src="assets/sponsors/zquare-design.png"
+         alt="Zquare Design — Cover image and branding design"
          width="400" loading="lazy">
   </a>
 </p>
 
 <p align="center">
-  <em>Sponsored by <a href="https://instagram.com/zquare.design">ZQuarare Design</a>
+  <em>Sponsored by <a href="https://instagram.com/zquare.design">Zquare Design</a>
   <a href="https://instagram.com/zquare.design"><img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Instagram @zquare.design"></a> · <a href="SPONSORS.md">See all sponsors</a></em>
 </p>
 
@@ -52,20 +53,20 @@ No cloud account. No API keys. No Docker.
 ## 📦 Install
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install-verified.sh | bash
+curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install-verified.sh | bash
 ```
 
-This script verifies the remote HEAD matches a pinned commit before downloading ([read it first](https://raw.githubusercontent.com/pandabuild/pagehaul/main/install-verified.sh)).
+This script verifies the remote HEAD matches a pinned commit before downloading ([read it first](https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install-verified.sh)).
 
 **From source** (requires [Node.js](https://nodejs.org) ≥ 20):
 
 ```bash
-git clone https://github.com/pandabuild/pagehaul.git
+git clone https://github.com/pagehaul-dev/pagehaul.git
 cd pagehaul/src && npm install && npm link
 # Now `pagehaul` is on your PATH
 ```
 
-> **npm:** `npm install -g pagehaul` will work once the package is published (planned for v0.2.0).
+> **npm:** `npm install -g pagehaul` — coming in v0.2.0.
 
 ## Quick Start
 
@@ -109,8 +110,6 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 
 ## How Does pagehaul Compare?
 
-*Last verified: August 2026. Sources: GitHub repos, npm, pyproject.toml.*
-
 | | pagehaul | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | [Crawlee](https://crawlee.dev) |
 |---|---|---|---|---|
 | **Language** | Node.js | TypeScript/Python | Python | TypeScript |
@@ -122,8 +121,6 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 | **Runs on phone** | ✅ (Termux) | ❌ | ❌ | ❌ |
 | **API key needed** | No | Yes (cloud) | No | No |
 | **Auto-tier escalation** | ✅ HTTP→browser, quality-gated | ❌ (per-request) | ❌ | ❌ |
-
-*Firecrawl and Crawl4AI are cloud/service-oriented. Crawlee is a framework (not a CLI). pagehaul is a self-contained web scraping CLI with built-in MCP — install and run, no infrastructure needed.*
 
 ---
 
@@ -155,8 +152,7 @@ ultralight ──→ light ──→ balanced ──→ heavy
 {
   "mcpServers": {
     "pagehaul": {
-      "command": "node",
-      "args": ["/path/to/pagehaul/src/lib/mcp.mjs"]
+      "command": "pagehaul-mcp"
     }
   }
 }
@@ -273,6 +269,8 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 | [docs/BROWSERS.md](docs/BROWSERS.md) | 🖥️ Browser detection and selection |
 | [docs/DEPLOY.md](docs/DEPLOY.md) | 🔧 Deploy on VPS, laptop, or Android |
 | [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | 🛠️ Error codes and common issues |
+| [CHANGELOG.md](CHANGELOG.md) | 📋 Version history and changes |
+| [docs/MCP.md](docs/MCP.md) | 🤖 MCP server setup for AI agents |
 | [SECURITY.md](SECURITY.md) | 🛡️ Threat model and mitigations |
 | [TESTING.md](TESTING.md) | 🏗️ Test matrix and procedures |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 📐 Architecture overview and module map |
@@ -283,7 +281,7 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 
 ## 🐳 Docker
 
-Build locally — images are not yet published to a registry:
+Pull from GHCR or build locally:
 
 ```bash
 # HTTP-only (~80MB image) — ultralight + light tiers
@@ -301,14 +299,7 @@ Or use docker compose: `docker compose up pagehaul-lite`
 
 ## 🗺️ Roadmap
 
-- [ ] Publish to npm (v0.2.0)
-- [ ] Docker images published to GitHub Container Registry
-- [x] Session persistence for multi-turn crawl state
-- [ ] TypeScript type declarations (standalone)
-- [ ] CLI subcommand migration for cleaner UX
-- [x] WAF detection and tier fallback
-- [x] Checkpoint/resume for large crawls
-- [ ] Cloud API (hosted, optional — CLI remains MIT)
+See [GitHub Projects](https://github.com/pagehaul-dev/pagehaul/projects) for current roadmap and progress.
 
 ---
 
@@ -324,14 +315,14 @@ This tool fetches URLs you provide. Users are responsible for complying with web
 
 ---
 
-**Enjoying pagehaul? [Give it a star ⭐](https://github.com/pandabuild/pagehaul)** — one click, it's free, and it's how a solo project stays alive.
+**Enjoying pagehaul? [Give it a star ⭐](https://github.com/pagehaul-dev/pagehaul)** — one click, it's free, and it's how a solo project stays alive.
 
 ---
 
 <p align="center">
   <a href="https://github.com/pandabuild"><img src="https://img.shields.io/badge/Built%20by-pandabuild-blue?style=flat" alt="Built by pandabuild"></a>
-  <a href="https://github.com/pandabuild/pagehaul/graphs/contributors"><img src="https://img.shields.io/badge/Contributors-👥-green?style=flat" alt="Contributors"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/graphs/contributors"><img src="https://img.shields.io/badge/Contributors-👥-green?style=flat" alt="Contributors"></a>
   <a href="https://github.com/sponsors/pandabuild"><img src="https://img.shields.io/badge/Sponsor-💖-pink?style=flat" alt="Sponsor"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-lightgrey?style=flat" alt="MIT License"></a>
-  <a href="https://github.com/pandabuild/pagehaul/issues"><img src="https://img.shields.io/badge/Report%20a%20bug-🐛-orange?style=flat" alt="Report a bug"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/issues"><img src="https://img.shields.io/badge/Report%20a%20bug-🐛-orange?style=flat" alt="Report a bug"></a>
 </p>

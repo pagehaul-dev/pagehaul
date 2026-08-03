@@ -1,2 +1,11 @@
 #!/bin/sh
+# Block direct commits to main/master — must use a feature branch
+_current_branch=$(git symbolic-ref --short HEAD 2>/dev/null)
+case "$_current_branch" in
+  main|master)
+    echo "Blocked: direct commits to $_current_branch are not allowed." >&2
+    echo "Create a feature branch first: git checkout -b <type>/<description>" >&2
+    exit 1;;
+esac
+
 node scripts/detect-private.mjs --staged || exit 1; _tmpf=$(mktemp); trap 'rm -f "$_tmpf"' EXIT; git diff --cached -z --name-only --diff-filter=ACMR | grep -z '\.mjs$' > "$_tmpf"; if [ -s "$_tmpf" ]; then xargs -0 src/node_modules/.bin/eslint --config src/eslint.config.mjs < "$_tmpf" && xargs -0 src/node_modules/.bin/prettier --write < "$_tmpf" && xargs -0 git add < "$_tmpf"; fi

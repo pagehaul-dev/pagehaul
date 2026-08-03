@@ -1,6 +1,6 @@
 # Changelog — pagehaul
 
-<a href="https://github.com/pandabuild/pagehaul/releases"><img src="https://img.shields.io/badge/Version-0.1.0-blue?style=flat" alt="Current version"></a>
+<a href="https://github.com/pagehaul-dev/pagehaul/releases"><img src="https://img.shields.io/badge/Version-0.1.0-blue?style=flat" alt="Current version"></a>
 <a href="https://semver.org"><img src="https://img.shields.io/badge/SemVer-2.0.0-brightgreen?style=flat" alt="Semantic Versioning"></a>
 
 All notable changes to pagehaul are documented here.
@@ -124,7 +124,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - puppeteer-extra dependency, unused test helper, unused imports
 
 #### Docs
-- Replaced "anti-detection" language, rewrote ARCHITECTURE.md dependency table, fixed dep count, added Responsible Use section, fixed SECURITY.md placeholder email, added SPDX license headers, added badges, fixed 6 misleading comments, synced CLAUDE.md root shadow
+- Rewrote ARCHITECTURE.md dependency table, fixed dep count, added Responsible Use section, fixed SECURITY.md placeholder email, added SPDX license headers, added badges, fixed 6 misleading comments, synced CLAUDE.md root shadow
 
 ### [1.4.0]
 
@@ -132,7 +132,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Browser auto-detection (`lib/detect.mjs`), `--browser` flag, Firefox support, startup browser info, lazy detection, installer browser detection/choice menu, installer sudo philosophy, installer detected .env, 22 new tests
 
 #### Changed
-- Marketing repositioning, README structure reorganized, README comparison table, `lib/fetch.mjs` replaced hardcoded CHROMIUM_PATH, `lib/config.mjs` added browser default, `scrape.mjs` added --browser flag, `install.sh` rewritten
+- README structure reorganized, README comparison table added, `lib/fetch.mjs` replaced hardcoded CHROMIUM_PATH, `lib/config.mjs` added browser default, `scrape.mjs` added --browser flag, `install.sh` rewritten
 
 #### Fixed
 - Flaky network tests (mocked fetchRobotsTxt)
@@ -219,3 +219,6 @@ First public release. Fresh versioning — all internal pre-release history is p
 - Auto-tier detection with content quality assessment
 - Batch mode for URL lists
 - Shell wrapper and maintenance scripts
+
+[Unreleased]: https://github.com/pagehaul-dev/pagehaul/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/pagehaul-dev/pagehaul/releases/tag/v0.1.0

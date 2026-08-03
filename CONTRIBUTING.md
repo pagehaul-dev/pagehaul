@@ -1,6 +1,6 @@
 # Contributing — pagehaul
 
-<a href="https://github.com/pandabuild/pagehaul/pulls"><img src="https://img.shields.io/badge/PRs-Welcome-brightgreen?style=flat" alt="PRs Welcome"></a>
+<a href="https://github.com/pagehaul-dev/pagehaul/pulls"><img src="https://img.shields.io/badge/PRs-Welcome-brightgreen?style=flat" alt="PRs Welcome"></a>
 
 ## 🔧 Prerequisites
 
@@ -52,14 +52,12 @@ git push origin feat/my-feature       # hook prompts for confirmation
 Hooks auto-install via `npm install` in `src/` (sets `core.hooksPath .githooks`). To install manually: `git config core.hooksPath .githooks`.
 
 **Pre-commit** (`.githooks/pre-commit`):
-- `detect-private.mjs --staged` — secret scan of staged files
+- Secret scan of staged files
 - ESLint + Prettier on staged `.mjs` files
 
 **Pre-push** (`.githooks/pre-push`):
-- `detect-private.mjs --at-commit` — scans pushed blobs (not worktree)
+- Scans pushed blobs for secrets
 - Blocks push to main/master
-
-Hooks are advisory for contributors (bypassable with `git push --no-verify`).
 
 ## 🏗️ Architecture Overview
 
@@ -69,11 +67,11 @@ pagehaul has 3 entry points sharing one pipeline:
 CLI:      scrape.sh → scrape.mjs → [Admin dispatch: doctor/config/completion/init]
                               ↓ (scrape pipeline)
                           engine.mjs → [Tier 0..3] → format.mjs → stdout
-HTTP:     serve.mjs → [/scrape|/crawl|/extract|/health] → shared pipeline
+HTTP:     serve.mjs → [/scrape|/crawl|/extract|/map|/health] → shared pipeline
 MCP:      lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 ```
 
-The tier engine (`engine.mjs`) tries the lightest fetch method first (HTTP via `impit`), then escalates to headless Chromium (`patchright-core`) only when needed. All tiers share the same SSRF validation (`ssrf.mjs`) and output formatting (`format.mjs`). Shared helpers (import from canonical locations): `ssrfBlockedError` in `ssrf.mjs`, `validateTierHint` in `engine.mjs`, `normalizeCrawlParams` in `crawl.mjs`, `followRedirects` in `fetch.mjs`, `createSemaphore` in `serve-helpers.mjs`, `forceKillChromium` in `browser.mjs`.
+The tier engine (`engine.mjs`) tries the lightest fetch method first (HTTP via `impit`), then escalates to headless Chromium (`patchright-core`) only when needed. All tiers share the same SSRF validation (`ssrf.mjs`) and output formatting (`format.mjs`). Shared helpers (import from canonical locations): `ssrfBlockedError` in `ssrf.mjs`, `validateTierHint` in `engine.mjs`, `normalizeCrawlParams` in `crawl.mjs`, `followRedirects` in `fetch.mjs`, `createSemaphore` in `serve.mjs`, `forceKillChromium` in `browser.mjs`.
 
 For full architecture details, see [AGENTS.md](AGENTS.md).
 
@@ -307,7 +305,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 
 ## 🌟 Good First Issues
 
-Look for issues labeled `good first issue` on the [GitHub Issues page](https://github.com/pandabuild/pagehaul/issues). Good first issues are typically:
+Look for issues labeled `good first issue` on the [GitHub Issues page](https://github.com/pagehaul-dev/pagehaul/issues). Good first issues are typically:
 
 - Adding test cases for existing functionality
 - Improving error messages

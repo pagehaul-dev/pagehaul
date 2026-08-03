@@ -7,12 +7,12 @@
 MCP Server · Auto-escalation · SSRF protection · 7 deps · MIT license
 
 <p align="center">
-  <a href="https://github.com/pandabuild/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pandabuild/pagehaul?style=social" alt="pagehaul GitHub stars"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pagehaul-dev/pagehaul?style=social" alt="pagehaul GitHub stars"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml/badge.svg" alt="pagehaul CI build status"></a>
-  <a href="https://codecov.io/gh/pandabuild/pagehaul"><img src="https://codecov.io/gh/pandabuild/pagehaul/branch/main/graph/badge.svg" alt="pagehaul code coverage"></a>
-  <a href="https://securityscorecards.dev"><img src="https://api.scorecard.dev/projects/github.com/pandabuild/pagehaul/badge" alt="pagehaul OpenSSF Scorecard"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml/badge.svg" alt="pagehaul CI build status"></a>
+  <a href="https://codecov.io/gh/pagehaul-dev/pagehaul"><img src="https://codecov.io/gh/pagehaul-dev/pagehaul/branch/main/graph/badge.svg" alt="pagehaul code coverage"></a>
+  <a href="https://securityscorecards.dev"><img src="https://api.scorecard.dev/projects/github.com/pagehaul-dev/pagehaul/badge" alt="pagehaul OpenSSF Scorecard"></a>
   <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D20.11.0-brightgreen.svg" alt="pagehaul requires Node.js 20.11+"></a>
 </p>
 <p align="center">
@@ -26,7 +26,7 @@ MCP Server · Auto-escalation · SSRF protection · 7 deps · MIT license
 ## Install
 
 ```bash
-git clone https://github.com/pandabuild/pagehaul.git
+git clone https://github.com/pagehaul-dev/pagehaul.git
 cd pagehaul/src
 npm install
 ```
@@ -34,14 +34,14 @@ npm install
 Or use the one-line installer (with SHA-256 integrity check):
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install-verified.sh | bash
+curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install-verified.sh | bash
 ```
 
 <details>
 <summary>Manual install (without integrity check)</summary>
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install.sh | bash
 ```
 
 </details>
@@ -65,9 +65,9 @@ More information... [https://www.iana.org/domains/example](https://www.iana.org/
 
 </details>
 
-> **npm:** `npm install -g pagehaul` will work once the package is published (planned for v0.2.0).
+> **npm:** `npm install -g pagehaul` — coming in v0.2.0.
 
-**New here?** See the [QUICKSTART.md](https://github.com/pandabuild/pagehaul/blob/main/QUICKSTART.md) — your first scrape in 30 seconds.
+**New here?** See the [QUICKSTART.md](https://github.com/pagehaul-dev/pagehaul/blob/main/QUICKSTART.md) — your first scrape in 30 seconds.
 
 ---
 
@@ -112,8 +112,7 @@ pagehaul scrape https://example.com --screenshot
 {
   "mcpServers": {
     "pagehaul": {
-      "command": "node",
-      "args": ["/path/to/pagehaul/src/lib/mcp.mjs"]
+      "command": "pagehaul-mcp"
     }
   }
 }
@@ -220,7 +219,7 @@ pagehaul runs on anything with Node.js — a $5 VPS, your laptop, or an Android 
 
 **On Linux VPS:**
 ```bash
-git clone https://github.com/pandabuild/pagehaul.git
+git clone https://github.com/pagehaul-dev/pagehaul.git
 cd pagehaul/src && npm install
 pagehaul serve
 ```
@@ -231,7 +230,7 @@ Fits on a 2.7GB RAM VPS ($5/mo on most providers). The MCP server + HTTP API let
 # Install F-Droid Termux (canonical distribution)
 # Then run:
 pkg update -y && pkg install -y nodejs
-curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install.sh | bash
 
 # Lite profile recommended for most phones (HTTP-only, ~10-50MB RAM)
 # Full profile needs Chromium: pkg install -y x11-repo chromium
@@ -278,7 +277,7 @@ pagehaul is designed for untrusted URLs. Every request passes through SSRF prote
 - **URL redaction** — credentials and tokens stripped from all logs
 - **No eval** — zero dynamic code execution
 
-See [SECURITY.md](https://github.com/pandabuild/pagehaul/blob/main/SECURITY.md) for the full threat model.
+See [SECURITY.md](https://github.com/pagehaul-dev/pagehaul/blob/main/SECURITY.md) for the full threat model.
 
 ---
 
@@ -286,23 +285,25 @@ See [SECURITY.md](https://github.com/pandabuild/pagehaul/blob/main/SECURITY.md) 
 
 | Doc | Description |
 |-----|-------------|
-| [QUICKSTART.md](https://github.com/pandabuild/pagehaul/blob/main/QUICKSTART.md) | First scrape in 30 seconds |
-| [docs/API.md](https://github.com/pandabuild/pagehaul/blob/main/docs/API.md) | Programmatic API reference |
-| [docs/CONFIGURATION.md](https://github.com/pandabuild/pagehaul/blob/main/docs/CONFIGURATION.md) | Config file options and precedence |
-| [docs/PROXY.md](https://github.com/pandabuild/pagehaul/blob/main/docs/PROXY.md) | Proxy setup and rotation |
-| [docs/BROWSERS.md](https://github.com/pandabuild/pagehaul/blob/main/docs/BROWSERS.md) | Browser detection and selection |
-| [docs/DEPLOY.md](https://github.com/pandabuild/pagehaul/blob/main/docs/DEPLOY.md) | Deploy on VPS, laptop, or Android |
-| [docs/TROUBLESHOOTING.md](https://github.com/pandabuild/pagehaul/blob/main/docs/TROUBLESHOOTING.md) | Error codes and common issues |
-| [SECURITY.md](https://github.com/pandabuild/pagehaul/blob/main/SECURITY.md) | Threat model and mitigations |
-| [TESTING.md](https://github.com/pandabuild/pagehaul/blob/main/TESTING.md) | Test matrix and procedures |
-| [docs/ARCHITECTURE.md](https://github.com/pandabuild/pagehaul/blob/main/docs/ARCHITECTURE.md) | Architecture overview and module map |
-| [docs/FAQ.md](https://github.com/pandabuild/pagehaul/blob/main/docs/FAQ.md) | Frequently asked questions |
+| [QUICKSTART.md](https://github.com/pagehaul-dev/pagehaul/blob/main/QUICKSTART.md) | First scrape in 30 seconds |
+| [docs/API.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/API.md) | Programmatic API reference |
+| [docs/CONFIGURATION.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/CONFIGURATION.md) | Config file options and precedence |
+| [docs/PROXY.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/PROXY.md) | Proxy setup and rotation |
+| [docs/BROWSERS.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/BROWSERS.md) | Browser detection and selection |
+| [docs/DEPLOY.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/DEPLOY.md) | Deploy on VPS, laptop, or Android |
+| [docs/TROUBLESHOOTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/TROUBLESHOOTING.md) | Error codes and common issues |
+| [SECURITY.md](https://github.com/pagehaul-dev/pagehaul/blob/main/SECURITY.md) | Threat model and mitigations |
+| [TESTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/TESTING.md) | Test matrix and procedures |
+| [CHANGELOG.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CHANGELOG.md) | Version history and changes |
+| [docs/MCP.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP.md) | MCP server setup for AI agents |
+| [docs/ARCHITECTURE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ARCHITECTURE.md) | Architecture overview and module map |
+| [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/FAQ.md) | Frequently asked questions |
 
 ---
 
 ## Docker
 
-Build locally — images are not yet published to a registry:
+Pull from GHCR or build locally:
 
 ```bash
 # HTTP-only (~80MB image) — ultralight + light tiers
@@ -318,12 +319,7 @@ docker run --rm -p 7717:7717 pagehaul:full
 
 ## Roadmap
 
-- [ ] Publish to npm (v0.2.0)
-- [ ] Docker images published to GitHub Container Registry
-- [ ] Session persistence for multi-turn crawl state
-- [ ] TypeScript type declarations (standalone)
-- [ ] Android App — native app with the same engine, no Termux needed
-- [ ] Cloud API (hosted, optional — CLI remains MIT)
+See [GitHub Projects](https://github.com/pagehaul-dev/pagehaul/projects) for current roadmap and progress.
 
 ---
 
@@ -372,7 +368,7 @@ This tool fetches URLs you provide. Users are responsible for complying with web
 
 ## Contributing
 
-See [CONTRIBUTING.md](https://github.com/pandabuild/pagehaul/blob/main/CONTRIBUTING.md) for dev setup, PR checklist, and architecture overview.
+See [CONTRIBUTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIBUTING.md) for dev setup, PR checklist, and architecture overview.
 
 ---
 
@@ -383,5 +379,5 @@ MIT — see [LICENSE](LICENSE) for full terms.
 ---
 
 <p align="center">
-  Built by <a href="https://github.com/pandabuild">pandabuild</a> · <a href="LICENSE">MIT License</a> · <a href="https://github.com/pandabuild/pagehaul/issues">Report a bug</a>
+  Built by <a href="https://github.com/pandabuild">pandabuild</a> · <a href="LICENSE">MIT License</a> · <a href="https://github.com/pagehaul-dev/pagehaul/issues">Report a bug</a>
 </p>

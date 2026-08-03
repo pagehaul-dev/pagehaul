@@ -25,7 +25,8 @@
     "QUICKSTART.md"
   ],
   "bin": {
-    "pagehaul": "./pagehaul.mjs"
+    "pagehaul": "./pagehaul.mjs",
+    "pagehaul-mcp": "./lib/mcp.mjs"
   },
   "scripts": {
     "start": "node scrape.mjs",
@@ -67,13 +68,13 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/pandabuild/pagehaul.git",
+    "url": "git+https://github.com/pagehaul-dev/pagehaul.git",
     "directory": "src"
   },
   "bugs": {
-    "url": "https://github.com/pandabuild/pagehaul/issues"
+    "url": "https://github.com/pagehaul-dev/pagehaul/issues"
   },
-  "homepage": "https://github.com/pandabuild/pagehaul#readme",
+  "homepage": "https://github.com/pagehaul-dev/pagehaul#readme",
   "author": "Light / Max",
   "funding": {
     "type": "github",

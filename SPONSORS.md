@@ -12,8 +12,8 @@ pagehaul is made possible by the generous support of our sponsors.
 
 <p align="center">
   <a href="https://instagram.com/zquare.design">
-    <img src="assets/sponsors/zquarare-design.png"
-         alt="ZQuarare Design — Cover image and branding design"
+    <img src="assets/sponsors/zquare-design.png"
+         alt="Zquare Design — Cover image and branding design"
          width="400" loading="lazy">
   </a>
 </p>
@@ -71,7 +71,7 @@ pagehaul is made possible by the generous support of our sponsors.
 | 🥈 Silver | 140px | auto | Inline grid (up to 5 per row) |
 | 🥉 Bronze | 140px | auto | Name only (no logo in README) |
 
-> **Why 140px?** GitHub renders README at max 830px (repo view). 140px fits 5 logos per row with margins. No universal OSS standard exists — Axios uses 90×90 squares, Vue uses 300px, Sindresorhus uses 180-340px. 140px is a pragmatic middle ground for pagehaul's tier system. Banner stays at 400px per ZQuarare Design agreement.
+> **Why 140px?** GitHub renders README at max 830px (repo view). 140px fits 5 logos per row with margins. No universal OSS standard exists — Axios uses 90×90 squares, Vue uses 300px, Sindresorhus uses 180-340px. 140px is a pragmatic middle ground for pagehaul's tier system. Banner stays at 400px per Zquare Design agreement.
 
 ## 🤝 Become a Sponsor
 
@@ -83,6 +83,6 @@ pagehaul is made possible by the generous support of our sponsors.
 | 💎 Platinum | $300+ | Premium card with special placement at top of README |
 | 🏆 Banner | Direct partnership | Featured banner above all tiers |
 
-Interested? Open a [GitHub Issue](https://github.com/pandabuild/pagehaul/issues) or see [CONTRIBUTING.md](CONTRIBUTING.md#sponsorship) for details.
+Interested? Open a [GitHub Issue](https://github.com/pagehaul-dev/pagehaul/issues) or see [CONTRIBUTING.md](CONTRIBUTING.md#sponsorship) for details.
 
 Supported by [GitHub Sponsors](https://github.com/sponsors/pandabuild).

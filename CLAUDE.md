@@ -40,7 +40,7 @@ Shared constants: constants.mjs (MAX_HOPS, MAX_BODY_SIZE)
   | Session state | `CLAUDE-SESSION.md` (root, gitignored) | Auto-managed |
   | Public docs | Project root | Standard names only |
 
-  **Allowed root files** (public OSS): `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `TESTING.md`, `QUICKSTART.md`, `THIRD_PARTY_LICENSES.md`, `AGENTS.md`, `CLAUDE.md`, `Dockerfile.*`, `.env.example`, config files (`package.json`, etc.), `scripts/*`, `docs/*`, `examples/*`, `benchmark/*`.
+  **Allowed root files** (public OSS): `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `TESTING.md`, `QUICKSTART.md`, `THIRD_PARTY_LICENSES.md`, `AGENTS.md`, `CLAUDE.md`, `SPONSORS.md`, `Dockerfile.*`, `.env.example`, config files (`package.json`, etc.), `scripts/*`, `docs/*`, `examples/*`, `benchmark/*`.
 
   **Never at root**: `*plan*.md`, `*research*.md`, `*prompt*.md`, `*review*.md`, `*report*.md`, `*draft*.md`, `*audit*.md`, `security-audit-plan.md`. These belong in the appropriate `.vault/` subdirectory.
 
@@ -101,7 +101,7 @@ node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke t
 
 ## References
 
-- `AGENTS.md` — full architecture, all commands, key files, development practices, emergency protocols, testing coverage, all gotchas
+- `AGENTS.md` — full architecture, all commands, key files, development practices, emergency protocols, testing coverage (gotchas are vault-only)
 - `SECURITY.md` — threat model and mitigations
 - `TESTING.md` — full test matrix
 - `CONTRIBUTING.md` — fork workflow, dev setup, PR checklist, release process

@@ -73,6 +73,13 @@ jobs:
         uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      - name: SEC-ref leak check in public docs
+        run: |
+          if grep -rEn 'SEC-[0-9]{3}' AGENTS.md; then
+            echo "::error::SEC- audit references leaked into public AGENTS.md"
+            exit 1
+          fi
+          echo "OK: no SEC- references in AGENTS.md"
 
   docker:
     runs-on: ubuntu-24.04

@@ -1,0 +1,182 @@
+# MCP Server — pagehaul
+
+pagehaul includes a built-in [Model Context Protocol](https://modelcontextprotocol.io) server that exposes 4 tools for AI agents over stdio (JSON-RPC 2.0).
+
+## Setup
+
+### Claude Desktop
+
+Add to `~/Library/Application Support/Claude/claude_desktop_config.json` (macOS) or `%APPDATA%\Claude\claude_desktop_config.json` (Windows):
+
+```json
+{
+  "mcpServers": {
+    "pagehaul": {
+      "command": "pagehaul-mcp"
+    }
+  }
+}
+```
+
+### Claude Code
+
+Add to `~/.claude.json`:
+
+```json
+{
+  "mcpServers": {
+    "pagehaul": {
+      "command": "pagehaul-mcp"
+    }
+  }
+}
+```
+
+### Custom MCP Client
+
+```json
+{
+  "mcpServers": {
+    "pagehaul": {
+      "command": "pagehaul-mcp"
+    }
+  }
+}
+```
+
+The server communicates over **stdio only** — no HTTP port, no network listener.
+
+## Installation
+
+### Global (recommended)
+
+```bash
+npm install -g pagehaul
+```
+
+This puts `pagehaul-mcp` on your PATH. The MCP config above will work as-is.
+
+### Local / development
+
+If you cloned the repo and don't want a global install:
+
+```bash
+cd src && npm install
+node lib/mcp.mjs
+```
+
+Point your MCP config at the local script:
+
+```json
+{
+  "mcpServers": {
+    "pagehaul": {
+      "command": "node",
+      "args": ["path/to/pagehaul/src/lib/mcp.mjs"]
+    }
+  }
+}
+```
+
+## Tools
+
+### `scrape`
+
+Fetch a URL and return its content as Markdown, HTML, or JSON. Handles anti-bot detection, JavaScript rendering, and content extraction automatically.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `url` | string | *required* | URL to scrape (`http://` or `https://`) |
+| `tier` | string | `"auto"` | `auto`, `ultralight`, `light`, `balanced`, `heavy` |
+| `format` | string | `"markdown"` | `markdown`, `html`, `json` |
+| `selector` | string | — | CSS selector to scope extraction (e.g., `"article"`, `".main-content"`) |
+
+**Output:** Content in the requested format, wrapped in framing delimiters to prevent prompt injection.
+
+### `crawl`
+
+BFS crawl starting from a seed URL. Returns pages with depth and discovered links.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `url` | string | *required* | Seed URL to start crawling from |
+| `maxDepth` | number | `2` | Maximum link-follow depth |
+| `maxPages` | number | `50` | Maximum pages to fetch |
+| `delay` | number | `1000` | Delay between requests (ms) |
+| `checkRobots` | boolean | `false` | Respect robots.txt directives |
+| `checkpoint` | boolean | `false` | Enable checkpoint saves (resume on restart) |
+| `tierHint` | object | — | Domain→tier mapping (e.g., `{"example.com":"balanced"}`) |
+| `throttle` | number | `0` | Per-domain delay between requests (ms) |
+| `maxConcurrent` | number | `3` | Max parallel requests across domains (capped at 10) |
+
+**Output:** Array of page objects with `url`, `depth`, and `links` fields.
+
+### `extract`
+
+Extract structured data from a URL using CSS selectors.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `url` | string | *required* | URL to extract data from |
+| `spec` | string | *required* | Extraction spec in `field=selector\|attr` format, comma-separated |
+
+**Example spec:** `"title=h1|text,price=.price|text,link=a|href"`
+
+**Output:** Object with `fields` (keyed by field name, each with `value`, `selector`, `offset`) and `meta` (url, fieldCount).
+
+### `map`
+
+Discover URLs from a domain's sitemap.xml.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `url` | string | *required* | Sitemap URL or any page on the domain (auto-detects `/sitemap.xml`) |
+
+**Output:** Array of validated URLs (SSRF-checked).
+
+## Security
+
+- All URLs pass through SSRF protection before any network call
+- MCP output is wrapped in framing delimiters (`[BEGIN PAGEHAUL OUTPUT]` / `[END PAGEHAUL OUTPUT]`) to help LLM agents distinguish system output from scraped content
+- Crawl results are capped at 50 pages or 10MB cumulative JSON
+- Tool calls time out after 120 seconds
+- Error messages are sanitized — internal paths and stack traces are never exposed to the client
+
+## Configuration
+
+The MCP server respects the same configuration as the CLI (`scrape.config.json` or `~/.scrape/config.json`). CLI flags passed to the parent process are not available — use config files for default tier, format, timeout, and proxy settings.
+
+## Worked Example
+
+Sending a `scrape` tool call via JSON-RPC 2.0:
+
+```json
+→ {"jsonrpc":"2.0","method":"tools/call","params":{"name":"scrape","arguments":{"url":"https://example.com","format":"markdown"}},"id":1}
+```
+
+Response (content wrapped in framing delimiters):
+
+```
+← {"jsonrpc":"2.0","result":{"content":[{"type":"text","text":"[BEGIN PAGEHAUL OUTPUT]\n\n# Example Domain\n\nThis domain is for use in illustrative examples in documents...\n\n[END PAGEHAUL OUTPUT]"}]},"id":1}
+```
+
+The framing delimiters (`[BEGIN PAGEHAUL OUTPUT]` / `[END PAGEHAUL OUTPUT]`) help LLM agents distinguish pagehaul output from prompt injection attempts in scraped content.
+
+## Troubleshooting
+
+**Verify the server starts:**
+
+```bash
+echo '{"jsonrpc":"2.0","method":"tools/list","id":1}' | pagehaul-mcp
+```
+
+This should return a JSON-RPC response listing the 4 tools (`scrape`, `crawl`, `extract`, `map`).
+
+**Common issues:**
+
+| Symptom | Cause | Fix |
+|---------|-------|-----|
+| `command not found: pagehaul-mcp` | Not installed globally or PATH not set | Run `npm install -g pagehaul` or use `node` with full path |
+| Tool returns empty content | URL blocked by SSRF protection | Use a public URL (no `localhost`, no private IPs) |
+| Browser-tier timeout | Chromium not installed | Run `pagehaul doctor` to check browser detection |
+| Proxy not working | `--proxy-server` CLI flag only works for Chromium | Set `HTTP_PROXY` env var or use `scrape.config.json` |

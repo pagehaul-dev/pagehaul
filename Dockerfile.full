@@ -69,10 +69,10 @@ ENV CHROMIUM_FLAGS="--no-sandbox --disable-setuid-sandbox"
 # OCI labels
 LABEL org.opencontainers.image.title="pagehaul" \
       org.opencontainers.image.description="Lightweight web scraper CLI with MCP server, 4-tier auto-escalation, and SSRF protection" \
-      org.opencontainers.image.url="https://github.com/pandabuild/pagehaul" \
-      org.opencontainers.image.source="https://github.com/pandabuild/pagehaul" \
+      org.opencontainers.image.url="https://github.com/pagehaul-dev/pagehaul" \
+      org.opencontainers.image.source="https://github.com/pagehaul-dev/pagehaul" \
       org.opencontainers.image.licenses="MIT" \
-      org.opencontainers.image.vendor="pandabuild"
+      org.opencontainers.image.vendor="pagehaul-dev"
 
 USER pagehaul
 EXPOSE 7717
