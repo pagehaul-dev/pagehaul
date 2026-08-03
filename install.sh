@@ -481,6 +481,15 @@ elif [ -d "$HOME" ] && [ -f "$INSTALL_DIR/scripts/scrape.sh" ]; then
   else
     echo "  'pagehaul' alias already exists"
   fi
+  # MCP binary for AI agent integrations
+  if [ -f "$INSTALL_DIR/src/lib/mcp.mjs" ]; then
+    if ! grep -q "alias pagehaul-mcp=" ~/.bashrc 2>/dev/null; then
+      echo "alias pagehaul-mcp='node $INSTALL_DIR/src/lib/mcp.mjs'" >> ~/.bashrc
+      echo "  Added 'pagehaul-mcp' alias to ~/.bashrc"
+    else
+      echo "  'pagehaul-mcp' alias already exists"
+    fi
+  fi
 else
   echo -e "${YELLOW}  Skipping bashrc alias — install dir not found.${NC}"
 fi
@@ -502,6 +511,9 @@ echo ""
 echo "To start scraping:"
 echo "  source ~/.bashrc"
 echo "  pagehaul https://httpbin.org/html --tier=ultralight"
+echo ""
+echo "For AI agent MCP integration:"
+echo "  pagehaul-mcp  (runs on stdio — add to your MCP config)"
 echo ""
 echo "To switch profiles later:"
 echo "  PROFILE=full  bash $INSTALL_DIR/install.sh  # or PROFILE=lite"
