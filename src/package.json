@@ -52,30 +52,14 @@
   "keywords": [
     "web-scraper",
     "web-crawler",
-    "crawler",
-    "scrape",
-    "llm",
-    "mcp",
     "mcp-server",
     "ai-agent",
-    "markdown",
     "cli",
-    "node",
-    "nodejs",
-    "termux",
-    "android",
-    "lightweight",
-    "playwright",
-    "puppeteer",
-    "ssrf",
-    "proxy-rotation",
-    "structured-extraction",
-    "batch-scraping",
+    "self-hosted",
+    "llm",
     "firecrawl-alternative",
     "crawl4ai-alternative",
-    "self-hosted",
-    "data-extraction",
-    "web-scraping-tool"
+    "termux"
   ],
   "engines": {
     "node": ">=20.11.0"
