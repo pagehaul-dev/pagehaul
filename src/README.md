@@ -112,7 +112,8 @@ pagehaul scrape https://example.com --screenshot
 {
   "mcpServers": {
     "pagehaul": {
-      "command": "pagehaul-mcp"
+      "command": "node",
+      "args": ["/path/to/pagehaul/src/lib/mcp.mjs"]
     }
   }
 }
