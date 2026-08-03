@@ -1,69 +1,46 @@
 # pagehaul — Lightweight Web Scraper CLI for AI Agents
 
-<p align="center">
-  <img src="assets/cover/pagehaul-readme-cover.png" alt="pagehaul — lightweight web scraper CLI" width="600" loading="lazy">
-</p>
+**A self-hosted web scraping CLI with a built-in [MCP server](https://modelcontextprotocol.io) for AI agents.**
 
-**7 dependencies. ~50MB RAM. Runs on Android/Termux. Built-in MCP server.**
+**7 dependencies. ~50MB RAM. Runs on Android/Termux.**
 
-pagehaul fetches any URL, renders JavaScript when needed, and outputs clean Markdown, HTML, or JSON. Four-tier auto-escalation starts with pure HTTP and escalates only when content requires browser rendering. No cloud account. No API keys. No Docker.
+pagehaul fetches any URL, renders JavaScript only when needed, and returns clean Markdown, HTML, or JSON. Four-tier auto-escalation starts with plain HTTP and escalates to a full browser only when a page's content fails a quality gate — most pages never need a browser.
 
-> Self-hosted web scraper for AI agents, developer tools, and automations.
+No cloud account. No API keys. No Docker.
 
 <p align="center">
-  <a href="https://github.com/pandabuild/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pandabuild/pagehaul?style=social" alt="pagehaul GitHub stars"></a>
+  <a href="https://github.com/pandabuild/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pandabuild/pagehaul?style=social" alt="GitHub stars"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml/badge.svg" alt="pagehaul CI build status"></a>
-  <a href="https://codecov.io/gh/pandabuild/pagehaul"><img src="https://codecov.io/gh/pandabuild/pagehaul/branch/main/graph/badge.svg" alt="pagehaul code coverage"></a>
-  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="pagehaul License: MIT"></a>
+  <a href="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://codecov.io/gh/pandabuild/pagehaul"><img src="https://codecov.io/gh/pandabuild/pagehaul/branch/main/graph/badge.svg" alt="Coverage"></a>
+  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/pandabuild/pagehaul/forks"><img src="https://img.shields.io/github/forks/pandabuild/pagehaul?style=flat" alt="pagehaul GitHub forks"></a>
-  <a href="https://github.com/pandabuild/pagehaul/commits/main"><img src="https://img.shields.io/github/last-commit/pandabuild/pagehaul?style=flat" alt="last commit"></a>
-  <a href="https://github.com/pandabuild/pagehaul/issues"><img src="https://img.shields.io/github/issues/pandabuild/pagehaul?style=flat" alt="open issues"></a>
+  <a href="https://github.com/pandabuild/pagehaul/forks"><img src="https://img.shields.io/github/forks/pandabuild/pagehaul?style=flat" alt="Forks"></a>
+  <a href="https://github.com/pandabuild/pagehaul/commits/main"><img src="https://img.shields.io/github/last-commit/pandabuild/pagehaul?style=flat" alt="Last commit"></a>
+  <a href="https://github.com/pandabuild/pagehaul/issues"><img src="https://img.shields.io/github/issues/pandabuild/pagehaul?style=flat" alt="Issues"></a>
 </p>
 
-## Sponsors
-
-<!-- SPONSORS:BEGIN -->
-
-<p align="center">
-  <a href="https://instagram.com/zquare.design">
-    <img src="assets/sponsors/zquarare-design.png"
-         alt="ZQuarare Design — Cover image and branding design"
-         width="400" loading="lazy">
-  </a>
-</p>
-
-<p align="center">
-  <em>Sponsored by <a href="https://instagram.com/zquare.design">ZQuarare Design</a>
-  <a href="https://instagram.com/zquare.design"><img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Instagram @zquare.design"></a> · <a href="SPONSORS.md">See all sponsors</a></em>
-</p>
-
-<!-- SPONSORS:END -->
-
-> **v0.1.0** — First public release. Install from source via the instructions below. npm publish planned for v0.2.0.
-
-**[Install](#install)** · **[Features](#features)** · **[How Auto-Tier Works](#how-auto-tier-works)** · **[For AI Agents](#for-ai-agents)** · **[Performance](#performance)** · **[Security](#security)** · **[CLI Reference](#cli-reference)** · **[FAQ](#faq)** · **[Sponsors](#sponsors)** · **[Roadmap](#roadmap)**
+**[Install](#install)** · **[Why pagehaul?](#why-pagehaul)** · **[Features](#features)** · **[How Auto-Tier Works](#how-auto-tier-works)** · **[For AI Agents](#for-ai-agents)** · **[Performance](#performance)** · **[Security](#security)** · **[CLI Reference](#cli-reference)** · **[FAQ](#faq)** · **[Sponsors](#sponsors)** · **[Roadmap](#roadmap)**
 
 ---
 
 ## 📦 Install
 
 ```bash
-git clone https://github.com/pandabuild/pagehaul.git
-cd pagehaul/src
-npm install
-```
-
-Or use the one-line installer (with SHA-256 integrity check):
-
-```bash
 curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install-verified.sh | bash
 ```
 
-This script verifies the remote HEAD matches a pinned commit before downloading. Read it first: `curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install-verified.sh | less`
+This script verifies the remote HEAD matches a pinned commit before downloading ([read it first](https://raw.githubusercontent.com/pandabuild/pagehaul/main/install-verified.sh)).
+
+**From source** (requires [Node.js](https://nodejs.org) ≥ 20):
+
+```bash
+git clone https://github.com/pandabuild/pagehaul.git
+cd pagehaul/src && npm install && npm link
+# Now `pagehaul` is on your PATH
+```
 
 > **npm:** `npm install -g pagehaul` will work once the package is published (planned for v0.2.0).
 
@@ -91,7 +68,7 @@ node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=
 | **Built-in MCP server** | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map` tools. One config line for AI agents. |
 | **SSRF protection** | DNS + IP classification, per-hop redirect validation, private IP blocking. |
 | **Structured extraction** | Multi-field CSS selectors via `--extract`. field=selector\|attr format. |
-| **BFS deep crawl** | Configurable depth, page limit, same-domain scoping, checkpoint/resume. |
+| **Built-in web crawler** | BFS deep crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume. |
 | **Proxy rotation** | File-based proxy lists with round-robin. HTTP and SOCKS5. |
 | **Multiple output formats** | Markdown (default), HTML, JSON. |
 | **Cross-platform** | Linux, macOS, Android/Termux (2.7GB RAM minimum). |
@@ -99,20 +76,29 @@ node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=
 
 ---
 
-## How pagehaul Compares
+## Why pagehaul?
+
+Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 7 dependencies, and it runs on hardware you already own — a $5 VPS, a laptop, or your phone. Your data never leaves your device.
+
+**Only pagehaul decides *how* to scrape.** It starts as plain HTTP (~50MB, <300ms) and escalates to a headless browser only when a page's content fails a quality gate. Most pages never need a browser. You don't configure, tune, or babysit.
+
+---
+
+## How Does pagehaul Compare?
 
 *Last verified: August 2026. Sources: GitHub repos, npm, pyproject.toml.*
 
-| | pagehaul | Firecrawl | Crawl4AI | Crawlee |
+| | pagehaul | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | [Crawlee](https://crawlee.dev) |
 |---|---|---|---|---|
 | **Language** | Node.js | TypeScript/Python | Python | TypeScript |
 | **Runtime deps** | 7 | 77 | 34 | ~25+ |
 | **Idle RAM** | ~10-50MB | Cloud / GBs | 300MB+ | ~200MB+ |
 | **License** | MIT | AGPL-3.0 | Apache-2.0 | Apache-2.0 |
-| **Built-in MCP** | ✅ stdio | ✅ SSE/HTTP | Docker only | ❌ |
+| **Built-in MCP** | ✅ [stdio](https://modelcontextprotocol.io) | ✅ SSE/HTTP | Docker only | ❌ |
 | **Install** | npm/git clone | Docker or cloud | pip install | npm install |
 | **Runs on phone** | ✅ (Termux) | ❌ | ❌ | ❌ |
 | **API key needed** | No | Yes (cloud) | No | No |
+| **Auto-tier escalation** | ✅ HTTP→browser, quality-gated | ❌ (per-request) | ❌ | ❌ |
 
 *Firecrawl and Crawl4AI are cloud/service-oriented. Crawlee is a framework (not a CLI). pagehaul is a self-contained web scraping CLI with built-in MCP — install and run, no infrastructure needed.*
 
@@ -305,6 +291,8 @@ Or use docker compose: `docker compose up pagehaul-lite`
 
 ## 🤝 Contributing
 
+
+
 See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architecture overview.
 
 ## 📄 License
@@ -312,6 +300,33 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architec
 MIT — see [LICENSE](LICENSE) for full terms.
 
 This tool fetches URLs you provide. Users are responsible for complying with website terms and applicable laws.
+
+---
+
+**Enjoying pagehaul? [Give it a star ⭐](https://github.com/pandabuild/pagehaul)** — one click, it's free, and it's how a solo project stays alive.
+
+## Sponsors
+
+<!-- SPONSORS:BEGIN -->
+
+<p align="center">
+  <a href="https://instagram.com/zquare.design">
+    <img src="assets/sponsors/zquarare-design.png"
+         alt="ZQuarare Design — Cover image and branding design"
+         width="400" loading="lazy">
+  </a>
+</p>
+
+<p align="center">
+  <em>Sponsored by <a href="https://instagram.com/zquare.design">ZQuarare Design</a>
+  <a href="https://instagram.com/zquare.design"><img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Instagram @zquare.design"></a> · <a href="SPONSORS.md">See all sponsors</a></em>
+</p>
+
+<!-- SPONSORS:END -->
+
+<p align="center">
+  <em>Want your logo here? <a href="https://github.com/sponsors/pandabuild">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
+</p>
 
 ---
 
