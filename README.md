@@ -1,5 +1,9 @@
 # pagehaul — Lightweight Web Scraper CLI for AI Agents
 
+<p align="center">
+  <img src="assets/cover/pagehaul-readme-cover.png" alt="pagehaul — lightweight web scraper CLI" width="600" loading="lazy">
+</p>
+
 **A self-hosted web scraping CLI with a built-in [MCP server](https://modelcontextprotocol.io) for AI agents.**
 
 **7 dependencies. ~50MB RAM. Runs on Android/Termux.**
@@ -110,6 +114,8 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 
 ## How Does pagehaul Compare?
 
+*Last verified: August 2026. Sources: GitHub repos, npm, pyproject.toml.*
+
 | | pagehaul | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | [Crawlee](https://crawlee.dev) |
 |---|---|---|---|---|
 | **Language** | Node.js | TypeScript/Python | Python | TypeScript |
@@ -121,6 +127,8 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 | **Runs on phone** | ✅ (Termux) | ❌ | ❌ | ❌ |
 | **API key needed** | No | Yes (cloud) | No | No |
 | **Auto-tier escalation** | ✅ HTTP→browser, quality-gated | ❌ (per-request) | ❌ | ❌ |
+
+*Firecrawl and Crawl4AI are cloud/service-oriented. Crawlee is a framework (not a CLI). pagehaul is a self-contained web scraping CLI with built-in MCP — install and run, no infrastructure needed.*
 
 ---
 
@@ -152,7 +160,8 @@ ultralight ──→ light ──→ balanced ──→ heavy
 {
   "mcpServers": {
     "pagehaul": {
-      "command": "pagehaul-mcp"
+      "command": "node",
+      "args": ["/path/to/pagehaul/src/lib/mcp.mjs"]
     }
   }
 }
@@ -299,7 +308,16 @@ Or use docker compose: `docker compose up pagehaul-lite`
 
 ## 🗺️ Roadmap
 
-See [GitHub Projects](https://github.com/pagehaul-dev/pagehaul/projects) for current roadmap and progress.
+- [ ] Publish to npm (v0.2.0)
+- [ ] Docker images published to GitHub Container Registry
+- [x] Session persistence for multi-turn crawl state
+- [ ] TypeScript type declarations (standalone)
+- [ ] CLI subcommand migration for cleaner UX
+- [x] WAF detection and tier fallback
+- [x] Checkpoint/resume for large crawls
+- [ ] Cloud API (hosted, optional — CLI remains MIT)
+
+See the [GitHub Projects](https://github.com/pagehaul-dev/pagehaul/projects) board for current progress.
 
 ---
 
