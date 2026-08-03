@@ -1,13 +1,14 @@
 # Changelog — pagehaul
 
+<a href="https://github.com/pandabuild/pagehaul/releases"><img src="https://img.shields.io/badge/Version-0.1.0-blue?style=flat" alt="Current version"></a>
+<a href="https://semver.org"><img src="https://img.shields.io/badge/SemVer-2.0.0-brightgreen?style=flat" alt="Semantic Versioning"></a>
+
 All notable changes to pagehaul are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
-
-<!-- Template for next release. Move to a versioned section when cutting a release. -->
 
 ### Added
 

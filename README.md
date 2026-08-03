@@ -1,42 +1,68 @@
-# pagehaul — Lightweight Web Scraper CLI with MCP Server for AI Agents
+# pagehaul — Lightweight Web Scraper CLI for AI Agents
 
-> **Self-hosted web scraper for AI agents, developer tools, and automations — auto-escalates to the lightest fetch strategy that works.**
+**A self-hosted web scraping CLI with a built-in [MCP server](https://modelcontextprotocol.io) for AI agents.**
 
-**pagehaul** is a lightweight, self-hosted web scraper CLI with a built-in MCP server. It fetches any URL, renders JavaScript when needed, and outputs clean Markdown, HTML, or JSON — designed for AI agents and developers who need reliable web data without the infrastructure overhead. Four-tier auto-escalation means you never pick a fetch method; pagehaul starts with pure HTTP and escalates only when the content requires it.
+**7 dependencies. ~50MB RAM. Runs on Android/Termux.**
 
-MCP Server · Auto-escalation · SSRF protection · 7 deps · MIT license
+pagehaul fetches any URL, renders JavaScript only when needed, and returns clean Markdown, HTML, or JSON. Four-tier auto-escalation starts with plain HTTP and escalates to a full browser only when a page's content fails a quality gate — most pages never need a browser.
+
+No cloud account. No API keys. No Docker.
 
 <p align="center">
-  <a href="https://github.com/pandabuild/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pandabuild/pagehaul?style=social" alt="pagehaul GitHub stars"></a>
+  <a href="https://github.com/pandabuild/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pandabuild/pagehaul?style=social" alt="GitHub stars"></a>
 </p>
 <p align="center">
-  <a href="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml/badge.svg" alt="pagehaul CI build status"></a>
-  <a href="https://codecov.io/gh/pandabuild/pagehaul"><img src="https://codecov.io/gh/pandabuild/pagehaul/branch/main/graph/badge.svg" alt="pagehaul code coverage"></a>
-  <a href="https://securityscorecards.dev"><img src="https://api.scorecard.dev/projects/github.com/pandabuild/pagehaul/badge" alt="pagehaul OpenSSF Scorecard"></a>
-  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/node-%3E%3D20.11.0-brightgreen.svg" alt="pagehaul requires Node.js 20.11+"></a>
+  <a href="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
+  <a href="https://codecov.io/gh/pandabuild/pagehaul"><img src="https://codecov.io/gh/pandabuild/pagehaul/branch/main/graph/badge.svg" alt="Coverage"></a>
+  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
 </p>
 <p align="center">
-  <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="pagehaul License: MIT"></a>
+  <a href="https://github.com/pandabuild/pagehaul/forks"><img src="https://img.shields.io/github/forks/pandabuild/pagehaul?style=flat" alt="Forks"></a>
+  <a href="https://github.com/pandabuild/pagehaul/commits/main"><img src="https://img.shields.io/github/last-commit/pandabuild/pagehaul?style=flat" alt="Last commit"></a>
+  <a href="https://github.com/pandabuild/pagehaul/issues"><img src="https://img.shields.io/github/issues/pandabuild/pagehaul?style=flat" alt="Issues"></a>
 </p>
 
-> **⚠️ v0.1.0 — Early release.** pagehaul is actively developed and API-stable, but the package is not yet published to npm. Install from source via the instructions below. Contributions and bug reports welcome.
+## Sponsors
 
-**[Install](#install)** · **[Features](#features)** · **[How Auto-Tier Works](#how-auto-tier-works)** · **[For AI Agents](#for-ai-agents)** · **[Performance](#performance)** · **[Security](#security)** · **[CLI Reference](#cli-reference)** · **[FAQ](#faq)** · **[Roadmap](#roadmap)**
+<!-- SPONSORS:BEGIN -->
+
+<p align="center">
+  <a href="https://instagram.com/zquare.design">
+    <img src="assets/sponsors/zquarare-design.png"
+         alt="ZQuarare Design — Cover image and branding design"
+         width="400" loading="lazy">
+  </a>
+</p>
+
+<p align="center">
+  <em>Sponsored by <a href="https://instagram.com/zquare.design">ZQuarare Design</a>
+  <a href="https://instagram.com/zquare.design"><img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Instagram @zquare.design"></a> · <a href="SPONSORS.md">See all sponsors</a></em>
+</p>
+
+<!-- SPONSORS:END -->
+
+<p align="center">
+  <em>Want your logo here? <a href="https://github.com/sponsors/pandabuild">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
+</p>
+
+**[Install](#install)** · **[Why pagehaul?](#why-pagehaul)** · **[Features](#features)** · **[How Auto-Tier Works](#how-auto-tier-works)** · **[For AI Agents](#for-ai-agents)** · **[Performance](#performance)** · **[Security](#security)** · **[CLI Reference](#cli-reference)** · **[FAQ](#faq)** · **[Sponsors](#sponsors)** · **[Roadmap](#roadmap)**
 
 ---
 
-## Install
-
-```bash
-git clone https://github.com/pandabuild/pagehaul.git
-cd pagehaul/src
-npm install
-```
-
-Or use the one-line installer (with SHA-256 integrity check):
+## 📦 Install
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/pandabuild/pagehaul/main/install-verified.sh | bash
+```
+
+This script verifies the remote HEAD matches a pinned commit before downloading ([read it first](https://raw.githubusercontent.com/pandabuild/pagehaul/main/install-verified.sh)).
+
+**From source** (requires [Node.js](https://nodejs.org) ≥ 20):
+
+```bash
+git clone https://github.com/pandabuild/pagehaul.git
+cd pagehaul/src && npm install && npm link
+# Now `pagehaul` is on your PATH
 ```
 
 > **npm:** `npm install -g pagehaul` will work once the package is published (planned for v0.2.0).
@@ -56,26 +82,52 @@ node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=
 
 ---
 
-## Why Another Scraper?
+## ✨ Features
 
-Every web scraper I evaluated needed 4-8GB RAM, Docker, or both. I wanted something that runs on a $5 VPS and an Android phone via Termux.
-
-pagehaul is the answer: **7 runtime dependencies**, ~10-50MB idle RAM, and a 2.7GB total RAM budget that includes the OS. It doesn't need Docker, doesn't need a cloud account, and doesn't need a powerful machine. It starts with pure HTTP and only launches a browser when the content actually requires JavaScript rendering — which is less often than you'd think.
-
----
-
-## Features
-
-| | |
+| Feature | Details |
 |---|---|
-| **4-tier auto-escalation** | Picks the lightest fetch method that works — HTTP → enhanced HTTP → headless browser → full browser. No manual tier selection. |
-| **7 dependencies, ~50MB RAM** | Runs on a $5 VPS, a laptop, or Android/Termux with 2.7GB total RAM. |
-| **Built-in MCP server** | JSON-RPC 2.0 over stdio — one config line and your AI agent gets scrape/crawl/extract/map tools. No bridge, no plugin. |
-| **Proxy rotation** | File-based proxy lists with round-robin. HTTP and SOCKS5. Zero config. |
+| **4-tier auto-escalation** | HTTP → enhanced HTTP → headless → full browser. Starts lightest, escalates on quality gate failure. |
+| **7 runtime dependencies** | Minimal footprint. Installs in seconds, no Docker required. |
+| **Built-in MCP server** | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map` tools. One config line for AI agents. |
+| **SSRF protection** | DNS + IP classification, per-hop redirect validation, private IP blocking. |
+| **Structured extraction** | Multi-field CSS selectors via `--extract`. field=selector\|attr format. |
+| **Built-in web crawler** | BFS deep crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume. |
+| **Proxy rotation** | File-based proxy lists with round-robin. HTTP and SOCKS5. |
+| **Multiple output formats** | Markdown (default), HTML, JSON. |
+| **Cross-platform** | Linux, macOS, Android/Termux (2.7GB RAM minimum). |
+| **Session persistence** | `--session` preserves cookies/login state across scrapes. |
 
 ---
 
-## How Auto-Tier Works
+## Why pagehaul?
+
+Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 7 dependencies, and it runs on hardware you already own — a $5 VPS, a laptop, or your phone. Your data never leaves your device.
+
+**Only pagehaul decides *how* to scrape.** It starts as plain HTTP (~50MB, <300ms) and escalates to a headless browser only when a page's content fails a quality gate. Most pages never need a browser. You don't configure, tune, or babysit.
+
+---
+
+## How Does pagehaul Compare?
+
+*Last verified: August 2026. Sources: GitHub repos, npm, pyproject.toml.*
+
+| | pagehaul | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | [Crawlee](https://crawlee.dev) |
+|---|---|---|---|---|
+| **Language** | Node.js | TypeScript/Python | Python | TypeScript |
+| **Runtime deps** | 7 | 77 | 34 | ~25+ |
+| **Idle RAM** | ~10-50MB | Cloud / GBs | 300MB+ | ~200MB+ |
+| **License** | MIT | AGPL-3.0 | Apache-2.0 | Apache-2.0 |
+| **Built-in MCP** | ✅ [stdio](https://modelcontextprotocol.io) | ✅ SSE/HTTP | Docker only | ❌ |
+| **Install** | npm/git clone | Docker or cloud | pip install | npm install |
+| **Runs on phone** | ✅ (Termux) | ❌ | ❌ | ❌ |
+| **API key needed** | No | Yes (cloud) | No | No |
+| **Auto-tier escalation** | ✅ HTTP→browser, quality-gated | ❌ (per-request) | ❌ | ❌ |
+
+*Firecrawl and Crawl4AI are cloud/service-oriented. Crawlee is a framework (not a CLI). pagehaul is a self-contained web scraping CLI with built-in MCP — install and run, no infrastructure needed.*
+
+---
+
+## 🔄 How Auto-Tier Works
 
 ```
 ultralight ──→ light ──→ balanced ──→ heavy
@@ -95,7 +147,7 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 ---
 
-## For AI Agents
+## 🤖 For AI Agents
 
 **MCP (recommended)** — one line in your MCP config:
 
@@ -126,16 +178,9 @@ curl "http://localhost:7717/scrape?url=https://example.com"
 
 ---
 
-## Performance
+## ⚡ Performance
 
-Measured on a 2-core VPS (2GB RAM), median of 3 runs with mock server:
-
-| Tier | RAM | Latency | Best For |
-|------|-----|---------|----------|
-| `ultralight` | ~30-50MB | <300ms | Most pages |
-| `light` | ~10MB | <200ms | Simple static HTML |
-| `balanced` | ~200-350MB | 8-15s | JS-rendered pages |
-| `heavy` | ~300-450MB | 15-45s | Complex SPAs |
+Measured on a 2-core VPS (2GB RAM), median of 3 runs with mock server.
 
 Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. `auto` mode escalates ultralight → heavy, stops at first tier that passes the quality gate.
 
@@ -144,14 +189,14 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 | **Runtime dependencies** | 7 |
 | **Idle RAM** | ~10-50MB |
 | **Minimum RAM** | 2.7GB (including OS) |
-| **Test coverage** | ~1056 tests |
+| **Test coverage** | ~887 tests |
 | **License** | MIT |
 
 ---
 
-## Security
+## 🔒 Security
 
-pagehaul is designed for untrusted URLs. Every request passes through SSRF protection before any network call:
+pagehaul is a web scraping tool built for untrusted URLs. Every request passes through SSRF protection before any network call:
 
 - **DNS + IP classification** — blocks private IPs, link-local, cloud metadata endpoints (169.254.169.254)
 - **Per-hop redirect validation** — re-validates every redirect hop (no open redirect chains)
@@ -164,7 +209,7 @@ See [SECURITY.md](SECURITY.md) for the full threat model.
 
 ---
 
-## CLI Reference
+## 💻 CLI Reference
 
 ```bash
 pagehaul scrape <url>                              # Scrape (auto tier, markdown)
@@ -196,19 +241,19 @@ Full options: `pagehaul --help` | See [CONFIGURATION.md](docs/CONFIGURATION.md) 
 
 ---
 
-## FAQ
+## ❓ FAQ
 
 **Do I need a cloud account or API key?**
 No. pagehaul runs entirely on your device. There are no API keys, no subscriptions, no accounts. Your data never leaves your machine.
 
 **What's the minimum RAM?**
-2.7GB total including OS. The `ultralight` and `light` tiers use under 50MB. The `balanced` tier with Firefox uses ~150MB. `heavy` with Chromium uses ~350MB — use sparingly on low-RAM devices.
-
-**How does this compare to Firecrawl or crawl4ai?**
-Firecrawl is a cloud service with API rate limits and pricing tiers. crawl4ai is a Python library with heavier dependencies (Docker, multiple AI models). pagehaul has 7 runtime dependencies, installs in seconds, runs on a phone with 2.7GB RAM, and keeps all data local. No API keys required.
+2.7GB total including OS. The `ultralight` and `light` tiers use under 50MB. The `balanced` tier uses ~200-350MB. `heavy` uses ~300-450MB — use sparingly on low-RAM devices.
 
 **Can I run this on Android?**
-Yes. pagehaul runs on Android via Termux with 2.7GB RAM minimum. Use `--browser=firefox` on low-end devices for lower memory usage. No root required.
+pagehaul runs on Android via Termux. Setup requires `--no-sandbox` (disables Chromium sandboxing). Not recommended for scraping untrusted sites on mobile.
+
+**How does this compare to Firecrawl or crawl4ai?**
+Firecrawl is a cloud service with API rate limits and pricing tiers. crawl4ai is a Python library with heavier dependencies (34 runtime deps). It uses Docker for its MCP server. pagehaul has 7 runtime dependencies, installs in seconds, runs on a phone with 2.7GB RAM, and keeps all data local. No API keys required. See the [comparison table](#how-pagehaul-compares) for detailed specs.
 
 **Does it handle proxy rotation?**
 Yes. Create a text file with one proxy per line (HTTP or SOCKS5), pass `--proxy-list=proxies.txt`, and pagehaul rotates through them with round-robin. Zero configuration needed.
@@ -217,25 +262,26 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 
 ---
 
-## Documentation
+## 📚 Documentation
 
 | Doc | Description |
 |-----|-------------|
-| [QUICKSTART.md](QUICKSTART.md) | First scrape in 30 seconds |
-| [docs/API.md](docs/API.md) | Programmatic API reference (16 exports) |
-| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Config file options and precedence |
-| [docs/PROXY.md](docs/PROXY.md) | Proxy setup and rotation |
-| [docs/BROWSERS.md](docs/BROWSERS.md) | Browser detection and selection |
-| [docs/DEPLOY.md](docs/DEPLOY.md) | Deploy on VPS, laptop, or Android |
-| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | Error codes and common issues |
-| [SECURITY.md](SECURITY.md) | Threat model and mitigations |
-| [TESTING.md](TESTING.md) | Test matrix and procedures |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Architecture overview and module map |
-| [docs/FAQ.md](docs/FAQ.md) | Frequently asked questions |
+| [QUICKSTART.md](QUICKSTART.md) | ⚡ First scrape in 30 seconds |
+| [docs/API.md](docs/API.md) | 📖 Programmatic API reference (16 exports) |
+| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | ⚙️ Config file options and precedence |
+| [docs/PROXY.md](docs/PROXY.md) | 🌐 Proxy setup and rotation |
+| [docs/BROWSERS.md](docs/BROWSERS.md) | 🖥️ Browser detection and selection |
+| [docs/DEPLOY.md](docs/DEPLOY.md) | 🔧 Deploy on VPS, laptop, or Android |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | 🛠️ Error codes and common issues |
+| [SECURITY.md](SECURITY.md) | 🛡️ Threat model and mitigations |
+| [TESTING.md](TESTING.md) | 🏗️ Test matrix and procedures |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 📐 Architecture overview and module map |
+| [docs/FAQ.md](docs/FAQ.md) | ❓ Frequently asked questions |
+| [docs/CROSS-DEVICE.md](docs/CROSS-DEVICE.md) | 📱 Android/Termux and multi-device setup |
 
 ---
 
-## Docker
+## 🐳 Docker
 
 Build locally — images are not yet published to a registry:
 
@@ -253,26 +299,24 @@ Or use docker compose: `docker compose up pagehaul-lite`
 
 ---
 
-## Roadmap
+## 🗺️ Roadmap
 
 - [ ] Publish to npm (v0.2.0)
 - [ ] Docker images published to GitHub Container Registry
-- [ ] Session persistence for multi-turn crawl state
+- [x] Session persistence for multi-turn crawl state
 - [ ] TypeScript type declarations (standalone)
 - [ ] CLI subcommand migration for cleaner UX
-- [ ] WAF detection and tier fallback
-- [ ] Checkpoint/resume for large crawls
+- [x] WAF detection and tier fallback
+- [x] Checkpoint/resume for large crawls
 - [ ] Cloud API (hosted, optional — CLI remains MIT)
-
-See the [Roadmap](#roadmap) section above for planned features.
 
 ---
 
-## Contributing
+## 🤝 Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architecture overview.
 
-## License
+## 📄 License
 
 MIT — see [LICENSE](LICENSE) for full terms.
 
@@ -280,6 +324,14 @@ This tool fetches URLs you provide. Users are responsible for complying with web
 
 ---
 
+**Enjoying pagehaul? [Give it a star ⭐](https://github.com/pandabuild/pagehaul)** — one click, it's free, and it's how a solo project stays alive.
+
+---
+
 <p align="center">
-  Built by <a href="https://github.com/pandabuild">pandabuild</a> · <a href="LICENSE">MIT License</a> · <a href="https://github.com/pandabuild/pagehaul/issues">Report a bug</a>
+  <a href="https://github.com/pandabuild"><img src="https://img.shields.io/badge/Built%20by-pandabuild-blue?style=flat" alt="Built by pandabuild"></a>
+  <a href="https://github.com/pandabuild/pagehaul/graphs/contributors"><img src="https://img.shields.io/badge/Contributors-👥-green?style=flat" alt="Contributors"></a>
+  <a href="https://github.com/sponsors/pandabuild"><img src="https://img.shields.io/badge/Sponsor-💖-pink?style=flat" alt="Sponsor"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-lightgrey?style=flat" alt="MIT License"></a>
+  <a href="https://github.com/pandabuild/pagehaul/issues"><img src="https://img.shields.io/badge/Report%20a%20bug-🐛-orange?style=flat" alt="Report a bug"></a>
 </p>
