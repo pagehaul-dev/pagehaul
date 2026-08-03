@@ -1,6 +1,6 @@
 # Architecture — pagehaul
 
-## Overview
+## 📐 Overview
 
 ```
 scrape.sh (bash wrapper)
@@ -47,7 +47,7 @@ scrape.mjs (entry point — 95 lines)
                               stdout / --out file
 ```
 
-## Module Structure
+## 📂 Module Structure
 
 ```
 src/
@@ -95,7 +95,7 @@ src/
 └── package.json
 ```
 
-## Component Details
+## 🔍 Component Details
 
 ### scrape.sh (Bash Wrapper)
 - Sources `.env` file to set environment variables
@@ -166,7 +166,7 @@ src/
 - **OOM**: Out-of-memory errors → bail immediately (Chromium is toast on 2.7GB device)
 - **Generic**: Linear backoff with 2 retries
 
-## Data Flow
+## 🔄 Data Flow
 
 ```
 User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
@@ -196,14 +196,14 @@ User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
 23. Write to stdout (and optionally to file via --out)
 ```
 
-## Dependencies
+## 📦 Dependencies
 
 | Package | Version | Purpose | License |
 |---------|---------|---------|---------|
-| impit | 0.14.3 | TLS-compatible HTTP client | MIT |
-| patchright-core | 1.61.1 | Playwright fork with built-in Chromium stealth | Apache-2.0 |
-| cheerio | ^1.2.0 | HTML parsing for content extraction | MIT |
-| @mozilla/readability | ^0.6.0 | Article content extraction | Apache-2.0 |
-| turndown | ^7.2.4 | HTML-to-Markdown conversion | MIT |
-| dompurify | ^3.4.12 | XSS sanitization for HTML output | MPL-2.0/Apache-2.0 |
-| happy-dom | 20.11.1 | DOM implementation for DOMPurify | MIT |
+| impit | 0.14.3 | TLS-compatible HTTP client | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
+| patchright-core | 1.61.1 | Playwright fork with built-in Chromium stealth | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
+| cheerio | ^1.2.0 | HTML parsing for content extraction | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
+| @mozilla/readability | ^0.6.0 | Article content extraction | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
+| turndown | ^7.2.4 | HTML-to-Markdown conversion | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
+| dompurify | ^3.4.12 | XSS sanitization for HTML output | ![MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-orange?style=flat) |
+| happy-dom | 20.11.1 | DOM implementation for DOMPurify | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |

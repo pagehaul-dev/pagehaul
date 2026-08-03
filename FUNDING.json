@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "title": "pagehaul",
+  "description": "Lightweight web scraper CLI with MCP server for AI agents",
+  "specs": [
+    {
+      "title": "GitHub Sponsors",
+      "id": "github",
+      "url": "https://github.com/sponsors/pandabuild",
+      "platform": "github"
+    }
+  ],
+  "maintainers": [
+    {
+      "name": "pandabuild",
+      "github": "pandabuild"
+    }
+  ],
+  "contact": {
+    "name": "pandabuild",
+    "email": null,
+    "web": "https://github.com/pandabuild/pagehaul/issues"
+  }
+}
