@@ -46,6 +46,16 @@ jobs:
         run: cd src && npm run lint
       - name: Format check
         run: cd src && npm run format:check
+      - name: redactUrl usage check
+        if: runner.os != 'Windows'
+        run: |
+          # Ensure all console.log/warn/error that mention URLs use redactUrl
+          matches=$(grep -rn 'console\.\(log\|warn\|error\).*[Uu]rl' src/lib/ | grep -v redactUrl | grep -v '//' || true)
+          if [ -n "$matches" ]; then
+            echo "::error::URLs in log output must use redactUrl (src/lib/ssrf.mjs):"
+            echo "$matches"
+            exit 1
+          fi
       - name: Test (CI subset — excludes E2E)
         run: cd src && npm run test:ci
       - name: Upload coverage

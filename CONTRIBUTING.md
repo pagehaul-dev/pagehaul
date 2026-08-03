@@ -1,6 +1,8 @@
 # Contributing — pagehaul
 
-## Prerequisites
+<a href="https://github.com/pandabuild/pagehaul/pulls"><img src="https://img.shields.io/badge/PRs-Welcome-brightgreen?style=flat" alt="PRs Welcome"></a>
+
+## 🔧 Prerequisites
 
 - **Node.js >= 20.11.0** (LTS; `mock.module()` tests are gated via `test-runner.mjs` — automatically enabled on Node 24.17+)
 - **npm** (comes with Node)
@@ -11,9 +13,9 @@
 
 | Platform       | Notes                                                                                       |
 | -------------- | ------------------------------------------------------------------------------------------- |
-| Linux          | Full support. Chromium auto-detected via PATH.                                              |
-| macOS          | Full support. Browsers detected via `/Applications/`. BSD sed uses `.bak` suffix (handled). |
-| Android/Termux | Use `--no-sandbox` flag. Chromium via Termux packages. RAM budget: 2.7GB min.               |
+| 🐧 Linux          | Full support. Chromium auto-detected via PATH.                                              |
+| 🍎 macOS          | Full support. Browsers detected via `/Applications/`. BSD sed uses `.bak` suffix (handled). |
+| 📱 Android/Termux | Use `--no-sandbox` flag. Chromium via Termux packages. RAM budget: 2.7GB min.               |
 
 ## Quick Start for Contributors
 
@@ -45,7 +47,7 @@ git push origin feat/my-feature       # hook prompts for confirmation
 # 7. Open a Pull Request
 ```
 
-## Git Hooks
+## 🪝 Git Hooks
 
 Hooks auto-install via `npm install` in `src/` (sets `core.hooksPath .githooks`). To install manually: `git config core.hooksPath .githooks`.
 
@@ -59,7 +61,7 @@ Hooks auto-install via `npm install` in `src/` (sets `core.hooksPath .githooks`)
 
 Hooks are advisory for contributors (bypassable with `git push --no-verify`).
 
-## Architecture Overview
+## 🏗️ Architecture Overview
 
 pagehaul has 3 entry points sharing one pipeline:
 
@@ -75,7 +77,7 @@ The tier engine (`engine.mjs`) tries the lightest fetch method first (HTTP via `
 
 For full architecture details, see [AGENTS.md](AGENTS.md).
 
-## Commit Conventions
+## 📝 Commit Conventions
 
 We use [Conventional Commits](https://www.conventionalcommits.org/):
 
@@ -89,7 +91,7 @@ test: add batch mode test case
 refactor: rename _yv to _escapeYamlValue
 ```
 
-## Code Style
+## 🎨 Code Style
 
 - **JavaScript**: ES2022 module syntax (`import`/`export`)
 - **Indentation**: 2 spaces
@@ -101,7 +103,7 @@ refactor: rename _yv to _escapeYamlValue
 - **File size**: Max 500 lines soft / 800 lines hard. Split into modules if growing.
 - **Function size**: Max 50 lines. Extract helpers.
 
-## Development Guide
+## 🛠️ Development Guide
 
 ### Running Tests
 
@@ -125,7 +127,7 @@ node src/serve.mjs
 curl http://127.0.0.1:7717/scrape?url=https://httpbin.org/html
 ```
 
-## Testing Guide
+## 🧪 Testing Guide
 
 pagehaul uses **Node's built-in test runner** (`node:test`) — no external test framework dependencies.
 
@@ -222,7 +224,7 @@ describe("autoEscalate", () => {
 | User-Agent rotation     | `src/lib/ua.mjs`                                              |
 | Adding a test           | `src/tests/` — use Node's built-in `node:test`                |
 
-## Pull Request Checklist
+## ✅ Pull Request Checklist
 
 Before submitting:
 
@@ -235,13 +237,17 @@ Before submitting:
 - [ ] Tested on actual Android device (not just simulation)
 - [ ] Security-sensitive changes flagged for review
 
-## Reporting Issues
+## 🐛 Reporting Issues
 
 - **Bugs**: Include device model, OS version, browser and version (`chromium-browser --version` or `firefox --version`), and the exact command + error output
 - **Feature requests**: Describe the use case, not just the solution
 - **Security issues**: See SECURITY.md — do NOT post in public issues
 
-## Adding a New Tier
+## 💖 Sponsorship
+
+Support pagehaul's development through [GitHub Sponsors](https://github.com/sponsors/pandabuild). See [SPONSORS.md](SPONSORS.md) for sponsor tiers.
+
+## ➕ Adding a New Tier
 
 1. Create the function in `src/lib/fetch.mjs` (e.g., `async function scrapeNewTier(url)`)
 2. Add the tier name to `TIER_ORDER` in `src/lib/engine.mjs` and to the CLI parser in `scrape.mjs`
@@ -250,14 +256,14 @@ Before submitting:
 5. Add test cases to TESTING.md
 6. Update docs/ARCHITECTURE.md
 
-## Adding a New Output Format
+## 📤 Adding a New Output Format
 
 1. Create a formatter function in `src/lib/format.mjs` (e.g., `function formatAsCSV(html, url)`)
 2. Add the format name to CLI parser and help text in `scrape.mjs`
 3. Add to `formatOutput()` function in `src/lib/format.mjs`
 4. Add test cases with example output to TESTING.md
 
-## Key Modules
+## 📦 Key Modules
 
 | Module                     | Purpose                                                             |
 | -------------------------- | ------------------------------------------------------------------- |
@@ -299,7 +305,7 @@ Before submitting:
 | `src/lib/version.mjs`      | VERSION constant (~2 lines)                                         |
 | `src/lib/index.mjs`        | Public API re-exports (~40 lines)                                   |
 
-## Good First Issues
+## 🌟 Good First Issues
 
 Look for issues labeled `good first issue` on the [GitHub Issues page](https://github.com/pandabuild/pagehaul/issues). Good first issues are typically:
 
@@ -308,7 +314,7 @@ Look for issues labeled `good first issue` on the [GitHub Issues page](https://g
 - Documentation improvements
 - Small bug fixes with clear reproduction steps
 
-## Dependency Updates
+## 🔄 Dependency Updates
 
 We use Dependabot for automated dependency update PRs (weekly schedule).
 
@@ -320,7 +326,7 @@ To manually update: `cd src && npm update <package-name>` then commit the lockfi
 
 All updates must pass: `npm audit --audit-level=moderate` and full test suite.
 
-## IDE Setup
+## 💻 IDE Setup
 
 ### VS Code (Recommended)
 
