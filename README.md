@@ -114,7 +114,7 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 | | pagehaul | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | [Crawlee](https://crawlee.dev) |
 |---|---|---|---|---|
 | **Language** | Node.js | TypeScript/Python | Python | TypeScript |
-| **Runtime deps** | 7 | 77 | 34 | ~25+ |
+| **Runtime deps** | 7 | 76 | 34 | ~14 |
 | **Idle RAM** | ~10-50MB | Cloud / GBs | 300MB+ | ~200MB+ |
 | **License** | MIT | AGPL-3.0 | Apache-2.0 | Apache-2.0 |
 | **Built-in MCP** | ✅ [stdio](https://modelcontextprotocol.io) | ✅ SSE/HTTP | Docker only | ❌ |
