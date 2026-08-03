@@ -54,7 +54,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **openGraph/twitterCard prototype pollution guard** — Blocks `__proto__`, `constructor`, `prototype` from meta extraction
 - **Disk cache** — 5-minute TTL, LRU eviction at 100 entries
 - **Rate limiting** — Configurable inter-request delay. Per-domain throttling for crawl mode
-- **Error classification** — SSL non-retryable, rate limit backoff, OOM bail. `PagehaulError` class with 14 typed error codes
+- **Error classification** — SSL non-retryable, rate limit backoff, OOM bail. `PagehaulError` class with 17 typed error codes
 - **Token budget** — `SCRAPER_MAX_TOKENS` env var truncates markdown output
 - **Login wall detection** — Detects "sign in to continue", "members only", captcha pages
 - **Content scoring** — Text density heuristic (0-100) for quality assessment
@@ -73,7 +73,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Benchmark script** — `bench.mjs` measures tier performance across public URLs
 - **URL fuzz tests** — 69 adversarial tests for SSRF bypass attempts
 - **Security regression test suite** — 19 tests covering CRLF validation, prototype pollution, cookie jar, throttling
-- **~1056 tests** — Unit, integration, adversarial, security, performance, edge-case, E2E, and reliability suites
+- **~1009 tests** — Unit, integration, adversarial, security, performance, edge-case, E2E, and reliability suites
 
 ### Security
 - SSRF protection validates every URL before any network call (DNS + IP classification)
