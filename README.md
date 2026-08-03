@@ -114,7 +114,7 @@ node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=
 | **Runs on phone** | ✅ (Termux) | ❌ | ❌ | ❌ |
 | **API key needed** | No | Yes (cloud) | No | No |
 
-*Firecrawl and Crawl4AI are cloud/service-oriented. Crawlee is a framework (not a CLI). pagehaul is a self-contained CLI with built-in MCP — install and run, no infrastructure needed.*
+*Firecrawl and Crawl4AI are cloud/service-oriented. Crawlee is a framework (not a CLI). pagehaul is a self-contained web scraping CLI with built-in MCP — install and run, no infrastructure needed.*
 
 ---
 
@@ -187,7 +187,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 
 ## 🔒 Security
 
-pagehaul is built for web scraping untrusted URLs. Every request passes through SSRF protection before any network call:
+pagehaul is a web scraping tool built for untrusted URLs. Every request passes through SSRF protection before any network call:
 
 - **DNS + IP classification** — blocks private IPs, link-local, cloud metadata endpoints (169.254.169.254)
 - **Per-hop redirect validation** — re-validates every redirect hop (no open redirect chains)
@@ -238,7 +238,7 @@ Full options: `pagehaul --help` | See [CONFIGURATION.md](docs/CONFIGURATION.md) 
 No. pagehaul runs entirely on your device. There are no API keys, no subscriptions, no accounts. Your data never leaves your machine.
 
 **What's the minimum RAM?**
-2.7GB total including OS. The `ultralight` and `light` tiers use under 50MB. The `balanced` tier with Firefox uses ~150MB. `heavy` with Chromium uses ~350MB — use sparingly on low-RAM devices.
+2.7GB total including OS. The `ultralight` and `light` tiers use under 50MB. The `balanced` tier uses ~200-350MB. `heavy` uses ~300-450MB — use sparingly on low-RAM devices.
 
 **Can I run this on Android?**
 pagehaul runs on Android via Termux. Setup requires `--no-sandbox` (disables Chromium sandboxing). Not recommended for scraping untrusted sites on mobile.
@@ -300,8 +300,6 @@ Or use docker compose: `docker compose up pagehaul-lite`
 - [x] WAF detection and tier fallback
 - [x] Checkpoint/resume for large crawls
 - [ ] Cloud API (hosted, optional — CLI remains MIT)
-
-See the [Roadmap](#roadmap) section above for planned features.
 
 ---
 

@@ -1,10 +1,13 @@
 # Test Matrix & Procedures — pagehaul
 
+<a href="https://github.com/pandabuild/pagehaul/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/Tests-~1056-blue?style=flat" alt="Test count"></a>
+<a href="https://codecov.io/gh/pandabuild/pagehaul"><img src="https://img.shields.io/badge/Coverage-80%25%2B-brightgreen?style=flat" alt="Coverage target"></a>
+
 This document defines the complete testing framework. Every new version **must** pass all tests before release.
 
 ---
 
-## Test Environment Requirements
+## 🔧 Test Environment Requirements
 
 Before running tests:
 ```bash
@@ -23,7 +26,7 @@ echo "Stealth available: $(node -e "try { require('patchright-core'); console.lo
 
 ---
 
-## Functional Tests
+## ✅ Functional Tests
 
 ### TF-01: Static HTML page (ultralight tier)
 ```bash
@@ -232,7 +235,7 @@ kill $PID
 
 ---
 
-## Content Quality Tests
+## 🧪 Content Quality Tests
 
 ### CQ-01: Article page
 ```bash
@@ -254,7 +257,7 @@ pagehaul scrape https://www.nowsecure.nl --tier=balanced --format=markdown
 
 ---
 
-## Performance Tests
+## ⚡ Performance Tests
 
 ### PT-01: Memory usage (ultralight)
 ```bash
@@ -294,7 +297,7 @@ pagehaul scrape https://en.wikipedia.org/wiki/Android_(operating_system) --tier=
 
 ---
 
-## Security Tests
+## 🔐 Security Tests
 
 ### ST-01: Shell injection in URL
 ```bash
@@ -329,7 +332,7 @@ cd src && node --test tests/integration-scrape.test.mjs --test-name-pattern="fil
 
 ---
 
-## Cross-Device Tests
+## 📱 Cross-Device Tests
 
 | Device | RAM | Android | Chromium | Tested | Notes |
 |--------|-----|---------|----------|--------|-------|
@@ -343,7 +346,7 @@ Run all functional tests (TF-01 through TF-26) on each device before creating a 
 
 ---
 
-## Server Tests (HTTP mode)
+## 🖥️ Server Tests (HTTP mode)
 
 ### SV-01: Health check
 ```bash
@@ -453,7 +456,7 @@ kill %1
 
 ---
 
-## Pre-Release Checklist
+## 📋 Pre-Release Checklist
 
 - [ ] All TF tests pass (TF-01 through TF-26)
 - [ ] All ER tests pass (manual where applicable)
@@ -512,7 +515,7 @@ node src/scrape.mjs <url> --tier=auto --format=markdown > /tmp/out.md
 
 ---
 
-## Coverage Notes
+## 📋 Coverage Notes
 
 Unit test coverage reports show lower line coverage for entry points (`scrape.mjs`, `serve.mjs`) compared to library modules (`src/lib/`). This is intentional:
 
@@ -525,7 +528,7 @@ The re-export barrel pattern (`fetch.mjs` re-exports from `browser.mjs` and `bro
 
 ---
 
-## Coverage Policy
+## 📊 Coverage Policy
 
 | Scope | Target | Rationale |
 |-------|--------|-----------|

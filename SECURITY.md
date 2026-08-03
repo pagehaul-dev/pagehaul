@@ -1,12 +1,15 @@
 # Security Policy & Considerations — pagehaul
 
-## Supported Versions
+<a href="https://github.com/pandabuild/pagehaul/security/policy"><img src="https://img.shields.io/badge/Security-Policy-blue?style=flat" alt="Security Policy"></a>
+<a href="https://github.com/pandabuild/pagehaul/security/advisories/new"><img src="https://img.shields.io/badge/Disclosure-Private-red?style=flat" alt="Private Disclosure"></a>
+
+## ✅ Supported Versions
 
 | Version | Supported          |
 |---------|--------------------|
 | 0.1.x   | ✅                 |
 
-## Reporting a Vulnerability
+## 🛡️ Reporting a Vulnerability
 
 Email pandabuild@users.noreply.github.com with details. Do NOT post exploitable PoCs publicly or open a GitHub issue for security reports — private disclosure only.
 
@@ -15,7 +18,7 @@ Email pandabuild@users.noreply.github.com with details. Do NOT post exploitable 
 
 ---
 
-## Threat Model
+## ⚠️ Threat Model
 
 This scraper runs CLI commands on your Linux, macOS, or Android/Termux device. The threats are:
 
@@ -36,7 +39,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 10. **Content extraction via /extract** — An attacker could extract content from arbitrary URLs including internal services. **Mitigated** by: SSRF validation on the input URL via `validateUrl()`, HTTP-only tiers (no browser, no OOM risk), and rate limiting.
 11. **SSRF via /map sitemap** — An attacker could submit a sitemap URL returning `<loc>` values pointing to internal services. **Mitigated** by: per-URL SSRF validation on all `<loc>` values returned by `fetchSitemap()` before inclusion in results (HIGH-2). Matches MCP handler behavior.
 
-## Mitigations in Place
+## 🔒 Mitigations in Place
 
 ### Input Sanitization
 - URL validation: must start with `http://` or `https://`
@@ -161,7 +164,7 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 ### DNS Cache Window
 - **5-second cache window**: DNS results are cached for 5 seconds to balance security (fast rebinding detection) against performance (avoiding repeated lookups). This is a documented trade-off — shorter windows increase security but degrade crawl performance.
 
-## LAN / TLS Access via Reverse Proxy
+## 🌐 LAN / TLS Access via Reverse Proxy
 
 The server binds to `127.0.0.1` by default. To expose it on a LAN with TLS, use a reverse proxy — **not** `--host 0.0.0.0`:
 
@@ -200,7 +203,7 @@ scrape.local {
 - Rate limiting and request filtering before hitting the scraper
 - No changes to pagehaul configuration required
 
-## Known Limitations (Will Not Fix)
+## 🚧 Known Limitations (Will Not Fix)
 
 1. **Browser runs without sandbox on Termux** — this is an Android/Termux limitation with Chromium. Firefox via playwright does not have this issue. Do not run this scraper on untrusted or shared devices.
 2. **npm dependencies** — we rely on third-party packages. Each has its own attack surface.
@@ -209,7 +212,7 @@ scrape.local {
 5. **Crawl memory without checkpointing** — Without `--checkpoint`, the BFS queue (up to 60K entries) and visited set (up to 50K entries) accumulate in memory for the entire crawl lifetime. The `maxMemoryMB` RSS guard defaults to 400MB hard-stop, but queue/visited growth precedes RSS growth. For large crawls on memory-constrained devices (<1GB free), enable `--checkpoint` to flush results periodically
 6. **DNS rebinding in impit tier (Tier 0)** — The impit library performs its own DNS resolution internally, bypassing the pinned-connection DNS rebinding mitigation used by Tier 1 (native fetch). Between `validateUrl()` and impit's actual TCP connection, an attacker-controlled DNS server can switch the hostname's A record from a public IP to `127.0.0.1`. Mitigation: (1) browser tiers (2/3) have the Playwright SSRF interceptor as a second validation layer, (2) Tier 1 pins connections via undici Agent (not available to impit — it has no custom resolver API). Practical risk is LOW — requires attacker-controlled DNS + impit tier selected + target has exploitable localhost service.
 
-## Dependency Security
+## 🔐 Dependency Security
 
 Run these checks before releases:
 ```bash
