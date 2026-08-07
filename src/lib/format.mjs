@@ -30,7 +30,35 @@ const domPurify = DOMPurify(new Window());
  * @returns {string} Cleaned HTML
  */
 function _preCleanHtml(html) {
-  const $ = cheerio.load(html);
+  // B-H3 defense: flatten deeply nested block elements BEFORE cheerio parse.
+  // Adversarial HTML like <div><p><p>...(10000 levels)... causes Readability's
+  // scoring heuristics to spin exponentially. Flattening to 50 levels eliminates
+  // the blowup while preserving legitimate content structure.
+  const BLOCK_TAGS = [
+    'div',
+    'p',
+    'span',
+    'section',
+    'article',
+    'aside',
+    'header',
+    'footer',
+    'main',
+  ];
+  const blockRe = new RegExp(`<(\\/?)(${BLOCK_TAGS.join('|')})(\\s[^>]*)?>`, 'gi');
+  const tagDepth = {};
+  const flat = html.replace(blockRe, (match, slash, tag) => {
+    const t = tag.toLowerCase();
+    if (!tagDepth[t]) tagDepth[t] = 0;
+    if (slash === '/') {
+      tagDepth[t]--;
+      return tagDepth[t] >= 50 ? '' : match;
+    }
+    tagDepth[t]++;
+    return tagDepth[t] > 50 ? '' : match;
+  });
+
+  const $ = cheerio.load(flat);
   // why: CMP-specific selectors — Readability doesn't know about OneTrust, CookieBot, etc.
   $(
     '.cookie-consent, .cookie-banner, .cookie-bar, #cookie-notice, #onetrust-banner-sdk, ' +
@@ -71,6 +99,11 @@ export function extractReadable(html, _url) {
     const reader = new Readability(doc);
     // SEC-AUDIT: timeout prevents infinite loop on malformed HTML (GAP-5)
     // Readability is synchronous but can spin on crafted input.
+    // B-H3 fix: post-parse Date.now() check catches slow-but-finishing parses.
+    // For true infinite loops, the 1MB size gate + _preCleanHtml nesting
+    // reduction provides the primary defense. extractReadable is sync —
+    // Worker-based termination would require async cascade through the
+    // entire format pipeline (formatOutput → formatJson → formatMarkdown).
     // 10s is generous — real articles parse in <1s.
     const start = Date.now();
     const result = reader.parse();
