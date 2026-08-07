@@ -105,17 +105,34 @@ export async function fetchRobotsTxt(baseUrl) {
  * Convert a robots.txt path pattern to a regex.
  * Per RFC 9309 §2.2.2: `*` matches any sequence, `$` anchors to path end.
  * Cached — avoids redundant compilation on high-traffic BFS crawls.
+ *
+ * SECURITY: untrusted patterns are capped at MAX_WILDCARDS wildcards to prevent
+ * ReDoS — a malicious server can send patterns like `/*a*a*a*a*a*a*a*a*a*a`
+ * that generate catastrophic backtracking in linear-time JS regex engines.
+ * Patterns exceeding the cap have excess `*` replaced with `.{0,200}` (bounded match).
+ *
  * @param {string} pattern - robots.txt path pattern (e.g. "/tmp/*", "/*.php$")
  * @returns {RegExp} Compiled regex
  */
 const _regexCache = new Map();
+const MAX_WILDCARDS = 5;
 function _patternToRegex(pattern) {
   const cached = _regexCache.get(pattern);
   if (cached) return cached;
   // Escape all regex metacharacters except * and $
   let re = pattern.replace(/[-/\\^$?.+()[\]{}]/g, '\\$&');
-  // Convert robots.txt * to regex .*
-  re = re.replace(/\*/g, '.*');
+  // SECURITY: cap wildcards — excess `*` get bounded match to prevent ReDoS
+  const starCount = (re.match(/\*/g) || []).length;
+  if (starCount > MAX_WILDCARDS) {
+    // Replace excess wildcards with bounded match (first MAX_WILDCARDS stay, rest become .{0,200})
+    let count = 0;
+    re = re.replace(/\*/g, () => {
+      count++;
+      return count <= MAX_WILDCARDS ? '.*' : '.{0,200}';
+    });
+  } else {
+    re = re.replace(/\*/g, '.*');
+  }
   // $ at end means match path end; otherwise implicit prefix match
   if (re.endsWith('\\$')) {
     re = re.slice(0, -2) + '$';
