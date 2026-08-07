@@ -458,7 +458,7 @@ kill %1
 
 ## 📋 Pre-Release Checklist
 
-- [ ] All TF tests pass (TF-01 through TF-26)
+- [ ] All TF tests pass (TF-01 through TF-26, including session lifecycle in session.test.mjs)
 - [ ] All ER tests pass (manual where applicable)
 - [ ] At least one CQ test passes with real-world content
 - [ ] PT-01 and PT-02 show acceptable memory usage
