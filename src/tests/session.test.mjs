@@ -23,6 +23,7 @@ import {
   _listRemainingSessions,
   _dirSize,
   _ensureParentDirs,
+  sweepSessions,
 } from '../lib/session.mjs';
 
 // ─── Isolated temp directory for tests ───────────────────────────────────────
@@ -347,5 +348,255 @@ describe('_ensureParentDirs', () => {
   it('does not throw (SESSIONS_DIR exists or is created)', () => {
     // _ensureParentDirs runs at module load — just verify it didn't crash
     assert.ok(fs.existsSync(SESSIONS_DIR));
+  });
+});
+
+// ─── sweepSessions ──────────────────────────────────────────────────────────
+describe('sweepSessions', () => {
+  // why: use isolated temp dirs for every sweep test — never touch real sessions
+  let sweepDir;
+  const now = Date.now();
+
+  before(() => {
+    sweepDir = path.join(testDir, `sweep-${now}`);
+    fs.mkdirSync(sweepDir, { recursive: true });
+  });
+
+  after(() => {
+    try {
+      fs.rmSync(sweepDir, { recursive: true, force: true });
+    } catch {}
+  });
+
+  it('returns empty result for nonexistent dir', () => {
+    const r = sweepSessions({ dir: `/tmp/nonexistent-sweep-${now}` });
+    assert.deepEqual(r, { swept: 0, kept: 0, errors: 0 });
+  });
+
+  it('sweeps expired session (mtime 25h ago)', () => {
+    const dir = path.join(sweepDir, 'expired1');
+    fs.mkdirSync(dir, { recursive: true });
+    const expiredTime = now - 25 * 3600_000; // 25h ago
+    fs.utimesSync(dir, new Date(expiredTime), new Date(expiredTime));
+
+    const r = sweepSessions({ dir: sweepDir });
+    assert.ok(r.swept >= 1, `expected swept >= 1, got ${r.swept}`);
+    assert.ok(!fs.existsSync(dir), 'expired dir should be removed');
+  });
+
+  it('keeps fresh session', () => {
+    const dir = path.join(sweepDir, 'fresh1');
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'f.txt'), '{}');
+
+    const r = sweepSessions({ dir: sweepDir });
+    assert.ok(fs.existsSync(dir), 'fresh dir should remain');
+  });
+
+  it('active expired session IS removed by TTL (stale active = leaked resource)', () => {
+    const dir = path.join(sweepDir, 'active-expired');
+    fs.mkdirSync(dir, { recursive: true });
+    const expiredTime = now - 25 * 3600_000;
+    fs.utimesSync(dir, new Date(expiredTime), new Date(expiredTime));
+    markSessionActive('active-expired');
+
+    try {
+      const r = sweepSessions({ dir: sweepDir });
+      // plan: "Active sessions ARE subject to TTL (stale active session = leaked resource)"
+      // TTL phase doesn't filter by active — it checks age only
+      assert.ok(!fs.existsSync(dir), 'active expired dir should be removed by TTL');
+      assert.ok(r.swept >= 1, `expected swept >= 1, got ${r.swept}`);
+    } finally {
+      markSessionInactive('active-expired');
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {}
+    }
+  });
+
+  it('LRU eviction: skips active in evictable set', () => {
+    const lruDir = path.join(sweepDir, 'lru-active');
+    fs.mkdirSync(lruDir, { recursive: true });
+
+    // Create 3 sessions with staggered mtime, MAX=2
+    // Active session is oldest — should be skipped, next-oldest evicted
+    createTestSession(lruDir, 'lru-old', { mtimeMs: now - 3000 });
+    createTestSession(lruDir, 'lru-mid', { mtimeMs: now - 2000 });
+    createTestSession(lruDir, 'lru-new', { mtimeMs: now - 1000 });
+    markSessionActive('lru-old');
+
+    try {
+      const saved = process.env.PAGEHAUL_SESSION_MAX;
+      try {
+        process.env.PAGEHAUL_SESSION_MAX = '2';
+        const r = sweepSessions({ dir: lruDir });
+        // 3 sessions, MAX=2, oldest is active → evict mid
+        assert.equal(r.swept, 1, `expected 1 swept, got ${r.swept}`);
+        assert.ok(!fs.existsSync(path.join(lruDir, 'lru-mid')), 'mid should be removed');
+        assert.ok(fs.existsSync(path.join(lruDir, 'lru-old')), 'active old should remain');
+        assert.ok(fs.existsSync(path.join(lruDir, 'lru-new')), 'new should remain');
+      } finally {
+        if (saved !== undefined) process.env.PAGEHAUL_SESSION_MAX = saved;
+        else delete process.env.PAGEHAUL_SESSION_MAX;
+      }
+    } finally {
+      markSessionInactive('lru-old');
+      try {
+        fs.rmSync(lruDir, { recursive: true, force: true });
+      } catch {}
+    }
+  });
+
+  it('LRU eviction: 12 sessions with MAX=10', () => {
+    const lruDir = path.join(sweepDir, 'lru-overflow');
+    fs.mkdirSync(lruDir, { recursive: true });
+
+    for (let i = 0; i < 12; i++) {
+      createTestSession(lruDir, `sess-${String(i).padStart(2, '0')}`, {
+        mtimeMs: now - (12 - i) * 1000, // oldest first: sess-00 oldest
+      });
+    }
+
+    const saved = process.env.PAGEHAUL_SESSION_MAX;
+    try {
+      process.env.PAGEHAUL_SESSION_MAX = '10';
+      const r = sweepSessions({ dir: lruDir });
+      assert.equal(r.swept, 2, `expected 2 swept, got ${r.swept}`);
+      // oldest 2 (sess-00, sess-01) should be gone
+      assert.ok(!fs.existsSync(path.join(lruDir, 'sess-00')), 'oldest should be removed');
+      assert.ok(!fs.existsSync(path.join(lruDir, 'sess-01')), '2nd oldest should be removed');
+      assert.ok(fs.existsSync(path.join(lruDir, 'sess-02')), '3rd should remain');
+    } finally {
+      if (saved !== undefined) process.env.PAGEHAUL_SESSION_MAX = saved;
+      else delete process.env.PAGEHAUL_SESSION_MAX;
+      try {
+        fs.rmSync(lruDir, { recursive: true, force: true });
+      } catch {}
+    }
+  });
+
+  it('symlinks are skipped', () => {
+    const symDir = path.join(sweepDir, 'symlink-test');
+    fs.mkdirSync(symDir, { recursive: true });
+    const realTarget = path.join(symDir, 'real-target');
+    fs.mkdirSync(realTarget, { recursive: true });
+    fs.writeFileSync(path.join(realTarget, 'f.txt'), '{}');
+    const link = path.join(symDir, 'fake-session');
+    fs.symlinkSync(realTarget, link);
+
+    sweepSessions({ dir: symDir });
+    assert.ok(fs.existsSync(link), 'symlink should be untouched');
+    assert.ok(fs.existsSync(realTarget), 'real target should be untouched');
+  });
+
+  it('TTL=0 disables age sweep (LRU only)', () => {
+    const ttlDir = path.join(sweepDir, 'ttl-zero');
+    fs.mkdirSync(ttlDir, { recursive: true });
+
+    createTestSession(ttlDir, 'old-sess', { mtimeMs: now - 25 * 3600_000 });
+    createTestSession(ttlDir, 'mid-sess', { mtimeMs: now - 2000 });
+    createTestSession(ttlDir, 'new-sess', { mtimeMs: now - 1000 });
+
+    const saved = process.env.PAGEHAUL_SESSION_TTL_HOURS;
+    const savedMax = process.env.PAGEHAUL_SESSION_MAX;
+    try {
+      process.env.PAGEHAUL_SESSION_TTL_HOURS = '0';
+      process.env.PAGEHAUL_SESSION_MAX = '2';
+      const r = sweepSessions({ dir: ttlDir });
+      assert.equal(r.swept, 1, `expected 1 swept (LRU only), got ${r.swept}`);
+      assert.ok(!fs.existsSync(path.join(ttlDir, 'old-sess')), 'oldest LRU should be removed');
+      assert.ok(fs.existsSync(path.join(ttlDir, 'mid-sess')), 'mid should remain');
+      assert.ok(fs.existsSync(path.join(ttlDir, 'new-sess')), 'new should remain');
+    } finally {
+      if (saved !== undefined) process.env.PAGEHAUL_SESSION_TTL_HOURS = saved;
+      else delete process.env.PAGEHAUL_SESSION_TTL_HOURS;
+      if (savedMax !== undefined) process.env.PAGEHAUL_SESSION_MAX = savedMax;
+      else delete process.env.PAGEHAUL_SESSION_MAX;
+      try {
+        fs.rmSync(ttlDir, { recursive: true, force: true });
+      } catch {}
+    }
+  });
+
+  it('SESSION_MAX=1', () => {
+    const maxDir = path.join(sweepDir, 'max-one');
+    fs.mkdirSync(maxDir, { recursive: true });
+
+    createTestSession(maxDir, 'm-old', { mtimeMs: now - 3000 });
+    createTestSession(maxDir, 'm-mid', { mtimeMs: now - 2000 });
+    createTestSession(maxDir, 'm-new', { mtimeMs: now - 1000 });
+
+    const saved = process.env.PAGEHAUL_SESSION_MAX;
+    try {
+      process.env.PAGEHAUL_SESSION_MAX = '1';
+      const r = sweepSessions({ dir: maxDir });
+      assert.equal(r.swept, 2, `expected 2 swept, got ${r.swept}`);
+      assert.ok(!fs.existsSync(path.join(maxDir, 'm-old')), 'old should be removed');
+      assert.ok(!fs.existsSync(path.join(maxDir, 'm-mid')), 'mid should be removed');
+      assert.ok(fs.existsSync(path.join(maxDir, 'm-new')), 'new should remain');
+    } finally {
+      if (saved !== undefined) process.env.PAGEHAUL_SESSION_MAX = saved;
+      else delete process.env.PAGEHAUL_SESSION_MAX;
+      try {
+        fs.rmSync(maxDir, { recursive: true, force: true });
+      } catch {}
+    }
+  });
+
+  it('dry-run: returns candidates without deleting', () => {
+    const dryDir = path.join(sweepDir, 'dry-run');
+    fs.mkdirSync(dryDir, { recursive: true });
+
+    createTestSession(dryDir, 'dry-a', { mtimeMs: now - 25 * 3600_000 });
+    createTestSession(dryDir, 'dry-b', { mtimeMs: now - 26 * 3600_000 });
+    createTestSession(dryDir, 'dry-c', { mtimeMs: now - 27 * 3600_000 });
+
+    const r = sweepSessions({ dir: dryDir, dryRun: true });
+    assert.equal(r.swept, 0, 'dry-run should not delete');
+    assert.ok(Array.isArray(r.candidates), 'should have candidates array');
+    assert.equal(r.candidates.length, 3, 'all 3 expired should be candidates');
+    assert.ok(fs.existsSync(path.join(dryDir, 'dry-a')), 'dirs should still exist');
+    assert.ok(fs.existsSync(path.join(dryDir, 'dry-b')), 'dirs should still exist');
+    assert.ok(fs.existsSync(path.join(dryDir, 'dry-c')), 'dirs should still exist');
+  });
+
+  it('combined TTL + LRU', () => {
+    const comboDir = path.join(sweepDir, 'combined');
+    fs.mkdirSync(comboDir, { recursive: true });
+
+    // 12 sessions: 3 expired (25-27h ago), 9 fresh (staggered recent)
+    createTestSession(comboDir, 'c-old-a', { mtimeMs: now - 27 * 3600_000 });
+    createTestSession(comboDir, 'c-old-b', { mtimeMs: now - 26 * 3600_000 });
+    createTestSession(comboDir, 'c-old-c', { mtimeMs: now - 25.5 * 3600_000 });
+    for (let i = 0; i < 9; i++) {
+      createTestSession(comboDir, `c-fresh-${i}`, {
+        mtimeMs: now - (9 - i) * 1000,
+      });
+    }
+
+    const saved = process.env.PAGEHAUL_SESSION_MAX;
+    try {
+      process.env.PAGEHAUL_SESSION_MAX = '10';
+      const r = sweepSessions({ dir: comboDir });
+      // 12 total, MAX=10: LRU counts ALL valid sessions (not post-TTL remaining)
+      // 12 - MAX = 2 LRU evictions + 3 TTL = 5 total swept
+      assert.equal(r.swept, 5, `expected 5 swept (3 TTL + 2 LRU), got ${r.swept}`);
+      assert.ok(!fs.existsSync(path.join(comboDir, 'c-old-a')), 'expired should be removed');
+      assert.ok(!fs.existsSync(path.join(comboDir, 'c-old-b')), 'expired should be removed');
+      assert.ok(!fs.existsSync(path.join(comboDir, 'c-old-c')), 'expired should be removed');
+      // 2 oldest non-active fresh sessions also evicted (LRU)
+      assert.ok(!fs.existsSync(path.join(comboDir, 'c-fresh-0')), 'oldest fresh evicted by LRU');
+      assert.ok(
+        !fs.existsSync(path.join(comboDir, 'c-fresh-1')),
+        '2nd oldest fresh evicted by LRU',
+      );
+      assert.ok(fs.existsSync(path.join(comboDir, 'c-fresh-2')), 'remaining fresh should exist');
+    } finally {
+      if (saved !== undefined) process.env.PAGEHAUL_SESSION_MAX = saved;
+      else delete process.env.PAGEHAUL_SESSION_MAX;
+      try {
+        fs.rmSync(comboDir, { recursive: true, force: true });
+      } catch {}
+    }
   });
 });

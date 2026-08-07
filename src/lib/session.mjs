@@ -212,6 +212,109 @@ export function _dirSize(dir, depth = 0) {
   return total;
 }
 
+// ─── SWEEP ───────────────────────────────────────────────────────────────────
+
+/**
+ * Sweep sessions: TTL expiration then LRU eviction.
+ * Fully synchronous — bounded by tmpfs ceiling in Docker (~100ms for 50-100 sessions).
+ *
+ * @param {Object} [opts]
+ * @param {(msg: string) => void} [opts.log] - Logger (default: console.warn)
+ * @param {string} [opts.dir] - Override SESSIONS_DIR (test isolation)
+ * @param {boolean} [opts.dryRun] - Return candidates without deleting
+ * @returns {{ swept: number, kept: number, errors: number, candidates?: string[] }}
+ * @throws {Error} On precondition failures (root guard, sweep disabled)
+ */
+export function sweepSessions(opts = {}) {
+  const { log = console.warn, dir = SESSIONS_DIR, dryRun = false } = opts;
+
+  // Precondition checks — throw on failure (consistent error contract)
+  if (_getSweepDisabled()) throw new Error('Session sweep is disabled');
+  if (_isRoot && !SESSION_SWEEP_ALLOW_ROOT) throw new Error('Session sweep not allowed as root');
+
+  // ENOENT-safe readdir
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch (err) {
+    if (err.code === 'ENOENT') return { swept: 0, kept: 0, errors: 0 };
+    throw err;
+  }
+
+  // Filter: directories only (no symlinks), valid session names
+  const allValid = entries
+    .filter((d) => d.isDirectory() && !d.isSymbolicLink())
+    .filter((d) => SESSION_NAME_RE.test(d.name))
+    .map((d) => ({
+      name: d.name,
+      dir: path.join(dir, d.name),
+      mtimeMs: 0,
+      active: _activeSessions.has(d.name),
+    }));
+
+  // Stat all sessions (ENOENT-safe) and cache mtimeMs for Phase 2 sort
+  const sessions = [];
+  for (const s of allValid) {
+    let stat;
+    try {
+      stat = fs.lstatSync(s.dir);
+    } catch (err) {
+      if (err.code === 'ENOENT') continue; // dir deleted concurrently — skip
+      throw err;
+    }
+    s.mtimeMs = stat.mtimeMs;
+    sessions.push(s);
+  }
+
+  // Phase 1: TTL expiration — remove sessions older than _getTtlMs()
+  // Active sessions ARE subject to TTL (stale active session = leaked resource)
+  const ttlMs = _getTtlMs();
+  const ttlCandidates = [];
+  const remaining = [];
+  for (const s of sessions) {
+    const ageMs = Date.now() - s.mtimeMs;
+    if (ttlMs > 0 && ageMs > ttlMs) {
+      ttlCandidates.push(s.name);
+    } else {
+      remaining.push(s);
+    }
+  }
+
+  // Phase 2: LRU eviction — if total valid sessions > MAX, evict oldest NON-ACTIVE
+  // Active sessions count toward MAX (prevent unbounded growth) but are never evicted
+  const max = _getMaxSessions();
+  const lruCandidates = [];
+  if (sessions.length > max) {
+    // count ALL valid sessions, not just remaining
+    const evictable = remaining.filter((s) => !s.active); // only non-active can be evicted
+    evictable.sort((a, b) => a.mtimeMs - b.mtimeMs); // oldest first, no syscalls
+    const need = sessions.length - max; // how many to evict
+    const toEvict = evictable.slice(0, need);
+    lruCandidates.push(...toEvict.map((e) => e.name));
+  }
+
+  const allCandidates = [...ttlCandidates, ...lruCandidates];
+
+  // Dry-run: return candidates without deleting
+  if (dryRun) {
+    log(`[session] dry-run: ${allCandidates.length} candidates`);
+    return { swept: 0, kept: remaining.length, errors: 0, candidates: allCandidates };
+  }
+
+  // Execute deletion
+  let errors = 0;
+  for (const name of allCandidates) {
+    try {
+      fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+      log(`[session] swept: ${name}`);
+    } catch {
+      errors++;
+    }
+  }
+
+  return { swept: allCandidates.length - errors, kept: remaining.length, errors };
+}
+
 // ─── SESSION DIRECTORY ───────────────────────────────────────────────────────
 
 /**
