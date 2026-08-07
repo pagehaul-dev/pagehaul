@@ -292,6 +292,12 @@ async function _fetchLightImpl(url, options = {}) {
   };
 
   const response = await followRedirects(url, (u) => {
+    // why: close previous dispatcher to release connection pool before reassigning.
+    // ProxyAgent handles its own DNS — only close custom Agent instances.
+    const prev = fetchOpts.dispatcher;
+    if (prev && typeof prev.close === 'function' && !(prev.constructor?.name === 'ProxyAgent')) {
+      prev.close();
+    }
     fetchOpts.dispatcher = _buildDispatcher(u);
     return fetch(u, fetchOpts);
   });

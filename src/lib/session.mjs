@@ -298,7 +298,12 @@ export function sweepSessions(opts = {}) {
   // Dry-run: return candidates without deleting
   if (dryRun) {
     log(`[session] dry-run: ${allCandidates.length} candidates`);
-    return { swept: 0, kept: remaining.length, errors: 0, candidates: allCandidates };
+    return {
+      swept: 0,
+      kept: sessions.length - allCandidates.length,
+      errors: 0,
+      candidates: allCandidates,
+    };
   }
 
   // Execute deletion
@@ -409,6 +414,7 @@ export function getSessionDir(name) {
   const dir = path.join(SESSIONS_DIR, name);
 
   // Creation-time cap: evict if at or over limit
+  const maxSessions = _getMaxSessions();
   try {
     const entries = fs.readdirSync(SESSIONS_DIR, { withFileTypes: true });
     const validSessions = entries.filter(
@@ -419,7 +425,7 @@ export function getSessionDir(name) {
         !_activeSessions.has(d.name),
     );
 
-    if (validSessions.length >= _getMaxSessions()) {
+    if (validSessions.length >= maxSessions) {
       // why: stat + sort for LRU eviction — pick oldest non-active to remove
       const withMtime = validSessions
         .map((d) => {
@@ -436,7 +442,7 @@ export function getSessionDir(name) {
       withMtime.sort((a, b) => a.mtimeMs - b.mtimeMs);
 
       // evict until below cap
-      const toEvict = withMtime.slice(0, withMtime.length - _getMaxSessions() + 1);
+      const toEvict = withMtime.slice(0, withMtime.length - maxSessions + 1);
       for (const victim of toEvict) {
         try {
           fs.rmSync(path.join(SESSIONS_DIR, victim.name), {
