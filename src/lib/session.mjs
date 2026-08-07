@@ -315,6 +315,85 @@ export function sweepSessions(opts = {}) {
   return { swept: allCandidates.length - errors, kept: remaining.length, errors };
 }
 
+// ─── LIST ────────────────────────────────────────────────────────────────────
+
+/**
+ * Format age from milliseconds to human-readable string.
+ * @param {number} ageMs - Age in milliseconds
+ * @returns {string} e.g. "5m", "3h", "2d"
+ */
+function _formatAge(ageMs) {
+  const seconds = Math.floor(ageMs / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  return `${days}d`;
+}
+
+/**
+ * Format bytes to human-readable size.
+ * @param {number} bytes
+ * @returns {string} e.g. "12KB", "1.5MB"
+ */
+function _formatSize(bytes) {
+  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+}
+
+/**
+ * List sessions with metadata.
+ * @param {Object} [opts]
+ * @param {boolean} [opts.all] - Include active sessions (default: false)
+ * @param {string} [opts.dir] - Override SESSIONS_DIR (test isolation)
+ * @returns {Array<{name: string, age: string, size: string, sizeBytes: number, active: boolean}>}
+ */
+export function listSessions(opts = {}) {
+  const { all = false, dir = SESSIONS_DIR } = opts;
+
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  }
+
+  const now = Date.now();
+  const result = [];
+
+  for (const d of entries) {
+    if (!d.isDirectory() || d.isSymbolicLink()) continue;
+    if (!SESSION_NAME_RE.test(d.name)) continue;
+
+    const sessionDir = path.join(dir, d.name);
+    let stat;
+    try {
+      stat = fs.lstatSync(sessionDir);
+    } catch (err) {
+      if (err.code === 'ENOENT') continue;
+      throw err;
+    }
+
+    const active = _activeSessions.has(d.name);
+    if (active && !all) continue; // filter out active unless --all
+
+    const sizeBytes = _dirSize(sessionDir);
+    result.push({
+      name: d.name,
+      age: _formatAge(now - stat.mtimeMs),
+      size: _formatSize(sizeBytes),
+      sizeBytes,
+      active,
+    });
+  }
+
+  return result;
+}
+
 // ─── SESSION DIRECTORY ───────────────────────────────────────────────────────
 
 /**
@@ -385,12 +464,16 @@ export function getSessionDir(name) {
 
 /**
  * Delete a session directory and all stored state.
+ * Throws if session is currently active (held by Chromium or other consumer).
  * @param {string} name - Session name
+ * @throws {Error} If session is active or name is invalid
  */
 export function clearSession(name) {
   _validateSessionName(name);
-  const dir = path.join(SESSIONS_DIR, name);
-  if (fs.existsSync(dir)) {
-    fs.rmSync(dir, { recursive: true, force: true });
+  if (_activeSessions.has(name)) {
+    throw new Error(`Cannot clear active session: "${name}" — session is in use`);
   }
+  const dir = path.join(SESSIONS_DIR, name);
+  // why: rmSync force:true absorbs ENOENT atomically — replaces existsSync→rmSync TOCTOU race
+  fs.rmSync(dir, { recursive: true, force: true });
 }

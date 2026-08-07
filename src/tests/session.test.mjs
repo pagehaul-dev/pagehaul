@@ -24,6 +24,7 @@ import {
   _dirSize,
   _ensureParentDirs,
   sweepSessions,
+  listSessions,
 } from '../lib/session.mjs';
 
 // ─── Isolated temp directory for tests ───────────────────────────────────────
@@ -122,6 +123,21 @@ describe('clearSession', () => {
   it('is idempotent — clearing nonexistent session is safe', () => {
     clearSession('nonexistent-session-xyz');
     // no throw = pass
+  });
+
+  it('throws on active session', () => {
+    const name = `test-clear-active-${Date.now()}`;
+    const dir = getSessionDir(name);
+    markSessionActive(name);
+    try {
+      assert.throws(() => clearSession(name), /Cannot clear active session/);
+      assert.ok(fs.existsSync(dir), 'active dir should NOT be deleted');
+    } finally {
+      markSessionInactive(name);
+      try {
+        clearSession(name);
+      } catch {}
+    }
   });
 });
 
@@ -598,5 +614,95 @@ describe('sweepSessions', () => {
         fs.rmSync(comboDir, { recursive: true, force: true });
       } catch {}
     }
+  });
+});
+
+// ─── listSessions ───────────────────────────────────────────────────────────
+describe('listSessions', () => {
+  it('returns empty array for nonexistent dir', () => {
+    const result = listSessions({ dir: `/tmp/nonexistent-list-${Date.now()}` });
+    assert.deepEqual(result, []);
+  });
+
+  it('lists sessions with age and size', () => {
+    const listDir = path.join(testDir, 'list-sess');
+    fs.mkdirSync(listDir, { recursive: true });
+    createTestSession(listDir, 'ls-one', { mtimeMs: Date.now() - 5 * 60_000 }); // 5m ago
+
+    const result = listSessions({ dir: listDir });
+    assert.equal(result.length, 1);
+    assert.equal(result[0].name, 'ls-one');
+    assert.ok(result[0].age.includes('m'), `age should contain "m", got: ${result[0].age}`);
+    assert.ok(result[0].sizeBytes > 0, `sizeBytes should be > 0, got: ${result[0].sizeBytes}`);
+    assert.equal(result[0].active, false);
+  });
+
+  it('filters out active sessions by default', () => {
+    const listDir = path.join(testDir, 'list-active');
+    fs.mkdirSync(listDir, { recursive: true });
+    createTestSession(listDir, 'ls-active');
+    createTestSession(listDir, 'ls-inactive');
+    markSessionActive('ls-active');
+
+    try {
+      const result = listSessions({ dir: listDir });
+      const names = result.map((s) => s.name);
+      assert.ok(!names.includes('ls-active'), 'active session hidden by default');
+      assert.ok(names.includes('ls-inactive'), 'inactive session shown');
+    } finally {
+      markSessionInactive('ls-active');
+    }
+  });
+
+  it('--all includes active sessions', () => {
+    const listDir = path.join(testDir, 'list-all');
+    fs.mkdirSync(listDir, { recursive: true });
+    createTestSession(listDir, 'ls-a-all');
+    createTestSession(listDir, 'ls-b-all');
+    markSessionActive('ls-a-all');
+
+    try {
+      const result = listSessions({ dir: listDir, all: true });
+      const names = result.map((s) => s.name);
+      assert.ok(names.includes('ls-a-all'), 'active session shown with --all');
+      assert.ok(names.includes('ls-b-all'), 'inactive session also shown');
+      const activeEntry = result.find((s) => s.name === 'ls-a-all');
+      assert.equal(activeEntry.active, true);
+    } finally {
+      markSessionInactive('ls-a-all');
+    }
+  });
+
+  it('skips symlinks', () => {
+    const listDir = path.join(testDir, 'list-link');
+    fs.mkdirSync(listDir, { recursive: true });
+    const realDir = path.join(listDir, 'real-ls');
+    fs.mkdirSync(realDir);
+    fs.writeFileSync(path.join(realDir, 'f.json'), '{}');
+    fs.symlinkSync(realDir, path.join(listDir, 'link-ls'));
+
+    const result = listSessions({ dir: listDir });
+    const names = result.map((s) => s.name);
+    assert.ok(names.includes('real-ls'));
+    assert.ok(!names.includes('link-ls'));
+  });
+
+  it('age formatting: 25h ago = "1d"', () => {
+    const listDir = path.join(testDir, 'list-age');
+    fs.mkdirSync(listDir, { recursive: true });
+    createTestSession(listDir, 'age-old', { mtimeMs: Date.now() - 25 * 3600_000 });
+
+    const result = listSessions({ dir: listDir });
+    assert.equal(result[0].age, '1d');
+  });
+
+  it('opts.dir override works', () => {
+    const customDir = path.join(testDir, 'list-custom');
+    fs.mkdirSync(customDir, { recursive: true });
+    createTestSession(customDir, 'custom-sess');
+
+    const result = listSessions({ dir: customDir });
+    assert.equal(result.length, 1);
+    assert.equal(result[0].name, 'custom-sess');
   });
 });
