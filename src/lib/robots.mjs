@@ -104,10 +104,14 @@ export async function fetchRobotsTxt(baseUrl) {
 /**
  * Convert a robots.txt path pattern to a regex.
  * Per RFC 9309 §2.2.2: `*` matches any sequence, `$` anchors to path end.
+ * Cached — avoids redundant compilation on high-traffic BFS crawls.
  * @param {string} pattern - robots.txt path pattern (e.g. "/tmp/*", "/*.php$")
  * @returns {RegExp} Compiled regex
  */
+const _regexCache = new Map();
 function _patternToRegex(pattern) {
+  const cached = _regexCache.get(pattern);
+  if (cached) return cached;
   // Escape all regex metacharacters except * and $
   let re = pattern.replace(/[-/\\^$?.+()[\]{}]/g, '\\$&');
   // Convert robots.txt * to regex .*
@@ -116,7 +120,9 @@ function _patternToRegex(pattern) {
   if (re.endsWith('\\$')) {
     re = re.slice(0, -2) + '$';
   }
-  return new RegExp(`^${re}`);
+  const regex = new RegExp(`^${re}`);
+  _regexCache.set(pattern, regex);
+  return regex;
 }
 
 /**

@@ -595,8 +595,7 @@ async function main() {
         const { sweepSessions } = await import('./session.mjs');
         const r = sweepSessions({ log, dryRun: !!cli['dry-run'] });
         if (cli['dry-run']) {
-          log(`[session] dry-run: ${(r.candidates || []).length} candidates`);
-          for (const name of r.candidates || []) log(`  ${name}`);
+          for (const name of r.candidates) log(`  ${name}`);
         } else {
           log(`[session] swept: ${r.swept} | kept: ${r.kept} | errors: ${r.errors}`);
         }
