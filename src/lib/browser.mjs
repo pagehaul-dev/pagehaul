@@ -506,8 +506,9 @@ export async function extractFromContext(context, url, opts = {}) {
       try {
         real = validatePath(dir);
       } catch {
+        // why: return content even when screenshot path is blocked — screenshot is debug aid, not required
         console.error('[screenshot] blocked — path is outside allowed directories');
-        return;
+        return { content: html, finalUrl: resolvedUrl };
       }
       {
         const domain = new URL(url).hostname.replace(/^www\./, '');
