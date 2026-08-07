@@ -117,6 +117,7 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 - Cache is stored locally in `src/.cache/`
 - No network calls beyond the URLs you explicitly provide
 - No API keys, no account system, no auth tokens stored
+- **Session data at rest**: Persistent browser sessions (`--session`) store cookies, localStorage, and cache in `~/.pagehaul/sessions/<name>/`. Directories use 0o700 permissions (owner-only). TTL-based sweep deletes sessions older than `PAGEHAUL_SESSION_TTL_HOURS` (default 24h). LRU eviction caps total sessions at `PAGEHAUL_SESSION_MAX` (default 10). `session-sweep` and `session-list` CLI commands provide manual management. Sessions held by active Chromium instances are protected from deletion via an in-use registry.
 
 ### Server Hardening
 - **In-flight dedup failure isolation**: When a deduplicated request fails, the dedup key is deleted so subsequent waiters retry independently instead of sharing the rejection (GAP-3)
