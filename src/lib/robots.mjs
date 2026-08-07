@@ -102,9 +102,28 @@ export async function fetchRobotsTxt(baseUrl) {
 }
 
 /**
+ * Convert a robots.txt path pattern to a regex.
+ * Per RFC 9309 §2.2.2: `*` matches any sequence, `$` anchors to path end.
+ * @param {string} pattern - robots.txt path pattern (e.g. "/tmp/*", "/*.php$")
+ * @returns {RegExp} Compiled regex
+ */
+function _patternToRegex(pattern) {
+  // Escape all regex metacharacters except * and $
+  let re = pattern.replace(/[-/\\^$?.+()[\]{}]/g, '\\$&');
+  // Convert robots.txt * to regex .*
+  re = re.replace(/\*/g, '.*');
+  // $ at end means match path end; otherwise implicit prefix match
+  if (re.endsWith('\\$')) {
+    re = re.slice(0, -2) + '$';
+  }
+  return new RegExp(`^${re}`);
+}
+
+/**
  * Check if a URL is allowed by robots.txt rules.
  * Per RFC 9309: most-specific rule (longest path prefix) wins.
  * If allow and disallow match at equal length, allow wins.
+ * Supports `*` (any chars) and `$` (end anchor) per RFC 9309 §2.2.2.
  * @param {string} url - Full URL to check
  * @param {Object} rules - Rules from fetchRobotsTxt()
  * @returns {boolean} true if allowed (default: allowed)
@@ -119,28 +138,28 @@ export function isAllowed(url, rules) {
     return true;
   }
 
-  // why: RFC 9309 — longest matching prefix wins across both allow and disallow
-  let bestMatch = null;
+  // why: RFC 9309 — longest matching prefix wins across both allow and disallow.
+  // Use pattern length as the "specificity" metric — longer patterns are more specific.
   let bestLen = -1;
   let bestType = null; // 'allow' or 'disallow'
 
   for (const rule of rules.allow) {
-    if (path.startsWith(rule) && rule.length > bestLen) {
+    const re = _patternToRegex(rule);
+    if (re.test(path) && rule.length > bestLen) {
       bestLen = rule.length;
       bestType = 'allow';
-      bestMatch = rule;
     }
   }
   for (const rule of rules.disallow) {
-    if (path.startsWith(rule) && rule.length > bestLen) {
+    const re = _patternToRegex(rule);
+    if (re.test(path) && rule.length > bestLen) {
       bestLen = rule.length;
       bestType = 'disallow';
-      bestMatch = rule;
     }
   }
 
   // No match = allowed by default
-  if (!bestMatch) return true;
+  if (bestType === null) return true;
   // Equal-length allow wins over disallow (RFC 9309 §2.1)
   return bestType === 'allow';
 }
