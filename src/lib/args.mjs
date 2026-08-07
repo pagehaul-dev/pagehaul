@@ -34,6 +34,8 @@ const SUBCOMMANDS = new Set([
   'config',
   'completion',
   'init',
+  'session-sweep',
+  'session-list',
 ]);
 
 // why: backward compat — old modal flags mapped to subcommands with deprecation warnings
@@ -45,6 +47,7 @@ const DEPRECATED_FLAGS = {
 
 // why: every valid --flag the CLI accepts — unknown flags silently fail (e.g. typo --tiem=ultralight)
 const KNOWN_FLAGS = new Set([
+  'all',
   'tier',
   'format',
   'browser',
@@ -87,6 +90,7 @@ const KNOWN_FLAGS = new Set([
   'host',
   'port',
   'delay',
+  'dry-run',
   'raw',
   'path',
 ]);
