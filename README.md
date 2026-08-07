@@ -100,7 +100,7 @@ node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=
 | **Proxy rotation** | File-based proxy lists with round-robin. HTTP and SOCKS5. |
 | **Multiple output formats** | Markdown (default), HTML, JSON. |
 | **Cross-platform** | Linux, macOS, Android/Termux (2.7GB RAM minimum). |
-| **Session persistence** | `--session` preserves cookies/login state across scrapes. |
+| **Session persistence** | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction, `session-sweep`/`session-list` management. |
 
 ---
 
@@ -225,6 +225,8 @@ pagehaul doctor                                    # Environment diagnostics
 pagehaul config                                    # Show resolved configuration
 pagehaul init                                      # Create default config file
 pagehaul completion <shell>                        # Shell completions (bash/zsh/fish)
+pagehaul session-sweep                             # Clean up expired/excess sessions
+pagehaul session-list                              # List session directories
 ```
 
 ### Common Flags
@@ -241,6 +243,8 @@ pagehaul completion <shell>                        # Shell completions (bash/zsh
 | `--timeout=<ms>` | Request timeout (default: 15000) |
 | `--verbose` | Show tier escalation and timing |
 | `--screenshot` | Save full-page PNG (browser tiers) |
+| `--session=<name>` | Persistent browser session (cookies/state survive) |
+| `--session-clear` | Delete session directory before starting |
 
 Full options: `pagehaul --help` | See [CONFIGURATION.md](docs/CONFIGURATION.md) for config file options.
 
@@ -311,6 +315,7 @@ Or use docker compose: `docker compose up pagehaul-lite`
 - [ ] Publish to npm (v0.2.0)
 - [ ] Docker images published to GitHub Container Registry
 - [x] Session persistence for multi-turn crawl state
+- [x] Session lifecycle management (TTL, LRU, sweep, list)
 - [ ] TypeScript type declarations (standalone)
 - [ ] CLI subcommand migration for cleaner UX
 - [x] WAF detection and tier fallback
