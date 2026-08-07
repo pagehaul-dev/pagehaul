@@ -10,7 +10,7 @@ Three entry points sharing one pipeline: CLI (`scrape.mjs`), HTTP (`serve.mjs`),
 
 ```
 CLI: scrape.sh → scrape.mjs → engine.mjs → [Tier 0..3] → format.mjs → stdout
-HTTP: serve.mjs → [/scrape|/crawl|/extract|/health] → shared pipeline
+HTTP: serve.mjs → [/scrape|/crawl|/extract|/map|/health] → shared pipeline
 MCP: lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 Shared constants: constants.mjs (MAX_HOPS, MAX_BODY_SIZE)
 ```
@@ -53,6 +53,7 @@ Agents MUST follow these rules for all git operations. No exceptions.
 - Branch naming: `git checkout -b <type>/<short-description>`
 - Valid prefixes: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`, `perf/`, `test/`, `ci/`
 - Example: `git checkout -b feat/proxy-support` or `fix/ssrf-ipv6-bypass`
+- **Pre-commit hook enforces this** — commits to `main`/`master` are blocked by `.githooks/pre-commit` via `git symbolic-ref`
 
 ### Commits
 - Use conventional commits: `<type>(<scope>): <description>`
