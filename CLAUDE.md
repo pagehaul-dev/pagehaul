@@ -10,7 +10,7 @@ Three entry points sharing one pipeline: CLI (`scrape.mjs`), HTTP (`serve.mjs`),
 
 ```
 CLI: scrape.sh → scrape.mjs → engine.mjs → [Tier 0..3] → format.mjs → stdout
-HTTP: serve.mjs → [/scrape|/crawl|/extract|/health] → shared pipeline
+HTTP: serve.mjs → [/scrape|/crawl|/extract|/map|/health] → shared pipeline
 MCP: lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 Shared constants: constants.mjs (MAX_HOPS, MAX_BODY_SIZE)
 ```
@@ -53,6 +53,7 @@ Agents MUST follow these rules for all git operations. No exceptions.
 - Branch naming: `git checkout -b <type>/<short-description>`
 - Valid prefixes: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`, `perf/`, `test/`, `ci/`
 - Example: `git checkout -b feat/proxy-support` or `fix/ssrf-ipv6-bypass`
+- **Pre-commit hook enforces this** — commits to `main`/`master` are blocked by `.githooks/pre-commit` via `git symbolic-ref`
 
 ### Commits
 - Use conventional commits: `<type>(<scope>): <description>`
@@ -82,6 +83,8 @@ cd src && npm test                    # Lint + format + ~1009 tests (add PAGEHAU
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
+pagehaul session-sweep                             # Clean up expired/excess sessions
+pagehaul session-list                              # List session directories
 ```
 
 ## Critical Gotchas
@@ -98,6 +101,7 @@ node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke t
 - **Retry counts**: HTTP tiers (ultralight/light) get 2 retries (fast, cheap). Browser tiers (balanced/heavy) get 1 retry (each launches Chromium ~200MB).
 - **pagehaul.mjs** uses `import './scrape.mjs'` (side-effect import) — no error catching wrapper. Errors propagate to process uncaughtException handler.
 - **Test mocking**: `engine.mjs` uses a call-time mock check on `TIER_FETCH` for mock-aware tier lookup; `extract.mjs` uses a `_realExtractStructured` private function wrapped by public `extractStructured` with mock check. New modules needing testability should follow the same call-time mock check pattern.
+- **Session cleanup**: `session.mjs` handles TTL-based sweep + LRU eviction. `markSessionActive`/`markSessionInactive` prevent deletion of sessions held by Chromium. Server sweep is opt-in (`PAGEHAUL_SESSION_SWEEP_ENABLE=1`). Env vars: `PAGEHAUL_SESSION_TTL_HOURS`, `PAGEHAUL_SESSION_MAX`, `PAGEHAUL_SESSION_SWEEP_DISABLE`, `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT`.
 
 ## References
 

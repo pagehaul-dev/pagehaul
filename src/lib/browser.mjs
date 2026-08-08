@@ -506,8 +506,9 @@ export async function extractFromContext(context, url, opts = {}) {
       try {
         real = validatePath(dir);
       } catch {
+        // why: return content even when screenshot path is blocked — screenshot is debug aid, not required
         console.error('[screenshot] blocked — path is outside allowed directories');
-        return;
+        return { content: html, finalUrl: resolvedUrl };
       }
       {
         const domain = new URL(url).hostname.replace(/^www\./, '');
@@ -586,8 +587,11 @@ async function launchScrape(
       if (session) {
         // why: persistent context — preserves cookies/localStorage across scrapes.
         // launchPersistentContext returns context directly (no separate Browser).
-        const { getSessionDir } = await import('./session.mjs');
+        const { getSessionDir, markSessionActive } = await import('./session.mjs');
         const userDataDir = getSessionDir(session);
+        // why: register BEFORE Chromium launch — multi-second launch is an async gap
+        // where the server sweep timer could fire and delete the dir.
+        markSessionActive(session);
         if (!engine.launchPersistentContext) {
           console.warn(`[browser] ${engine.name} doesn't support persistent context, skipping`);
           continue;
@@ -630,6 +634,10 @@ async function launchScrape(
         try {
           await context.close();
         } catch {}
+      }
+      if (session) {
+        const { markSessionInactive } = await import('./session.mjs');
+        markSessionInactive(session); // idempotent — safe if session was never marked
       }
       if (browser) {
         await forceKillChromium(browser);

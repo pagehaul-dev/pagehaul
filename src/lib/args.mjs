@@ -34,6 +34,8 @@ const SUBCOMMANDS = new Set([
   'config',
   'completion',
   'init',
+  'session-sweep',
+  'session-list',
 ]);
 
 // why: backward compat — old modal flags mapped to subcommands with deprecation warnings
@@ -45,6 +47,7 @@ const DEPRECATED_FLAGS = {
 
 // why: every valid --flag the CLI accepts — unknown flags silently fail (e.g. typo --tiem=ultralight)
 const KNOWN_FLAGS = new Set([
+  'all',
   'tier',
   'format',
   'browser',
@@ -87,6 +90,7 @@ const KNOWN_FLAGS = new Set([
   'host',
   'port',
   'delay',
+  'dry-run',
   'raw',
   'path',
 ]);
@@ -212,6 +216,22 @@ Output the completion script to stdout. Redirect to install:
 Creates scrape.config.json in the current directory with
 sensible defaults. Most users don't need to run this —
 pagehaul works out of the box.`,
+    'session-sweep': `pagehaul session-sweep — Clean up expired and excess sessions
+
+Sweeps session directories using TTL expiration (PAGEHAUL_SESSION_TTL_HOURS)
+and LRU eviction when count exceeds PAGEHAUL_SESSION_MAX.
+
+  ${color.cyan('--dry-run')}          Show candidates without deleting
+
+${color.bold('Env vars:')}
+  PAGEHAUL_SESSION_TTL_HOURS    Session TTL in hours ${color.dim('(default: 24)')}
+  PAGEHAUL_SESSION_MAX          Max sessions ${color.dim('(default: 10)')}
+  PAGEHAUL_SESSION_SWEEP_DISABLE  Set to 1 to disable sweep`,
+    'session-list': `pagehaul session-list — List active session directories
+
+Shows session name, age, and size for each non-active session.
+
+  ${color.cyan('--all')}             Include active sessions in the listing`,
   };
   console.log(lines[subcommand] || `Unknown subcommand: ${subcommand}`);
 }
@@ -231,6 +251,8 @@ ${color.bold('Subcommands:')}
   ${color.bold('config')}           Show resolved configuration
   ${color.bold('completion')} <sh>  Generate shell completions (bash/zsh/fish)
   ${color.bold('init')}             Create default configuration file
+  ${color.bold('session-sweep')}    Clean up expired and excess sessions
+  ${color.bold('session-list')}     List active session directories
 
 Run 'pagehaul <subcommand> --help' for subcommand-specific options.
 
@@ -324,4 +346,6 @@ export const SUBCOMMAND_FLAGS = {
   config: ['raw', 'path'],
   completion: [],
   init: [],
+  'session-sweep': ['dry-run'],
+  'session-list': ['all'],
 };

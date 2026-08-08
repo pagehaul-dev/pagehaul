@@ -102,9 +102,57 @@ export async function fetchRobotsTxt(baseUrl) {
 }
 
 /**
+ * Convert a robots.txt path pattern to a regex.
+ * Per RFC 9309 §2.2.2: `*` matches any sequence, `$` anchors to path end.
+ * Cached — avoids redundant compilation on high-traffic BFS crawls.
+ *
+ * SECURITY: untrusted patterns are capped at MAX_WILDCARDS wildcards to prevent
+ * ReDoS — a malicious server can send patterns like `/*a*a*a*a*a*a*a*a*a*a`
+ * that generate catastrophic backtracking in linear-time JS regex engines.
+ * Patterns exceeding the cap have excess `*` replaced with `.{0,200}` (bounded match).
+ *
+ * @param {string} pattern - robots.txt path pattern (e.g. "/tmp/*", "/*.php$")
+ * @returns {RegExp} Compiled regex
+ */
+const _regexCache = new Map();
+const MAX_WILDCARDS = 5;
+const MAX_REGEX_CACHE = 200; // matches _robotsCache cap — FIFO eviction to bound memory
+function _patternToRegex(pattern) {
+  const cached = _regexCache.get(pattern);
+  if (cached) return cached;
+  // Escape all regex metacharacters except * and $
+  let re = pattern.replace(/[-/\\^$?.+()[\]{}]/g, '\\$&');
+  // SECURITY: cap wildcards — excess `*` get bounded match to prevent ReDoS
+  const starCount = (re.match(/\*/g) || []).length;
+  if (starCount > MAX_WILDCARDS) {
+    // Replace excess wildcards with bounded match (first MAX_WILDCARDS stay, rest become .{0,200})
+    let count = 0;
+    re = re.replace(/\*/g, () => {
+      count++;
+      return count <= MAX_WILDCARDS ? '.*' : '.{0,200}';
+    });
+  } else {
+    re = re.replace(/\*/g, '.*');
+  }
+  // $ at end means match path end; otherwise implicit prefix match
+  if (re.endsWith('\\$')) {
+    re = re.slice(0, -2) + '$';
+  }
+  const regex = new RegExp(`^${re}`);
+  _regexCache.set(pattern, regex);
+  // why: FIFO eviction — cap cache to prevent memory-DoS from adversarial robots.txt patterns
+  if (_regexCache.size > MAX_REGEX_CACHE) {
+    const firstKey = _regexCache.keys().next().value;
+    _regexCache.delete(firstKey);
+  }
+  return regex;
+}
+
+/**
  * Check if a URL is allowed by robots.txt rules.
  * Per RFC 9309: most-specific rule (longest path prefix) wins.
  * If allow and disallow match at equal length, allow wins.
+ * Supports `*` (any chars) and `$` (end anchor) per RFC 9309 §2.2.2.
  * @param {string} url - Full URL to check
  * @param {Object} rules - Rules from fetchRobotsTxt()
  * @returns {boolean} true if allowed (default: allowed)
@@ -119,28 +167,28 @@ export function isAllowed(url, rules) {
     return true;
   }
 
-  // why: RFC 9309 — longest matching prefix wins across both allow and disallow
-  let bestMatch = null;
+  // why: RFC 9309 — longest matching prefix wins across both allow and disallow.
+  // Use pattern length as the "specificity" metric — longer patterns are more specific.
   let bestLen = -1;
   let bestType = null; // 'allow' or 'disallow'
 
   for (const rule of rules.allow) {
-    if (path.startsWith(rule) && rule.length > bestLen) {
+    const re = _patternToRegex(rule);
+    if (re.test(path) && rule.length > bestLen) {
       bestLen = rule.length;
       bestType = 'allow';
-      bestMatch = rule;
     }
   }
   for (const rule of rules.disallow) {
-    if (path.startsWith(rule) && rule.length > bestLen) {
+    const re = _patternToRegex(rule);
+    if (re.test(path) && rule.length > bestLen) {
       bestLen = rule.length;
       bestType = 'disallow';
-      bestMatch = rule;
     }
   }
 
   // No match = allowed by default
-  if (!bestMatch) return true;
+  if (bestType === null) return true;
   // Equal-length allow wins over disallow (RFC 9309 §2.1)
   return bestType === 'allow';
 }

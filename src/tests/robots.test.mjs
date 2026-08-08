@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { fetchSitemap } from '../lib/robots.mjs';
+import { fetchSitemap, isAllowed } from '../lib/robots.mjs';
 
 describe('SSRF redirect validation in robots.mjs', () => {
   let savedFetch;
@@ -144,5 +144,37 @@ describe('streaming body read — robots.mjs', () => {
     const urls = await fetchSitemap('https://example.com/sitemap.xml');
     assert.deepEqual(urls, []);
     assert.ok(!readerCalled, 'reader should not be called when Content-Length exceeds cap');
+  });
+});
+
+describe('ReDoS protection in robots.txt wildcard matching', () => {
+  it('malicious pattern with 20 wildcards does not cause catastrophic backtracking', () => {
+    // SECURITY: a malicious server can send patterns like /*a*a*a*a*a*a*a*a*a*a
+    // that would cause exponential backtracking in unbounded regex engines.
+    // The fix caps wildcards at MAX_WILDCARDS (5) — excess become bounded matches.
+    const maliciousPattern = '/*' + '*a'.repeat(20);
+    const rules = { disallow: [maliciousPattern], allow: [], sitemap: null };
+
+    const start = Date.now();
+    // This should complete in < 100ms with the fix; without it, would hang for 53s+
+    const result = isAllowed('https://evil.com/some/path/page.html', rules);
+    const elapsed = Date.now() - start;
+
+    assert.ok(elapsed < 100, `ReDoS took ${elapsed}ms — should be < 100ms`);
+    assert.equal(typeof result, 'boolean');
+  });
+
+  it('normal wildcard patterns still work correctly', () => {
+    const rules = {
+      disallow: ['/admin/*', '/*.php$'],
+      allow: ['/public/*'],
+      sitemap: null,
+    };
+    // Matching disallow
+    assert.equal(isAllowed('https://example.com/admin/secret', rules), false);
+    // Matching allow (more specific)
+    assert.equal(isAllowed('https://example.com/public/page', rules), true);
+    // No match
+    assert.equal(isAllowed('https://example.com/', rules), true);
   });
 });

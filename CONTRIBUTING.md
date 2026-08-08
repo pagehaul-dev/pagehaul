@@ -64,7 +64,7 @@ Hooks auto-install via `npm install` in `src/` (sets `core.hooksPath .githooks`)
 pagehaul has 3 entry points sharing one pipeline:
 
 ```
-CLI:      scrape.sh → scrape.mjs → [Admin dispatch: doctor/config/completion/init]
+CLI:      scrape.sh → scrape.mjs → [Admin dispatch: doctor/config/completion/init/session-sweep/session-list]
                               ↓ (scrape pipeline)
                           engine.mjs → [Tier 0..3] → format.mjs → stdout
 HTTP:     serve.mjs → [/scrape|/crawl|/extract|/map|/health] → shared pipeline

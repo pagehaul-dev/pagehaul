@@ -576,13 +576,42 @@ async function main() {
     process.exit(1);
   }
   // why: admin subcommands dispatch before scrape setup — they don't need browser, proxy, or URL validation
-  const ADMIN_SUBCOMMANDS = new Set(['doctor', 'config', 'completion', 'init']);
+  const ADMIN_SUBCOMMANDS = new Set([
+    'doctor',
+    'config',
+    'completion',
+    'init',
+    'session-sweep',
+    'session-list',
+  ]);
   if (ADMIN_SUBCOMMANDS.has(subcommand)) {
     const handlers = {
       doctor: handleDoctor,
       config: handleConfig,
       completion: handleCompletion,
       init: handleInit,
+      'session-sweep': async (cli) => {
+        setVerbosity({ quiet: cli.quiet });
+        const { sweepSessions } = await import('./session.mjs');
+        const r = sweepSessions({ log, dryRun: !!cli['dry-run'] });
+        if (cli['dry-run']) {
+          for (const name of r.candidates) log(`  ${name}`);
+        } else {
+          log(`[session] swept: ${r.swept} | kept: ${r.kept} | errors: ${r.errors}`);
+        }
+      },
+      'session-list': async (cli) => {
+        const { listSessions } = await import('./session.mjs');
+        const sessions = listSessions({ all: !!cli.all });
+        if (sessions.length === 0) {
+          log('[session] no sessions found');
+          return;
+        }
+        log('NAME\tAGE\tSIZE\tSTATUS');
+        for (const s of sessions) {
+          log(`${s.name}\t${s.age}\t${s.size}\t${s.active ? 'active' : ''}`);
+        }
+      },
     };
     await handlers[subcommand](cli, args);
     process.exit(0);
@@ -604,8 +633,13 @@ async function main() {
   // why: --session-clear deletes session data then exits — no scraping
   if (merged['session-clear']) {
     const { clearSession } = await import('./session.mjs');
-    clearSession(merged['session-clear']);
-    log(`[session] cleared: ${merged['session-clear']}`);
+    try {
+      clearSession(merged['session-clear']);
+      log(`[session] cleared: ${merged['session-clear']}`);
+    } catch (err) {
+      console.error(`[session] clear failed: ${err.message}`);
+      process.exit(1);
+    }
     process.exit(0);
   }
 

@@ -11,14 +11,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
-
-### Changed
+- `session-sweep` and `session-list` CLI subcommands for session lifecycle management
+- `--dry-run` flag for `session-sweep`; `--all` flag for `session-list`
+- `--session-clear` flag for persistent browser sessions
+- 5 session management env vars: `PAGEHAUL_SESSION_TTL_HOURS`, `PAGEHAUL_SESSION_MAX`, `PAGEHAUL_SESSION_SWEEP_ENABLE`, `PAGEHAUL_SESSION_SWEEP_DISABLE`, `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT`
+- Opt-in periodic server sweep via `PAGEHAUL_SESSION_SWEEP_ENABLE=1`
+- Docker tmpfs ceilings for sessions (128MB) and temp (256MB)
 
 ### Fixed
+- `session-sweep --help` and `session-list --help` now show proper help text instead of "Unknown subcommand"
+- `sweepSessions` LRU eviction now computes against post-TTL count, preventing over-eviction when TTL and LRU overlap
+- `sweepSessions` execute path `kept` count now excludes LRU-evicted sessions for accurate reporting
+- `getSessionDir` no longer evicts the session being accessed when at capacity
+- Screenshot path traversal rejection fix
 
 ### Security
-
-### Docs
+- ReDoS protection: cap wildcards at 5 in robots.txt pattern compilation (`_patternToRegex`)
+- `_regexCache` capped at 200 entries with FIFO eviction to prevent memory-DoS
+- DNS-pinned Agent per redirect hop: rebuilds undici dispatcher on each redirect to prevent DNS rebinding (`fetch.mjs`)
+- Deep nesting flattening: pre-parse HTML to 50 levels to prevent Readability hangs (`format.mjs`)
+- RFC 9309 compliant wildcard matching in `isAllowed` (most-specific rule wins)
 
 ---
 
