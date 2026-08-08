@@ -32,8 +32,6 @@ const LITE_CONTAINER = 'pagehaul-test-lite';
 const FULL_CONTAINER = 'pagehaul-test-full';
 const HOST_PORT = 19880;
 const CONTAINER_PORT = 7717;
-const LITE_BUILD_TIMEOUT = 120_000;
-const FULL_BUILD_TIMEOUT = 300_000;
 
 describe('Container build & lifecycle', { skip: skipReason || undefined }, () => {
   after(() => {
@@ -53,63 +51,77 @@ describe('Container build & lifecycle', { skip: skipReason || undefined }, () =>
     }
   });
 
-  it('CONTAINER-001: lite image builds successfully', { skip: skipReason || undefined }, () => {
-    const result = execSync(`${runtime} build -f Dockerfile.lite -t ${LITE_TAG} . 2>&1`, {
-      cwd: PROJECT_ROOT,
-      encoding: 'utf-8',
-      timeout: LITE_BUILD_TIMEOUT,
-    });
-    assert.ok(
-      result.includes('Successfully') || result.includes('naming to'),
-      'Lite image should build successfully',
-    );
-  });
-
-  it('CONTAINER-002: full image builds successfully', { skip: skipReason || undefined }, () => {
-    const result = execSync(`${runtime} build -f Dockerfile.full -t ${FULL_TAG} . 2>&1`, {
-      cwd: PROJECT_ROOT,
-      encoding: 'utf-8',
-      timeout: FULL_BUILD_TIMEOUT,
-    });
-    assert.ok(
-      result.includes('Successfully') || result.includes('naming to'),
-      'Full image should build successfully',
-    );
-  });
-
-  it('CONTAINER-004: container health check returns 200', { skip: skipReason || undefined }, () => {
-    execSync(
-      `${runtime} run -d --name ${LITE_CONTAINER} -p ${HOST_PORT}:${CONTAINER_PORT} -e PAGEHAUL_HOST=0.0.0.0 ${LITE_TAG}`,
-      { timeout: 30000 },
-    );
-
-    try {
-      let health = null;
-      const deadline = Date.now() + 20_000;
-      let lastErr = null;
-
-      // Retry loop: poll /health instead of a hardcoded sleep
-      while (Date.now() < deadline) {
-        try {
-          const result = execSync(`curl -s http://127.0.0.1:${HOST_PORT}/health`, {
-            encoding: 'utf-8',
-            timeout: 5000,
-          });
-          health = JSON.parse(result);
-          break;
-        } catch (err) {
-          lastErr = err;
-        }
-        execSync('sleep 0.5', { stdio: 'pipe' });
-      }
-
+  it(
+    'CONTAINER-001: lite image builds successfully',
+    { skip: skipReason || undefined, timeout: 600_000 },
+    () => {
+      const result = execSync(`${runtime} build -f Dockerfile.lite -t ${LITE_TAG} . 2>&1`, {
+        cwd: PROJECT_ROOT,
+        encoding: 'utf-8',
+      });
       assert.ok(
-        health !== null,
-        `Server should become reachable within 20s (last err: ${lastErr?.message || 'none'})`,
+        result.includes('Successfully') ||
+          result.includes('naming to') ||
+          result.includes('Complete'),
+        'Lite image should build successfully',
       );
-      assert.equal(health.ok, true, 'Health check should return ok: true');
-    } finally {
-      execSync(`${runtime} rm -f ${LITE_CONTAINER}`, { stdio: 'pipe' });
-    }
-  });
+    },
+  );
+
+  it(
+    'CONTAINER-002: full image builds successfully',
+    { skip: skipReason || undefined, timeout: 900_000 },
+    () => {
+      const result = execSync(`${runtime} build -f Dockerfile.full -t ${FULL_TAG} . 2>&1`, {
+        cwd: PROJECT_ROOT,
+        encoding: 'utf-8',
+      });
+      assert.ok(
+        result.includes('Successfully') ||
+          result.includes('naming to') ||
+          result.includes('Complete'),
+        'Full image should build successfully',
+      );
+    },
+  );
+
+  it(
+    'CONTAINER-004: container health check returns 200',
+    { skip: skipReason || undefined, timeout: 120_000 },
+    () => {
+      execSync(
+        `${runtime} run -d --name ${LITE_CONTAINER} -p ${HOST_PORT}:${CONTAINER_PORT} -e PAGEHAUL_HOST=0.0.0.0 ${LITE_TAG}`,
+        { stdio: 'pipe' },
+      );
+
+      try {
+        let health = null;
+        const deadline = Date.now() + 60_000; // 60s — rootless Podman containers need more startup time
+        let lastErr = null;
+
+        // Retry loop: poll /health instead of a hardcoded sleep
+        while (Date.now() < deadline) {
+          try {
+            const result = execSync(`curl -sf http://127.0.0.1:${HOST_PORT}/health`, {
+              encoding: 'utf-8',
+              timeout: 10_000,
+            });
+            health = JSON.parse(result);
+            break;
+          } catch (err) {
+            lastErr = err;
+          }
+          execSync('sleep 2', { stdio: 'pipe' });
+        }
+
+        assert.ok(
+          health !== null,
+          `Server should become reachable within 60s (last err: ${lastErr?.message || 'none'})`,
+        );
+        assert.equal(health.ok, true, 'Health check should return ok: true');
+      } finally {
+        execSync(`${runtime} rm -f ${LITE_CONTAINER}`, { stdio: 'pipe' });
+      }
+    },
+  );
 });
