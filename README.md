@@ -292,28 +292,30 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 
 ---
 
-## 🐳 Docker
+## 🐳 Containers
+
+> Docker users: all commands work with Docker too — `alias docker=podman` or use `docker` directly.
 
 Pull from GHCR or build locally:
 
 ```bash
 # HTTP-only (~80MB image) — ultralight + light tiers
-docker build -f Dockerfile.lite -t pagehaul:lite .
-docker run --rm -p 7718:7717 pagehaul:lite
+podman build -f Dockerfile.lite -t pagehaul:lite .
+podman run --rm -p 7718:7717 pagehaul:lite
 
 # Full (~450MB image) — all 4 tiers with Chromium
-docker build -f Dockerfile.full -t pagehaul:full .
-docker run --rm -p 7717:7717 pagehaul:full
+podman build -f Dockerfile.full -t pagehaul:full .
+podman run --rm -p 7717:7717 pagehaul:full
 ```
 
-Or use docker compose: `docker compose up pagehaul-lite`
+Or use Podman Compose: `podman compose up pagehaul-lite`
 
 ---
 
 ## 🗺️ Roadmap
 
 - [ ] Publish to npm (v0.2.0)
-- [ ] Docker images published to GitHub Container Registry
+- [ ] Container images published to GitHub Container Registry
 - [x] Session persistence for multi-turn crawl state
 - [x] Session lifecycle management (TTL, LRU, sweep, list)
 - [ ] TypeScript type declarations (standalone)
