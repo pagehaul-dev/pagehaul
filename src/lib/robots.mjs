@@ -116,6 +116,7 @@ export async function fetchRobotsTxt(baseUrl) {
  */
 const _regexCache = new Map();
 const MAX_WILDCARDS = 5;
+const MAX_REGEX_CACHE = 200; // matches _robotsCache cap — FIFO eviction to bound memory
 function _patternToRegex(pattern) {
   const cached = _regexCache.get(pattern);
   if (cached) return cached;
@@ -139,6 +140,11 @@ function _patternToRegex(pattern) {
   }
   const regex = new RegExp(`^${re}`);
   _regexCache.set(pattern, regex);
+  // why: FIFO eviction — cap cache to prevent memory-DoS from adversarial robots.txt patterns
+  if (_regexCache.size > MAX_REGEX_CACHE) {
+    const firstKey = _regexCache.keys().next().value;
+    _regexCache.delete(firstKey);
+  }
   return regex;
 }
 

@@ -222,7 +222,6 @@ Sweeps session directories using TTL expiration (PAGEHAUL_SESSION_TTL_HOURS)
 and LRU eviction when count exceeds PAGEHAUL_SESSION_MAX.
 
   ${color.cyan('--dry-run')}          Show candidates without deleting
-  ${color.cyan('--all')}             Include active sessions in sweep
 
 ${color.bold('Env vars:')}
   PAGEHAUL_SESSION_TTL_HOURS    Session TTL in hours ${color.dim('(default: 24)')}
@@ -347,6 +346,6 @@ export const SUBCOMMAND_FLAGS = {
   config: ['raw', 'path'],
   completion: [],
   init: [],
-  'session-sweep': ['dry-run', 'all'],
+  'session-sweep': ['dry-run'],
   'session-list': ['all'],
 };
