@@ -156,7 +156,7 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 - **Single-cheerio DOM optimization**: `cleanHtmlFrom$`, `extractMetadataFrom$`, `formatJson`, and `formatMarkdown` share a single `cheerio.load()` call via the `$` parameter instead of each calling `cheerio.load()` independently — 5x memory reduction on large pages (one DOM tree vs. 4-5 separate trees)
 
 ### Supply Chain
-- **Docker image pinning**: Base images pinned to SHA256 digests (not mutable tags)
+- **Container image pinning**: Base images pinned to SHA256 digests (not mutable tags)
 - **Install verification**: `install-verified.sh` requires pinned commit hash — no unverified fallback downloads
 - **SLSA provenance**: Release workflow uses `npm publish --provenance` with `id-token: write` permission — generates Sigstore-signed build provenance attestations for every published package. Consumers can verify the package was built by the pagehaul CI pipeline
 - **Package signature verification**: Release workflow runs `npm audit signatures` before publish — verifies all dependency signatures match the npm registry, catching compromised or tampered packages in the dependency tree
