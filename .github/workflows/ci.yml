@@ -81,16 +81,16 @@ jobs:
           fi
           echo "OK: no SEC- references in AGENTS.md"
 
-  docker:
+  container:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - name: Build lite image
-        run: docker build -f Dockerfile.lite -t pagehaul/scrape:lite .
+        run: podman build -f Dockerfile.lite -t pagehaul/scrape:lite .
       - name: Test lite image (HTTP tier)
-        run: docker run --rm pagehaul/scrape:lite node src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
+        run: podman run --rm pagehaul/scrape:lite node src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
       - name: Build full image
-        run: docker build -f Dockerfile.full -t pagehaul/scrape:full .
+        run: podman build -f Dockerfile.full -t pagehaul/scrape:full .
       - name: Trivy CVE scan (lite)
         uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25
         with:
