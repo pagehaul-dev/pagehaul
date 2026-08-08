@@ -1,8 +1,10 @@
-# PageHaul Docker Compose
-# Usage:
+# PageHaul Container Compose
+# Usage (Docker — always available):
 #   docker compose up pagehaul-lite          # HTTP-only (~80MB image), host port 7718
 #   docker compose up pagehaul-full          # All tiers with Chromium (~450MB image), host port 7717
 #   docker compose run --rm pagehaul-lite scrape https://example.com  # CLI mode
+#
+# Podman users: 'podman compose' works if podman-compose is installed, or alias docker=podman
 #
 # Note: lite maps to host 7718 to avoid port conflict when running both.
 # Full maps to host 7717 (default).
