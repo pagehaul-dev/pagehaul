@@ -284,11 +284,11 @@ export function sweepSessions(opts = {}) {
   // Active sessions count toward MAX (prevent unbounded growth) but are never evicted
   const max = _getMaxSessions();
   const lruCandidates = [];
-  if (sessions.length > max) {
-    // count ALL valid sessions, not just remaining
+  if (remaining.length > max) {
+    // why: compute against post-TTL count so LRU only evicts when truly over capacity
     const evictable = remaining.filter((s) => !s.active); // only non-active can be evicted
     evictable.sort((a, b) => a.mtimeMs - b.mtimeMs); // oldest first, no syscalls
-    const need = sessions.length - max; // how many to evict
+    const need = remaining.length - max; // how many to evict
     const toEvict = evictable.slice(0, need);
     lruCandidates.push(...toEvict.map((e) => e.name));
   }
@@ -317,7 +317,11 @@ export function sweepSessions(opts = {}) {
     }
   }
 
-  return { swept: allCandidates.length - errors, kept: remaining.length, errors };
+  return {
+    swept: allCandidates.length - errors,
+    kept: remaining.length - lruCandidates.length,
+    errors,
+  };
 }
 
 // ─── LIST ────────────────────────────────────────────────────────────────────
@@ -422,6 +426,7 @@ export function getSessionDir(name) {
         d.isDirectory() &&
         !d.isSymbolicLink() &&
         SESSION_NAME_RE.test(d.name) &&
+        d.name !== name && // why: never evict the session being accessed
         !_activeSessions.has(d.name),
     );
 

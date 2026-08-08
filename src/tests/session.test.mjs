@@ -594,19 +594,18 @@ describe('sweepSessions', () => {
     try {
       process.env.PAGEHAUL_SESSION_MAX = '10';
       const r = sweepSessions({ dir: comboDir });
-      // 12 total, MAX=10: LRU counts ALL valid sessions (not post-TTL remaining)
-      // 12 - MAX = 2 LRU evictions + 3 TTL = 5 total swept
-      assert.equal(r.swept, 5, `expected 5 swept (3 TTL + 2 LRU), got ${r.swept}`);
+      // 12 total, 3 TTL → 9 remaining ≤ MAX=10 → 0 LRU evictions → 3 swept total
+      assert.equal(r.swept, 3, `expected 3 swept (3 TTL, 0 LRU), got ${r.swept}`);
       assert.ok(!fs.existsSync(path.join(comboDir, 'c-old-a')), 'expired should be removed');
       assert.ok(!fs.existsSync(path.join(comboDir, 'c-old-b')), 'expired should be removed');
       assert.ok(!fs.existsSync(path.join(comboDir, 'c-old-c')), 'expired should be removed');
-      // 2 oldest non-active fresh sessions also evicted (LRU)
-      assert.ok(!fs.existsSync(path.join(comboDir, 'c-fresh-0')), 'oldest fresh evicted by LRU');
-      assert.ok(
-        !fs.existsSync(path.join(comboDir, 'c-fresh-1')),
-        '2nd oldest fresh evicted by LRU',
-      );
-      assert.ok(fs.existsSync(path.join(comboDir, 'c-fresh-2')), 'remaining fresh should exist');
+      // all 9 fresh sessions survive — post-TTL count ≤ MAX so no LRU eviction
+      for (let i = 0; i < 9; i++) {
+        assert.ok(
+          fs.existsSync(path.join(comboDir, `c-fresh-${i}`)),
+          `c-fresh-${i} survives — post-TTL ≤ MAX`,
+        );
+      }
     } finally {
       if (saved !== undefined) process.env.PAGEHAUL_SESSION_MAX = saved;
       else delete process.env.PAGEHAUL_SESSION_MAX;
