@@ -1,20 +1,29 @@
 // SPDX-License-Identifier: MIT
-// ─── Docker build and lifecycle tests ─────────────────────────────────────────
-// Requires Docker to be installed and running. All tests skip cleanly when
-// Docker is unavailable (no false failures in CI environments without Docker).
+// ─── Container build and lifecycle tests ────────────────────────────────────
+// Requires a container runtime (Podman or Docker). All tests skip cleanly when
+// neither is available (no false failures in CI environments without containers).
 
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
 
-const hasDocker = (() => {
+// Detect available container runtime (podman > docker > skip)
+function detectContainerRuntime() {
   try {
-    execSync('docker info', { stdio: 'pipe' });
-    return true;
+    execSync('podman info', { stdio: 'ignore' });
+    return 'podman';
   } catch {
-    return false;
+    try {
+      execSync('docker info', { stdio: 'ignore' });
+      return 'docker';
+    } catch {
+      return null;
+    }
   }
-})();
+}
+
+const runtime = detectContainerRuntime();
+const skipReason = runtime ? false : 'No container runtime (podman/docker) available';
 
 const PROJECT_ROOT = new URL('../../../', import.meta.url).pathname;
 const LITE_TAG = 'pagehaul/test:lite';
@@ -26,26 +35,26 @@ const CONTAINER_PORT = 7717;
 const LITE_BUILD_TIMEOUT = 120_000;
 const FULL_BUILD_TIMEOUT = 300_000;
 
-describe('Docker build & lifecycle', { skip: !hasDocker && 'Docker not available' }, () => {
+describe('Container build & lifecycle', { skip: skipReason || undefined }, () => {
   after(() => {
     for (const name of [LITE_CONTAINER, FULL_CONTAINER]) {
       try {
-        execSync(`docker rm -f ${name} 2>/dev/null`, { stdio: 'pipe' });
+        execSync(`${runtime} rm -f ${name} 2>/dev/null`, { stdio: 'pipe' });
       } catch {
         /* container may not exist */
       }
     }
     for (const tag of [LITE_TAG, FULL_TAG]) {
       try {
-        execSync(`docker rmi -f ${tag} 2>/dev/null`, { stdio: 'pipe' });
+        execSync(`${runtime} rmi -f ${tag} 2>/dev/null`, { stdio: 'pipe' });
       } catch {
         /* image may not exist */
       }
     }
   });
 
-  it('DOCKER-001: lite image builds successfully', () => {
-    const result = execSync(`docker build -f Dockerfile.lite -t ${LITE_TAG} . 2>&1`, {
+  it('CONTAINER-001: lite image builds successfully', { skip: skipReason || undefined }, () => {
+    const result = execSync(`${runtime} build -f Dockerfile.lite -t ${LITE_TAG} . 2>&1`, {
       cwd: PROJECT_ROOT,
       encoding: 'utf-8',
       timeout: LITE_BUILD_TIMEOUT,
@@ -56,8 +65,8 @@ describe('Docker build & lifecycle', { skip: !hasDocker && 'Docker not available
     );
   });
 
-  it('DOCKER-002: full image builds successfully', () => {
-    const result = execSync(`docker build -f Dockerfile.full -t ${FULL_TAG} . 2>&1`, {
+  it('CONTAINER-002: full image builds successfully', { skip: skipReason || undefined }, () => {
+    const result = execSync(`${runtime} build -f Dockerfile.full -t ${FULL_TAG} . 2>&1`, {
       cwd: PROJECT_ROOT,
       encoding: 'utf-8',
       timeout: FULL_BUILD_TIMEOUT,
@@ -68,9 +77,9 @@ describe('Docker build & lifecycle', { skip: !hasDocker && 'Docker not available
     );
   });
 
-  it('DOCKER-004: container health check returns 200', () => {
+  it('CONTAINER-004: container health check returns 200', { skip: skipReason || undefined }, () => {
     execSync(
-      `docker run -d --name ${LITE_CONTAINER} -p ${HOST_PORT}:${CONTAINER_PORT} -e PAGEHAUL_HOST=0.0.0.0 ${LITE_TAG}`,
+      `${runtime} run -d --name ${LITE_CONTAINER} -p ${HOST_PORT}:${CONTAINER_PORT} -e PAGEHAUL_HOST=0.0.0.0 ${LITE_TAG}`,
       { timeout: 30000 },
     );
 
@@ -100,7 +109,7 @@ describe('Docker build & lifecycle', { skip: !hasDocker && 'Docker not available
       );
       assert.equal(health.ok, true, 'Health check should return ok: true');
     } finally {
-      execSync(`docker rm -f ${LITE_CONTAINER}`, { stdio: 'pipe' });
+      execSync(`${runtime} rm -f ${LITE_CONTAINER}`, { stdio: 'pipe' });
     }
   });
 });
