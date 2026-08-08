@@ -26,6 +26,7 @@ import {
   getActiveCount,
 } from './lib/serve-handlers.mjs';
 import { handleMetricsResponse } from './lib/metrics.mjs';
+import { sweepSessions, SESSION_SWEEP_INTERVAL_MS } from './lib/session.mjs';
 
 const log = createLogger({ module: 'serve' });
 
@@ -142,6 +143,20 @@ export async function startServer({ port = 7717, host } = {}) {
       console.error(`  GET http://localhost:${port}/extract?url=<url>&extract=<spec>`);
       console.error(`  GET http://localhost:${port}/health`);
       console.error(`  Ctrl+C to stop`);
+      // why: opt-in periodic sweep — PAGEHAUL_SESSION_SWEEP_ENABLE=1 required.
+      // Default OFF to prevent accidental deletion of CLI-held sessions.
+      // .unref() ensures the timer doesn't keep the process alive on shutdown.
+      if (process.env.PAGEHAUL_SESSION_SWEEP_ENABLE === '1') {
+        const timer = setInterval(() => {
+          try {
+            const r = sweepSessions({ log: log.info });
+            if (r.swept > 0) log.info(`[session] periodic sweep: ${r.swept} swept`);
+          } catch (err) {
+            log.warn(`[session] periodic sweep failed: ${err.message}`);
+          }
+        }, SESSION_SWEEP_INTERVAL_MS);
+        timer.unref();
+      }
       resolve(server);
     });
   });

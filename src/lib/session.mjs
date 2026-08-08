@@ -3,19 +3,75 @@
 // Named session directories under ~/.pagehaul/sessions/.
 // Persists cookies, localStorage, cache across scrapes.
 // SECURITY: session dirs use 0o700 — owner-only access.
+// Cleanup: TTL + LRU eviction via sweepSessions (CLI one-shot or server periodic).
+// Single-process registry: _activeSessions tracks sessions held by this process
+// (e.g. Chromium launchPersistentContext). Cross-process tracking is v1 out of scope.
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
 
-const SESSIONS_DIR = path.join(os.homedir(), '.pagehaul', 'sessions');
-const SESSION_NAME_RE = /^[a-zA-Z0-9_-]+$/;
+// ─── CONSTANTS ───────────────────────────────────────────────────────────────
+
+export const SESSIONS_DIR = path.join(os.homedir(), '.pagehaul', 'sessions');
+export const SESSION_NAME_RE = /^[a-zA-Z0-9_-]+$/;
+
+// why: lazy env reads — NOT module-level — so tests can override per-invocation.
+// ESM caches module-level values; reading process.env on each call avoids stale cache.
+/**
+ * Session TTL in milliseconds. PAGEHAUL_SESSION_TTL_HOURS * 3600_000.
+ * Default: 24h. Set to 0 to disable age-based sweep (LRU only).
+ * @returns {number}
+ */
+export function _getTtlMs() {
+  const hours = Number(process.env.PAGEHAUL_SESSION_TTL_HOURS ?? 24);
+  return Math.max(0, hours) * 3_600_000;
+}
+
+/**
+ * Max sessions before LRU eviction kicks in. PAGEHAUL_SESSION_MAX.
+ * Default: 10, minimum 1.
+ * @returns {number}
+ */
+export function _getMaxSessions() {
+  const raw = Number(process.env.PAGEHAUL_SESSION_MAX ?? 10);
+  return Math.max(1, Math.floor(raw));
+}
+
+/**
+ * Whether sweep is disabled (CLI only). PAGEHAUL_SESSION_SWEEP_DISABLE=1.
+ * @returns {boolean}
+ */
+export function _getSweepDisabled() {
+  return process.env.PAGEHAUL_SESSION_SWEEP_DISABLE === '1';
+}
+
+/**
+ * Whether server sweep is enabled (opt-in). PAGEHAUL_SESSION_SWEEP_ENABLE=1.
+ * Default OFF to prevent accidental deletion of CLI-held sessions.
+ * @returns {boolean}
+ */
+export function _getSweepEnabled() {
+  return process.env.PAGEHAUL_SESSION_SWEEP_ENABLE === '1';
+}
+
+// why: module-level constants — NOT env-dependent, safe to cache at load time
+/** Sweep interval in ms (10 minutes) — used by server periodic sweep. */
+export const SESSION_SWEEP_INTERVAL_MS = 10 * 60_000;
+
+/** Whether running as root — set once at module load. */
+export const _isRoot = typeof process.getuid === 'function' ? process.getuid() === 0 : false;
+
+/** Whether root user is allowed to run sweep. Set once at module load. */
+export const SESSION_SWEEP_ALLOW_ROOT = process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT === '1';
+
+// ─── VALIDATION ──────────────────────────────────────────────────────────────
 
 /**
  * Validate session name or throw.
  * @param {string} name
  */
-function _validateSessionName(name) {
+export function _validateSessionName(name) {
   if (!name || !SESSION_NAME_RE.test(name)) {
     throw new Error(
       `Invalid session name: "${name}" — use alphanumeric, hyphens, underscores only`,
@@ -23,26 +79,412 @@ function _validateSessionName(name) {
   }
 }
 
+// ─── IN-USE REGISTRY ─────────────────────────────────────────────────────────
+// _activeSessions tracks sessions currently held by this process (e.g. Chromium
+// persistent context). Prevents sweep/clear from deleting active sessions.
+// Underscore prefix = convention marker, NOT ESM access control.
+
+/** @type {Set<string>} Active session names (test-accessible via export) */
+export const _activeSessions = new Set();
+
+/**
+ * Register session as active (held by Chromium or other consumer).
+ * @param {string} name - Session name
+ */
+export function markSessionActive(name) {
+  _activeSessions.add(name);
+}
+
+/**
+ * Unregister session as active. Idempotent — safe to call even if not active.
+ * @param {string} name - Session name
+ */
+export function markSessionInactive(name) {
+  _activeSessions.delete(name);
+}
+
+/**
+ * Check if session is currently active (held by a consumer in this process).
+ * @param {string} name - Session name
+ * @returns {boolean}
+ */
+export function isSessionActive(name) {
+  return _activeSessions.has(name);
+}
+
+// ─── DIRECTORY HELPERS ───────────────────────────────────────────────────────
+
+/**
+ * Ensure parent directories (SESSIONS_DIR) exist with 0o700 permissions.
+ * Tolerates EPERM on Docker tmpfs (warns, never throws).
+ */
+export function _ensureParentDirs() {
+  try {
+    fs.mkdirSync(SESSIONS_DIR, { recursive: true, mode: 0o700 });
+  } catch (err) {
+    if (err.code === 'EACCES' || err.code === 'EPERM') {
+      // why: Docker tmpfs may run with 1777 mode — warn but don't crash.
+      // The session dir itself will get 0o700 from getSessionDir.
+      console.warn(`[session] cannot ensure parent dir perms: ${err.message}`);
+    } else {
+      throw err;
+    }
+  }
+}
+
+// Run at module load — ensures ~/.pagehaul/sessions exists before any operation.
+_ensureParentDirs();
+
+/**
+ * List non-active sessions with metadata, sorted by mtime (newest first).
+ * Symlink-safe: uses withFileTypes + isSymbolicLink checks.
+ * @param {string} [dir] - Override SESSIONS_DIR (test isolation)
+ * @returns {Array<{name: string, dir: string, mtimeMs: number, active: boolean}>}
+ */
+export function _listRemainingSessions(dir = SESSIONS_DIR) {
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  }
+
+  const sessions = [];
+  for (const d of entries) {
+    // why: isDirectory() && !isSymbolicLink() — prevents symlink traversal DoS
+    if (!d.isDirectory() || d.isSymbolicLink()) continue;
+    if (!SESSION_NAME_RE.test(d.name)) continue;
+
+    let stat;
+    try {
+      stat = fs.lstatSync(path.join(dir, d.name));
+    } catch (err) {
+      if (err.code === 'ENOENT') continue; // deleted concurrently
+      throw err;
+    }
+
+    sessions.push({
+      name: d.name,
+      dir: path.join(dir, d.name),
+      mtimeMs: stat.mtimeMs,
+      active: _activeSessions.has(d.name),
+    });
+  }
+
+  // Sort by mtime descending (newest first)
+  sessions.sort((a, b) => b.mtimeMs - a.mtimeMs);
+  return sessions;
+}
+
+/**
+ * Calculate directory size in bytes. Symlink-safe, depth-bounded (max 3).
+ * @param {string} dir - Directory to measure
+ * @param {number} [depth=0] - Current recursion depth
+ * @returns {number} Size in bytes
+ */
+export function _dirSize(dir, depth = 0) {
+  if (depth > 3) return 0; // prevent deep recursion
+  let total = 0;
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return 0;
+  }
+
+  for (const d of entries) {
+    // why: skip symlinks — prevents symlink traversal DoS (read target sizes)
+    if (d.isSymbolicLink()) continue;
+
+    const fullPath = path.join(dir, d.name);
+    if (d.isDirectory()) {
+      total += _dirSize(fullPath, depth + 1);
+    } else if (d.isFile()) {
+      try {
+        const stat = fs.lstatSync(fullPath);
+        total += stat.size;
+      } catch {
+        // file deleted concurrently — skip
+      }
+    }
+  }
+  return total;
+}
+
+// ─── SWEEP ───────────────────────────────────────────────────────────────────
+
+/**
+ * Sweep sessions: TTL expiration then LRU eviction.
+ * Fully synchronous — bounded by tmpfs ceiling in Docker (~100ms for 50-100 sessions).
+ *
+ * @param {Object} [opts]
+ * @param {(msg: string) => void} [opts.log] - Logger (default: console.warn)
+ * @param {string} [opts.dir] - Override SESSIONS_DIR (test isolation)
+ * @param {boolean} [opts.dryRun] - Return candidates without deleting
+ * @returns {{ swept: number, kept: number, errors: number, candidates?: string[] }}
+ * @throws {Error} On precondition failures (root guard, sweep disabled)
+ */
+export function sweepSessions(opts = {}) {
+  const { log = console.warn, dir = SESSIONS_DIR, dryRun = false } = opts;
+
+  // Precondition checks — throw on failure (consistent error contract)
+  if (_getSweepDisabled()) throw new Error('Session sweep is disabled');
+  if (_isRoot && !SESSION_SWEEP_ALLOW_ROOT) throw new Error('Session sweep not allowed as root');
+
+  // ENOENT-safe readdir
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch (err) {
+    if (err.code === 'ENOENT') return { swept: 0, kept: 0, errors: 0 };
+    throw err;
+  }
+
+  // Filter: directories only (no symlinks), valid session names
+  const allValid = entries
+    .filter((d) => d.isDirectory() && !d.isSymbolicLink())
+    .filter((d) => SESSION_NAME_RE.test(d.name))
+    .map((d) => ({
+      name: d.name,
+      dir: path.join(dir, d.name),
+      mtimeMs: 0,
+      active: _activeSessions.has(d.name),
+    }));
+
+  // Stat all sessions (ENOENT-safe) and cache mtimeMs for Phase 2 sort
+  const sessions = [];
+  for (const s of allValid) {
+    let stat;
+    try {
+      stat = fs.lstatSync(s.dir);
+    } catch (err) {
+      if (err.code === 'ENOENT') continue; // dir deleted concurrently — skip
+      throw err;
+    }
+    s.mtimeMs = stat.mtimeMs;
+    sessions.push(s);
+  }
+
+  // Phase 1: TTL expiration — remove sessions older than _getTtlMs()
+  // Active sessions ARE subject to TTL (stale active session = leaked resource)
+  const ttlMs = _getTtlMs();
+  const ttlCandidates = [];
+  const remaining = [];
+  for (const s of sessions) {
+    const ageMs = Date.now() - s.mtimeMs;
+    if (ttlMs > 0 && ageMs > ttlMs) {
+      ttlCandidates.push(s.name);
+    } else {
+      remaining.push(s);
+    }
+  }
+
+  // Phase 2: LRU eviction — if total valid sessions > MAX, evict oldest NON-ACTIVE
+  // Active sessions count toward MAX (prevent unbounded growth) but are never evicted
+  const max = _getMaxSessions();
+  const lruCandidates = [];
+  if (remaining.length > max) {
+    // why: compute against post-TTL count so LRU only evicts when truly over capacity
+    const evictable = remaining.filter((s) => !s.active); // only non-active can be evicted
+    evictable.sort((a, b) => a.mtimeMs - b.mtimeMs); // oldest first, no syscalls
+    const need = remaining.length - max; // how many to evict
+    const toEvict = evictable.slice(0, need);
+    lruCandidates.push(...toEvict.map((e) => e.name));
+  }
+
+  const allCandidates = [...ttlCandidates, ...lruCandidates];
+
+  // Dry-run: return candidates without deleting
+  if (dryRun) {
+    log(`[session] dry-run: ${allCandidates.length} candidates`);
+    return {
+      swept: 0,
+      kept: sessions.length - allCandidates.length,
+      errors: 0,
+      candidates: allCandidates,
+    };
+  }
+
+  // Execute deletion
+  let errors = 0;
+  for (const name of allCandidates) {
+    try {
+      fs.rmSync(path.join(dir, name), { recursive: true, force: true });
+      log(`[session] swept: ${name}`);
+    } catch {
+      errors++;
+    }
+  }
+
+  return {
+    swept: allCandidates.length - errors,
+    kept: remaining.length - lruCandidates.length,
+    errors,
+  };
+}
+
+// ─── LIST ────────────────────────────────────────────────────────────────────
+
+/**
+ * Format age from milliseconds to human-readable string.
+ * @param {number} ageMs - Age in milliseconds
+ * @returns {string} e.g. "5m", "3h", "2d"
+ */
+function _formatAge(ageMs) {
+  const seconds = Math.floor(ageMs / 1000);
+  if (seconds < 60) return `${seconds}s`;
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h`;
+  const days = Math.floor(hours / 24);
+  return `${days}d`;
+}
+
+/**
+ * Format bytes to human-readable size.
+ * @param {number} bytes
+ * @returns {string} e.g. "12KB", "1.5MB"
+ */
+function _formatSize(bytes) {
+  if (bytes < 1024) return `${bytes}B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)}KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1)}MB`;
+}
+
+/**
+ * List sessions with metadata.
+ * @param {Object} [opts]
+ * @param {boolean} [opts.all] - Include active sessions (default: false)
+ * @param {string} [opts.dir] - Override SESSIONS_DIR (test isolation)
+ * @returns {Array<{name: string, age: string, size: string, sizeBytes: number, active: boolean}>}
+ */
+export function listSessions(opts = {}) {
+  const { all = false, dir = SESSIONS_DIR } = opts;
+
+  let entries;
+  try {
+    entries = fs.readdirSync(dir, { withFileTypes: true });
+  } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  }
+
+  const now = Date.now();
+  const result = [];
+
+  for (const d of entries) {
+    if (!d.isDirectory() || d.isSymbolicLink()) continue;
+    if (!SESSION_NAME_RE.test(d.name)) continue;
+
+    const sessionDir = path.join(dir, d.name);
+    let stat;
+    try {
+      stat = fs.lstatSync(sessionDir);
+    } catch (err) {
+      if (err.code === 'ENOENT') continue;
+      throw err;
+    }
+
+    const active = _activeSessions.has(d.name);
+    if (active && !all) continue; // filter out active unless --all
+
+    const sizeBytes = _dirSize(sessionDir);
+    result.push({
+      name: d.name,
+      age: _formatAge(now - stat.mtimeMs),
+      size: _formatSize(sizeBytes),
+      sizeBytes,
+      active,
+    });
+  }
+
+  return result;
+}
+
+// ─── SESSION DIRECTORY ───────────────────────────────────────────────────────
+
 /**
  * Get session directory path. Creates with 0o700 if missing.
+ * Includes creation-time cap: evicts oldest non-active sessions synchronously
+ * when count >= MAX before creating a new one. Prevents ENOSPC floods that
+ * periodic sweep can't catch (runaway loop fills tmpfs before sweep fires).
  * @param {string} name - Session name (alphanumeric, hyphens, underscores)
  * @returns {string} Absolute path to session directory
  */
 export function getSessionDir(name) {
   _validateSessionName(name);
   const dir = path.join(SESSIONS_DIR, name);
+
+  // Creation-time cap: evict if at or over limit
+  const maxSessions = _getMaxSessions();
+  try {
+    const entries = fs.readdirSync(SESSIONS_DIR, { withFileTypes: true });
+    const validSessions = entries.filter(
+      (d) =>
+        d.isDirectory() &&
+        !d.isSymbolicLink() &&
+        SESSION_NAME_RE.test(d.name) &&
+        d.name !== name && // why: never evict the session being accessed
+        !_activeSessions.has(d.name),
+    );
+
+    if (validSessions.length >= maxSessions) {
+      // why: stat + sort for LRU eviction — pick oldest non-active to remove
+      const withMtime = validSessions
+        .map((d) => {
+          try {
+            const st = fs.lstatSync(path.join(SESSIONS_DIR, d.name));
+            return { name: d.name, mtimeMs: st.mtimeMs };
+          } catch {
+            return null;
+          }
+        })
+        .filter(Boolean);
+
+      // oldest first
+      withMtime.sort((a, b) => a.mtimeMs - b.mtimeMs);
+
+      // evict until below cap
+      const toEvict = withMtime.slice(0, withMtime.length - maxSessions + 1);
+      for (const victim of toEvict) {
+        try {
+          fs.rmSync(path.join(SESSIONS_DIR, victim.name), {
+            recursive: true,
+            force: true,
+          });
+        } catch {
+          // per-item failure — skip, don't prevent new session creation
+        }
+      }
+    }
+  } catch (err) {
+    if (err.code === 'ENOENT') {
+      // SESSIONS_DIR doesn't exist yet — mkdirSync below will create it
+    } else {
+      throw err;
+    }
+  }
+
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   return dir;
 }
 
+// ─── CLEAR ───────────────────────────────────────────────────────────────────
+
 /**
  * Delete a session directory and all stored state.
+ * Throws if session is currently active (held by Chromium or other consumer).
  * @param {string} name - Session name
+ * @throws {Error} If session is active or name is invalid
  */
 export function clearSession(name) {
   _validateSessionName(name);
-  const dir = path.join(SESSIONS_DIR, name);
-  if (fs.existsSync(dir)) {
-    fs.rmSync(dir, { recursive: true, force: true });
+  if (_activeSessions.has(name)) {
+    throw new Error(`Cannot clear active session: "${name}" — session is in use`);
   }
+  const dir = path.join(SESSIONS_DIR, name);
+  // why: rmSync force:true absorbs ENOENT atomically — replaces existsSync→rmSync TOCTOU race
+  fs.rmSync(dir, { recursive: true, force: true });
 }

@@ -270,14 +270,16 @@ async function _fetchLightImpl(url, options = {}) {
   if (options.proxy && ProxyAgent) fetchOpts.dispatcher = new ProxyAgent(options.proxy);
 
   // SEC: DNS rebinding mitigation — use cached DNS to prevent TOCTOU race.
-  // When DNS was resolved during validateUrl, pin this connection to the same IP.
+  // Rebuild dispatcher per redirect hop when hostname changes (B-H1 fix).
   // Cache miss = safe fallback to default resolver (no stale state to pin to).
   // Only applies to non-proxy requests (ProxyAgent handles its own DNS).
-  if (!fetchOpts.dispatcher) {
-    const cached = dnsGetAddresses(hostname);
+  const _buildDispatcher = (u) => {
+    if (fetchOpts.dispatcher instanceof ProxyAgent) return fetchOpts.dispatcher;
+    const h = new URL(u).hostname;
+    const cached = dnsGetAddresses(h);
     if (cached && cached.length > 0) {
       const ip = cached[0];
-      fetchOpts.dispatcher = new (require('undici').Agent)({
+      return new (require('undici').Agent)({
         connect: (opts, cb) => {
           const port = Number(opts.port) || (opts.protocol === 'https:' ? 443 : 80);
           const connectFn = opts.protocol === 'https:' ? tls.connect : net.connect;
@@ -286,9 +288,19 @@ async function _fetchLightImpl(url, options = {}) {
         },
       });
     }
-  }
+    return undefined;
+  };
 
-  const response = await followRedirects(url, (u) => fetch(u, fetchOpts));
+  const response = await followRedirects(url, (u) => {
+    // why: close previous dispatcher to release connection pool before reassigning.
+    // ProxyAgent handles its own DNS — only close custom Agent instances.
+    const prev = fetchOpts.dispatcher;
+    if (prev && typeof prev.close === 'function' && !(prev.constructor?.name === 'ProxyAgent')) {
+      prev.close();
+    }
+    fetchOpts.dispatcher = _buildDispatcher(u);
+    return fetch(u, fetchOpts);
+  });
   // ponytail: parse Set-Cookie for cookie jar persistence across requests
   setCookies(hostname, response.headers.getSetCookie?.() || null);
   // ponytail: body read + size/binary checks — follows redirect chain
