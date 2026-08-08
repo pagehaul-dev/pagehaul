@@ -302,19 +302,21 @@ See [SECURITY.md](https://github.com/pagehaul-dev/pagehaul/blob/main/SECURITY.md
 
 ---
 
-## Docker
+## 🐳 Containers
 
 Pull from GHCR or build locally:
 
 ```bash
 # HTTP-only (~80MB image) — ultralight + light tiers
-docker build -f Dockerfile.lite -t pagehaul:lite .
-docker run --rm -p 7718:7717 pagehaul:lite
+podman build -f Dockerfile.lite -t pagehaul:lite .
+podman run --rm -p 7718:7717 pagehaul:lite
 
 # Full (~450MB image) — all 4 tiers with Chromium
-docker build -f Dockerfile.full -t pagehaul:full .
-docker run --rm -p 7717:7717 pagehaul:full
+podman build -f Dockerfile.full -t pagehaul:full .
+podman run --rm -p 7717:7717 pagehaul:full
 ```
+
+> **Docker users:** All commands work with Docker too — replace `podman` with `docker` directly, or `alias docker=podman`.
 
 ---
 
