@@ -407,6 +407,15 @@ export async function extractFromContext(context, url, opts = {}) {
     // why: SSRF interceptor — Playwright applies routes LIFO, so registering
     // AFTER block patterns means this fires FIRST on every request (sub-resources,
     // redirects, navigation). Validates every URL before Chromium connects.
+    //
+    // SEC: residual DNS rebinding risk — Chromium resolves DNS independently of
+    // Node.js ssrf.mjs validation. Between route.continue() and Chromium connecting
+    // to the resolved IP, DNS could rebind to an internal address. Mitigations:
+    //   1. Route interceptor validates URL before connection (catches most cases)
+    //   2. --host-resolver-rules could pin resolution but patchright doesn't
+    //      expose a custom resolver API. If patchright adds it, pin DNS here
+    //      to eliminate the TOCTOU gap entirely.
+    //   3. See SECURITY.md § DNS Rebinding for full threat model.
     await page.route('**/*', async (route) => {
       const reqUrl = route.request().url();
       // SEC: scheme whitelist — block file://, data:, blob:, javascript: etc.

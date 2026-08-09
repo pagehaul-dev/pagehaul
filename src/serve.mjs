@@ -11,6 +11,7 @@ import { VERSION } from './lib/version.mjs';
 import { createLogger } from './lib/logger.mjs';
 import {
   checkAuth,
+  requireRateLimit,
   _isNonLoopback,
   jsonRes,
   addCors,
@@ -58,6 +59,9 @@ async function handleRequest(req, res) {
   if (_isNonLoopback(req.socket?.remoteAddress)) {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   }
+
+  // SEC: rate limit before auth — prevents brute-force on 401 path
+  if (!requireRateLimit(req, res, 'Rate limit exceeded. Try again shortly.')) return;
 
   if (!checkAuth(req)) {
     return jsonRes(res, 401, { ok: false, error: 'Missing or invalid Authorization header' });

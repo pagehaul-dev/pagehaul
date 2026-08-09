@@ -364,6 +364,9 @@ export async function handleCrawl(req, res) {
   }
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
   let outcome = 'ok';
+  // SEC: wall-time deadline — server.requestTimeout=120s silently kills the
+  // response mid-stream. Enforce a 100s deadline to return a clean error.
+  const deadline = Date.now() + 100_000;
   try {
     const { crawl } = await import('./crawl.mjs');
     for await (const result of crawl(url, {
@@ -376,6 +379,11 @@ export async function handleCrawl(req, res) {
       maxConcurrent,
       checkRobots,
     })) {
+      if (Date.now() > deadline) {
+        res.write(JSON.stringify({ $error: 'Crawl timeout — partial results returned' }) + '\n');
+        outcome = 'timeout';
+        break;
+      }
       const { html: _html, ...safeResult } = result; // eslint-disable-line no-unused-vars -- strip html for XSS safety
       res.write(JSON.stringify(safeResult) + '\n');
     }

@@ -1,6 +1,6 @@
 # API Reference — pagehaul
 
-Import from `pagehaul` for programmatic use (17 exports):
+Import from `pagehaul` for programmatic use (17 export statements (30 named symbols)):
 
 ```js
 import {
@@ -165,7 +165,7 @@ See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for detailed resolution steps.
 
 ## MCP Tool Output Formats
 
-All MCP tool responses are framed with `[BEGIN PAGEHAUL OUTPUT]` / `[END PAGEHAUL-{nonce}]` delimiters to help LLM agents distinguish tool output from scraped content.
+All MCP tool responses are framed with `[BEGIN PAGEHAUL OUTPUT]` / `--END-PAGEHAUL-{UUID}--` delimiters to help LLM agents distinguish tool output from scraped content. Each response uses a random UUID nonce in the end delimiter to prevent malicious page content from injecting fake delimiters.
 
 ### `scrape` output
 
@@ -186,10 +186,14 @@ Array of page results:
   {
     "url": "https://example.com/page",
     "depth": 1,
-    "links": ["https://example.com/page2"]
+    "links": ["https://example.com/page2"],
+    "html": "<p>Raw HTML content...</p>",
+    "format": "markdown"
   }
 ]
 ```
+
+Note: Crawl enforces a 100-second wall-time deadline. Pages exceeding this limit are skipped with a `$error` field in the NDJSON stream.
 
 ### `extract` output
 

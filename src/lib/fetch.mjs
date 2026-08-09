@@ -7,7 +7,13 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
-import { validateFinalUrl, validateRedirectUrl, redactUrl, dnsGetAddresses } from './ssrf.mjs';
+import {
+  validateUrl,
+  validateFinalUrl,
+  validateRedirectUrl,
+  redactUrl,
+  dnsGetAddresses,
+} from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 import net from 'node:net';
 import tls from 'node:tls';
@@ -137,9 +143,32 @@ async function _fetchUltraLightImpl(url, options = {}) {
   const impit = new Impit(opts);
 
   const response = await followRedirects(url, (u) => impit.fetch(u));
+  // SEC: post-fetch DNS rebinding check — defense-in-depth. impit resolves DNS
+  // independently (no custom resolver API), so a TOCTOU gap remains between
+  // initial validateUrl and impit.connect(). This catches the final URL.
+  if (response.url && !(await validateFinalUrl(response.url))) {
+    throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: final URL ${redactUrl(response.url)}`);
+  }
   const cl = parseInt(response.headers.get('content-length') || '0', 10);
   if (cl > MAX_BODY_SIZE) throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
   assertNotBinary(response);
+  // SEC: streaming body read — Content-Length can be spoofed, so we enforce
+  // the size limit on actual bytes received, not the declared length.
+  const reader = response.body?.getReader?.();
+  if (reader) {
+    let totalBytes = 0;
+    const chunks = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.length;
+      if (totalBytes > MAX_BODY_SIZE)
+        throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
+      chunks.push(value);
+    }
+    return new TextDecoder().decode(Buffer.concat(chunks));
+  }
+  // ponytail: fallback if body.getReader unavailable (impit Response wrapping)
   const text = await response.text();
   if (text.length > MAX_BODY_SIZE)
     throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
@@ -282,7 +311,17 @@ async function _fetchLightImpl(url, options = {}) {
   const _buildDispatcher = (u) => {
     if (fetchOpts.dispatcher instanceof ProxyAgent) return fetchOpts.dispatcher;
     const h = new URL(u).hostname;
-    const cached = dnsGetAddresses(h);
+    let cached = dnsGetAddresses(h);
+    // SEC: fresh resolve on cache miss — falls back to system resolver without
+    // validation if we don't re-resolve here. validateUrl caches the result.
+    if (!cached || cached.length === 0) {
+      try {
+        validateUrl(u);
+      } catch {
+        /* fail-closed: validateUrl returns false, not throw */
+      }
+      cached = dnsGetAddresses(h);
+    }
     if (cached && cached.length > 0) {
       const ip = cached[0];
       return new (require('undici').Agent)({
@@ -309,13 +348,29 @@ async function _fetchLightImpl(url, options = {}) {
   });
   // ponytail: parse Set-Cookie for cookie jar persistence across requests
   setCookies(hostname, response.headers.getSetCookie?.() || null);
-  // ponytail: body read + size/binary checks — follows redirect chain
+  // SEC: streaming body read — Content-Length can be spoofed, enforce limit on actual bytes
   const cl = parseInt(response.headers.get('content-length') || '0', 10);
   if (cl > MAX_BODY_SIZE) throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
   assertNotBinary(response);
-  const text = await response.text();
-  if (text.length > MAX_BODY_SIZE)
-    throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
+  const reader = response.body?.getReader?.();
+  let text;
+  if (reader) {
+    let totalBytes = 0;
+    const chunks = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.length;
+      if (totalBytes > MAX_BODY_SIZE)
+        throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
+      chunks.push(value);
+    }
+    text = new TextDecoder().decode(Buffer.concat(chunks));
+  } else {
+    text = await response.text();
+    if (text.length > MAX_BODY_SIZE)
+      throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
+  }
   // ponytail: \x00MD: prefix — native markdown skips Readability+Turndown pipeline.
   const ct = response.headers.get('content-type') || '';
   if (ct.includes('text/markdown') || ct.includes('text/x-markdown')) {

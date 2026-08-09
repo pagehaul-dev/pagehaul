@@ -2,9 +2,6 @@
 
 ## [Unreleased]
 
-### Changed
-- **Version reset to 0.1.0** — Project was local-only during 1.x development. Reset to 0.1.0 for first public release on GitHub.
-
 ### Added
 - **Programmatic API** — `lib/index.mjs` exports `scrapeUrl()`, `crawl (generator)`, `extractStructured()` for library use
 - **Examples directory** — `examples/` with programmatic API usage samples
@@ -28,7 +25,8 @@
 - **Crawl depth cap at 10** — Server-side /crawl endpoint now caps maxDepth at 10.
 
 ### Changed
-- **Replaced rebrowser-patches + playwright-core with patchright-core** — Playwright fork (Apache-2.0) with built-in Chromium stealth. Eliminates `execFileSync` monkey-patching of a third-party file. Runtime deps reduced from 8 to 7. Dead dependency (rebrowser-patches: Chromium 136, 12 versions behind) fully removed.
+- **Version reset to 0.1.0** — Project was local-only during 1.x development. Reset to 0.1.0 for first public release on GitHub.
+- **Replaced rebrowser-patches + playwright-core with patchright-core** — Playwright fork (Apache-2.0) with built-in Chromium stealth. Eliminates `execFileSync` monkey-patching of a third-party file. Runtime deps reduced from 8 to 7 (net: removed rebrowser-patches, added patchright-core). Dead dependency (rebrowser-patches: Chromium 136, 12 versions behind) fully removed.
 - **Enriched MCP outputSchema** — All 4 MCP tools now declare accurate output schemas (scrape, crawl, extract, map). Helps LLM agents understand response shapes without sampling.
 
 ### Fixed
@@ -38,6 +36,22 @@
 - **robotsCache memory leak** — Added max-size cap (200 entries) with oldest-first eviction.
 - **macOS sed compatibility** — `sed -i` in shell scripts now uses `.bak` suffix for BSD sed compatibility.
 - **Shell safety improvements** — `install.sh` now uses `set -euo pipefail`. `install-verified.sh` adds macOS `shasum` fallback.
+- **Semaphore release-fn pattern** (`serve-helpers.mjs`): `acquire()` returns release function instead of separate acquire/release pair
+- **Browser-pool mutex** (`browser-pool.mjs`): mutex-protected `close()`, 5s restart cooldown
+- **Crawl checkpoint flush** (`crawl.mjs`): flush interval reduced, queue compaction every 1000 entries
+- **Nonce MCP framing** (`mcp.mjs`): random `--END-PAGEHAUL-{UUID}--` replaces static delimiter
+- **Crawl defaults** (`crawl.mjs`): depth 2, maxPages 50 (was 10/100)
+- **Regex hoist** (`format.mjs`): compile patterns once at module scope
+- **page.close() in finally** (`browser.mjs`): guaranteed cleanup on extraction
+- **Post-fetch DNS rebinding check** (`fetch.mjs`): impit tier validates URL after connection
+- **Fresh DNS resolve on cache miss** (`fetch.mjs`): light tier dispatcher resolves DNS on cache expiry
+- **Rate limit before auth** (`serve.mjs`): rate limit enforced before auth check
+- **Config 0o600 permissions** (`admin-commands.mjs`): owner-only read/write
+- **Crawl 100s deadline** (`serve-handlers.mjs`): wall-time cap before server.requestTimeout
+- **Chromium memory tracking** (`crawl.mjs`): `activeBrowserCrawls * 300MB` added to RSS check
+- **Streaming body reads** (`fetch.mjs`): `ReadableStream.getReader()` enforces MAX_BODY_SIZE on actual bytes
+- **CLI crawl HTML strip** (`cli-commands.mjs`): HTML field removed from output
+- **npm audit gate** (`release.yml`): `npm audit --audit-level=moderate` before publish
 - **macOS RAM detection** — `install.sh` now detects RAM via `sysctl hw.memsize` on macOS.
 - **isNaN guards** — CLI and MCP crawl parameters now reject non-numeric values.
 - **Cache path leak** — Error messages no longer expose internal filesystem paths.
