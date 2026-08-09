@@ -129,14 +129,32 @@ function normalizeIp(addr) {
 
 // ─── CONCURRENCY SEMAPHORE ─────────────────────────────────────────────────
 // why: factory deduplicates two structurally identical semaphores (scrape + crawl)
+// acquire() returns a release function — callers must call it to free the slot.
+// If acquire() times out, no release function is ever returned, preventing
+// the negative-counter bug where release() was called after a failed acquire.
+// Each returned release function is single-use (idempotent) — safe against
+// Promise.race settling both timer and wait paths.
 function createSemaphore(max, timeout, label) {
   let active = 0;
   const queue = [];
+  const _release = () => {
+    active--;
+    if (queue.length) {
+      active++;
+      queue.shift()();
+    }
+  };
   return {
     acquire() {
       if (active < max) {
         active++;
-        return Promise.resolve();
+        let released = false;
+        return Promise.resolve(() => {
+          if (!released) {
+            released = true;
+            _release();
+          }
+        });
       }
       let resolve;
       const wait = new Promise((r) => {
@@ -150,14 +168,19 @@ function createSemaphore(max, timeout, label) {
           reject(new Error(`${label} — too many concurrent operations`));
         }, timeout),
       );
-      return Promise.race([wait, timer]);
+      return Promise.race([wait, timer]).then(() => {
+        let released = false;
+        return () => {
+          if (!released) {
+            released = true;
+            _release();
+          }
+        };
+      });
     },
+    // ponytail: backward compat for tests that call release() directly
     release() {
-      active--;
-      if (queue.length) {
-        active++;
-        queue.shift()();
-      }
+      _release();
     },
   };
 }

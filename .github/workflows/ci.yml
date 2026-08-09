@@ -56,8 +56,11 @@ jobs:
             echo "$matches"
             exit 1
           fi
+      - name: Memory/concurrency audit
+        if: runner.os != 'Windows'
+        run: node scripts/audit-memory.mjs src/lib/
       - name: Test (CI subset — excludes E2E)
-        run: cd src && npm run test:ci
+        run: cd src && npm run test:ci -- --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=80
       - name: Upload coverage
         if: matrix.os == 'ubuntu-latest' && matrix.node-version == 24
         uses: codecov/codecov-action@13d1a1a838f66b7d0918c6b0f2f6d8c93c570752

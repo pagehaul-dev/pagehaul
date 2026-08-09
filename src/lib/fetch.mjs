@@ -90,6 +90,8 @@ export async function followRedirects(startUrl, fetchFn) {
           `SSRF blocked: redirect hop ${hop + 1} → ${redactUrl(nextUrl)}`,
         );
       }
+      // ponytail: cancel redirect body — undici won't close socket until body is consumed/GC'd
+      response.body?.cancel?.();
       currentUrl = nextUrl;
       continue;
     }
@@ -229,6 +231,10 @@ export async function throttleRequest(domain, skipThrottle = false) {
   const base = THROTTLE_MIN_MS + Math.random() * (THROTTLE_MAX_MS - THROTTLE_MIN_MS);
   const delay = Math.max(0, base - elapsed);
   if (delay > 0) await new Promise((r) => setTimeout(r, delay));
+  // ponytail: cap _lastRequestTime — prevents unbounded growth in long-running servers
+  if (_lastRequestTime.size >= DOMAIN_MAP_MAX) {
+    _lastRequestTime.delete(_lastRequestTime.keys().next().value);
+  }
   _lastRequestTime.set(domain, Date.now());
 }
 

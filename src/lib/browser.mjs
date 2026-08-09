@@ -76,6 +76,8 @@ function checkCircuitBreaker(engineName) {
     return false;
   }
   // HALF_OPEN: only one probe per engine (prevents thundering herd)
+  // ponytail: atomic check-and-set — two concurrent callers both see false,
+  // race at an await, then both set true. This guard prevents the second.
   if (cb.halfOpenProbeInFlight) return false;
   cb.halfOpenProbeInFlight = true;
   return true;
@@ -387,143 +389,149 @@ export async function extractFromContext(context, url, opts = {}) {
   } = opts;
 
   const page = await context.newPage();
-  await page.setViewportSize(DEFAULT_VIEWPORT);
-
-  // why: canvas noise must be injected before any navigation — addInitScript
-  // runs on every new document, so it must be registered before page.goto().
-  if (canvasNoise) await page.addInitScript(CANVAS_NOISE_SCRIPT);
-
-  const ua = noRotateUA ? DEFAULT_USER_AGENT : randomUA();
-  const headers = { 'User-Agent': ua, ...customHeaders };
-  await page.setExtraHTTPHeaders(headers);
-
-  for (const pattern of blockPatterns) {
-    await page.route(pattern, (r) => r.abort());
-  }
-
-  // why: SSRF interceptor — Playwright applies routes LIFO, so registering
-  // AFTER block patterns means this fires FIRST on every request (sub-resources,
-  // redirects, navigation). Validates every URL before Chromium connects.
-  await page.route('**/*', async (route) => {
-    const reqUrl = route.request().url();
-    // SEC: scheme whitelist — block file://, data:, blob:, javascript: etc.
-    // pagehaul is an HTTP-only scraper; non-HTTP schemes are never legitimate.
-    if (!reqUrl.startsWith('http://') && !reqUrl.startsWith('https://')) {
-      return route.abort('blockedbyclient');
-    }
-    if (!(await validateUrl(reqUrl))) {
-      return route.abort('blockedbyclient');
-    }
-    return route.continue();
-  });
-
-  // SEC: unconditional WebSocket block — pagehaul is an HTTP scraper, not a WebSocket client.
-  // MCP runs over stdio only; no legitimate WebSocket usage exists.
-  await page.routeWebSocket('**', (ws) => ws.abort('blockedbyclient'));
-
   try {
-    // why: skip clearDnsCache — the 5s TTL in ssrf.mjs already handles TOCTOU.
-    // Clearing the global cache before every browser nav destroyed DNS results
-    // for ALL concurrent operations (HTTP tiers, crawl link validation, etc.).
-    // SEC: validateUrl (checkProtocol: true) blocks file://, data: etc. — validateFinalUrl skips protocol check.
-    if (!(await validateUrl(url))) {
-      throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: ${redactUrl(url)}`);
+    await page.setViewportSize(DEFAULT_VIEWPORT);
+
+    // why: canvas noise must be injected before any navigation — addInitScript
+    // runs on every new document, so it must be registered before page.goto().
+    if (canvasNoise) await page.addInitScript(CANVAS_NOISE_SCRIPT);
+
+    const ua = noRotateUA ? DEFAULT_USER_AGENT : randomUA();
+    const headers = { 'User-Agent': ua, ...customHeaders };
+    await page.setExtraHTTPHeaders(headers);
+
+    for (const pattern of blockPatterns) {
+      await page.route(pattern, (r) => r.abort());
     }
-    await page.goto(url, { waitUntil, timeout });
-  } catch (err) {
-    // why: 8s timeout — Chromium on low-RAM Android sometimes hangs on
-    // page.content() extraction after a navigation failure. Without this,
-    // the scraper stalls indefinitely.
-    const content = await Promise.race([
-      page.content(),
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('page.content() timeout')), 8000),
-      ),
-    ]).catch(() => null);
-    if (content && content.length > 100) {
-      // SSRF: validate final URL even in navigation-failure recovery path
-      // SEC: validateUrl (checkProtocol: true) — block file:// even in recovery
-      const failedUrl = page.url();
-      if (failedUrl && failedUrl !== url && !(await validateUrl(failedUrl))) {
-        let hostname = '(unknown)';
-        try {
-          hostname = new URL(failedUrl).hostname || '(empty)';
-        } catch {}
-        throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: redirected to ${hostname}`, {
-          cause: err,
-        });
+
+    // why: SSRF interceptor — Playwright applies routes LIFO, so registering
+    // AFTER block patterns means this fires FIRST on every request (sub-resources,
+    // redirects, navigation). Validates every URL before Chromium connects.
+    await page.route('**/*', async (route) => {
+      const reqUrl = route.request().url();
+      // SEC: scheme whitelist — block file://, data:, blob:, javascript: etc.
+      // pagehaul is an HTTP-only scraper; non-HTTP schemes are never legitimate.
+      if (!reqUrl.startsWith('http://') && !reqUrl.startsWith('https://')) {
+        return route.abort('blockedbyclient');
       }
-      return { content, finalUrl: failedUrl };
-    }
-    throw err;
-  }
+      if (!(await validateUrl(reqUrl))) {
+        return route.abort('blockedbyclient');
+      }
+      return route.continue();
+    });
 
-  // SSRF: validate final URL after browser navigation
-  // SEC: validateUrl (checkProtocol: true) — block file://, data: etc.
-  const resolvedUrl = page.url();
-  if (resolvedUrl !== url && !(await validateUrl(resolvedUrl))) {
-    throw new PagehaulError(
-      SSRF_BLOCKED,
-      `SSRF blocked: redirected to ${new URL(resolvedUrl).hostname}`,
-    );
-  }
+    // SEC: unconditional WebSocket block — pagehaul is an HTTP scraper, not a WebSocket client.
+    // MCP runs over stdio only; no legitimate WebSocket usage exists.
+    await page.routeWebSocket('**', (ws) => ws.abort('blockedbyclient'));
 
-  // why: Cloudflare Turnstile solver — best-effort, only when solveCf is opt-in.
-  // Runs after SSRF validation (page is safe) and after navigation (page is loaded).
-  if (solveCf) {
     try {
-      const { handleCloudflareChallenge } = await import('./turnstile.mjs');
-      await handleCloudflareChallenge(page, url, { log: console.error });
-    } catch {
-      // ponytail: turnstile failure is non-fatal — return whatever content we have
+      // why: skip clearDnsCache — the 5s TTL in ssrf.mjs already handles TOCTOU.
+      // Clearing the global cache before every browser nav destroyed DNS results
+      // for ALL concurrent operations (HTTP tiers, crawl link validation, etc.).
+      // SEC: validateUrl (checkProtocol: true) blocks file://, data: etc. — validateFinalUrl skips protocol check.
+      if (!(await validateUrl(url))) {
+        throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: ${redactUrl(url)}`);
+      }
+      await page.goto(url, { waitUntil, timeout });
+    } catch (err) {
+      // why: 8s timeout — Chromium on low-RAM Android sometimes hangs on
+      // page.content() extraction after a navigation failure. Without this,
+      // the scraper stalls indefinitely.
+      const content = await Promise.race([
+        page.content(),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('page.content() timeout')), 8000),
+        ),
+      ]).catch(() => null);
+      if (content && content.length > 100) {
+        // SSRF: validate final URL even in navigation-failure recovery path
+        // SEC: validateUrl (checkProtocol: true) — block file:// even in recovery
+        const failedUrl = page.url();
+        if (failedUrl && failedUrl !== url && !(await validateUrl(failedUrl))) {
+          let hostname = '(unknown)';
+          try {
+            hostname = new URL(failedUrl).hostname || '(empty)';
+          } catch {}
+          throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: redirected to ${hostname}`, {
+            cause: err,
+          });
+        }
+        return { content, finalUrl: failedUrl };
+      }
+      throw err;
     }
-  }
 
-  // SEC: re-validate URL after Turnstile solve — page may have navigated during 30s solve window
-  const postSolveUrl = page.url();
-  if (postSolveUrl !== url && !(await validateUrl(postSolveUrl))) {
-    throw new PagehaulError(
-      SSRF_BLOCKED,
-      `SSRF blocked after Turnstile: ${redactUrl(postSolveUrl)}`,
-    );
-  }
+    // SSRF: validate final URL after browser navigation
+    // SEC: validateUrl (checkProtocol: true) — block file://, data: etc.
+    const resolvedUrl = page.url();
+    if (resolvedUrl !== url && !(await validateUrl(resolvedUrl))) {
+      throw new PagehaulError(
+        SSRF_BLOCKED,
+        `SSRF blocked: redirected to ${new URL(resolvedUrl).hostname}`,
+      );
+    }
 
-  const html = await page.content();
-
-  // why: 50MB DOM cap — matches HTTP tier MAX_BODY_SIZE, prevents OOM during serialization
-  if (html.length > MAX_BODY_SIZE)
-    throw new PagehaulError(
-      MEMORY_LIMIT,
-      `DOM exceeds 50MB limit (${(html.length / 1024 / 1024).toFixed(1)}MB)`,
-    );
-
-  // why: opt-in screenshot for debugging — saves full-page PNG after content is captured
-  if (screenshot) {
-    try {
-      const dir = typeof screenshot === 'string' ? screenshot : '.';
-      // ponytail: canonical path validation — replaces inline check with shared validatePath
-      let real;
+    // why: Cloudflare Turnstile solver — best-effort, only when solveCf is opt-in.
+    // Runs after SSRF validation (page is safe) and after navigation (page is loaded).
+    if (solveCf) {
       try {
-        real = validatePath(dir);
+        const { handleCloudflareChallenge } = await import('./turnstile.mjs');
+        await handleCloudflareChallenge(page, url, { log: console.error });
       } catch {
-        // why: return content even when screenshot path is blocked — screenshot is debug aid, not required
-        console.error('[screenshot] blocked — path is outside allowed directories');
-        return { content: html, finalUrl: resolvedUrl };
+        // ponytail: turnstile failure is non-fatal — return whatever content we have
       }
-      {
-        const domain = new URL(url).hostname.replace(/^www\./, '');
-        // ponytail: random suffix prevents collision from concurrent screenshots
-        const filePath = `${real}/${domain}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;
-        await page.screenshot({ path: filePath, fullPage: true });
-        console.error(`[screenshot] saved ${filePath}`);
-      }
-    } catch (e) {
-      // ponytail: log screenshot failure — non-fatal but worth knowing about
-      console.error(`[screenshot] failed: ${e.message}`);
     }
-  }
 
-  return { content: html, finalUrl: resolvedUrl };
+    // SEC: re-validate URL after Turnstile solve — page may have navigated during 30s solve window
+    const postSolveUrl = page.url();
+    if (postSolveUrl !== url && !(await validateUrl(postSolveUrl))) {
+      throw new PagehaulError(
+        SSRF_BLOCKED,
+        `SSRF blocked after Turnstile: ${redactUrl(postSolveUrl)}`,
+      );
+    }
+
+    const html = await page.content();
+
+    // why: 50MB DOM cap — matches HTTP tier MAX_BODY_SIZE, prevents OOM during serialization
+    if (html.length > MAX_BODY_SIZE)
+      throw new PagehaulError(
+        MEMORY_LIMIT,
+        `DOM exceeds 50MB limit (${(html.length / 1024 / 1024).toFixed(1)}MB)`,
+      );
+
+    // why: opt-in screenshot for debugging — saves full-page PNG after content is captured
+    if (screenshot) {
+      try {
+        const dir = typeof screenshot === 'string' ? screenshot : '.';
+        // ponytail: canonical path validation — replaces inline check with shared validatePath
+        let real;
+        try {
+          real = validatePath(dir);
+        } catch {
+          // why: return content even when screenshot path is blocked — screenshot is debug aid, not required
+          console.error('[screenshot] blocked — path is outside allowed directories');
+          return { content: html, finalUrl: resolvedUrl };
+        }
+        {
+          const domain = new URL(url).hostname.replace(/^www\./, '');
+          // ponytail: random suffix prevents collision from concurrent screenshots
+          const filePath = `${real}/${domain}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;
+          await page.screenshot({ path: filePath, fullPage: true });
+          console.error(`[screenshot] saved ${filePath}`);
+        }
+      } catch (e) {
+        // ponytail: log screenshot failure — non-fatal but worth knowing about
+        console.error(`[screenshot] failed: ${e.message}`);
+      }
+    }
+
+    return { content: html, finalUrl: resolvedUrl };
+  } finally {
+    // ponytail: explicit page.close() — defense-in-depth, caller's context.close() handles this
+    // but closing the page first releases DOM/event listeners before context teardown.
+    await page.close().catch(() => {});
+  }
 }
 
 /**
@@ -636,8 +644,12 @@ async function launchScrape(
         } catch {}
       }
       if (session) {
-        const { markSessionInactive } = await import('./session.mjs');
-        markSessionInactive(session); // idempotent — safe if session was never marked
+        try {
+          const { markSessionInactive } = await import('./session.mjs');
+          markSessionInactive(session); // idempotent — safe if session was never marked
+        } catch {
+          // ponytail: import failure must not skip forceKillChromium below
+        }
       }
       if (browser) {
         await forceKillChromium(browser);

@@ -14,6 +14,7 @@
  *   { "command": "node", "args": ["src/lib/mcp.mjs"] }
  */
 
+import { randomUUID } from 'node:crypto';
 import { scrapeUrl } from './scrape.mjs';
 import { VERSION } from './version.mjs';
 import { validateUrl, redactUrl } from './ssrf.mjs';
@@ -271,12 +272,13 @@ const _withTimeout = (promise, ms = 120000) => {
 // SEC-AUDIT: defense-in-depth against indirect prompt injection in MCP results.
 // Delimiters provide a clear boundary between tool results and external data,
 // helping LLM agents distinguish system output from scraped content.
-const FRAMING_PREFIX = '[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]';
-const FRAMING_SUFFIX = '[END PAGEHAUL OUTPUT]';
+// ponytail: random nonce per MCP session — scraped content can't predict the
+// delimiter, so Unicode confusables/whitespace injection can't break the frame.
+const _frameNonce = randomUUID();
+const FRAMING_SUFFIX = `--END-PAGEHAUL-${_frameNonce}--`;
 
 const _frameContent = (text) => {
-  const safe = text.replace(/\[END PAGEHAUL OUTPUT\]/gi, '[END PAGEHAUL OUTPUT]\\u200b');
-  return `${FRAMING_PREFIX}\n${safe}\n${FRAMING_SUFFIX}`;
+  return `[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]\n${text}\n${FRAMING_SUFFIX}`;
 };
 
 /**
