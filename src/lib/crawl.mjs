@@ -18,6 +18,10 @@ import { PagehaulError, SSRF_BLOCKED } from './errors.mjs';
 const MEMORY_WARN_MB = 200;
 const MEMORY_STOP_MB = 400;
 
+// SEC: track active browser-tier crawls across concurrent requests for memory estimation
+// Each Chromium instance uses ~200-350MB; this counter enables cross-crawl OOM prevention
+let activeBrowserCrawls = 0;
+
 const _defaultLog = createLogger({ module: 'crawl' });
 
 /**
@@ -238,27 +242,35 @@ export async function* crawl(seedUrl, opts = {}) {
     const maxTierIdx = Math.min(requestedTierIdx, effectiveMaxTierIdx);
     if (limiter) await limiter.throttle(url);
     let html;
+    // SEC: track browser-tier fetches for cross-crawl memory estimation
+    const isBrowserTier = maxTierIdx >= 2;
+    if (isBrowserTier) activeBrowserCrawls++;
     try {
       html = await _autoEscalate(url, { skipThrottle: true }, { log, maxTierIdx });
     } catch (err) {
       log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message}`);
       if (limiter) limiter.release();
+      if (isBrowserTier) activeBrowserCrawls--;
       continue;
     }
+    if (isBrowserTier) activeBrowserCrawls--;
     if (limiter) limiter.release();
 
     pagesFetched++;
 
     // Memory guard — prevent OOM on 2.7GB devices during large crawls
-    // ponytail: RSS is per-process — doesn't include Chromium child, but guards against Node heap growth
+    // SEC: account for Chromium child processes (~300MB each) invisible to Node RSS
     const rssMB = Math.round(process.memoryUsage().rss / 1024 / 1024);
+    const chromiumMB = activeBrowserCrawls * 300;
     const stopMB = maxMemoryMB || MEMORY_STOP_MB;
-    if (rssMB > stopMB) {
-      log(`[crawl] memory limit reached (${rssMB}MB RSS > ${stopMB}MB), stopping`);
+    if (rssMB + chromiumMB > stopMB) {
+      log(
+        `[crawl] memory limit reached (${rssMB}MB RSS + ${chromiumMB}MB chromium > ${stopMB}MB), stopping`,
+      );
       break;
     }
-    if (rssMB > MEMORY_WARN_MB) {
-      log(`[crawl] WARNING: high memory usage (${rssMB}MB RSS)`);
+    if (rssMB + chromiumMB > MEMORY_WARN_MB) {
+      log(`[crawl] WARNING: high memory usage (${rssMB}MB RSS + ${chromiumMB}MB chromium)`);
       // Flush checkpoint to disk when memory is high — prevents accumulated results from OOMing
       if (checkpoint && cpPath && results.length > 0) {
         saveCheckpoint(cpPath, {

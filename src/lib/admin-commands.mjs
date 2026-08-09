@@ -116,7 +116,8 @@ export async function handleInit() {
       process.exit(1);
     }
 
-    const fd = fs.default.openSync(targetPath, 'wx');
+    // SEC: restrict config permissions — scrape.config.json may contain proxy credentials
+    const fd = fs.default.openSync(targetPath, 'wx', 0o600);
     fs.default.writeSync(fd, fs.default.readFileSync(examplePath));
     fs.default.closeSync(fd);
   } catch (err) {

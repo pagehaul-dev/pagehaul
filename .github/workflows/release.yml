@@ -38,6 +38,7 @@ jobs:
           registry-url: https://registry.npmjs.org
       - run: npm ci
       - run: npm audit signatures
+      - run: npm audit --audit-level=moderate
       - run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
