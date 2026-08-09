@@ -88,7 +88,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 
 ```bash
 cd src && npm test                    # Lint + format + ~1056 tests (add PAGEHAUL_E2E=1 for +6 E2E)
-cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
+cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
 ```
