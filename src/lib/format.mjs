@@ -29,25 +29,17 @@ const domPurify = DOMPurify(new Window());
  * @param {string} html - Raw HTML
  * @returns {string} Cleaned HTML
  */
+// ponytail: module-level — avoids re-creating RegExp on every call
+const _BLOCK_TAGS = ['div', 'p', 'span', 'section', 'article', 'aside', 'header', 'footer', 'main'];
+const _BLOCK_RE = new RegExp(`<(\\/?)(${_BLOCK_TAGS.join('|')})(\\s[^>]*)?>`, 'gi');
+
 function _preCleanHtml(html) {
   // B-H3 defense: flatten deeply nested block elements BEFORE cheerio parse.
   // Adversarial HTML like <div><p><p>...(10000 levels)... causes Readability's
   // scoring heuristics to spin exponentially. Flattening to 50 levels eliminates
   // the blowup while preserving legitimate content structure.
-  const BLOCK_TAGS = [
-    'div',
-    'p',
-    'span',
-    'section',
-    'article',
-    'aside',
-    'header',
-    'footer',
-    'main',
-  ];
-  const blockRe = new RegExp(`<(\\/?)(${BLOCK_TAGS.join('|')})(\\s[^>]*)?>`, 'gi');
   const tagDepth = {};
-  const flat = html.replace(blockRe, (match, slash, tag) => {
+  const flat = html.replace(_BLOCK_RE, (match, slash, tag) => {
     const t = tag.toLowerCase();
     if (!tagDepth[t]) tagDepth[t] = 0;
     if (slash === '/') {

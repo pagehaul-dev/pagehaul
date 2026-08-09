@@ -50,8 +50,8 @@ BFS crawl starting from `seedUrl`. Yields `{ url, html, format }` per page.
 | Param                 | Type       | Default      | Description                     |
 | --------------------- | ---------- | ------------ | ------------------------------- |
 | `seedUrl`             | `string`   | —            | Starting URL                    |
-| `opts.depth`          | `number`   | `1`          | Max link depth                  |
-| `opts.maxPages`       | `number`   | `10`         | Max pages to crawl              |
+| `opts.depth`          | `number`   | `2`          | Max link depth                  |
+| `opts.maxPages`       | `number`   | `50`         | Max pages to crawl              |
 | `opts.allowedDomains` | `string[]` | `[hostname]` | Restrict crawl to these domains |
 | `opts.tier`           | `string`   | `auto`       | Fetch tier per page             |
 | `opts.format`         | `string`   | `markdown`   | Output format                   |
@@ -128,4 +128,82 @@ try {
 }
 ```
 
-See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for the full error code table.
+### Error Codes
+
+| Code | Meaning | Typical Cause |
+|------|---------|---------------|
+| `SSRF_BLOCKED` | URL blocked by SSRF protection | Target resolves to private/internal IP |
+| `INVALID_URL` | Malformed or unsupported URL | Missing protocol, non-http/https scheme |
+| `INVALID_TIER` | Unknown tier name | Typo in tier parameter |
+| `TIER_EXCEEDED` | All tiers exhausted | Content quality too low for any tier |
+| `BROWSER_TIMEOUT` | Navigation timed out | Page too slow or unreachable |
+| `BROWSER_CRASH` | Chromium process crashed | OOM, segfault, or renderer crash |
+| `BROWSER_UNAVAILABLE` | No browser engine available | Chromium not installed or blocked |
+| `CRAWL_ABORTED` | Crawl stopped early | Memory limit, user abort, or robots.txt |
+| `FETCH_FAILED` | HTTP fetch failed | Network error, 4xx status, binary content |
+| `UPSTREAM_ERROR` | Upstream server error | 5xx status from target |
+| `WAF_BLOCKED` | WAF/anti-bot detected | Cloudflare, DataDome, or similar |
+| `MEMORY_LIMIT` | Memory budget exceeded | DOM too large, RSS limit hit |
+| `EXTRACTION_FAILED` | Structured extraction failed | CSS selector mismatch, invalid spec |
+| `PATH_TRAVERSAL` | File path outside safe boundary | Attempted write outside cwd/homedir |
+| `MISSING_FIELD` | Required parameter missing | URL or extract spec not provided |
+| `FORMAT_INVALID` | Unknown output format | Typo in format parameter |
+| `HEADER_INVALID` | HTTP header injection attempt | CRLF in header name or value |
+
+See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for detailed resolution steps.
+
+### HTTP Status Codes (Server Mode)
+
+| Status | Meaning | When |
+|--------|---------|------|
+| `200` | Success | Scrape/crawl/extract/map completed |
+| `400` | Bad request | Missing URL, invalid tier/format, SSRF blocked |
+| `401` | Unauthorized | Non-loopback request without valid API key |
+| `429` | Rate limited | Too many requests (30/min per IP) or too many concurrent operations |
+| `500` | Server error | Internal failure (details logged server-side) |
+| `502` | Upstream error | Sitemap fetch failed |
+
+## MCP Tool Output Formats
+
+All MCP tool responses are framed with `[BEGIN PAGEHAUL OUTPUT]` / `[END PAGEHAUL-{nonce}]` delimiters to help LLM agents distinguish tool output from scraped content.
+
+### `scrape` output
+
+```json
+{
+  "content": "Scraped markdown/HTML/JSON content",
+  "tier": "light",
+  "waf": { "detected": false, "vendor": null, "confidence": 0, "evidence": [] }
+}
+```
+
+### `crawl` output
+
+Array of page results:
+
+```json
+[
+  {
+    "url": "https://example.com/page",
+    "depth": 1,
+    "links": ["https://example.com/page2"]
+  }
+]
+```
+
+### `extract` output
+
+```json
+{
+  "fields": {
+    "title": { "value": "Page Title", "selector": "h1", "offset": 0 }
+  },
+  "meta": { "url": "https://example.com", "title": "Page Title" }
+}
+```
+
+### `map` output
+
+```json
+["https://example.com/sitemap-page1.xml", "https://example.com/sitemap-page2.xml"]
+```

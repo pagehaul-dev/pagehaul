@@ -207,6 +207,11 @@ export async function* crawl(seedUrl, opts = {}) {
       break;
     }
     const { url, depth } = queue[head++];
+    // ponytail: compact queue every 1000 entries — V8 won't shrink push-grown arrays
+    if (head > 1000 && head % 1000 === 0) {
+      queue.splice(0, head);
+      head = 0;
+    }
 
     // SSRF: defense-in-depth — validate before every fetch
     if (!(await validateUrl(url))) {
@@ -264,6 +269,7 @@ export async function* crawl(seedUrl, opts = {}) {
           meta: { seedUrl, maxDepth, maxPages },
         });
         log(`[checkpoint] flushed at ${rssMB}MB RSS — ${results.length} results saved`);
+        results.length = 0; // ponytail: clear after flush — prevents unbounded accumulation
       }
     }
 

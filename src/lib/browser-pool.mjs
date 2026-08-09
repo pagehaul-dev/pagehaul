@@ -54,6 +54,8 @@ export async function createBrowserPool(opts = {}) {
   const { engines } = _buildBrowserEngines(baseFlags, proxy || null);
   const mutex = _createMutex();
   let _urlCount = 0;
+  let _lastRestartAttempt = 0;
+  const RESTART_COOLDOWN_MS = 5000; // ponytail: 5s cooldown between restart attempts
 
   // why: launch helper — extracted so borrow() can re-launch after TTL restart
   async function _launchBrowser() {
@@ -106,6 +108,11 @@ export async function createBrowserPool(opts = {}) {
         // why: auto-restart after crash — prevents total batch failure when Chromium OOMs or segfaults
         await mutex.run(async () => {
           if (!_poolBrowser) {
+            // ponytail: cooldown prevents tight restart loop when Chromium consistently fails
+            if (Date.now() - _lastRestartAttempt < RESTART_COOLDOWN_MS) {
+              throw new Error('Browser pool crashed, restart cooldown active');
+            }
+            _lastRestartAttempt = Date.now();
             _urlCount = 0;
             if (!(await _launchBrowser())) {
               throw new Error('Browser pool crashed and failed to restart');
@@ -138,15 +145,17 @@ export async function createBrowserPool(opts = {}) {
         } catch {}
       }
     },
-    /** Close the shared browser instance. Idempotent. */
+    /** Close the shared browser instance. Idempotent. ponytail: mutex prevents borrow() race during close. */
     close: async () => {
-      if (_poolBrowser) {
-        _untrackBrowser(_poolBrowser);
-        try {
-          await _poolBrowser.close();
-        } catch {}
-        _poolBrowser = null;
-      }
+      await mutex.run(async () => {
+        if (_poolBrowser) {
+          _untrackBrowser(_poolBrowser);
+          try {
+            await _poolBrowser.close();
+          } catch {}
+          _poolBrowser = null;
+        }
+      });
     },
   };
   return _poolInterface;

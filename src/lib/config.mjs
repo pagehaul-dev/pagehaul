@@ -63,6 +63,8 @@ export function loadConfig(startDir = process.cwd()) {
           try {
             const hostname = new URL(parsed.proxy).hostname;
             if (!/^(localhost|127\.0\.0\.1|::1)$/i.test(hostname)) {
+              // ponytail: sync DNS blocks event loop — acceptable at startup-only path.
+              // If proxy config validation becomes a hot path, switch to dns.promises.lookup.
               const { address, family } = dns.lookupSync(hostname);
               if (isBlocked(address, family)) {
                 console.warn('[config] Proxy URL resolves to blocked IP, ignoring proxy');

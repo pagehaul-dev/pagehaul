@@ -79,13 +79,17 @@ const scrapeSemaphore = createSemaphore(
 );
 
 let _active = 0;
+let _scrapeRelease = null;
 const _acquire = async () => {
-  await scrapeSemaphore.acquire();
+  _scrapeRelease = await scrapeSemaphore.acquire();
   _active++;
 };
 const _release = () => {
   _active = Math.max(0, _active - 1);
-  scrapeSemaphore.release();
+  if (_scrapeRelease) {
+    _scrapeRelease();
+    _scrapeRelease = null;
+  }
 };
 
 export const acquire = _acquire;
@@ -331,8 +335,9 @@ export async function handleCrawl(req, res) {
   const { depth, maxPages, delay, throttle, maxConcurrent, checkRobots } =
     normalizeCrawlParams(query);
 
+  let crawlRelease;
   try {
-    await crawlSemaphore.acquire();
+    crawlRelease = await crawlSemaphore.acquire();
   } catch {
     return jsonRes(res, 429, {
       ok: false,
@@ -385,7 +390,7 @@ export async function handleCrawl(req, res) {
         (await import('node:fs')).unlinkSync(tierHintFile);
       } catch {}
     }
-    crawlSemaphore.release();
+    if (crawlRelease) crawlRelease();
     recordScrape(outcome);
     res.end();
   }
