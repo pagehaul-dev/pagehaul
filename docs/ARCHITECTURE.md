@@ -7,7 +7,7 @@ scrape.sh (bash wrapper)
   Sources .env, sets NODE_OPTIONS, calls scrape.mjs
                     │
                     ▼
-scrape.mjs (entry point — 95 lines)
+scrape.mjs (entry point — 108 lines)
   Subcommand dispatch → Config → Browser Detection → Proxy List → SSRF Check → Rate Limiter → Cache Check
                                     │
                     ┌───────────────┴───────────────┐
@@ -51,38 +51,40 @@ scrape.mjs (entry point — 95 lines)
 
 ```
 src/
-├── scrape.mjs              CLI entry: subcommand dispatch, config loading, batch mode (~95 lines)
-├── serve.mjs               HTTP server: /scrape, /crawl, /extract, /map, /health (~186 lines)
+├── scrape.mjs              CLI entry: subcommand dispatch, config loading, batch mode (~108 lines)
+├── serve.mjs               HTTP server: /scrape, /crawl, /extract, /map, /health (~178 lines)
+│   ├── serve-handlers.mjs  HTTP route handlers: handleScrape, handleCrawl, handleExtract, handleMap (~410 lines)
+│   ├── serve-helpers.mjs   Auth, rate limiting, CORS, semaphore factory (~207 lines)
 ├── pagehaul.mjs            ESM entry: side-effect import of scrape.mjs for programmatic use
 ├── lib/
-│   ├── cli-commands.mjs    CLI command implementations (scrape, crawl, extract, map, serve) (~758 lines)
+│   ├── cli-commands.mjs    CLI command implementations (scrape, crawl, extract, map, serve) (~815 lines)
 │   ├── admin-commands.mjs  Admin subcommands: doctor, config, completion, init (~146 lines)
 │   ├── cli-utils.mjs       CLI utilities: log, logVerbose, logError (~69 lines)
-│   ├── args.mjs            CLI argument parsing: parseArgs, printHelp, SUBCOMMANDS (~327 lines)
+│   ├── args.mjs            CLI argument parsing: parseArgs, printHelp, SUBCOMMANDS (~351 lines)
 │   ├── engine.mjs          Shared tier engine: autoEscalate, TIER_ORDER, TIER_FETCH (~133 lines)
-│   ├── fetch.mjs           HTTP tiers: fetchUltraLight, fetchLight + browser re-exports (~289 lines)
-│   ├── browser.mjs         Browser tiers: launchBrowser, extractFromContext (~641 lines)
-│   ├── browser-pool.mjs    Browser pool: createBrowserPool, closeBrowserPool (~171 lines)
+│   ├── fetch.mjs           HTTP tiers: fetchUltraLight, fetchLight + browser re-exports (~380 lines)
+│   ├── browser.mjs         Browser tiers: launchBrowser, extractFromContext (~722 lines)
+│   ├── browser-pool.mjs    Browser pool: createBrowserPool, closeBrowserPool (~177 lines)
 │   ├── scrape.mjs          Shared scrape orchestration: scrapeUrl (~34 lines)
-│   ├── ssrf.mjs            SSRF protection: validateUrl, redactUrl, DNS cache (~397 lines)
-│   ├── format.mjs          Output: Readability + turndown + DOMPurify (~567 lines)
-│   ├── crawl.mjs           BFS crawl engine: async generator, checkpoint (~328 lines)
-│   ├── extract.mjs         Structured CSS extraction (~154 lines)
-│   ├── mcp.mjs             MCP server: JSON-RPC 2.0 over stdio, 4 tools (~518 lines)
+│   ├── ssrf.mjs            SSRF protection: validateUrl, redactUrl, DNS cache (~402 lines)
+│   ├── format.mjs          Output: Readability + turndown + DOMPurify (~605 lines)
+│   ├── crawl.mjs           BFS crawl engine: async generator, checkpoint (~361 lines)
+│   ├── extract.mjs         Structured CSS extraction (~163 lines)
+│   ├── mcp.mjs             MCP server: JSON-RPC 2.0 over stdio, 4 tools (~536 lines)
 │   ├── quality.mjs         Content quality: scoreContent, detectLoginWall (~133 lines)
 │   ├── cache.mjs           Disk cache: LRU, SHA-256 keys (~150 lines)
 │   ├── retry.mjs           Error classification: withRetry, rateLimit (~161 lines)
 │   ├── detect.mjs          Browser detection: detectBrowsers, selectBrowser (~275 lines)
-│   ├── config.mjs          Config loading: loadConfig, DEFAULTS (~84 lines)
+│   ├── config.mjs          Config loading: loadConfig, DEFAULTS (~105 lines)
 │   ├── errors.mjs          PagehaulError: 17 machine-readable codes (~72 lines)
-│   ├── robots.mjs          Robots.txt: fetchRobotsTxt, isAllowed (~180 lines)
+│   ├── robots.mjs          Robots.txt: fetchRobotsTxt, isAllowed (~228 lines)
 │   ├── proxy.mjs           Proxy rotation: loadProxyList, createRotator (~156 lines)
 │   ├── ua.mjs              User-Agent rotation: 40 real browser UAs (~61 lines)
 │   ├── waf.mjs             WAF detection: 9 vendors (~95 lines)
 │   ├── captcha.mjs         CAPTCHA detection: reCAPTCHA, hCaptcha, Turnstile (~44 lines)
 │   ├── turnstile.mjs       Cloudflare Turnstile solver (~244 lines)
-│   ├── session.mjs         Persistent browser sessions (~48 lines)
-│   ├── checkpoint.mjs      Crawl checkpoint save/restore (~132 lines)
+│   ├── session.mjs         Persistent browser sessions (~490 lines)
+│   ├── checkpoint.mjs      Crawl checkpoint save/restore (~144 lines)
 │   ├── doctor.mjs          Environment diagnostics (~138 lines)
 │   ├── completions.mjs     Shell completion generators: bash, zsh, fish (~132 lines)
 │   ├── logger.mjs          Structured JSON logging with sanitization (~32 lines)
@@ -91,7 +93,7 @@ src/
 │   ├── version.mjs         VERSION constant (~2 lines)
 │   ├── index.mjs           Public API re-exports (~40 lines)
 │   └── index.d.ts          TypeScript type declarations
-├── tests/                  ~1009 tests across unit, regression, adversarial, integration, security, E2E
+├── tests/                  ~960 tests across unit, regression, adversarial, integration, security, E2E (+6 E2E with PAGEHAUL_E2E=1)
 └── package.json
 ```
 
@@ -102,7 +104,7 @@ src/
 - Changes to scraper directory
 - Runs `node scrape.mjs "$@"` with all args passed through
 
-### scrape.mjs (Entry Point — ~95 lines)
+### scrape.mjs (Entry Point — ~108 lines)
 - **Subcommand dispatch**: Routes to admin subcommands (doctor, config, completion, init) or scrape pipeline
 - **Config loading**: Merges config file defaults with CLI args (CLI always wins)
 - **CLI parsing**: Delegates to `lib/args.mjs` — SUBCOMMANDS, DEPRECATED_FLAGS, KNOWN_FLAGS
@@ -110,7 +112,7 @@ src/
 
 ### lib/ssrf.mjs (Security Boundary)
 - **validateUrl**: Blocks private IPs (RFC 1918, loopback, link-local, IPv6 ULA/link-local) and non-HTTP schemes before scraping
-- **validateFinalUrl**: Same checks after redirects in all tiers
+- **validateRedirectUrl**: Same checks after redirects in all tiers
 - Regex-based: avoids adding npm `ip` dependency for Termux's limited ecosystem
 
 ### lib/quality.mjs (Decision Logic)
@@ -183,7 +185,7 @@ User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
 10. Cache check: miss (first time)
 11. Tier selector starts auto: try ultralight
 12. impit fetches https://example.com with retry (1 attempt)
-13. Post-redirect SSRF check: validateFinalUrl() on resolved URL
+13. Post-redirect SSRF check: validateRedirectUrl() on resolved URL
 14. assessContentQuality() checks: content score >= 40, no login wall, no CAPTCHA, real body content
 15. If CAPTCHA detected: log and break (escalation won't help)
 16. If quality gate passes: proceed. If not: escalate to light → balanced → heavy

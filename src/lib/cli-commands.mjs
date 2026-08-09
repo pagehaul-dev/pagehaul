@@ -488,7 +488,8 @@ async function runCrawl(merged) {
       throttle,
       maxConcurrent,
     })) {
-      const output = { ...result };
+      // SEC: strip raw HTML from output — matches serve-handlers.mjs:379
+      const { html: _html, ...output } = result;
       // why: apply formatOutput when --format is explicitly set (not default)
       // Preserves raw `html` field for backward compat; adds `content` field with formatted output.
       if (merged.format && merged.format !== 'html') {

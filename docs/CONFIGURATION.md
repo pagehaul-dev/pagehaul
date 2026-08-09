@@ -52,4 +52,31 @@ CLI flags always take precedence:
 
 ```bash
 pagehaul scrape https://example.com --tier=light --format=json  # overrides config
+
+### Environment Variables
+
+All environment variables recognized by pagehaul:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `PAGEHAUL_PORT` | `7717` | HTTP server listen port |
+| `PAGEHAUL_HOST` | `127.0.0.1` | HTTP server bind address |
+| `PAGEHAUL_API_KEY` | — | Required for non-loopback binds. Bearer token for auth |
+| `PAGEHAUL_BROWSER` | `auto` | Force browser engine: `auto`, `chromium`, `chrome`, `firefox`, `edge` |
+| `PAGEHAUL_SESSION_TTL_HOURS` | `24` | Session directory TTL before sweep |
+| `PAGEHAUL_SESSION_MAX` | `10` | Max session directories before LRU eviction |
+| `PAGEHAUL_SESSION_SWEEP_ENABLE` | `0` | Set to `1` to enable automatic session sweep on server start |
+| `PAGEHAUL_SESSION_SWEEP_DISABLE` | — | Set to disable session sweep entirely |
+| `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT` | — | Allow session sweep in root-owned directories |
+| `CHROMIUM_PATH` | auto | Override auto-detected Chromium/Chrome binary path |
+| `PUPPETEER_EXECUTABLE_PATH` | — | Alternative Chromium path (Puppeteer compat) |
+| `SCRAPER_MAX_TOKENS` | — | Truncate output at ~N tokens (~4 chars/token) |
+| `NO_COLOR` | — | Disable ANSI color in CLI output |
+| `PROFILE` | `full` | Install profile: `lite` (HTTP-only) or `full` (with browser) |
+| `PLAYWRIGHT_BROWSERS_PATH` | — | Playwright browser install location |
+| `NODE_OPTIONS` | — | Node.js runtime flags (e.g., `--max-old-space-size=512`) |
+
+### Config File Permissions
+
+Config files (`scrape.config.json`, `~/.scrape/config.json`) are created with `0o600` permissions (owner-only read/write). On shared systems, adjust umask if other users need access.
 ```

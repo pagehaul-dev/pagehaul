@@ -28,3 +28,7 @@ pagehaul scrape https://example.com
 ```
 
 HTTP tiers use ~10-50MB RAM, auto-detects your installed browser, memory-capped at 512MB. Zero cloud dependency — works offline on cached content. See [CROSS-DEVICE.md](CROSS-DEVICE.md) for device-specific notes.
+
+## Release Pipeline Security
+
+The GitHub Actions release workflow (`release.yml`) runs `npm audit --audit-level=moderate` before publishing to npm. Packages with moderate or higher vulnerabilities are blocked from release. Additionally, `npm audit signatures` verifies package integrity.

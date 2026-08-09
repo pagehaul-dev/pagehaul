@@ -90,11 +90,16 @@ NODE_OPTIONS=--max-old-space-size=512
 
 # Optional: HTTP server port (default 7717)
 PAGEHAUL_PORT=7717
+
+# Optional: Session management
+# PAGEHAUL_SESSION_TTL_HOURS=24
+# PAGEHAUL_SESSION_MAX=10
+# PAGEHAUL_SESSION_SWEEP_ENABLE=1
 ```
 
 ### Rate Limiting
 
-The default inter-request delay is 1500ms. To change it, edit the `DEFAULT_RATE_LIMIT_MS` constant near the top of `scrape.mjs` (requires source edit):
+The default inter-request delay is 1500ms. To change it, edit the `DEFAULT_RATE_LIMIT_MS` constant in `src/lib/retry.mjs` (requires source edit):
 
 ```javascript
 const DEFAULT_RATE_LIMIT_MS = 3000; // 3 seconds between scrapes
@@ -117,7 +122,7 @@ Clear entire cache:
 rm -rf ~/scrape/.cache
 ```
 
-Change cache TTL (requires source edit in scraper config section):
+Change cache TTL (requires source edit in `src/lib/cache.mjs`):
 ```javascript
 const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes instead of 5
 ```
@@ -131,7 +136,7 @@ pagehaul scrape https://example.com --no-rotate-ua
 
 ## Custom Viewport
 
-The default viewport is 1280x720. To change it, edit `DEFAULT_VIEWPORT` in `src/lib/fetch.mjs` (requires source edit):
+The default viewport is 1280x720. To change it, edit `DEFAULT_VIEWPORT` in `src/lib/browser.mjs` (requires source edit):
 
 ```javascript
 // Mobile viewport

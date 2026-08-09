@@ -25,6 +25,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `getSessionDir` no longer evicts the session being accessed when at capacity
 - Screenshot path traversal rejection fix
 
+### Fixed — `fix(security)`: remediate 10 findings from red team security audit
+- Post-fetch DNS rebinding check in impit tier (ultralight) (`fetch.mjs`)
+- Fresh DNS resolve on cache miss in light tier dispatcher (`fetch.mjs`)
+- Rate limit enforced before auth check, was after (`serve.mjs`)
+- Config files created with 0o600 owner-only permissions (`admin-commands.mjs`)
+- Crawl endpoint: 100s wall-time deadline before `server.requestTimeout` kills the stream (`serve-handlers.mjs`)
+- Chromium memory tracking: `activeBrowserCrawls` counter in crawl memory guard (`crawl.mjs`)
+- Streaming body reads via `ReadableStream.getReader()` enforcing `MAX_BODY_SIZE` on actual bytes, not spoofed Content-Length (`fetch.mjs`)
+- CLI crawl output: strip HTML field from output, matching the `serve-handlers.mjs` XSS strip (`cli-commands.mjs`)
+- Release pipeline: `npm audit --audit-level=moderate` gate before publish (`.github/workflows/release.yml`)
+- Chromium DNS rebinding residual risk documented (`browser.mjs`)
+
+### Fixed — `fix(security,concurrency,perf)`: remediate 13 audit findings
+- Semaphore `acquire()` returns a single-use release function instead of a separate acquire/release pair — prevents negative counter on timeout (`serve-helpers.mjs`)
+- Browser pool: mutex-protected `close()`, 5s restart cooldown (`browser-pool.mjs`)
+- Crawl checkpoint flush interval reduced from 50 to 10 (`crawl.mjs`)
+- `_lastRequestTime` capped at `Date.now()` to prevent negative delays (`crawl.mjs`)
+- Redirect follow: cancel response body on redirect to prevent socket leak (`fetch.mjs`)
+- MCP framing: random nonce `--END-PAGEHAUL-{UUID}--` replaces static `[END PAGEHAUL OUTPUT]` delimiter (`mcp.mjs`)
+- Crawl defaults: depth 2, maxPages 50 (was 10/100) (`crawl.mjs`)
+- Regex hoist: compile patterns once at module scope instead of per call (`format.mjs`)
+- `page.close()` moved to `finally` block for guaranteed cleanup (`browser.mjs`)
+- Browser restart cooldown: 5s minimum between close and relaunch (`browser-pool.mjs`)
+
 ### Security
 - ReDoS protection: cap wildcards at 5 in robots.txt pattern compilation (`_patternToRegex`)
 - `_regexCache` capped at 200 entries with FIFO eviction to prevent memory-DoS

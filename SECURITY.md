@@ -31,9 +31,9 @@ This scraper runs CLI commands on your Linux, macOS, or Android/Termux device. T
 
 When running `scrape serve`, an HTTP server listens on port 7717 (configurable). Additional threats:
 
-5. **SSRF via query parameters** — An attacker could craft `GET /scrape?url=http://127.0.0.1/admin` to scan internal services. **Mitigated** by `validateUrl()` in `serve.mjs` — all incoming URLs pass through DNS resolution + `net.BlockList` CIDR checking (OWASP May 2025 compliant). Private IPs, localhost, non-HTTP schemes, IPv4-mapped IPv6, and DNS rebinding (5s cache window) are all blocked. Fail-closed: DNS errors default to blocked. Additionally, DNS lookups are deduplicated per-hostname via an in-flight mutex to prevent TOCTOU race conditions (MED-1), and blocked entries are retained in the LRU cache under pressure to prevent cache eviction bypasses (GAP-9).
+5. **SSRF via query parameters** — An attacker could craft `GET /scrape?url=http://127.0.0.1/admin` to scan internal services. **Mitigated** by `validateUrl()` in `serve.mjs` — all incoming URLs pass through DNS resolution + `net.BlockList` CIDR checking (OWASP May 2025 compliant). Private IPs, localhost, non-HTTP schemes, IPv4-mapped IPv6, and DNS rebinding (5s cache window) are all blocked. Fail-closed: DNS errors default to blocked. Additionally, DNS lookups are deduplicated per-hostname via an in-flight mutex to prevent TOCTOU race conditions (MED-1), and blocked entries are retained in the LRU cache under pressure to prevent cache eviction bypasses (GAP-9). See **DNS Rebinding Defenses** in Mitigations for tier-specific defense details.
 6. **Cross-origin requests** — External websites could call the server via JavaScript. **Mitigated** by CORS headers that only allow `localhost` and `127.0.0.1` origins. External origins receive no CORS headers and are blocked by browser same-origin policy.
-7. **Denial of service** — Many concurrent scrape requests could exhaust memory (Chromium ~350MB per instance). **Mitigated** by: no batch mode in server v1 (one URL per request), Node.js heap capped at 512MB via `NODE_OPTIONS` (set by the installer script; for manual installs, add `NODE_OPTIONS='--max-old-space-size=2700'` to your `.env` or shell profile), rate limiting, and Readability parse timeout (10s post-hoc check on `reader.parse()` — returns null on slow parses, triggering cheerio fallback) (GAP-5).
+7. **Denial of service** — Many concurrent scrape requests could exhaust memory (Chromium ~350MB per instance). **Mitigated** by: no batch mode in server v1 (one URL per request), Node.js heap capped at 512MB via `NODE_OPTIONS` (set by the installer script; for manual installs, add `NODE_OPTIONS='--max-old-space-size=2700'` to your `.env` or shell profile), rate limiting, and Readability parse timeout enforced via `formatOutput()` timeout wrapper — returns null on slow parses, triggering cheerio fallback (GAP-5).
 8. **Authentication on non-loopback** — When bound to `127.0.0.1`, no auth is required (localhost-only access). When bound to a non-loopback address (e.g., `--host 0.0.0.0`), `PAGEHAUL_API_KEY` env var must be set — all `/scrape`, `/crawl`, `/extract`, `/map` endpoints require `Authorization: Bearer <key>`. `/health` remains unauthenticated (for load balancers). **Mitigated** by `checkAuth()` middleware in the request router.
 9. **SSRF amplification via /crawl** — An attacker could submit a URL that discovers and crawls internal services. **Mitigated** by: SSRF validation on every discovered link before BFS queue entry, rate limiting (default 1000ms delay), maxPages cap (50), depth cap (10), and `validateUrl()` on the initial input URL.
 10. **Content extraction via /extract** — An attacker could extract content from arbitrary URLs including internal services. **Mitigated** by: SSRF validation on the input URL via `validateUrl()`, HTTP-only tiers (no browser, no OOM risk), and rate limiting.
@@ -120,6 +120,7 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 - **Session data at rest**: Persistent browser sessions (`--session`) store cookies, localStorage, and cache in `~/.pagehaul/sessions/<name>/`. Directories use 0o700 permissions (owner-only). TTL-based sweep deletes sessions older than `PAGEHAUL_SESSION_TTL_HOURS` (default 24h). LRU eviction caps total sessions at `PAGEHAUL_SESSION_MAX` (default 10). `session-sweep` and `session-list` CLI commands provide manual management. Sessions held by active Chromium instances are protected from deletion via an in-use registry.
 
 ### Server Hardening
+- **Config file permissions**: Config files (`scrape.config.json`, `~/.scrape/config.json`) are created with `0o600` (owner-only read/write) permissions. On shared systems, adjust umask if other users need access.
 - **In-flight dedup failure isolation**: When a deduplicated request fails, the dedup key is deleted so subsequent waiters retry independently instead of sharing the rejection (GAP-3)
 - **Extract cache key isolation**: Extract cache keys include the extract spec string — different extraction specs for the same URL produce separate cache entries, preventing stale cross-contamination (MED-4)
 - **Crawl memory guard**: Without checkpointing enabled, crawl results are not accumulated in memory — the generator yields and discards sequentially, preventing unbounded array growth (HIGH-3)
@@ -130,6 +131,20 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 - **Health endpoint RSS stripped**: Deep health response reports `memory.ok` (boolean) only — numeric RSS bytes stripped to prevent memory-monitoring-based targeted DoS from unauthenticated callers
 - **HSTS header**: Non-loopback responses include `Strict-Transport-Security: max-age=31536000; includeSubDomains` — enforces HTTPS for browsers that connect over TLS
 - **Proxy silent fallback**: When a proxy connection fails with infrastructure errors (`ECONNREFUSED`, `ETIMEDOUT`, `ENOTFOUND`, `ECONNRESET`), the fetch silently retries without proxy. This exposes the server's real IP to the target. HTTP 4xx/5xx errors do NOT trigger fallback (they indicate the proxy connected successfully). Operators using proxies for IP anonymity should ensure proxy health monitoring is in place
+
+
+### DNS Rebinding Defenses
+
+Pagehaul defends against DNS rebinding attacks across all tiers with tier-specific strategies:
+
+- **Impit tier (Tier 0)**: Post-fetch URL validation via `validateFinalUrl()` catches DNS rebinding after connection. impit has no custom resolver API — this is defense-in-depth with a known residual TOCTOU gap (5s DNS cache TTL).
+- **Light tier (Tier 1)**: Pinned DNS connections via undici custom `Agent` with `dnsGetAddresses()`. Cache miss triggers fresh resolution via `validateUrl()`.
+- **Chromium tier (Tier 2/3)**: Route interceptor validates every URL before Chromium connects. Residual risk documented in `browser.mjs` — Chromium resolves DNS independently. `--host-resolver-rules` could eliminate TOCTOU if patchright exposes custom resolver API.
+
+### Streaming Body Enforcement
+- Both HTTP tiers (ultralight and light) use `ReadableStream.getReader()` to enforce `MAX_BODY_SIZE` on actual bytes received
+- `Content-Length` header is checked first but can be spoofed — streaming read is the real enforcement
+- Malicious servers streaming 100MB+ while declaring `Content-Length: 100` are caught mid-stream
 
 ### Anti-Bot Fingerprinting (Tier 1 Only)
 - **Client hints headers**: Tier 1 (light) sends `sec-ch-ua`, `sec-ch-ua-mobile`, `sec-ch-ua-platform`, `sec-fetch-dest`, `sec-fetch-mode`, `sec-fetch-site`, and `sec-fetch-user` headers. Values are derived from the active User-Agent string to match what real Chrome sends — anti-bot systems check header consistency
@@ -143,7 +158,7 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 - **DNS leak prevention**: Cookie jar and throttle state are held in-process memory only — never written to disk, never sent to third parties. `clearCookieJar()` resets both cookie and throttle state (used in tests)
 
 ### MCP Content Framing
-- **Prompt injection defense**: All MCP tool responses are wrapped with `[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]` / `[END PAGEHAUL OUTPUT]` delimiters to signal LLMs that content is untrusted external data
+- **Prompt injection defense**: All MCP tool responses are wrapped with `[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]` / `--END-PAGEHAUL-{UUID}--` nonce delimiters. The nonce (random UUID per response) prevents malicious page content from injecting fake end-delimiters to escape the untrusted-data boundary
 - **JSON field truncation**: Title capped at 500 chars, description at 1000 chars in MCP responses to prevent oversized payloads
 
 ### Output Sanitization
