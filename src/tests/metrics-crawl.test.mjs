@@ -63,7 +63,14 @@ describe('handleCrawl metrics', () => {
     crawlMock = mock.fn();
     mock.module('../lib/crawl.mjs', {
       exports: {
-        normalizeCrawlParams: mock.fn(() => ({ depth: 1, maxPages: 10, delay: 0 })),
+        normalizeCrawlParams: mock.fn(() => ({
+          depth: 1,
+          maxPages: 10,
+          delay: 0,
+          throttle: 0,
+          maxConcurrent: 3,
+          checkRobots: undefined,
+        })),
         crawl: crawlMock,
       },
     });

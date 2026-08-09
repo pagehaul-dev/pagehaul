@@ -17,6 +17,7 @@ import { fetchAndExtract } from './extract.mjs';
 import { fetchSitemap } from './robots.mjs';
 import { recordScrape } from './metrics.mjs';
 import { scrapeUrl } from './scrape.mjs';
+import { createLogger } from './logger.mjs';
 import {
   jsonRes,
   jsonError,
@@ -218,7 +219,6 @@ export async function handleScrape(req, res) {
     }
     jsonRes(res, 200, { ok: true, tier, format: params.format, content: responseContent, waf });
   } catch (err) {
-    const { createLogger } = await import('./logger.mjs');
     const log = createLogger({ module: 'serve' });
     const redacted = params?.url ? redactUrl(params.url) : 'unknown';
     log.error(`scrape error: ${err.message} (url: ${redacted})`);
@@ -297,7 +297,6 @@ export async function handleMap(req, res) {
     }
     jsonRes(res, 200, { ok: true, urls, count: urls.length });
   } catch (err) {
-    const { createLogger } = await import('./logger.mjs');
     const log = createLogger({ module: 'serve' });
     log.error('sitemap fetch failed', { url: redactUrl(url) });
     jsonError(res, 502, 'Sitemap fetch failed', err);
@@ -329,7 +328,8 @@ export async function handleCrawl(req, res) {
   }
 
   const { normalizeCrawlParams } = await import('./crawl.mjs');
-  const { depth, maxPages, delay } = normalizeCrawlParams(query);
+  const { depth, maxPages, delay, throttle, maxConcurrent, checkRobots } =
+    normalizeCrawlParams(query);
 
   try {
     await crawlSemaphore.acquire();
@@ -357,14 +357,6 @@ export async function handleCrawl(req, res) {
       return jsonRes(res, 400, { ok: false, error: 'Invalid tierHint JSON' });
     }
   }
-  let throttle = parseInt(query.throttle || '0', 10);
-  if (isNaN(throttle) || throttle < 0) throttle = 0;
-  throttle = Math.min(throttle, 600000); // 10 min max — ponytail: slot held for 24h is a DoS vector
-  let maxConcurrent = parseInt(query.maxConcurrent || '3', 10);
-  if (isNaN(maxConcurrent) || maxConcurrent < 1) maxConcurrent = 3;
-  maxConcurrent = Math.min(maxConcurrent, 10);
-  const checkRobots = !!query.checkRobots;
-
   res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
   let outcome = 'ok';
   try {
@@ -384,7 +376,6 @@ export async function handleCrawl(req, res) {
     }
   } catch (err) {
     outcome = 'error';
-    const { createLogger } = await import('./logger.mjs');
     const log = createLogger({ module: 'serve' });
     log.error(`crawl error: ${err.message} (url: ${redactUrl(url)})`);
     res.write(JSON.stringify({ $error: 'Crawl failed (details logged server-side)' }) + '\n');

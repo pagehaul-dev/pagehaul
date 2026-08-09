@@ -36,7 +36,22 @@ export function normalizeCrawlParams(raw = {}, caps = {}) {
   maxPages = Math.min(maxPages, maxPagesCap);
   let delay = Number(raw?.delay) || 1000;
   if (isNaN(delay) || delay < minDelay) delay = minDelay;
-  return { depth, maxPages, delay };
+
+  // ponytail: unified crawl param normalization — CLI uses kebab keys, HTTP/MCP use camelCase.
+  const rawThrottle = raw?.throttle ?? raw?.['throttle-delay'];
+  let throttle = parseInt(rawThrottle || '0', 10) || 0;
+  if (isNaN(throttle) || throttle < 0) throttle = 0;
+  throttle = Math.min(throttle, 600000); // 10 min max — DoS vector
+
+  const rawConcurrent = raw?.maxConcurrent ?? raw?.['max-concurrent'];
+  let maxConcurrent = parseInt(rawConcurrent || '3', 10) || 3;
+  if (isNaN(maxConcurrent) || maxConcurrent < 1) maxConcurrent = 3;
+  maxConcurrent = Math.min(maxConcurrent, 10);
+
+  const rawRobots = raw?.checkRobots ?? raw?.['check-robots'];
+  const checkRobots = rawRobots === undefined ? undefined : !!rawRobots;
+
+  return { depth, maxPages, delay, throttle, maxConcurrent, checkRobots };
 }
 
 // ponytail: simple URL normalizer for dedup — strips fragment, trailing slash,

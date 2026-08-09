@@ -32,6 +32,7 @@
 // Re-exports for backward compat: parseArgs, setVerbosity, TIER_ORDER.
 
 import { fileURLToPath } from 'node:url';
+import * as fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { logError, formatCliError } from './lib/cli-utils.mjs';
 import { closeBrowserPool } from './lib/browser-pool.mjs';
@@ -57,7 +58,19 @@ async function getMain() {
 }
 
 // why: guard prevents main() from running when imported by tests
-if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
+// ponytail: realpathSync handles npm bin symlinks — argv[1] may differ from import.meta.url
+const _selfPath = fileURLToPath(import.meta.url);
+const _isMain =
+  process.argv[1] &&
+  (process.argv[1] === _selfPath ||
+    (() => {
+      try {
+        return fs.realpathSync(process.argv[1]) === _selfPath;
+      } catch {
+        return false;
+      }
+    })());
+if (_isMain) {
   // why: triggerShutdown aborts in-flight requests + closes tracked browsers.
   // Falls through to process.exit after a timeout so finally blocks have time to run.
   let _shuttingDown = false;
