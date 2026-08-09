@@ -162,35 +162,8 @@ export async function startServer({ port = 7717, host } = {}) {
   });
 }
 
-// ─── EXPORTS (backward compat for tests and CLI) ───────────────────────────
-export {
-  checkAuth,
-  _isNonLoopback,
-  jsonRes,
-  addCors,
-  parseQuery,
-  normalizeIp,
-  checkRateLimit,
-  RATE_MAX,
-  createSemaphore,
-  _setAuthRequired,
-} from './lib/serve-helpers.mjs';
-
-export {
-  parseScrapeQuery,
-  acquire,
-  release,
-  MAX_CONCURRENT,
-  handleRoot,
-  handleHealth,
-  handleScrape,
-  handleCrawl,
-  handleExtract,
-  handleMap,
-  getActiveCount,
-} from './lib/serve-handlers.mjs';
-
-export { scrapeUrl } from './lib/scrape.mjs';
+// ─── EXPORTS (backward compat for tests) ───────────────────────────────────
+export { checkAuth, _setAuthRequired } from './lib/serve-helpers.mjs';
 
 // why: guard prevents startServer from running when imported by scrape.mjs or tests
 if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
