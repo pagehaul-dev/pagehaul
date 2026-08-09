@@ -16,7 +16,6 @@
     "lib/",
     "scrape.mjs",
     "serve.mjs",
-    "pagehaul.mjs",
     "scrape.config.json.example",
     "LICENSE",
     "README.md",
@@ -25,7 +24,7 @@
     "QUICKSTART.md"
   ],
   "bin": {
-    "pagehaul": "./pagehaul.mjs",
+    "pagehaul": "./scrape.mjs",
     "pagehaul-mcp": "./lib/mcp.mjs"
   },
   "scripts": {
@@ -43,8 +42,8 @@
     "test:reliability": "node scripts/test-runner.mjs tests/reliability/*.test.mjs",
     "test:security": "node scripts/test-runner.mjs tests/security/test-hardening.test.mjs",
     "test:count": "node scripts/test-runner.mjs $(find tests -name '*.test.mjs' -not -path '*/e2e/*' -not -name 'e2e-smoke.test.mjs' | sort) 2>&1 | grep 'tests'",
-    "lint": "eslint lib/ serve.mjs scrape.mjs pagehaul.mjs",
-    "lint:fix": "eslint --fix lib/ serve.mjs scrape.mjs pagehaul.mjs",
+    "lint": "eslint lib/ serve.mjs scrape.mjs",
+    "lint:fix": "eslint --fix lib/ serve.mjs scrape.mjs",
     "format": "prettier --write '**/*.mjs' --ignore-path .gitignore",
     "format:check": "prettier --check '**/*.mjs' --ignore-path .gitignore",
     "prepublishOnly": "npm test",
