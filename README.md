@@ -194,7 +194,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 | **Runtime dependencies** | 7 |
 | **Idle RAM** | ~10-50MB |
 | **Minimum RAM** | 2.7GB (including OS) |
-| **Test coverage** | ~1009 tests |
+| **Test coverage** | ~960 tests |
 | **License** | MIT |
 
 ---
@@ -276,7 +276,7 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 | Doc | Description |
 |-----|-------------|
 | [QUICKSTART.md](QUICKSTART.md) | ⚡ First scrape in 30 seconds |
-| [docs/API.md](docs/API.md) | 📖 Programmatic API reference (16 exports) |
+| [docs/API.md](docs/API.md) | 📖 Programmatic API reference (30 symbols, 17 export statements) |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | ⚙️ Config file options and precedence |
 | [docs/PROXY.md](docs/PROXY.md) | 🌐 Proxy setup and rotation |
 | [docs/BROWSERS.md](docs/BROWSERS.md) | 🖥️ Browser detection and selection |
@@ -318,8 +318,8 @@ Or use Podman Compose: `podman compose up pagehaul-lite`
 - [ ] Container images published to GitHub Container Registry
 - [x] Session persistence for multi-turn crawl state
 - [x] Session lifecycle management (TTL, LRU, sweep, list)
-- [ ] TypeScript type declarations (standalone)
-- [ ] CLI subcommand migration for cleaner UX
+- [x] TypeScript type declarations (standalone)
+- [x] CLI subcommand migration for cleaner UX
 - [x] WAF detection and tier fallback
 - [x] Checkpoint/resume for large crawls
 - [ ] Cloud API (hosted, optional — CLI remains MIT)
