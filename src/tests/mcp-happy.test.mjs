@@ -25,7 +25,16 @@ const _mockScrapeUrl = mock.fn(async (url, tier, format) => {
   return { content, tier: tier || 'auto' };
 });
 
-let handleRequest, TOOLS;
+const _mockValidateUrl = mock.fn(async () => true);
+const _mockExtractResult = { title: 'Extracted', content: 'extracted content' };
+const _mockCrawl = mock.fn(async function* () {
+  yield { url: 'https://example.com', html: '<p>ok</p>', depth: 0, links: [] };
+});
+const _mockFetchSitemap = mock.fn(async () => []);
+
+// eslint-disable-next-line prefer-const -- reassigned inside hasMockModule block
+let handleRequest = () => {};
+let TOOLS;
 if (hasMockModule) {
   mock.module('../lib/scrape.mjs', {
     exports: {
@@ -45,7 +54,14 @@ if (hasMockModule) {
   mock.module('../lib/crawl.mjs', {
     exports: {
       crawl: _mockCrawl,
-      normalizeCrawlParams: () => ({ depth: 2, maxPages: 50, delay: 1000 }),
+      normalizeCrawlParams: () => ({
+        depth: 2,
+        maxPages: 50,
+        delay: 1000,
+        throttle: 0,
+        maxConcurrent: 3,
+        checkRobots: undefined,
+      }),
     },
   });
   mock.module('../lib/robots.mjs', {
