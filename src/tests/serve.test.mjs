@@ -18,19 +18,26 @@ const _mockFetchLight = mock.fn(async () => '<html><body>light</body></html>');
 const _mockFetchBalanced = mock.fn(async () => '<html><body>balanced</body></html>');
 const _mockFetchHeavy = mock.fn(async () => '<html><body>heavy</body></html>');
 
-let parseScrapeQuery,
-  parseQuery,
-  addCors,
-  VERSION,
-  checkRateLimit,
-  normalizeIp,
-  acquire,
-  release,
-  RATE_MAX,
-  MAX_CONCURRENT,
-  scrapeUrl,
-  handleRequest,
-  _setAuthRequired;
+const _mockCrawl = mock.fn(async function* () {
+  yield { url: 'https://example.com', html: '<p>ok</p>', depth: 0, links: [] };
+});
+const _mockFetchSitemap = mock.fn(async () => []);
+
+/* eslint-disable prefer-const -- all reassigned inside hasMockModule block */
+let parseScrapeQuery = () => ({}),
+  parseQuery = () => ({}),
+  addCors = () => {},
+  VERSION = '0.0.0',
+  checkRateLimit = () => true,
+  normalizeIp = (ip) => ip,
+  acquire = async () => {},
+  release = () => {},
+  RATE_MAX = 10,
+  MAX_CONCURRENT = 3,
+  scrapeUrl = async () => ({}),
+  handleRequest = async () => {},
+  _setAuthRequired = () => {};
+/* eslint-enable prefer-const */
 if (hasMockModule) {
   mock.module('../lib/ssrf.mjs', {
     exports: {
@@ -79,7 +86,14 @@ if (hasMockModule) {
   mock.module('../lib/crawl.mjs', {
     exports: {
       crawl: _mockCrawl,
-      normalizeCrawlParams: () => ({ depth: 2, maxPages: 50, delay: 1000 }),
+      normalizeCrawlParams: () => ({
+        depth: 2,
+        maxPages: 50,
+        delay: 1000,
+        throttle: 0,
+        maxConcurrent: 3,
+        checkRobots: undefined,
+      }),
     },
   });
   mock.module('../lib/checkpoint.mjs', {

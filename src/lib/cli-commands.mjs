@@ -445,8 +445,15 @@ async function runCrawl(merged) {
   }
   const { crawl, normalizeCrawlParams } = await import('./crawl.mjs');
   const { createCheckpointPath, hasCheckpoint } = await import('./checkpoint.mjs');
-  const { depth, maxPages, delay } = normalizeCrawlParams(
-    { depth: merged['crawl-depth'], maxPages: merged['crawl-max-pages'], delay: merged.delay },
+  const { depth, maxPages, delay, throttle, maxConcurrent, checkRobots } = normalizeCrawlParams(
+    {
+      depth: merged['crawl-depth'],
+      maxPages: merged['crawl-max-pages'],
+      delay: merged.delay,
+      throttle: merged.throttle,
+      'max-concurrent': merged['max-concurrent'],
+      'check-robots': merged['check-robots'],
+    },
     { maxPagesCap: 200 },
   );
 
@@ -471,15 +478,15 @@ async function runCrawl(merged) {
       maxDepth: depth,
       maxPages,
       delay,
-      checkRobots: merged['check-robots'],
+      checkRobots,
       log,
       checkpoint,
       checkpointPath,
       checkpointInterval,
       // SEC-AUDIT: validate tier-hint path against traversal (MED-7)
       tierHintFile: merged['tier-hint'] ? validatePath(merged['tier-hint']) : null,
-      throttle: parseInt(merged.throttle || '0', 10) || 0,
-      maxConcurrent: Math.min(parseInt(merged['max-concurrent'] || '3', 10) || 3, 10),
+      throttle,
+      maxConcurrent,
     })) {
       const output = { ...result };
       // why: apply formatOutput when --format is explicitly set (not default)
@@ -510,6 +517,35 @@ async function runCrawl(merged) {
 /** @type {{ runScrape: Function, runBatch: Function, runCrawl: Function, runExtract: Function, runServer: Function, runSitemap: Function }} */
 const _DISPATCH = { runScrape, runBatch, runCrawl, runExtract, runServer, runSitemap };
 export { _DISPATCH };
+
+// ─── SHARED OPTION BUILDER ──────────────────────────────────────────────────
+// ponytail: deduplicates the ~18-field option object between batch and scrape paths.
+// Proxy/rotator differs per path — caller adds it.
+function buildScrapeOpts(
+  merged,
+  { maxTierIdx, hasCustomHeaders, customHeaders, screenshot, noRotateUA },
+) {
+  return {
+    tier: merged.tier || 'auto',
+    format: merged.format || 'markdown',
+    noCache: merged['no-cache'] || merged.noCache,
+    noRateLimit: merged['no-rate-limit'] || merged.noRateLimit,
+    timeout: merged.timeout,
+    waitUntil: merged['wait-until'] || merged.waitUntil,
+    maxTierIdx,
+    selector: merged.selector,
+    showMetadata: merged.metadata,
+    customHeaders: hasCustomHeaders ? customHeaders : undefined,
+    screenshot,
+    noRotateUA,
+    checkRobots: merged['check-robots'],
+    session: merged.session,
+    blockWebrtc: merged['block-webrtc'],
+    canvasNoise: merged['canvas-noise'],
+    googleSearch: merged['google-search'],
+    solveCf: merged['solve-cf'],
+  };
+}
 
 // ─── MAIN DISPATCH ────────────────────────────────────────────────────────────
 
@@ -574,6 +610,10 @@ async function main() {
     console.error(`Unknown flags: ${flags}`);
     console.error('Run with --help to see valid options');
     process.exit(1);
+  }
+  // ponytail: --block-webrtc is always enabled; flag is a no-op, warn once on use
+  if (cli['block-webrtc']) {
+    console.error('DEPRECATED: --block-webrtc is now always enabled. Flag can be removed.');
   }
   // why: admin subcommands dispatch before scrape setup — they don't need browser, proxy, or URL validation
   const ADMIN_SUBCOMMANDS = new Set([
@@ -736,27 +776,16 @@ async function main() {
       const batchFile = merged.batch && merged.batch !== true ? merged.batch : null;
       if (batchFile) {
         await _DISPATCH.runBatch(batchFile, {
-          tier: merged.tier || 'auto',
-          format: merged.format || 'markdown',
-          noCache: merged['no-cache'] || merged.noCache,
-          noRateLimit: merged['no-rate-limit'] || merged.noRateLimit,
-          timeout: merged.timeout,
-          waitUntil: merged['wait-until'] || merged.waitUntil,
+          ...buildScrapeOpts(merged, {
+            maxTierIdx,
+            hasCustomHeaders,
+            customHeaders,
+            screenshot,
+            noRotateUA,
+          }),
           proxy: merged.proxy || envProxy,
           concurrency: merged.concurrency,
-          maxTierIdx,
-          selector: merged.selector,
-          showMetadata: merged.metadata,
-          customHeaders: hasCustomHeaders ? customHeaders : undefined,
-          screenshot,
-          noRotateUA,
           rotator,
-          checkRobots: merged['check-robots'],
-          session: merged.session,
-          blockWebrtc: merged['block-webrtc'],
-          canvasNoise: merged['canvas-noise'],
-          googleSearch: merged['google-search'],
-          solveCf: merged['solve-cf'],
         });
         process.exit(0);
       }
@@ -766,24 +795,15 @@ async function main() {
         merged.tier || 'auto',
         merged.format || 'markdown',
         {
+          ...buildScrapeOpts(merged, {
+            maxTierIdx,
+            hasCustomHeaders,
+            customHeaders,
+            screenshot,
+            noRotateUA,
+          }),
           out: merged.out,
-          noCache: merged['no-cache'] || merged.noCache,
-          noRateLimit: merged['no-rate-limit'] || merged.noRateLimit,
-          timeout: merged.timeout,
-          waitUntil: merged['wait-until'] || merged.waitUntil,
           proxy: merged.proxy || (rotator ? rotator.next() : undefined) || envProxy,
-          maxTierIdx,
-          selector: merged.selector,
-          showMetadata: merged.metadata,
-          customHeaders: hasCustomHeaders ? customHeaders : undefined,
-          screenshot,
-          noRotateUA,
-          checkRobots: merged['check-robots'],
-          session: merged.session,
-          blockWebrtc: merged['block-webrtc'],
-          canvasNoise: merged['canvas-noise'],
-          googleSearch: merged['google-search'],
-          solveCf: merged['solve-cf'],
         },
       );
       process.stdout.write(result);

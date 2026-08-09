@@ -370,10 +370,16 @@ const TOOL_HANDLERS = {
         depth: maxDepth,
         maxPages,
         delay,
+        throttle,
+        maxConcurrent,
+        checkRobots,
       } = normalizeCrawlParams({
         depth: args.maxDepth,
         maxPages: args.maxPages,
         delay: args.delay,
+        throttle: args.throttle,
+        maxConcurrent: args.maxConcurrent,
+        checkRobots: args.checkRobots,
       });
       // SEC-052: prototype guard — reject inherited properties on tierHint
       let tierHint = null;
@@ -386,16 +392,11 @@ const TOOL_HANDLERS = {
         }
         tierHint = args.tierHint;
       }
-      let throttle = Number(args.throttle) || 0;
-      if (isNaN(throttle) || throttle < 0) throttle = 0;
-      let maxConcurrent = Number(args.maxConcurrent) || 3;
-      if (isNaN(maxConcurrent) || maxConcurrent < 1) maxConcurrent = 3;
-      maxConcurrent = Math.min(maxConcurrent, 10);
       for await (const page of crawl(args.url, {
         maxDepth,
         maxPages,
         delay,
-        checkRobots: args.checkRobots ?? false,
+        checkRobots: checkRobots ?? false,
         checkpoint: args.checkpoint ?? false,
         tierHint,
         throttle,
