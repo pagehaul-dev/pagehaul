@@ -138,7 +138,7 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 Pagehaul defends against DNS rebinding attacks across all tiers with tier-specific strategies:
 
 - **Impit tier (Tier 0)**: Post-fetch URL validation via `validateFinalUrl()` catches DNS rebinding after connection. impit has no custom resolver API — this is defense-in-depth with a known residual TOCTOU gap (5s DNS cache TTL).
-- **Light tier (Tier 1)**: Pinned DNS connections via undici custom `Agent` with `dnsGetAddresses()`. Cache miss triggers fresh resolution via `validateUrl()`.
+- **Light tier (Tier 1)**: Pinned DNS connections via undici custom `Agent` with `dnsGetAddresses()`. Cache miss triggers fresh resolution via `await validateUrl()` — ensures DNS cache is populated before `dnsGetAddresses()` check, preventing fallback to Node's unvalidated default resolver.
 - **Chromium tier (Tier 2/3)**: Route interceptor validates every URL before Chromium connects. Residual risk documented in `browser.mjs` — Chromium resolves DNS independently. `--host-resolver-rules` could eliminate TOCTOU if patchright exposes custom resolver API.
 
 ### Streaming Body Enforcement

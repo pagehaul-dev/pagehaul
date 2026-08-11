@@ -28,6 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed — `fix(security)`: remediate 10 findings from red team security audit
 - Post-fetch DNS rebinding check in impit tier (ultralight) (`fetch.mjs`)
 - Fresh DNS resolve on cache miss in light tier dispatcher (`fetch.mjs`)
+- Awaited `validateUrl()` in light tier dispatcher — first request per hostname previously bypassed DNS pinning because the async validation was not awaited before checking the cache (`fetch.mjs`)
 - Rate limit enforced before auth check, was after (`serve.mjs`)
 - Config files created with 0o600 owner-only permissions (`admin-commands.mjs`)
 - Crawl endpoint: 100s wall-time deadline before `server.requestTimeout` kills the stream (`serve-handlers.mjs`)
