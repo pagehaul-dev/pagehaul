@@ -308,18 +308,16 @@ async function _fetchLightImpl(url, options = {}) {
   // Rebuild dispatcher per redirect hop when hostname changes (B-H1 fix).
   // Cache miss = safe fallback to default resolver (no stale state to pin to).
   // Only applies to non-proxy requests (ProxyAgent handles its own DNS).
-  const _buildDispatcher = (u) => {
+  const _buildDispatcher = async (u) => {
     if (fetchOpts.dispatcher instanceof ProxyAgent) return fetchOpts.dispatcher;
     const h = new URL(u).hostname;
     let cached = dnsGetAddresses(h);
     // SEC: fresh resolve on cache miss — falls back to system resolver without
     // validation if we don't re-resolve here. validateUrl caches the result.
     if (!cached || cached.length === 0) {
-      try {
-        validateUrl(u);
-      } catch {
-        /* fail-closed: validateUrl returns false, not throw */
-      }
+      // SEC: await validates + populates DNS cache before dnsGetAddresses check.
+      // .catch() swallows — fail-closed: dnsGetAddresses returns empty on blocked hosts.
+      await validateUrl(u).catch(() => {});
       cached = dnsGetAddresses(h);
     }
     if (cached && cached.length > 0) {
@@ -336,14 +334,14 @@ async function _fetchLightImpl(url, options = {}) {
     return undefined;
   };
 
-  const response = await followRedirects(url, (u) => {
+  const response = await followRedirects(url, async (u) => {
     // why: close previous dispatcher to release connection pool before reassigning.
     // ProxyAgent handles its own DNS — only close custom Agent instances.
     const prev = fetchOpts.dispatcher;
     if (prev && typeof prev.close === 'function' && !(prev.constructor?.name === 'ProxyAgent')) {
       prev.close();
     }
-    fetchOpts.dispatcher = _buildDispatcher(u);
+    fetchOpts.dispatcher = await _buildDispatcher(u);
     return fetch(u, fetchOpts);
   });
   // ponytail: parse Set-Cookie for cookie jar persistence across requests
