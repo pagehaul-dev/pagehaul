@@ -250,10 +250,11 @@ export async function* crawl(seedUrl, opts = {}) {
     } catch (err) {
       log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message}`);
       if (limiter) limiter.release();
-      if (isBrowserTier) activeBrowserCrawls--;
       continue;
+    } finally {
+      // ponytail: finally catches server-abandoned crawls (deadline kills generator mid-await, skipping catch)
+      if (isBrowserTier) activeBrowserCrawls--;
     }
-    if (isBrowserTier) activeBrowserCrawls--;
     if (limiter) limiter.release();
 
     pagesFetched++;
