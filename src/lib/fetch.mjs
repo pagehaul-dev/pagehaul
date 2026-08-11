@@ -20,8 +20,8 @@ import tls from 'node:tls';
 import { MAX_HOPS, MAX_BODY_SIZE } from './constants.mjs';
 import { PagehaulError, SSRF_BLOCKED, FETCH_FAILED, UPSTREAM_ERROR } from './errors.mjs';
 
-// why: undici is bundled with Node 18+, no new dependency needed.
-// ProxyAgent is used by both got-scraping and native fetch via the dispatcher option.
+// why: undici ProxyAgent for HTTP/HTTPS proxy + SSRF connect override.
+// Declared as direct dependency (was phantom — relied on cheerio transitive).
 let ProxyAgent = null;
 try {
   ({ ProxyAgent } = require('undici'));
