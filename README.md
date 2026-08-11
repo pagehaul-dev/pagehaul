@@ -92,7 +92,7 @@ node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=
 | Feature | Details |
 |---|---|
 | **4-tier auto-escalation** | HTTP → enhanced HTTP → headless → full browser. Starts lightest, escalates on quality gate failure. |
-| **7 runtime dependencies** | Minimal footprint. Installs in seconds, no Docker required. |
+| **8 runtime dependencies** | Minimal footprint. Installs in seconds, no Docker required. |
 | **Built-in MCP server** | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map` tools. One config line for AI agents. |
 | **SSRF protection** | DNS + IP classification, per-hop redirect validation, private IP blocking. |
 | **Structured extraction** | Multi-field CSS selectors via `--extract`. field=selector\|attr format. |
@@ -262,7 +262,7 @@ No. pagehaul runs entirely on your device. There are no API keys, no subscriptio
 pagehaul runs on Android via Termux. Setup requires `--no-sandbox` (disables Chromium sandboxing). Not recommended for scraping untrusted sites on mobile.
 
 **How does this compare to Firecrawl or crawl4ai?**
-Firecrawl is a cloud service with API rate limits and pricing tiers. crawl4ai is a Python library with heavier dependencies (34 runtime deps). It uses Docker for its MCP server. pagehaul has 7 runtime dependencies, installs in seconds, runs on a phone with 2.7GB RAM, and keeps all data local. No API keys required. See the [comparison table](#how-pagehaul-compares) for detailed specs.
+Firecrawl is a cloud service with API rate limits and pricing tiers. crawl4ai is a Python library with heavier dependencies (34 runtime deps). It uses Docker for its MCP server. pagehaul has 8 runtime dependencies, installs in seconds, runs on a phone with 2.7GB RAM, and keeps all data local. No API keys required. See the [comparison table](#how-pagehaul-compares) for detailed specs.
 
 **Does it handle proxy rotation?**
 Yes. Create a text file with one proxy per line (HTTP or SOCKS5), pass `--proxy-list=proxies.txt`, and pagehaul rotates through them with round-robin. Zero configuration needed.
