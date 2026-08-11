@@ -237,7 +237,7 @@ Shows session name, age, and size for each non-active session.
 }
 
 function printHelp() {
-  console.log(`pagehaul v${VERSION} — The scraper that auto-escalates. 7 deps, MIT, fits on your phone.
+  console.log(`pagehaul v${VERSION} — The scraper that auto-escalates. 8 deps, MIT, fits on your phone.
 
 Usage: pagehaul <subcommand> [options]
 
