@@ -4,7 +4,7 @@
 
 **pagehaul** is a lightweight, self-hosted web scraper CLI with a built-in MCP server. It fetches any URL, renders JavaScript when needed, and outputs clean Markdown, HTML, or JSON — designed for AI agents and developers who need reliable web data without the infrastructure overhead. Four-tier auto-escalation means you never pick a fetch method; pagehaul starts with pure HTTP and escalates only when the content requires it.
 
-MCP Server · Auto-escalation · SSRF protection · 7 deps · MIT license
+MCP Server · Auto-escalation · SSRF protection · 8 deps · MIT license
 
 <p align="center">
   <a href="https://github.com/pagehaul-dev/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pagehaul-dev/pagehaul?style=social" alt="pagehaul GitHub stars"></a>

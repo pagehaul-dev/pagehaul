@@ -3,13 +3,13 @@
 ## General
 
 ### What is pagehaul?
-A 4-tier web scraper CLI with built-in MCP server for AI agents. It runs anywhere — Linux, macOS, Android/Termux. It fetches any URL, renders JavaScript if needed, and outputs clean Markdown, HTML, or JSON. 7 runtime dependencies. Zero infrastructure. Free and open source (MIT).
+A 4-tier web scraper CLI with built-in MCP server for AI agents. It runs anywhere — Linux, macOS, Android/Termux. It fetches any URL, renders JavaScript if needed, and outputs clean Markdown, HTML, or JSON. 8 runtime dependencies. Zero infrastructure. Free and open source (MIT).
 
 ### Why not just use curl or wget?
 `curl` and `wget` don't render JavaScript. Over 60% of modern websites require JS execution to display content. Our scraper automatically escalates from HTTP to full browser rendering as needed.
 
 ### Why not crawl4ai or firecrawl?
-crawl4ai and firecrawl are great but heavier. pagehaul has 7 runtime dependencies vs 34+ (crawl4ai) or 76+ (Firecrawl self-hosted server), installs in seconds, uses ~10-50MB idle RAM, and runs on a phone with 2.7GB RAM. No API keys, no cloud services, no accounts. See the README performance section for benchmarks.
+crawl4ai and firecrawl are great but heavier. pagehaul has 8 runtime dependencies vs 34+ (crawl4ai) or 76+ (Firecrawl self-hosted server), installs in seconds, uses ~10-50MB idle RAM, and runs on a phone with 2.7GB RAM. No API keys, no cloud services, no accounts. See the README performance section for benchmarks.
 
 ### Do I need an API key?
 No. The CLI is free and open source — no API keys, no subscriptions, no accounts. It runs entirely on your device. A hosted cloud API is planned as an optional paid service.
@@ -144,7 +144,7 @@ It's uncommon — not used by Scrapy (6800), Chrome DevTools (9222), or common d
 ## Comparison
 
 ### How does this compare to crawl4ai?
-crawl4ai is a Python library with heavier dependencies (34 runtime deps). pagehaul is a single CLI with 7 runtime dependencies, runs on a phone with 2.7GB RAM, and has ~10-50MB idle footprint. crawl4ai requires Python and pip; pagehaul runs in any terminal with Node.js. Note: pagehaul is v0.1.0 — some features are still in development. See the roadmap.
+crawl4ai is a Python library with heavier dependencies (34 runtime deps). pagehaul is a single CLI with 8 runtime dependencies, runs on a phone with 2.7GB RAM, and has ~10-50MB idle footprint. crawl4ai requires Python and pip; pagehaul runs in any terminal with Node.js. Note: pagehaul is v0.1.0 — some features are still in development. See the roadmap.
 
 ### How does this compare to firecrawl?
 Firecrawl is a cloud-hosted service with API rate limits and pricing tiers. pagehaul runs locally, has no rate limits, and keeps your data on your device. Firecrawl requires an API key and a network connection to their servers. Note: pagehaul is v0.1.0 — some features are still in development. See the roadmap.
