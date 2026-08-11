@@ -79,21 +79,17 @@ const scrapeSemaphore = createSemaphore(
 );
 
 let _active = 0;
-let _scrapeRelease = null;
+// ponytail: acquire() returns the release fn — no shared slot, no leak on overlapping requests
 const _acquire = async () => {
-  _scrapeRelease = await scrapeSemaphore.acquire();
+  const releaseSlot = await scrapeSemaphore.acquire();
   _active++;
-};
-const _release = () => {
-  _active = Math.max(0, _active - 1);
-  if (_scrapeRelease) {
-    _scrapeRelease();
-    _scrapeRelease = null;
-  }
+  return () => {
+    _active = Math.max(0, _active - 1);
+    releaseSlot();
+  };
 };
 
 export const acquire = _acquire;
-export const release = _release;
 export { MAX_CONCURRENT };
 
 // ─── ROUTE HANDLERS ────────────────────────────────────────────────────────
@@ -153,8 +149,9 @@ async function handleHealthDeep(_req, res) {
 export async function handleScrape(req, res) {
   if (!requireRateLimit(req, res, 'Rate limit exceeded. Try again shortly.')) return;
 
+  let releaseScrape;
   try {
-    await acquire();
+    releaseScrape = await acquire();
   } catch {
     return jsonRes(res, 429, {
       ok: false,
@@ -229,7 +226,7 @@ export async function handleScrape(req, res) {
     recordScrape('error');
     jsonError(res, 500, 'Scrape failed (details logged server-side)', err);
   } finally {
-    release();
+    releaseScrape();
   }
 }
 
@@ -251,8 +248,9 @@ export async function handleExtract(req, res) {
     });
   }
 
+  let releaseExtract;
   try {
-    await acquire();
+    releaseExtract = await acquire();
   } catch {
     return jsonRes(res, 429, {
       ok: false,
@@ -274,7 +272,7 @@ export async function handleExtract(req, res) {
     recordScrape('error');
     return jsonError(res, 500, 'Extraction failed (details logged server-side)', err);
   } finally {
-    release();
+    releaseExtract();
   }
 }
 

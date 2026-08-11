@@ -2,7 +2,7 @@
 
 ## Identity
 
-Lightweight web scraper CLI for AI agents and servers. 4-tier auto-escalation (ultralight→light→balanced→heavy), LLM-friendly Markdown/HTML/JSON output. Runs on $5 VPS, laptop, or Android/Termux (2.7GB RAM min). 7 runtime npm dependencies, ~10-50MB idle RAM. MIT license.
+Lightweight web scraper CLI for AI agents and servers. 4-tier auto-escalation (ultralight→light→balanced→heavy), LLM-friendly Markdown/HTML/JSON output. Runs on $5 VPS, laptop, or Android/Termux (2.7GB RAM min). 8 runtime npm dependencies, ~10-50MB idle RAM. MIT license.
 
 ## Architecture
 
