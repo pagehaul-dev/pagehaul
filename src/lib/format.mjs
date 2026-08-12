@@ -402,7 +402,7 @@ const _escapeMarkdownUrl = (u) => u.replace(/[()<>|\]]/g, (c) => _MD_URL_ENCODE[
 const _stripControlChars = (s) =>
   s.replace(
     // eslint-disable-next-line no-control-regex -- SEC-AUDIT: intentional control char strip (MED-11)
-    /[\x00-\x08\x0b\x0c\x0e-\x1f\u200b\u200c\u200e\u200f\u2028\u2029\u202a-\u202e\u2060\u2066\u2067\u2068\u2069\ufeff\u00ad\u200d]/g,
+    /[\x00-\x08\x0d\x0b\x0c\x0e-\x1f\x85\u200b\u200c\u200e\u200f\u2028\u2029\u202a-\u202e\u2060\u2066\u2067\u2068\u2069\ufeff\u00ad\u200d]/g,
     ' ',
   );
 
@@ -571,6 +571,13 @@ function formatMarkdown({ $, html, url, metadata, showMetadata }) {
  * @returns {string} Formatted output ready for stdout or file
  */
 export function formatOutput(html, url, format, { selector, showMetadata } = {}) {
+  // SEC-AUDIT: strip \0MD: prefix — pagehaul's own fetchLight (fetch.mjs:372) adds this
+  // sentinel for markdown content-type, but no consumer exists to short-circuit the pipeline.
+  // NOTE: _stripControlChars replaces \x00 with SPACE, so \0MD: becomes " MD:" — not stripped.
+  // We must strip BEFORE _stripControlChars runs (i.e., at formatOutput entry).
+  if (html.startsWith('\x00MD:')) {
+    html = html.slice(4); // strip null + "MD:" — full prefix removal
+  }
   // Size gate — prevent memory amplification from oversized single-page HTML
   if (html.length > 5_000_000) {
     html = html.slice(0, 5_000_000);

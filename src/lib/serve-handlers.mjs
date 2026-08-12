@@ -79,6 +79,31 @@ const scrapeSemaphore = createSemaphore(
 );
 
 let _active = 0;
+// SEC-AUDIT: per-domain minimum-interval limiter for scrape endpoint
+// prevents rapid-fire requests to a single domain (resource exhaustion + target bans)
+// Note: DOMAIN_MAP_MAX is module-private in fetch.mjs (not exported) — hardcode 5000.
+const _domainLastScrape = new Map(); // Map<domain, timestamp>
+const SCRAPE_DOMAIN_MIN_MS = 500; // 500ms between scrapes per domain
+const SCRAPE_DOMAIN_MAP_MAX = 5000; // mirror DOMAIN_MAP_MAX from fetch.mjs (not exported)
+function _checkDomainRate(url) {
+  const domain = new URL(url).hostname;
+  const now = Date.now();
+  const last = _domainLastScrape.get(domain) || 0;
+  if (now - last < SCRAPE_DOMAIN_MIN_MS) {
+    return false; // rate limited
+  }
+  // FIFO eviction — same pattern as fetch.mjs:224-226
+  if (_domainLastScrape.size >= SCRAPE_DOMAIN_MAP_MAX) {
+    _domainLastScrape.delete(_domainLastScrape.keys().next().value);
+  }
+  _domainLastScrape.set(domain, now);
+  return true; // allowed
+}
+// test reset — prevents cross-test contamination from module-level Map
+export function _resetDomainRate() {
+  _domainLastScrape.clear();
+}
+
 // ponytail: acquire() returns the release fn — no shared slot, no leak on overlapping requests
 const _acquire = async () => {
   const releaseSlot = await scrapeSemaphore.acquire();
@@ -174,6 +199,14 @@ export async function handleScrape(req, res) {
         ok: false,
         error: ssrfBlockedError(params.url),
         code: 'SSRF_BLOCKED',
+      });
+    }
+
+    // SEC-AUDIT: per-domain rate check — BEFORE cache and dedup to fail fast
+    if (!_checkDomainRate(params.url)) {
+      return jsonRes(res, 429, {
+        ok: false,
+        error: `Rate limit: ${new URL(params.url).hostname} — wait ${SCRAPE_DOMAIN_MIN_MS}ms between scrapes`,
       });
     }
 
