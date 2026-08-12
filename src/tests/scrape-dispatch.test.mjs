@@ -24,7 +24,9 @@ const _mockAutoEscalate = mock.fn(async () => '<html>auto</html>');
 const _mockFetchUltra = mock.fn(async () => '<html>ultralight</html>');
 const _mockFetchLight = mock.fn(async () => '<html>light</html>');
 const _mockFetchAndExtract = mock.fn(async () => ({ fields: { title: 'Test' }, meta: {} }));
-const _mockFormatOutput = mock.fn((html, url, format) => `[${format}] ${html.slice(0, 30)}`);
+const _mockFormatOutput = mock.fn((html, url, format) =>
+  Promise.resolve(`[${format}] ${html.slice(0, 30)}`),
+);
 const _mockCrawl = mock.fn(async function* () {
   yield { url: 'https://example.com', html: '<p>ok</p>', depth: 0, links: [] };
 });

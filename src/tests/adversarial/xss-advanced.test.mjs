@@ -40,10 +40,10 @@ describe('SEC-200 to SEC-205: XSS/Injection advanced', () => {
     assert.ok(!result.includes('<script>'), 'Script in data: URI should not appear');
   });
 
-  it('SEC-204: JSON output HTML in title — Readability preserves tags', () => {
+  it('SEC-204: JSON output HTML in title — Readability preserves tags', async () => {
     const html =
       '<html><head><title><script>alert(1)</script></title></head><body><p>content</p></body></html>';
-    const result = formatOutput(html, 'https://example.com', 'json');
+    const result = await formatOutput(html, 'https://example.com', 'json');
     const json = JSON.parse(result);
     // GAP: Readability extracts title with HTML tags intact. formatJson does not strip
     // HTML from title. Downstream consumers injecting this into HTML without escaping

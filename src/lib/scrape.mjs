@@ -36,7 +36,7 @@ async function scrapeUrl(url, tier, format, { selector, proxy } = {}) {
   }
   // WAF detection: body-only (fetch functions return HTML, not headers)
   const waf = detectWaf(html);
-  return { content: formatOutput(html, url, validFormat, { selector }), tier, waf };
+  return { content: await formatOutput(html, url, validFormat, { selector }), tier, waf };
 }
 
 export { scrapeUrl };

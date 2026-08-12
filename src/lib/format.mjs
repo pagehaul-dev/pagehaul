@@ -6,13 +6,61 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const cheerio = require('cheerio');
-const { Readability } = require('@mozilla/readability');
 const TurndownService = require('turndown');
+import { Worker } from 'node:worker_threads';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const _parsed = parseInt(process.env.SCRAPER_MAX_TOKENS || '0', 10);
 const MAX_TOKENS = Number.isFinite(_parsed) && _parsed >= 0 ? _parsed : 0; // 0 = unlimited
 
 import { stripUrlCredentials as stripCredentials } from './ssrf.mjs';
+
+// ─── Readability Worker Thread ────────────────────────────────────────────────
+// why: Readability blocks the event loop for up to 10s on large pages. Worker thread
+// enables true timeout enforcement — killing the thread, not just rejecting a promise.
+// _preCleanHtml stays in main thread (cheerio ~30MB, fast ~5ms). Worker handles only
+// the slow Readability parse + happy-dom DOM construction.
+let _worker = null;
+const _pending = new Map(); // id → { resolve, reject, timer }
+let _nextId = 0;
+
+function _getWorker() {
+  if (_worker && _worker.threadId > 0) return _worker;
+  _worker = new Worker(join(__dirname, 'readability-worker.mjs'));
+  _worker.unref(); // don't keep event loop alive after tests/CLI exit
+  _worker.on('message', ({ id, article, error }) => {
+    const p = _pending.get(id);
+    if (!p) return;
+    clearTimeout(p.timer);
+    _pending.delete(id);
+    if (error) p.reject(new Error(error));
+    else p.resolve(article);
+  });
+  _worker.on('error', () => {
+    _worker = null;
+  }); // auto-recreate on next call
+  _worker.on('exit', () => {
+    _worker = null;
+  });
+  return _worker;
+}
+
+function _dispatchWorker(html, url, timeoutMs = 10_000) {
+  const worker = _getWorker();
+  const id = _nextId++;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      _pending.delete(id);
+      // Kill the stuck worker — a new one will be lazily created on next call
+      worker.terminate().catch(() => {});
+      reject(new Error('Readability worker timeout'));
+    }, timeoutMs);
+    _pending.set(id, { resolve, reject, timer });
+    worker.postMessage({ html, url, id });
+  });
+}
 
 // why: DOMPurify (cure53, 0 deps, OpenSSF certified) replaces regex-based cleanHtml.
 // Regex missed: on* event handlers, javascript: URIs, DOM clobbering, mXSS.
@@ -72,36 +120,22 @@ function _preCleanHtml(html) {
  * Falls back to cheerio text extraction if Readability fails.
  * @param {string} html - Raw HTML content
  * @param {string} url - Source URL (used for base URL resolution)
- * @returns {Object|null} Parsed article with title, content, textContent, excerpt — or null
+ * @returns {Promise<Object|null>} Parsed article with title, content, textContent, excerpt — or null
  */
-export function extractReadable(html, _url) {
+export async function extractReadable(html, _url) {
   // Size gate: cap input at 1MB to prevent Readability from consuming excessive memory
   // on adversarial HTML (deeply nested divs, massive tables, etc.)
   if (html.length > 1_000_000) {
     html = html.slice(0, 1_000_000);
     // ponytail: truncate at 1MB — Readability returns partial content, not an error
   }
-  // why: extract before try — catch reuses `cleaned` instead of re-parsing the full HTML.
-  // Readability's error means the DOM was malformed; cheerio fallback gets the same
-  // pre-clean treatment for nav/cookie/ad removal without a redundant parse+serialize.
+  // why: _preCleanHtml stays in main thread — cheerio stays here to avoid loading a second
+  // instance in the worker (~30MB RAM saved). Pre-clean is fast (~5ms).
   const cleaned = _preCleanHtml(html);
   try {
-    const w = new Window();
-    const doc = new w.DOMParser().parseFromString(cleaned, 'text/html');
-    const reader = new Readability(doc);
-    // SEC-AUDIT: timeout prevents infinite loop on malformed HTML (GAP-5)
-    // Readability is synchronous but can spin on crafted input.
-    // B-H3 fix: post-parse Date.now() check catches slow-but-finishing parses.
-    // For true infinite loops, the 1MB size gate + _preCleanHtml nesting
-    // reduction provides the primary defense. extractReadable is sync —
-    // Worker-based termination would require async cascade through the
-    // entire format pipeline (formatOutput → formatJson → formatMarkdown).
-    // 10s is generous — real articles parse in <1s.
-    const start = Date.now();
-    const result = reader.parse();
-    if (Date.now() - start > 10_000) {
-      return null; // Treat slow parse as failure — fall back to cheerio
-    }
+    // SEC-AUDIT: dispatch to worker thread — true 10s timeout kills the thread,
+    // not just rejects a promise. Event loop stays responsive for concurrent requests.
+    const result = await _dispatchWorker(cleaned, _url);
     return result;
   } catch {
     try {
@@ -110,10 +144,10 @@ export function extractReadable(html, _url) {
       const title = $('title').text().trim() || $('h1').first().text().trim();
       // why: return cleaned HTML instead of flat text — turndown preserves headings, lists, links.
       // The previous `$('body').text()` stripped all structure into a single paragraph.
-      const cleaned = $('body').html() || '';
+      const bodyHtml = $('body').html() || '';
       return {
         title,
-        content: `<div>${cleaned}</div>`,
+        content: `<div>${bodyHtml}</div>`,
         textContent: $('body').text().replace(/\s+/g, ' ').trim(),
         excerpt: $('body').text().replace(/\s+/g, ' ').trim().slice(0, 300),
       };
@@ -447,8 +481,8 @@ function buildFrontMatter(article, metadata) {
  * @param {Object} metadata - Extracted metadata
  * @returns {string} JSON string
  */
-function formatJson({ $, html, url, metadata }) {
-  const article = extractReadable(html, url);
+async function formatJson({ $, html, url, metadata }) {
+  const article = await extractReadable(html, url);
   const title = (article?.title || $('title').text().trim() || '').replace(/<[^>]*>/g, '');
   const description = ($('meta[name="description"]').attr('content') || '').replace(/<[^>]*>/g, '');
   const links = [];
@@ -501,8 +535,8 @@ function formatJson({ $, html, url, metadata }) {
  * @param {boolean} [opts.showMetadata] - Include YAML front matter
  * @returns {string} Markdown text
  */
-function formatMarkdown({ $, html, url, metadata, showMetadata }) {
-  const article = extractReadable(html, url);
+async function formatMarkdown({ $, html, url, metadata, showMetadata }) {
+  const article = await extractReadable(html, url);
   let markdown = '';
   // why: --metadata adds YAML front matter for LLM context; off by default
   if (showMetadata) markdown += buildFrontMatter(article, metadata) + '\n\n';
@@ -570,7 +604,7 @@ function formatMarkdown({ $, html, url, metadata, showMetadata }) {
  * @param {boolean} [opts.showMetadata] - Include YAML front matter in markdown
  * @returns {string} Formatted output ready for stdout or file
  */
-export function formatOutput(html, url, format, { selector, showMetadata } = {}) {
+export async function formatOutput(html, url, format, { selector, showMetadata } = {}) {
   // SEC-AUDIT: strip \0MD: prefix — pagehaul's own fetchLight (fetch.mjs:372) adds this
   // sentinel for markdown content-type, but no consumer exists to short-circuit the pipeline.
   // NOTE: _stripControlChars replaces \x00 with SPACE, so \0MD: becomes " MD:" — not stripped.
@@ -595,7 +629,7 @@ export function formatOutput(html, url, format, { selector, showMetadata } = {})
   const $ = cheerio.load(html);
   const metadata = extractMetadataFrom$({ $ });
 
-  const output = { markdown: formatMarkdown, html: cleanHtmlFrom$, json: formatJson }[
+  const output = await { markdown: formatMarkdown, html: cleanHtmlFrom$, json: formatJson }[
     format || 'markdown'
   ]({ $, html, url, metadata, showMetadata });
   return _stripControlChars(output);

@@ -32,7 +32,7 @@ describe('integration: scrape pipeline', () => {
     assert.ok(html.includes('Hello World'), 'fetched HTML content');
     assert.ok(!html.includes('<script>'), 'no scripts in fetched HTML');
 
-    const md = formatOutput(html, `${baseUrl}/html`, 'markdown');
+    const md = await formatOutput(html, `${baseUrl}/html`, 'markdown');
     assert.ok(md.includes('Hello World'), 'markdown has heading');
     assert.ok(md.includes('formatted'), 'markdown has inline formatting');
   });
@@ -89,7 +89,7 @@ describe('integration: scrape pipeline', () => {
     const { formatOutput } = await import('../lib/format.mjs');
 
     const html = await fetchUltraLight(`${baseUrl}/minimal`);
-    const md = formatOutput(html, `${baseUrl}/minimal`, 'markdown');
+    const md = await formatOutput(html, `${baseUrl}/minimal`, 'markdown');
     assert.ok(md.includes('Minimal content'), 'minimal content preserved');
   });
 
@@ -98,7 +98,7 @@ describe('integration: scrape pipeline', () => {
     const { formatOutput } = await import('../lib/format.mjs');
 
     const html = await fetchUltraLight(`${baseUrl}/empty`);
-    const md = formatOutput(html, `${baseUrl}/empty`, 'markdown');
+    const md = await formatOutput(html, `${baseUrl}/empty`, 'markdown');
     assert.ok(typeof md === 'string', 'returns string even for empty input');
   });
 
