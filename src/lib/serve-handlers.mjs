@@ -92,10 +92,12 @@ function _checkDomainRate(url) {
   if (now - last < SCRAPE_DOMAIN_MIN_MS) {
     return false; // rate limited
   }
-  // FIFO eviction — same pattern as fetch.mjs:224-226
+  // LRU eviction — delete before set moves entry to end of iteration order.
+  // This prevents the hottest domain from being evicted first (FIFO bug).
   if (_domainLastScrape.size >= SCRAPE_DOMAIN_MAP_MAX) {
     _domainLastScrape.delete(_domainLastScrape.keys().next().value);
   }
+  _domainLastScrape.delete(domain); // LRU: move to end of iteration order
   _domainLastScrape.set(domain, now);
   return true; // allowed
 }

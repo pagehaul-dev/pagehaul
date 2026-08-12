@@ -16,6 +16,14 @@ async function scrapeUrl(url, tier, format, { selector, proxy } = {}) {
   // route through scrapeUrl, so one check covers all entry points.
   if (!(await validateUrl(url)))
     throw new PagehaulError(SSRF_BLOCKED, `URL blocked by SSRF protection — ${redactUrl(url)}`);
+  // SEC-AUDIT: validate format BEFORE fetch — fail-fast prevents wasting
+  // a full fetch+browser launch on invalid format from MCP/programmatic path.
+  const validFormat = format || 'markdown';
+  if (!VALID_FORMATS.includes(validFormat))
+    throw new PagehaulError(
+      FORMAT_INVALID,
+      `Invalid format '${validFormat}' — use: ${VALID_FORMATS.join(', ')}`,
+    );
   const proxyUrl = proxy || getEnvProxy(new URL(url).hostname);
   let html;
   if (tier === 'auto') {
@@ -28,12 +36,6 @@ async function scrapeUrl(url, tier, format, { selector, proxy } = {}) {
   }
   // WAF detection: body-only (fetch functions return HTML, not headers)
   const waf = detectWaf(html);
-  const validFormat = format || 'markdown';
-  if (!VALID_FORMATS.includes(validFormat))
-    throw new PagehaulError(
-      FORMAT_INVALID,
-      `Invalid format '${validFormat}' — use: ${VALID_FORMATS.join(', ')}`,
-    );
   return { content: formatOutput(html, url, validFormat, { selector }), tier, waf };
 }
 

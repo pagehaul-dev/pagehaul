@@ -29,10 +29,11 @@ export const TIER_FETCH = {
 export function validateTierHint(tierHint) {
   if (!tierHint || typeof tierHint !== 'object') return;
   // SEC-AUDIT: cap key count — prevents O(n) memory growth per request from attacker-controlled keys
-  if (Object.keys(tierHint).length > 1000) {
+  const keyCount = Object.keys(tierHint).length;
+  if (keyCount > 1000) {
     throw new PagehaulError(
       INVALID_TIER,
-      `tierHint has ${Object.keys(tierHint).length} entries — max 1000`,
+      `Invalid tier: tierHint has ${keyCount} entries — max 1000`,
     );
   }
   for (const [domain, tier] of Object.entries(tierHint)) {

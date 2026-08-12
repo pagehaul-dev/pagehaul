@@ -63,7 +63,9 @@ export function _trackBrowser(b) {
     _chromiumVersionLogged = true;
     b.version()
       .then((v) => {
-        console.info(`[browser] Chromium version: ${v}`);
+        // SEC-AUDIT: route to stderr — stdout is JSON output for CLI (--format=json)
+        // and MCP JSON-RPC. console.info writes to stdout, breaking both contracts.
+        console.error(`[browser] Chromium version: ${v}`);
       })
       .catch(() => {
         /* non-fatal */
@@ -559,11 +561,20 @@ export async function extractFromContext(context, url, opts = {}) {
     // Gated on `session` (session mode indicator) to avoid overhead in incognito mode.
     if (session) {
       try {
-        const regs = await Promise.race([
-          page.evaluate(() => navigator.serviceWorker.getRegistrations()),
+        // SEC-AUDIT: unregister ALL Service Workers inside evaluate —
+        // ServiceWorkerRegistration objects are NOT serializable across
+        // Playwright's evaluate boundary, so getRegistrations + unregister
+        // must both run inside the browser context. The 3s timeout bounds
+        // hostile pages that shadow navigator.serviceWorker to stall cleanup.
+        await Promise.race([
+          page.evaluate(async () => {
+            if (!navigator.serviceWorker) return 0;
+            const regs = await navigator.serviceWorker.getRegistrations();
+            for (const reg of regs) await reg.unregister();
+            return regs.length;
+          }),
           new Promise((_, rej) => setTimeout(() => rej(new Error('SW cleanup timeout')), 3000)),
         ]);
-        await Promise.all(regs.map((r) => r.unregister()));
       } catch {
         /* non-fatal — page.close() tears down context regardless */
       }
