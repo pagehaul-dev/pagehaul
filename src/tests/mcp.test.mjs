@@ -323,4 +323,19 @@ describe('MCP content framing', () => {
     assert.equal(parsed.content, 'body');
     assert.equal(parsed.url, 'https://example.com');
   });
+
+  it('truncation preserves frame delimiters (no orphaned END)', () => {
+    // Simulate the scrape handler: truncate THEN frame
+    const bigContent = 'X'.repeat(600 * 1024); // 600KB — exceeds 500KB cap
+    const MAX_OUTPUT_BYTES = 500 * 1024;
+    let output = bigContent;
+    if (output.length > MAX_OUTPUT_BYTES) {
+      output = output.slice(0, MAX_OUTPUT_BYTES) + '\n\n[TRUNCATED: output exceeded 500KB]';
+    }
+    output = _frameContent(output);
+    assert.ok(output.includes('[BEGIN PAGEHAUL OUTPUT'), 'must have BEGIN delimiter');
+    assert.ok(output.includes('--END-PAGEHAUL-'), 'must have END delimiter');
+    assert.ok(output.endsWith('--'), 'must end with -- after nonce');
+    assert.ok(output.includes('[TRUNCATED:'), 'must include truncation notice');
+  });
 });

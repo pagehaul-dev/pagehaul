@@ -35,6 +35,7 @@ const CHROMIUM_ONLY = new Set([
   '--js-flags=--max-old-space-size=256',
   '--no-sandbox',
   '--disable-setuid-sandbox',
+  '--site-per-process',
 ]);
 
 // why: signal handling — module-level AbortController lets the CLI signal shutdown.
@@ -212,6 +213,7 @@ const CHROMIUM_BASE_FLAGS = [
   '--hide-scrollbars',
   '--mute-audio',
   '--js-flags=--max-old-space-size=256',
+  '--site-per-process',
 ];
 
 // why: detect sandbox support — Termux/Android lacks the kernel features

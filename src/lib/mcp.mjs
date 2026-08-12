@@ -342,12 +342,12 @@ const TOOL_HANDLERS = {
       if (format === 'json') {
         output = _truncateJsonFields(output);
       }
-      output = _frameContent(output);
-      // ponytail: 500KB cap prevents unbounded MCP response growth
+      // why: truncate BEFORE framing — slicing after _frameContent orphans the END delimiter
       const MAX_OUTPUT_BYTES = 500 * 1024;
       if (output.length > MAX_OUTPUT_BYTES) {
         output = output.slice(0, MAX_OUTPUT_BYTES) + '\n\n[TRUNCATED: output exceeded 500KB]';
       }
+      output = _frameContent(output);
       return rpcResult(id, {
         content: [{ type: 'text', text: output }],
         // why: metadata helps the agent decide if it needs to retry with a different tier
