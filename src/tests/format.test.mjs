@@ -782,3 +782,23 @@ test('markdown URL escaping: clean URL passes through unchanged', () => {
   const md = formatOutput(html, 'https://example.com', 'markdown');
   assert.ok(md.includes('(https://example.com/simple/path)'), 'clean URL should not be altered');
 });
+
+test('strips \\0MD: prefix from content', () => {
+  const html = '\x00MD:# Hello World';
+  const md = formatOutput(html, 'https://example.com', 'markdown');
+  assert.ok(md.includes('# Hello World'), 'should contain markdown content');
+  assert.ok(!md.includes('\x00'), 'should not contain null byte');
+  assert.ok(!md.includes(' MD:'), 'should not contain residual prefix');
+});
+
+test('strips \\r (CR) from output', () => {
+  const html = '<p>line1\rline2</p>';
+  const md = formatOutput(html, 'https://example.com', 'markdown');
+  assert.ok(!md.includes('\r'), 'output must not contain CR');
+});
+
+test('strips \\x85 (NEL) from output', () => {
+  const html = '<p>line1\x85line2</p>';
+  const md = formatOutput(html, 'https://example.com', 'markdown');
+  assert.ok(!md.includes('\x85'), 'output must not contain NEL');
+});

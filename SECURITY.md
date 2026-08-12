@@ -81,6 +81,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - **Browser auto-detection**: `lib/detect.mjs` scans PATH and macOS `/Applications/` for installed browsers. Results are cached after first call.
 - **`--browser` flag**: Explicitly selects browser: `auto|chromium|chrome|firefox|edge`. Default: auto (detect best available). Can also set via `PAGEHAUL_BROWSER` env var.
 - **Browser pool context timeout**: Borrowed contexts auto-close after 120s if not returned, preventing memory exhaustion from leaked contexts on consumer crash (GAP-7)
+- **Chromium version staleness**: pagehaul logs the detected Chromium version at first launch. Operators should periodically verify Chromium version with `chromium --version` and update patchright-core if >90 days old — older versions may have known CVEs.
 
 ### Playwright/Puppeteer
 - Uses system browser (Chromium, Chrome, Firefox, or Edge — not downloaded by Playwright), reducing supply-chain risk

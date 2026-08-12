@@ -52,9 +52,23 @@ export function getAbortSignal() {
 // why: browser registry — tracks active browser instances so the shutdown handler
 // can close them even if the `finally` block hasn't reached yet.
 const _activeBrowsers = new Set();
+let _chromiumVersionLogged = false;
 
 export function _trackBrowser(b) {
   _activeBrowsers.add(b);
+  // SEC-AUDIT: log Chromium version at first launch — operator health check baseline
+  // why: no staleness check without a version→release-date mapping, but logging enables
+  // operators to verify their Chromium version independently
+  if (!_chromiumVersionLogged) {
+    _chromiumVersionLogged = true;
+    b.version()
+      .then((v) => {
+        console.info(`[browser] Chromium version: ${v}`);
+      })
+      .catch(() => {
+        /* non-fatal */
+      });
+  }
 }
 export function _untrackBrowser(b) {
   _activeBrowsers.delete(b);
@@ -388,6 +402,7 @@ export async function extractFromContext(context, url, opts = {}) {
     noRotateUA,
     canvasNoise,
     solveCf,
+    session,
   } = opts;
 
   const page = await context.newPage();
@@ -539,6 +554,20 @@ export async function extractFromContext(context, url, opts = {}) {
 
     return { content: html, finalUrl: resolvedUrl };
   } finally {
+    // SEC-AUDIT: unregister Service Workers in session mode — SWs persist in
+    // persistent contexts and can intercept subsequent scrapes (finding B).
+    // Gated on `session` (session mode indicator) to avoid overhead in incognito mode.
+    if (session) {
+      try {
+        const regs = await Promise.race([
+          page.evaluate(() => navigator.serviceWorker.getRegistrations()),
+          new Promise((_, rej) => setTimeout(() => rej(new Error('SW cleanup timeout')), 3000)),
+        ]);
+        await Promise.all(regs.map((r) => r.unregister()));
+      } catch {
+        /* non-fatal — page.close() tears down context regardless */
+      }
+    }
     // ponytail: explicit page.close() — defense-in-depth, caller's context.close() handles this
     // but closing the page first releases DOM/event listeners before context teardown.
     await page.close().catch(() => {});
@@ -633,6 +662,7 @@ async function launchScrape(
         noRotateUA,
         canvasNoise,
         solveCf,
+        session,
       });
 
       recordBrowserSuccess(engine.name);

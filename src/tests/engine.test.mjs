@@ -268,3 +268,35 @@ describe('autoEscalate', () => {
     });
   });
 });
+
+describe('validateTierHint', () => {
+  it('accepts empty object', async () => {
+    const { validateTierHint } = await import('../lib/engine.mjs');
+    assert.doesNotThrow(() => validateTierHint({}));
+  });
+
+  it('accepts null/undefined (no-op)', async () => {
+    const { validateTierHint } = await import('../lib/engine.mjs');
+    assert.doesNotThrow(() => validateTierHint(null));
+    assert.doesNotThrow(() => validateTierHint(undefined));
+  });
+
+  it('accepts exactly 1000 entries', async () => {
+    const { validateTierHint } = await import('../lib/engine.mjs');
+    const hint = {};
+    for (let i = 0; i < 1000; i++) hint[`domain${i}.com`] = 'balanced';
+    assert.doesNotThrow(() => validateTierHint(hint));
+  });
+
+  it('rejects 1001 entries', async () => {
+    const { validateTierHint } = await import('../lib/engine.mjs');
+    const hint = {};
+    for (let i = 0; i < 1001; i++) hint[`domain${i}.com`] = 'balanced';
+    assert.throws(() => validateTierHint(hint), /max 1000/);
+  });
+
+  it('rejects invalid tier value', async () => {
+    const { validateTierHint } = await import('../lib/engine.mjs');
+    assert.throws(() => validateTierHint({ 'example.com': 'invalid' }), /Invalid tier/);
+  });
+});

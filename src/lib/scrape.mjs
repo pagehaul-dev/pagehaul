@@ -5,11 +5,11 @@
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { getEnvProxy } from './proxy.mjs';
-import { TIER_FETCH, autoEscalate, getRetryCount } from './engine.mjs';
+import { TIER_FETCH, autoEscalate, getRetryCount, VALID_FORMATS } from './engine.mjs';
 import { withRetry } from './retry.mjs';
 import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
-import { PagehaulError, SSRF_BLOCKED, INVALID_TIER } from './errors.mjs';
+import { PagehaulError, SSRF_BLOCKED, INVALID_TIER, FORMAT_INVALID } from './errors.mjs';
 
 async function scrapeUrl(url, tier, format, { selector, proxy } = {}) {
   // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
@@ -28,7 +28,13 @@ async function scrapeUrl(url, tier, format, { selector, proxy } = {}) {
   }
   // WAF detection: body-only (fetch functions return HTML, not headers)
   const waf = detectWaf(html);
-  return { content: formatOutput(html, url, format, { selector }), tier, waf };
+  const validFormat = format || 'markdown';
+  if (!VALID_FORMATS.includes(validFormat))
+    throw new PagehaulError(
+      FORMAT_INVALID,
+      `Invalid format '${validFormat}' — use: ${VALID_FORMATS.join(', ')}`,
+    );
+  return { content: formatOutput(html, url, validFormat, { selector }), tier, waf };
 }
 
 export { scrapeUrl };
