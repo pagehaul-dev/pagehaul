@@ -129,3 +129,28 @@ describe('bugfix: help text', () => {
     }
   });
 });
+
+describe('bugfix: config header CRLF injection', () => {
+  test('validateHeader rejects CRLF in header value', async () => {
+    const { validateHeader } = await import('../lib/ssrf.mjs');
+    assert.throws(
+      () => validateHeader('X-Auth', 'good\r\nEvil: injected'),
+      /CRLF/,
+      'must reject header with CRLF sequence',
+    );
+  });
+
+  test('validateHeader rejects CRLF in header name', async () => {
+    const { validateHeader } = await import('../lib/ssrf.mjs');
+    assert.throws(
+      () => validateHeader('X-Evil\r\nInjected: true', 'value'),
+      /control characters|non-ASCII/,
+      'must reject header name with CRLF sequence',
+    );
+  });
+
+  test('validateHeader accepts clean headers', async () => {
+    const { validateHeader } = await import('../lib/ssrf.mjs');
+    assert.doesNotThrow(() => validateHeader('X-Custom', 'safe-value'));
+  });
+});

@@ -744,6 +744,11 @@ async function main() {
     }
   }
   const customHeaders = { ...configHeaders, ...cliHeaders };
+  // why: validate config headers for CRLF injection — CLI headers already validated above
+  for (const [k, v] of Object.entries(customHeaders)) {
+    if (Object.hasOwn(cliHeaders, k)) continue; // already validated
+    validateHeader(k, v);
+  }
   const hasCustomHeaders = Object.keys(customHeaders).length > 0;
 
   // why: --screenshot can be bare flag (true) or --screenshot=<dir>

@@ -27,8 +27,7 @@ let extractFromContext,
   _checkCircuitBreaker,
   _recordBrowserFailure,
   _recordBrowserSuccess,
-  launchScrape,
-  getAbortSignal;
+  launchScrape;
 if (hasMockModule) {
   mock.module('../lib/ssrf.mjs', {
     exports: { validateUrl, validateFinalUrl, redactUrl, stripUrlCredentials },
@@ -42,18 +41,16 @@ if (hasMockModule) {
   });
   mock.module('../lib/detect.mjs', { exports: { selectBrowser: () => null } });
 
-  {
-    (extractFromContext,
-      BALANCED_BLOCK_PATTERNS,
-      HEAVY_BLOCK_PATTERNS,
-      _getEffectiveBaseFlags,
-      _buildBrowserEngines,
-      _checkCircuitBreaker,
-      _recordBrowserFailure,
-      _recordBrowserSuccess,
-      launchScrape,
-      (getAbortSignal = await import('../lib/browser.mjs')));
-  }
+  const browserMod = await import('../lib/browser.mjs');
+  extractFromContext = browserMod.extractFromContext;
+  BALANCED_BLOCK_PATTERNS = browserMod.BALANCED_BLOCK_PATTERNS;
+  HEAVY_BLOCK_PATTERNS = browserMod.HEAVY_BLOCK_PATTERNS;
+  _getEffectiveBaseFlags = browserMod._getEffectiveBaseFlags;
+  _buildBrowserEngines = browserMod._buildBrowserEngines;
+  _checkCircuitBreaker = browserMod._checkCircuitBreaker;
+  _recordBrowserFailure = browserMod._recordBrowserFailure;
+  _recordBrowserSuccess = browserMod._recordBrowserSuccess;
+  launchScrape = browserMod.launchScrape;
 }
 
 /** Build a mock Playwright page that captures registered routes */
@@ -290,6 +287,12 @@ describe('_getEffectiveBaseFlags', () => {
     const first = _getEffectiveBaseFlags();
     const second = _getEffectiveBaseFlags();
     assert.equal(first, second, 'should return same reference (cached)');
+  });
+
+  it('includes --site-per-process for renderer isolation', () => {
+    if (!hasMockModule) return;
+    const flags = _getEffectiveBaseFlags();
+    assert.ok(flags.includes('--site-per-process'), 'must include site-per-process');
   });
 });
 
