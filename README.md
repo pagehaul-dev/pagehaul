@@ -209,8 +209,9 @@ pagehaul is a web scraping tool built for untrusted URLs. Every request passes t
 - **Input validation** — all URLs, paths, and extract specs validated at system boundaries
 - **URL redaction** — credentials and tokens stripped from all logs and error messages
 - **No eval** — zero dynamic code execution anywhere in the codebase
+- **Session isolation** — set `PAGEHAUL_COOKIE_JAR_ENABLE=0` when running as a multi-user server to prevent cross-user cookie leakage
 
-See [SECURITY.md](SECURITY.md) for the full threat model.
+See [SECURITY.md](SECURITY.md) for the full threat model and session trust boundaries.
 
 ---
 

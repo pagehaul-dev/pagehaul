@@ -83,6 +83,39 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - **Browser pool context timeout**: Borrowed contexts auto-close after 120s if not returned, preventing memory exhaustion from leaked contexts on consumer crash (GAP-7)
 - **Chromium version staleness**: pagehaul logs the detected Chromium version at first launch. Operators should periodically verify Chromium version with `chromium --version` and update patchright-core if >90 days old — older versions may have known CVEs.
 
+### Session Trust Boundaries
+
+pagehaul has two distinct cookie/state stores — do not conflate them:
+
+#### Light-tier fetch jar (ultralight/light tiers)
+
+In-memory `_cookieJar` Map shared across ALL HTTP requests in the process.
+Enables anti-detection session persistence (e.g., Cloudflare `__cf_bm`).
+
+| State | Behavior | Toggle |
+|-------|----------|--------|
+| Cookies | 30-min TTL, domain-scoped, cross-user shared | `PAGEHAUL_COOKIE_JAR_ENABLE=0` disables entirely |
+| Redirect continuity | Cookies feed `followRedirects` within a single scrape | Disabled by toggle (same-domain redirect cookie loss) |
+
+**Risk:** In multi-user server mode, User A's cookies may be sent with User B's
+requests to the same domain. Toggle off (`=0`) for isolation.
+
+#### Browser session store (balanced/heavy tiers)
+
+Chromium context persists state across `page.close()` in session mode.
+Isolated per session ID — different sessions don't share state.
+
+| State | Behavior | Toggle |
+|-------|----------|--------|
+| Cookies | Session lifetime (default 24h, `PAGEHAUL_SESSION_TTL_HOURS`) | No toggle — by design for SPA scraping |
+| localStorage | Session lifetime | No toggle |
+| Service Workers | Unregistered after each scrape | Automatic |
+| Cache API | Session lifetime (SW-owned; orphaned if SW unregistered) | No toggle |
+
+**For multi-user servers:** Each MCP client or HTTP request creates its own session.
+Sessions are isolated by session ID. However, if two requests share a session ID
+(e.g., same MCP server instance), they share browser state.
+
 ### Playwright/Puppeteer
 - Uses system browser (Chromium, Chrome, Firefox, or Edge — not downloaded by Playwright), reducing supply-chain risk
 - `PLAYWRIGHT_BROWSERS_PATH=0` prevents Playwright from downloading untrusted browser binaries
