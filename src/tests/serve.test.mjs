@@ -11,7 +11,9 @@ import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 const _mockValidateUrl = mock.fn(async () => true);
 const _mockAutoEscalate = mock.fn(async () => '<html><body>auto content</body></html>');
 const _mockWithRetry = mock.fn(async (fn) => fn());
-const _mockFormatOutput = mock.fn((html, url, format) => `[${format}] ${html.slice(0, 50)}`);
+const _mockFormatOutput = mock.fn((html, url, format) =>
+  Promise.resolve(`[${format}] ${html.slice(0, 50)}`),
+);
 
 const _mockFetchUltralight = mock.fn(async () => '<html><body>ultralight</body></html>');
 const _mockFetchLight = mock.fn(async () => '<html><body>light</body></html>');
@@ -125,8 +127,8 @@ const _resetScrapeMocks = () => {
   _mockWithRetry.mock.resetCalls();
   _mockWithRetry.mock.mockImplementation(async (fn) => fn());
   _mockFormatOutput.mock.resetCalls();
-  _mockFormatOutput.mock.mockImplementation(
-    (html, url, format) => `[${format}] ${html.slice(0, 50)}`,
+  _mockFormatOutput.mock.mockImplementation((html, url, format) =>
+    Promise.resolve(`[${format}] ${html.slice(0, 50)}`),
   );
   _mockFetchUltralight.mock.resetCalls();
   _mockFetchLight.mock.resetCalls();
@@ -590,7 +592,9 @@ describe('scrapeUrl', () => {
   it('formats output correctly', async () => {
     if (!hasMockModule) return;
     _resetScrapeMocks();
-    _mockFormatOutput.mock.mockImplementation((html, url, format) => `FORMATTED:${format}`);
+    _mockFormatOutput.mock.mockImplementation((html, url, format) =>
+      Promise.resolve(`FORMATTED:${format}`),
+    );
     const result = await scrapeUrl('https://example.com', 'light', 'json');
     assert.equal(result.content, 'FORMATTED:json');
   });
@@ -810,8 +814,8 @@ describe('Handler routing', () => {
     // double-encoding bug. Return a JSON.stringify'd object so we can detect
     // whether jsonRes re-stringifies it.
     _mockFormatOutput.mock.mockImplementation((html, url, format) => {
-      if (format === 'json') return JSON.stringify({ foo: 'bar', url });
-      return `[${format}] ${html.slice(0, 50)}`;
+      if (format === 'json') return Promise.resolve(JSON.stringify({ foo: 'bar', url }));
+      return Promise.resolve(`[${format}] ${html.slice(0, 50)}`);
     });
     _mockValidateUrl.mock.mockImplementation(async () => true);
     const res = fakeRes();

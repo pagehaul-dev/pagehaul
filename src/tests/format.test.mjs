@@ -50,8 +50,8 @@ const ARTICLE_HTML = `
 `;
 
 describe('extractReadable', () => {
-  it('returns article with title and textContent from valid HTML', () => {
-    const result = extractReadable(ARTICLE_HTML, 'https://example.com');
+  it('returns article with title and textContent from valid HTML', async () => {
+    const result = await extractReadable(ARTICLE_HTML, 'https://example.com');
     assert.ok(result);
     assert.ok(result.title);
     assert.ok(result.textContent);
@@ -59,29 +59,29 @@ describe('extractReadable', () => {
     assert.ok(result.excerpt);
   });
 
-  it('falls back to cheerio extraction on malformed HTML', () => {
+  it('falls back to cheerio extraction on malformed HTML', async () => {
     const malformed =
       '<html><body><p>No proper article structure but has content</p></body></html>';
-    const result = extractReadable(malformed, 'https://example.com');
+    const result = await extractReadable(malformed, 'https://example.com');
     // Should still return something via fallback
     assert.ok(result);
     assert.ok(result.textContent || result.content);
   });
 
-  it('returns null or minimal object on empty input', () => {
-    const result = extractReadable('', 'https://example.com');
+  it('returns null or minimal object on empty input', async () => {
+    const result = await extractReadable('', 'https://example.com');
     // Should handle gracefully (null or minimal object)
     assert.ok(result === null || (result && typeof result === 'object'));
   });
 
-  it('strips cookie banners and popups before extraction', () => {
+  it('strips cookie banners and popups before extraction', async () => {
     const withBanner = `
       <html><body>
         <div id="onetrust-banner-sdk" class="cookie-banner">Accept cookies?</div>
         <div class="modal" role="dialog">Subscribe now!</div>
         <article><h1>Real Article</h1><p>The actual content that matters.</p></article>
       </body></html>`;
-    const result = extractReadable(withBanner, 'https://example.com');
+    const result = await extractReadable(withBanner, 'https://example.com');
     assert.ok(result);
     assert.ok(
       result.title.includes('Real Article') || result.textContent.includes('actual content'),
@@ -92,23 +92,23 @@ describe('extractReadable', () => {
 });
 
 describe('formatOutput', () => {
-  it('markdown: returns # Title + body + link footer', () => {
-    const result = formatOutput(ARTICLE_HTML, 'https://example.com', 'markdown');
+  it('markdown: returns # Title + body + link footer', async () => {
+    const result = await formatOutput(ARTICLE_HTML, 'https://example.com', 'markdown');
     assert.ok(result.includes('# Test Article Title'));
     assert.ok(result.includes('first paragraph'));
     assert.ok(result.includes('## Links'));
     assert.ok(result.includes('Related Article'));
   });
 
-  it('html: returns cleaned HTML (no scripts/nav)', () => {
-    const result = formatOutput(ARTICLE_HTML, 'https://example.com', 'html');
+  it('html: returns cleaned HTML (no scripts/nav)', async () => {
+    const result = await formatOutput(ARTICLE_HTML, 'https://example.com', 'html');
     assert.ok(result.includes('<article>'));
     assert.ok(!result.includes('<script'));
     assert.ok(!result.includes('<nav'));
   });
 
-  it('json: returns valid JSON with expected fields', () => {
-    const result = formatOutput(ARTICLE_HTML, 'https://example.com', 'json');
+  it('json: returns valid JSON with expected fields', async () => {
+    const result = await formatOutput(ARTICLE_HTML, 'https://example.com', 'json');
     const parsed = JSON.parse(result);
     assert.ok(parsed.url);
     assert.ok(parsed.title);
@@ -118,16 +118,16 @@ describe('formatOutput', () => {
     assert.ok(Array.isArray(parsed.tables));
   });
 
-  it('markdown with showMetadata: includes YAML front matter', () => {
-    const result = formatOutput(ARTICLE_HTML, 'https://example.com', 'markdown', {
+  it('markdown with showMetadata: includes YAML front matter', async () => {
+    const result = await formatOutput(ARTICLE_HTML, 'https://example.com', 'markdown', {
       showMetadata: true,
     });
     assert.ok(result.startsWith('---'));
     assert.ok(result.includes('title:'));
   });
 
-  it('markdown with selector: scopes to matching element only', () => {
-    const result = formatOutput(ARTICLE_HTML, 'https://example.com', 'markdown', {
+  it('markdown with selector: scopes to matching element only', async () => {
+    const result = await formatOutput(ARTICLE_HTML, 'https://example.com', 'markdown', {
       selector: 'article',
     });
     // Should only contain article content, not full page
@@ -136,7 +136,7 @@ describe('formatOutput', () => {
     assert.ok(!result.includes('Item 1'));
   });
 
-  it('json: filters anchors and javascript links', () => {
+  it('json: filters anchors and javascript links', async () => {
     const htmlWithDupes = `
       <html><body>
         <a href="https://example.com/page">Link 1</a>
@@ -145,7 +145,7 @@ describe('formatOutput', () => {
         <a href="javascript:void(0)">JS Link</a>
       </body></html>
     `;
-    const result = formatOutput(htmlWithDupes, 'https://example.com', 'json');
+    const result = await formatOutput(htmlWithDupes, 'https://example.com', 'json');
     const parsed = JSON.parse(result);
     // JSON includes all valid links (no dedup in JSON branch)
     assert.equal(parsed.links.length, 2);
@@ -154,14 +154,14 @@ describe('formatOutput', () => {
     assert.ok(!parsed.links.some((l) => l.href.startsWith('javascript:')));
   });
 
-  it('minimal HTML: returns fallback content', () => {
+  it('minimal HTML: returns fallback content', async () => {
     const minimal = '<html><body><p>fallback</p></body></html>';
-    const result = formatOutput(minimal, 'https://example.com', 'markdown');
+    const result = await formatOutput(minimal, 'https://example.com', 'markdown');
     assert.ok(typeof result === 'string');
     assert.ok(result.length > 0);
   });
 
-  it('link footer: deduplicates URLs, resolves relative links', () => {
+  it('link footer: deduplicates URLs, resolves relative links', async () => {
     const html = `
       <html><body>
         <a href="/page1">Page 1</a>
@@ -169,7 +169,7 @@ describe('formatOutput', () => {
         <a href="/page2">Page 2</a>
       </body></html>
     `;
-    const result = formatOutput(html, 'https://example.com', 'markdown');
+    const result = await formatOutput(html, 'https://example.com', 'markdown');
     // Both /page1 and the absolute should resolve to same URL, so only 1 in link footer
     const footerMatch = result.match(/## Links\n([\s\S]*)$/);
     assert.ok(footerMatch, 'Expected a link footer section');
@@ -178,26 +178,26 @@ describe('formatOutput', () => {
     assert.ok(page1Count <= 1, `Expected at most 1 page1 link in footer, got ${page1Count}`);
   });
 
-  it('throws on CSS selector longer than 200 chars (SEC-053 DoS)', () => {
+  it('throws on CSS selector longer than 200 chars (SEC-053 DoS)', async () => {
     const longSelector = 'div.'.repeat(50) + 'x'; // 201 chars
-    assert.throws(
+    await assert.rejects(
       () =>
         formatOutput('<p>ok</p>', 'https://example.com', 'markdown', { selector: longSelector }),
       /selector too long/i,
     );
   });
 
-  it('accepts CSS selector at exactly 200 chars', () => {
+  it('accepts CSS selector at exactly 200 chars', async () => {
     const exactSelector = 'x'.repeat(200);
-    const result = formatOutput('<p>ok</p>', 'https://example.com', 'markdown', {
+    const result = await formatOutput('<p>ok</p>', 'https://example.com', 'markdown', {
       selector: exactSelector,
     });
     assert.ok(typeof result === 'string');
   });
 
-  it('strips U+2028 and U+2029 from output (XSS-3)', () => {
+  it('strips U+2028 and U+2029 from output (XSS-3)', async () => {
     const html = '<p>Hello World Foo</p>';
-    const result = formatOutput(html, 'https://example.com', 'markdown');
+    const result = await formatOutput(html, 'https://example.com', 'markdown');
     assert.ok(!result.includes(' '), 'U+2028 should be stripped');
     assert.ok(!result.includes(' '), 'U+2029 should be stripped');
     assert.ok(result.includes('Hello'));
@@ -214,8 +214,8 @@ describe('output link credential stripping (L1)', () => {
       <a href="https://example.com/safe">Safe Link</a>
     </body></html>`;
 
-  it('markdown: strips credentials from link footer', () => {
-    const result = formatOutput(HTML_WITH_CREDS, 'https://example.com', 'markdown');
+  it('markdown: strips credentials from link footer', async () => {
+    const result = await formatOutput(HTML_WITH_CREDS, 'https://example.com', 'markdown');
     // Check only the link footer section — Readability body may preserve original hrefs
     const footerIdx = result.indexOf('## Links');
     const footer = footerIdx >= 0 ? result.slice(footerIdx) : '';
@@ -223,8 +223,8 @@ describe('output link credential stripping (L1)', () => {
     assert.ok(footer.includes('example.com/page'), 'URL should still be present in footer');
   });
 
-  it('json: strips credentials from links array', () => {
-    const result = formatOutput(HTML_WITH_CREDS, 'https://example.com', 'json');
+  it('json: strips credentials from links array', async () => {
+    const result = await formatOutput(HTML_WITH_CREDS, 'https://example.com', 'json');
     const parsed = JSON.parse(result);
     const credLink = parsed.links.find((l) => l.href.includes('example.com/page'));
     assert.ok(credLink, 'credentialed link should be present');
@@ -245,8 +245,12 @@ describe('JSON link resolution (L4)', () => {
       <a href="https://example.com/absolute">Absolute</a>
     </body></html>`;
 
-  it('resolves relative links to absolute URLs in JSON output', () => {
-    const result = formatOutput(HTML_WITH_RELATIVE, 'https://en.wikipedia.org/wiki/Test', 'json');
+  it('resolves relative links to absolute URLs in JSON output', async () => {
+    const result = await formatOutput(
+      HTML_WITH_RELATIVE,
+      'https://en.wikipedia.org/wiki/Test',
+      'json',
+    );
     const parsed = JSON.parse(result);
     const mainPage = parsed.links.find((l) => l.text === 'Main Page');
     assert.ok(mainPage, 'Main Page link should exist');
@@ -259,14 +263,14 @@ describe('JSON link resolution (L4)', () => {
 
 // I2: empty link text filtered from markdown link footer
 describe('empty link text filtering (I2)', () => {
-  it('empty anchor text does not produce [](url) in link footer', () => {
+  it('empty anchor text does not produce [](url) in link footer', async () => {
     const html = `
       <html><body>
         <p>Content here</p>
         <a href="https://example.com/arrow"></a>
         <a href="https://example.com/real">Real Link</a>
       </body></html>`;
-    const result = formatOutput(html, 'https://example.com', 'markdown');
+    const result = await formatOutput(html, 'https://example.com', 'markdown');
     // Check only the link footer — Readability body may produce [](url) from turndown
     const footerIdx = result.indexOf('## Links');
     const footer = footerIdx >= 0 ? result.slice(footerIdx) : '';
@@ -287,8 +291,8 @@ describe('JSON content field (M4)', () => {
       </article>
     </body></html>`;
 
-  it('json content field contains markdown (headings preserved)', () => {
-    const result = formatOutput(STRUCTURED_HTML, 'https://example.com', 'json');
+  it('json content field contains markdown (headings preserved)', async () => {
+    const result = await formatOutput(STRUCTURED_HTML, 'https://example.com', 'json');
     const parsed = JSON.parse(result);
     assert.ok(typeof parsed.content === 'string', 'content should be a string');
     assert.ok(
@@ -297,16 +301,16 @@ describe('JSON content field (M4)', () => {
     );
   });
 
-  it('json has textContent field (flat text, separate from content)', () => {
-    const result = formatOutput(STRUCTURED_HTML, 'https://example.com', 'json');
+  it('json has textContent field (flat text, separate from content)', async () => {
+    const result = await formatOutput(STRUCTURED_HTML, 'https://example.com', 'json');
     const parsed = JSON.parse(result);
     assert.ok('textContent' in parsed, 'JSON should have textContent field');
     assert.ok(typeof parsed.textContent === 'string', 'textContent should be a string');
     assert.ok(parsed.textContent.includes('Article Title'), 'textContent should contain text');
   });
 
-  it('json textLength measures flat text, not markdown', () => {
-    const result = formatOutput(STRUCTURED_HTML, 'https://example.com', 'json');
+  it('json textLength measures flat text, not markdown', async () => {
+    const result = await formatOutput(STRUCTURED_HTML, 'https://example.com', 'json');
     const parsed = JSON.parse(result);
     assert.equal(
       parsed.textLength,
@@ -318,7 +322,7 @@ describe('JSON content field (M4)', () => {
 
 // I1: Wikipedia fundraiser banner removal
 describe('Wikipedia banner removal (I1)', () => {
-  it('strips central-banner from extraction', () => {
+  it('strips central-banner from extraction', async () => {
     const html = `
       <html><body>
         <div id="central-banner">Donate to Wikipedia</div>
@@ -329,7 +333,7 @@ describe('Wikipedia banner removal (I1)', () => {
           <p>This is real article content that should be extracted.</p>
         </article>
       </body></html>`;
-    const result = extractReadable(html, 'https://en.wikipedia.org/wiki/Test');
+    const result = await extractReadable(html, 'https://en.wikipedia.org/wiki/Test');
     assert.ok(result, 'should extract article');
     assert.ok(
       !result.textContent.includes('Donate to Wikipedia'),
@@ -347,38 +351,38 @@ describe('Wikipedia banner removal (I1)', () => {
 });
 
 describe('cleanHtml — security', () => {
-  it('strips URL-encoded javascript: URIs (CRIT-1)', () => {
+  it('strips URL-encoded javascript: URIs (CRIT-1)', async () => {
     const html = '<a href="javascript%3aalert(1)">click</a>';
     const result = cleanHtml(html);
     assert.ok(!result.includes('javascript%3a'), 'URL-encoded javascript: should be stripped');
     assert.ok(!result.includes('alert'), 'alert call should be removed');
   });
 
-  it('strips double-encoded javascript: URIs', () => {
+  it('strips double-encoded javascript: URIs', async () => {
     const html = '<a href="javascript%253aalert(1)">click</a>';
     const result = cleanHtml(html);
     assert.ok(!result.includes('alert'), 'double-encoded javascript: should be stripped');
   });
 
-  it('strips javascript: with whitespace variations', () => {
+  it('strips javascript: with whitespace variations', async () => {
     const html = '<a href="java script:alert(1)">click</a>';
     const result = cleanHtml(html);
     assert.ok(!result.includes('alert'), 'whitespace-padded javascript: should be stripped');
   });
 
-  it('strips data:text/html via img src (HIGH-5)', () => {
+  it('strips data:text/html via img src (HIGH-5)', async () => {
     const html = '<img src="data:text/html,<script>alert(1)</script>" alt="test">';
     const result = cleanHtml(html);
     assert.ok(!result.includes('data:text/html'), 'data:text/html img should be stripped');
   });
 
-  it('strips vbscript: URIs (MED-13)', () => {
+  it('strips vbscript: URIs (MED-13)', async () => {
     const html = '<a href="vbscript:MsgBox(1)">click</a>';
     const result = cleanHtml(html);
     assert.ok(!result.includes('vbscript'), 'vbscript: URI should be stripped');
   });
 
-  it('strips formaction with javascript: (MED-13)', () => {
+  it('strips formaction with javascript: (MED-13)', async () => {
     const html =
       '<form><input type="submit" formaction="javascript:alert(1)" value="click"></form>';
     const result = cleanHtml(html);
@@ -387,7 +391,7 @@ describe('cleanHtml — security', () => {
 });
 
 describe('htmlToMarkdown — security', () => {
-  it('strips data: URI from img tags in markdown (MED-10)', () => {
+  it('strips data: URI from img tags in markdown (MED-10)', async () => {
     const html = '<img src="data:text/html,<script>alert(1)</script>" alt="test">';
     const md = htmlToMarkdown(html);
     assert.ok(!md.includes('data:text/html'), 'data: URI img should be stripped from markdown');
@@ -395,18 +399,18 @@ describe('htmlToMarkdown — security', () => {
 });
 
 describe('YAML and link footer injection (MED-11, GAP-8)', () => {
-  it('escapes NUL and control chars in YAML values (MED-11)', () => {
+  it('escapes NUL and control chars in YAML values (MED-11)', async () => {
     const input = 'title\x00with\x01null\x1besc';
-    const result = formatOutput(`<h1>${input}</h1>`, 'https://example.com', 'markdown', {
+    const result = await formatOutput(`<h1>${input}</h1>`, 'https://example.com', 'markdown', {
       showMetadata: true,
     });
     assert.ok(!result.includes('\x00'), 'NUL byte should be escaped');
     assert.ok(!result.includes('\x1b'), 'ESC byte should be escaped');
   });
 
-  it('escapes bracket injection in markdown link footer (GAP-8)', () => {
+  it('escapes bracket injection in markdown link footer (GAP-8)', async () => {
     const html = '<a href="https://evil.com">[injected](https://phishing.com)</a><p>content</p>';
-    const result = formatOutput(html, 'https://example.com', 'markdown');
+    const result = await formatOutput(html, 'https://example.com', 'markdown');
     // The link text should be escaped so ]( doesn't create a second markdown link
     assert.ok(
       !result.includes('[injected](https://phishing.com)'),
@@ -416,13 +420,13 @@ describe('YAML and link footer injection (MED-11, GAP-8)', () => {
 });
 
 describe('Readability timeout', () => {
-  it('returns null on slow parse (GAP-5)', () => {
+  it('returns null on slow parse (GAP-5)', async () => {
     // Readability should not hang on malformed HTML
     // Test: craft HTML that causes deep scoring heuristics
     const malicious =
       '<div>' + '<p>'.repeat(10000) + 'x'.repeat(100000) + '</p>'.repeat(10000) + '</div>';
     const start = Date.now();
-    extractReadable(malicious, 'https://example.com');
+    await extractReadable(malicious, 'https://example.com');
     const elapsed = Date.now() - start;
     // Should complete within reasonable time (not hang)
     assert.ok(elapsed < 30000, `Parse took ${elapsed}ms — should be under 30s`);
@@ -433,7 +437,7 @@ describe('Readability timeout', () => {
 // These test mutation-based XSS vectors that bypass naive sanitizers by exploiting
 // differences between HTML parser and DOM serializer behavior.
 describe('mXSS regression — DOMPurify + happy-dom', () => {
-  it('strips mutation-based nesting that re-emerges after serialization', () => {
+  it('strips mutation-based nesting that re-emerges after serialization', async () => {
     // Classic mXSS: deeply nested elements that collapse during DOM serialization,
     // allowing an inner script tag to escape its containing text node.
     const payloads = [
@@ -450,7 +454,7 @@ describe('mXSS regression — DOMPurify + happy-dom', () => {
     }
   });
 
-  it('strips SVG/MathML namespace confusion payloads', () => {
+  it('strips SVG/MathML namespace confusion payloads', async () => {
     // SVG and MathML elements can introduce foreign content parsing modes
     // that confuse sanitizers — the HTML parser switches to SVG/MathML mode
     // where different tag/attribute rules apply.
@@ -473,7 +477,7 @@ describe('mXSS regression — DOMPurify + happy-dom', () => {
     }
   });
 
-  it('strips HTML comment abuse that breaks parsing context', () => {
+  it('strips HTML comment abuse that breaks parsing context', async () => {
     // Comments can break out of parsing context — some sanitizers strip the
     // comment delimiters but leave the inner content, which then becomes active HTML.
     // ponytail: onerror inside <!-- ... --> is inert (comment node). Assert no
@@ -499,7 +503,7 @@ describe('mXSS regression — DOMPurify + happy-dom', () => {
     }
   });
 
-  it('strips encoding tricks and unusual whitespace in dangerous URIs', () => {
+  it('strips encoding tricks and unusual whitespace in dangerous URIs', async () => {
     // Attackers use null bytes, tabs, newlines, and other whitespace between
     // "javascript" and ":" to bypass string matching.
     // ponytail: use \u escapes for control chars so the source file stays valid JS.
@@ -517,7 +521,7 @@ describe('mXSS regression — DOMPurify + happy-dom', () => {
     }
   });
 
-  it('strips DOM clobbering via nested form elements', () => {
+  it('strips DOM clobbering via nested form elements', async () => {
     // DOM clobbering uses name/id attributes to overwrite global properties.
     // The sanitizer should strip name and id from dangerous elements.
     const payloads = [
@@ -535,7 +539,7 @@ describe('mXSS regression — DOMPurify + happy-dom', () => {
     }
   });
 
-  it('strips data: URI with base64-encoded HTML/script', () => {
+  it('strips data: URI with base64-encoded HTML/script', async () => {
     // Base64-encoded payloads bypass naive string checks for "javascript:" or "<script>".
     const payloads = [
       '<a href="data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==">click</a>',
@@ -550,7 +554,7 @@ describe('mXSS regression — DOMPurify + happy-dom', () => {
     }
   });
 
-  it('survives nested encoding bypass (double-encode + case variation)', () => {
+  it('survives nested encoding bypass (double-encode + case variation)', async () => {
     // Multi-layer encoding: URL-encode inside data URI, mixed case, whitespace
     const payloads = [
       '<a href="data:text/html,%3Cscript%3Ealert(1)%3C/script%3E">click</a>',
@@ -568,7 +572,7 @@ describe('mXSS regression — DOMPurify + happy-dom', () => {
 // When an href/src contains invalid percent-encoding, decodeURIComponent throws
 // and the raw attribute value is used instead.
 describe('cleanHtml — malformed URI fallback (lines 216-217)', () => {
-  it('preserves href with invalid percent-encoding (decodeURIComponent throws)', () => {
+  it('preserves href with invalid percent-encoding (decodeURIComponent throws)', async () => {
     const html = '<a href="%ZZ">link</a>';
     const result = cleanHtml(html);
     // The href should survive (not stripped) because the decode fails gracefully
@@ -578,7 +582,7 @@ describe('cleanHtml — malformed URI fallback (lines 216-217)', () => {
 
 // extractTables: no thead, no tbody — all rows in flat tr list (lines 308-320)
 describe('extractTables — no thead, no tbody (lines 308-320)', () => {
-  it('extracts table with no thead and no tbody', () => {
+  it('extracts table with no thead and no tbody', async () => {
     const html = `
       <html><body>
         <p>Content for Readability</p>
@@ -587,7 +591,7 @@ describe('extractTables — no thead, no tbody (lines 308-320)', () => {
           <tr><td>1</td><td>2</td></tr>
         </table>
       </body></html>`;
-    const result = formatOutput(html, 'https://example.com', 'json');
+    const result = await formatOutput(html, 'https://example.com', 'json');
     const parsed = JSON.parse(result);
     assert.ok(Array.isArray(parsed.tables), 'should have tables array');
     assert.ok(parsed.tables.length > 0, 'should have at least one table');
@@ -601,13 +605,13 @@ describe('extractTables — no thead, no tbody (lines 308-320)', () => {
 
 // formatJson: link resolve failure → keep original href (lines 394-395)
 describe('formatJson — link resolve failure (lines 394-395)', () => {
-  it('keeps raw href when URL resolution fails', () => {
+  it('keeps raw href when URL resolution fails', async () => {
     const html = `
       <html><body>
         <p>Content for extraction</p>
         <a href="http://">Bad Link</a>
       </body></html>`;
-    const result = formatOutput(html, 'https://example.com/', 'json');
+    const result = await formatOutput(html, 'https://example.com/', 'json');
     const parsed = JSON.parse(result);
     const bad = parsed.links.find((l) => l.text === 'Bad Link');
     assert.ok(bad, 'link should exist');
@@ -617,13 +621,13 @@ describe('formatJson — link resolve failure (lines 394-395)', () => {
 
 // formatMarkdown: link resolve failure → keep original href (lines 461-462)
 describe('formatMarkdown — link resolve failure (lines 461-462)', () => {
-  it('keeps raw href in link footer when URL resolution fails', () => {
+  it('keeps raw href in link footer when URL resolution fails', async () => {
     const html = `
       <html><body>
         <p>Content for extraction</p>
         <a href="http://">Fallback Link</a>
       </body></html>`;
-    const result = formatOutput(html, 'https://example.com/', 'markdown');
+    const result = await formatOutput(html, 'https://example.com/', 'markdown');
     const footerIdx = result.indexOf('## Links');
     const footer = footerIdx >= 0 ? result.slice(footerIdx) : '';
     assert.ok(footer.includes('http://'), 'raw href should appear in link footer');
@@ -632,7 +636,7 @@ describe('formatMarkdown — link resolve failure (lines 461-462)', () => {
 
 // ── Task 1: CLI Security Hardening ──────────────────────────────────────────
 
-test('C4-001: cleanHtml blocks data:image/svg+ XSS payloads', () => {
+test('C4-001: cleanHtml blocks data:image/svg+ XSS payloads', async () => {
   const html =
     '<html><body><img src="data:image/svg+xml,%3Csvg%20onload%3Dalert(1)%3E"></body></html>';
   const result = cleanHtml(html);
@@ -640,24 +644,24 @@ test('C4-001: cleanHtml blocks data:image/svg+ XSS payloads', () => {
   assert.ok(!result.includes('onload'), 'onload handler should be absent');
 });
 
-test('C4-001: cleanHtml blocks data:text/html payloads', () => {
+test('C4-001: cleanHtml blocks data:text/html payloads', async () => {
   const html = '<a href="data:text/html,<script>alert(1)</script>">click</a>';
   const result = cleanHtml(html);
   assert.ok(!result.includes('data:text/html'), 'data:text/html URI should be stripped');
 });
 
-test('C1-001: formatOutput HTML strips ANSI escape sequences', () => {
+test('C1-001: formatOutput HTML strips ANSI escape sequences', async () => {
   const html = '<html><body><p>\x1b[31mRED TEXT\x1b[0m</p></body></html>';
-  const result = formatOutput(html, 'https://example.com', 'html');
+  const result = await formatOutput(html, 'https://example.com', 'html');
   assert.ok(!result.includes('\x1b'), 'ANSI ESC (0x1B) should be stripped from HTML output');
 });
 
 // ── Task 2: CSV Safety + Markdown Header + JSON Title Sanitization ──────────
 
-test('C4-003: CSV output escapes newlines in table cells', () => {
+test('C4-003: CSV output escapes newlines in table cells', async () => {
   const html =
     '<html><body><table><tr><td>Line1<br>Line2</td><td>Value</td></tr></table></body></html>';
-  const result = formatOutput(html, 'https://example.com', 'markdown');
+  const result = await formatOutput(html, 'https://example.com', 'markdown');
   // Extract the CSV portion — check no bare newlines between quotes
   const lines = result.split('\n');
   const csvLines = lines.filter((l) => l.includes('"'));
@@ -668,10 +672,10 @@ test('C4-003: CSV output escapes newlines in table cells', () => {
   }
 });
 
-test('C4-003: CSV strips formula-injection prefixes', () => {
+test('C4-003: CSV strips formula-injection prefixes', async () => {
   const html =
     '<html><body><table><tr><td>=CMD("calc")</td><td>+SUM(A1:A10)</td></tr></table></body></html>';
-  const result = formatOutput(html, 'https://example.com', 'json');
+  const result = await formatOutput(html, 'https://example.com', 'json');
   const parsed = JSON.parse(result);
   // CSV should have formula chars prefixed with single quote
   const csv = parsed.tables[0].csv;
@@ -681,18 +685,18 @@ test('C4-003: CSV strips formula-injection prefixes', () => {
   assert.ok(!/^[=+\-@\t\r]/.test(csv), 'No bare formula prefix at start of CSV');
 });
 
-test('C4-002: JSON title has no HTML tags', () => {
+test('C4-002: JSON title has no HTML tags', async () => {
   const html =
     '<html><head><title><img src=x onerror=alert(1)>Malicious</title></head><body><p>content</p></body></html>';
-  const result = formatOutput(html, 'https://example.com', 'json');
+  const result = await formatOutput(html, 'https://example.com', 'json');
   const parsed = JSON.parse(result);
   assert.ok(!parsed.title.includes('<'), 'JSON title should not contain HTML tags');
 });
 
-test('C4-004: _sanitizeMd escapes newlines and backticks in titles', () => {
+test('C4-004: _sanitizeMd escapes newlines and backticks in titles', async () => {
   const html =
     '<html><head><title>Title\n## Injected</title></head><body><p>content</p></body></html>';
-  const result = formatOutput(html, 'https://example.com', 'markdown');
+  const result = await formatOutput(html, 'https://example.com', 'markdown');
   // The \n should be replaced with space, so ## Injected is inline in the heading, not a new sub-header
   assert.ok(!/^## Injected/m.test(result), 'Newline in title should not create sub-header');
   assert.ok(
@@ -702,52 +706,52 @@ test('C4-004: _sanitizeMd escapes newlines and backticks in titles', () => {
 });
 
 // ── Task 6: CLI Security Hardening ──────────────────────────────────────────
-test('C7-001: extractReadable handles oversized HTML gracefully', () => {
+test('C7-001: extractReadable handles oversized HTML gracefully', async () => {
   const oversizedHtml = '<html><body><p>' + 'x'.repeat(1_000_001) + '</p></body></html>';
-  const result = extractReadable(oversizedHtml, 'https://example.com');
+  const result = await extractReadable(oversizedHtml, 'https://example.com');
   // Should return a result (truncated) without crashing
   assert.ok(result !== undefined, 'extractReadable should not crash on oversized HTML');
 });
 
 // ── JSON-LD metadata sanitization ────────────────────────────────────────────
-test('sanitizes control characters in JSON-LD metadata via existing defense layers', () => {
+test('sanitizes control characters in JSON-LD metadata via existing defense layers', async () => {
   // JSON-LD with control chars (NUL, ESC, BEL) in name and description
   const html = `<html><head>
 <script type="application/ld+json">{"@type":"WebPage","name":"Evil\x00\x1b\x07 Page","headline":"Bad\x00 Title"}</script>
 </head><body><p>content</p></body></html>`;
 
   // Markdown: _escapeYamlValue strips control chars from JSON-LD fields in front matter
-  const md = formatOutput(html, 'https://example.com', 'markdown');
+  const md = await formatOutput(html, 'https://example.com', 'markdown');
   assert.ok(!md.includes('\x00'), 'markdown output should not contain NUL bytes');
   assert.ok(!md.includes('\x1b'), 'markdown output should not contain ESC bytes');
 
   // JSON: _stripControlChars applied at formatOutput return point (line 549)
-  const json = formatOutput(html, 'https://example.com', 'json');
+  const json = await formatOutput(html, 'https://example.com', 'json');
   assert.ok(!json.includes('\x00'), 'json output should not contain NUL bytes');
   assert.ok(!json.includes('\x1b'), 'json output should not contain ESC bytes');
 
   // HTML: _stripControlChars applied at formatOutput return point
-  const htmlOut = formatOutput(html, 'https://example.com', 'html');
+  const htmlOut = await formatOutput(html, 'https://example.com', 'html');
   assert.ok(!htmlOut.includes('\x00'), 'html output should not contain NUL bytes');
   assert.ok(!htmlOut.includes('\x1b'), 'html output should not contain ESC bytes');
 });
 
 // ── Markdown URL escaping ────────────────────────────────────────────────────
-test('markdown URL escaping: parentheses in URL', () => {
+test('markdown URL escaping: parentheses in URL', async () => {
   const html = `<html><head><title>T</title></head><body>
 <p><a href="https://en.wikipedia.org/wiki/Foo_(bar)">link</a></p>
 </body></html>`;
-  const md = formatOutput(html, 'https://example.com', 'markdown');
+  const md = await formatOutput(html, 'https://example.com', 'markdown');
   // The URL in the link footer should be percent-encoded, not contain bare parens
   assert.ok(md.includes('%28'), 'opening paren should be percent-encoded');
   assert.ok(md.includes('%29'), 'closing paren should be percent-encoded');
 });
 
-test('markdown URL escaping: angle brackets in URL', () => {
+test('markdown URL escaping: angle brackets in URL', async () => {
   const html = `<html><head><title>T</title></head><body>
 <p><a href="https://example.com/page?a=1&lt;b=2&gt;">link</a></p>
 </body></html>`;
-  const md = formatOutput(html, 'https://example.com', 'markdown');
+  const md = await formatOutput(html, 'https://example.com', 'markdown');
   // Decode the entity back — cheerio will have interpreted &lt; and &gt;
   const decoded = decodeURIComponent(md.match(/\((https:\/\/example\.com\/[^)]+)\)/)?.[1] || '');
   assert.ok(decoded.includes('<'), 'raw angle bracket present in resolved URL');
@@ -755,19 +759,19 @@ test('markdown URL escaping: angle brackets in URL', () => {
   assert.ok(md.includes('%3C') || md.includes('%3E'), 'angle brackets should be percent-encoded');
 });
 
-test('markdown URL escaping: pipe in URL', () => {
+test('markdown URL escaping: pipe in URL', async () => {
   const html = `<html><head><title>T</title></head><body>
 <p><a href="https://example.com/page?a=1|2">link</a></p>
 </body></html>`;
-  const md = formatOutput(html, 'https://example.com', 'markdown');
+  const md = await formatOutput(html, 'https://example.com', 'markdown');
   assert.ok(md.includes('%7C'), 'pipe should be percent-encoded');
 });
 
-test('markdown URL escaping: URL with multiple special chars', () => {
+test('markdown URL escaping: URL with multiple special chars', async () => {
   const html = `<html><head><title>T</title></head><body>
 <p><a href="https://example.com/path_(1)|with<chars>">link</a></p>
 </body></html>`;
-  const md = formatOutput(html, 'https://example.com', 'markdown');
+  const md = await formatOutput(html, 'https://example.com', 'markdown');
   assert.ok(md.includes('%28'), '( → %28');
   assert.ok(md.includes('%29'), ') → %29');
   assert.ok(md.includes('%7C'), '| → %7C');
@@ -775,30 +779,30 @@ test('markdown URL escaping: URL with multiple special chars', () => {
   assert.ok(md.includes('%3E'), '> → %3E');
 });
 
-test('markdown URL escaping: clean URL passes through unchanged', () => {
+test('markdown URL escaping: clean URL passes through unchanged', async () => {
   const html = `<html><head><title>T</title></head><body>
 <p><a href="https://example.com/simple/path">link</a></p>
 </body></html>`;
-  const md = formatOutput(html, 'https://example.com', 'markdown');
+  const md = await formatOutput(html, 'https://example.com', 'markdown');
   assert.ok(md.includes('(https://example.com/simple/path)'), 'clean URL should not be altered');
 });
 
-test('strips \\0MD: prefix from content', () => {
+test('strips \\0MD: prefix from content', async () => {
   const html = '\x00MD:# Hello World';
-  const md = formatOutput(html, 'https://example.com', 'markdown');
+  const md = await formatOutput(html, 'https://example.com', 'markdown');
   assert.ok(md.includes('# Hello World'), 'should contain markdown content');
   assert.ok(!md.includes('\x00'), 'should not contain null byte');
   assert.ok(!md.includes(' MD:'), 'should not contain residual prefix');
 });
 
-test('strips \\r (CR) from output', () => {
+test('strips \\r (CR) from output', async () => {
   const html = '<p>line1\rline2</p>';
-  const md = formatOutput(html, 'https://example.com', 'markdown');
+  const md = await formatOutput(html, 'https://example.com', 'markdown');
   assert.ok(!md.includes('\r'), 'output must not contain CR');
 });
 
-test('strips \\x85 (NEL) from output', () => {
+test('strips \\x85 (NEL) from output', async () => {
   const html = '<p>line1\x85line2</p>';
-  const md = formatOutput(html, 'https://example.com', 'markdown');
+  const md = await formatOutput(html, 'https://example.com', 'markdown');
   assert.ok(!md.includes('\x85'), 'output must not contain NEL');
 });

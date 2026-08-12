@@ -17,7 +17,7 @@ describe('formatMarkdown — token budget truncation (lines 480-481)', () => {
     const script = `
 import { formatOutput } from './lib/format.mjs';
 const html = '<html><body><article><h1>Long</h1><p>' + 'Word '.repeat(20) + '</p></article></body></html>';
-const out = formatOutput(html, 'https://example.com', 'markdown');
+const out = await formatOutput(html, 'https://example.com', 'markdown');
 if (!out.includes('[truncated to token budget]')) {
   process.stderr.write('NO_TRUNCATION_MARKER\\n');
   process.exit(1);
@@ -27,7 +27,7 @@ process.stdout.write('OK:' + out.length);
     const result = execFileSync('node', ['--input-type=module', '-e', script], {
       cwd: srcDir,
       env: { ...process.env, SCRAPER_MAX_TOKENS: '5' },
-      timeout: 10000,
+      timeout: 30000,
     });
     const output = result.toString();
     assert.ok(output.startsWith('OK:'), `expected OK: output, got: ${output}`);

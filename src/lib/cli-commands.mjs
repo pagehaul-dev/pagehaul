@@ -200,7 +200,7 @@ async function runScrape(
     );
   }
 
-  const output = formatOutput(html, url, format, { selector, showMetadata });
+  const output = await formatOutput(html, url, format, { selector, showMetadata });
   if (!noCache) cacheWrite(url, tier, format, output, selector);
 
   if (out) {
@@ -321,7 +321,7 @@ async function runBatch(
                 screenshot,
                 noRotateUA,
               });
-              return formatOutput(content, url, format, { selector, showMetadata });
+              return await formatOutput(content, url, format, { selector, showMetadata });
             } finally {
               await pool.return(ctx);
             }
@@ -493,7 +493,7 @@ async function runCrawl(merged) {
       // why: apply formatOutput when --format is explicitly set (not default)
       // Preserves raw `html` field for backward compat; adds `content` field with formatted output.
       if (merged.format && merged.format !== 'html') {
-        output.content = formatOutput(result.html, result.url, merged.format, {
+        output.content = await formatOutput(result.html, result.url, merged.format, {
           selector: merged.selector,
           showMetadata: merged.metadata,
         });

@@ -23,13 +23,17 @@ function assertClean(output, label) {
 }
 
 describe('mXSS regression — full formatOutput pipeline', () => {
-  it('strips SVG onload handler', () => {
-    const out = formatOutput('<html><body><svg/onload=alert(1)></body></html>', URL, 'markdown');
+  it('strips SVG onload handler', async () => {
+    const out = await formatOutput(
+      '<html><body><svg/onload=alert(1)></body></html>',
+      URL,
+      'markdown',
+    );
     assertClean(out, 'svg/onload');
   });
 
-  it('strips img onerror handler', () => {
-    const out = formatOutput(
+  it('strips img onerror handler', async () => {
+    const out = await formatOutput(
       '<html><body><img src=x onerror=alert(1)></body></html>',
       URL,
       'markdown',
@@ -37,8 +41,8 @@ describe('mXSS regression — full formatOutput pipeline', () => {
     assertClean(out, 'img onerror');
   });
 
-  it('strips javascript: href', () => {
-    const out = formatOutput(
+  it('strips javascript: href', async () => {
+    const out = await formatOutput(
       '<html><body><a href="javascript:alert(1)">click</a></body></html>',
       URL,
       'markdown',
@@ -48,8 +52,8 @@ describe('mXSS regression — full formatOutput pipeline', () => {
     assert.ok(out.includes('click'), 'link text preserved');
   });
 
-  it('strips body onload handler', () => {
-    const out = formatOutput(
+  it('strips body onload handler', async () => {
+    const out = await formatOutput(
       '<html><body onload=alert(1)><p>safe</p></body></html>',
       URL,
       'markdown',
@@ -58,8 +62,8 @@ describe('mXSS regression — full formatOutput pipeline', () => {
     assert.ok(out.includes('safe'), 'content preserved');
   });
 
-  it('strips iframe with javascript: src', () => {
-    const out = formatOutput(
+  it('strips iframe with javascript: src', async () => {
+    const out = await formatOutput(
       '<html><body><iframe src="javascript:alert(1)"></iframe></body></html>',
       URL,
       'markdown',
@@ -67,18 +71,18 @@ describe('mXSS regression — full formatOutput pipeline', () => {
     assertClean(out, 'iframe js: src');
   });
 
-  it('strips nested mXSS vector (math/svg/textarea chain)', () => {
+  it('strips nested mXSS vector (math/svg/textarea chain)', async () => {
     // Known nested mXSS vector from DOMPurify test suite
     const mxss =
       '<math><mtext><table><mglyph><svg><mtext>' +
       '<textarea><a href="javascript:alert(1)">x</a></textarea></mtext>' +
       '</svg></mglyph></table></mtext></math>';
-    const out = formatOutput(`<html><body>${mxss}</body></html>`, URL, 'markdown');
+    const out = await formatOutput(`<html><body>${mxss}</body></html>`, URL, 'markdown');
     assertClean(out, 'nested mXSS');
   });
 
-  it('strips data URI in img src', () => {
-    const out = formatOutput(
+  it('strips data URI in img src', async () => {
+    const out = await formatOutput(
       '<html><body><img src="data:text/html,<script>alert(1)</script>"></body></html>',
       URL,
       'markdown',

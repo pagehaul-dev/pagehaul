@@ -112,7 +112,7 @@ export function formatOutput(
   url: string,
   format: string,
   opts?: { selector?: string; showMetadata?: boolean },
-): string;
+): Promise<string>;
 
 // ─── SSRF ───────────────────────────────────────────────────────────────────
 
