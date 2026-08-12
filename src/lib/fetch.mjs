@@ -138,8 +138,9 @@ async function _fetchUltraLightImpl(url, options = {}) {
   };
   // ponytail: pass full credentials to proxy client; redactUrl handles logging
   if (options.proxy) opts.proxyUrl = options.proxy;
-  // ponytail: DNS rebinding TOCTOU remains open for impit tier —
-  // no custom resolver API available in impit. See SECURITY.md § DNS Rebinding.
+  // SEC-AUDIT: DNS rebinding TOCTOU — impit resolves DNS independently.
+  // No custom resolver API available in impit (v0.14.3). Accept no fix until
+  // upstream adds DNS pinning or custom lookup support. See SECURITY.md § DNS Rebinding.
   const impit = new Impit(opts);
 
   const response = await followRedirects(url, (u) => impit.fetch(u));
