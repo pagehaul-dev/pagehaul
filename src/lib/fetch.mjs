@@ -201,6 +201,9 @@ function deriveClientHints(ua) {
 export { deriveClientHints };
 
 // ─── Cookie Jar + Request Throttling (Tier 1 only) ─────────────────────────
+// SEC-AUDIT: cookie jar toggle — PAGEHAUL_COOKIE_JAR_ENABLE=0 disables entirely.
+// Default: enabled (preserves existing behavior). Disable for multi-user server isolation.
+const COOKIE_JAR_ENABLED = process.env.PAGEHAUL_COOKIE_JAR_ENABLE !== '0';
 const _cookieJar = new Map(); // Map<domain, {cookies: string, expires: number}>
 const _lastRequestTime = new Map(); // Map<domain, number> (Date.now() timestamps)
 const COOKIE_TTL_MS = 30 * 60 * 1000; // 30 minutes — matches __cf_bm TTL
@@ -216,6 +219,7 @@ const THROTTLE_MAX_MS = 800;
  * @param {string[]|null} setCookieHeaders - Array of raw Set-Cookie header values, or null
  */
 export function setCookies(domain, setCookieHeaders) {
+  if (!COOKIE_JAR_ENABLED) return; // SEC-AUDIT: cookie jar disabled per PAGEHAUL_COOKIE_JAR_ENABLE=0
   if (!setCookieHeaders || !setCookieHeaders.length) return;
   const now = Date.now();
   for (const [key, val] of _cookieJar) {
@@ -237,6 +241,7 @@ export function setCookies(domain, setCookieHeaders) {
  * @returns {string|null}
  */
 export function getCookies(domain) {
+  if (!COOKIE_JAR_ENABLED) return ''; // SEC-AUDIT: cookie jar disabled per PAGEHAUL_COOKIE_JAR_ENABLE=0
   const entry = _cookieJar.get(domain);
   if (!entry) return null;
   if (entry.expires < Date.now()) {
