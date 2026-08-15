@@ -13,6 +13,7 @@ CLI: scrape.sh → scrape.mjs → engine.mjs → [Tier 0..3] → format.mjs → 
 HTTP: serve.mjs → [/scrape|/crawl|/extract|/map|/health] → shared pipeline
 MCP: lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 Shared constants: constants.mjs (MAX_HOPS, MAX_BODY_SIZE)
+format.mjs → readability-worker.mjs (worker thread, 10s timeout)
 ```
 
 ## Hard Rules
@@ -102,6 +103,11 @@ pagehaul session-list                              # List session directories
 - **pagehaul.mjs** uses `import './scrape.mjs'` (side-effect import) — no error catching wrapper. Errors propagate to process uncaughtException handler.
 - **Test mocking**: `engine.mjs` uses a call-time mock check on `TIER_FETCH` for mock-aware tier lookup; `extract.mjs` uses a `_realExtractStructured` private function wrapped by public `extractStructured` with mock check. New modules needing testability should follow the same call-time mock check pattern.
 - **Session cleanup**: `session.mjs` handles TTL-based sweep + LRU eviction. `markSessionActive`/`markSessionInactive` prevent deletion of sessions held by Chromium. Server sweep is opt-in (`PAGEHAUL_SESSION_SWEEP_ENABLE=1`). Env vars: `PAGEHAUL_SESSION_TTL_HOURS`, `PAGEHAUL_SESSION_MAX`, `PAGEHAUL_SESSION_SWEEP_DISABLE`, `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT`.
+- **`formatOutput` is async**: Returns `Promise<string>`. All callers must `await` it. `extractReadable` dispatches to a worker thread (`readability-worker.mjs`) with 10s hard timeout — kills the thread, not just rejects a promise. Worker is `unref()`ed to not keep the event loop alive. New modules should follow the call-time mock check pattern for testability.
+- **`--test-force-exit`**: The test runner uses `--test-force-exit` to prevent the worker thread from keeping Node.js alive after tests complete. If adding new worker threads, ensure they are `unref()`ed.
+- **Format validation before fetch**: `scrapeUrl` validates `format` and `tier` arguments before making any network calls — fail-fast prevents wasting fetch + browser resources on invalid input.
+- **Cookie jar toggle**: `PAGEHAUL_COOKIE_JAR_ENABLE=0` disables the light-tier cookie jar entirely for multi-user server isolation. Default: enabled.
+- **Chromium version logging**: Logs to stderr only (not stdout) to avoid corrupting CLI JSON output and MCP JSON-RPC. First-launch only.
 
 ## References
 

@@ -38,6 +38,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Release pipeline: `npm audit --audit-level=moderate` gate before publish (`.github/workflows/release.yml`)
 - Chromium DNS rebinding residual risk documented (`browser.mjs`)
 
+### Security — `fix(security): P1+P2+P3` Group B remediation (14 findings)
+- **Worker thread offloading**: Readability extraction runs in a dedicated worker thread (`readability-worker.mjs`) with 10s hard timeout — kills the thread, not just rejects a promise. `formatOutput` is now `async` (returns `Promise<string>`). `worker.unref()` prevents keeping the event loop alive. (`format.mjs`, `index.d.ts`)
+- **Service worker cleanup**: Session-scoped browser contexts unregister service workers after each scrape to prevent persistent SW side-effects. Runs inside `page.evaluate` to avoid `ServiceWorkerRegistration` serialization issues across the Playwright boundary. 3s timeout prevents hostile pages from stalling cleanup. (`browser.mjs`)
+- **`console.info` → `console.error`**: Chromium version logging switched to stderr to prevent stdout corruption for CLI JSON output and MCP JSON-RPC. First-launch only. (`browser.mjs`)
+- **tierHint key count cap**: `validateTierHint` rejects tier hint files with >1,000 entries to prevent O(n) memory growth per request. (`engine.mjs`)
+- **Cookie jar toggle**: `PAGEHAUL_COOKIE_JAR_ENABLE=0` disables the light-tier cookie jar entirely for multi-user server isolation. (`fetch.mjs`)
+- **Format validation before fetch**: `scrapeUrl` validates `format` and `tier` arguments before making network calls — fail-fast prevents wasting fetch + browser resources on invalid input. (`scrape.mjs`)
+- **Per-domain rate limiter**: LRU eviction (not FIFO) with 100-domain cap prevents unbounded memory growth. `delete` before `set` ensures correct LRU order. (`serve-handlers.mjs`)
+- **\0MD: prefix strip**: Null-byte sentinel prefix stripped before `_stripControlChars` runs. (`format.mjs`)
+- **Control char regex update**: Added `\x0d` (CR) and `\x85` (NEL) to the strip pattern. (`format.mjs`)
+- **DNS rebinding TOCTOU gap documented**: Acceptable residual risk in ultralight tier (impit has no custom resolver API). Documented in `fetch.mjs` and `SECURITY.md` Known Limitations.
+- **mXSS regression test**: SEC-204 test updated for async `formatOutput`. (`tests/adversarial/xss-advanced.test.mjs`)
+- **Test infrastructure**: `--test-force-exit` added to test runner as defense-in-depth against worker thread preventing process exit. All test callbacks using `formatOutput`/`extractReadable` updated to `async`/`await`. Mock functions return `Promise.resolve()`. (`test-runner.mjs`, 7 test files)
+
 ### Fixed — `fix(security,concurrency,perf)`: remediate 13 audit findings
 - Semaphore `acquire()` returns a single-use release function instead of a separate acquire/release pair — prevents negative counter on timeout (`serve-helpers.mjs`)
 - Browser pool: mutex-protected `close()`, 5s restart cooldown (`browser-pool.mjs`)

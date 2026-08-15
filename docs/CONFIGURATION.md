@@ -68,6 +68,7 @@ All environment variables recognized by pagehaul:
 | `PAGEHAUL_SESSION_SWEEP_ENABLE` | `0` | Set to `1` to enable automatic session sweep on server start |
 | `PAGEHAUL_SESSION_SWEEP_DISABLE` | — | Set to disable session sweep entirely |
 | `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT` | — | Allow session sweep in root-owned directories |
+| `PAGEHAUL_COOKIE_JAR_ENABLE` | `1` | Set to `0` to disable the light-tier cookie jar (recommended for multi-user servers) |
 | `CHROMIUM_PATH` | auto | Override auto-detected Chromium/Chrome binary path |
 | `PUPPETEER_EXECUTABLE_PATH` | — | Alternative Chromium path (Puppeteer compat) |
 | `SCRAPER_MAX_TOKENS` | — | Truncate output at ~N tokens (~4 chars/token) |
