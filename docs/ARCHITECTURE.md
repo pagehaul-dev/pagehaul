@@ -67,7 +67,8 @@ src/
 │   ├── browser-pool.mjs    Browser pool: createBrowserPool, closeBrowserPool (~177 lines)
 │   ├── scrape.mjs          Shared scrape orchestration: scrapeUrl (~34 lines)
 │   ├── ssrf.mjs            SSRF protection: validateUrl, redactUrl, DNS cache (~402 lines)
-│   ├── format.mjs          Output: Readability + turndown + DOMPurify (~605 lines)
+│   ├── format.mjs          Output: async formatOutput (Readability → turndown → DOMPurify), worker thread dispatch (~605 lines)
+│   ├── readability-worker.mjs  Worker thread: Readability extraction with 10s hard timeout (~15 lines)
 │   ├── crawl.mjs           BFS crawl engine: async generator, checkpoint (~361 lines)
 │   ├── extract.mjs         Structured CSS extraction (~163 lines)
 │   ├── mcp.mjs             MCP server: JSON-RPC 2.0 over stdio, 4 tools (~536 lines)
@@ -144,10 +145,11 @@ src/
 - **isAllowed**: Checks if a URL is allowed by robots.txt rules
 
 ### lib/format.mjs (Content Processing)
-- **extractReadable**: Mozilla Readability extraction with pre-clean (strips cookie banners, popups, ads, nav)
+- **extractReadable**: Async — dispatches to `readability-worker.mjs` worker thread with 10s hard timeout (kills thread, not just rejects promise). Pre-clean strips cookie banners, popups, ads, nav
+- **readability-worker.mjs**: Dedicated worker thread for Readability. Lazily initialized, `unref()`ed to not keep event loop alive. Auto-recreated on exit/error
 - **cleanHtml**: Cheerio defense-in-depth — strips script/style/noscript/iframe/object/embed tags, on* handlers, javascript: URIs, data: URIs
 - **htmlToMarkdown**: TurndownService singleton (module-level), strips data: URI links
-- **formatOutput**: DOMPurify HTML sanitization, 5MB HTML size gate, CSS selector cap (200 chars), control-char stripping across all format paths
+- **formatOutput**: **Async** (returns `Promise<string>`). DOMPurify HTML sanitization, 5MB HTML size gate, CSS selector cap (200 chars), control-char stripping across all format paths
 
 ### lib/retry.mjs (Error Handling)
 - **withRetry**: Classifies errors — SSL/DNS non-retryable, 429 exponential backoff, OOM bail, generic linear backoff
@@ -155,7 +157,7 @@ src/
 
 ### Content Pipeline
 1. **Raw HTML** → from any tier
-2. **Readability.js** → extracts article content (strips nav, ads, sidebars, comments)
+2. **Readability.js** (worker thread) → extracts article content (strips nav, ads, sidebars, comments). 10s hard timeout — thread killed on timeout
 3. **Cheerio** → cleans remaining HTML (removes scripts, styles, iframes)
 4. **Turndown** → converts HTML to clean Markdown
 5. **Link Footer** → deduplicates and resolves all `href` against base URL, appends as Markdown list

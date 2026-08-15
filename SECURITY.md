@@ -52,6 +52,9 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - **CRLF header injection prevention**: `validateHeader()` in `ssrf.mjs` validates all `--header` CLI input. Header names must match RFC 7230 token charset (`[!-~]+`) — rejects control characters, spaces, and non-ASCII. Header values must not contain CR (`\r`) or LF (`\n`). Prevents HTTP header injection attacks where a crafted `--header "X-Inj: val\r\nEvil: true"` could inject arbitrary headers into upstream requests.
 - **Checkpoint serialization caps**: Checkpoint files cap results at 200 (most recent), visited at 10K entries (prevents 20MB+ JSON from 50K+ visited URLs), and reject files >10MB on load via `statSync` before `readFileSync` (prevents OOM on corrupted checkpoints)
 - **Streaming robots.txt body read**: `fetchRobotsTxt` uses streaming `response.body` with a 50MB byte cap (via `ReadableStream`) instead of `res.text()` — prevents OOM on adversarial robots.txt or HTML error pages served as `text/plain`
+- **Format validation before fetch**: `scrapeUrl` validates `format` and `tier` arguments before making any network calls — fail-fast prevents wasting fetch + browser resources on invalid input
+- **Readability worker thread with hard timeout**: Readability extraction runs in a dedicated worker thread (`readability-worker.mjs`) with a 10-second hard timeout. On timeout, the thread is killed (not just a promise rejection), preventing adversarial HTML from hanging the main thread. `formatOutput` is now async. Worker is lazily initialized and `unref()`ed so it doesn't keep the event loop alive
+- **tierHint key count cap**: `validateTierHint` rejects tier hint files with >1,000 entries to prevent O(n) memory growth per request
 
 ### HTML Sanitization (Defense-in-Depth)
 - **DOMPurify** is the primary HTML sanitizer — blocks `<script>`, `<iframe>`, `<embed>`, `<object>`, `<svg>`, `on*` handlers, and dangerous URI schemes (`javascript:`, `data:`, `vbscript:`)
@@ -81,7 +84,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - **Browser auto-detection**: `lib/detect.mjs` scans PATH and macOS `/Applications/` for installed browsers. Results are cached after first call.
 - **`--browser` flag**: Explicitly selects browser: `auto|chromium|chrome|firefox|edge`. Default: auto (detect best available). Can also set via `PAGEHAUL_BROWSER` env var.
 - **Browser pool context timeout**: Borrowed contexts auto-close after 120s if not returned, preventing memory exhaustion from leaked contexts on consumer crash (GAP-7)
-- **Chromium version staleness**: pagehaul logs the detected Chromium version at first launch. Operators should periodically verify Chromium version with `chromium --version` and update patchright-core if >90 days old — older versions may have known CVEs.
+- **Chromium version staleness**: pagehaul logs the detected Chromium version at first launch (stderr only, to avoid corrupting CLI JSON/MCP JSON-RPC output). Operators should periodically verify Chromium version with `chromium --version` and update patchright-core if >90 days old — older versions may have known CVEs.
 
 ### Session Trust Boundaries
 
@@ -94,7 +97,7 @@ Enables anti-detection session persistence (e.g., Cloudflare `__cf_bm`).
 
 | State | Behavior | Toggle |
 |-------|----------|--------|
-| Cookies | 30-min TTL, domain-scoped, cross-user shared | `PAGEHAUL_COOKIE_JAR_ENABLE=0` disables entirely |
+| Cookies | 30-min TTL, domain-scoped, cross-user shared | `PAGEHAUL_COOKIE_JAR_ENABLE=0` disables entirely (recommended for multi-user servers) |
 | Redirect continuity | Cookies feed `followRedirects` within a single scrape | Disabled by toggle (same-domain redirect cookie loss) |
 
 **Risk:** In multi-user server mode, User A's cookies may be sent with User B's
@@ -109,7 +112,7 @@ Isolated per session ID — different sessions don't share state.
 |-------|----------|--------|
 | Cookies | Session lifetime (default 24h, `PAGEHAUL_SESSION_TTL_HOURS`) | No toggle — by design for SPA scraping |
 | localStorage | Session lifetime | No toggle |
-| Service Workers | Unregistered after each scrape | Automatic |
+| Service Workers | Unregistered after each scrape (session-gated, runs inside `page.evaluate` with 3s timeout) | Automatic |
 | Cache API | Session lifetime (SW-owned; orphaned if SW unregistered) | No toggle |
 
 **For multi-user servers:** Each MCP client or HTTP request creates its own session.
@@ -196,7 +199,7 @@ Pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 - **JSON field truncation**: Title capped at 500 chars, description at 1000 chars in MCP responses to prevent oversized payloads
 
 ### Output Sanitization
-- **Control character stripping**: All output formats (HTML/JSON/Markdown) strip ANSI escape sequences, Unicode invisible characters (ZWJ, ZWNJ, bidi overrides, BOM), and control chars (0x00-0x1F) at the `formatOutput()` return point
+- **Control character stripping**: All output formats (HTML/JSON/Markdown) strip ANSI escape sequences, Unicode invisible characters (ZWJ, ZWNJ, bidi overrides, BOM), control chars (0x00-0x1F), CR (`\x0d`), and NEL (`\x85`) at the `formatOutput()` return point
 - **Data URI blocking**: All `data:` URIs are stripped from HTML output (defense-in-depth for SVG/script payloads that DOMPurify may miss)
 - **5MB HTML size gate**: Input HTML truncated at 5MB before processing to prevent memory amplification
 - **1MB Readability cap**: Readability input capped at 1MB to prevent DoS via adversarial HTML
