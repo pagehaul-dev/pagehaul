@@ -227,6 +227,12 @@ export async function handleScrape(req, res) {
     const dedupKey = `${normalizeUrl(params.url)}|${params.tier}|${params.format}|${params.selector || ''}`;
     let inflightPromise = _inflight.get(dedupKey);
     if (!inflightPromise) {
+      // ponytail: 150s TTL — above server 120s requestTimeout, prevents stale entries
+      // if response handler is killed before promise settles
+      const INFLIGHT_TTL_MS = 150_000;
+      const cleanupTimer = setTimeout(() => {
+        if (_inflight.get(dedupKey) === inflightPromise) _inflight.delete(dedupKey);
+      }, INFLIGHT_TTL_MS);
       inflightPromise = scrapeUrl(params.url, params.tier, params.format, {
         selector: params.selector,
       })
@@ -235,11 +241,13 @@ export async function handleScrape(req, res) {
           return { content, tier, waf };
         })
         .catch((err) => {
-          _inflight.delete(dedupKey);
+          clearTimeout(cleanupTimer);
+          if (_inflight.get(dedupKey) === inflightPromise) _inflight.delete(dedupKey);
           throw err;
         })
         .finally(() => {
-          _inflight.delete(dedupKey);
+          clearTimeout(cleanupTimer);
+          if (_inflight.get(dedupKey) === inflightPromise) _inflight.delete(dedupKey);
         });
       _inflight.set(dedupKey, inflightPromise);
     }
