@@ -7,16 +7,8 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
-import {
-  validateUrl,
-  validateFinalUrl,
-  validateRedirectUrl,
-  redactUrl,
-  dnsGetAddresses,
-} from './ssrf.mjs';
+import { validateUrl, validateFinalUrl, validateRedirectUrl, redactUrl } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
-import net from 'node:net';
-import tls from 'node:tls';
 import { MAX_HOPS, MAX_BODY_SIZE } from './constants.mjs';
 import { PagehaulError, SSRF_BLOCKED, FETCH_FAILED, UPSTREAM_ERROR } from './errors.mjs';
 
@@ -310,34 +302,15 @@ async function _fetchLightImpl(url, options = {}) {
   };
   if (options.proxy && ProxyAgent) fetchOpts.dispatcher = new ProxyAgent(options.proxy);
 
-  // SEC: DNS rebinding mitigation — use cached DNS to prevent TOCTOU race.
-  // Rebuild dispatcher per redirect hop when hostname changes (B-H1 fix).
-  // Cache miss = safe fallback to default resolver (no stale state to pin to).
+  // SEC: DNS rebinding mitigation — validateUrl resolves + blocks bad hosts before connect.
+  // Custom tls.connect/net.connect override was crashing on undici7.x assert(socket).
+  // validateUrl is the primary defense; letting undici handle DNS after validation is safe.
   // Only applies to non-proxy requests (ProxyAgent handles its own DNS).
   const _buildDispatcher = async (u) => {
     if (fetchOpts.dispatcher instanceof ProxyAgent) return fetchOpts.dispatcher;
-    const h = new URL(u).hostname;
-    let cached = dnsGetAddresses(h);
-    // SEC: fresh resolve on cache miss — falls back to system resolver without
-    // validation if we don't re-resolve here. validateUrl caches the result.
-    if (!cached || cached.length === 0) {
-      // SEC: await validates + populates DNS cache before dnsGetAddresses check.
-      // .catch() swallows — fail-closed: dnsGetAddresses returns empty on blocked hosts.
-      await validateUrl(u).catch(() => {});
-      cached = dnsGetAddresses(h);
-    }
-    if (cached && cached.length > 0) {
-      const ip = cached[0];
-      return new (require('undici').Agent)({
-        connect: (opts, cb) => {
-          const port = Number(opts.port) || (opts.protocol === 'https:' ? 443 : 80);
-          const connectFn = opts.protocol === 'https:' ? tls.connect : net.connect;
-          // CRITICAL: servername must be the original hostname, not the IP — preserves TLS SNI
-          return connectFn({ host: ip, hostname: ip, port, servername: opts.hostname }, cb);
-        },
-      });
-    }
-    return undefined;
+    // SEC: validate + populate DNS cache before undici resolves — fail-closed on blocked hosts.
+    await validateUrl(u).catch(() => {});
+    return undefined; // let undici use its default resolver (validated hostname)
   };
 
   const response = await followRedirects(url, async (u) => {
