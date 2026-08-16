@@ -66,7 +66,7 @@ describe('MCP initialize', () => {
   it('returns protocol version and capabilities', async () => {
     const res = await handleRequest({ jsonrpc: '2.0', id: 1, method: 'initialize' });
     const parsed = JSON.parse(res);
-    assert.equal(parsed.result.protocolVersion, '2024-11-05');
+    assert.equal(parsed.result.protocolVersion, '2026-07-28');
     assert.ok(parsed.result.capabilities.tools);
     assert.equal(parsed.result.serverInfo.name, 'pagehaul');
   });

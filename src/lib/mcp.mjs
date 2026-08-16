@@ -227,7 +227,7 @@ async function handleRequest(msg) {
   // why: MCP initialize handshake — required before any tool calls
   if (method === 'initialize') {
     return rpcResult(id, {
-      protocolVersion: '2024-11-05',
+      protocolVersion: '2026-07-28',
       capabilities: { tools: {} },
       serverInfo: { name: 'pagehaul', version: VERSION },
     });

@@ -1,6 +1,6 @@
 # Changelog — pagehaul
 
-<a href="https://github.com/pagehaul-dev/pagehaul/releases"><img src="https://img.shields.io/badge/Version-0.1.0-blue?style=flat" alt="Current version"></a>
+<a href="https://github.com/pagehaul-dev/pagehaul/releases"><img src="https://img.shields.io/badge/Version-0.2.0-blue?style=flat" alt="Current version"></a>
 <a href="https://semver.org"><img src="https://img.shields.io/badge/SemVer-2.0.0-brightgreen?style=flat" alt="Semantic Versioning"></a>
 
 All notable changes to pagehaul are documented here.
@@ -8,7 +8,19 @@ All notable changes to pagehaul are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.2.0] — 2026-08-16
+
+### Added
+- **SKILL.md** — AI agent onboarding document for Claude Code / Cursor integration (147 lines)
+- **docs/pagehaul-vs-competitors.md** — Feature comparison against Firecrawl, Crawl4AI, fastCRW, and Scrapling
+
+### Changed
+- **MCP protocolVersion bumped to 2026-07-28** — aligns with latest MCP specification release candidate
+- **README restructured for MCP-first** — Quick Start now leads with MCP config; "For AI Agents" section updated with npx one-liner and SKILL.md link; nav bar reordered
+- **Dependency count corrected** — README now accurately says "8 dependencies" (was "7")
+
+### Fixed
+- **detectWaf signature mismatch** — TypeScript declaration (`index.d.ts`) corrected from 2-param `(headers, body)` to 1-param `(body?)` matching the actual `waf.mjs` implementation
 
 ### Fixed
 - Light-tier HTTPS crash from undici 7.x `assert(socket)` — removed custom `tls.connect`/`net.connect` dispatcher that was incompatible with undici 7.x socket assertion. `validateUrl` SSRF validation is primary defense; standard Agent handles DNS natively. (`fetch.mjs`)
@@ -286,5 +298,6 @@ First public release. Fresh versioning — all internal pre-release history is p
 - Batch mode for URL lists
 - Shell wrapper and maintenance scripts
 
-[Unreleased]: https://github.com/pagehaul-dev/pagehaul/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/pagehaul-dev/pagehaul/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/pagehaul-dev/pagehaul/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/pagehaul-dev/pagehaul/releases/tag/v0.1.0

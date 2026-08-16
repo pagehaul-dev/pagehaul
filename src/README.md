@@ -19,7 +19,7 @@ MCP Server · Auto-escalation · SSRF protection · 8 deps · MIT license
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="pagehaul License: MIT"></a>
 </p>
 
-> **⚠️ v0.1.0 — Early release.** pagehaul is actively developed and API-stable, but the npm package is not yet published. Install from source via the instructions below. Contributions and bug reports welcome.
+> **⚠️ v0.2.0 — First npm release.** pagehaul is actively developed and API-stable. Install via `npm install -g pagehaul` or from source. Contributions and bug reports welcome.
 
 ---
 

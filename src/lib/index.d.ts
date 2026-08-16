@@ -137,10 +137,7 @@ export function fetchSitemap(url: string): Promise<string[]>;
 
 // ─── WAF ────────────────────────────────────────────────────────────────────
 
-export function detectWaf(
-  headers: Record<string, string> | null,
-  body: string,
-): WafResult;
+export function detectWaf(body?: string): WafResult;
 
 // ─── VERSION ────────────────────────────────────────────────────────────────
 
