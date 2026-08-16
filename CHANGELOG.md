@@ -10,6 +10,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Light-tier HTTPS crash from undici 7.x `assert(socket)` — removed custom `tls.connect`/`net.connect` dispatcher that was incompatible with undici 7.x socket assertion. `validateUrl` SSRF validation is primary defense; standard Agent handles DNS natively. (`fetch.mjs`)
+- Benchmark harness: browser tiers (balanced/heavy) now skip gracefully when no Chromium/Firefox detected, instead of throwing ERROR rows that pollute baselines. (`benchmark/bench.mjs`)
+- `_inflight` Map in scrape dedup now has 150s TTL cleanup with ownership guard — prevents stale entries when response handler is killed before promise settles. (`serve-handlers.mjs`)
+
+### Performance
+- DOMPurify init deferred to first request — happy-dom `Window` + `DOMPurify` allocation (~30-50MB) no longer blocks module import. (`format.mjs`)
+- Rate limiter busy-wait (`setTimeout(50)` poll) replaced with per-instance Promise queue — eliminates unnecessary wakeups. (`retry.mjs`)
+
+### Test
+- `wrapBrowserError` classification tests (timeout → BROWSER_TIMEOUT, crash → BROWSER_CRASH, launch → BROWSER_UNAVAILABLE) + circuit breaker trip/reset tests. Tests skip on Node <24.17 (`mock.module` guard). (`tests/browser-error-handling.test.mjs`)
+- HTTP crawl streaming NDJSON handler tests — validates NDJSON output, maxPages limit, empty results, and error path. (`tests/crawl-streaming.test.mjs`)
+- CLI offline pipeline tests — validates `autoEscalate` throws `TIER_EXCEEDED` when all tiers fail, single-tier throws raw error, no unhandled rejections. (`tests/cli-offline.test.mjs`)
+- `_wrapBrowserError` exported from `browser.mjs` (test-only, underscore prefix convention). (`browser.mjs`)
+
 ### Added
 - `session-sweep` and `session-list` CLI subcommands for session lifecycle management
 - `--dry-run` flag for `session-sweep`; `--all` flag for `session-list`

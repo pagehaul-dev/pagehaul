@@ -66,9 +66,16 @@ function _dispatchWorker(html, url, timeoutMs = 10_000) {
 // Regex missed: on* event handlers, javascript: URIs, DOM clobbering, mXSS.
 // happy-dom replaces jsdom for ~30-50% memory reduction. DOMPurify's <script> strip
 // doesn't work with happy-dom, but cheerio post-processing in cleanHtml() handles it.
-const { Window } = require('happy-dom');
-const DOMPurify = require('dompurify');
-const domPurify = DOMPurify(new Window());
+// ponytail: lazy-init — defers happy-dom + DOMPurify allocation (~30-50MB) to first request
+let _domPurify = null;
+function _getDomPurify() {
+  if (!_domPurify) {
+    const { Window } = require('happy-dom');
+    const DOMPurify = require('dompurify');
+    _domPurify = DOMPurify(new Window());
+  }
+  return _domPurify;
+}
 
 /**
  * Strip non-content elements before Readability extraction.
@@ -208,7 +215,7 @@ export function htmlToMarkdown(html) {
 export function cleanHtmlFrom$({ html }) {
   // why: DOMPurify (cure53, OpenSSF certified) strips event handlers, javascript: URIs,
   // DOM clobbering, and mXSS — classes of XSS that regex-based cleaning missed.
-  const cleaned = domPurify.sanitize(html, {
+  const cleaned = _getDomPurify().sanitize(html, {
     ALLOWED_TAGS: [
       'h1',
       'h2',
@@ -624,6 +631,8 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
     const $ = cheerio.load(html);
     const scoped = $(selector).html();
     if (scoped) html = `<div>${scoped}</div>`;
+    // ponytail: no-match re-parses same HTML — skip reuse optimization
+    // (rare case, negligible cost vs code complexity)
   }
 
   const $ = cheerio.load(html);
