@@ -6,7 +6,7 @@
 
 **A self-hosted web scraping CLI with a built-in [MCP server](https://modelcontextprotocol.io) for AI agents.**
 
-**7 dependencies. ~50MB RAM. Runs on Android/Termux.**
+**8 dependencies. ~50MB RAM. Runs on Android/Termux.**
 
 pagehaul fetches any URL, renders JavaScript only when needed, and returns clean Markdown, HTML, or JSON. Four-tier auto-escalation starts with plain HTTP and escalates to a full browser only when a page's content fails a quality gate — most pages never need a browser.
 
@@ -50,7 +50,7 @@ No cloud account. No API keys. No Docker.
   <em>Want your logo here? <a href="https://github.com/sponsors/pandabuild">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
 </p>
 
-**[Install](#install)** · **[Why pagehaul?](#why-pagehaul)** · **[Features](#features)** · **[How Auto-Tier Works](#how-auto-tier-works)** · **[For AI Agents](#for-ai-agents)** · **[Performance](#performance)** · **[Security](#security)** · **[CLI Reference](#cli-reference)** · **[FAQ](#faq)** · **[Sponsors](#sponsors)** · **[Roadmap](#roadmap)**
+**[Install](#install)** · **[Quick Start](#quick-start)** · **[For AI Agents](#for-ai-agents)** · **[Features](#features)** · **[Why pagehaul?](#why-pagehaul)** · **[How Auto-Tier Works](#how-auto-tier-works)** · **[Performance](#performance)** · **[Security](#security)** · **[CLI Reference](#cli-reference)** · **[FAQ](#faq)** · **[Sponsors](#sponsors)** · **[Roadmap](#roadmap)**
 
 ---
 
@@ -73,6 +73,12 @@ cd pagehaul/src && npm install && npm link
 > **npm:** `npm install -g pagehaul` — coming in v0.2.0.
 
 ## Quick Start
+
+**MCP server** — add to your Claude Code or Cursor config:
+
+```json
+{ "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+```
 
 ```bash
 # scrape any page — auto-detects the lightest tier that works
@@ -106,7 +112,7 @@ node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=
 
 ## Why pagehaul?
 
-Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 7 dependencies, and it runs on hardware you already own — a $5 VPS, a laptop, or your phone. Your data never leaves your device.
+Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 8 dependencies, and it runs on hardware you already own — a $5 VPS, a laptop, or your phone. Your data never leaves your device.
 
 **Only pagehaul decides *how* to scrape.** It starts as plain HTTP (~50MB, <300ms) and escalates to a headless browser only when a page's content fails a quality gate. Most pages never need a browser. You don't configure, tune, or babysit.
 
@@ -154,17 +160,18 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 ## 🤖 For AI Agents
 
-**MCP (recommended)** — one line in your MCP config:
+See [SKILL.md](SKILL.md) for full agent onboarding guide.
+
+**MCP (recommended)** — one line in your Claude Code or Cursor MCP config:
 
 ```json
-{
-  "mcpServers": {
-    "pagehaul": {
-      "command": "node",
-      "args": ["/path/to/pagehaul/src/lib/mcp.mjs"]
-    }
-  }
-}
+{ "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+```
+
+Or from source (for development):
+
+```json
+{ "command": "node", "args": ["/path/to/pagehaul/src/lib/mcp.mjs"] }
 ```
 
 | MCP Tool | Description | Key Parameters |
@@ -191,7 +198,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 
 | Metric | Value |
 |--------|-------|
-| **Runtime dependencies** | 7 |
+| **Runtime dependencies** | 8 |
 | **Idle RAM** | ~10-50MB |
 | **Minimum RAM** | 2.7GB (including OS) |
 | **Test coverage** | ~960 tests |
