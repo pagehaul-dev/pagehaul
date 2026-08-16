@@ -760,6 +760,7 @@ async function launchBrowser(url, { tier, blockWebrtc = true, ...options } = {})
 const scrapeBalanced = (url, opts) => launchBrowser(url, { tier: 'balanced', ...opts });
 const scrapeHeavy = (url, opts) => launchBrowser(url, { tier: 'heavy', ...opts });
 export { scrapeBalanced, scrapeHeavy };
+export { wrapBrowserError as _wrapBrowserError };
 
 // test-only export — launchScrape needs integration testing for proxy creds, WebRTC, circuit breaker
 export { launchScrape };
