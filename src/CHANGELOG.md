@@ -1,6 +1,18 @@
 # Changelog — pagehaul
 
-## [Unreleased]
+## [0.2.0] — 2026-08-16
+
+### Added
+- **SKILL.md** — AI agent onboarding document for Claude Code / Cursor integration
+- **docs/pagehaul-vs-competitors.md** — Feature comparison against Firecrawl, Crawl4AI, fastCRW, and Scrapling
+
+### Changed
+- **MCP protocolVersion bumped to 2026-07-28** — aligns with latest MCP spec RC
+- **README restructured for MCP-first** — Quick Start leads with MCP config; "For AI Agents" section updated
+- **Dependency count corrected** — "8 dependencies" (was "7")
+
+### Fixed
+- **detectWaf signature mismatch** — `index.d.ts` corrected from 2-param to 1-param matching `waf.mjs`
 
 ### Added
 - **Programmatic API** — `lib/index.mjs` exports `scrapeUrl()`, `crawl (generator)`, `extractStructured()` for library use

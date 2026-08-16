@@ -198,7 +198,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 
 | Metric | Value |
 |--------|-------|
-| **Runtime dependencies** | 7 |
+| **Runtime dependencies** | 8 |
 | **Idle RAM** | ~10-50MB |
 | **Minimum RAM** | 2.7GB (including OS) |
 | **Test coverage** | ~960 tests |
