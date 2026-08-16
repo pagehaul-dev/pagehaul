@@ -6,7 +6,7 @@
 
 **A self-hosted web scraping CLI with a built-in [MCP server](https://modelcontextprotocol.io) for AI agents.**
 
-**7 dependencies. ~50MB RAM. Runs on Android/Termux.**
+**8 dependencies. ~50MB RAM. Runs on Android/Termux.**
 
 pagehaul fetches any URL, renders JavaScript only when needed, and returns clean Markdown, HTML, or JSON. Four-tier auto-escalation starts with plain HTTP and escalates to a full browser only when a page's content fails a quality gate — most pages never need a browser.
 
@@ -106,7 +106,7 @@ node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=
 
 ## Why pagehaul?
 
-Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 7 dependencies, and it runs on hardware you already own — a $5 VPS, a laptop, or your phone. Your data never leaves your device.
+Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 8 dependencies, and it runs on hardware you already own — a $5 VPS, a laptop, or your phone. Your data never leaves your device.
 
 **Only pagehaul decides *how* to scrape.** It starts as plain HTTP (~50MB, <300ms) and escalates to a headless browser only when a page's content fails a quality gate. Most pages never need a browser. You don't configure, tune, or babysit.
 
