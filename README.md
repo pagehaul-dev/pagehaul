@@ -50,7 +50,7 @@ No cloud account. No API keys. No Docker.
   <em>Want your logo here? <a href="https://github.com/sponsors/pandabuild">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
 </p>
 
-**[Install](#install)** · **[Why pagehaul?](#why-pagehaul)** · **[Features](#features)** · **[How Auto-Tier Works](#how-auto-tier-works)** · **[For AI Agents](#for-ai-agents)** · **[Performance](#performance)** · **[Security](#security)** · **[CLI Reference](#cli-reference)** · **[FAQ](#faq)** · **[Sponsors](#sponsors)** · **[Roadmap](#roadmap)**
+**[Install](#install)** · **[Quick Start](#quick-start)** · **[For AI Agents](#for-ai-agents)** · **[Features](#features)** · **[Why pagehaul?](#why-pagehaul)** · **[How Auto-Tier Works](#how-auto-tier-works)** · **[Performance](#performance)** · **[Security](#security)** · **[CLI Reference](#cli-reference)** · **[FAQ](#faq)** · **[Sponsors](#sponsors)** · **[Roadmap](#roadmap)**
 
 ---
 
@@ -73,6 +73,12 @@ cd pagehaul/src && npm install && npm link
 > **npm:** `npm install -g pagehaul` — coming in v0.2.0.
 
 ## Quick Start
+
+**MCP server** — add to your Claude Code or Cursor config:
+
+```json
+{ "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+```
 
 ```bash
 # scrape any page — auto-detects the lightest tier that works
@@ -154,17 +160,18 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 ## 🤖 For AI Agents
 
-**MCP (recommended)** — one line in your MCP config:
+See [SKILL.md](SKILL.md) for full agent onboarding guide.
+
+**MCP (recommended)** — one line in your Claude Code or Cursor MCP config:
 
 ```json
-{
-  "mcpServers": {
-    "pagehaul": {
-      "command": "node",
-      "args": ["/path/to/pagehaul/src/lib/mcp.mjs"]
-    }
-  }
-}
+{ "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+```
+
+Or from source (for development):
+
+```json
+{ "command": "node", "args": ["/path/to/pagehaul/src/lib/mcp.mjs"] }
 ```
 
 | MCP Tool | Description | Key Parameters |
