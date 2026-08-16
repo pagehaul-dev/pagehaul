@@ -55,3 +55,6 @@ docs/superpowers/
 .superpowers/
 .execution/
 .agents/
+
+# Test artifacts
+.test-checkpoint-tmp/
