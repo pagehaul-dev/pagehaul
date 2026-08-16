@@ -1,6 +1,6 @@
 {
   "name": "pagehaul",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Lightweight web scraping CLI with MCP server for AI agents — Markdown, HTML, or JSON output. 8 deps, runs on a $5 VPS or Android phone.",
   "type": "module",
   "sideEffects": false,
