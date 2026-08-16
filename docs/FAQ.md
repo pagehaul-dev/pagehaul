@@ -144,13 +144,13 @@ It's uncommon — not used by Scrapy (6800), Chrome DevTools (9222), or common d
 ## Comparison
 
 ### How does this compare to crawl4ai?
-crawl4ai is a Python library with heavier dependencies (34 runtime deps). pagehaul is a single CLI with 8 runtime dependencies, runs on a phone with 2.7GB RAM, and has ~10-50MB idle footprint. crawl4ai requires Python and pip; pagehaul runs in any terminal with Node.js. Note: pagehaul is v0.1.0 — some features are still in development. See the roadmap.
+crawl4ai is a Python library with heavier dependencies (34 runtime deps). pagehaul is a single CLI with 8 runtime dependencies, runs on a phone with 2.7GB RAM, and has ~10-50MB idle footprint. crawl4ai requires Python and pip; pagehaul runs in any terminal with Node.js. Note: pagehaul is v0.2.0 — actively developed with npm publish and MCP support. See the roadmap.
 
 ### How does this compare to firecrawl?
-Firecrawl is a cloud-hosted service with API rate limits and pricing tiers. pagehaul runs locally, has no rate limits, and keeps your data on your device. Firecrawl requires an API key and a network connection to their servers. Note: pagehaul is v0.1.0 — some features are still in development. See the roadmap.
+Firecrawl is a cloud-hosted service with API rate limits and pricing tiers. pagehaul runs locally, has no rate limits, and keeps your data on your device. Firecrawl requires an API key and a network connection to their servers. Note: pagehaul is v0.2.0 — actively developed with npm publish and MCP support. See the roadmap.
 
 ### How does this compare to ScrapingBee?
-ScrapingBee costs $49/mo for 5,000 API calls. pagehaul is free and unlimited. ScrapingBee works on any device. pagehaul keeps data local with no latency (localhost). Note: pagehaul is v0.1.0 — some features are still in development. See the roadmap.
+ScrapingBee costs $49/mo for 5,000 API calls. pagehaul is free and unlimited. ScrapingBee works on any device. pagehaul keeps data local with no latency (localhost). Note: pagehaul is v0.2.0 — actively developed with npm publish and MCP support. See the roadmap.
 
 ### How does this compare to running Playwright on a server?
 Servers have more RAM, faster CPUs, and no battery limits. A server Playwright setup can handle 100+ concurrent scrapes. This handles 1-10. But a server costs $5-50/mo, needs setup, and your data leaves your control. This is free, zero-setup, and private.
