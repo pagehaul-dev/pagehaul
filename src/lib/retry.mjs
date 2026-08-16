@@ -51,6 +51,7 @@ export function createDomainRateLimiter(options = {}) {
 
   const domainTimestamps = new Map(); // domain → last request time
   let activeCount = 0;
+  const _waitQueue = []; // ponytail: per-instance Promise queue replaces 50ms poll
 
   function _getDomain(url) {
     try {
@@ -63,7 +64,7 @@ export function createDomainRateLimiter(options = {}) {
   async function throttle(url) {
     // Wait for a slot if at max concurrent
     while (activeCount >= maxConcurrent) {
-      await new Promise((r) => setTimeout(r, 50));
+      await new Promise((r) => _waitQueue.push(r));
     }
 
     const domain = _getDomain(url);
@@ -97,6 +98,8 @@ export function createDomainRateLimiter(options = {}) {
 
   function release() {
     activeCount = Math.max(0, activeCount - 1);
+    // ponytail: wake next waiter — it re-checks activeCount in the while loop
+    if (_waitQueue.length > 0) _waitQueue.shift()();
   }
 
   return { throttle, release };
