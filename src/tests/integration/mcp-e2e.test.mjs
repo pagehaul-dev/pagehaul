@@ -17,7 +17,7 @@ describe('INT-009: MCP full pipeline — initialize', () => {
     const res = await handleRequest({ jsonrpc: '2.0', method: 'initialize', id: 1 });
     const parsed = JSON.parse(res);
     assert.equal(parsed.id, 1);
-    assert.equal(parsed.result.protocolVersion, '2024-11-05');
+    assert.equal(parsed.result.protocolVersion, '2026-07-28');
     assert.ok(parsed.result.capabilities.tools, 'should advertise tools capability');
     assert.equal(parsed.result.serverInfo.name, 'pagehaul');
   });
