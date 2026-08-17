@@ -63,7 +63,7 @@ Scrape a URL and return content as Markdown, HTML, or JSON.
 | `format` | string | no | `markdown` | `markdown`, `html`, or `json` |
 | `selector` | string | no | — | CSS selector to scope extraction |
 
-Returns: `{ content, tier, waf }`
+Returns: `_meta: { tier, format, waf: { detected, vendor, confidence, evidence } }` — Check `_meta.waf.detected` to decide if browser tier is needed
 
 ### crawl
 
@@ -110,10 +110,10 @@ Returns: Array of URL strings
 
 | Tier | Engine | RAM | When to use |
 |------|--------|-----|-------------|
-| `ultralight` | impit (anti-detection) | ~10MB | Default first attempt |
-| `light` | Native fetch + cookies | ~5MB | When impit fails |
-| `balanced` | Chromium (headless shell) | ~200MB | JS-rendered pages |
-| `heavy` | Chromium (full) | ~300MB | Complex SPAs |
+| `ultralight` | impit (anti-detection) | ~30-50MB | Default first attempt |
+| `light` | Native fetch + cookies | ~10MB | When impit fails |
+| `balanced` | Chromium (headless shell) | ~200-350MB | JS-rendered pages |
+| `heavy` | Chromium (full) | ~300-450MB | Complex SPAs |
 
 `auto` mode tries each tier in order and escalates on failure.
 
