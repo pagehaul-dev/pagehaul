@@ -284,6 +284,7 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 | Doc | Description |
 |-----|-------------|
 | [QUICKSTART.md](QUICKSTART.md) | ⚡ First scrape in 30 seconds |
+| [docs/ADVANCED-USAGE.md](docs/ADVANCED-USAGE.md) | 🔬 Advanced usage and configuration patterns |
 | [docs/API.md](docs/API.md) | 📖 Programmatic API reference (30 symbols, 17 export statements) |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | ⚙️ Config file options and precedence |
 | [docs/PROXY.md](docs/PROXY.md) | 🌐 Proxy setup and rotation |
@@ -293,9 +294,11 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 | [CHANGELOG.md](CHANGELOG.md) | 📋 Version history and changes |
 | [docs/MCP.md](docs/MCP.md) | 🤖 MCP server setup for AI agents |
 | [SECURITY.md](SECURITY.md) | 🛡️ Threat model and mitigations |
+| [SKILL.md](SKILL.md) | 🤖 MCP agent onboarding guide |
 | [TESTING.md](TESTING.md) | 🏗️ Test matrix and procedures |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 📐 Architecture overview and module map |
 | [docs/FAQ.md](docs/FAQ.md) | ❓ Frequently asked questions |
+| [docs/pagehaul-vs-competitors.md](docs/pagehaul-vs-competitors.md) | 🏁 Competitor comparison and positioning |
 | [docs/CROSS-DEVICE.md](docs/CROSS-DEVICE.md) | 📱 Android/Termux and multi-device setup |
 
 ---
