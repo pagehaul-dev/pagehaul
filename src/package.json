@@ -41,6 +41,7 @@
     "test:e2e": "node scripts/test-runner.mjs tests/e2e/*.test.mjs",
     "test:reliability": "node scripts/test-runner.mjs tests/reliability/*.test.mjs",
     "test:security": "node scripts/test-runner.mjs tests/security/test-hardening.test.mjs",
+    "test:compat": "node scripts/test-runner.mjs tests/compat/*.test.mjs",
     "test:count": "node scripts/test-runner.mjs $(find tests -name '*.test.mjs' -not -path '*/e2e/*' -not -name 'e2e-smoke.test.mjs' | sort) 2>&1 | grep 'tests'",
     "lint": "eslint lib/ serve.mjs scrape.mjs",
     "lint:fix": "eslint --fix lib/ serve.mjs scrape.mjs",
