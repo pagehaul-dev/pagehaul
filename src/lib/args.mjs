@@ -293,6 +293,7 @@ export const SUBCOMMAND_FLAGS = {
     'no-rotate-ua',
     'header',
     'batch',
+    'concurrency',
     'proxy-list',
     'proxy-strategy',
     'session',
