@@ -4,6 +4,15 @@ name: Release
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: 'Type "release" to confirm'
+        required: true
+
+concurrency:
+  group: release
+  cancel-in-progress: false
 
 permissions:
   contents: write
@@ -20,9 +29,22 @@ jobs:
           token: ${{ secrets.GITHUB_TOKEN }}
         id: release
 
-  publish:
+  gate:
     needs: [release-please]
-    if: ${{ needs.release-please.outputs.release_created }}
+    if: ${{ needs.release-please.outputs.release_created || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'release') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+      - run: npm ci
+        working-directory: src
+      - run: node scripts/release-gate-check.mjs
+
+  publish:
+    needs: [gate]
+    if: ${{ needs.release-please.outputs.release_created || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'release') }}
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -44,8 +66,8 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   podman:
-    needs: [release-please]
-    if: ${{ needs.release-please.outputs.release_created }}
+    needs: [gate]
+    if: ${{ needs.release-please.outputs.release_created || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'release') }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
