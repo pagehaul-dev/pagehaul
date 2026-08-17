@@ -8,6 +8,7 @@ src/.cache/
 *.log
 *.tgz
 .DS_Store
+plan.md
 coverage/
 dist/
 build/
