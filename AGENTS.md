@@ -80,6 +80,11 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | `src/lib/doctor.mjs` | Environment diagnostics (doctor subcommand): 6 checks (Node.js version via compareVersions, config file/values, browser via selectBrowser, network with 5s AbortSignal.timeout, RAM thresholds, SSRF self-test). Follows _real* + public wrapper testability pattern from extract.mjs |
 | `src/lib/completions.mjs` | Shell completion generators for bash, zsh, fish. Subcommands sourced from SUBCOMMANDS set. Per-subcommand flags from SUBCOMMAND_FLAGS export. Flag value completions for --tier, --format, --browser, --wait-until. Generates bash (compgen/complete), zsh (compadd/compdef), fish (complete -c) scripts. Returns empty string for unknown shells |
 | `src/tests/completions.test.mjs` | Shell completion tests: 5 tests covering bash/zsh/fish output format, subcommand presence in all shells, unknown shell returns empty |
+| `src/tests/compat/cli-flags.test.mjs` | CLI flag backward compat: 14 tests (deprecated flags, bare URL, unknown flags, special parse, subcommand routing) |
+| `src/tests/compat/config-schema.test.mjs` | Config schema compat: 7 tests (13 documented keys, prototype pollution, invalid tier/concurrency fallback, malformed JSON) |
+| `src/tests/compat/mcp-protocol.test.mjs` | MCP protocol compat: 18 tests (handshake, tool discovery, error handling, response envelope, content framing, truncation) |
+| `src/tests/compat/http-api.test.mjs` | HTTP API compat: 12 tests (security headers, error codes, CORS origin behavior) |
+| `src/tests/compat/output-format.test.mjs` | Output format compat: 15 tests (JSON 12-key contract, link cap, truncation, HTML sanitization, constants) |
 | `src/.npmrc` | npm config hardening: ignore-scripts=true, save-exact=true, provenance=true — supply chain security |
 | `src/package.json` | Package manifest: 8 runtime deps, `sideEffects: false` for tree-shaking, `exports` field with `.` conditional export (types + default), `files` array includes CHANGELOG.md/SECURITY.md/QUICKSTART.md, `funding` (GitHub sponsors), 27 keywords (incl firecrawl-alternative, crawl4ai-alternative, batch-scraping, ssrf, proxy-rotation), 9 targeted test scripts (test:fast, test:regression, test:adversarial, test:integration, test:performance, test:edge-cases, test:e2e, test:reliability, test:security), engine enforcement (node >=20.11.0), simple-git-hooks pre-commit (vault sync check + eslint/prettier on staged .mjs). patchright-core 1.61.1 replaces playwright-core |
 | `src/SECURITY.md` | Security policy for the `src/` package — mirrors root SECURITY.md with version 0.1.x, disclosure contacts (pandabuild), threat model (SSRF/DoS/auth), mitigations (input sanitization, HTML sanitization, browser security, npm dependency pinning, server hardening), LAN/TLS reverse proxy patterns, known limitations |
@@ -88,15 +93,24 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 | `Dockerfile.lite` | Lite multi-stage Dockerfile (~80MB final): HTTP-only tiers (ultralight+light), no Chromium, ARG NODE_VERSION, OCI labels (6 fields), STOPSIGNAL SIGTERM, non-root pagehaul user, HEALTHCHECK, EXPOSE 7717. OCI-compliant — works with Podman. |
 | `docker-compose.yml` | Compose file (works with `podman compose` and `docker compose`): pagehaul-lite (host port 7718) and pagehaul-full (host port 7717) services, 2G memory limit, restart unless-stopped, usage comments |
 | `SECURITY.md` | Security policy: 11-item threat model (SSRF via query params, cross-origin, DoS, non-loopback auth, SSRF via /crawl, /extract, /map sitemap), mitigations (SSRF DNS+CIDR+per-hop with DNS dedup mutex, non-loopback PAGEHAUL_API_KEY auth, DOMPurify+cheerio defense-in-depth HTML sanitization, CRIT-1 URI decode bypass fix, MED-11 markdown injection prevention, HIGH-4 raw HTML stripping, mXSS regression tests (7 mutation-based XSS cases covering SVG/MathML namespace confusion, encoding tricks, DOM clobbering), MED-2 --disable-webrtc, WebSocket unconditional block, MED-7 validatePath traversal prevention, MED-6 CSS selector 200-char cap, GAP-6 config validation, GAP-5 Readability 10s timeout, GAP-7 browser pool 120s context timeout, Security hardening: scheme whitelist, validateUrl replaces validateFinalUrl, post-solve SSRF, circuit breaker error classification, /metrics auth gate, CORS Authorization header, health RSS strip, CLI error control char sanitization, checkpoint caps, streaming body read, single cheerio.load), npm hardening (MED-8 lifecycle script isolation), server hardening (GAP-3 in-flight dedup failure isolation, MED-4 extract cache key isolation, HIGH-3 crawl memory guard), dependency audit, known limitations, reverse proxy patterns for LAN/TLS, supply chain hardening (installer git commit pinning + SHA-256), version pinning strategy (exact exec vs caret import) |
+| `scripts/release-gate-check.mjs` | Pre-release gate: version sync, npm pack, license audit (no GPL/AGPL), lockfile integrity, dangerous pattern grep, security tests, CHANGELOG entry — 7 checks |
+| `scripts/compat-check.mjs` | Runs compat test suite via test-runner.mjs |
+| `.github/workflows/compat.yml` | CI workflow: runs compat tests on PRs and pushes to main (10min timeout) |
+| `COMPATIBILITY.md` | Backward compatibility policy (semver, supported APIs, deprecation lifecycle) |
+| `INCIDENT-RESPONSE.md` | Solo maintainer incident response playbook (P0-P3 severity, 16 threat scenarios) |
+| `docs/MIGRATION.md` | v1.0 migration guide for deprecated flag removal |
+| `docs/incident-checklist.md` | Quick-reference P0-P3 checklists |
 | `.env.example` | Env vars: PLAYWRIGHT_BROWSERS_PATH=0, CHROMIUM_PATH (optional), PAGEHAUL_BROWSER, NODE_OPTIONS=512MB, NODE_ENV=production, PAGEHAUL_PORT=7717 |
 
 ## Commands
 
 ```bash
 cd src && npm test                    # Lint + format + ~960 tests (add PAGEHAUL_E2E=1 for +6 E2E)
+cd src && npm run test:compat         # Backward compat tests (66 cases)
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
+node scripts/release-gate-check.mjs   # Pre-release gate (7 checks)
 ```
 
 ```bash
@@ -121,6 +135,7 @@ podman build -f Dockerfile.full -t pagehaul/scrape:full .  # Build full image
 
 ```bash
 cd src && npm test    # Run all tests (ESLint + Prettier + ~960 tests: unit, regression, adversarial, security, performance, edge-cases, reliability; PAGEHAUL_E2E=1 adds +6 E2E)
+cd src && npm run test:compat    # Backward compat tests (66 cases: CLI flags, config schema, MCP protocol, HTTP API, output format)
 cd src && npm run test:fast    # Fast subset: unit tests only (excludes integration, regression, adversarial, E2E smoke)
 cd src && npm run test:regression    # Issue-traced regression tests (20 tests)
 cd src && npm run test:adversarial    # Hostile input tests (107 tests)
