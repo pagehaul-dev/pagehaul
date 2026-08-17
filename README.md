@@ -294,6 +294,9 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 | [CHANGELOG.md](CHANGELOG.md) | 📋 Version history and changes |
 | [docs/MCP.md](docs/MCP.md) | 🤖 MCP server setup for AI agents |
 | [SECURITY.md](SECURITY.md) | 🛡️ Threat model and mitigations |
+| [COMPATIBILITY.md](COMPATIBILITY.md) | 🔄 Backward compatibility policy |
+| [INCIDENT-RESPONSE.md](INCIDENT-RESPONSE.md) | 🚨 Incident response playbook |
+| [docs/MIGRATION.md](docs/MIGRATION.md) | 📝 v1.0 migration guide |
 | [SKILL.md](SKILL.md) | 🤖 MCP agent onboarding guide |
 | [TESTING.md](TESTING.md) | 🏗️ Test matrix and procedures |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 📐 Architecture overview and module map |
