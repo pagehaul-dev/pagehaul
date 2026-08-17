@@ -13,6 +13,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 - **SKILL.md** — AI agent onboarding document for Claude Code / Cursor integration (147 lines)
 - **docs/pagehaul-vs-competitors.md** — Feature comparison against Firecrawl, Crawl4AI, fastCRW, and Scrapling
+- **docs/migration/** — Migration guides from 5 competitors (crawl4ai, firecrawl, playwright, scrapy, scrapling) with difficulty ratings and index page
+- **docs/recipes/** — Recipe gallery with 10 usage patterns (scrape, extract, crawl, proxy, MCP, batch, auth, Docker, RAG, monitor) and index page
+
+### Changed
+- **SKILL.md** — Added `_meta` field (tier/format/waf) to scrape output docs; fixed RAM figures (ultralight ~30-50MB, balanced ~200-350MB)
+- **README.md** — Documentation table now includes all doc files (pagehaul-vs-competitors, ADVANCED-USAGE, SKILL.md)
+- **docs/MCP.md** — Added SKILL.md cross-reference for AI agent onboarding
+
+### Fixed
+- **args.mjs** — Registered `--concurrency` in `SUBCOMMAND_FLAGS.scrape` so it appears in `pagehaul scrape --help` and shell completions
 
 ### Changed
 - **MCP protocolVersion bumped to 2026-07-28** — aligns with latest MCP specification release candidate

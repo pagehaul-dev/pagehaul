@@ -180,3 +180,7 @@ This should return a JSON-RPC response listing the 4 tools (`scrape`, `crawl`, `
 | Tool returns empty content | URL blocked by SSRF protection | Use a public URL (no `localhost`, no private IPs) |
 | Browser-tier timeout | Chromium not installed | Run `pagehaul doctor` to check browser detection |
 | Proxy not working | Proxy must be set via config or env var | Set `HTTP_PROXY` env var or use `scrape.config.json` |
+
+## See Also
+
+For AI agent onboarding, see [SKILL.md](../SKILL.md) — a self-contained guide that teaches LLM agents how to use pagehaul's MCP tools.
