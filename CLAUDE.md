@@ -10,7 +10,7 @@ Three entry points sharing one pipeline: CLI (`scrape.mjs`), HTTP (`serve.mjs`),
 
 ```
 CLI: scrape.sh → scrape.mjs → engine.mjs → [Tier 0..3] → format.mjs → stdout
-HTTP: serve.mjs → [/scrape|/crawl|/extract|/map|/health] → shared pipeline
+HTTP: serve.mjs → serve-handlers.mjs → [handleScrape|handleCrawl|handleExtract|handleMap] → shared pipeline
 MCP: lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 Shared constants: constants.mjs (MAX_HOPS, MAX_BODY_SIZE)
 format.mjs → readability-worker.mjs (worker thread, 10s timeout)
@@ -27,23 +27,7 @@ format.mjs → readability-worker.mjs (worker thread, 10s timeout)
 - **Secrets**: No secrets in code — env vars only. Proxy credentials never in logs.
 - **URL redaction**: All URLs in logs and error messages MUST use `redactUrl` from `src/lib/ssrf.mjs`. Never log raw URLs — they may contain API keys, tokens, or PII in query strings or userinfo.
 - **SPDX headers**: Every new source file MUST include `// SPDX-License-Identifier: MIT` as its first line. All existing source files already have this header.
-- **Publish guard**: Before any `git add .` or `git commit`, run `node scripts/detect-private.mjs --staged` to verify no private content is staged. The pre-commit hook runs this automatically, but verify manually before force-adding (`git add -f`) anything. The scanner blocks: `.vault/`, `.kilo/`, `.agents/`, `.execution/`, `.superpowers/`, `CLAUDE-SESSION.md`, `security-audit-plan.md`, `docs/superpowers/`, plus secrets (API keys, tokens, PEM headers) and high-entropy strings. Never reference these paths or internal session files in tracked files.
-- **File placement (MANDATORY)**: All internal/private files MUST go in `.vault/` — never at the project root. The root is for public OSS files only.
-
-  | File type | Location | Naming convention |
-  |-----------|----------|-------------------|
-  | Plans | `.vault/plans/` | `YYYY-MM-DD-<slug>.md` |
-  | Research | `.vault/research/` | `YYYY-MM-DD-<topic>.md` |
-  | Prompts | `.vault/prompts/` | `YYYY-MM-DD-<name>.md` |
-  | Reports | `.vault/reports/` | `YYYY-MM-DD-<name>.md` |
-  | Reviews | `.vault/reviews/` | `YYYY-MM-DD-<name>.md` |
-  | Drafts | `.vault/drafts/` | `<name>.md` |
-  | Session state | `CLAUDE-SESSION.md` (root, gitignored) | Auto-managed |
-  | Public docs | Project root | Standard names only |
-
-  **Allowed root files** (public OSS): `README.md`, `CONTRIBUTING.md`, `CHANGELOG.md`, `LICENSE`, `NOTICE`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `TESTING.md`, `QUICKSTART.md`, `THIRD_PARTY_LICENSES.md`, `AGENTS.md`, `CLAUDE.md`, `SPONSORS.md`, `Dockerfile.*`, `.env.example`, config files (`package.json`, etc.), `scripts/*`, `docs/*`, `examples/*`, `benchmark/*`.
-
-  **Never at root**: `*plan*.md`, `*research*.md`, `*prompt*.md`, `*review*.md`, `*report*.md`, `*draft*.md`, `*audit*.md`, `security-audit-plan.md`. These belong in the appropriate `.vault/` subdirectory.
+- **Publish guard**: Before any `git add .` or `git commit`, run `node scripts/detect-private.mjs --staged` to verify no private content is staged. The pre-commit hook runs this automatically, but verify manually before force-adding (`git add -f`) anything.
 
 ## Git Workflow (MANDATORY)
 
@@ -95,7 +79,7 @@ pagehaul session-list                              # List session directories
 - impit proxy fallback: retry without proxy on failure (dual try/catch). Errors throw original proxy error.
 - SSRF validation runs on **every** link before BFS queue entry AND filters blocked URLs from yielded links.
 - **redactUrl** lives in `ssrf.mjs`, not locally. All entry points import it from there. Never define ad-hoc URL redaction in entry points.
-- **Shared helpers** (import from canonical locations): `ssrfBlockedError` in `ssrf.mjs`, `validateTierHint` in `engine.mjs`, `normalizeCrawlParams` in `crawl.mjs`, `followRedirects` in `fetch.mjs`, `createSemaphore` in `serve.mjs` (used for both scrape + crawl concurrency), `forceKillChromium` in `browser.mjs`.
+- **Shared helpers** (import from canonical locations): `ssrfBlockedError` in `ssrf.mjs`, `validateTierHint` in `engine.mjs`, `normalizeCrawlParams` in `crawl.mjs`, `followRedirects` in `fetch.mjs`, `createSemaphore` in `serve-helpers.mjs` (used for both scrape + crawl concurrency), `forceKillChromium` in `browser.mjs`.
 - **Proxy via API, not CLI flag**: `--proxy-server` CLI flag only works for Chromium — Firefox ignores it, causing proxy bypass (security leak). Proxy is always passed via Playwright API's `proxy` option in `_buildBrowserEngines`. Never add `--proxy-server` to `launchFlags`.
 - **Chromium `headless: "shell"`**: Chromium launches use `headless: "shell"` (standalone headless shell binary, ~50-100MB less RAM). `headless: "shell"` doesn't support `page.screenshot` — existing try/catch handles this gracefully. Firefox keeps `headless: true` (CDP-only feature).
 - **Firefox fallback**: When Chromium is the selected browser, Firefox is appended as a fallback engine. Circuit breaker iterates engines in order — Firefox activates only when Chromium fails entirely. Firefox has `stealth: false` (patchright anti-detection is Chromium-only).
@@ -103,8 +87,8 @@ pagehaul session-list                              # List session directories
 - **pagehaul.mjs** uses `import './scrape.mjs'` (side-effect import) — no error catching wrapper. Errors propagate to process uncaughtException handler.
 - **Test mocking**: `engine.mjs` uses a call-time mock check on `TIER_FETCH` for mock-aware tier lookup; `extract.mjs` uses a `_realExtractStructured` private function wrapped by public `extractStructured` with mock check. New modules needing testability should follow the same call-time mock check pattern.
 - **Session cleanup**: `session.mjs` handles TTL-based sweep + LRU eviction. `markSessionActive`/`markSessionInactive` prevent deletion of sessions held by Chromium. Server sweep is opt-in (`PAGEHAUL_SESSION_SWEEP_ENABLE=1`). Env vars: `PAGEHAUL_SESSION_TTL_HOURS`, `PAGEHAUL_SESSION_MAX`, `PAGEHAUL_SESSION_SWEEP_DISABLE`, `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT`.
-- **`formatOutput` is async**: Returns `Promise<string>`. All callers must `await` it. `extractReadable` dispatches to a worker thread (`readability-worker.mjs`) with 10s hard timeout — kills the thread, not just rejects a promise. Worker is `unref()`ed to not keep the event loop alive. New modules should follow the call-time mock check pattern for testability.
-- **`--test-force-exit`**: The test runner uses `--test-force-exit` to prevent the worker thread from keeping Node.js alive after tests complete. If adding new worker threads, ensure they are `unref()`ed.
+- **`formatOutput` is async**: Returns `Promise<string>`. All callers must `await` it. `extractReadable` dispatches to a worker thread (`readability-worker.mjs`) with 10s hard timeout — kills the thread, not just rejects a promise. Worker is `unref`ed to not keep the event loop alive. New modules should follow the call-time mock check pattern for testability.
+- **`--test-force-exit`**: The test runner uses `--test-force-exit` to prevent the worker thread from keeping Node.js alive after tests complete. If adding new worker threads, ensure they are `unref`ed.
 - **Format validation before fetch**: `scrapeUrl` validates `format` and `tier` arguments before making any network calls — fail-fast prevents wasting fetch + browser resources on invalid input.
 - **Cookie jar toggle**: `PAGEHAUL_COOKIE_JAR_ENABLE=0` disables the light-tier cookie jar entirely for multi-user server isolation. Default: enabled.
 - **Chromium version logging**: Logs to stderr only (not stdout) to avoid corrupting CLI JSON output and MCP JSON-RPC. First-launch only.
