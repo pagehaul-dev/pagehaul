@@ -65,6 +65,13 @@ const SENSITIVE_PATH_PATTERNS = [
   /(^|\/)\.netrc$/i,
   // Agent state directories (private, never tracked)
   /(^|\/)\.kilo\//i,
+  /(^|\/)\.vault\//i,
+  /(^|\/)\.agents\//i,
+  /(^|\/)\.execution\//i,
+  /(^|\/)\.superpowers\//i,
+  /(^|\/)CLAUDE-SESSION\.md$/i,
+  /(^|\/)security-audit-plan\.md$/i,
+  /(^|\/)docs\/superpowers\//i,
 ];
 
 // ── Inline secret patterns ──────────────────────────────────────────────────
