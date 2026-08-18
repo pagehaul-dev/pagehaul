@@ -19,6 +19,7 @@ This file supplements the existing `NOTICE` file at the repository root.
 | `impit` | Apache-2.0 | HTTP client with anti-detection features |
 | `patchright-core` | Apache-2.0 | Playwright fork with built-in Chromium stealth |
 | `turndown` | MIT | HTML-to-Markdown conversion |
+| `undici` | MIT | HTTP client for all fetch operations |
 
 ## Non-Runtime Dependencies (media/docs only)
 

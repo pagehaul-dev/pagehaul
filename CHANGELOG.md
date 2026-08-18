@@ -8,6 +8,23 @@ All notable changes to pagehaul are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+- **THIRD_PARTY_LICENSES.md** — Added missing `undici` to runtime dependencies table (8 of 8 now listed)
+- **NOTICE** — Added attributions for undici, turndown, happy-dom, cheerio (all MIT)
+- **serve-handlers.mjs** — Tier hint temp files now use `flag: 'wx'` (atomic exclusive create) to prevent symlink race conditions on `/tmp`
+- **logger.mjs** — Base `log()` now writes to stderr (`console.error`) instead of stdout, preventing log/JSONL intermixing in crawl mode
+- **CONFIGURATION.md** — Fixed unclosed code fence that broke the Environment Variables section
+- **README.md** — Fixed runtime dependency count in comparison table (7 → 8)
+
+### Changed
+- **TESTING.md** — Updated test count badge from ~960 to ~1,200 (actual: 1,246)
+- **ARCHITECTURE.md** — Updated 7 drifted module line counts to match actuals
+- **AGENTS.md** — Updated dependency count (7 → 8), test count (~960 → ~1,200), and 3 module line counts
+- **SECURITY.md** — Added tier hint atomic write documentation
+- **logger.mjs** — Log output now goes to stderr (was stdout)
+
 ## [0.2.0] — 2026-08-16
 
 ### Added
