@@ -6,15 +6,15 @@ import { createLogger, sanitizeForLog } from '../lib/logger.mjs';
 describe('createLogger', () => {
   it('outputs text format by default', () => {
     const logs = [];
-    const orig = console.log;
-    console.log = (...args) => logs.push(args);
+    const orig = console.error;
+    console.error = (...args) => logs.push(args);
     try {
       const log = createLogger({ module: 'test' });
       log('hello world');
       assert.equal(logs.length, 1);
       assert.equal(logs[0][0], '[test] hello world');
     } finally {
-      console.log = orig;
+      console.error = orig;
     }
   });
 

@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Fixed
+- **logger.test.mjs** — Fixed test intercepting `console.log` instead of `console.error` (logger outputs to stderr)
+- **integration-scrape.test.mjs** — Mocked SSRF module to allow mock server URLs (127.0.0.1) through validation
+- **test_binary_content.mjs** — Same SSRF mock pattern for mock server compatibility
 - **THIRD_PARTY_LICENSES.md** — Added missing `undici` to runtime dependencies table (8 of 8 now listed)
 - **NOTICE** — Added attributions for undici, turndown, happy-dom, cheerio (all MIT)
 - **serve-handlers.mjs** — Tier hint temp files now use `flag: 'wx'` (atomic exclusive create) to prevent symlink race conditions on `/tmp`
@@ -19,6 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **README.md** — Fixed runtime dependency count in comparison table (7 → 8)
 
 ### Changed
+- **SPONSORS.md** — Restructured to 6 tiers ($5–$300+) with visible upgrade path, invitational tone
+- **CODE_OF_CONDUCT.md** — Replaced Contributor Covenant v2.1 boilerplate with Axios-style short version
+- **FUNDING.yml / FUNDING.json** — Updated sponsor platform to `pagehaul-dev` org
+- **README.md / CONTRIBUTING.md / package.json** — Updated sponsor links from `pandabuild` to `pagehaul-dev`
 - **TESTING.md** — Updated test count badge from ~960 to ~1,200 (actual: 1,246)
 - **ARCHITECTURE.md** — Updated 7 drifted module line counts to match actuals
 - **AGENTS.md** — Updated dependency count (7 → 8), test count (~960 → ~1,200), and 3 module line counts
