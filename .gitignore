@@ -50,7 +50,7 @@ scripts/init-workspace.mjs
 .claude/hooks/block-vault-placement.sh
 .claude/hooks/block-bash-vault-placement.sh
 .claude/auto-memory/
-CLAUDE-SESSION.md
+**/CLAUDE-SESSION.md
 security-audit-plan.md
 docs/superpowers/
 .superpowers/
