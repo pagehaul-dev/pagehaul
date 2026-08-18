@@ -47,7 +47,7 @@ No cloud account. No API keys. No Docker.
 <!-- SPONSORS:END -->
 
 <p align="center">
-  <em>Want your logo here? <a href="https://github.com/sponsors/pandabuild">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
+  <em>Want your logo here? <a href="https://github.com/sponsors/pagehaul-dev">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
 </p>
 
 **[Install](#install)** · **[Quick Start](#quick-start)** · **[For AI Agents](#for-ai-agents)** · **[Features](#features)** · **[Why pagehaul?](#why-pagehaul)** · **[How Auto-Tier Works](#how-auto-tier-works)** · **[Performance](#performance)** · **[Security](#security)** · **[CLI Reference](#cli-reference)** · **[FAQ](#faq)** · **[Sponsors](#sponsors)** · **[Roadmap](#roadmap)**
@@ -361,7 +361,7 @@ This tool fetches URLs you provide. Users are responsible for complying with web
 <p align="center">
   <a href="https://github.com/pandabuild"><img src="https://img.shields.io/badge/Built%20by-pandabuild-blue?style=flat" alt="Built by pandabuild"></a>
   <a href="https://github.com/pagehaul-dev/pagehaul/graphs/contributors"><img src="https://img.shields.io/badge/Contributors-👥-green?style=flat" alt="Contributors"></a>
-  <a href="https://github.com/sponsors/pandabuild"><img src="https://img.shields.io/badge/Sponsor-💖-pink?style=flat" alt="Sponsor"></a>
+  <a href="https://github.com/sponsors/pagehaul-dev"><img src="https://img.shields.io/badge/Sponsor-💖-pink?style=flat" alt="Sponsor"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-lightgrey?style=flat" alt="MIT License"></a>
   <a href="https://github.com/pagehaul-dev/pagehaul/issues"><img src="https://img.shields.io/badge/Report%20a%20bug-🐛-orange?style=flat" alt="Report a bug"></a>
 </p>
