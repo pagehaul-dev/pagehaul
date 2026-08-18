@@ -27,7 +27,7 @@ format.mjs → readability-worker.mjs (worker thread, 10s timeout)
 - **Secrets**: No secrets in code — env vars only. Proxy credentials never in logs.
 - **URL redaction**: All URLs in logs and error messages MUST use `redactUrl` from `src/lib/ssrf.mjs`. Never log raw URLs — they may contain API keys, tokens, or PII in query strings or userinfo.
 - **SPDX headers**: Every new source file MUST include `// SPDX-License-Identifier: MIT` as its first line. All existing source files already have this header.
-- **Publish guard**: Before any `git add .` or `git commit`, run `node scripts/detect-private.mjs --staged` to verify no private content (vault refs, secrets, internal docs) is staged. The pre-commit hook runs this automatically, but verify manually before force-adding (`git add -f`) anything. Never reference `.vault/`, `docs/superpowers/`, `security-audit-plan.md`, or internal session files in tracked files.
+- **Publish guard**: Before any `git add .` or `git commit`, run `node scripts/detect-private.mjs --staged` to verify no private content is staged. The pre-commit hook runs this automatically, but verify manually before force-adding (`git add -f`) anything. The scanner blocks: `.vault/`, `.kilo/`, `.agents/`, `.execution/`, `.superpowers/`, `CLAUDE-SESSION.md`, `security-audit-plan.md`, `docs/superpowers/`, plus secrets (API keys, tokens, PEM headers) and high-entropy strings. Never reference these paths or internal session files in tracked files.
 - **File placement (MANDATORY)**: All internal/private files MUST go in `.vault/` — never at the project root. The root is for public OSS files only.
 
   | File type | Location | Naming convention |
