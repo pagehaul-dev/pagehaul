@@ -1,7 +1,24 @@
 // SPDX-License-Identifier: MIT
-import { describe, it, before, after } from 'node:test';
+import { describe, it, mock, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockServer } from '../helpers/mock-server.mjs';
+import { validatePath } from '../../lib/ssrf.mjs';
+import { hasMockModule } from '../helpers/skip-no-mock-module.mjs';
+
+// SSRF mock: allow mock server URLs (127.0.0.1) through validation.
+if (hasMockModule) {
+  mock.module('../../lib/ssrf.mjs', {
+    exports: {
+      validateUrl: async () => true,
+      validateFinalUrl: async () => true,
+      validateRedirectUrl: async () => true,
+      redactUrl: (url) => String(url),
+      validatePath,
+      ssrfBlockedError: (url) => new Error(`SSRF blocked: ${url}`),
+      clearDnsCache: () => {},
+    },
+  });
+}
 
 describe('C1 regression: Binary content detection', () => {
   let mock;
@@ -16,6 +33,7 @@ describe('C1 regression: Binary content detection', () => {
   });
 
   it('throws on binary content instead of dumping raw bytes to stdout', async () => {
+    if (!hasMockModule) return;
     // ponytail: test fetch layer directly — scrapeUrl adds SSRF which blocks localhost
     const { fetchUltraLight } = await import('../../lib/fetch.mjs');
     await assert.rejects(

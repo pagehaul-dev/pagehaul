@@ -247,7 +247,7 @@ Before submitting:
 
 ## 💖 Sponsorship
 
-Support pagehaul's development through [GitHub Sponsors](https://github.com/sponsors/pandabuild). See [SPONSORS.md](SPONSORS.md) for sponsor tiers.
+Support pagehaul's development through [GitHub Sponsors](https://github.com/sponsors/pagehaul-dev). See [SPONSORS.md](SPONSORS.md) for sponsor tiers.
 
 ## ➕ Adding a New Tier
 
