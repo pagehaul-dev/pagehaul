@@ -16,6 +16,22 @@ This product includes software developed by the following projects:
   Copyright (c) Apify
   Licensed under the Apache License, Version 2.0
 
+  undici
+  Copyright (c) Node.js contributors
+  Licensed under the MIT License
+
+  turndown
+  Copyright (c) Dom Christie
+  Licensed under the MIT License
+
+  happy-dom
+  Copyright (c) Capricorn86
+  Licensed under the MIT License
+
+  cheerio
+  Copyright (c) CheerioJS team and contributors
+  Licensed under the MIT License
+
 ---
 
 This product is licensed under the MIT License.

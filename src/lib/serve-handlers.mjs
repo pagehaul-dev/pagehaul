@@ -396,7 +396,7 @@ export async function handleCrawl(req, res) {
       const { writeFileSync } = await import('node:fs');
       const { join } = await import('node:path');
       tierHintFile = join('/tmp', `pagehaul-tierhint-${randomUUID()}.json`);
-      writeFileSync(tierHintFile, JSON.stringify(parsed), { mode: 0o600 });
+      writeFileSync(tierHintFile, JSON.stringify(parsed), { flag: 'wx', mode: 0o600 });
     } catch (err) {
       if (err.message.includes('Invalid tier'))
         return jsonRes(res, 400, { ok: false, error: err.message });

@@ -15,7 +15,7 @@ export function createLogger(context = {}) {
   const log = (msg, extra = {}) => {
     const safeMsg = sanitizeForLog(msg);
     const extraStr = extra && Object.keys(extra).length ? ` ${JSON.stringify(extra)}` : '';
-    console.log(`[${mod}] ${safeMsg}${extraStr}`);
+    console.error(`[${mod}] ${safeMsg}${extraStr}`);
   };
   log.info = log;
   log.warn = (msg, extra = {}) => {

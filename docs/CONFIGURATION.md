@@ -52,6 +52,7 @@ CLI flags always take precedence:
 
 ```bash
 pagehaul scrape https://example.com --tier=light --format=json  # overrides config
+```
 
 ### Environment Variables
 
