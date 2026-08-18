@@ -78,7 +78,7 @@
   "author": "Light / Max",
   "funding": {
     "type": "github",
-    "url": "https://github.com/sponsors/pandabuild"
+    "url": "https://github.com/sponsors/pagehaul-dev"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
