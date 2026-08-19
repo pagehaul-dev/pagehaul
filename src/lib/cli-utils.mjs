@@ -64,6 +64,10 @@ function _sanitizeControlChars(str) {
  */
 export function formatCliError(err) {
   const msg = _sanitizeControlChars(err.message || 'unknown error');
-  if (err instanceof PagehaulError) return `Error [${err.code}]: ${msg}`;
+  if (err instanceof PagehaulError) {
+    let result = `Error [${err.code}]: ${msg}`;
+    if (err.suggestion) result += `. Suggestion: ${err.suggestion}`;
+    return result;
+  }
   return `Error: ${msg}`;
 }
