@@ -111,7 +111,10 @@ describe('formatCliError', () => {
 
   it('formats PagehaulError with code', () => {
     const err = new PagehaulError('INVALID_URL', 'bad url');
-    assert.equal(formatCliError(err), 'Error [INVALID_URL]: bad url');
+    assert.equal(
+      formatCliError(err),
+      'Error [INVALID_URL]: bad url. Suggestion: Provide a valid http(s) URL',
+    );
   });
 
   it('falls back to "unknown error" for missing message', () => {

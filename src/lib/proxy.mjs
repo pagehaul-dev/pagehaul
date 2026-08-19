@@ -115,7 +115,9 @@ export function redactProxy(proxyUrl) {
       u.password = '***';
       return u.href;
     }
-  } catch {}
+  } catch {
+    return '[invalid proxy URL]';
+  }
   return proxyUrl;
 }
 
