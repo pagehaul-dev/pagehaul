@@ -510,6 +510,12 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
     gracefulShutdown();
   })();
 
+  // SEC-AUDIT: prevent EPIPE crash when MCP client disconnects (e.g. killed process)
+  // Without this, stdout.write() throws uncaught EPIPE on the next tool response
+  process.stdout.on('error', (err) => {
+    if (err.code !== 'EPIPE') console.error('[mcp] stdout error:', err.message);
+  });
+
   process.on('unhandledRejection', (err) => {
     console.error('[mcp] unhandled rejection:', err);
   });
