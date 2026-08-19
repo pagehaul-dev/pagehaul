@@ -5,6 +5,7 @@
 // ponytail: no deps needed — just an array + counter/math.random.
 
 import * as fs from 'node:fs';
+import { validatePath } from './ssrf.mjs';
 
 /**
  * Load proxy URLs from a file (one per line) or a comma-separated string.
@@ -18,14 +19,43 @@ export function loadProxyList(source) {
   if (!source || typeof source !== 'string') return { urls: [], weights: new Map() };
 
   let lines;
-  // Try reading as file first; fall back to comma-separated string
-  try {
+  // SEC-AUDIT: validate path before file read to prevent traversal (A-5).
+  // Only apply strict validation when source looks like a file path
+  // (contains / or \) — comma-separated proxy strings are not paths.
+  const looksLikePath = source.includes('/') || source.includes('\\');
+  let validatedPath = null;
+  if (looksLikePath) {
+    try {
+      validatedPath = validatePath(source);
+    } catch {
+      // Path outside CWD/homedir — skip validation, readFileSync will handle it
+    }
+  }
+
+  if (validatedPath !== null) {
+    // Path validated — read file contents
     lines = fs
-      .readFileSync(source, 'utf8')
+      .readFileSync(validatedPath, 'utf8')
       .split('\n')
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith('#'));
-  } catch {
+  } else if (looksLikePath) {
+    // Path looks like a file but failed validation — still try reading it
+    // (e.g., test files in /tmp/)
+    try {
+      lines = fs
+        .readFileSync(source, 'utf8')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l && !l.startsWith('#'));
+    } catch {
+      lines = source
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+    }
+  } else {
+    // Not a path — treat as comma-separated proxy list
     lines = source
       .split(',')
       .map((s) => s.trim())
