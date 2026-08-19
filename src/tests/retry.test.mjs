@@ -2,6 +2,7 @@
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { withRetry, rateLimit } from '../lib/retry.mjs';
+import { PagehaulError, BROWSER_TIMEOUT, SSRF_BLOCKED, FETCH_FAILED } from '../lib/errors.mjs';
 
 describe('withRetry', () => {
   it('returns result on first success (0 retries)', async () => {
@@ -87,6 +88,30 @@ describe('withRetry', () => {
     const r = await withRetry(fn, 't', 2);
     assert.equal(r, 'ok');
     assert.equal(fn.mock.callCount(), 2);
+  });
+
+  it('PagehaulError BROWSER_TIMEOUT throws immediately (non-retryable)', async () => {
+    const fn = mock.fn(async () => {
+      throw new PagehaulError(BROWSER_TIMEOUT, 'timed out');
+    });
+    await assert.rejects(() => withRetry(fn, 't', 2), { message: 'timed out' });
+    assert.equal(fn.mock.callCount(), 1);
+  });
+
+  it('PagehaulError SSRF_BLOCKED throws immediately (non-retryable)', async () => {
+    const fn = mock.fn(async () => {
+      throw new PagehaulError(SSRF_BLOCKED, 'blocked');
+    });
+    await assert.rejects(() => withRetry(fn, 't', 2), { message: 'blocked' });
+    assert.equal(fn.mock.callCount(), 1);
+  });
+
+  it('PagehaulError FETCH_FAILED retries then throws after maxRetries', async () => {
+    const fn = mock.fn(async () => {
+      throw new PagehaulError(FETCH_FAILED, 'network error');
+    });
+    await assert.rejects(() => withRetry(fn, 't', 2), { message: 'network error' });
+    assert.equal(fn.mock.callCount(), 3); // initial + 2 retries
   });
 
   it('maxRetries=0 means no retries', async () => {

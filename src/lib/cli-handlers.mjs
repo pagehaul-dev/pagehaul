@@ -90,7 +90,7 @@ async function runScrape(
   }
 
   if (!(await validateUrl(url))) {
-    throw new Error(ssrfBlockedError(url));
+    throw new PagehaulError(SSRF_BLOCKED, ssrfBlockedError(url));
   }
 
   // why: --check-robots fetches robots.txt and skips disallowed URLs
@@ -391,7 +391,7 @@ async function runSitemap(merged) {
 async function runExtract(merged) {
   if (!merged.url) throw new PagehaulError(MISSING_FIELD, 'URL is required for extraction');
   if (!(await validateUrl(merged.url))) {
-    throw new Error(ssrfBlockedError(merged.url));
+    throw new PagehaulError(SSRF_BLOCKED, ssrfBlockedError(merged.url));
   }
 
   const noCache = merged['no-cache'] || merged.noCache;
