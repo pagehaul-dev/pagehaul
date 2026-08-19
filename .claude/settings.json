@@ -31,6 +31,23 @@
             "command": "bash .claude/hooks/block-outside-scope.sh",
             "timeout": 5,
             "statusMessage": "Checking file scope..."
+          },
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/block-vault-placement.sh",
+            "timeout": 5,
+            "statusMessage": "Checking vault placement..."
+          }
+        ]
+      },
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "bash .claude/hooks/block-bash-vault-placement.sh",
+            "timeout": 5,
+            "statusMessage": "Checking vault placement (bash)..."
           }
         ]
       }
