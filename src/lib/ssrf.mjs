@@ -206,6 +206,11 @@ async function _resolveAndCheckInner(hostname) {
  */
 export async function validateUrl(url, { checkProtocol = true } = {}) {
   try {
+    // SEC-AUDIT: test-only bypass — set PAGEHAUL_SSRF_BYPASS=1 to skip validation.
+    // Used by integration tests where mock.module() is unavailable (Node <22.x).
+    // NEVER set this in production — it disables ALL SSRF protection.
+    if (process.env.PAGEHAUL_SSRF_BYPASS === '1') return true;
+
     // NUL byte SSRF bypass defense (Node <24.17.0 truncates hostname at \0)
     if (url.includes('\0') || url.includes('%00')) return false;
 
