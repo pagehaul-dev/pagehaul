@@ -68,6 +68,7 @@ export function getRetryCount(tier) {
  */
 export async function autoEscalate(url, options = {}, { log = () => {}, maxTierIdx = 3 } = {}) {
   const tiers = TIER_ORDER.slice(0, maxTierIdx + 1);
+  const tierErrors = [];
 
   for (let idx = 0; idx < tiers.length; idx++) {
     const tier = tiers[idx];
@@ -112,10 +113,13 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
       );
     } catch (err) {
       const elapsed = Date.now() - tierStart;
+      tierErrors.push({ tier, message: err.message, elapsed });
       log(`[auto] ${tier} failed (${err.message}), ${elapsed}ms${isLast ? '' : ', escalating...'}`);
     }
   }
-  throw new PagehaulError(TIER_EXCEEDED, `All tiers failed for ${redactUrl(url)}`);
+  throw new PagehaulError(TIER_EXCEEDED, `All tiers failed for ${redactUrl(url)}`, {
+    meta: { tierErrors },
+  });
 }
 
 /**

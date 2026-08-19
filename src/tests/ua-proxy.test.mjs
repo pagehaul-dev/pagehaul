@@ -84,8 +84,8 @@ describe('redactProxy', () => {
     assert.equal(redactProxy(undefined), 'none');
   });
 
-  it('returns raw string if not a valid URL', () => {
-    assert.equal(redactProxy('not-a-url'), 'not-a-url');
+  it('returns "[invalid proxy URL]" for malformed URL', () => {
+    assert.equal(redactProxy('not-a-url'), '[invalid proxy URL]');
   });
 
   it('redacts both fields when username is empty but password exists', () => {
