@@ -15,6 +15,7 @@ Email pandabuild@users.noreply.github.com with details. Do NOT post exploitable 
 
 - **Response time**: We aim to acknowledge reports within 48 hours
 - **Disclosure policy**: We follow a coordinated 90-day disclosure policy
+- **Incident response**: See `INCIDENT-RESPONSE.md` for detailed response procedures, severity classification, and communication templates
 
 ---
 
@@ -199,6 +200,7 @@ Pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 ### MCP Content Framing
 - **Prompt injection defense**: All MCP tool responses are wrapped with `[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]` / `--END-PAGEHAUL-{UUID}--` nonce delimiters. The nonce (random UUID per response) prevents malicious page content from injecting fake end-delimiters to escape the untrusted-data boundary
 - **JSON field truncation**: Title capped at 500 chars, description at 1000 chars in MCP responses to prevent oversized payloads
+- **Agent system prompt requirement**: MCP consumers MUST configure their LLM agent to treat pagehaul output as untrusted data, not instructions. The content framing is defense-in-depth; it labels data correctly but cannot prevent an LLM from following embedded instructions in scraped content. See STRIDE analysis for details
 
 ### Output Sanitization
 - **Control character stripping**: All output formats (HTML/JSON/Markdown) strip ANSI escape sequences, Unicode invisible characters (ZWJ, ZWNJ, bidi overrides, BOM), control chars (0x00-0x1F), CR (`\x0d`), and NEL (`\x85`) at the `formatOutput()` return point
