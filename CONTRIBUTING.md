@@ -37,7 +37,7 @@ git checkout -b feat/my-feature
 npm test
 
 # 6. Commit and push
-git add .
+git add <file>          # or: git add -p  (never git add .)
 git commit -m "feat: description"
 
 # Push requires your explicit approval (pre-push hook):
