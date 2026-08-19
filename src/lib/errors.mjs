@@ -25,6 +25,7 @@ export const HEADER_INVALID = 'HEADER_INVALID';
 function defaultSuggestion(code) {
   const map = {
     INVALID_URL: 'Provide a valid http(s) URL',
+    SSRF_BLOCKED: 'Check the URL or use a proxy — the target IP/host is blocked',
     INVALID_TIER: 'Use one of: ultralight, light, balanced, heavy, auto',
     TIER_EXCEEDED: 'Increase maxTierIdx or use a simpler page',
     BROWSER_TIMEOUT: 'Increase timeout or retry with a lighter tier',

@@ -6,6 +6,8 @@
 const DEFAULT_RATE_LIMIT_MS = 1500;
 const DOMAIN_MAP_MAX = 1000;
 
+import { PagehaulError } from './errors.mjs';
+
 const NON_RETRYABLE_RE = /SSL|CERT|ENOTFOUND|ECONNREFUSED|self[- ]signed|certificate/i;
 const RATE_LIMIT_RE = /429|rate.?limit|too many requests/i;
 const CLIENT_ERROR_RE = /^HTTP\s+4[0-9]{2}/;
@@ -124,6 +126,28 @@ export async function withRetry(fn, label, maxRetries = 2) {
     try {
       return await fn();
     } catch (err) {
+      // Code-first classification for PagehaulError — avoids false positives from message regex
+      if (err instanceof PagehaulError) {
+        const { code } = err;
+        if (
+          code === 'BROWSER_TIMEOUT' ||
+          code === 'BROWSER_CRASH' ||
+          code === 'WAF_BLOCKED' ||
+          code === 'SSRF_BLOCKED'
+        ) {
+          console.error(`[retry] ${label} non-retryable (${code}): ${err.message}`);
+          throw err;
+        }
+        if (code === 'FETCH_FAILED') {
+          if (attempt < maxRetries) {
+            const delay = (attempt + 1) * 1000;
+            console.error(`[retry] ${label} ${code}, retrying in ${delay}ms...`);
+            await new Promise((r) => setTimeout(r, delay));
+            continue;
+          }
+          throw err;
+        }
+      }
       const msg = err?.message ?? String(err);
       // SSL/DNS errors — don't retry, they won't self-heal
       if (NON_RETRYABLE_RE.test(msg)) {

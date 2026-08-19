@@ -183,6 +183,7 @@ export async function handleScrape(req, res) {
     return jsonRes(res, 429, {
       ok: false,
       error: 'Too many concurrent scrapes — try again shortly.',
+      code: 'SCRAPE_TIMEOUT',
     });
   }
   let params;
@@ -298,6 +299,7 @@ export async function handleExtract(req, res) {
     return jsonRes(res, 429, {
       ok: false,
       error: 'Too many concurrent requests — try again shortly.',
+      code: 'SCRAPE_TIMEOUT',
     });
   }
   try {
@@ -383,6 +385,7 @@ export async function handleCrawl(req, res) {
     return jsonRes(res, 429, {
       ok: false,
       error: 'Too many concurrent crawls — try again shortly.',
+      code: 'SCRAPE_TIMEOUT',
     });
   }
 

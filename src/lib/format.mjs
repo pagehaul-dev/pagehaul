@@ -16,6 +16,7 @@ const _parsed = parseInt(process.env.SCRAPER_MAX_TOKENS || '0', 10);
 const MAX_TOKENS = Number.isFinite(_parsed) && _parsed >= 0 ? _parsed : 0; // 0 = unlimited
 
 import { stripUrlCredentials as stripCredentials } from './ssrf.mjs';
+import { PagehaulError, FORMAT_INVALID } from './errors.mjs';
 
 // ─── Readability Worker Thread ────────────────────────────────────────────────
 // why: Readability blocks the event loop for up to 10s on large pages. Worker thread
@@ -627,7 +628,8 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
   // why: CSS selector scoping — extracts only matching element's HTML before processing
   // SEC-053: reject overly long selectors (DoS via ReDoS or catastrophic backtracking)
   if (selector) {
-    if (selector.length > 200) throw new Error('CSS selector too long (max 200 chars)');
+    if (selector.length > 200)
+      throw new PagehaulError(FORMAT_INVALID, 'CSS selector too long (max 200 chars)');
     const $ = cheerio.load(html);
     const scoped = $(selector).html();
     if (scoped) html = `<div>${scoped}</div>`;

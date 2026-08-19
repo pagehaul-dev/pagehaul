@@ -17,9 +17,12 @@ import {
   MEMORY_LIMIT,
   EXTRACTION_FAILED,
   PATH_TRAVERSAL,
+  MISSING_FIELD,
+  FORMAT_INVALID,
+  HEADER_INVALID,
 } from '../lib/errors.mjs';
 
-// All 14 error codes (including SSRF_BLOCKED from original)
+// All 17 error codes
 const ALL_CODES = [
   SSRF_BLOCKED,
   INVALID_URL,
@@ -35,6 +38,9 @@ const ALL_CODES = [
   MEMORY_LIMIT,
   EXTRACTION_FAILED,
   PATH_TRAVERSAL,
+  MISSING_FIELD,
+  FORMAT_INVALID,
+  HEADER_INVALID,
 ];
 
 describe('error code constants', () => {
@@ -98,6 +104,7 @@ describe('PagehaulError', () => {
 
   const SUGGESTIONS = [
     [INVALID_URL, 'Provide a valid http(s) URL'],
+    [SSRF_BLOCKED, 'Check the URL or use a proxy — the target IP/host is blocked'],
     [INVALID_TIER, 'Use one of: ultralight, light, balanced, heavy, auto'],
     [TIER_EXCEEDED, 'Increase maxTierIdx or use a simpler page'],
     [BROWSER_TIMEOUT, 'Increase timeout or retry with a lighter tier'],
@@ -110,6 +117,9 @@ describe('PagehaulError', () => {
     [MEMORY_LIMIT, 'Reduce page complexity or crawl size'],
     [EXTRACTION_FAILED, 'Check the --extract spec format and selectors'],
     [PATH_TRAVERSAL, 'Use a path within the current or home directory'],
+    [MISSING_FIELD, 'Provide the required parameter'],
+    [FORMAT_INVALID, 'Use one of: markdown, html, json'],
+    [HEADER_INVALID, 'Use valid ASCII header names without CRLF characters'],
   ];
 
   for (const [code, expected] of SUGGESTIONS) {
@@ -137,6 +147,8 @@ describe('consumer error codes', () => {
     } catch (err) {
       assert.ok(err instanceof PagehaulError);
       assert.equal(err.code, TIER_EXCEEDED);
+      assert.ok(err.meta?.tierErrors);
+      assert.ok(Array.isArray(err.meta.tierErrors));
     }
   });
 

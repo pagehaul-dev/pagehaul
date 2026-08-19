@@ -107,7 +107,7 @@ refactor: rename _yv to _escapeYamlValue
 ### Running Tests
 
 ```bash
-cd src && npm test                    # Full test suite (~960 tests)
+cd src && npm test                    # Full test suite (~1027 tests)
 cd src && npm run test:compat         # Backward compat tests (66 cases)
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs  # Lint
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore  # Format check
@@ -189,7 +189,7 @@ describe("autoEscalate", () => {
 | What you're working on  | Look at                                                       |
 | ----------------------- | ------------------------------------------------------------- |
 | CLI argument parsing    | `src/lib/args.mjs` → `parseArgs()`, `printHelp()`             |
-| CLI command dispatch    | `src/lib/cli-commands.mjs` → `runScrape()`, `runCrawl()`, etc. |
+| CLI command dispatch    | `src/lib/cli-handlers.mjs` → `runScrape()`, `runCrawl()`, etc. |
 | CLI utility functions   | `src/lib/cli-utils.mjs` → `log()`, `logVerbose()`, `logError()` |
 | Admin subcommands       | `src/lib/admin-commands.mjs` → doctor, config, completion, init |
 | HTTP route handlers     | `src/lib/serve-handlers.mjs` → `handleScrape()`, `handleCrawl()` |
@@ -271,7 +271,8 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | -------------------------- | ------------------------------------------------------------------- |
 | `src/scrape.mjs`           | Entry point: subcommand dispatch (~108 lines)                       |
 | `src/serve.mjs`            | HTTP server: /scrape, /crawl, /extract, /map, /health (~178 lines)  |
-| `src/lib/cli-commands.mjs` | CLI command implementations (~815 lines)                            |
+| `src/lib/cli-commands.mjs` | CLI command parsing/dispatch shell (~305 lines)                      |
+| `src/lib/cli-handlers.mjs` | CLI command implementations (~541 lines)                             |
 | `src/lib/admin-commands.mjs`| Admin subcommands: doctor, config, completion, init (~146 lines)   |
 | `src/lib/cli-utils.mjs`    | CLI utility functions (~69 lines)                                   |
 | `src/lib/args.mjs`         | CLI argument parsing, help text (~351 lines)                        |
