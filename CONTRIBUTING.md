@@ -238,6 +238,7 @@ Before submitting:
 - [ ] Security-sensitive changes flagged for review
 - [ ] SECURITY.md updated if security-sensitive change
 - [ ] AGENTS.md Key Files table updated if files changed size significantly
+- [ ] COMPATIBILITY.md updated if API/CLI interface changed
 
 ## 🐛 Reporting Issues
 
