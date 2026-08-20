@@ -310,19 +310,22 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
     });
   };
 
+  // ponytail: shared Firefox persistent context — deduplicates 3 identical blocks
+  const launchFirefoxPersistent = async (userDataDir) => {
+    const { firefox } = require('patchright-core');
+    return firefox.launchPersistentContext(userDataDir, {
+      headless: true,
+      proxy: proxyOption,
+      args: firefoxFlags,
+    });
+  };
+
   const engines = [];
   if (isFirefox) {
     engines.push({
       name: 'playwright-firefox',
       launch: launchFirefox,
-      launchPersistentContext: async (userDataDir) => {
-        const { firefox } = require('patchright-core');
-        return firefox.launchPersistentContext(userDataDir, {
-          headless: true,
-          proxy: proxyOption,
-          args: firefoxFlags,
-        });
-      },
+      launchPersistentContext: launchFirefoxPersistent,
     });
   }
   engines.push({
@@ -339,14 +342,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
           });
         },
     launchPersistentContext: isFirefox
-      ? async (userDataDir) => {
-          const { firefox } = require('patchright-core');
-          return firefox.launchPersistentContext(userDataDir, {
-            headless: true,
-            proxy: proxyOption,
-            args: firefoxFlags,
-          });
-        }
+      ? launchFirefoxPersistent
       : async (userDataDir) => {
           const { chromium } = require('patchright-core');
           return chromium.launchPersistentContext(userDataDir, {
@@ -366,14 +362,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
     engines.push({
       name: 'playwright-firefox-fallback',
       launch: launchFirefox,
-      launchPersistentContext: async (userDataDir) => {
-        const { firefox } = require('patchright-core');
-        return firefox.launchPersistentContext(userDataDir, {
-          headless: true,
-          proxy: proxyOption,
-          args: firefoxFlags,
-        });
-      },
+      launchPersistentContext: launchFirefoxPersistent,
     });
   }
 
