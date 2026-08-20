@@ -71,6 +71,94 @@ function norm(url) {
   }
 }
 
+// ponytail: extract 3 helpers to keep crawl() under 200 lines.
+
+/**
+ * Parse HTML and extract unique same-domain links.
+ * @param {string} html - Raw HTML to parse
+ * @param {string} url - Base URL for resolving relative links
+ * @param {boolean} sameDomain - Filter to same hostname as seed
+ * @param {string} seedHost - Seed hostname for same-domain check
+ * @returns {string[]} Unique resolved URLs
+ */
+function _extractLinks(html, url, sameDomain, seedHost) {
+  const $ = cheerio.load(html);
+  const links = [];
+  const linkSet = new Set();
+
+  $('a[href]').each((_, el) => {
+    const href = $(el).attr('href');
+    if (!href) return;
+    let resolved;
+    try {
+      resolved = new URL(href, url).href;
+    } catch {
+      return; // Invalid URL, skip
+    }
+    // Protocol filter
+    if (!resolved.startsWith('http://') && !resolved.startsWith('https://')) return;
+    // Same domain
+    if (sameDomain && new URL(resolved).hostname !== seedHost) return;
+    // Dedup within this page
+    const n = norm(resolved);
+    if (linkSet.has(n)) return;
+    linkSet.add(n);
+    links.push(resolved);
+  });
+
+  return links;
+}
+
+/**
+ * Validate links against SSRF and enqueue valid ones into the BFS queue.
+ * @param {string[]} links - Discovered links to validate
+ * @param {Set<string>} visited - Normalized URLs already seen (mutated)
+ * @param {Array<{url: string, depth: number}>} queue - BFS queue (mutated)
+ * @param {number} depth - Current page depth
+ * @param {number} maxDepth - Maximum crawl depth
+ * @param {Function} log - Logger function
+ * @returns {Promise<Set<string>>} Set of SSRF-blocked normalized URLs
+ */
+async function _validateAndEnqueue(links, visited, queue, depth, maxDepth, log) {
+  const ssrfBlocked = new Set();
+  for (const link of links) {
+    const n = norm(link);
+    if (visited.has(n)) continue;
+    visited.add(n);
+    // SSRF check on every discovered link (defense-in-depth)
+    if (!(await validateUrl(link))) {
+      log(`[crawl] SSRF blocked: ${redactUrl(link)}`);
+      ssrfBlocked.add(n);
+      continue;
+    }
+    if (depth + 1 <= maxDepth && queue.length < 60_000) {
+      queue.push({ url: link, depth: depth + 1 });
+    }
+  }
+  return ssrfBlocked;
+}
+
+/**
+ * Save crawl state to checkpoint file.
+ * @param {string} cpPath - Checkpoint file path
+ * @param {Array<{url: string, depth: number}>} queue - BFS queue
+ * @param {Set<string>} visited - Visited URLs
+ * @param {object[]} results - Crawled page results
+ * @param {number} head - Current BFS head pointer
+ * @param {string} seedUrl - Seed URL for metadata
+ * @param {number} maxDepth - Max depth for metadata
+ * @param {number} maxPages - Max pages for metadata
+ */
+function _saveCheckpointState(cpPath, queue, visited, results, head, seedUrl, maxDepth, maxPages) {
+  saveCheckpoint(cpPath, {
+    queue: queue.map((q) => ({ url: q.url, depth: q.depth })),
+    visited: [...visited],
+    results,
+    head,
+    meta: { seedUrl, maxDepth, maxPages },
+  });
+}
+
 /**
  * BFS crawl starting from seed URL. Yields {url, html, depth, links}.
  * @param {string} seedUrl - Starting URL
@@ -274,59 +362,14 @@ export async function* crawl(seedUrl, opts = {}) {
       log(`[crawl] WARNING: high memory usage (${rssMB}MB RSS + ${chromiumMB}MB chromium)`);
       // Flush checkpoint to disk when memory is high — prevents accumulated results from OOMing
       if (checkpoint && cpPath && results.length > 0) {
-        saveCheckpoint(cpPath, {
-          queue: queue.map((q) => ({ url: q.url, depth: q.depth })),
-          visited: [...visited],
-          results,
-          head,
-          meta: { seedUrl, maxDepth, maxPages },
-        });
+        _saveCheckpointState(cpPath, queue, visited, results, head, seedUrl, maxDepth, maxPages);
         log(`[checkpoint] flushed at ${rssMB}MB RSS — ${results.length} results saved`);
         results.length = 0; // ponytail: clear after flush — prevents unbounded accumulation
       }
     }
 
-    // Extract links using cheerio
-    const $ = cheerio.load(html);
-    const links = [];
-    const linkSet = new Set();
-
-    $('a[href]').each((_, el) => {
-      const href = $(el).attr('href');
-      if (!href) return;
-      let resolved;
-      try {
-        resolved = new URL(href, url).href;
-      } catch {
-        return; // Invalid URL, skip
-      }
-      // Protocol filter
-      if (!resolved.startsWith('http://') && !resolved.startsWith('https://')) return;
-      // Same domain
-      if (sameDomain && new URL(resolved).hostname !== seedHost) return;
-      // Dedup within this page
-      const n = norm(resolved);
-      if (linkSet.has(n)) return;
-      linkSet.add(n);
-      links.push(resolved);
-    });
-
-    // Validate discovered links and enqueue for BFS
-    const ssrfBlocked = new Set();
-    for (const link of links) {
-      const n = norm(link);
-      if (visited.has(n)) continue;
-      visited.add(n);
-      // SSRF check on every discovered link (defense-in-depth)
-      if (!(await validateUrl(link))) {
-        log(`[crawl] SSRF blocked: ${redactUrl(link)}`);
-        ssrfBlocked.add(n);
-        continue;
-      }
-      if (depth + 1 <= maxDepth && queue.length < 60_000) {
-        queue.push({ url: link, depth: depth + 1 });
-      }
-    }
+    const links = _extractLinks(html, url, sameDomain, seedHost);
+    const ssrfBlocked = await _validateAndEnqueue(links, visited, queue, depth, maxDepth, log);
 
     const filteredLinks = links.filter((l) => !ssrfBlocked.has(norm(l)));
     // SEC-068: truncate HTML to 500KB to prevent memory blowup on large pages
@@ -339,13 +382,7 @@ export async function* crawl(seedUrl, opts = {}) {
 
     // Checkpoint save: every checkpointInterval pages
     if (checkpoint && cpPath && pagesFetched % checkpointInterval === 0) {
-      saveCheckpoint(cpPath, {
-        queue: queue.map((q) => ({ url: q.url, depth: q.depth })),
-        visited: [...visited],
-        results,
-        head,
-        meta: { seedUrl, maxDepth, maxPages },
-      });
+      _saveCheckpointState(cpPath, queue, visited, results, head, seedUrl, maxDepth, maxPages);
       log(`[checkpoint] saved at page ${pagesFetched} — head=${head}`);
     }
 
