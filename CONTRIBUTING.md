@@ -107,7 +107,7 @@ refactor: rename _yv to _escapeYamlValue
 ### Running Tests
 
 ```bash
-cd src && npm test                    # Full test suite (~1027 tests)
+cd src && npm test                    # Full test suite (~1169 it() calls)
 cd src && npm run test:compat         # Backward compat tests (66 cases)
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs  # Lint
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore  # Format check
@@ -272,7 +272,6 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | -------------------------- | ------------------------------------------------------------------- |
 | `src/scrape.mjs`           | Entry point: subcommand dispatch (~108 lines)                       |
 | `src/serve.mjs`            | HTTP server: /scrape, /crawl, /extract, /map, /health (~178 lines)  |
-| `src/lib/cli-commands.mjs` | CLI command parsing/dispatch shell (~305 lines)                      |
 | `src/lib/cli-handlers.mjs` | CLI command implementations (~541 lines)                             |
 | `src/lib/admin-commands.mjs`| Admin subcommands: doctor, config, completion, init (~146 lines)   |
 | `src/lib/cli-utils.mjs`    | CLI utility functions (~69 lines)                                   |

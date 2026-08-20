@@ -57,7 +57,7 @@ src/
 │   ├── serve-helpers.mjs   Auth, rate limiting, CORS, semaphore factory (~207 lines)
 ├── pagehaul.mjs            ESM entry: side-effect import of scrape.mjs for programmatic use
 ├── lib/
-│   ├── cli-commands.mjs    CLI command implementations (scrape, crawl, extract, map, serve) (~820 lines)
+│   ├── cli-handlers.mjs    CLI command implementations (scrape, crawl, extract, map, serve) (~541 lines)
 │   ├── admin-commands.mjs  Admin subcommands: doctor, config, completion, init (~146 lines)
 │   ├── cli-utils.mjs       CLI utilities: log, logVerbose, logError (~69 lines)
 │   ├── args.mjs            CLI argument parsing: parseArgs, printHelp, SUBCOMMANDS (~351 lines)
@@ -126,8 +126,7 @@ src/
 - **fetchUltraLight** (Tier 0): impit (TLS-compatible HTTP), ~30MB RAM
 - **fetchLight** (Tier 1): native fetch(), ~0MB RAM, for static HTML
 - **launchScrape**: Shared browser launcher — lazy browser detection via `detect.mjs`. When Chromium detected: patchright-core (built-in stealth). When Firefox detected: patchright-core firefox
-- **scrapeBalanced** (Tier 2): Chromium + stealth (~200MB RAM) or Firefox (~150MB RAM) via patchright-core, blocks images/fonts/analytics
-- **scrapeHeavy** (Tier 3): Chromium full, ~350MB RAM, networkidle wait
+- **launchBrowser** (Tier 2–3): Unified browser entry with per-tier closures. Chromium + stealth (~200MB RAM) for balanced, Chromium full (~350MB RAM) for heavy. Firefox fallback via patchright-core (~150MB RAM). Blocks images/fonts/analytics in balanced tier
 
 ### lib/engine.mjs (Shared Tier Engine)
 - **TIER_ORDER**: Array defining tier escalation order (ultralight → light → balanced → heavy)
