@@ -91,7 +91,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + ~1027 tests (add PAGEHAUL_E2E=1 for +6 E2E)
+cd src && npm test                    # Lint + format + ~1155 it calls (add PAGEHAUL_E2E=1 for +6 E2E)
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -118,7 +118,7 @@ docker build -f Dockerfile.full -t pagehaul/scrape:full .  # Build full image
 ## Testing
 
 ```bash
-cd src && npm test    # Run all tests (ESLint + Prettier + ~1027 tests: unit, regression, adversarial, security, performance, edge-cases, reliability; PAGEHAUL_E2E=1 adds +6 E2E)
+cd src && npm test    # Run all tests (ESLint + Prettier + ~1155 it calls: unit, regression, adversarial, security, performance, edge-cases, reliability; PAGEHAUL_E2E=1 adds +6 E2E)
 cd src && npm run test:fast    # Fast subset: unit tests only (excludes integration, regression, adversarial, E2E smoke)
 cd src && npm run test:regression    # Issue-traced regression tests (20 tests)
 cd src && npm run test:adversarial    # Hostile input tests (107 tests)
