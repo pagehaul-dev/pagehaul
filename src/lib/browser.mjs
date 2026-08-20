@@ -369,6 +369,101 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
   return { engines, isFirefox };
 }
 
+// ponytail: extract 3 helpers to keep extractFromContext() under 120 lines.
+
+/**
+ * Setup SSRF route interceptor + WebSocket block on a Playwright page.
+ * Validates every URL before Chromium connects. Blocks non-HTTP schemes and WebSockets.
+ * @param {import('playwright-core').Page} page
+ */
+async function _setupSsrfRoute(page) {
+  // why: SSRF interceptor — Playwright applies routes LIFO, so registering
+  // AFTER block patterns means this fires FIRST on every request (sub-resources,
+  // redirects, navigation). Validates every URL before Chromium connects.
+  //
+  // SEC: residual DNS rebinding risk — Chromium resolves DNS independently of
+  // Node.js ssrf.mjs validation. Between route.continue() and Chromium connecting
+  // to the resolved IP, DNS could rebind to an internal address. Mitigations:
+  //   1. Route interceptor validates URL before connection (catches most cases)
+  //   2. --host-resolver-rules could pin resolution but patchright doesn't
+  //      expose a custom resolver API. If patchright adds it, pin DNS here
+  //      to eliminate the TOCTOU gap entirely.
+  //   3. See SECURITY.md § DNS Rebinding for full threat model.
+  await page.route('**/*', async (route) => {
+    const reqUrl = route.request().url();
+    // SEC: scheme whitelist — block file://, data:, blob:, javascript: etc.
+    // pagehaul is an HTTP-only scraper; non-HTTP schemes are never legitimate.
+    if (!reqUrl.startsWith('http://') && !reqUrl.startsWith('https://')) {
+      return route.abort('blockedbyclient');
+    }
+    if (!(await validateUrl(reqUrl))) {
+      return route.abort('blockedbyclient');
+    }
+    return route.continue();
+  });
+
+  // SEC: unconditional WebSocket block — pagehaul is an HTTP scraper, not a WebSocket client.
+  // MCP runs over stdio only; no legitimate WebSocket usage exists.
+  await page.routeWebSocket('**', (ws) => ws.abort('blockedbyclient'));
+}
+
+/**
+ * Capture a full-page screenshot to disk. Returns null on success or {content, finalUrl} if
+ * the path is blocked (caller should return that value instead of continuing).
+ * @param {import('playwright-core').Page} page
+ * @param {string} url - Page URL for filename
+ * @param {string|boolean} screenshot - Directory path or true for cwd
+ * @returns {Promise<{content: string, finalUrl: string}|null>}
+ */
+async function _captureScreenshot(page, url, screenshot) {
+  const dir = typeof screenshot === 'string' ? screenshot : '.';
+  let real;
+  try {
+    real = validatePath(dir);
+  } catch {
+    console.error('[screenshot] blocked — path is outside allowed directories');
+    return { content: await page.content(), finalUrl: page.url() };
+  }
+  try {
+    const domain = new URL(url).hostname.replace(/^www\./, '');
+    // ponytail: random suffix prevents collision from concurrent screenshots
+    const filePath = `${real}/${domain}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;
+    await page.screenshot({ path: filePath, fullPage: true });
+    console.error(`[screenshot] saved ${filePath}`);
+  } catch (e) {
+    console.error(`[screenshot] failed: ${e.message}`);
+  }
+  return null;
+}
+
+/**
+ * Cleanup Service Workers in a persistent browser context.
+ * SWs persist and can intercept subsequent scrapes — unregister on page close.
+ * @param {import('playwright-core').Page} page
+ * @param {boolean} session - Whether this is a session-mode context
+ */
+async function _cleanupServiceWorkers(page, session) {
+  if (!session) return;
+  try {
+    // SEC-AUDIT: unregister ALL Service Workers inside evaluate —
+    // ServiceWorkerRegistration objects are NOT serializable across
+    // Playwright's evaluate boundary, so getRegistrations + unregister
+    // must both run inside the browser context. The 3s timeout bounds
+    // hostile pages that shadow navigator.serviceWorker to stall cleanup.
+    await Promise.race([
+      page.evaluate(async () => {
+        if (!navigator.serviceWorker) return 0;
+        const regs = await navigator.serviceWorker.getRegistrations();
+        for (const reg of regs) await reg.unregister();
+        return regs.length;
+      }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('SW cleanup timeout')), 3000)),
+    ]);
+  } catch {
+    /* non-fatal — page.close() tears down context regardless */
+  }
+}
+
 /**
  * Extract content from a URL using a borrowed browser context.
  * Factored out of launchScrape() — used by both standalone and pool paths.
@@ -412,34 +507,7 @@ export async function extractFromContext(context, url, opts = {}) {
       await page.route(pattern, (r) => r.abort());
     }
 
-    // why: SSRF interceptor — Playwright applies routes LIFO, so registering
-    // AFTER block patterns means this fires FIRST on every request (sub-resources,
-    // redirects, navigation). Validates every URL before Chromium connects.
-    //
-    // SEC: residual DNS rebinding risk — Chromium resolves DNS independently of
-    // Node.js ssrf.mjs validation. Between route.continue() and Chromium connecting
-    // to the resolved IP, DNS could rebind to an internal address. Mitigations:
-    //   1. Route interceptor validates URL before connection (catches most cases)
-    //   2. --host-resolver-rules could pin resolution but patchright doesn't
-    //      expose a custom resolver API. If patchright adds it, pin DNS here
-    //      to eliminate the TOCTOU gap entirely.
-    //   3. See SECURITY.md § DNS Rebinding for full threat model.
-    await page.route('**/*', async (route) => {
-      const reqUrl = route.request().url();
-      // SEC: scheme whitelist — block file://, data:, blob:, javascript: etc.
-      // pagehaul is an HTTP-only scraper; non-HTTP schemes are never legitimate.
-      if (!reqUrl.startsWith('http://') && !reqUrl.startsWith('https://')) {
-        return route.abort('blockedbyclient');
-      }
-      if (!(await validateUrl(reqUrl))) {
-        return route.abort('blockedbyclient');
-      }
-      return route.continue();
-    });
-
-    // SEC: unconditional WebSocket block — pagehaul is an HTTP scraper, not a WebSocket client.
-    // MCP runs over stdio only; no legitimate WebSocket usage exists.
-    await page.routeWebSocket('**', (ws) => ws.abort('blockedbyclient'));
+    await _setupSsrfRoute(page);
 
     try {
       // why: skip clearDnsCache — the 5s TTL in ssrf.mjs already handles TOCTOU.
@@ -519,55 +587,15 @@ export async function extractFromContext(context, url, opts = {}) {
 
     // why: opt-in screenshot for debugging — saves full-page PNG after content is captured
     if (screenshot) {
-      try {
-        const dir = typeof screenshot === 'string' ? screenshot : '.';
-        // ponytail: canonical path validation — replaces inline check with shared validatePath
-        let real;
-        try {
-          real = validatePath(dir);
-        } catch {
-          // why: return content even when screenshot path is blocked — screenshot is debug aid, not required
-          console.error('[screenshot] blocked — path is outside allowed directories');
-          return { content: html, finalUrl: resolvedUrl };
-        }
-        {
-          const domain = new URL(url).hostname.replace(/^www\./, '');
-          // ponytail: random suffix prevents collision from concurrent screenshots
-          const filePath = `${real}/${domain}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.png`;
-          await page.screenshot({ path: filePath, fullPage: true });
-          console.error(`[screenshot] saved ${filePath}`);
-        }
-      } catch (e) {
-        // ponytail: log screenshot failure — non-fatal but worth knowing about
-        console.error(`[screenshot] failed: ${e.message}`);
-      }
+      const r = await _captureScreenshot(page, url, screenshot);
+      if (r) return r;
     }
 
     return { content: html, finalUrl: resolvedUrl };
   } finally {
     // SEC-AUDIT: unregister Service Workers in session mode — SWs persist in
     // persistent contexts and can intercept subsequent scrapes (finding B).
-    // Gated on `session` (session mode indicator) to avoid overhead in incognito mode.
-    if (session) {
-      try {
-        // SEC-AUDIT: unregister ALL Service Workers inside evaluate —
-        // ServiceWorkerRegistration objects are NOT serializable across
-        // Playwright's evaluate boundary, so getRegistrations + unregister
-        // must both run inside the browser context. The 3s timeout bounds
-        // hostile pages that shadow navigator.serviceWorker to stall cleanup.
-        await Promise.race([
-          page.evaluate(async () => {
-            if (!navigator.serviceWorker) return 0;
-            const regs = await navigator.serviceWorker.getRegistrations();
-            for (const reg of regs) await reg.unregister();
-            return regs.length;
-          }),
-          new Promise((_, rej) => setTimeout(() => rej(new Error('SW cleanup timeout')), 3000)),
-        ]);
-      } catch {
-        /* non-fatal — page.close() tears down context regardless */
-      }
-    }
+    await _cleanupServiceWorkers(page, session);
     // ponytail: explicit page.close() — defense-in-depth, caller's context.close() handles this
     // but closing the page first releases DOM/event listeners before context teardown.
     await page.close().catch(() => {});
