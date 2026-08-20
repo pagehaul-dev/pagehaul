@@ -267,7 +267,7 @@ const CHROMIUM_BALANCED_EXTRA = [
   '--disable-offline-autofill',
 ];
 
-// why: exported for use by both scrapeBalanced/scrapeHeavy and pool path in scrape.mjs
+// why: exported for use by both engine.mjs TIER_FETCH and pool path in scrape.mjs
 export const BALANCED_BLOCK_PATTERNS = [
   '**/*.{png,jpg,jpeg,gif,webp,svg,ico,woff,woff2,ttf,otf,eot}',
   '**/*.{mp4,webm,ogg,mp3,wav,flac}',
@@ -756,11 +756,7 @@ async function launchBrowser(url, { tier, blockWebrtc = true, ...options } = {})
   return launchScrape(url, { ...config, blockWebrtc, ...options });
 }
 
-// Backward-compat wrappers (engine.mjs TIER_FETCH references these by name)
-const scrapeBalanced = (url, opts) => launchBrowser(url, { tier: 'balanced', ...opts });
-const scrapeHeavy = (url, opts) => launchBrowser(url, { tier: 'heavy', ...opts });
-export { scrapeBalanced, scrapeHeavy };
-export { wrapBrowserError as _wrapBrowserError };
+export { launchBrowser, wrapBrowserError as _wrapBrowserError };
 
 // test-only export — launchScrape needs integration testing for proxy creds, WebRTC, circuit breaker
 export { launchScrape };
