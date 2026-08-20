@@ -32,11 +32,11 @@ import {
  * Options for runScrape and runBatch.
  * @typedef {Object} ScrapeOptions
  * @property {string} [out] - File path to write output
+ * @property {string} [proxy] - HTTP/SOCKS5 proxy URL
  * @property {boolean} [noCache] - Skip disk cache
  * @property {boolean} [noRateLimit] - Skip rate limiting
  * @property {number} [timeout] - Request timeout in ms
  * @property {string} [waitUntil] - Browser page load strategy
- * @property {string} [proxy] - HTTP/SOCKS5 proxy URL
  * @property {number} [maxTierIdx] - Maximum tier index for auto-escalation
  * @property {string} [selector] - CSS selector for scoped extraction
  * @property {boolean} [showMetadata] - Include page metadata in output
@@ -57,34 +57,10 @@ import {
  * @param {string} url - URL to scrape (must be http/https)
  * @param {string} tier - Tier to use: 'auto'|'ultralight'|'light'|'balanced'|'heavy'
  * @param {string} format - Output format: 'markdown'|'html'|'json'
- * @param {ScrapeOptions} [opts] - Options
+ * @param {ScrapeOptions} [opts] - Options (out, proxy, timeout, etc.)
  * @returns {Promise<string>} Formatted output
  */
-async function runScrape(
-  url,
-  tier,
-  format,
-  {
-    out,
-    noCache,
-    noRateLimit,
-    timeout,
-    waitUntil,
-    proxy,
-    maxTierIdx,
-    selector,
-    showMetadata,
-    customHeaders,
-    screenshot,
-    noRotateUA,
-    checkRobots,
-    session,
-    blockWebrtc,
-    canvasNoise,
-    googleSearch,
-    solveCf,
-  } = {},
-) {
+async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
   if (!url || !url.startsWith('http')) {
     throw new PagehaulError(INVALID_URL, 'Provide a valid URL (http:// or https://)');
   }
@@ -94,7 +70,7 @@ async function runScrape(
   }
 
   // why: --check-robots fetches robots.txt and skips disallowed URLs
-  if (checkRobots) {
+  if (opts.checkRobots) {
     const { fetchRobotsTxt, isAllowed } = await import('./robots.mjs');
     const rules = await fetchRobotsTxt(url);
     if (!isAllowed(url, rules)) {
@@ -103,25 +79,29 @@ async function runScrape(
   }
 
   // why: tier cap enforcement — PROFILE=lite in .env or --tierCap in config
-  if (maxTierIdx !== undefined && tier !== 'auto' && TIER_ORDER.indexOf(tier) > maxTierIdx) {
+  if (
+    opts.maxTierIdx !== undefined &&
+    tier !== 'auto' &&
+    TIER_ORDER.indexOf(tier) > opts.maxTierIdx
+  ) {
     throw new PagehaulError(
       TIER_EXCEEDED,
-      `Tier '${tier}' exceeds profile cap (max: ${TIER_ORDER[maxTierIdx]}). Use --tier=auto.`,
+      `Tier '${tier}' exceeds profile cap (max: ${TIER_ORDER[opts.maxTierIdx]}). Use --tier=auto.`,
     );
   }
 
-  if (!noCache) {
-    const cached = cacheRead(url, tier, format, selector);
+  if (!opts.noCache) {
+    const cached = cacheRead(url, tier, format, opts.selector);
     if (cached) {
       log(`[cache] HIT for ${redactUrl(url)}`);
       return cached;
     }
   }
 
-  if (!noRateLimit) await rateLimit();
+  if (!opts.noRateLimit) await rateLimit();
 
   logVerbose(
-    `[config] tier=${tier}, format=${format}, timeout=${timeout || 'default'}, waitUntil=${waitUntil || 'default'}, proxy=${redactProxy(proxy)}`,
+    `[config] tier=${tier}, format=${format}, timeout=${opts.timeout || 'default'}, waitUntil=${opts.waitUntil || 'default'}, proxy=${redactProxy(proxy)}`,
   );
 
   // why: clig.dev — "print something in <100ms, before any network request."
@@ -136,36 +116,36 @@ async function runScrape(
       html = await autoEscalate(
         url,
         {
-          timeout,
-          waitUntil,
+          timeout: opts.timeout,
+          waitUntil: opts.waitUntil,
           proxy,
-          customHeaders,
-          screenshot,
-          noRotateUA,
-          session,
-          blockWebrtc,
-          canvasNoise,
-          googleSearch,
-          solveCf,
+          customHeaders: opts.customHeaders,
+          screenshot: opts.screenshot,
+          noRotateUA: opts.noRotateUA,
+          session: opts.session,
+          blockWebrtc: opts.blockWebrtc,
+          canvasNoise: opts.canvasNoise,
+          googleSearch: opts.googleSearch,
+          solveCf: opts.solveCf,
         },
-        { log, maxTierIdx },
+        { log, maxTierIdx: opts.maxTierIdx },
       );
     } else {
       const fetch = TIER_FETCH[tier];
       if (!fetch) throw new PagehaulError(INVALID_TIER, `Unknown tier: ${tier}`);
-      const opts = {};
-      if (timeout) opts.timeout = Number(timeout);
-      if (waitUntil) opts.waitUntil = waitUntil;
-      if (proxy) opts.proxy = proxy;
-      if (customHeaders) opts.customHeaders = customHeaders;
-      if (screenshot) opts.screenshot = screenshot;
-      if (noRotateUA) opts.noRotateUA = noRotateUA;
-      if (session) opts.session = session;
-      if (blockWebrtc) opts.blockWebrtc = true;
-      if (canvasNoise) opts.canvasNoise = true;
-      if (googleSearch) opts.googleSearch = true;
-      if (solveCf) opts.solveCf = true;
-      html = await withRetry(() => fetch(url, opts), tier, getRetryCount(tier));
+      const fetchOpts = {};
+      if (opts.timeout) fetchOpts.timeout = Number(opts.timeout);
+      if (opts.waitUntil) fetchOpts.waitUntil = opts.waitUntil;
+      if (proxy) fetchOpts.proxy = proxy;
+      if (opts.customHeaders) fetchOpts.customHeaders = opts.customHeaders;
+      if (opts.screenshot) fetchOpts.screenshot = opts.screenshot;
+      if (opts.noRotateUA) fetchOpts.noRotateUA = opts.noRotateUA;
+      if (opts.session) fetchOpts.session = opts.session;
+      if (opts.blockWebrtc) fetchOpts.blockWebrtc = true;
+      if (opts.canvasNoise) fetchOpts.canvasNoise = true;
+      if (opts.googleSearch) fetchOpts.googleSearch = true;
+      if (opts.solveCf) fetchOpts.solveCf = true;
+      html = await withRetry(() => fetch(url, fetchOpts), tier, getRetryCount(tier));
     }
     log(`[${tier}] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s, ${html.length} chars`);
   } catch (err) {
@@ -182,8 +162,11 @@ async function runScrape(
     );
   }
 
-  const output = await formatOutput(html, url, format, { selector, showMetadata });
-  if (!noCache) cacheWrite(url, tier, format, output, selector);
+  const output = await formatOutput(html, url, format, {
+    selector: opts.selector,
+    showMetadata: opts.showMetadata,
+  });
+  if (!opts.noCache) cacheWrite(url, tier, format, output, opts.selector);
 
   if (out) {
     const realOut = validatePath(out);
