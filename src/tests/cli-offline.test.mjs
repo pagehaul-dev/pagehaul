@@ -33,10 +33,7 @@ if (hasMockModule) {
   });
   mock.module('../lib/browser.mjs', {
     exports: {
-      scrapeBalanced: mock.fn(async () => {
-        throw new Error('no browser');
-      }),
-      scrapeHeavy: mock.fn(async () => {
+      launchBrowser: mock.fn(async () => {
         throw new Error('no browser');
       }),
     },

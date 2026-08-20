@@ -7,8 +7,7 @@ import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 
 const fetchUltraLight = mock.fn(() => '<html><body><p>Good content</p></body></html>');
 const fetchLight = mock.fn(() => '<html><body><p>Good content</p></body></html>');
-const scrapeBalanced = mock.fn(() => '<html><body><p>Good content</p></body></html>');
-const scrapeHeavy = mock.fn(() => '<html><body><p>Good content</p></body></html>');
+const launchBrowser = mock.fn(() => '<html><body><p>Good content</p></body></html>');
 
 const _withRetry = mock.fn((fn) => fn());
 const assessContentQuality = mock.fn(() => ({
@@ -27,7 +26,7 @@ if (hasMockModule) {
   });
 
   mock.module('../lib/browser.mjs', {
-    exports: { scrapeBalanced, scrapeHeavy },
+    exports: { launchBrowser },
   });
 
   mock.module('../lib/retry.mjs', {
@@ -51,13 +50,11 @@ const defaultFetchImpl = () => defaultFetchHtml;
 const reset = () => {
   fetchUltraLight.mock.resetCalls();
   fetchLight.mock.resetCalls();
-  scrapeBalanced.mock.resetCalls();
-  scrapeHeavy.mock.resetCalls();
+  launchBrowser.mock.resetCalls();
   // Restore default implementations (tests that override these need reset to undo)
   fetchUltraLight.mock.mockImplementation(defaultFetchImpl);
   fetchLight.mock.mockImplementation(defaultFetchImpl);
-  scrapeBalanced.mock.mockImplementation(defaultFetchImpl);
-  scrapeHeavy.mock.mockImplementation(defaultFetchImpl);
+  launchBrowser.mock.mockImplementation(defaultFetchImpl);
   _withRetry.mock.resetCalls();
   assessContentQuality.mock.resetCalls();
   assessContentQuality.mock.mockImplementation(() => ({
@@ -162,7 +159,7 @@ describe('autoEscalate', () => {
     await autoEscalate('https://example.com');
     assert.equal(fetchUltraLight.mock.callCount(), 1);
     assert.equal(fetchLight.mock.callCount(), 0);
-    assert.equal(scrapeBalanced.mock.callCount(), 1);
+    assert.equal(launchBrowser.mock.callCount(), 1);
   });
 
   it('throws when all tiers fail', async () => {
@@ -174,10 +171,7 @@ describe('autoEscalate', () => {
     fetchLight.mock.mockImplementation(() => {
       throw new Error('fail');
     });
-    scrapeBalanced.mock.mockImplementation(() => {
-      throw new Error('fail');
-    });
-    scrapeHeavy.mock.mockImplementation(() => {
+    launchBrowser.mock.mockImplementation(() => {
       throw new Error('fail');
     });
     await assert.rejects(() => autoEscalate('https://example.com'), {
@@ -197,8 +191,7 @@ describe('autoEscalate', () => {
     await assert.rejects(() => autoEscalate('https://example.com', {}, { maxTierIdx: 1 }), {
       message: /All tiers failed/,
     });
-    assert.equal(scrapeBalanced.mock.callCount(), 0);
-    assert.equal(scrapeHeavy.mock.callCount(), 0);
+    assert.equal(launchBrowser.mock.callCount(), 0);
   });
 
   it('calls log callback', async () => {
@@ -235,7 +228,7 @@ describe('autoEscalate', () => {
       };
     });
     await autoEscalate('https://example.com');
-    assert.equal(scrapeBalanced.mock.callCount(), 1);
+    assert.equal(launchBrowser.mock.callCount(), 1);
   });
 
   it('withRetry called with correct retry counts per tier', async () => {

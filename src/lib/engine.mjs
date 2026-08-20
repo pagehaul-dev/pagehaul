@@ -4,7 +4,7 @@
 // auto-escalation loop. Extracting here avoids duplicating ~60 lines.
 
 import { fetchUltraLight, fetchLight } from './fetch.mjs';
-import { scrapeBalanced, scrapeHeavy } from './browser.mjs';
+import { launchBrowser } from './browser.mjs';
 import { assessContentQuality } from './quality.mjs';
 import { withRetry } from './retry.mjs';
 import { redactUrl } from './ssrf.mjs';
@@ -17,8 +17,8 @@ export const VALID_FORMATS = ['markdown', 'html', 'json'];
 export const TIER_FETCH = {
   ultralight: fetchUltraLight,
   light: fetchLight,
-  balanced: scrapeBalanced,
-  heavy: scrapeHeavy,
+  balanced: (url, opts) => launchBrowser(url, { tier: 'balanced', ...opts }),
+  heavy: (url, opts) => launchBrowser(url, { tier: 'heavy', ...opts }),
 };
 
 /**
