@@ -138,7 +138,7 @@ if (hasMockModule) {
   });
 
   {
-    ({ runScrape, runBatch, runCrawl, runExtract } = await import('../lib/cli-commands.mjs'));
+    ({ runScrape, runBatch, runCrawl, runExtract } = await import('../lib/cli-handlers.mjs'));
   }
 }
 
