@@ -3,6 +3,28 @@
 // Embedded list of real Chrome/Firefox/Edge UAs (2024-2025 versions).
 // Random selection per request defeats basic UA fingerprinting.
 // ponytail: got-scraping already rotates internally; this covers light/Chromium tiers.
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+
+// ponytail: lazy-read patchright's browsers.json to get the exact Chromium major version.
+// Prevents the classic fingerprint mismatch: UA claims Chrome 131, binary is 149.
+let _chromiumMajor = null;
+function _getChromiumMajor() {
+  if (_chromiumMajor !== null) return _chromiumMajor;
+  try {
+    const browsers = require('patchright-core/browsers.json');
+    const entry = (browsers.browsers || []).find(
+      (b) => b.name === 'chromium' && b.installByDefault,
+    );
+    if (entry?.browserVersion) {
+      const major = parseInt(entry.browserVersion.split('.')[0], 10);
+      if (!isNaN(major)) _chromiumMajor = major;
+    }
+  } catch {
+    /* patchright-core not installed — leave null, no matching */
+  }
+  return _chromiumMajor;
+}
 
 const UAS = [
   // Chrome on Android
@@ -52,6 +74,19 @@ const UAS = [
  */
 export function randomUA() {
   return UAS[Math.floor(Math.random() * UAS.length)];
+}
+
+/**
+ * Rewrite a Chrome/Edge UA's version to match the driven Chromium binary.
+ * Prevents fingerprint mismatch: UA claims Chrome 131 while binary is 149.
+ * Returns the original string if not a Chrome/Edge UA or if version is unavailable.
+ * @param {string} ua - User-Agent string
+ * @returns {string} UA with Chrome version matched to binary (or unchanged)
+ */
+export function matchUAVersion(ua) {
+  const major = _getChromiumMajor();
+  if (!major) return ua;
+  return ua.replace(/(Chrome\/)\d+(\.\d+\.\d+\.\d+)/, `$1${major}$2`);
 }
 
 export const DEFAULT_USER_AGENT =

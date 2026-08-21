@@ -4,10 +4,12 @@
 // Tier 3: Chromium full, networkidle wait (~350MB RAM)
 
 import { createRequire } from 'node:module';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 const require = createRequire(import.meta.url);
 import { validateUrl, redactUrl, validatePath } from './ssrf.mjs';
-import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
+import { randomUA, DEFAULT_USER_AGENT, matchUAVersion } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
 import { createLogger } from './logger.mjs';
 // why: patchright replaces rebrowser-patches — stealth via Playwright fork, not monkey-patching
@@ -131,14 +133,37 @@ export {
   recordBrowserSuccess as _recordBrowserSuccess,
 };
 
+// ponytail: tracks browsers mid-graceful-close — second close escalates to SIGKILL immediately.
+const _gracefullyClosing = new Set();
+
 /**
  * Force-close a Playwright browser with timeout fallback to SIGKILL.
  * browser.close() can hang if Chromium is unresponsive (OOM, crash, modal dialog).
+ * Second concurrent close on the same browser skips graceful entirely → SIGKILL.
+ * Uses process-group kill (detached pid) so renderer children don't survive.
  * @param {import('patchright-core').Browser} browser
  * @param {number} [timeoutMs=5000] — ms before fallback kill
  */
 async function forceKillChromium(browser, timeoutMs = 5000) {
   const pid = browser.process?.()?.pid;
+  // second-close fast path: skip graceful, kill immediately
+  if (_gracefullyClosing.has(browser)) {
+    _gracefullyClosing.delete(browser);
+    if (pid) {
+      try {
+        // ponytail: process-group kill — detached Chromium spawns children in its own group
+        // killing -pid takes out the entire tree (renderers, GPU process, utility)
+        if (process.platform === 'win32') {
+          const { execFileSync } = await import('node:child_process');
+          execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
+        } else {
+          process.kill(-pid, 'SIGKILL');
+        }
+      } catch {}
+    }
+    return;
+  }
+  _gracefullyClosing.add(browser);
   try {
     await Promise.race([
       browser.close(),
@@ -147,9 +172,16 @@ async function forceKillChromium(browser, timeoutMs = 5000) {
   } catch {
     if (pid) {
       try {
-        process.kill(pid, 'SIGKILL');
+        if (process.platform === 'win32') {
+          const { execFileSync } = await import('node:child_process');
+          execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
+        } else {
+          process.kill(-pid, 'SIGKILL');
+        }
       } catch {}
     }
+  } finally {
+    _gracefullyClosing.delete(browser);
   }
 }
 
@@ -169,6 +201,23 @@ export function triggerShutdown(logFn = (msg) => _browserLog.error(msg)) {
     }
     _activeBrowsers.clear();
   }
+}
+
+// ponytail: per-session scratch dir — isolates Chromium's /tmp writes per scrape.
+// Without this, SIGKILL skips Chrome's temp-file destructor → orphaned files accumulate.
+// Browserless documented a 125GB /tmp fill in 2 hours without this.
+function _createSessionScratch() {
+  try {
+    return mkdtempSync(join(tmpdir(), 'pagehaul-'));
+  } catch {
+    return null;
+  }
+}
+function _cleanupSessionScratch(dir) {
+  if (!dir) return;
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  } catch {}
 }
 
 // why: viewport emulate Android Chrome — sites serve mobile layouts
@@ -220,7 +269,18 @@ const CHROMIUM_BASE_FLAGS = [
   '--no-pings',
   '--disable-permissions-api',
   '--disable-3d-apis',
-  '--disable-features=VizDisplayCompositor',
+  // ponytail: feature-disable merge — Chromium keeps only the LAST --disable-features flag,
+  // so all features disabled by Playwright/patchright must be merged here, not appended separately.
+  '--disable-features=VizDisplayCompositor,ThirdPartyStoragePartitioning,HttpsUpgrades,OptimizationHints,Translate,AcceptCHFrame,MediaRouter,ProcessPerSiteUpToMainFrameThreshold,IsolateSandboxedIframes',
+  // SEC: --disable-component-update prevents Chromium from writing to system /tmp behind our back.
+  // On SIGKILL, Chrome's component updater destructor doesn't run → orphaned files accumulate.
+  '--disable-component-update',
+  // Scrapling-style stealth flags — anti-automation-detection hardening
+  '--disable-blink-features=AutomationControlled',
+  '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
+  '--disable-ipc-flooding-protection',
+  '--enable-features=TrustTokens,TrustTokensAlwaysAllowIssuance',
+  '--start-maximized',
   '--disable-internal-printing',
   '--disable-print-preview',
   '--disable-metrics',
@@ -287,7 +347,7 @@ export const HEAVY_BLOCK_PATTERNS = [
 
 // ─── Shared Browser Launch ──────────────────────────────────────────────────
 
-export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
+export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = null) {
   const browser = getDetectedBrowser();
   const isFirefox = browser?.engine === 'firefox';
   const chromiumPath = getChromiumPath();
@@ -309,6 +369,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
       headless: true,
       proxy: proxyOption,
       args: firefoxFlags,
+      env: env || undefined,
     });
   };
 
@@ -319,6 +380,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
       headless: true,
       proxy: proxyOption,
       args: firefoxFlags,
+      env: env || undefined,
     });
   };
 
@@ -339,6 +401,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
           headless: 'shell',
           proxy: proxyOption,
           args: chromiumFlags,
+          env: env || undefined,
         });
       },
       launchPersistentContext: async (userDataDir) => {
@@ -347,6 +410,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
           headless: 'shell',
           proxy: proxyOption,
           args: chromiumFlags,
+          env: env || undefined,
         });
       },
     });
@@ -526,7 +590,7 @@ export async function extractFromContext(context, url, opts = {}) {
     // runs on every new document, so it must be registered before page.goto().
     if (canvasNoise) await page.addInitScript(_STEALTH_SCRIPTS);
 
-    const ua = noRotateUA ? DEFAULT_USER_AGENT : randomUA();
+    const ua = noRotateUA ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomUA());
     const headers = { 'User-Agent': ua, ...customHeaders };
     await page.setExtraHTTPHeaders(headers);
 
@@ -687,7 +751,12 @@ async function launchScrape(
   let launchFlags = [...flags];
   if (blockWebrtc) launchFlags = [...launchFlags, ...WEBRTC_FLAGS];
 
-  const { engines } = _buildBrowserEngines(launchFlags, proxy || null);
+  // ponytail: per-session TMPDIR — isolates Chrome's temp writes so SIGKILL
+  // doesn't orphan files in the shared /tmp (Browserless: 125GB fill in 2 hours)
+  const scratchDir = _createSessionScratch();
+  const sessionEnv = scratchDir ? { ...process.env, TMPDIR: scratchDir } : null;
+
+  const { engines } = _buildBrowserEngines(launchFlags, proxy || null, sessionEnv);
 
   for (let idx = 0; idx < engines.length; idx++) {
     const engine = engines[idx];
@@ -760,6 +829,7 @@ async function launchScrape(
       if (browser) {
         await forceKillChromium(browser);
       }
+      _cleanupSessionScratch(scratchDir);
     }
   }
 }

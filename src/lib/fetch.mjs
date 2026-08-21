@@ -8,7 +8,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
 import { validateUrl, validateFinalUrl, validateRedirectUrl, redactUrl } from './ssrf.mjs';
-import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
+import { randomUA, DEFAULT_USER_AGENT, matchUAVersion } from './ua.mjs';
 import { MAX_HOPS, MAX_BODY_SIZE } from './constants.mjs';
 import { PagehaulError, SSRF_BLOCKED, FETCH_FAILED, UPSTREAM_ERROR } from './errors.mjs';
 
@@ -287,7 +287,7 @@ async function _fetchLightImpl(url, options = {}) {
   const hostname = new URL(url).hostname;
   await throttleRequest(hostname, options?.skipThrottle);
 
-  const ua = options.noRotateUA ? DEFAULT_USER_AGENT : randomUA();
+  const ua = options.noRotateUA ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomUA());
   const baseHeaders = {
     'User-Agent': ua,
     Accept: 'text/markdown, text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -330,10 +330,18 @@ async function _fetchLightImpl(url, options = {}) {
   // ponytail: parse Set-Cookie for cookie jar persistence across requests
   setCookies(hostname, response.headers.getSetCookie?.() || null);
   const text = await _readBodyWithLimit(response);
-  // ponytail: \x00MD: prefix — native markdown skips Readability+Turndown pipeline.
+  // ponytail: \x00 prefixes — native content types skip Readability+Turndown pipeline.
+  // text/plain (llms.txt) passes through untouched (turndown corrupts underscores in URLs).
+  // application/json gets fenced as a code block, not parsed as HTML.
   const ct = response.headers.get('content-type') || '';
   if (ct.includes('text/markdown') || ct.includes('text/x-markdown')) {
     return '\x00MD:' + text;
+  }
+  if (ct.includes('text/plain')) {
+    return '\x00TX:' + text;
+  }
+  if (ct.includes('application/json')) {
+    return '\x00JS:' + text;
   }
   return text;
 }
