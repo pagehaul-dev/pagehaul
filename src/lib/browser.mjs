@@ -388,6 +388,8 @@ async function _setupSsrfRoute(page) {
     'clarity.ms',
     'mixpanel.com',
     'segment.com',
+    'criteo.com',
+    'ads.yahoo.com',
   ]);
 
   // why: SSRF interceptor — Playwright applies routes LIFO, so registering
