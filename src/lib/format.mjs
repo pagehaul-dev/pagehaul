@@ -577,8 +577,39 @@ async function formatJson({ $, html, url, metadata }) {
  * @param {boolean} [opts.showMetadata] - Include YAML front matter
  * @returns {string} Markdown text
  */
+// ponytail: content pruning — strip nav/footer/aside/breadcrumbs before Readability.
+// Source: Firecrawl removeUnwantedElements.ts (AGPL-3.0, pattern reimplementation).
+// Critical: if pruned result is empty, re-derive without pruning (over-aggressive protection).
+const _PRUNE_SELECTORS =
+  'nav, footer, aside, header, .sidebar, .breadcrumb, .breadcrumbs, .menu, .navigation, [role="navigation"], [role="banner"], [role="contentinfo"]';
+
+function _pruneNonContent(html) {
+  const $ = _getCheerio().load(html);
+  $(_PRUNE_SELECTORS).remove();
+  return $.html();
+}
+
 async function formatMarkdown({ $, html, url, metadata, showMetadata }) {
-  const article = await extractReadable(html, url);
+  // ponytail: try pruned extraction first — strips nav/footer/breadcrumbs before Readability.
+  // If result is empty, re-derive without pruning (over-aggressive removal protection).
+  const prunedHtml = _pruneNonContent(html);
+  const article = await extractReadable(prunedHtml, url);
+  if (article?.content && !_isArticleEmpty(article)) {
+    // why: parse pruned HTML for link footer — original $ may have nav links we just removed
+    const $pruned = _getCheerio().load(prunedHtml);
+    return _buildMarkdown({ article, $: $pruned, html: prunedHtml, url, metadata, showMetadata });
+  }
+  // fallback: no pruning — protects against over-aggressive removal
+  const articleRaw = article?.content ? article : await extractReadable(html, url);
+  return _buildMarkdown({ article: articleRaw, $, html, url, metadata, showMetadata });
+}
+
+function _isArticleEmpty(article) {
+  const text = (article.textContent || '').replace(/\s+/g, '').trim();
+  return text.length < 50;
+}
+
+function _buildMarkdown({ article, $, html, url, metadata, showMetadata }) {
   let markdown = '';
   // why: --metadata adds YAML front matter for LLM context; off by default
   if (showMetadata) markdown += buildFrontMatter(article, metadata) + '\n\n';

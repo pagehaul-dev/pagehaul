@@ -6,6 +6,7 @@
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { autoEscalate, resolveTier, validateTierHint } from './engine.mjs';
+import { canAdmitBrowser } from './browser.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
@@ -343,9 +344,18 @@ export async function* crawl(seedUrl, opts = {}) {
     const _fetchStart = Date.now();
     // SEC: track browser-tier fetches for cross-crawl memory estimation
     const isBrowserTier = maxTierIdx >= 2;
-    if (isBrowserTier) activeBrowserCrawls++;
+    // ponytail: memory gate — cap to HTTP tiers when RSS is critical
+    const effectiveMaxTier = canAdmitBrowser() ? maxTierIdx : Math.min(maxTierIdx, 1);
+    if (isBrowserTier && effectiveMaxTier < maxTierIdx) {
+      log(`[crawl] memory pressure — capping to HTTP tiers for ${redactUrl(url)}`);
+    }
+    if (isBrowserTier && effectiveMaxTier >= 2) activeBrowserCrawls++;
     try {
-      html = await _autoEscalate(url, { skipThrottle: true }, { log, maxTierIdx });
+      html = await _autoEscalate(
+        url,
+        { skipThrottle: true },
+        { log, maxTierIdx: effectiveMaxTier },
+      );
       if (limiter?.recordResult) {
         limiter.recordResult(url, Date.now() - _fetchStart);
       }
