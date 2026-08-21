@@ -13,7 +13,7 @@ import { PagehaulError, INVALID_TIER, TIER_EXCEEDED } from './errors.mjs';
 
 export const TIER_ORDER = ['ultralight', 'light', 'balanced', 'heavy'];
 export const VALID_TIERS = [...TIER_ORDER, 'auto'];
-export const VALID_FORMATS = ['markdown', 'html', 'json'];
+export const VALID_FORMATS = ['markdown', 'html', 'json', 'citation'];
 
 export const TIER_FETCH = {
   ultralight: fetchUltraLight,

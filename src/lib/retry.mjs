@@ -41,19 +41,25 @@ export const rateLimit = _defaultLimiter;
 
 /**
  * Create a per-domain rate limiter for crawl mode.
- * Tracks per-domain timestamps and enforces delay between requests to the same domain.
+ * Latency-adaptive: delay tracks observed request latency, smoothed exponentially.
+ * Honors Retry-After headers. Abandons domains after sustained rate-limit pressure.
  * @param {Object} [options]
- * @param {number} [options.sameDomainDelay=2000] - Minimum ms between requests to same domain
- * @param {number} [options.diffDomainDelay=500] - Minimum ms between requests to different domains
+ * @param {number} [options.sameDomainDelay=2000] - Base delay between requests to same domain (ms)
+ * @param {number} [options.diffDomainDelay=500] - Delay for first request to new domain (ms)
  * @param {number} [options.maxConcurrent=3] - Max parallel requests across all domains
- * @returns {{ throttle: (url: string) => Promise<void> }}
+ * @returns {{ throttle: (url: string) => Promise<void>, release: (url: string) => void, recordResult: (url: string, latencyMs: number, err?: Error) => void }}
  */
 export function createDomainRateLimiter(options = {}) {
-  const { sameDomainDelay = 2000, diffDomainDelay = 500, maxConcurrent = 3 } = options;
+  const { sameDomainDelay = 2000, maxConcurrent = 3 } = options;
+  const MAX_DELAY_MS = 60_000;
+  const BLOCK_BACKOFF = 2; // on 429/503, delay × backoff
+  const SUCCESS_DECAY = 0.75; // on success, delay × decay
+  const MAX_CONSECUTIVE_BLOCKS = 3; // abandon domain after this many
 
-  const domainTimestamps = new Map(); // domain → last request time
+  // ponytail: per-domain state — delay, timestamps, block counters
+  const domainState = new Map(); // domain → { delay, lastTime, consecutiveBlocks }
   let activeCount = 0;
-  const _waitQueue = []; // ponytail: per-instance Promise queue replaces 50ms poll
+  const _waitQueue = [];
 
   function _getDomain(url) {
     try {
@@ -63,48 +69,118 @@ export function createDomainRateLimiter(options = {}) {
     }
   }
 
+  /**
+   * Parse Retry-After header value into ms, or null if unparseable.
+   * Handles both delay-seconds (integer) and HTTP-date forms.
+   * Treats Retry-After: 0 as null (0ms would let caller re-send immediately).
+   */
+  function _parseRetryAfter(value) {
+    if (!value) return null;
+    const asInt = parseInt(value, 10);
+    if (!isNaN(asInt) && asInt > 0) return asInt * 1000;
+    // HTTP-date form
+    const date = new Date(value);
+    const ms = date.getTime() - Date.now();
+    return ms > 0 ? ms : null;
+  }
+
   async function throttle(url) {
-    // Wait for a slot if at max concurrent
     while (activeCount >= maxConcurrent) {
       await new Promise((r) => _waitQueue.push(r));
     }
 
     const domain = _getDomain(url);
     const now = Date.now();
-    const lastTime = domainTimestamps.get(domain) ?? 0;
+    const state = domainState.get(domain) || {
+      delay: sameDomainDelay,
+      lastTime: 0,
+      consecutiveBlocks: 0,
+    };
 
-    // why: pick the tighter constraint — sameDomainDelay if we've seen this domain,
-    // diffDomainDelay if it's a new domain
-    const delay = lastTime > 0 ? sameDomainDelay : diffDomainDelay;
-    const elapsed = now - lastTime;
-    if (elapsed < delay) {
-      await new Promise((r) => setTimeout(r, delay - elapsed));
+    // abandon domain if persistently blocked
+    if (state.consecutiveBlocks >= MAX_CONSECUTIVE_BLOCKS) {
+      activeCount++;
+      return; // skip wait, let caller handle the result
+    }
+
+    const elapsed = now - state.lastTime;
+    if (elapsed < state.delay) {
+      await new Promise((r) => setTimeout(r, state.delay - elapsed));
     }
 
     activeCount++;
-    domainTimestamps.set(domain, Date.now());
+    domainState.set(domain, { ...state, lastTime: Date.now() });
 
-    // Evict oldest entry when map exceeds cap (2.7GB RAM budget)
-    if (domainTimestamps.size > DOMAIN_MAP_MAX) {
+    // evict oldest when map exceeds cap (2.7GB RAM budget)
+    if (domainState.size > DOMAIN_MAP_MAX) {
       let oldestDomain = null;
       let oldestTime = Infinity;
-      for (const [d, t] of domainTimestamps) {
-        if (t < oldestTime) {
-          oldestTime = t;
+      for (const [d, s] of domainState) {
+        if (s.lastTime < oldestTime) {
+          oldestTime = s.lastTime;
           oldestDomain = d;
         }
       }
-      if (oldestDomain !== null) domainTimestamps.delete(oldestDomain);
+      if (oldestDomain !== null) domainState.delete(oldestDomain);
     }
   }
 
   function release() {
     activeCount = Math.max(0, activeCount - 1);
-    // ponytail: wake next waiter — it re-checks activeCount in the while loop
     if (_waitQueue.length > 0) _waitQueue.shift()();
   }
 
-  return { throttle, release };
+  /**
+   * Record request outcome to adapt the per-domain delay.
+   * @param {string} url - Request URL
+   * @param {number} latencyMs - Request latency in ms
+   * @param {Error} [err] - Error if request failed (triggers backoff)
+   * @param {string} [retryAfterHeader] - Retry-After header value, if any
+   */
+  function recordResult(url, latencyMs, err, retryAfterHeader) {
+    const domain = _getDomain(url);
+    const state = domainState.get(domain);
+    if (!state) return;
+
+    if (err) {
+      const is429 = RATE_LIMIT_RE.test(err?.message || '');
+      const is503 = /503|service.?unavailable/i.test(err?.message || '');
+      if (is429 || is503) {
+        // ponytail: honor Retry-After before doubling — cleanest signal the server gives
+        const retryMs = _parseRetryAfter(retryAfterHeader);
+        if (retryMs && retryMs > state.delay) {
+          state.delay = Math.min(retryMs, MAX_DELAY_MS);
+        } else {
+          state.delay = Math.min(state.delay * BLOCK_BACKOFF, MAX_DELAY_MS);
+        }
+        state.consecutiveBlocks++;
+        return;
+      }
+      // other errors don't adapt delay
+      return;
+    }
+
+    // success: smooth delay toward observed latency, decay toward base
+    state.consecutiveBlocks = 0;
+    const target = Math.max(latencyMs, sameDomainDelay);
+    state.delay = Math.max(
+      sameDomainDelay,
+      Math.min((state.delay + target) / 2, MAX_DELAY_MS) * SUCCESS_DECAY,
+    );
+  }
+
+  /**
+   * Check if a domain has been abandoned (too many consecutive blocks).
+   * @param {string} url
+   * @returns {boolean}
+   */
+  function isAbandoned(url) {
+    const domain = _getDomain(url);
+    const state = domainState.get(domain);
+    return state?.consecutiveBlocks >= MAX_CONSECUTIVE_BLOCKS;
+  }
+
+  return { throttle, release, recordResult, isAbandoned };
 }
 
 // why: max 2 retries default — on a 2.7GB RAM device, 3+ retries risk OOM
