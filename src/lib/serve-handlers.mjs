@@ -291,7 +291,6 @@ export async function handleExtract(req, res) {
     });
   }
   try {
-    const cacheKey = `extract:${extractSpec}`;
     const result = await fetchAndExtract(url, extractSpec, {
       timeout: Number(query.timeout) || 15000,
     });
