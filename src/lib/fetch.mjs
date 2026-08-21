@@ -8,9 +8,54 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
 import { validateUrl, validateFinalUrl, validateRedirectUrl, redactUrl } from './ssrf.mjs';
-import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
+import { randomUA, DEFAULT_USER_AGENT, matchUAVersion } from './ua.mjs';
 import { MAX_HOPS, MAX_BODY_SIZE } from './constants.mjs';
 import { PagehaulError, SSRF_BLOCKED, FETCH_FAILED, UPSTREAM_ERROR } from './errors.mjs';
+
+// ponytail: impit client LRU — reuse clients keyed by {browser+proxy} to preserve
+// TLS connection pooling and cookie continuity across requests (Crawlee pattern).
+const _impitClients = new Map(); // key → { client, lastUsed }
+const IMPIT_CLIENT_MAX = 10;
+const _getImpitClient = (opts) => {
+  const key = `${opts.browser}:${opts.proxyUrl || ''}`;
+  const cached = _impitClients.get(key);
+  if (cached) {
+    cached.lastUsed = Date.now();
+    return cached.client;
+  }
+  if (_impitClients.size >= IMPIT_CLIENT_MAX) {
+    // evict oldest
+    let oldestKey = null,
+      oldestTime = Infinity;
+    for (const [k, v] of _impitClients) {
+      if (v.lastUsed < oldestTime) {
+        oldestTime = v.lastUsed;
+        oldestKey = k;
+      }
+    }
+    if (oldestKey) _impitClients.delete(oldestKey);
+  }
+  const client = new Impit(opts);
+  _impitClients.set(key, { client, lastUsed: Date.now() });
+  return client;
+};
+
+// ponytail: fingerprint rotation — Scrapling pattern: randomize impersonation target
+// per request so TLS fingerprints vary across a crawl (JA3 diversity).
+// Each profile creates a distinct impit client keyed by profile name.
+const IMPIT_PROFILES = ['chrome124', 'chrome131'];
+let _profileIdx = 0;
+function _nextImpitProfile() {
+  const profile = IMPIT_PROFILES[_profileIdx % IMPIT_PROFILES.length];
+  _profileIdx++;
+  return profile;
+}
+/**
+ * Reset profile rotation index (test-only).
+ */
+export function _resetImpitProfiles() {
+  _profileIdx = 0;
+}
 
 // why: undici ProxyAgent for HTTP/HTTPS proxy + SSRF connect override.
 // Declared as direct dependency (was phantom — relied on cheerio transitive).
@@ -150,7 +195,7 @@ export function fetchUltraLight(url, options = {}) {
 /** Internal implementation — called with or without proxy for fallback. */
 async function _fetchUltraLightImpl(url, options = {}) {
   const opts = {
-    browser: 'chrome124',
+    browser: options.randomizeProfile ? _nextImpitProfile() : 'chrome124',
     timeout: Number(options.timeout) || 20000,
     followRedirects: false,
   };
@@ -159,7 +204,7 @@ async function _fetchUltraLightImpl(url, options = {}) {
   // SEC-AUDIT: DNS rebinding TOCTOU — impit resolves DNS independently.
   // No custom resolver API available in impit (v0.14.3). Accept no fix until
   // upstream adds DNS pinning or custom lookup support. See SECURITY.md § DNS Rebinding.
-  const impit = new Impit(opts);
+  const impit = _getImpitClient(opts);
 
   const response = await followRedirects(url, (u) => impit.fetch(u));
   // SEC: post-fetch DNS rebinding check — defense-in-depth. impit resolves DNS
@@ -287,7 +332,7 @@ async function _fetchLightImpl(url, options = {}) {
   const hostname = new URL(url).hostname;
   await throttleRequest(hostname, options?.skipThrottle);
 
-  const ua = options.noRotateUA ? DEFAULT_USER_AGENT : randomUA();
+  const ua = options.noRotateUA ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomUA());
   const baseHeaders = {
     'User-Agent': ua,
     Accept: 'text/markdown, text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -330,10 +375,18 @@ async function _fetchLightImpl(url, options = {}) {
   // ponytail: parse Set-Cookie for cookie jar persistence across requests
   setCookies(hostname, response.headers.getSetCookie?.() || null);
   const text = await _readBodyWithLimit(response);
-  // ponytail: \x00MD: prefix — native markdown skips Readability+Turndown pipeline.
+  // ponytail: \x00 prefixes — native content types skip Readability+Turndown pipeline.
+  // text/plain (llms.txt) passes through untouched (turndown corrupts underscores in URLs).
+  // application/json gets fenced as a code block, not parsed as HTML.
   const ct = response.headers.get('content-type') || '';
   if (ct.includes('text/markdown') || ct.includes('text/x-markdown')) {
     return '\x00MD:' + text;
+  }
+  if (ct.includes('text/plain')) {
+    return '\x00TX:' + text;
+  }
+  if (ct.includes('application/json')) {
+    return '\x00JS:' + text;
   }
   return text;
 }

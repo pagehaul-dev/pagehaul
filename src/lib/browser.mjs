@@ -4,10 +4,12 @@
 // Tier 3: Chromium full, networkidle wait (~350MB RAM)
 
 import { createRequire } from 'node:module';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 const require = createRequire(import.meta.url);
 import { validateUrl, redactUrl, validatePath } from './ssrf.mjs';
-import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
+import { randomUA, DEFAULT_USER_AGENT, matchUAVersion } from './ua.mjs';
 import { selectBrowser } from './detect.mjs';
 import { createLogger } from './logger.mjs';
 // why: patchright replaces rebrowser-patches — stealth via Playwright fork, not monkey-patching
@@ -76,6 +78,40 @@ export function _untrackBrowser(b) {
   _activeBrowsers.delete(b);
 }
 
+// ─── Memory-Adaptive Admission Control ──────────────────────────────────────
+// Source: Crawl4AI MemoryAdaptiveDispatcher, Browserless health-check gate.
+// Hysteresis prevents thrashing: three thresholds with different enter/exit bands.
+const _MEM_PRESSURE_RATIO = 0.9; // ≥90% RSS → stop admitting new browser tasks
+const _MEM_CRITICAL_RATIO = 0.95; // ≥95% RSS → critical
+const _MEM_RECOVERY_RATIO = 0.85; // ≤85% RSS → resume admitting
+
+let _memoryState = 'normal'; // normal | pressure | critical
+
+/**
+ * Check if a new browser-tier job can be admitted.
+ * Uses hysteresis: enter pressure at 90%, recover at 85%.
+ * @param {number} [totalMB] - Total device RAM in MB (default: 2765 for 2.7GB)
+ * @returns {boolean} true if admission is allowed
+ */
+export function canAdmitBrowser(totalMB = 2765) {
+  const rssMB = process.memoryUsage().rss / 1024 / 1024;
+  const ratio = rssMB / totalMB;
+  if (_memoryState === 'normal') {
+    if (ratio >= _MEM_PRESSURE_RATIO) _memoryState = 'pressure';
+  } else if (_memoryState === 'pressure') {
+    if (ratio >= _MEM_CRITICAL_RATIO) _memoryState = 'critical';
+    else if (ratio <= _MEM_RECOVERY_RATIO) _memoryState = 'normal';
+  } else if (_memoryState === 'critical') {
+    if (ratio <= _MEM_RECOVERY_RATIO) _memoryState = 'normal';
+  }
+  return _memoryState !== 'critical';
+}
+
+/** @returns {'normal'|'pressure'|'critical'} Current memory gate state */
+export function getMemoryState() {
+  return _memoryState;
+}
+
 // ─── Circuit Breaker (per-engine) ─────────────────────────────────────────
 // why: prevents wasting ~200MB per Chromium launch when browser is systematically broken.
 // Per-engine Map — Chromium failing doesn't block Firefox fallback.
@@ -131,14 +167,76 @@ export {
   recordBrowserSuccess as _recordBrowserSuccess,
 };
 
+// ─── Warm-Browser Reuse Pool ────────────────────────────────────────────────
+// Source: Browserless keep-until grace timers, Crawlee browser retirement.
+// Sequential requests to the same engine reuse the live browser instance
+// instead of paying ~200MB + ~1s relaunch each time. Retires after N pages
+// to prevent RSS creep from Chromium memory leaks.
+const _WARM_POOL_TTL_MS = 30_000; // 30s idle before eviction
+const _WARM_MAX_PAGES = 50; // retire after this many pages
+const _warmPool = new Map(); // engineName → { browser, createdAt, pageCount }
+
+function _getWarmBrowser(engineName) {
+  const entry = _warmPool.get(engineName);
+  if (!entry) return null;
+  if (Date.now() - entry.createdAt > _WARM_POOL_TTL_MS) {
+    _warmPool.delete(engineName);
+    forceKillChromium(entry.browser).catch(() => {});
+    return null;
+  }
+  if (entry.pageCount >= _WARM_MAX_PAGES) {
+    _warmPool.delete(engineName);
+    forceKillChromium(entry.browser).catch(() => {});
+    return null;
+  }
+  entry.pageCount++;
+  // ponytail: take-ownership — remove from pool so concurrent callers don't get the same browser
+  _warmPool.delete(engineName);
+  return { browser: entry.browser, pageCount: entry.pageCount };
+}
+
+function _returnToPool(engineName, browser) {
+  const existing = _warmPool.get(engineName);
+  if (existing) {
+    // retire old — don't stack two browsers for same engine
+    // ponytail: untrack before killing — otherwise _activeBrowsers leaks dead references
+    _untrackBrowser(existing.browser);
+    forceKillChromium(existing.browser).catch(() => {});
+  }
+  _warmPool.set(engineName, { browser, createdAt: Date.now(), pageCount: 0 });
+}
+
+// ponytail: tracks browsers mid-graceful-close — second close escalates to SIGKILL immediately.
+const _gracefullyClosing = new Set();
+
 /**
  * Force-close a Playwright browser with timeout fallback to SIGKILL.
  * browser.close() can hang if Chromium is unresponsive (OOM, crash, modal dialog).
+ * Second concurrent close on the same browser skips graceful entirely → SIGKILL.
+ * Uses process-group kill (detached pid) so renderer children don't survive.
  * @param {import('patchright-core').Browser} browser
  * @param {number} [timeoutMs=5000] — ms before fallback kill
  */
 async function forceKillChromium(browser, timeoutMs = 5000) {
   const pid = browser.process?.()?.pid;
+  // second-close fast path: skip graceful, kill immediately
+  if (_gracefullyClosing.has(browser)) {
+    _gracefullyClosing.delete(browser);
+    if (pid) {
+      try {
+        // ponytail: process-group kill — detached Chromium spawns children in its own group
+        // killing -pid takes out the entire tree (renderers, GPU process, utility)
+        if (process.platform === 'win32') {
+          const { execFileSync } = await import('node:child_process');
+          execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
+        } else {
+          process.kill(-pid, 'SIGKILL');
+        }
+      } catch {}
+    }
+    return;
+  }
+  _gracefullyClosing.add(browser);
   try {
     await Promise.race([
       browser.close(),
@@ -147,9 +245,16 @@ async function forceKillChromium(browser, timeoutMs = 5000) {
   } catch {
     if (pid) {
       try {
-        process.kill(pid, 'SIGKILL');
+        if (process.platform === 'win32') {
+          const { execFileSync } = await import('node:child_process');
+          execFileSync('taskkill', ['/pid', String(pid), '/T', '/F'], { stdio: 'ignore' });
+        } else {
+          process.kill(-pid, 'SIGKILL');
+        }
       } catch {}
     }
+  } finally {
+    _gracefullyClosing.delete(browser);
   }
 }
 
@@ -169,6 +274,23 @@ export function triggerShutdown(logFn = (msg) => _browserLog.error(msg)) {
     }
     _activeBrowsers.clear();
   }
+}
+
+// ponytail: per-session scratch dir — isolates Chromium's /tmp writes per scrape.
+// Without this, SIGKILL skips Chrome's temp-file destructor → orphaned files accumulate.
+// Browserless documented a 125GB /tmp fill in 2 hours without this.
+function _createSessionScratch() {
+  try {
+    return mkdtempSync(join(tmpdir(), 'pagehaul-'));
+  } catch {
+    return null;
+  }
+}
+function _cleanupSessionScratch(dir) {
+  if (!dir) return;
+  try {
+    rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
+  } catch {}
 }
 
 // why: viewport emulate Android Chrome — sites serve mobile layouts
@@ -220,7 +342,18 @@ const CHROMIUM_BASE_FLAGS = [
   '--no-pings',
   '--disable-permissions-api',
   '--disable-3d-apis',
-  '--disable-features=VizDisplayCompositor',
+  // ponytail: feature-disable merge — Chromium keeps only the LAST --disable-features flag,
+  // so all features disabled by Playwright/patchright must be merged here, not appended separately.
+  '--disable-features=VizDisplayCompositor,ThirdPartyStoragePartitioning,HttpsUpgrades,OptimizationHints,Translate,AcceptCHFrame,MediaRouter,ProcessPerSiteUpToMainFrameThreshold,IsolateSandboxedIframes',
+  // SEC: --disable-component-update prevents Chromium from writing to system /tmp behind our back.
+  // On SIGKILL, Chrome's component updater destructor doesn't run → orphaned files accumulate.
+  '--disable-component-update',
+  // Scrapling-style stealth flags — anti-automation-detection hardening
+  '--disable-blink-features=AutomationControlled',
+  '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
+  '--disable-ipc-flooding-protection',
+  '--enable-features=TrustTokens,TrustTokensAlwaysAllowIssuance',
+  '--start-maximized',
   '--disable-internal-printing',
   '--disable-print-preview',
   '--disable-metrics',
@@ -287,7 +420,7 @@ export const HEAVY_BLOCK_PATTERNS = [
 
 // ─── Shared Browser Launch ──────────────────────────────────────────────────
 
-export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
+export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = null) {
   const browser = getDetectedBrowser();
   const isFirefox = browser?.engine === 'firefox';
   const chromiumPath = getChromiumPath();
@@ -309,6 +442,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
       headless: true,
       proxy: proxyOption,
       args: firefoxFlags,
+      env: env || undefined,
     });
   };
 
@@ -319,6 +453,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
       headless: true,
       proxy: proxyOption,
       args: firefoxFlags,
+      env: env || undefined,
     });
   };
 
@@ -339,6 +474,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
           headless: 'shell',
           proxy: proxyOption,
           args: chromiumFlags,
+          env: env || undefined,
         });
       },
       launchPersistentContext: async (userDataDir) => {
@@ -347,6 +483,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
           headless: 'shell',
           proxy: proxyOption,
           args: chromiumFlags,
+          env: env || undefined,
         });
       },
     });
@@ -526,7 +663,7 @@ export async function extractFromContext(context, url, opts = {}) {
     // runs on every new document, so it must be registered before page.goto().
     if (canvasNoise) await page.addInitScript(_STEALTH_SCRIPTS);
 
-    const ua = noRotateUA ? DEFAULT_USER_AGENT : randomUA();
+    const ua = noRotateUA ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomUA());
     const headers = { 'User-Agent': ua, ...customHeaders };
     await page.setExtraHTTPHeaders(headers);
 
@@ -687,7 +824,12 @@ async function launchScrape(
   let launchFlags = [...flags];
   if (blockWebrtc) launchFlags = [...launchFlags, ...WEBRTC_FLAGS];
 
-  const { engines } = _buildBrowserEngines(launchFlags, proxy || null);
+  // ponytail: per-session TMPDIR — isolates Chrome's temp writes so SIGKILL
+  // doesn't orphan files in the shared /tmp (Browserless: 125GB fill in 2 hours)
+  const scratchDir = _createSessionScratch();
+  const sessionEnv = scratchDir ? { ...process.env, TMPDIR: scratchDir } : null;
+
+  const { engines } = _buildBrowserEngines(launchFlags, proxy || null, sessionEnv);
 
   for (let idx = 0; idx < engines.length; idx++) {
     const engine = engines[idx];
@@ -711,8 +853,17 @@ async function launchScrape(
         }
         context = await engine.launchPersistentContext(userDataDir);
       } else {
-        browser = await engine.launch();
-        _trackBrowser(browser);
+        // ponytail: warm-browser reuse — check pool before cold launch (~200MB + ~1s saved)
+        const warmEntry = _getWarmBrowser(engine.name);
+        if (warmEntry) {
+          browser = warmEntry.browser;
+          _browserLog.info(
+            `${engine.name} reusing warm browser (page ${warmEntry.pageCount}/${_WARM_MAX_PAGES})`,
+          );
+        } else {
+          browser = await engine.launch();
+          _trackBrowser(browser);
+        }
         // why: incognito context isolates cookies/localStorage between scrapes —
         // prevents state leakage in batch mode.
         context = await browser.newContext();
@@ -731,6 +882,11 @@ async function launchScrape(
       });
 
       recordBrowserSuccess(engine.name);
+      // ponytail: warm-browser reuse — return to pool on success instead of closing
+      // Only for non-session browsers (session browsers have persistent contexts)
+      if (browser && !session) {
+        _returnToPool(engine.name, browser);
+      }
       return content;
     } catch (err) {
       _browserLog.error(`${engine.name} failed: ${err.message}`, { url: redactUrl(url) });
@@ -738,12 +894,18 @@ async function launchScrape(
       // Content errors (DOM too large, SSRF block) indicate the page loaded but isn't usable —
       // not that the browser engine is broken.
       if (_isInfrastructureError(err)) recordBrowserFailure(engine.name);
+      // ponytail: on error, evict warm browser for this engine (it's broken)
+      if (browser && !session) {
+        _warmPool.delete(engine.name);
+        _untrackBrowser(browser);
+        await forceKillChromium(browser).catch(() => {});
+      }
       if (idx < engines.length - 1) {
         _browserLog.warn(`${engine.name} failed, trying ${engines[idx + 1].name} fallback...`);
       }
       if (idx === engines.length - 1) throw wrapBrowserError(err);
     } finally {
-      if (browser) _untrackBrowser(browser);
+      // ponytail: close context always; browser is either in pool (success) or already killed (error)
       if (context) {
         try {
           await context.close();
@@ -756,10 +918,13 @@ async function launchScrape(
         } catch {
           // ponytail: import failure must not skip forceKillChromium below
         }
+        // ponytail: session browsers are not pooled — always close
+        if (browser) {
+          await forceKillChromium(browser);
+        }
       }
-      if (browser) {
-        await forceKillChromium(browser);
-      }
+      // non-session browsers: success → pool, error → already killed above
+      _cleanupSessionScratch(scratchDir);
     }
   }
 }

@@ -6,6 +6,7 @@
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { autoEscalate, resolveTier, validateTierHint } from './engine.mjs';
+import { canAdmitBrowser } from './browser.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
@@ -19,6 +20,49 @@ function _getCheerio() {
   return _cheerio || (_cheerio = require('cheerio'));
 }
 import { PagehaulError, SSRF_BLOCKED } from './errors.mjs';
+
+// ─── FNV-1a Hashed Visited-Set ──────────────────────────────────────────────
+// Source: Crawlee RequestDeduplicationCache.
+// Fixed-size (1M slots) direct-mapped cache. O(1) lookup, memory capped.
+// Collision overwrites (harmless cache miss, never false positive on seen URLs).
+const _FNV_SIZE = 1 << 20; // 1M slots
+const _FNV_BASIS = 0x811c9dc5;
+const _FNV_PRIME = 0x01000193;
+
+function _fnv1a(str) {
+  let h = _FNV_BASIS;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = (h * _FNV_PRIME) >>> 0;
+  }
+  return h;
+}
+
+class FnvVisitedSet {
+  constructor(size = _FNV_SIZE) {
+    this._keys = new Array(size);
+    this._size = size;
+    this._count = 0;
+  }
+
+  has(url) {
+    const idx = _fnv1a(url) % this._size;
+    return this._keys[idx] === url;
+  }
+
+  add(url) {
+    const idx = _fnv1a(url) % this._size;
+    if (this._keys[idx] === url) return false; // already present
+    const isNew = this._keys[idx] == null;
+    this._keys[idx] = url;
+    if (isNew) this._count++;
+    return true;
+  }
+
+  get size() {
+    return this._count;
+  }
+}
 
 // ponytail: memory guard — 2.7GB device; warn at 200MB RSS, hard-stop at 400MB RSS
 const MEMORY_WARN_MB = 200;
@@ -77,7 +121,61 @@ function norm(url) {
   }
 }
 
-// ponytail: extract 3 helpers to keep crawl() under 200 lines.
+// ─── Best-First Frontier Scoring ────────────────────────────────────────────
+// Source: Colly's OrderedCache, Crawlee's RequestQueue scoring.
+// Three cheap signals rank URLs by relevance. No network calls, no parsing —
+// pure string math. Keeps crawl focused on high-value pages first.
+
+/**
+ * Score a URL for crawl priority (0–1). Higher = crawl sooner.
+ * Signals: keyword relevance (40%), path depth (30%), domain authority (30%).
+ * @param {string} url - Candidate URL
+ * @param {string} seedHost - Seed URL hostname
+ * @param {string} seedPath - Seed URL pathname for keyword extraction
+ * @returns {number} Score 0–1
+ */
+export function scoreUrl(url, seedHost, seedPath) {
+  try {
+    const u = new URL(url);
+
+    // Signal 1: keyword overlap (0–1) — shared path segments with seed
+    const seedTerms = seedPath
+      .replace(/\/+$/, '')
+      .split('/')
+      .filter(Boolean)
+      .map((s) => s.toLowerCase());
+    const urlTerms = u.pathname
+      .replace(/\/+$/, '')
+      .split('/')
+      .filter(Boolean)
+      .map((s) => s.toLowerCase());
+    let keywordScore = 0;
+    if (seedTerms.length > 0) {
+      let matches = 0;
+      for (const t of urlTerms) if (seedTerms.includes(t)) matches++;
+      keywordScore = matches / seedTerms.length;
+    }
+
+    // Signal 2: path depth (0–1) — shorter = higher priority
+    const depth = urlTerms.length;
+    const depthScore = depth === 0 ? 1 : Math.max(0, 1 - depth / 8);
+
+    // Signal 3: domain authority (0–1) — seed domain > subdomain > other
+    const host = u.hostname.toLowerCase();
+    let domainScore;
+    if (host === seedHost) {
+      domainScore = 1;
+    } else if (host.endsWith('.' + seedHost)) {
+      domainScore = 0.7;
+    } else {
+      domainScore = 0.2;
+    }
+
+    return keywordScore * 0.4 + depthScore * 0.3 + domainScore * 0.3;
+  } catch {
+    return 0;
+  }
+}
 
 /**
  * Parse HTML and extract unique same-domain links.
@@ -116,16 +214,27 @@ function _extractLinks(html, url, sameDomain, seedHost) {
 }
 
 /**
- * Validate links against SSRF and enqueue valid ones into the BFS queue.
+ * Validate links against SSRF and enqueue scored entries into the frontier.
  * @param {string[]} links - Discovered links to validate
  * @param {Set<string>} visited - Normalized URLs already seen (mutated)
- * @param {Array<{url: string, depth: number}>} queue - BFS queue (mutated)
+ * @param {Array<{url: string, depth: number, score: number}>} queue - Priority frontier (mutated)
  * @param {number} depth - Current page depth
  * @param {number} maxDepth - Maximum crawl depth
+ * @param {string} seedHost - Seed hostname for scoring
+ * @param {string} seedPath - Seed pathname for scoring
  * @param {Function} log - Logger function
  * @returns {Promise<Set<string>>} Set of SSRF-blocked normalized URLs
  */
-async function _validateAndEnqueue(links, visited, queue, depth, maxDepth, log) {
+async function _validateAndEnqueue(
+  links,
+  visited,
+  queue,
+  depth,
+  maxDepth,
+  seedHost,
+  seedPath,
+  log,
+) {
   const ssrfBlocked = new Set();
   for (const link of links) {
     const n = norm(link);
@@ -138,7 +247,8 @@ async function _validateAndEnqueue(links, visited, queue, depth, maxDepth, log) 
       continue;
     }
     if (depth + 1 <= maxDepth && queue.length < 60_000) {
-      queue.push({ url: link, depth: depth + 1 });
+      const score = scoreUrl(link, seedHost, seedPath);
+      queue.push({ url: link, depth: depth + 1, score });
     }
   }
   return ssrfBlocked;
@@ -147,17 +257,31 @@ async function _validateAndEnqueue(links, visited, queue, depth, maxDepth, log) 
 /**
  * Save crawl state to checkpoint file.
  * @param {string} cpPath - Checkpoint file path
- * @param {Array<{url: string, depth: number}>} queue - BFS queue
+ * @param {Array<{url: string, depth: number, score: number}>} frontier - Priority frontier
  * @param {Set<string>} visited - Visited URLs
  * @param {object[]} results - Crawled page results
- * @param {number} head - Current BFS head pointer
+ * @param {number} head - Ignored (kept for checkpoint format compat)
  * @param {string} seedUrl - Seed URL for metadata
  * @param {number} maxDepth - Max depth for metadata
  * @param {number} maxPages - Max pages for metadata
  */
-function _saveCheckpointState(cpPath, queue, visited, results, head, seedUrl, maxDepth, maxPages) {
+function _saveCheckpointState(
+  cpPath,
+  frontier,
+  visited,
+  results,
+  head,
+  seedUrl,
+  maxDepth,
+  maxPages,
+) {
   saveCheckpoint(cpPath, {
-    queue: queue.map((q) => ({ url: q.url, depth: q.depth })),
+    queue: frontier.map((q) => ({
+      url: q.url,
+      depth: q.depth,
+      retries: q.retries || 0,
+      score: q.score ?? 0,
+    })),
     visited: [...visited],
     results,
     head,
@@ -207,7 +331,6 @@ export async function* crawl(seedUrl, opts = {}) {
   const limiter = throttleDelay
     ? createDomainRateLimiter({
         sameDomainDelay: throttleDelay,
-        diffDomainDelay: Math.min(500, throttleDelay),
         maxConcurrent,
       })
     : null;
@@ -254,18 +377,19 @@ export async function* crawl(seedUrl, opts = {}) {
   }
 
   const seedHost = new URL(seedUrl).hostname;
+  const seedPath = new URL(seedUrl).pathname;
 
-  // BFS state — memory-bounded by design:
+  // Priority frontier — memory-bounded by design:
   //   visited:  capped at 50K unique URLs (~5MB) — ceiling enforced at line ~186
-  //   queue:    grows to visited.size in worst case (~12MB at 60K entries)
+  //   frontier: grows to visited.size in worst case (~18MB at 60K scored entries)
   //   results:  capped at 200 entries on checkpoint save (~100MB worst case)
-  //   Combined worst case: ~117MB — well within 2.7GB RAM budget
-  const visited = new Set();
-  const queue = [{ url: seedUrl, depth: 0 }];
-  let head = 0;
+  //   Combined worst case: ~123MB — well within 2.7GB RAM budget
+  const visited = new FnvVisitedSet();
+  const frontier = [{ url: seedUrl, depth: 0, retries: 0, score: 1 }];
   let pagesFetched = 0;
   /** @type {object[]} */
   const results = [];
+  const MAX_URL_RETRIES = 2; // ponytail: per-URL reclaim cap — prevents infinite retry loops
 
   // Checkpoint restore: if a valid checkpoint exists, resume from saved state
   let cpPath = null;
@@ -279,37 +403,35 @@ export async function* crawl(seedUrl, opts = {}) {
   if (cpPath) {
     const restored = loadCheckpoint(cpPath);
     if (restored) {
-      queue.length = 0;
+      frontier.length = 0;
       // SEC-066: restore depth from checkpoint — v1 lost depth, v2 stores {url, depth}
-      queue.push(
-        ...restored.queue.map((entry) =>
-          typeof entry === 'string' ? { url: entry, depth: 0 } : entry,
-        ),
+      frontier.push(
+        ...restored.queue.map((entry) => {
+          if (typeof entry === 'string') return { url: entry, depth: 0, score: 0 };
+          return { ...entry, score: entry.score ?? scoreUrl(entry.url, seedHost, seedPath) };
+        }),
       );
       for (const normalized of restored.visited) visited.add(normalized);
-      head = restored.head;
       pagesFetched = restored.results.length;
       results.push(...restored.results);
       log(
-        `[checkpoint] restored from ${cpPath} — head=${head}, visited=${visited.size}, pages=${pagesFetched}`,
+        `[checkpoint] restored from ${cpPath} — frontier=${frontier.length}, visited=${visited.size}, pages=${pagesFetched}`,
       );
     }
   }
 
   visited.add(norm(seedUrl));
 
-  while (head < queue.length && pagesFetched < maxPages) {
+  while (frontier.length > 0 && pagesFetched < maxPages) {
     // why: safety ceiling — prevents unbounded memory growth from dedup set on link-heavy sites
     if (visited.size > 50000) {
       log('[crawl] dedup ceiling reached (50K unique URLs), stopping discovery');
       break;
     }
-    const { url, depth } = queue[head++];
-    // ponytail: compact queue every 1000 entries — V8 won't shrink push-grown arrays
-    if (head > 1000 && head % 1000 === 0) {
-      queue.splice(0, head);
-      head = 0;
-    }
+    // ponytail: O(n log n) sort on dequeue — frontier grows ~20-50 entries per page on typical
+    // sites, so sort cost is negligible vs network latency. Replace with a heap if profiling shows it matters.
+    frontier.sort((a, b) => b.score - a.score);
+    const { url, depth, retries = 0, score } = frontier.shift();
 
     // SSRF: defense-in-depth — validate before every fetch
     if (!(await validateUrl(url))) {
@@ -334,21 +456,53 @@ export async function* crawl(seedUrl, opts = {}) {
     // Fetch the page via autoEscalate (routes through all tiers up to maxTierIdx)
     const requestedTierIdx = resolveTier(url, tierHint);
     const maxTierIdx = Math.min(requestedTierIdx, effectiveMaxTierIdx);
+    // ponytail: skip abandoned domains — too many consecutive 429/503s
+    if (limiter?.isAbandoned?.(url)) {
+      log(`[crawl] skipping abandoned domain: ${redactUrl(url)}`);
+      continue;
+    }
     if (limiter) await limiter.throttle(url);
     let html;
+    const _fetchStart = Date.now();
     // SEC: track browser-tier fetches for cross-crawl memory estimation
     const isBrowserTier = maxTierIdx >= 2;
-    if (isBrowserTier) activeBrowserCrawls++;
+    // ponytail: memory gate — cap to HTTP tiers when RSS is critical
+    const effectiveMaxTier = canAdmitBrowser() ? maxTierIdx : Math.min(maxTierIdx, 1);
+    if (isBrowserTier && effectiveMaxTier < maxTierIdx) {
+      log(`[crawl] memory pressure — capping to HTTP tiers for ${redactUrl(url)}`);
+    }
+    if (isBrowserTier && effectiveMaxTier >= 2) activeBrowserCrawls++;
     try {
-      html = await _autoEscalate(url, { skipThrottle: true }, { log, maxTierIdx });
+      html = await _autoEscalate(
+        url,
+        { skipThrottle: true },
+        { log, maxTierIdx: effectiveMaxTier },
+      );
+      if (limiter?.recordResult) {
+        limiter.recordResult(url, Date.now() - _fetchStart);
+      }
     } catch (err) {
-      log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message}`);
+      if (limiter?.recordResult) {
+        limiter.recordResult(url, Date.now() - _fetchStart, err);
+      }
+      // ponytail: reclaim — push back into queue with incremented retry count
+      // Source: Crawlee ThrottlingRequestManager. 429-held retries don't count against maxRetries.
+      if (retries < MAX_URL_RETRIES) {
+        frontier.push({ url, depth, retries: retries + 1, score });
+        log(
+          `[crawl] fetch failed: ${redactUrl(url)} — reclaiming (retry ${retries + 1}/${MAX_URL_RETRIES})`,
+        );
+      } else {
+        log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message} (retries exhausted)`);
+      }
       continue;
     } finally {
       // ponytail: finally catches server-abandoned crawls (deadline kills generator mid-await, skipping catch)
       if (isBrowserTier) activeBrowserCrawls--;
+      // ponytail: release MUST be in finally — catch does `continue` which skipped the old location,
+      // leaking a throttle slot per failure and stalling the crawl after maxConcurrent failures.
+      if (limiter) limiter.release();
     }
-    if (limiter) limiter.release();
 
     pagesFetched++;
 
@@ -367,14 +521,23 @@ export async function* crawl(seedUrl, opts = {}) {
       log(`[crawl] WARNING: high memory usage (${rssMB}MB RSS + ${chromiumMB}MB chromium)`);
       // Flush checkpoint to disk when memory is high — prevents accumulated results from OOMing
       if (checkpoint && cpPath && results.length > 0) {
-        _saveCheckpointState(cpPath, queue, visited, results, head, seedUrl, maxDepth, maxPages);
+        _saveCheckpointState(cpPath, frontier, visited, results, 0, seedUrl, maxDepth, maxPages);
         log(`[checkpoint] flushed at ${rssMB}MB RSS — ${results.length} results saved`);
         results.length = 0; // ponytail: clear after flush — prevents unbounded accumulation
       }
     }
 
     const links = _extractLinks(html, url, sameDomain, seedHost);
-    const ssrfBlocked = await _validateAndEnqueue(links, visited, queue, depth, maxDepth, log);
+    const ssrfBlocked = await _validateAndEnqueue(
+      links,
+      visited,
+      frontier,
+      depth,
+      maxDepth,
+      seedHost,
+      seedPath,
+      log,
+    );
 
     const filteredLinks = links.filter((l) => !ssrfBlocked.has(norm(l)));
     // SEC-068: truncate HTML to 500KB to prevent memory blowup on large pages
@@ -387,14 +550,14 @@ export async function* crawl(seedUrl, opts = {}) {
 
     // Checkpoint save: every checkpointInterval pages
     if (checkpoint && cpPath && pagesFetched % checkpointInterval === 0) {
-      _saveCheckpointState(cpPath, queue, visited, results, head, seedUrl, maxDepth, maxPages);
-      log(`[checkpoint] saved at page ${pagesFetched} — head=${head}`);
+      _saveCheckpointState(cpPath, frontier, visited, results, 0, seedUrl, maxDepth, maxPages);
+      log(`[checkpoint] saved at page ${pagesFetched} — frontier=${frontier.length}`);
     }
 
     yield result;
 
     // Delay between requests (not after the last page)
-    if (head < queue.length && pagesFetched < maxPages) {
+    if (frontier.length > 0 && pagesFetched < maxPages) {
       await new Promise((r) => setTimeout(r, delay));
     }
   }

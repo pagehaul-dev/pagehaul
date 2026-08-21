@@ -577,8 +577,39 @@ async function formatJson({ $, html, url, metadata }) {
  * @param {boolean} [opts.showMetadata] - Include YAML front matter
  * @returns {string} Markdown text
  */
+// ponytail: content pruning — strip nav/footer/aside/breadcrumbs before Readability.
+// Source: Firecrawl removeUnwantedElements.ts (AGPL-3.0, pattern reimplementation).
+// Critical: if pruned result is empty, re-derive without pruning (over-aggressive protection).
+const _PRUNE_SELECTORS =
+  'nav, footer, aside, header, .sidebar, .breadcrumb, .breadcrumbs, .menu, .navigation, [role="navigation"], [role="banner"], [role="contentinfo"]';
+
+function _pruneNonContent(html) {
+  const $ = _getCheerio().load(html);
+  $(_PRUNE_SELECTORS).remove();
+  return $.html();
+}
+
 async function formatMarkdown({ $, html, url, metadata, showMetadata }) {
-  const article = await extractReadable(html, url);
+  // ponytail: try pruned extraction first — strips nav/footer/breadcrumbs before Readability.
+  // If result is empty, re-derive without pruning (over-aggressive removal protection).
+  const prunedHtml = _pruneNonContent(html);
+  const article = await extractReadable(prunedHtml, url);
+  if (article?.content && !_isArticleEmpty(article)) {
+    // why: parse pruned HTML for link footer — original $ may have nav links we just removed
+    const $pruned = _getCheerio().load(prunedHtml);
+    return _buildMarkdown({ article, $: $pruned, html: prunedHtml, url, metadata, showMetadata });
+  }
+  // fallback: no pruning — protects against over-aggressive removal
+  const articleRaw = article?.content ? article : await extractReadable(html, url);
+  return _buildMarkdown({ article: articleRaw, $, html, url, metadata, showMetadata });
+}
+
+function _isArticleEmpty(article) {
+  const text = (article.textContent || '').replace(/\s+/g, '').trim();
+  return text.length < 50;
+}
+
+function _buildMarkdown({ article, $, html, url, metadata, showMetadata }) {
   let markdown = '';
   // why: --metadata adds YAML front matter for LLM context; off by default
   if (showMetadata) markdown += buildFrontMatter(article, metadata) + '\n\n';
@@ -634,6 +665,28 @@ async function formatMarkdown({ $, html, url, metadata, showMetadata }) {
   return markdown;
 }
 
+// ponytail: citation-style markdown — rewrites [text](url) → text⟨n⟩
+// with a deduplicated ## References section. Token-efficient for LLM consumers.
+// Source: Crawl4AI markdown_generation_strategy.py (Apache-2.0, pattern reimplementation)
+const _LINK_RE = /\[([^\]]+)\]\(([^)]+)\)/g;
+async function formatCitation(opts) {
+  const markdown = await formatMarkdown(opts);
+  const refs = new Map(); // url → { num, text }
+  let counter = 0;
+  const result = markdown.replace(_LINK_RE, (match, text, href) => {
+    if (!refs.has(href)) {
+      counter++;
+      refs.set(href, { num: counter, text });
+    }
+    return `${text}⟨${refs.get(href).num}⟩`;
+  });
+  if (refs.size === 0) return result;
+  const refList = [...refs.entries()]
+    .map(([url, { num, text }]) => `${num}. [${text}](${url})`)
+    .join('\n');
+  return result + `\n\n## References\n\n${refList}`;
+}
+
 /**
  * Format scraped HTML into the requested output format.
  * Dispatches to formatMarkdown, cleanHtml, or formatJson.
@@ -653,6 +706,17 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
   // We must strip BEFORE _stripControlChars runs (i.e., at formatOutput entry).
   if (html.startsWith('\x00MD:')) {
     html = html.slice(4); // strip null + "MD:" — full prefix removal
+  }
+  // ponytail: text/plain passthrough — llms.txt, robots.txt, etc. pass untouched.
+  // Turndown corrupts underscores in URLs and aggressively wraps text into <p>/<ul>.
+  if (html.startsWith('\x00TX:')) {
+    return _stripControlChars(html.slice(4));
+  }
+  // ponytail: application/json fence — JSON is not HTML, don't run Readability on it.
+  if (html.startsWith('\x00JS:')) {
+    const raw = html.slice(4);
+    const output = format === 'json' ? raw : '```json\n' + raw + '\n```';
+    return _stripControlChars(output);
   }
   // Size gate — prevent memory amplification from oversized single-page HTML
   if (html.length > 5_000_000) {
@@ -674,9 +738,19 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
   const $ = _getCheerio().load(html);
   const metadata = extractMetadataFrom$({ $ });
 
-  const output = await { markdown: formatMarkdown, html: cleanHtmlFrom$, json: formatJson }[
-    format || 'markdown'
-  ]({ $, html, url, metadata, showMetadata });
+  const formatMap = {
+    markdown: formatMarkdown,
+    html: cleanHtmlFrom$,
+    json: formatJson,
+    citation: formatCitation,
+  };
+  const output = await (formatMap[format] || formatMap.markdown)({
+    $,
+    html,
+    url,
+    metadata,
+    showMetadata,
+  });
   return _stripControlChars(output);
 }
 

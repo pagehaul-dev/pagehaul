@@ -17,6 +17,101 @@ import { getCached, setCache } from './cache.mjs';
 
 const MAX_FIELDS = 37;
 
+// ─── Adaptive Element Relocation ────────────────────────────────────────────
+// Source: Scrapling's auto_match — element fingerprints survive site redesigns.
+// When a CSS selector returns empty, scan candidates by similarity score.
+// Three signals: tag match (50%), class overlap (30%), attribute overlap (20%).
+const _SIMILARITY_THRESHOLD = 0.35;
+
+/**
+ * Extract structural hints from a CSS selector for fingerprinting.
+ * Pulls tag name, class names, and id from simple selectors (not combinators).
+ * @param {string} selector - CSS selector string
+ * @returns {{ tag?: string, classes: string[], id?: string }}
+ */
+export function _fingerprintFromSelector(selector) {
+  const result = { classes: [], id: undefined, tag: undefined };
+  // take the rightmost simple selector (after last combinator)
+  const simple =
+    selector
+      .split(/[>+~\s]+/)
+      .pop()
+      ?.trim() || selector;
+  // strip pseudo-classes/elements and attribute selectors for tag/class extraction
+  const cleaned = simple.replace(/:[^:]+(?=\s*$)/, '').replace(/\[[^\]]*\]/g, '');
+  // extract id
+  const idMatch = cleaned.match(/#([a-zA-Z0-9_-]+)/);
+  if (idMatch) result.id = idMatch[1];
+  // extract classes
+  const classMatches = cleaned.matchAll(/\.([a-zA-Z0-9_-]+)/g);
+  for (const m of classMatches) result.classes.push(m[1]);
+  // extract tag (first identifier that's not . or #)
+  const tagMatch = cleaned
+    .replace(/#[^#.]+/g, '')
+    .replace(/\.([^.]+)/g, '')
+    .match(/^([a-zA-Z][a-zA-Z0-9]*)/);
+  if (tagMatch) result.tag = tagMatch[1].toLowerCase();
+  return result;
+}
+
+/**
+ * Compute similarity between a fingerprint and a cheerio element (0–1).
+ * @param {{ tag?: string, classes: string[], id?: string }} fp - Selector fingerprint
+ * @param {Object} el - Cheerio element
+ * @returns {number} Similarity score 0–1
+ */
+function _elementSimilarity(fp, el) {
+  const elTag = (el.tagName || el.name || '').toLowerCase();
+  const elClasses = (el.attribs?.class || '').split(/\s+/).filter(Boolean);
+  const elId = el.attribs?.id;
+
+  // Signal 1: tag match (50%)
+  const tagScore = fp.tag && elTag ? (fp.tag === elTag ? 1 : 0) : 0.5;
+
+  // Signal 2: class overlap (30%) — Jaccard-ish on expected vs actual
+  let classScore;
+  if (fp.classes.length > 0 || elClasses.length > 0) {
+    const fpSet = new Set(fp.classes);
+    let overlap = 0;
+    for (const c of elClasses) if (fpSet.has(c)) overlap++;
+    const union = fpSet.size + elClasses.length - overlap;
+    classScore = union > 0 ? overlap / union : 0;
+  } else {
+    classScore = 0.5; // neither has classes — neutral
+  }
+
+  // Signal 3: id match (20%)
+  const idScore = fp.id && elId ? (fp.id === elId ? 1 : 0) : fp.id || elId ? 0 : 0.5;
+
+  return tagScore * 0.5 + classScore * 0.3 + idScore * 0.2;
+}
+
+/**
+ * Adaptive relocation — when a selector fails, find the best matching element
+ * by scanning candidates and scoring by fingerprint similarity.
+ * @param {string} selector - The failed CSS selector
+ * @param {Object} $ - Loaded cheerio instance
+ * @returns {{ el: Object|null, score: number }} Best match and its similarity score
+ */
+export function adaptiveRelocate(selector, $) {
+  const fp = _fingerprintFromSelector(selector);
+  // candidates: filter by tag if known, otherwise scan all elements
+  const candidates = fp.tag ? $(fp.tag).toArray() : $('*').toArray();
+  let best = null;
+  let bestScore = 0;
+  for (const el of candidates) {
+    const s = _elementSimilarity(fp, el);
+    if (s > bestScore) {
+      bestScore = s;
+      best = el;
+    }
+  }
+  if (best && bestScore >= _SIMILARITY_THRESHOLD) {
+    return { el: $(best), score: bestScore };
+  }
+  return { el: null, score: 0 };
+}
+
 // ponytail: named presets — sugar over raw specs for common extraction patterns.
 // Each maps a preset name to an extraction spec string.
 const EXTRACTOR_PRESETS = {
@@ -166,7 +261,12 @@ export function extractStructured(html, spec, url) {
   const fields = {};
 
   for (const { field, selector, attr } of plan) {
-    const el = $(selector).first();
+    let el = $(selector).first();
+    // ponytail: adaptive relocation — when selector fails, fingerprint-scan for closest match
+    if (el.length === 0) {
+      const { el: best } = adaptiveRelocate(selector, $);
+      if (best) el = best;
+    }
     if (el.length === 0) {
       fields[field] = { value: null, selector, offset: -1 };
       continue;
@@ -212,5 +312,121 @@ export function extractStructured(html, spec, url) {
   return {
     fields,
     meta: { url, fieldCount: plan.length },
+  };
+}
+
+// ─── Schema-Driven Extraction ───────────────────────────────────────────────
+// Source: Firecrawl extract endpoint, ScrapeGraphAI schema-based extraction.
+// JSON schema defines fields with fallback selectors, defaults, and type coercion.
+// Schema: { fields: [{ name, selectors: ['h1', '.title'], attr, default, type }] }
+
+/**
+ * Validate a JSON extraction schema.
+ * @param {Object} schema - Schema object with `fields` array
+ * @throws {PagehaulError} If schema is invalid
+ */
+function _validateSchema(schema) {
+  if (!schema || typeof schema !== 'object' || !Array.isArray(schema.fields)) {
+    throw new PagehaulError(EXTRACTION_FAILED, 'Schema must have a `fields` array');
+  }
+  if (schema.fields.length > MAX_FIELDS) {
+    throw new PagehaulError(
+      EXTRACTION_FAILED,
+      `Schema exceeds ${MAX_FIELDS} fields (got ${schema.fields.length})`,
+    );
+  }
+  for (const [i, f] of schema.fields.entries()) {
+    if (!f.name || typeof f.name !== 'string') {
+      throw new PagehaulError(EXTRACTION_FAILED, `Field ${i}: name is required`);
+    }
+    if (!Array.isArray(f.selectors) || f.selectors.length === 0) {
+      throw new PagehaulError(
+        EXTRACTION_FAILED,
+        `Field "${f.name}": selectors must be non-empty array`,
+      );
+    }
+    for (const s of f.selectors) {
+      if (typeof s !== 'string' || s.length > 200) {
+        throw new PagehaulError(
+          EXTRACTION_FAILED,
+          `Field "${f.name}": invalid selector "${String(s).slice(0, 30)}"`,
+        );
+      }
+    }
+  }
+}
+
+/**
+ * Extract structured data using a JSON schema with fallback selectors.
+ * Tries selectors in order; first match wins. Supports default values and type coercion.
+ * @param {string} html - Raw HTML
+ * @param {Object} schema - { fields: [{ name, selectors, attr?, default?, type? }] }
+ * @param {string} url - Source URL
+ * @returns {Object} Extracted data with source attribution
+ */
+export function extractWithSchema(html, schema, url) {
+  if (!html) throw new PagehaulError(EXTRACTION_FAILED, 'HTML content is required');
+  _validateSchema(schema);
+
+  const $ = _getCheerio().load(html);
+  const fields = {};
+
+  for (const field of schema.fields) {
+    const { name, selectors, attr = 'text', default: def = null, type } = field;
+    let value = null;
+    let matchedSelector = null;
+
+    // try selectors in order — first match wins
+    for (const selector of selectors) {
+      let el = $(selector).first();
+      // ponytail: adaptive relocation on each fallback selector
+      if (el.length === 0) {
+        const { el: best } = adaptiveRelocate(selector, $);
+        if (best) el = best;
+      }
+      if (el.length === 0) continue;
+
+      if (attr === 'text') {
+        value = el.text().replace(/\s+/g, ' ').trim();
+      } else if (attr === 'html') {
+        const raw = $.html(el).trim();
+        const $frag = _getCheerio().load(raw);
+        $frag('script, style, noscript, iframe, object, embed').remove();
+        $frag('*').each((_, e) => {
+          for (const a of Object.keys(e.attribs || {})) {
+            if (/^on/i.test(a)) $frag(e).removeAttr(a);
+          }
+        });
+        value = $frag('body').html() || $frag.html();
+      } else {
+        value = el.attr(attr) || null;
+      }
+      matchedSelector = selector;
+      break;
+    }
+
+    // apply default if no match
+    if (value === null || value === '') value = def;
+
+    // type coercion
+    if (value !== null && type) {
+      if (type === 'number') {
+        const n = Number(value);
+        value = isNaN(n) ? def : n;
+      } else if (type === 'boolean') {
+        value = !['false', '0', 'no', ''].includes(String(value).toLowerCase());
+      } else if (type === 'array') {
+        value = Array.isArray(value) ? value : [value];
+      } else {
+        value = String(value);
+      }
+    }
+
+    fields[name] = { value, selector: matchedSelector || selectors[0], offset: -1 };
+  }
+
+  return {
+    fields,
+    meta: { url, fieldCount: schema.fields.length, schema: true },
   };
 }

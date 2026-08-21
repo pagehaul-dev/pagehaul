@@ -14,6 +14,7 @@ HTTP: serve.mjs → serve-handlers.mjs → [handleScrape|handleCrawl|handleExtra
 MCP: lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 Shared constants: constants.mjs (MAX_HOPS, MAX_BODY_SIZE)
 format.mjs → readability-worker.mjs (worker thread, 10s timeout)
+crawl.mjs → best-first frontier (scoreUrl priority scoring, not BFS)
 ```
 
 ## Hard Rules
@@ -92,6 +93,13 @@ pagehaul session-list                              # List session directories
 - **Format validation before fetch**: `scrapeUrl` validates `format` and `tier` arguments before making any network calls — fail-fast prevents wasting fetch + browser resources on invalid input.
 - **Cookie jar toggle**: `PAGEHAUL_COOKIE_JAR_ENABLE=0` disables the light-tier cookie jar entirely for multi-user server isolation. Default: enabled.
 - **Chromium version logging**: Logs to stderr only (not stdout) to avoid corrupting CLI JSON output and MCP JSON-RPC. First-launch only.
+- **Warm-pool take-ownership**: `_getWarmBrowser` removes the entry from `_warmPool` on retrieval — two concurrent scrapes must never share the same browser. Never return a warm browser to the pool on error path (kill it, untrack it).
+- **Crawl is best-first, not BFS**: `crawl.mjs` uses a priority-scored frontier (`scoreUrl`), not a plain queue. URLs are scored by keyword overlap (40%), path depth (30%), and domain authority (30%). Dequeue sorts on each iteration — no need to presort.
+- **Adaptive relocation threshold**: `adaptiveRelocate` in `extract.mjs` uses `_SIMILARITY_THRESHOLD = 0.35`. Below this, the match is too weak to trust. Adjust with caution — too low causes false positives on unrelated elements.
+- **Schema extraction**: `extractWithSchema` takes a JSON `{ fields: [{ name, selectors, attr?, default?, type? }] }`. Adaptive relocation runs on each fallback selector. Types: `string`, `number`, `boolean`, `array`.
+- **Session identity error scoring**: `session-identity.mjs` (`createSession`/`SessionPool`) retires sessions after `maxErrorScore` (default 3) or `maxUsage` (default 50). `markBad()` increments score; `markGood()` decays by 0.5. Retired sessions are never reused.
+- **`--format=citation`**: Citation-style markdown — rewrites `[text](url)` → `text⟨n⟩` with a deduplicated `## References` footer. Token-efficient for LLM consumers.
+- **Content pruning fallback**: `formatMarkdown` in `format.mjs` strips nav/footer/aside before Readability. If result is empty (<50 chars), re-derives without pruning — over-aggressive protection.
 
 ## References
 
