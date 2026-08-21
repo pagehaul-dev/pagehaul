@@ -6,6 +6,7 @@
 import { fetchUltraLight, fetchLight } from './fetch.mjs';
 import { launchBrowser } from './browser.mjs';
 import { assessContentQuality } from './quality.mjs';
+import { detectWaf } from './waf.mjs';
 import { withRetry } from './retry.mjs';
 import { redactUrl } from './ssrf.mjs';
 import { PagehaulError, INVALID_TIER, TIER_EXCEEDED } from './errors.mjs';
@@ -69,6 +70,7 @@ export function getRetryCount(tier) {
 export async function autoEscalate(url, options = {}, { log = () => {}, maxTierIdx = 3 } = {}) {
   const tiers = TIER_ORDER.slice(0, maxTierIdx + 1);
   const tierErrors = [];
+  let cfRetried = false; // ponytail: one-shot CF retry — prevents infinite loop
 
   for (let idx = 0; idx < tiers.length; idx++) {
     const tier = tiers[idx];
@@ -81,6 +83,16 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
       const elapsed = Date.now() - tierStart;
 
       const quality = assessContentQuality(html);
+      // ponytail: WAF detection — skip wasting browser launch on known WAF-blocked pages
+      const waf = detectWaf(html);
+      if (waf?.detected) {
+        log(`[auto] WAF detected: ${waf.vendor} — skipping to browser tier`);
+        const nextBrowserIdx = tiers.findIndex((t) => t === 'balanced');
+        if (nextBrowserIdx > idx) {
+          idx = nextBrowserIdx - 1; // -1 because the loop will increment
+          continue;
+        }
+      }
       // why: lower bar for balanced — browser already rendered, hasRealContent (500+ chars) suffices
       if (quality.qualityPassed || (tier === 'balanced' && quality.hasRealContent)) {
         log(
@@ -88,8 +100,29 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
         );
         return html;
       }
-      // why: CAPTCHA detected — escalating won't help, site is actively challenging us
+      // why: CAPTCHA detected — Cloudflare sometimes serves challenge first, real page on retry
       if (quality.captchaDetected) {
+        if (
+          quality.captchaType === 'Cloudflare Turnstile' &&
+          !cfRetried &&
+          (tier === 'ultralight' || tier === 'light')
+        ) {
+          log(`[auto] CF challenge on ${tier}, retrying in 5s...`);
+          cfRetried = true;
+          await new Promise((r) => setTimeout(r, 5000));
+          try {
+            const retryHtml = await withRetry(() => fetchFn(url, options), tier, 1);
+            const retryQuality = assessContentQuality(retryHtml);
+            if (retryQuality.qualityPassed) {
+              log(
+                `[auto] CF retry OK — ${retryHtml.length} chars, score ${retryQuality.contentScore}`,
+              );
+              return retryHtml;
+            }
+          } catch {
+            // ponytail: retry failure is non-fatal — fall through to escalation
+          }
+        }
         log(`[auto] CAPTCHA detected (${quality.captchaType}), skipping escalation`);
         return html;
       }
@@ -133,7 +166,10 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
 export function resolveTier(url, tierHint = {}) {
   try {
     const hostname = new URL(url).hostname;
-    const tierName = tierHint[hostname] ?? tierHint['*'];
+    const tierName =
+      tierHint[hostname] ??
+      Object.keys(tierHint).find((k) => hostname.endsWith('.' + k)) ??
+      tierHint['*'];
     if (tierName) {
       const idx = TIER_ORDER.indexOf(tierName);
       return idx >= 0 ? idx : 3;

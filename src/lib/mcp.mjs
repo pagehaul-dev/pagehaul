@@ -167,8 +167,14 @@ const TOOLS = [
           description:
             'Extraction spec in field=selector|attr format, comma-separated (e.g. "title=h1|text,price=.price|text")',
         },
+        preset: {
+          type: 'string',
+          description:
+            'Named preset: "article", "product", or "metadata". Overrides spec if provided.',
+          enum: ['article', 'product', 'metadata'],
+        },
       },
-      required: ['url', 'spec'],
+      required: ['url'],
     },
     outputSchema: {
       type: 'object',
@@ -421,12 +427,13 @@ const TOOL_HANDLERS = {
   },
 
   extract: async (args, id) => {
-    if (!args.spec) {
+    const spec = args.preset || args.spec;
+    if (!spec) {
       return rpcResult(id, {
         content: [
           {
             type: 'text',
-            text: 'Error: spec parameter is required — use field=selector|attr format',
+            text: 'Error: provide either spec (field=selector|attr) or preset (article|product|metadata)',
           },
         ],
         isError: true,
@@ -436,7 +443,7 @@ const TOOL_HANDLERS = {
       const { fetchAndExtract } = await import('./extract.mjs');
       const blocked = await _ssrfGuard(args.url, id);
       if (blocked) return blocked;
-      const result = await fetchAndExtract(args.url, args.spec);
+      const result = await fetchAndExtract(args.url, spec);
       return rpcResult(id, {
         content: [{ type: 'text', text: _frameContent(JSON.stringify(result)) }],
       });
