@@ -145,9 +145,12 @@ async function resolveAndCheck(hostname) {
   if (existing) return existing;
   const promise = _resolveAndCheckInner(hostname);
   _dnsInflight.set(hostname, promise);
+  // ponytail: safety TTL — if promise never settles (hung DNS), entry leaks forever
+  const safetyTimer = setTimeout(() => _dnsInflight.delete(hostname), 30_000);
   try {
     return await promise;
   } finally {
+    clearTimeout(safetyTimer);
     _dnsInflight.delete(hostname);
   }
 }

@@ -60,6 +60,32 @@ function assertNotBinary(response) {
   }
 }
 
+// ponytail: shared streaming body read — enforces size limit on actual bytes, not Content-Length.
+// Used by both fetchUltraLight (impit) and fetchLight (native fetch).
+async function _readBodyWithLimit(response) {
+  const cl = parseInt(response.headers.get('content-length') || '0', 10);
+  if (cl > MAX_BODY_SIZE) throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
+  assertNotBinary(response);
+  const reader = response.body?.getReader?.();
+  if (reader) {
+    let totalBytes = 0;
+    const chunks = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.length;
+      if (totalBytes > MAX_BODY_SIZE)
+        throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
+      chunks.push(value);
+    }
+    return new TextDecoder().decode(Buffer.concat(chunks));
+  }
+  const text = await response.text();
+  if (text.length > MAX_BODY_SIZE)
+    throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
+  return text;
+}
+
 /**
  * Follow redirect chain with per-hop SSRF validation.
  * Extracted so fetch.mjs and robots.mjs share the same redirect + SSRF logic.
@@ -142,30 +168,8 @@ async function _fetchUltraLightImpl(url, options = {}) {
   if (response.url && !(await validateFinalUrl(response.url))) {
     throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: final URL ${redactUrl(response.url)}`);
   }
-  const cl = parseInt(response.headers.get('content-length') || '0', 10);
-  if (cl > MAX_BODY_SIZE) throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
-  assertNotBinary(response);
-  // SEC: streaming body read — Content-Length can be spoofed, so we enforce
-  // the size limit on actual bytes received, not the declared length.
-  const reader = response.body?.getReader?.();
-  if (reader) {
-    let totalBytes = 0;
-    const chunks = [];
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      totalBytes += value.length;
-      if (totalBytes > MAX_BODY_SIZE)
-        throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
-      chunks.push(value);
-    }
-    return new TextDecoder().decode(Buffer.concat(chunks));
-  }
-  // ponytail: fallback if body.getReader unavailable (impit Response wrapping)
-  const text = await response.text();
-  if (text.length > MAX_BODY_SIZE)
-    throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
-  return text;
+  const body = await _readBodyWithLimit(response);
+  return body;
 }
 
 // ─── Client Hints (Tier 1 only) ─────────────────────────────────────────────
@@ -325,29 +329,7 @@ async function _fetchLightImpl(url, options = {}) {
   });
   // ponytail: parse Set-Cookie for cookie jar persistence across requests
   setCookies(hostname, response.headers.getSetCookie?.() || null);
-  // SEC: streaming body read — Content-Length can be spoofed, enforce limit on actual bytes
-  const cl = parseInt(response.headers.get('content-length') || '0', 10);
-  if (cl > MAX_BODY_SIZE) throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
-  assertNotBinary(response);
-  const reader = response.body?.getReader?.();
-  let text;
-  if (reader) {
-    let totalBytes = 0;
-    const chunks = [];
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      totalBytes += value.length;
-      if (totalBytes > MAX_BODY_SIZE)
-        throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
-      chunks.push(value);
-    }
-    text = new TextDecoder().decode(Buffer.concat(chunks));
-  } else {
-    text = await response.text();
-    if (text.length > MAX_BODY_SIZE)
-      throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
-  }
+  const text = await _readBodyWithLimit(response);
   // ponytail: \x00MD: prefix — native markdown skips Readability+Turndown pipeline.
   const ct = response.headers.get('content-type') || '';
   if (ct.includes('text/markdown') || ct.includes('text/x-markdown')) {
