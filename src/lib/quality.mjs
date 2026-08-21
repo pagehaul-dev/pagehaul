@@ -50,6 +50,64 @@ const COOKIE_BANNER_MARKERS = [
   'cookie-law-info-bar', // Cookie Law Info
 ];
 
+// ─── Structured Anti-Bot Detection (Soft-Block) ─────────────────────────────
+// Source: Crawl4AI antibot_detector.py.
+// Detects pages where server returns HTTP 200 but content is a challenge/cloak.
+// Structural heuristics — no LLM needed, O(1) per check.
+const _SOFT_BLOCK_PATTERNS = [
+  /access\s+denied/i,
+  /verify\s+you\s+are\s+a\s+human/i,
+  /please\s+wait\s+while\s+(we|we['']re)\s+checking/i,
+  /checking\s+your\s+browser/i,
+  /browser\s+verification/i,
+  /security\s+check/i,
+  /just\s+a\s+moment/i,
+  /attention\s+required/i,
+  /cloudflare\s*ray\s+id/i,
+  /enable\s+javascript\s+and\s+cookies/i,
+  /ddos\s+protection/i,
+  /bot\s+management/i,
+];
+
+/**
+ * Detect soft-blocks: HTTP 200 with challenge/cloak content.
+ * Checks: known challenge markers, data-URI image dominance, wall-of-text.
+ * @param {string} html - Raw HTML from a 200 response
+ * @returns {{ detected: boolean, reason?: string }}
+ */
+export function detectSoftBlock(html) {
+  // Check 1: known challenge page markers (fast string scan)
+  const lower = html.toLowerCase();
+  for (const pat of _SOFT_BLOCK_PATTERNS) {
+    if (pat.test(lower)) {
+      return { detected: true, reason: `challenge marker: ${pat.source.slice(0, 40)}` };
+    }
+  }
+  // Check 2: data-URI image dominance — cloaked pages use tiny data-URIs as visual filler
+  const $ = _getCheerio().load(html);
+  const imgs = $('img[src]');
+  if (imgs.length >= 5) {
+    let dataUriCount = 0;
+    imgs.each((_, el) => {
+      if ($(el).attr('src')?.startsWith('data:')) dataUriCount++;
+    });
+    if (dataUriCount / imgs.length > 0.8) {
+      return { detected: true, reason: 'data-URI image dominance' };
+    }
+  }
+  // Check 3: wall-of-text — single unbroken text block >3000 chars with no headings/lists
+  const bodyText = $('body').text().replace(/\s+/g, ' ').trim();
+  if (bodyText.length > 3000) {
+    const hasStructure = $('h1, h2, h3, h4, ul, ol, table, pre').length > 0;
+    const avgWordLen = bodyText.length / (bodyText.split(/\s+/).length || 1);
+    // garbled text has abnormally high avg word length (>12 chars)
+    if (!hasStructure && avgWordLen > 12) {
+      return { detected: true, reason: 'wall-of-text (no structure, high avg word length)' };
+    }
+  }
+  return { detected: false };
+}
+
 /**
  * Detect login walls, captchas, and paywalls in HTML content.
  * Strips scripts before checking to avoid false positives from attribute values.
@@ -113,6 +171,7 @@ export function assessContentQuality(html) {
   const loginWall = detectLoginWall(html);
   const captcha = detectCaptcha(html);
   const cookieBanner = detectCookieBanner(html);
+  const softBlock = detectSoftBlock(html);
   const contentScore = hasRealContent ? scoreContent(html) : 0;
 
   return {
@@ -127,11 +186,14 @@ export function assessContentQuality(html) {
     captchaDetected: captcha.detected,
     captchaType: captcha.type,
     cookieBannerDetected: cookieBanner,
+    softBlockDetected: softBlock.detected,
+    softBlockReason: softBlock.reason,
     contentScore,
     likelyBroken: !hasDoctype && !hasHtmlTag && !hasRealContent,
     likelySPA: hasSpaPattern || (hasEmptyBody && !hasRealContent),
     // why: cookie banner does NOT auto-escalate — browser won't help (needs JS click).
     // cheerio post-processing in cleanHtml() handles removal.
-    qualityPassed: contentScore >= 40 && !loginWall && !hasEmptyBody && !captcha.detected,
+    qualityPassed:
+      contentScore >= 40 && !loginWall && !hasEmptyBody && !captcha.detected && !softBlock.detected,
   };
 }

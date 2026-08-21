@@ -21,6 +21,49 @@ function _getCheerio() {
 }
 import { PagehaulError, SSRF_BLOCKED } from './errors.mjs';
 
+// ─── FNV-1a Hashed Visited-Set ──────────────────────────────────────────────
+// Source: Crawlee RequestDeduplicationCache.
+// Fixed-size (1M slots) direct-mapped cache. O(1) lookup, memory capped.
+// Collision overwrites (harmless cache miss, never false positive on seen URLs).
+const _FNV_SIZE = 1 << 20; // 1M slots
+const _FNV_BASIS = 0x811c9dc5;
+const _FNV_PRIME = 0x01000193;
+
+function _fnv1a(str) {
+  let h = _FNV_BASIS;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = (h * _FNV_PRIME) >>> 0;
+  }
+  return h;
+}
+
+class FnvVisitedSet {
+  constructor(size = _FNV_SIZE) {
+    this._keys = new Array(size);
+    this._size = size;
+    this._count = 0;
+  }
+
+  has(url) {
+    const idx = _fnv1a(url) % this._size;
+    return this._keys[idx] === url;
+  }
+
+  add(url) {
+    const idx = _fnv1a(url) % this._size;
+    if (this._keys[idx] === url) return false; // already present
+    const isNew = this._keys[idx] == null;
+    this._keys[idx] = url;
+    if (isNew) this._count++;
+    return true;
+  }
+
+  get size() {
+    return this._count;
+  }
+}
+
 // ponytail: memory guard — 2.7GB device; warn at 200MB RSS, hard-stop at 400MB RSS
 const MEMORY_WARN_MB = 200;
 const MEMORY_STOP_MB = 400;
@@ -158,7 +201,7 @@ async function _validateAndEnqueue(links, visited, queue, depth, maxDepth, log) 
  */
 function _saveCheckpointState(cpPath, queue, visited, results, head, seedUrl, maxDepth, maxPages) {
   saveCheckpoint(cpPath, {
-    queue: queue.map((q) => ({ url: q.url, depth: q.depth })),
+    queue: queue.map((q) => ({ url: q.url, depth: q.depth, retries: q.retries || 0 })),
     visited: [...visited],
     results,
     head,
@@ -260,12 +303,13 @@ export async function* crawl(seedUrl, opts = {}) {
   //   queue:    grows to visited.size in worst case (~12MB at 60K entries)
   //   results:  capped at 200 entries on checkpoint save (~100MB worst case)
   //   Combined worst case: ~117MB — well within 2.7GB RAM budget
-  const visited = new Set();
-  const queue = [{ url: seedUrl, depth: 0 }];
+  const visited = new FnvVisitedSet();
+  const queue = [{ url: seedUrl, depth: 0, retries: 0 }];
   let head = 0;
   let pagesFetched = 0;
   /** @type {object[]} */
   const results = [];
+  const MAX_URL_RETRIES = 2; // ponytail: per-URL reclaim cap — prevents infinite retry loops
 
   // Checkpoint restore: if a valid checkpoint exists, resume from saved state
   let cpPath = null;
@@ -304,7 +348,7 @@ export async function* crawl(seedUrl, opts = {}) {
       log('[crawl] dedup ceiling reached (50K unique URLs), stopping discovery');
       break;
     }
-    const { url, depth } = queue[head++];
+    const { url, depth, retries = 0 } = queue[head++];
     // ponytail: compact queue every 1000 entries — V8 won't shrink push-grown arrays
     if (head > 1000 && head % 1000 === 0) {
       queue.splice(0, head);
@@ -363,7 +407,16 @@ export async function* crawl(seedUrl, opts = {}) {
       if (limiter?.recordResult) {
         limiter.recordResult(url, Date.now() - _fetchStart, err);
       }
-      log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message}`);
+      // ponytail: reclaim — push back into queue with incremented retry count
+      // Source: Crawlee ThrottlingRequestManager. 429-held retries don't count against maxRetries.
+      if (retries < MAX_URL_RETRIES) {
+        queue.push({ url, depth, retries: retries + 1 });
+        log(
+          `[crawl] fetch failed: ${redactUrl(url)} — reclaiming (retry ${retries + 1}/${MAX_URL_RETRIES})`,
+        );
+      } else {
+        log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message} (retries exhausted)`);
+      }
       continue;
     } finally {
       // ponytail: finally catches server-abandoned crawls (deadline kills generator mid-await, skipping catch)
