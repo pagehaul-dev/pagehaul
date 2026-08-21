@@ -5,7 +5,11 @@
 
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const cheerio = require('cheerio');
+// ponytail: lazy cheerio — ~5MB saved on import, loaded on first use
+let _cheerio = null;
+function _getCheerio() {
+  return _cheerio || (_cheerio = require('cheerio'));
+}
 const TurndownService = require('turndown');
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
@@ -106,7 +110,7 @@ function _preCleanHtml(html) {
     return tagDepth[t] > 50 ? '' : match;
   });
 
-  const $ = cheerio.load(flat);
+  const $ = _getCheerio().load(flat);
   // why: CMP-specific selectors — Readability doesn't know about OneTrust, CookieBot, etc.
   $(
     '.cookie-consent, .cookie-banner, .cookie-bar, #cookie-notice, #onetrust-banner-sdk, ' +
@@ -150,7 +154,7 @@ export async function extractReadable(html, _url) {
   // Readability's sophisticated extraction adds little value on simple pages.
   if (html.length < 50_000 && !_looksLikeSPA(html)) {
     const cleaned = _preCleanHtml(html);
-    const $ = cheerio.load(cleaned);
+    const $ = _getCheerio().load(cleaned);
     $(
       'script, style, noscript, nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement',
     ).remove();
@@ -173,7 +177,7 @@ export async function extractReadable(html, _url) {
     return result;
   } catch {
     try {
-      const $ = cheerio.load(cleaned);
+      const $ = _getCheerio().load(cleaned);
       $('script, style, nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement').remove();
       const title = $('title').text().trim() || $('h1').first().text().trim();
       // why: return cleaned HTML instead of flat text — turndown preserves headings, lists, links.
@@ -306,7 +310,7 @@ export function cleanHtmlFrom$({ html }) {
   // on* event handler strip is defense-in-depth — DOMPurify handles this, but
   // happy-dom backend has edge cases where on* attrs leak through on multi-element docs.
   // ponytail: universal strip — covers all ~100+ on* handlers, not just the 9 common ones.
-  const $parsed = cheerio.load(cleaned);
+  const $parsed = _getCheerio().load(cleaned);
   // why: strip dangerous tags DOMPurify+happy-dom may not fully remove — same set as _preCleanHtml()
   // but _preCleanHtml() only runs before Readability, not in the cleanHtml() HTML-output pipeline.
   $parsed('script, style, noscript, iframe, object, embed, meta').remove();
@@ -384,7 +388,7 @@ export function extractMetadataFrom$({ $ }) {
  */
 // ponytail: backward-compat wrapper — tests and external callers pass raw HTML
 export function extractTables(html) {
-  return extractTablesFrom$({ $: cheerio.load(html) });
+  return extractTablesFrom$({ $: _getCheerio().load(html) });
 }
 
 export function extractTablesFrom$({ $ }) {
@@ -660,14 +664,14 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
   if (selector) {
     if (selector.length > 200)
       throw new PagehaulError(FORMAT_INVALID, 'CSS selector too long (max 200 chars)');
-    const $ = cheerio.load(html);
+    const $ = _getCheerio().load(html);
     const scoped = $(selector).html();
     if (scoped) html = `<div>${scoped}</div>`;
     // ponytail: no-match re-parses same HTML — skip reuse optimization
     // (rare case, negligible cost vs code complexity)
   }
 
-  const $ = cheerio.load(html);
+  const $ = _getCheerio().load(html);
   const metadata = extractMetadataFrom$({ $ });
 
   const output = await { markdown: formatMarkdown, html: cleanHtmlFrom$, json: formatJson }[
@@ -678,10 +682,10 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
 
 // Backward compat wrapper — used by tests only (mcp.mjs does NOT import cleanHtml)
 export function cleanHtml(html) {
-  return cleanHtmlFrom$({ $: cheerio.load(html), html });
+  return cleanHtmlFrom$({ $: _getCheerio().load(html), html });
 }
 
 // Backward compat wrapper — exported, used in 3 test files
 export function extractMetadata(html) {
-  return extractMetadataFrom$({ $: cheerio.load(html) });
+  return extractMetadataFrom$({ $: _getCheerio().load(html) });
 }
