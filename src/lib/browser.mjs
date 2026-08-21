@@ -265,6 +265,8 @@ const CHROMIUM_BALANCED_EXTRA = [
   '--disable-cache',
   '--disable-application-cache',
   '--disable-offline-autofill',
+  // ponytail: block images at blink engine level — prevents connection establishment entirely
+  '--blink-settings=imagesEnabled=false',
 ];
 
 // why: exported for use by both engine.mjs TIER_FETCH and pool path in scrape.mjs
@@ -327,31 +329,28 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
       launch: launchFirefox,
       launchPersistentContext: launchFirefoxPersistent,
     });
+  } else if (chromiumPath) {
+    engines.push({
+      name: 'playwright',
+      launch: async () => {
+        const { chromium } = require('patchright-core');
+        return chromium.launch({
+          executablePath: chromiumPath,
+          headless: 'shell',
+          proxy: proxyOption,
+          args: chromiumFlags,
+        });
+      },
+      launchPersistentContext: async (userDataDir) => {
+        const { chromium } = require('patchright-core');
+        return chromium.launchPersistentContext(userDataDir, {
+          headless: 'shell',
+          proxy: proxyOption,
+          args: chromiumFlags,
+        });
+      },
+    });
   }
-  engines.push({
-    name: isFirefox ? 'playwright-firefox-fallback' : 'playwright',
-    launch: isFirefox
-      ? launchFirefox
-      : async () => {
-          const { chromium } = require('patchright-core');
-          return chromium.launch({
-            executablePath: chromiumPath,
-            headless: 'shell',
-            proxy: proxyOption,
-            args: chromiumFlags,
-          });
-        },
-    launchPersistentContext: isFirefox
-      ? launchFirefoxPersistent
-      : async (userDataDir) => {
-          const { chromium } = require('patchright-core');
-          return chromium.launchPersistentContext(userDataDir, {
-            headless: 'shell',
-            proxy: proxyOption,
-            args: chromiumFlags,
-          });
-        },
-  });
 
   // SEC: Firefox fallback — when Chromium is selected, append Firefox as last resort.
   // Different TLS fingerprint + JS engine bypasses Chromium-specific bot detection.
@@ -377,6 +376,20 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null) {
  * @param {import('playwright-core').Page} page
  */
 async function _setupSsrfRoute(page) {
+  // ponytail: ad/tracker domain blocklist — fast O(1) Set lookup before URL validation
+  const AD_TRACKER_DOMAINS = new Set([
+    'google-analytics.com',
+    'googletagmanager.com',
+    'googlesyndication.com',
+    'doubleclick.net',
+    'facebook.net',
+    'amazon-adsystem.com',
+    'hotjar.com',
+    'clarity.ms',
+    'mixpanel.com',
+    'segment.com',
+  ]);
+
   // why: SSRF interceptor — Playwright applies routes LIFO, so registering
   // AFTER block patterns means this fires FIRST on every request (sub-resources,
   // redirects, navigation). Validates every URL before Chromium connects.
@@ -395,6 +408,18 @@ async function _setupSsrfRoute(page) {
     // pagehaul is an HTTP-only scraper; non-HTTP schemes are never legitimate.
     if (!reqUrl.startsWith('http://') && !reqUrl.startsWith('https://')) {
       return route.abort('blockedbyclient');
+    }
+    // ponytail: ad/tracker domain fast path — avoids DNS/TCP/TLS for known trackers
+    try {
+      const hostname = new URL(reqUrl).hostname;
+      if (
+        AD_TRACKER_DOMAINS.has(hostname) ||
+        AD_TRACKER_DOMAINS.has(hostname.replace(/^www\./, ''))
+      ) {
+        return route.abort('blockedbyclient');
+      }
+    } catch {
+      /* malformed URL — let validateUrl catch it */
     }
     if (!(await validateUrl(reqUrl))) {
       return route.abort('blockedbyclient');
@@ -497,12 +522,22 @@ export async function extractFromContext(context, url, opts = {}) {
 
     // why: canvas noise must be injected before any navigation — addInitScript
     // runs on every new document, so it must be registered before page.goto().
-    if (canvasNoise) await page.addInitScript(CANVAS_NOISE_SCRIPT);
+    if (canvasNoise) await page.addInitScript(_STEALTH_SCRIPTS);
 
     const ua = noRotateUA ? DEFAULT_USER_AGENT : randomUA();
     const headers = { 'User-Agent': ua, ...customHeaders };
     await page.setExtraHTTPHeaders(headers);
 
+    // ponytail: ResourceType fast path — O(1) enum check before glob patterns
+    if (blockPatterns.length > 0) {
+      await page.route('**/*', (route) => {
+        const type = route.request().resourceType();
+        if (type === 'image' || type === 'media' || type === 'font' || type === 'stylesheet') {
+          return route.abort();
+        }
+        return route.continue();
+      });
+    }
     for (const pattern of blockPatterns) {
       await page.route(pattern, (r) => r.abort());
     }
@@ -734,20 +769,53 @@ const WEBRTC_FLAGS = ['--disable-webrtc'];
 
 // ─── Canvas Fingerprint Noise ────────────────────────────────────────────────
 // Injects random noise into canvas getImageData — prevents fingerprinting.
+// ponytail: stealth scripts — injected via page.addInitScript before navigation.
+// Covers canvas, WebGL, and AudioContext fingerprinting. Each module is
+// self-contained so adding/removing one doesn't break the others.
 // CRITICAL: uses Math.floor(Math.random() * 3) - 1 for uniform {-1, 0, +1}.
 // Do NOT use bitwise OR (| 0) — it truncates to 0 for fractional values.
-const CANVAS_NOISE_SCRIPT = `
-  const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
-  CanvasRenderingContext2D.prototype.getImageData = function(...args) {
-    const imgData = origGetImageData.apply(this, args);
-    const data = imgData.data;
-    for (let i = 0; i < data.length; i += 4) {
-      data[i]     = Math.min(255, Math.max(0, data[i]     + (Math.floor(Math.random() * 3) - 1)));
-      data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + (Math.floor(Math.random() * 3) - 1)));
-      data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + (Math.floor(Math.random() * 3) - 1)));
+const _STEALTH_SCRIPTS = `
+  // Canvas fingerprint noise
+  {
+    const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
+    CanvasRenderingContext2D.prototype.getImageData = function(...args) {
+      const imgData = origGetImageData.apply(this, args);
+      const data = imgData.data;
+      for (let i = 0; i < data.length; i += 4) {
+        data[i]     = Math.min(255, Math.max(0, data[i]     + (Math.floor(Math.random() * 3) - 1)));
+        data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + (Math.floor(Math.random() * 3) - 1)));
+        data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + (Math.floor(Math.random() * 3) - 1)));
+      }
+      return imgData;
+    };
+  }
+  // WebGL fingerprint noise — randomize getParameter responses
+  {
+    const origGetParam = WebGLRenderingContext.prototype.getParameter;
+    WebGLRenderingContext.prototype.getParameter = function(pname) {
+      if (pname === 37445) return 'Intel Inc.';           // UNMASKED_VENDOR_WEBGL
+      if (pname === 37446) return 'Intel Iris OpenGL Engine'; // UNMASKED_RENDERER_WEBGL
+      return origGetParam.call(this, pname);
+    };
+    if (typeof WebGL2RenderingContext !== 'undefined') {
+      const origGetParam2 = WebGL2RenderingContext.prototype.getParameter;
+      WebGL2RenderingContext.prototype.getParameter = function(pname) {
+        if (pname === 37445) return 'Intel Inc.';
+        if (pname === 37446) return 'Intel Iris OpenGL Engine';
+        return origGetParam2.call(this, pname);
+      };
     }
-    return imgData;
-  };
+  }
+  // AudioContext fingerprint noise — randomize getFloatFrequencyData
+  {
+    const origGetFloat = AnalyserNode.prototype.getFloatFrequencyData;
+    AnalyserNode.prototype.getFloatFrequencyData = function(array) {
+      origGetFloat.call(this, array);
+      for (let i = 0; i < array.length; i++) {
+        array[i] += (Math.random() - 0.5) * 0.01;
+      }
+    };
+  }
 `;
 
 // ─── Tier 2: Balanced ───────────────────────────────────────────────────────

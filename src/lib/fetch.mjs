@@ -11,6 +11,7 @@ import { validateUrl, validateFinalUrl, validateRedirectUrl, redactUrl } from '.
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 import { MAX_HOPS, MAX_BODY_SIZE } from './constants.mjs';
 import { PagehaulError, SSRF_BLOCKED, FETCH_FAILED, UPSTREAM_ERROR } from './errors.mjs';
+import { getCached, setCache } from './cache.mjs';
 
 // why: undici ProxyAgent for HTTP/HTTPS proxy + SSRF connect override.
 // Declared as direct dependency (was phantom — relied on cheerio transitive).
@@ -58,6 +59,32 @@ function assertNotBinary(response) {
       `Binary content detected (${ct.split(';')[0].trim()}) — cannot be formatted as HTML/Markdown`,
     );
   }
+}
+
+// ponytail: shared streaming body read — enforces size limit on actual bytes, not Content-Length.
+// Used by both fetchUltraLight (impit) and fetchLight (native fetch).
+async function _readBodyWithLimit(response) {
+  const cl = parseInt(response.headers.get('content-length') || '0', 10);
+  if (cl > MAX_BODY_SIZE) throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
+  assertNotBinary(response);
+  const reader = response.body?.getReader?.();
+  if (reader) {
+    let totalBytes = 0;
+    const chunks = [];
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.length;
+      if (totalBytes > MAX_BODY_SIZE)
+        throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
+      chunks.push(value);
+    }
+    return new TextDecoder().decode(Buffer.concat(chunks));
+  }
+  const text = await response.text();
+  if (text.length > MAX_BODY_SIZE)
+    throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
+  return text;
 }
 
 /**
@@ -123,6 +150,8 @@ export function fetchUltraLight(url, options = {}) {
 
 /** Internal implementation — called with or without proxy for fallback. */
 async function _fetchUltraLightImpl(url, options = {}) {
+  const cached = getCached(url);
+  if (cached !== null) return cached;
   const opts = {
     browser: 'chrome124',
     timeout: Number(options.timeout) || 20000,
@@ -142,30 +171,9 @@ async function _fetchUltraLightImpl(url, options = {}) {
   if (response.url && !(await validateFinalUrl(response.url))) {
     throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: final URL ${redactUrl(response.url)}`);
   }
-  const cl = parseInt(response.headers.get('content-length') || '0', 10);
-  if (cl > MAX_BODY_SIZE) throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
-  assertNotBinary(response);
-  // SEC: streaming body read — Content-Length can be spoofed, so we enforce
-  // the size limit on actual bytes received, not the declared length.
-  const reader = response.body?.getReader?.();
-  if (reader) {
-    let totalBytes = 0;
-    const chunks = [];
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      totalBytes += value.length;
-      if (totalBytes > MAX_BODY_SIZE)
-        throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
-      chunks.push(value);
-    }
-    return new TextDecoder().decode(Buffer.concat(chunks));
-  }
-  // ponytail: fallback if body.getReader unavailable (impit Response wrapping)
-  const text = await response.text();
-  if (text.length > MAX_BODY_SIZE)
-    throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
-  return text;
+  const body = await _readBodyWithLimit(response);
+  setCache(url, body);
+  return body;
 }
 
 // ─── Client Hints (Tier 1 only) ─────────────────────────────────────────────
@@ -280,6 +288,8 @@ export function fetchLight(url, options = {}) {
 
 /** Internal implementation — called with or without proxy for fallback. */
 async function _fetchLightImpl(url, options = {}) {
+  const cached = getCached(url);
+  if (cached !== null) return cached;
   const hostname = new URL(url).hostname;
   await throttleRequest(hostname, options?.skipThrottle);
 
@@ -325,29 +335,8 @@ async function _fetchLightImpl(url, options = {}) {
   });
   // ponytail: parse Set-Cookie for cookie jar persistence across requests
   setCookies(hostname, response.headers.getSetCookie?.() || null);
-  // SEC: streaming body read — Content-Length can be spoofed, enforce limit on actual bytes
-  const cl = parseInt(response.headers.get('content-length') || '0', 10);
-  if (cl > MAX_BODY_SIZE) throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
-  assertNotBinary(response);
-  const reader = response.body?.getReader?.();
-  let text;
-  if (reader) {
-    let totalBytes = 0;
-    const chunks = [];
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      totalBytes += value.length;
-      if (totalBytes > MAX_BODY_SIZE)
-        throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
-      chunks.push(value);
-    }
-    text = new TextDecoder().decode(Buffer.concat(chunks));
-  } else {
-    text = await response.text();
-    if (text.length > MAX_BODY_SIZE)
-      throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
-  }
+  const text = await _readBodyWithLimit(response);
+  setCache(url, text);
   // ponytail: \x00MD: prefix — native markdown skips Readability+Turndown pipeline.
   const ct = response.headers.get('content-type') || '';
   if (ct.includes('text/markdown') || ct.includes('text/x-markdown')) {
