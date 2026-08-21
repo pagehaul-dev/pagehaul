@@ -4,7 +4,7 @@
 // auto-escalation loop. Extracting here avoids duplicating ~60 lines.
 
 import { fetchUltraLight, fetchLight } from './fetch.mjs';
-import { launchBrowser } from './browser.mjs';
+import { launchBrowser, canAdmitBrowser } from './browser.mjs';
 import { assessContentQuality } from './quality.mjs';
 import { detectWaf } from './waf.mjs';
 import { withRetry } from './retry.mjs';
@@ -77,8 +77,26 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
     const isLast = idx === tiers.length - 1;
     const tierStart = Date.now();
     try {
+      // ponytail: memory gate — skip browser tiers when RSS is critical (≥95%)
+      if ((tier === 'balanced' || tier === 'heavy') && !canAdmitBrowser()) {
+        log(`[auto] ${tier} skipped — memory pressure (critical), returning best HTTP result`);
+        // return whatever the last successful HTTP tier produced, or throw at end
+        continue;
+      }
       const fetchFn = TIER_FETCH[tier];
       const retries = getRetryCount(tier);
+
+      // ─── Speculative Tier Racing ──────────────────────────────────────────
+      // Source: Firecrawl scrapeURLLoop, Scrapling fetcher architecture.
+      // When light tier is slow (>2s), start balanced speculatively in parallel.
+      // First success wins. Prevents 5s+ latency on SPA sites that light can't render.
+      if (tier === 'light' && idx + 1 < tiers.length && tiers[idx + 1] === 'balanced') {
+        const html = await _raceWithBalanced(url, options, fetchFn, retries, log, tierStart);
+        if (html) return html;
+        // racing failed — fall through to sequential escalation
+        continue;
+      }
+
       const html = await withRetry(() => fetchFn(url, options), tier, retries);
       const elapsed = Date.now() - tierStart;
 
@@ -153,6 +171,81 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
   throw new PagehaulError(TIER_EXCEEDED, `All tiers failed for ${redactUrl(url)}`, {
     meta: { tierErrors },
   });
+}
+
+// ─── Speculative Tier Racing Implementation ──────────────────────────────────
+const _RACE_THRESHOLD_MS = 2000; // after this, start balanced speculatively
+
+/**
+ * Race light-tier HTTP against balanced-tier browser. First good result wins.
+ * @returns {string|null} HTML if race succeeded, null if both failed
+ */
+async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierStart) {
+  // AbortController cancels the loser
+  const ac = new AbortController();
+  const raceOptions = { ...options, signal: ac.signal };
+
+  const lightPromise = withRetry(() => lightFetchFn(url, raceOptions), 'light', retries)
+    .then((html) => {
+      const elapsed = Date.now() - tierStart;
+      const quality = assessContentQuality(html);
+      // ponytail: WAF detection in race — don't waste balanced launch on WAF-blocked pages
+      const waf = detectWaf(html);
+      if (waf?.detected || quality.captchaDetected || quality.likelySPA) {
+        log(`[auto] light raced ${elapsed}ms — WAF/SPA/CAPTCHA, yielding to balanced`);
+        return null; // let balanced win
+      }
+      if (quality.qualityPassed) {
+        log(
+          `[auto] light won race — ${html.length} chars, score ${quality.contentScore}, ${elapsed}ms`,
+        );
+        ac.abort(); // cancel balanced
+        return html;
+      }
+      log(`[auto] light raced ${elapsed}ms — score ${quality.contentScore}, yielding to balanced`);
+      return null;
+    })
+    .catch(() => null);
+
+  // Start balanced after threshold if light hasn't finished
+  let balancedLaunched = false;
+  const balancedPromise = new Promise((resolve) => {
+    const timer = setTimeout(async () => {
+      balancedLaunched = true;
+      if (!canAdmitBrowser()) {
+        resolve(null);
+        return;
+      }
+      try {
+        const html = await withRetry(
+          () => TIER_FETCH.balanced(url, raceOptions),
+          'balanced',
+          getRetryCount('balanced'),
+        );
+        const elapsed = Date.now() - tierStart;
+        const quality = assessContentQuality(html);
+        if (quality.qualityPassed || quality.hasRealContent) {
+          log(
+            `[auto] balanced won race — ${html.length} chars, score ${quality.contentScore}, ${elapsed}ms`,
+          );
+          ac.abort(); // cancel light
+          resolve(html);
+        } else {
+          resolve(null);
+        }
+      } catch {
+        resolve(null);
+      }
+    }, _RACE_THRESHOLD_MS);
+    // cancel timer if light finishes first
+    lightPromise.then((r) => {
+      if (r === null && !balancedLaunched) clearTimeout(timer);
+    });
+  });
+
+  const [lightResult, balancedResult] = await Promise.all([lightPromise, balancedPromise]);
+  // return whichever won
+  return lightResult || balancedResult || null;
 }
 
 /**

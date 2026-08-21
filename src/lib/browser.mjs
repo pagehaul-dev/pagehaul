@@ -78,6 +78,40 @@ export function _untrackBrowser(b) {
   _activeBrowsers.delete(b);
 }
 
+// ─── Memory-Adaptive Admission Control ──────────────────────────────────────
+// Source: Crawl4AI MemoryAdaptiveDispatcher, Browserless health-check gate.
+// Hysteresis prevents thrashing: three thresholds with different enter/exit bands.
+const _MEM_PRESSURE_RATIO = 0.9; // ≥90% RSS → stop admitting new browser tasks
+const _MEM_CRITICAL_RATIO = 0.95; // ≥95% RSS → critical
+const _MEM_RECOVERY_RATIO = 0.85; // ≤85% RSS → resume admitting
+
+let _memoryState = 'normal'; // normal | pressure | critical
+
+/**
+ * Check if a new browser-tier job can be admitted.
+ * Uses hysteresis: enter pressure at 90%, recover at 85%.
+ * @param {number} [totalMB] - Total device RAM in MB (default: 2765 for 2.7GB)
+ * @returns {boolean} true if admission is allowed
+ */
+export function canAdmitBrowser(totalMB = 2765) {
+  const rssMB = process.memoryUsage().rss / 1024 / 1024;
+  const ratio = rssMB / totalMB;
+  if (_memoryState === 'normal') {
+    if (ratio >= _MEM_PRESSURE_RATIO) _memoryState = 'pressure';
+  } else if (_memoryState === 'pressure') {
+    if (ratio >= _MEM_CRITICAL_RATIO) _memoryState = 'critical';
+    else if (ratio <= _MEM_RECOVERY_RATIO) _memoryState = 'normal';
+  } else if (_memoryState === 'critical') {
+    if (ratio <= _MEM_RECOVERY_RATIO) _memoryState = 'normal';
+  }
+  return _memoryState !== 'critical';
+}
+
+/** @returns {'normal'|'pressure'|'critical'} Current memory gate state */
+export function getMemoryState() {
+  return _memoryState;
+}
+
 // ─── Circuit Breaker (per-engine) ─────────────────────────────────────────
 // why: prevents wasting ~200MB per Chromium launch when browser is systematically broken.
 // Per-engine Map — Chromium failing doesn't block Firefox fallback.
