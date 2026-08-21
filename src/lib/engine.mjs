@@ -85,7 +85,7 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
       const quality = assessContentQuality(html);
       // ponytail: WAF detection — skip wasting browser launch on known WAF-blocked pages
       const waf = detectWaf(html);
-      if (waf?.blocked) {
+      if (waf?.detected) {
         log(`[auto] WAF detected: ${waf.vendor} — skipping to browser tier`);
         const nextBrowserIdx = tiers.findIndex((t) => t === 'balanced');
         if (nextBrowserIdx > idx) {
@@ -103,7 +103,7 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
       // why: CAPTCHA detected — Cloudflare sometimes serves challenge first, real page on retry
       if (quality.captchaDetected) {
         if (
-          quality.captchaType === 'cloudflare' &&
+          quality.captchaType === 'Cloudflare Turnstile' &&
           !cfRetried &&
           (tier === 'ultralight' || tier === 'light')
         ) {
