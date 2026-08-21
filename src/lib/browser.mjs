@@ -190,7 +190,9 @@ function _getWarmBrowser(engineName) {
     return null;
   }
   entry.pageCount++;
-  return entry.browser;
+  // ponytail: take-ownership — remove from pool so concurrent callers don't get the same browser
+  _warmPool.delete(engineName);
+  return { browser: entry.browser, pageCount: entry.pageCount };
 }
 
 function _returnToPool(engineName, browser) {
@@ -850,10 +852,11 @@ async function launchScrape(
         context = await engine.launchPersistentContext(userDataDir);
       } else {
         // ponytail: warm-browser reuse — check pool before cold launch (~200MB + ~1s saved)
-        browser = _getWarmBrowser(engine.name);
-        if (browser) {
+        const warmEntry = _getWarmBrowser(engine.name);
+        if (warmEntry) {
+          browser = warmEntry.browser;
           _browserLog.info(
-            `${engine.name} reusing warm browser (page ${browser._warmPageCount || 1}/${_WARM_MAX_PAGES})`,
+            `${engine.name} reusing warm browser (page ${warmEntry.pageCount}/${_WARM_MAX_PAGES})`,
           );
         } else {
           browser = await engine.launch();
