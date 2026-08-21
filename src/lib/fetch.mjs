@@ -11,7 +11,6 @@ import { validateUrl, validateFinalUrl, validateRedirectUrl, redactUrl } from '.
 import { randomUA, DEFAULT_USER_AGENT } from './ua.mjs';
 import { MAX_HOPS, MAX_BODY_SIZE } from './constants.mjs';
 import { PagehaulError, SSRF_BLOCKED, FETCH_FAILED, UPSTREAM_ERROR } from './errors.mjs';
-import { getCached, setCache } from './cache.mjs';
 
 // why: undici ProxyAgent for HTTP/HTTPS proxy + SSRF connect override.
 // Declared as direct dependency (was phantom — relied on cheerio transitive).
@@ -150,8 +149,6 @@ export function fetchUltraLight(url, options = {}) {
 
 /** Internal implementation — called with or without proxy for fallback. */
 async function _fetchUltraLightImpl(url, options = {}) {
-  const cached = getCached(url);
-  if (cached !== null) return cached;
   const opts = {
     browser: 'chrome124',
     timeout: Number(options.timeout) || 20000,
@@ -172,7 +169,6 @@ async function _fetchUltraLightImpl(url, options = {}) {
     throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: final URL ${redactUrl(response.url)}`);
   }
   const body = await _readBodyWithLimit(response);
-  setCache(url, body);
   return body;
 }
 
@@ -288,8 +284,6 @@ export function fetchLight(url, options = {}) {
 
 /** Internal implementation — called with or without proxy for fallback. */
 async function _fetchLightImpl(url, options = {}) {
-  const cached = getCached(url);
-  if (cached !== null) return cached;
   const hostname = new URL(url).hostname;
   await throttleRequest(hostname, options?.skipThrottle);
 
@@ -336,7 +330,6 @@ async function _fetchLightImpl(url, options = {}) {
   // ponytail: parse Set-Cookie for cookie jar persistence across requests
   setCookies(hostname, response.headers.getSetCookie?.() || null);
   const text = await _readBodyWithLimit(response);
-  setCache(url, text);
   // ponytail: \x00MD: prefix — native markdown skips Readability+Turndown pipeline.
   const ct = response.headers.get('content-type') || '';
   if (ct.includes('text/markdown') || ct.includes('text/x-markdown')) {
