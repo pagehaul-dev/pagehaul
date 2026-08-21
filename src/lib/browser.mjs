@@ -167,6 +167,41 @@ export {
   recordBrowserSuccess as _recordBrowserSuccess,
 };
 
+// ─── Warm-Browser Reuse Pool ────────────────────────────────────────────────
+// Source: Browserless keep-until grace timers, Crawlee browser retirement.
+// Sequential requests to the same engine reuse the live browser instance
+// instead of paying ~200MB + ~1s relaunch each time. Retires after N pages
+// to prevent RSS creep from Chromium memory leaks.
+const _WARM_POOL_TTL_MS = 30_000; // 30s idle before eviction
+const _WARM_MAX_PAGES = 50; // retire after this many pages
+const _warmPool = new Map(); // engineName → { browser, createdAt, pageCount }
+
+function _getWarmBrowser(engineName) {
+  const entry = _warmPool.get(engineName);
+  if (!entry) return null;
+  if (Date.now() - entry.createdAt > _WARM_POOL_TTL_MS) {
+    _warmPool.delete(engineName);
+    forceKillChromium(entry.browser).catch(() => {});
+    return null;
+  }
+  if (entry.pageCount >= _WARM_MAX_PAGES) {
+    _warmPool.delete(engineName);
+    forceKillChromium(entry.browser).catch(() => {});
+    return null;
+  }
+  entry.pageCount++;
+  return entry.browser;
+}
+
+function _returnToPool(engineName, browser) {
+  const existing = _warmPool.get(engineName);
+  if (existing) {
+    // retire old — don't stack two browsers for same engine
+    forceKillChromium(existing.browser).catch(() => {});
+  }
+  _warmPool.set(engineName, { browser, createdAt: Date.now(), pageCount: 0 });
+}
+
 // ponytail: tracks browsers mid-graceful-close — second close escalates to SIGKILL immediately.
 const _gracefullyClosing = new Set();
 
@@ -814,8 +849,16 @@ async function launchScrape(
         }
         context = await engine.launchPersistentContext(userDataDir);
       } else {
-        browser = await engine.launch();
-        _trackBrowser(browser);
+        // ponytail: warm-browser reuse — check pool before cold launch (~200MB + ~1s saved)
+        browser = _getWarmBrowser(engine.name);
+        if (browser) {
+          _browserLog.info(
+            `${engine.name} reusing warm browser (page ${browser._warmPageCount || 1}/${_WARM_MAX_PAGES})`,
+          );
+        } else {
+          browser = await engine.launch();
+          _trackBrowser(browser);
+        }
         // why: incognito context isolates cookies/localStorage between scrapes —
         // prevents state leakage in batch mode.
         context = await browser.newContext();
@@ -834,6 +877,11 @@ async function launchScrape(
       });
 
       recordBrowserSuccess(engine.name);
+      // ponytail: warm-browser reuse — return to pool on success instead of closing
+      // Only for non-session browsers (session browsers have persistent contexts)
+      if (browser && !session) {
+        _returnToPool(engine.name, browser);
+      }
       return content;
     } catch (err) {
       _browserLog.error(`${engine.name} failed: ${err.message}`, { url: redactUrl(url) });
@@ -841,12 +889,18 @@ async function launchScrape(
       // Content errors (DOM too large, SSRF block) indicate the page loaded but isn't usable —
       // not that the browser engine is broken.
       if (_isInfrastructureError(err)) recordBrowserFailure(engine.name);
+      // ponytail: on error, evict warm browser for this engine (it's broken)
+      if (browser && !session) {
+        _warmPool.delete(engine.name);
+        _untrackBrowser(browser);
+        await forceKillChromium(browser).catch(() => {});
+      }
       if (idx < engines.length - 1) {
         _browserLog.warn(`${engine.name} failed, trying ${engines[idx + 1].name} fallback...`);
       }
       if (idx === engines.length - 1) throw wrapBrowserError(err);
     } finally {
-      if (browser) _untrackBrowser(browser);
+      // ponytail: close context always; browser is either in pool (success) or already killed (error)
       if (context) {
         try {
           await context.close();
@@ -859,10 +913,12 @@ async function launchScrape(
         } catch {
           // ponytail: import failure must not skip forceKillChromium below
         }
+        // ponytail: session browsers are not pooled — always close
+        if (browser) {
+          await forceKillChromium(browser);
+        }
       }
-      if (browser) {
-        await forceKillChromium(browser);
-      }
+      // non-session browsers: success → pool, error → already killed above
       _cleanupSessionScratch(scratchDir);
     }
   }
