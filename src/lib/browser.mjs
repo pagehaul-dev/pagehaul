@@ -199,6 +199,8 @@ function _returnToPool(engineName, browser) {
   const existing = _warmPool.get(engineName);
   if (existing) {
     // retire old — don't stack two browsers for same engine
+    // ponytail: untrack before killing — otherwise _activeBrowsers leaks dead references
+    _untrackBrowser(existing.browser);
     forceKillChromium(existing.browser).catch(() => {});
   }
   _warmPool.set(engineName, { browser, createdAt: Date.now(), pageCount: 0 });

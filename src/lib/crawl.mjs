@@ -499,8 +499,10 @@ export async function* crawl(seedUrl, opts = {}) {
     } finally {
       // ponytail: finally catches server-abandoned crawls (deadline kills generator mid-await, skipping catch)
       if (isBrowserTier) activeBrowserCrawls--;
+      // ponytail: release MUST be in finally — catch does `continue` which skipped the old location,
+      // leaking a throttle slot per failure and stalling the crawl after maxConcurrent failures.
+      if (limiter) limiter.release();
     }
-    if (limiter) limiter.release();
 
     pagesFetched++;
 

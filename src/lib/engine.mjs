@@ -212,7 +212,8 @@ async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierS
   const balancedPromise = new Promise((resolve) => {
     const timer = setTimeout(async () => {
       balancedLaunched = true;
-      if (!canAdmitBrowser()) {
+      // ponytail: abort check — light may have already won; don't spawn 200MB Chromium for nothing
+      if (ac.signal.aborted || !canAdmitBrowser()) {
         resolve(null);
         return;
       }
