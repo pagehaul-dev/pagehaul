@@ -654,6 +654,17 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
   if (html.startsWith('\x00MD:')) {
     html = html.slice(4); // strip null + "MD:" — full prefix removal
   }
+  // ponytail: text/plain passthrough — llms.txt, robots.txt, etc. pass untouched.
+  // Turndown corrupts underscores in URLs and aggressively wraps text into <p>/<ul>.
+  if (html.startsWith('\x00TX:')) {
+    return _stripControlChars(html.slice(4));
+  }
+  // ponytail: application/json fence — JSON is not HTML, don't run Readability on it.
+  if (html.startsWith('\x00JS:')) {
+    const raw = html.slice(4);
+    const output = format === 'json' ? raw : '```json\n' + raw + '\n```';
+    return _stripControlChars(output);
+  }
   // Size gate — prevent memory amplification from oversized single-page HTML
   if (html.length > 5_000_000) {
     html = html.slice(0, 5_000_000);
