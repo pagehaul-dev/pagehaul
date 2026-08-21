@@ -207,7 +207,6 @@ export async function* crawl(seedUrl, opts = {}) {
   const limiter = throttleDelay
     ? createDomainRateLimiter({
         sameDomainDelay: throttleDelay,
-        diffDomainDelay: Math.min(500, throttleDelay),
         maxConcurrent,
       })
     : null;
@@ -334,14 +333,26 @@ export async function* crawl(seedUrl, opts = {}) {
     // Fetch the page via autoEscalate (routes through all tiers up to maxTierIdx)
     const requestedTierIdx = resolveTier(url, tierHint);
     const maxTierIdx = Math.min(requestedTierIdx, effectiveMaxTierIdx);
+    // ponytail: skip abandoned domains — too many consecutive 429/503s
+    if (limiter?.isAbandoned?.(url)) {
+      log(`[crawl] skipping abandoned domain: ${redactUrl(url)}`);
+      continue;
+    }
     if (limiter) await limiter.throttle(url);
     let html;
+    const _fetchStart = Date.now();
     // SEC: track browser-tier fetches for cross-crawl memory estimation
     const isBrowserTier = maxTierIdx >= 2;
     if (isBrowserTier) activeBrowserCrawls++;
     try {
       html = await _autoEscalate(url, { skipThrottle: true }, { log, maxTierIdx });
+      if (limiter?.recordResult) {
+        limiter.recordResult(url, Date.now() - _fetchStart);
+      }
     } catch (err) {
+      if (limiter?.recordResult) {
+        limiter.recordResult(url, Date.now() - _fetchStart, err);
+      }
       log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message}`);
       continue;
     } finally {

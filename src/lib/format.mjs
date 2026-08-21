@@ -634,6 +634,28 @@ async function formatMarkdown({ $, html, url, metadata, showMetadata }) {
   return markdown;
 }
 
+// ponytail: citation-style markdown — rewrites [text](url) → text⟨n⟩
+// with a deduplicated ## References section. Token-efficient for LLM consumers.
+// Source: Crawl4AI markdown_generation_strategy.py (Apache-2.0, pattern reimplementation)
+const _LINK_RE = /\[([^\]]+)\]\(([^)]+)\)/g;
+async function formatCitation(opts) {
+  const markdown = await formatMarkdown(opts);
+  const refs = new Map(); // url → { num, text }
+  let counter = 0;
+  const result = markdown.replace(_LINK_RE, (match, text, href) => {
+    if (!refs.has(href)) {
+      counter++;
+      refs.set(href, { num: counter, text });
+    }
+    return `${text}⟨${refs.get(href).num}⟩`;
+  });
+  if (refs.size === 0) return result;
+  const refList = [...refs.entries()]
+    .map(([url, { num, text }]) => `${num}. [${text}](${url})`)
+    .join('\n');
+  return result + `\n\n## References\n\n${refList}`;
+}
+
 /**
  * Format scraped HTML into the requested output format.
  * Dispatches to formatMarkdown, cleanHtml, or formatJson.
@@ -685,9 +707,19 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
   const $ = _getCheerio().load(html);
   const metadata = extractMetadataFrom$({ $ });
 
-  const output = await { markdown: formatMarkdown, html: cleanHtmlFrom$, json: formatJson }[
-    format || 'markdown'
-  ]({ $, html, url, metadata, showMetadata });
+  const formatMap = {
+    markdown: formatMarkdown,
+    html: cleanHtmlFrom$,
+    json: formatJson,
+    citation: formatCitation,
+  };
+  const output = await (formatMap[format] || formatMap.markdown)({
+    $,
+    html,
+    url,
+    metadata,
+    showMetadata,
+  });
   return _stripControlChars(output);
 }
 
