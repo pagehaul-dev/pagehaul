@@ -42,7 +42,6 @@ async function checkC1() {
   // For the most common path (markdown, simple page): 2 cheerio.load calls total
   //   +1 worker for complex pages = 3 max
   const maxPerRequest = 3; // 2 main + 1 worker for complex pages
-  const workerLoadCalls = 1; // readability-worker.mjs always loads cheerio once
 
   if (maxPerRequest <= 3) {
     pass(
@@ -59,12 +58,6 @@ async function checkC1() {
 
 // ─── C2: Idle heap (measure RSS delta after importing format.mjs) ──────────────
 async function checkC2() {
-  // Check if format.mjs eagerly loads cheerio
-  const formatSrc = readFileSync(join(SRC, "lib/format.mjs"), "utf8");
-  const hasEagerCheerio = /^.*require\('cheerio'\).*$/m.test(
-    formatSrc.split("\n").slice(0, 15).join("\n"),
-  );
-
   // Count lazy vs eager across all target files
   const files = ["quality.mjs", "extract.mjs", "crawl.mjs", "format.mjs"];
   const lazy = [],
