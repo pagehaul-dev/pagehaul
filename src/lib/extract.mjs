@@ -7,10 +7,34 @@
 
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-const cheerio = require('cheerio');
+// ponytail: lazy cheerio — ~5MB saved on import, loaded on first use
+let _cheerio = null;
+function _getCheerio() {
+  return _cheerio || (_cheerio = require('cheerio'));
+}
 import { PagehaulError, EXTRACTION_FAILED } from './errors.mjs';
 
 const MAX_FIELDS = 37;
+
+// ponytail: named presets — sugar over raw specs for common extraction patterns.
+// Each maps a preset name to an extraction spec string.
+const EXTRACTOR_PRESETS = {
+  article:
+    'title=h1|text,author=.author,.byline|text,date=time[datetime]|attr:datetime,content=article|html',
+  product:
+    'title=h1|text,price=.price,.product-price|text,image=img.product-image|src,description=.product-description|html',
+  metadata:
+    'title=meta[property="og:title"]|attr:content,description=meta[property="og:description"]|attr:content,image=meta[property="og:image"]|attr:content',
+};
+
+/**
+ * Resolve a preset name to an extraction spec. Returns the spec as-is if no match.
+ * @param {string} specOrPreset - Preset name or raw spec string
+ * @returns {string} Extraction spec
+ */
+export function resolvePreset(specOrPreset) {
+  return EXTRACTOR_PRESETS[specOrPreset] || specOrPreset;
+}
 
 /**
  * Fetch a URL via HTTP tiers (light → ultralight fallback) and extract structured data.
@@ -23,6 +47,7 @@ const MAX_FIELDS = 37;
  */
 export async function fetchAndExtract(url, spec, { timeout } = {}) {
   const { fetchLight, fetchUltraLight } = await import('./fetch.mjs');
+  const resolved = resolvePreset(spec);
   let html;
   try {
     html = await fetchLight(url, { timeout: timeout || 15000 });
@@ -30,7 +55,7 @@ export async function fetchAndExtract(url, spec, { timeout } = {}) {
     // ponytail: fallback to ultralight if light fails (e.g. anti-bot pages)
     html = await fetchUltraLight(url, { timeout: timeout || 15000 });
   }
-  return extractStructured(html, spec, url);
+  return extractStructured(html, resolved, url);
 }
 
 /**
@@ -109,7 +134,7 @@ export function extractStructured(html, spec, url) {
   if (!spec) throw new PagehaulError(EXTRACTION_FAILED, 'Extract spec is required');
 
   const plan = parseExtractSpec(spec);
-  const $ = cheerio.load(html);
+  const $ = _getCheerio().load(html);
   const fields = {};
 
   for (const { field, selector, attr } of plan) {
@@ -127,7 +152,7 @@ export function extractStructured(html, spec, url) {
       // and on* event handlers from extracted HTML content. Uses cheerio instead of DOMPurify because
       // the project uses happy-dom (not jsdom), and DOMPurify's <script> strip doesn't work with happy-dom.
       const raw = $.html(el).trim();
-      const $frag = cheerio.load(raw);
+      const $frag = _getCheerio().load(raw);
       $frag('script, style, noscript, iframe, object, embed').remove();
       $frag('*').each((_, e) => {
         for (const a of Object.keys(e.attribs || {})) {

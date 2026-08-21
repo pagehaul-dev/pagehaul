@@ -123,6 +123,14 @@ function _preCleanHtml(html) {
   return $.html();
 }
 
+// ponytail: SPA detector — cheap regex check for common SPA markers.
+// Used by extractReadable fast path to decide whether to skip Readability worker.
+const _SPA_MARKERS =
+  /(?:__NEXT_DATA__|__NUXT__|data-reactroot|ng-app|ng-version|id="app"|id="root")/i;
+function _looksLikeSPA(html) {
+  return _SPA_MARKERS.test(html);
+}
+
 /**
  * Extract readable article content from HTML using Mozilla Readability.
  * Falls back to cheerio text extraction if Readability fails.
@@ -136,6 +144,24 @@ export async function extractReadable(html, _url) {
   if (html.length > 1_000_000) {
     html = html.slice(0, 1_000_000);
     // ponytail: truncate at 1MB — Readability returns partial content, not an error
+  }
+  // ponytail: fast path for simple HTML — skip worker thread (~50-100ms) when
+  // content is small and looks like a static article (no SPA markers).
+  // Readability's sophisticated extraction adds little value on simple pages.
+  if (html.length < 50_000 && !_looksLikeSPA(html)) {
+    const cleaned = _preCleanHtml(html);
+    const $ = cheerio.load(cleaned);
+    $(
+      'script, style, noscript, nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement',
+    ).remove();
+    const title = $('title').text().trim() || $('h1').first().text().trim();
+    const bodyHtml = $('body').html() || '';
+    return {
+      title,
+      content: `<div>${bodyHtml}</div>`,
+      textContent: $('body').text().replace(/\s+/g, ' ').trim(),
+      excerpt: $('body').text().replace(/\s+/g, ' ').trim().slice(0, 300),
+    };
   }
   // why: _preCleanHtml stays in main thread — cheerio stays here to avoid loading a second
   // instance in the worker (~30MB RAM saved). Pre-clean is fast (~5ms).
@@ -356,8 +382,12 @@ export function extractMetadataFrom$({ $ }) {
  * @param {string} html - Raw HTML content
  * @returns {Array<Object>} Array of table objects: { headers: string[], rows: string[][], csv: string }
  */
+// ponytail: backward-compat wrapper — tests and external callers pass raw HTML
 export function extractTables(html) {
-  const $ = cheerio.load(html);
+  return extractTablesFrom$({ $: cheerio.load(html) });
+}
+
+export function extractTablesFrom$({ $ }) {
   const tables = [];
   $('table').each((_, table) => {
     const $table = $(table);
@@ -508,7 +538,7 @@ async function formatJson({ $, html, url, metadata }) {
       if (++linkCount >= 5000) return false; // cap link array at 5K entries
     }
   });
-  const tables = extractTables(html);
+  const tables = extractTablesFrom$({ $ });
   // why: content = turndown markdown (preserves headings, lists, links for LLM consumption)
   // textContent = flat text (backward compat for consumers that parsed the old plain-text content)
   const flatText = article?.textContent || $('body').text().replace(/\s+/g, ' ').trim();

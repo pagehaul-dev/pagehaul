@@ -11,7 +11,13 @@ import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
 import { createLogger } from './logger.mjs';
 import { readFileSync } from 'node:fs';
-import * as cheerio from 'cheerio';
+import { createRequire } from 'node:module';
+const require = createRequire(import.meta.url);
+// ponytail: lazy cheerio — ~5MB saved on import, loaded on first use
+let _cheerio = null;
+function _getCheerio() {
+  return _cheerio || (_cheerio = require('cheerio'));
+}
 import { PagehaulError, SSRF_BLOCKED } from './errors.mjs';
 
 // ponytail: memory guard — 2.7GB device; warn at 200MB RSS, hard-stop at 400MB RSS
@@ -82,7 +88,7 @@ function norm(url) {
  * @returns {string[]} Unique resolved URLs
  */
 function _extractLinks(html, url, sameDomain, seedHost) {
-  const $ = cheerio.load(html);
+  const $ = _getCheerio().load(html);
   const links = [];
   const linkSet = new Set();
 
@@ -337,7 +343,6 @@ export async function* crawl(seedUrl, opts = {}) {
       html = await _autoEscalate(url, { skipThrottle: true }, { log, maxTierIdx });
     } catch (err) {
       log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message}`);
-      if (limiter) limiter.release();
       continue;
     } finally {
       // ponytail: finally catches server-abandoned crawls (deadline kills generator mid-await, skipping catch)
