@@ -12,7 +12,7 @@ import {
   MISSING_FIELD,
   FORMAT_INVALID,
 } from './errors.mjs';
-import { cacheRead, cacheWrite, normalizeUrl } from './cache.mjs';
+import { normalizeUrl } from './cache.mjs';
 import { fetchAndExtract } from './extract.mjs';
 import { fetchSitemap } from './robots.mjs';
 import { recordScrape } from './metrics.mjs';
@@ -213,17 +213,6 @@ export async function handleScrape(req, res) {
       });
     }
 
-    const cached = cacheRead(params.url, params.tier, params.format, params.selector);
-    if (cached) {
-      return jsonRes(res, 200, {
-        ok: true,
-        tier: params.tier,
-        format: params.format,
-        content: cached,
-        cached: true,
-      });
-    }
-
     // why: in-flight dedup — if an identical scrape is already running, wait for it
     const dedupKey = `${normalizeUrl(params.url)}|${params.tier}|${params.format}|${params.selector || ''}`;
     let inflightPromise = _inflight.get(dedupKey);
@@ -238,7 +227,6 @@ export async function handleScrape(req, res) {
         selector: params.selector,
       })
         .then(({ content, tier, waf }) => {
-          cacheWrite(params.url, tier, params.format, content, params.selector);
           return { content, tier, waf };
         })
         .catch((err) => {
@@ -304,13 +292,9 @@ export async function handleExtract(req, res) {
   }
   try {
     const cacheKey = `extract:${extractSpec}`;
-    const cached = cacheRead(url, 'light', cacheKey);
-    if (cached) return jsonRes(res, 200, { ok: true, content: JSON.parse(cached), cached: true });
-
     const result = await fetchAndExtract(url, extractSpec, {
       timeout: Number(query.timeout) || 15000,
     });
-    cacheWrite(url, 'light', cacheKey, JSON.stringify(result));
     jsonRes(res, 200, { ok: true, content: result });
     recordScrape('ok');
   } catch (err) {

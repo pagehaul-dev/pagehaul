@@ -6,7 +6,7 @@
 
 import * as fs from 'node:fs';
 import { validateUrl, redactUrl, validatePath, ssrfBlockedError } from './ssrf.mjs';
-import { cacheRead, cacheWrite } from './cache.mjs';
+// ponytail: old tier/format-keyed cache removed — caching moved to extract.mjs (URL-only key)
 import { rateLimit, withRetry } from './retry.mjs';
 import { TIER_ORDER, TIER_FETCH, autoEscalate, getRetryCount } from './engine.mjs';
 import { formatOutput } from './format.mjs';
@@ -90,14 +90,6 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     );
   }
 
-  if (!opts.noCache) {
-    const cached = cacheRead(url, tier, format, opts.selector);
-    if (cached) {
-      log(`[cache] HIT for ${redactUrl(url)}`);
-      return cached;
-    }
-  }
-
   if (!opts.noRateLimit) await rateLimit();
 
   logVerbose(
@@ -166,8 +158,6 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     selector: opts.selector,
     showMetadata: opts.showMetadata,
   });
-  if (!opts.noCache) cacheWrite(url, tier, format, output, opts.selector);
-
   if (out) {
     const realOut = validatePath(out);
     fs.writeFileSync(realOut, output, 'utf8');
@@ -377,22 +367,11 @@ async function runExtract(merged) {
     throw new PagehaulError(SSRF_BLOCKED, ssrfBlockedError(merged.url));
   }
 
-  const noCache = merged['no-cache'] || merged.noCache;
-  if (!noCache) {
-    const cached = cacheRead(merged.url, 'light', 'extract');
-    if (cached) {
-      log(`[cache] HIT for ${redactUrl(merged.url)}`);
-      process.stdout.write(cached);
-      return;
-    }
-  }
-
   log(`[extract] fetching ${redactUrl(merged.url)}`);
   const startTime = Date.now();
   const result = await fetchAndExtract(merged.url, merged.extract, { timeout: merged.timeout });
   log(`[extract] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
   const json = JSON.stringify(result, null, 2);
-  cacheWrite(merged.url, 'light', 'extract', json);
   process.stdout.write(json);
 }
 
