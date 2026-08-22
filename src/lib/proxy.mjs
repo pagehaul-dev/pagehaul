@@ -175,10 +175,10 @@ export function createRotator(proxies, opts = {}) {
         // ponytail: α=0.3 — recent samples weighted 30%, history 70%
         ema.set(proxy, prev === undefined ? ms : 0.3 * ms + 0.7 * prev);
       },
-      /** @returns {Object<string, number>} Per-proxy average latency */
+      /** @returns {Object<string, number>} Per-proxy average latency (redacted keys) */
       getStats() {
         const stats = {};
-        for (const [p, e] of ema) stats[p] = Math.round(e);
+        for (const [p, e] of ema) stats[redactProxy(p)] = Math.round(e);
         return stats;
       },
     };

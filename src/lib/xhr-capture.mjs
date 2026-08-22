@@ -39,10 +39,14 @@ export function createXhrCapture(opts = {}) {
           )
             return;
           // SEC: check content-length BEFORE buffering to prevent OOM
-          const contentLength = Number(response.headers()['content-length']) || 0;
-          if (contentLength > maxBodyBytes - totalBytes) return;
+          // Fail-closed: skip when content-length is absent (chunked encoding)
+          const contentLength = Number(response.headers()['content-length']);
+          if (!contentLength || contentLength > maxBodyBytes - totalBytes) return;
           const body = await response.text();
-          totalBytes += body.length;
+          // SEC: re-check after buffering — race window between pre-check and text()
+          const bodyBytes = Buffer.byteLength(body, 'utf8');
+          if (totalBytes + bodyBytes > maxBodyBytes) return;
+          totalBytes += bodyBytes;
           results.push({
             url: redactUrl(url), // SEC: always redact — URLs may carry tokens/PII
             status: response.status(),
