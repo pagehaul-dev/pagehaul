@@ -11,7 +11,7 @@ import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
 import { PagehaulError, SSRF_BLOCKED, INVALID_TIER, FORMAT_INVALID } from './errors.mjs';
 
-async function scrapeUrl(url, tier, format, { selector, proxy } = {}) {
+async function scrapeUrl(url, tier, format, { selector, proxy, captureXhr } = {}) {
   // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
   // route through scrapeUrl, so one check covers all entry points.
   if (!(await validateUrl(url)))
@@ -26,17 +26,22 @@ async function scrapeUrl(url, tier, format, { selector, proxy } = {}) {
     );
   const proxyUrl = proxy || getEnvProxy(new URL(url).hostname);
   let html;
+  // ponytail: XHR accumulator — populated by extractFromContext when captureXhr is set
+  const xhrResults = captureXhr ? [] : undefined;
+  const fetchOpts = { proxy: proxyUrl, captureXhr, xhrResults };
   if (tier === 'auto') {
-    html = await autoEscalate(url, { proxy: proxyUrl });
+    html = await autoEscalate(url, fetchOpts);
   } else {
     const fetchFn = TIER_FETCH[tier];
     if (!fetchFn) throw new PagehaulError(INVALID_TIER, `Unknown tier: ${tier}`);
     const retries = getRetryCount(tier);
-    html = await withRetry(() => fetchFn(url, { proxy: proxyUrl }), tier, retries);
+    html = await withRetry(() => fetchFn(url, fetchOpts), tier, retries);
   }
   // WAF detection: body-only (fetch functions return HTML, not headers)
   const waf = detectWaf(html);
-  return { content: await formatOutput(html, url, validFormat, { selector }), tier, waf };
+  const result = { content: await formatOutput(html, url, validFormat, { selector }), tier, waf };
+  if (xhrResults && xhrResults.length > 0) result.xhr = xhrResults;
+  return result;
 }
 
 export { scrapeUrl };

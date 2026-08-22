@@ -102,6 +102,8 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
 
   const startTime = Date.now();
   let html;
+  // ponytail: XHR accumulator — populated by extractFromContext when captureXhr is set
+  const xhrResults = opts.captureXhr ? [] : undefined;
 
   try {
     if (tier === 'auto') {
@@ -119,6 +121,8 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
           canvasNoise: opts.canvasNoise,
           googleSearch: opts.googleSearch,
           solveCf: opts.solveCf,
+          captureXhr: opts.captureXhr,
+          xhrResults,
         },
         { log, maxTierIdx: opts.maxTierIdx },
       );
@@ -137,6 +141,8 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
       if (opts.canvasNoise) fetchOpts.canvasNoise = true;
       if (opts.googleSearch) fetchOpts.googleSearch = true;
       if (opts.solveCf) fetchOpts.solveCf = true;
+      if (opts.captureXhr) fetchOpts.captureXhr = true;
+      if (xhrResults) fetchOpts.xhrResults = xhrResults;
       html = await withRetry(() => fetch(url, fetchOpts), tier, getRetryCount(tier));
     }
     log(`[${tier}] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s, ${html.length} chars`);
@@ -162,6 +168,21 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     const realOut = validatePath(out);
     fs.writeFileSync(realOut, output, 'utf8');
     log(`[saved to: ${out}]`);
+  }
+
+  // ponytail: XHR results — only for json format, truncated to 10KB per response body
+  if (xhrResults && xhrResults.length > 0 && format === 'json') {
+    try {
+      const parsed = JSON.parse(output);
+      parsed.xhr = xhrResults.map((r) => ({
+        url: r.url,
+        status: r.status,
+        body: r.body.slice(0, 10_000),
+      }));
+      return JSON.stringify(parsed, null, 2);
+    } catch {
+      // ponytail: if output isn't valid JSON, skip xhr attachment — don't break output
+    }
   }
 
   return output;
@@ -203,6 +224,7 @@ async function runBatch(
     canvasNoise,
     googleSearch,
     solveCf,
+    captureXhr,
   },
 ) {
   if (!fs.existsSync(file)) {
@@ -258,6 +280,7 @@ async function runBatch(
         canvasNoise,
         googleSearch,
         solveCf,
+        captureXhr,
       };
 
       const results = await Promise.allSettled(
