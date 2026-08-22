@@ -513,21 +513,9 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
  * @param {import('playwright-core').Page} page
  */
 async function _setupSsrfRoute(page) {
-  // ponytail: ad/tracker domain blocklist — fast O(1) Set lookup before URL validation
-  const AD_TRACKER_DOMAINS = new Set([
-    'google-analytics.com',
-    'googletagmanager.com',
-    'googlesyndication.com',
-    'doubleclick.net',
-    'facebook.net',
-    'amazon-adsystem.com',
-    'hotjar.com',
-    'clarity.ms',
-    'mixpanel.com',
-    'segment.com',
-    'criteo.com',
-    'ads.yahoo.com',
-  ]);
+  // ponytail: ad/tracker domain blocklist — curated from Peter Lowe's + Dan Pollock's lists
+  // ~16k domains, O(depth) suffix scan per request. Disable: PAGEHAUL_AD_BLOCK_DISABLE=1
+  const { isTrackerDomain } = await import('./ad-blocklist.mjs');
 
   // why: SSRF interceptor — Playwright applies routes LIFO, so registering
   // AFTER block patterns means this fires FIRST on every request (sub-resources,
@@ -551,10 +539,7 @@ async function _setupSsrfRoute(page) {
     // ponytail: ad/tracker domain fast path — avoids DNS/TCP/TLS for known trackers
     try {
       const hostname = new URL(reqUrl).hostname;
-      if (
-        AD_TRACKER_DOMAINS.has(hostname) ||
-        AD_TRACKER_DOMAINS.has(hostname.replace(/^www\./, ''))
-      ) {
+      if (isTrackerDomain(hostname)) {
         return route.abort('blockedbyclient');
       }
     } catch {
