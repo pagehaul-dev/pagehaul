@@ -160,15 +160,10 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     );
   }
 
-  const output = await formatOutput(html, url, format, {
+  let output = await formatOutput(html, url, format, {
     selector: opts.selector,
     showMetadata: opts.showMetadata,
   });
-  if (out) {
-    const realOut = validatePath(out);
-    fs.writeFileSync(realOut, output, 'utf8');
-    log(`[saved to: ${out}]`);
-  }
 
   // ponytail: XHR results — only for json format, truncated to 10KB per response body
   if (xhrResults && xhrResults.length > 0 && format === 'json') {
@@ -179,10 +174,16 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
         status: r.status,
         body: r.body.slice(0, 10_000),
       }));
-      return JSON.stringify(parsed, null, 2);
+      output = JSON.stringify(parsed, null, 2);
     } catch {
       // ponytail: if output isn't valid JSON, skip xhr attachment — don't break output
     }
+  }
+
+  if (out) {
+    const realOut = validatePath(out);
+    fs.writeFileSync(realOut, output, 'utf8');
+    log(`[saved to: ${out}]`);
   }
 
   return output;

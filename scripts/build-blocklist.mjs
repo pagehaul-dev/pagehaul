@@ -28,6 +28,9 @@ const SOURCES = [
 // Prevents code injection from malformed hosts file entries
 const VALID_DOMAIN_RE =
   /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*$/;
+// SEC: max lengths per RFC 1035 — prevents adversarial upstream injecting huge entries
+const MAX_DOMAIN_LEN = 253;
+const MAX_LABEL_LEN = 63;
 
 // Reserved domains that should never be blocked
 const RESERVED = new Set([
@@ -71,6 +74,11 @@ function parseHosts(raw) {
       const domain = part.toLowerCase();
       if (!domain || RESERVED.has(domain)) continue;
       if (!VALID_DOMAIN_RE.test(domain)) continue;
+      // SEC: enforce RFC 1035 length limits — reject adversarial entries
+      if (domain.length > MAX_DOMAIN_LEN) continue;
+      if (domain.split(".").some((l) => l.length > MAX_LABEL_LEN)) continue;
+      // SEC: require ≥2 labels to filter prose words ('a', 'the', 'ad') that cause false positives
+      if (!domain.includes(".")) continue;
       domains.push(domain);
     }
   }
