@@ -6,7 +6,7 @@
 
 import * as fs from 'node:fs';
 import { validateUrl, redactUrl, validatePath, ssrfBlockedError } from './ssrf.mjs';
-import { cacheRead, cacheWrite } from './cache.mjs';
+// ponytail: old tier/format-keyed cache removed — caching moved to extract.mjs (URL-only key)
 import { rateLimit, withRetry } from './retry.mjs';
 import { TIER_ORDER, TIER_FETCH, autoEscalate, getRetryCount } from './engine.mjs';
 import { formatOutput } from './format.mjs';
@@ -90,14 +90,6 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     );
   }
 
-  if (!opts.noCache) {
-    const cached = cacheRead(url, tier, format, opts.selector);
-    if (cached) {
-      log(`[cache] HIT for ${redactUrl(url)}`);
-      return cached;
-    }
-  }
-
   if (!opts.noRateLimit) await rateLimit();
 
   logVerbose(
@@ -110,6 +102,8 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
 
   const startTime = Date.now();
   let html;
+  // ponytail: XHR accumulator — populated by extractFromContext when captureXhr is set
+  const xhrResults = opts.captureXhr ? [] : undefined;
 
   try {
     if (tier === 'auto') {
@@ -127,6 +121,8 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
           canvasNoise: opts.canvasNoise,
           googleSearch: opts.googleSearch,
           solveCf: opts.solveCf,
+          captureXhr: opts.captureXhr,
+          xhrResults,
         },
         { log, maxTierIdx: opts.maxTierIdx },
       );
@@ -145,6 +141,8 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
       if (opts.canvasNoise) fetchOpts.canvasNoise = true;
       if (opts.googleSearch) fetchOpts.googleSearch = true;
       if (opts.solveCf) fetchOpts.solveCf = true;
+      if (opts.captureXhr) fetchOpts.captureXhr = true;
+      if (xhrResults) fetchOpts.xhrResults = xhrResults;
       html = await withRetry(() => fetch(url, fetchOpts), tier, getRetryCount(tier));
     }
     log(`[${tier}] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s, ${html.length} chars`);
@@ -162,11 +160,25 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     );
   }
 
-  const output = await formatOutput(html, url, format, {
+  let output = await formatOutput(html, url, format, {
     selector: opts.selector,
     showMetadata: opts.showMetadata,
   });
-  if (!opts.noCache) cacheWrite(url, tier, format, output, opts.selector);
+
+  // ponytail: XHR results — only for json format, truncated to 10KB per response body
+  if (xhrResults && xhrResults.length > 0 && format === 'json') {
+    try {
+      const parsed = JSON.parse(output);
+      parsed.xhr = xhrResults.map((r) => ({
+        url: r.url,
+        status: r.status,
+        body: r.body.slice(0, 10_000),
+      }));
+      output = JSON.stringify(parsed, null, 2);
+    } catch {
+      // ponytail: if output isn't valid JSON, skip xhr attachment — don't break output
+    }
+  }
 
   if (out) {
     const realOut = validatePath(out);
@@ -213,6 +225,7 @@ async function runBatch(
     canvasNoise,
     googleSearch,
     solveCf,
+    captureXhr,
   },
 ) {
   if (!fs.existsSync(file)) {
@@ -268,33 +281,44 @@ async function runBatch(
         canvasNoise,
         googleSearch,
         solveCf,
+        captureXhr,
       };
 
       const results = await Promise.allSettled(
         chunk.map(async (url) => {
-          if (!(await validateUrl(url))) return { blocked: true, url };
+          const urlStart = Date.now();
+          const usedProxy = rotator ? rotator.next() : null;
+          try {
+            if (!(await validateUrl(url))) return { blocked: true, url };
 
-          if (pool) {
-            // why: pool reuses one browser with incognito contexts per URL
-            const ctx = await pool.borrow();
-            try {
-              const { content } = await extractFromContext(ctx, url, {
-                waitUntil: waitUntil || (tier === 'heavy' ? 'networkidle' : 'domcontentloaded'),
-                timeout: Number(timeout) || (tier === 'heavy' ? 45000 : 25000),
-                blockPatterns: tier === 'balanced' ? BALANCED_BLOCK_PATTERNS : HEAVY_BLOCK_PATTERNS,
-                customHeaders,
-                screenshot,
-                noRotateUA,
-              });
-              return await formatOutput(content, url, format, { selector, showMetadata });
-            } finally {
-              await pool.return(ctx);
+            if (pool) {
+              // why: pool reuses one browser with incognito contexts per URL
+              const ctx = await pool.borrow();
+              try {
+                const { content } = await extractFromContext(ctx, url, {
+                  waitUntil: waitUntil || (tier === 'heavy' ? 'networkidle' : 'domcontentloaded'),
+                  timeout: Number(timeout) || (tier === 'heavy' ? 45000 : 25000),
+                  blockPatterns:
+                    tier === 'balanced' ? BALANCED_BLOCK_PATTERNS : HEAVY_BLOCK_PATTERNS,
+                  customHeaders,
+                  screenshot,
+                  noRotateUA,
+                });
+                return await formatOutput(content, url, format, { selector, showMetadata });
+              } finally {
+                await pool.return(ctx);
+              }
+            }
+
+            // why: proxy-list rotation — each URL gets the next proxy
+            const urlOpts = usedProxy ? { ...scrapeOpts, proxy: usedProxy } : scrapeOpts;
+            return await _DISPATCH.runScrape(url, tier, format, urlOpts);
+          } finally {
+            // ponytail: record timing for adaptive proxy strategy
+            if (rotator?.recordTiming && usedProxy) {
+              rotator.recordTiming(usedProxy, Date.now() - urlStart);
             }
           }
-
-          // why: proxy-list rotation — each URL gets the next proxy in round-robin
-          const urlOpts = rotator ? { ...scrapeOpts, proxy: rotator.next() } : scrapeOpts;
-          return _DISPATCH.runScrape(url, tier, format, urlOpts);
         }),
       );
 
@@ -377,22 +401,11 @@ async function runExtract(merged) {
     throw new PagehaulError(SSRF_BLOCKED, ssrfBlockedError(merged.url));
   }
 
-  const noCache = merged['no-cache'] || merged.noCache;
-  if (!noCache) {
-    const cached = cacheRead(merged.url, 'light', 'extract');
-    if (cached) {
-      log(`[cache] HIT for ${redactUrl(merged.url)}`);
-      process.stdout.write(cached);
-      return;
-    }
-  }
-
   log(`[extract] fetching ${redactUrl(merged.url)}`);
   const startTime = Date.now();
   const result = await fetchAndExtract(merged.url, merged.extract, { timeout: merged.timeout });
   log(`[extract] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
   const json = JSON.stringify(result, null, 2);
-  cacheWrite(merged.url, 'light', 'extract', json);
   process.stdout.write(json);
 }
 

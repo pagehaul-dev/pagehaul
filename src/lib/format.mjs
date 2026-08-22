@@ -10,7 +10,11 @@ let _cheerio = null;
 function _getCheerio() {
   return _cheerio || (_cheerio = require('cheerio'));
 }
-const TurndownService = require('turndown');
+// ponytail: lazy turndown — ~100KB saved on import, loaded on first use
+let _TurndownModule = null;
+function _getTurndown() {
+  return _TurndownModule || (_TurndownModule = require('turndown'));
+}
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -201,40 +205,49 @@ export async function extractReadable(html, _url) {
  * @param {string} html - Cleaned HTML to convert
  * @returns {string} Markdown text
  */
-const _turndown = new TurndownService({
-  headingStyle: 'atx',
-  codeBlockStyle: 'fenced',
-  emDelimiter: '*',
-  bulletListMarker: '-',
-});
+// ponytail: lazy turndown instance — created on first format call
+let _turndownInstance = null;
+function _getTurndownInstance() {
+  if (!_turndownInstance) {
+    _turndownInstance = new (_getTurndown())({
+      headingStyle: 'atx',
+      codeBlockStyle: 'fenced',
+      emDelimiter: '*',
+      bulletListMarker: '-',
+    });
 
-// why: strip data: URI links — they can embed arbitrary HTML/JS and pass through to markdown output
-_turndown.addRule('stripDataUri', {
-  filter: (node) => node.tagName === 'A' && /^data:/i.test(node.getAttribute('href') || ''),
-  replacement: () => '',
-});
+    // why: strip data: URI links — they can embed arbitrary HTML/JS and pass through to markdown output
+    _turndownInstance.addRule('stripDataUri', {
+      filter: (node) => node.tagName === 'A' && /^data:/i.test(node.getAttribute('href') || ''),
+      replacement: () => '',
+    });
 
-// why: strip data: URI images — same risk as data: URI links (MED-10)
-_turndown.addRule('stripDataUriImg', {
-  filter: (node) => node.tagName === 'IMG' && /^data:/i.test(node.getAttribute('src') || ''),
-  replacement: () => '',
-});
+    // why: strip data: URI images — same risk as data: URI links (MED-10)
+    _turndownInstance.addRule('stripDataUriImg', {
+      filter: (node) => node.tagName === 'IMG' && /^data:/i.test(node.getAttribute('src') || ''),
+      replacement: () => '',
+    });
 
-// SEC: strip javascript:/vbscript:/livescript: URIs from links and images in Markdown output
-_turndown.addRule('stripDangerousUri', {
-  filter: (node) => {
-    const tag = node.tagName;
-    if (tag === 'A')
-      return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(node.getAttribute('href') || '');
-    if (tag === 'IMG')
-      return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(node.getAttribute('src') || '');
-    return false;
-  },
-  replacement: () => '',
-});
+    // SEC: strip javascript:/vbscript:/livescript: URIs from links and images in Markdown output
+    _turndownInstance.addRule('stripDangerousUri', {
+      filter: (node) => {
+        const tag = node.tagName;
+        if (tag === 'A')
+          return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(
+            node.getAttribute('href') || '',
+          );
+        if (tag === 'IMG')
+          return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(node.getAttribute('src') || '');
+        return false;
+      },
+      replacement: () => '',
+    });
+  }
+  return _turndownInstance;
+}
 
 export function htmlToMarkdown(html) {
-  return _turndown.turndown(html);
+  return _getTurndownInstance().turndown(html);
 }
 
 /**
