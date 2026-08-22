@@ -48,4 +48,15 @@ export const STEALTH_SCRIPTS = `
       }
     };
   }
+  // Navigator fingerprint noise — spoof platform and hardwareConcurrency
+  {
+    Object.defineProperty(navigator, 'platform', {
+      get: () => 'Win32',
+      configurable: true,
+    });
+    Object.defineProperty(navigator, 'hardwareConcurrency', {
+      get: () => 8,
+      configurable: true,
+    });
+  }
 `;
