@@ -653,6 +653,7 @@ export async function extractFromContext(context, url, opts = {}) {
     canvasNoise,
     solveCf,
     session,
+    captureXhr,
   } = opts;
 
   const page = await context.newPage();
@@ -682,6 +683,15 @@ export async function extractFromContext(context, url, opts = {}) {
     }
 
     await _setupSsrfRoute(page);
+
+    // ponytail: XHR capture — attach listener before navigation so no responses are missed.
+    // xhrSink is an accumulator array threaded through opts by the caller (scrape.mjs).
+    let xhrCapture = null;
+    if (captureXhr) {
+      const { createXhrCapture } = await import('./xhr-capture.mjs');
+      xhrCapture = createXhrCapture();
+      xhrCapture.attach(page);
+    }
 
     try {
       // why: skip clearDnsCache — the 5s TTL in ssrf.mjs already handles TOCTOU.
@@ -730,6 +740,12 @@ export async function extractFromContext(context, url, opts = {}) {
       );
     }
 
+    // why: XHR settle — after navigation, wait up to 2s for networkidle so XHR responses arrive.
+    // networkidle fires when no more than 0 network connections for 500ms — caps at 2s.
+    if (xhrCapture) {
+      await page.waitForLoadState('networkidle', { timeout: 2000 }).catch(() => {});
+    }
+
     // why: Cloudflare Turnstile solver — best-effort, only when solveCf is opt-in.
     // Runs after SSRF validation (page is safe) and after navigation (page is loaded).
     if (solveCf) {
@@ -765,7 +781,10 @@ export async function extractFromContext(context, url, opts = {}) {
       if (r) return r;
     }
 
-    return { content: html, finalUrl: resolvedUrl };
+    const result = { content: html, finalUrl: resolvedUrl };
+    // ponytail: XHR results — only attached when captureXhr is opt-in
+    if (xhrCapture) result.xhrResults = xhrCapture.getResults();
+    return result;
   } finally {
     // SEC-AUDIT: unregister Service Workers in session mode — SWs persist in
     // persistent contexts and can intercept subsequent scrapes (finding B).
@@ -796,9 +815,8 @@ function wrapBrowserError(err) {
   return err;
 }
 
-async function launchScrape(
-  url,
-  {
+async function launchScrape(url, _opts) {
+  const {
     flags,
     waitUntil,
     timeout,
@@ -811,8 +829,9 @@ async function launchScrape(
     blockWebrtc,
     canvasNoise,
     solveCf,
-  },
-) {
+    captureXhr,
+    xhrResults,
+  } = _opts;
   // why: signal check — reject early if shutdown was signaled during escalation
   const signal = getAbortSignal();
   if (signal.aborted) throw new DOMException('Shutdown signal received', 'AbortError');
@@ -869,7 +888,7 @@ async function launchScrape(
         context = await browser.newContext();
       }
 
-      const { content } = await extractFromContext(context, url, {
+      const extractResult = await extractFromContext(context, url, {
         waitUntil,
         timeout,
         blockPatterns,
@@ -879,7 +898,14 @@ async function launchScrape(
         canvasNoise,
         solveCf,
         session,
+        captureXhr,
       });
+      const { content } = extractResult;
+
+      // ponytail: propagate xhrResults through accumulator if caller passed one
+      if (captureXhr && extractResult.xhrResults && xhrResults) {
+        xhrResults.push(...extractResult.xhrResults);
+      }
 
       recordBrowserSuccess(engine.name);
       // ponytail: warm-browser reuse — return to pool on success instead of closing
@@ -935,55 +961,8 @@ async function launchScrape(
 const WEBRTC_FLAGS = ['--disable-webrtc'];
 
 // ─── Canvas Fingerprint Noise ────────────────────────────────────────────────
-// Injects random noise into canvas getImageData — prevents fingerprinting.
-// ponytail: stealth scripts — injected via page.addInitScript before navigation.
-// Covers canvas, WebGL, and AudioContext fingerprinting. Each module is
-// self-contained so adding/removing one doesn't break the others.
-// CRITICAL: uses Math.floor(Math.random() * 3) - 1 for uniform {-1, 0, +1}.
-// Do NOT use bitwise OR (| 0) — it truncates to 0 for fractional values.
-const _STEALTH_SCRIPTS = `
-  // Canvas fingerprint noise
-  {
-    const origGetImageData = CanvasRenderingContext2D.prototype.getImageData;
-    CanvasRenderingContext2D.prototype.getImageData = function(...args) {
-      const imgData = origGetImageData.apply(this, args);
-      const data = imgData.data;
-      for (let i = 0; i < data.length; i += 4) {
-        data[i]     = Math.min(255, Math.max(0, data[i]     + (Math.floor(Math.random() * 3) - 1)));
-        data[i + 1] = Math.min(255, Math.max(0, data[i + 1] + (Math.floor(Math.random() * 3) - 1)));
-        data[i + 2] = Math.min(255, Math.max(0, data[i + 2] + (Math.floor(Math.random() * 3) - 1)));
-      }
-      return imgData;
-    };
-  }
-  // WebGL fingerprint noise — randomize getParameter responses
-  {
-    const origGetParam = WebGLRenderingContext.prototype.getParameter;
-    WebGLRenderingContext.prototype.getParameter = function(pname) {
-      if (pname === 37445) return 'Intel Inc.';           // UNMASKED_VENDOR_WEBGL
-      if (pname === 37446) return 'Intel Iris OpenGL Engine'; // UNMASKED_RENDERER_WEBGL
-      return origGetParam.call(this, pname);
-    };
-    if (typeof WebGL2RenderingContext !== 'undefined') {
-      const origGetParam2 = WebGL2RenderingContext.prototype.getParameter;
-      WebGL2RenderingContext.prototype.getParameter = function(pname) {
-        if (pname === 37445) return 'Intel Inc.';
-        if (pname === 37446) return 'Intel Iris OpenGL Engine';
-        return origGetParam2.call(this, pname);
-      };
-    }
-  }
-  // AudioContext fingerprint noise — randomize getFloatFrequencyData
-  {
-    const origGetFloat = AnalyserNode.prototype.getFloatFrequencyData;
-    AnalyserNode.prototype.getFloatFrequencyData = function(array) {
-      origGetFloat.call(this, array);
-      for (let i = 0; i < array.length; i++) {
-        array[i] += (Math.random() - 0.5) * 0.01;
-      }
-    };
-  }
-`;
+// ponytail: stealth scripts extracted to stealth.mjs — import keeps browser.mjs smaller.
+import { STEALTH_SCRIPTS as _STEALTH_SCRIPTS } from './stealth.mjs';
 
 // ─── Tier 2: Balanced ───────────────────────────────────────────────────────
 
