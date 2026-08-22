@@ -84,6 +84,7 @@ const KNOWN_FLAGS = new Set([
   'canvas-noise',
   'google-search',
   'solve-cf',
+  'capture-xhr',
   'tier-hint',
   'throttle',
   'max-concurrent',
@@ -148,6 +149,7 @@ function printSubcommandHelp(subcommand) {
   ${color.cyan('--block-webrtc')}      Disable WebRTC to prevent IP leaks
   ${color.cyan('--canvas-noise')}      Inject canvas fingerprint noise
   ${color.cyan('--google-search')}     Spoof Google referer header
+  ${color.cyan('--capture-xhr')}      Capture XHR/fetch responses (SPA scraping)
   ${color.cyan('--no-rotate-ua')}      Disable per-request UA rotation
   ${color.cyan('--header="K: V"')}     Custom HTTP header (repeatable)`;
   const lines = {

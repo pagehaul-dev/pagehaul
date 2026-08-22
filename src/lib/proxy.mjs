@@ -94,7 +94,15 @@ export function loadProxyList(source) {
  */
 export function createRotator(proxies, opts = {}) {
   if (!proxies || proxies.length === 0)
-    return { next: () => null, count: 0, strategy: 'round-robin' };
+    return {
+      next: () => null,
+      count: 0,
+      strategy: 'round-robin',
+      recordTiming() {},
+      getStats() {
+        return {};
+      },
+    };
   const { strategy = 'round-robin', weights } = opts;
 
   if (strategy === 'random') {
@@ -102,22 +110,86 @@ export function createRotator(proxies, opts = {}) {
       next: () => proxies[Math.floor(Math.random() * proxies.length)],
       count: proxies.length,
       strategy: 'random',
+      recordTiming() {},
+      getStats() {
+        return {};
+      },
     };
   }
 
-  if (strategy === 'weighted' && weights && weights.size > 0) {
-    // Build weighted pool: each proxy repeated by its weight (default weight=1)
-    const pool = [];
-    for (const p of proxies) {
-      const w = Math.min(weights.get(p) || 1, 100);
-      for (let i = 0; i < w; i++) pool.push(p);
+  if (strategy === 'weighted') {
+    if (weights && weights.size > 0) {
+      // Build weighted pool: each proxy repeated by its weight (default weight=1)
+      const pool = [];
+      for (const p of proxies) {
+        const w = Math.min(weights.get(p) || 1, 100);
+        for (let i = 0; i < w; i++) pool.push(p);
+      }
+      let idx = 0;
+      return {
+        next: () => pool[idx++ % pool.length],
+        count: proxies.length,
+        strategy: 'weighted',
+        recordTiming() {},
+        getStats() {
+          return {};
+        },
+      };
     }
-    let idx = 0;
+    // ponytail: weighted without weights — falls back to round-robin (existing behavior)
+  }
+
+  // ponytail: adaptive strategy — tracks response times, prefers faster proxies
+  // EMA (exponential moving average) with α=0.3; falls back to round-robin
+  // until all proxies have at least one timing sample.
+  if (strategy === 'adaptive') {
+    const ema = new Map(); // proxy → EMA latency
+    let roundIdx = 0;
     return {
-      next: () => pool[idx++ % pool.length],
+      next() {
+        // round-robin until every proxy has a sample
+        if (ema.size < proxies.length) {
+          return proxies[roundIdx++ % proxies.length];
+        }
+        // pick proxy with lowest EMA latency
+        let best = proxies[0];
+        let bestEma = ema.get(best);
+        for (let i = 1; i < proxies.length; i++) {
+          const e = ema.get(proxies[i]);
+          if (e < bestEma) {
+            best = proxies[i];
+            bestEma = e;
+          }
+        }
+        return best;
+      },
       count: proxies.length,
-      strategy: 'weighted',
+      strategy: 'adaptive',
+      /**
+       * Record response time for a proxy. Updates EMA.
+       * @param {string} proxy - Proxy URL
+       * @param {number} ms - Response time in milliseconds
+       */
+      recordTiming(proxy, ms) {
+        const prev = ema.get(proxy);
+        // ponytail: α=0.3 — recent samples weighted 30%, history 70%
+        ema.set(proxy, prev === undefined ? ms : 0.3 * ms + 0.7 * prev);
+      },
+      /** @returns {Object<string, number>} Per-proxy average latency (redacted keys) */
+      getStats() {
+        const stats = {};
+        for (const [p, e] of ema) stats[redactProxy(p)] = Math.round(e);
+        return stats;
+      },
     };
+  }
+
+  // ponytail: fail-fast on unknown strategy — silent fallback hides config bugs
+  // weighted without weights falls through here as round-robin (handled above)
+  if (strategy !== 'round-robin' && strategy !== 'weighted') {
+    throw new Error(
+      `Unknown proxy strategy: '${strategy}' — use round-robin, random, weighted, or adaptive`,
+    );
   }
 
   // Default: round-robin
@@ -126,6 +198,10 @@ export function createRotator(proxies, opts = {}) {
     next: () => proxies[idx++ % proxies.length],
     count: proxies.length,
     strategy: 'round-robin',
+    recordTiming() {},
+    getStats() {
+      return {};
+    },
   };
 }
 
