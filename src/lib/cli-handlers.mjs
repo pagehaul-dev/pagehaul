@@ -285,29 +285,39 @@ async function runBatch(
 
       const results = await Promise.allSettled(
         chunk.map(async (url) => {
-          if (!(await validateUrl(url))) return { blocked: true, url };
+          const urlStart = Date.now();
+          const usedProxy = rotator ? rotator.next() : null;
+          try {
+            if (!(await validateUrl(url))) return { blocked: true, url };
 
-          if (pool) {
-            // why: pool reuses one browser with incognito contexts per URL
-            const ctx = await pool.borrow();
-            try {
-              const { content } = await extractFromContext(ctx, url, {
-                waitUntil: waitUntil || (tier === 'heavy' ? 'networkidle' : 'domcontentloaded'),
-                timeout: Number(timeout) || (tier === 'heavy' ? 45000 : 25000),
-                blockPatterns: tier === 'balanced' ? BALANCED_BLOCK_PATTERNS : HEAVY_BLOCK_PATTERNS,
-                customHeaders,
-                screenshot,
-                noRotateUA,
-              });
-              return await formatOutput(content, url, format, { selector, showMetadata });
-            } finally {
-              await pool.return(ctx);
+            if (pool) {
+              // why: pool reuses one browser with incognito contexts per URL
+              const ctx = await pool.borrow();
+              try {
+                const { content } = await extractFromContext(ctx, url, {
+                  waitUntil: waitUntil || (tier === 'heavy' ? 'networkidle' : 'domcontentloaded'),
+                  timeout: Number(timeout) || (tier === 'heavy' ? 45000 : 25000),
+                  blockPatterns:
+                    tier === 'balanced' ? BALANCED_BLOCK_PATTERNS : HEAVY_BLOCK_PATTERNS,
+                  customHeaders,
+                  screenshot,
+                  noRotateUA,
+                });
+                return await formatOutput(content, url, format, { selector, showMetadata });
+              } finally {
+                await pool.return(ctx);
+              }
+            }
+
+            // why: proxy-list rotation — each URL gets the next proxy
+            const urlOpts = usedProxy ? { ...scrapeOpts, proxy: usedProxy } : scrapeOpts;
+            return await _DISPATCH.runScrape(url, tier, format, urlOpts);
+          } finally {
+            // ponytail: record timing for adaptive proxy strategy
+            if (rotator?.recordTiming && usedProxy) {
+              rotator.recordTiming(usedProxy, Date.now() - urlStart);
             }
           }
-
-          // why: proxy-list rotation — each URL gets the next proxy in round-robin
-          const urlOpts = rotator ? { ...scrapeOpts, proxy: rotator.next() } : scrapeOpts;
-          return _DISPATCH.runScrape(url, tier, format, urlOpts);
         }),
       );
 
