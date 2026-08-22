@@ -22,6 +22,7 @@ const MAX_FIELDS = 37;
 // When a CSS selector returns empty, scan candidates by similarity score.
 // Three signals: tag match (50%), class overlap (30%), attribute overlap (20%).
 const _SIMILARITY_THRESHOLD = 0.35;
+const MAX_CANDIDATES = 500;
 
 /**
  * Extract structural hints from a CSS selector for fingerprinting.
@@ -96,7 +97,8 @@ function _elementSimilarity(fp, el) {
 export function adaptiveRelocate(selector, $) {
   const fp = _fingerprintFromSelector(selector);
   // candidates: filter by tag if known, otherwise scan all elements
-  const candidates = fp.tag ? $(fp.tag).toArray() : $('*').toArray();
+  // ponytail: cap candidates at 500 to prevent O(n) scan on adversarial large HTML
+  const candidates = (fp.tag ? $(fp.tag).toArray() : $('*').toArray()).slice(0, MAX_CANDIDATES);
   let best = null;
   let bestScore = 0;
   for (const el of candidates) {
