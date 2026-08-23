@@ -18,7 +18,7 @@ export default defineConfig([
       'no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
       'no-undef': 'error',
       'no-constant-condition': 'warn',
-      'no-empty': ['warn', { allowEmptyCatch: true }],
+      'no-empty': ['error', { allowEmptyCatch: false }],
       'no-redeclare': 'error',
       eqeqeq: ['error', 'always', { null: 'ignore' }],
       'no-throw-literal': 'error',
