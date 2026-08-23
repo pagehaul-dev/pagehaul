@@ -4,7 +4,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { validateUrl, redactUrl, ssrfBlockedError } from './ssrf.mjs';
-import { VALID_TIERS, VALID_FORMATS } from './engine.mjs';
+import { VALID_TIERS, VALID_FORMATS } from './constants.mjs';
 import {
   PagehaulError,
   INVALID_URL,

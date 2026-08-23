@@ -10,10 +10,8 @@ import { detectWaf } from './waf.mjs';
 import { withRetry } from './retry.mjs';
 import { redactUrl } from './ssrf.mjs';
 import { PagehaulError, INVALID_TIER, TIER_EXCEEDED } from './errors.mjs';
-
-export const TIER_ORDER = ['ultralight', 'light', 'balanced', 'heavy'];
-export const VALID_TIERS = [...TIER_ORDER, 'auto'];
-export const VALID_FORMATS = ['markdown', 'html', 'json', 'citation'];
+import { TIER_ORDER, VALID_TIERS, VALID_FORMATS } from './constants.mjs';
+export { TIER_ORDER, VALID_TIERS, VALID_FORMATS };
 
 export const TIER_FETCH = {
   ultralight: fetchUltraLight,
