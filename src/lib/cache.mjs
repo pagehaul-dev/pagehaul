@@ -19,7 +19,7 @@ const _disabled = process.env.PAGEHAUL_CACHE_DISABLE === '1';
  * @param {string} header
  * @returns {Object} e.g. { 'max-age': 300, 'no-store': true, 'no-cache': true }
  */
-export function parseCacheControl(header) {
+function parseCacheControl(header) {
   if (!header) return {};
   const directives = {};
   for (const part of header.split(',')) {
@@ -44,7 +44,7 @@ export function parseCacheControl(header) {
  * @param {Object} headers - Response headers (case-insensitive)
  * @returns {{ etag?: string, lastModified?: string }}
  */
-export function extractCacheHeaders(headers) {
+function extractCacheHeaders(headers) {
   if (!headers) return {};
   const h =
     typeof headers.get === 'function'
@@ -85,7 +85,7 @@ export function getCached(url) {
  * @param {string} url
  * @returns {{ html: string, etag?: string, lastModified?: string, age: number }|null}
  */
-export function getStaleEntry(url) {
+function getStaleEntry(url) {
   if (_disabled) return null;
   const entry = _cache.get(url);
   if (!entry) return null;

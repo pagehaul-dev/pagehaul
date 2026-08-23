@@ -53,7 +53,7 @@ function _nextImpitProfile() {
 /**
  * Reset profile rotation index (test-only).
  */
-export function _resetImpitProfiles() {
+function _resetImpitProfiles() {
   _profileIdx = 0;
 }
 

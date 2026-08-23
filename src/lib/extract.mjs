@@ -30,7 +30,7 @@ const MAX_CANDIDATES = 500;
  * @param {string} selector - CSS selector string
  * @returns {{ tag?: string, classes: string[], id?: string }}
  */
-export function _fingerprintFromSelector(selector) {
+function _fingerprintFromSelector(selector) {
   const result = { classes: [], id: undefined, tag: undefined };
   // take the rightmost simple selector (after last combinator)
   const simple =
@@ -94,7 +94,7 @@ function _elementSimilarity(fp, el) {
  * @param {Object} $ - Loaded cheerio instance
  * @returns {{ el: Object|null, score: number }} Best match and its similarity score
  */
-export function adaptiveRelocate(selector, $) {
+function adaptiveRelocate(selector, $) {
   const fp = _fingerprintFromSelector(selector);
   // candidates: filter by tag if known, otherwise scan all elements
   // ponytail: cap candidates at 500 to prevent O(n) scan on adversarial large HTML
@@ -130,7 +130,7 @@ const EXTRACTOR_PRESETS = {
  * @param {string} specOrPreset - Preset name or raw spec string
  * @returns {string} Extraction spec
  */
-export function resolvePreset(specOrPreset) {
+function resolvePreset(specOrPreset) {
   return EXTRACTOR_PRESETS[specOrPreset] || specOrPreset;
 }
 
@@ -366,7 +366,7 @@ function _validateSchema(schema) {
  * @param {string} url - Source URL
  * @returns {Object} Extracted data with source attribution
  */
-export function extractWithSchema(html, schema, url) {
+function extractWithSchema(html, schema, url) {
   if (!html) throw new PagehaulError(EXTRACTION_FAILED, 'HTML content is required');
   _validateSchema(schema);
 
