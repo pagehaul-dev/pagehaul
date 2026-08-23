@@ -366,7 +366,9 @@ if (_isMain) {
           ['-f', 'chromium.*--headless', '-u', String(process.getuid?.() ?? 0)],
           { timeout: 2000, stdio: 'ignore' },
         );
-      } catch {}
+      } catch {
+        /* intentionally empty: cleanup error non-fatal */
+      }
       process.exit(1);
     }, 10000).unref();
   };
