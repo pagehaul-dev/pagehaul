@@ -47,7 +47,8 @@ function _getWorker() {
     if (error) p.reject(new Error(error));
     else p.resolve(article);
   });
-  _worker.on('error', () => {
+  _worker.on('error', (err) => {
+    console.error('[pagehaul] Readability worker crashed:', err?.message || err);
     _worker = null;
   }); // auto-recreate on next call
   _worker.on('exit', () => {
