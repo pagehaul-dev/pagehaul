@@ -232,7 +232,9 @@ async function forceKillChromium(browser, timeoutMs = 5000) {
         } else {
           process.kill(-pid, 'SIGKILL');
         }
-      } catch {}
+      } catch {
+        /* intentionally empty: cleanup error non-fatal */
+      }
     }
     return;
   }
@@ -251,7 +253,9 @@ async function forceKillChromium(browser, timeoutMs = 5000) {
         } else {
           process.kill(-pid, 'SIGKILL');
         }
-      } catch {}
+      } catch {
+        /* intentionally empty: cleanup error non-fatal */
+      }
     }
   } finally {
     _gracefullyClosing.delete(browser);
@@ -290,7 +294,9 @@ function _cleanupSessionScratch(dir) {
   if (!dir) return;
   try {
     rmSync(dir, { recursive: true, force: true, maxRetries: 3 });
-  } catch {}
+  } catch {
+    /* intentionally empty: cleanup error non-fatal */
+  }
 }
 
 // why: viewport emulate Android Chrome — sites serve mobile layouts
@@ -705,7 +711,9 @@ export async function extractFromContext(context, url, opts = {}) {
           let hostname = '(unknown)';
           try {
             hostname = new URL(failedUrl).hostname || '(empty)';
-          } catch {}
+          } catch {
+            /* intentionally empty: cleanup error non-fatal */
+          }
           throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: redirected to ${hostname}`, {
             cause: err,
           });
@@ -857,8 +865,8 @@ async function launchScrape(url, _opts) {
         }
         context = await engine.launchPersistentContext(userDataDir);
       } else {
-        // ponytail: warm-browser reuse — check pool before cold launch (~200MB + ~1s saved)
-        const warmEntry = _getWarmBrowser(engine.name);
+        // ponytail: warm-browser reuse — gate on existing hysteresis system (pressure at 90%, critical at 95%)
+        const warmEntry = canAdmitBrowser() ? _getWarmBrowser(engine.name) : null;
         if (warmEntry) {
           browser = warmEntry.browser;
           _browserLog.info(
@@ -920,7 +928,9 @@ async function launchScrape(url, _opts) {
       if (context) {
         try {
           await context.close();
-        } catch {}
+        } catch {
+          /* intentionally empty: cleanup error non-fatal */
+        }
       }
       if (session) {
         try {

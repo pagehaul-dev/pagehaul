@@ -423,7 +423,9 @@ export async function handleCrawl(req, res) {
     if (tierHintFile) {
       try {
         (await import('node:fs')).unlinkSync(tierHintFile);
-      } catch {}
+      } catch {
+        /* intentionally empty: cleanup error non-fatal */
+      }
     }
     if (crawlRelease) crawlRelease();
     recordScrape(outcome);
