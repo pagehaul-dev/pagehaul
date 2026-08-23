@@ -874,8 +874,12 @@ async function launchScrape(url, _opts) {
         }
         context = await engine.launchPersistentContext(userDataDir);
       } else {
+        // ponytail: RSS guard — skip warm reuse when parent RSS is high to prevent OOM on $5 VPS
+        const rssBytes = process.memoryUsage().rss;
+        const RSS_LIMIT = 1.5 * 1024 * 1024 * 1024; // 1.5GB — leaves headroom for Chromium
         // ponytail: warm-browser reuse — check pool before cold launch (~200MB + ~1s saved)
-        const warmEntry = await _withPoolLock(() => _getWarmBrowser(engine.name));
+        const warmEntry =
+          rssBytes > RSS_LIMIT ? null : await _withPoolLock(() => _getWarmBrowser(engine.name));
         if (warmEntry) {
           browser = warmEntry.browser;
           _browserLog.info(
