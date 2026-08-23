@@ -260,21 +260,11 @@ async function _validateAndEnqueue(
  * @param {Array<{url: string, depth: number, score: number}>} frontier - Priority frontier
  * @param {Set<string>} visited - Visited URLs
  * @param {object[]} results - Crawled page results
- * @param {number} head - Ignored (kept for checkpoint format compat)
  * @param {string} seedUrl - Seed URL for metadata
  * @param {number} maxDepth - Max depth for metadata
  * @param {number} maxPages - Max pages for metadata
  */
-function _saveCheckpointState(
-  cpPath,
-  frontier,
-  visited,
-  results,
-  head,
-  seedUrl,
-  maxDepth,
-  maxPages,
-) {
+function _saveCheckpointState(cpPath, frontier, visited, results, seedUrl, maxDepth, maxPages) {
   saveCheckpoint(cpPath, {
     queue: frontier.map((q) => ({
       url: q.url,
@@ -284,7 +274,6 @@ function _saveCheckpointState(
     })),
     visited: [...visited],
     results,
-    head,
     meta: { seedUrl, maxDepth, maxPages },
   });
 }
@@ -521,7 +510,7 @@ export async function* crawl(seedUrl, opts = {}) {
       log(`[crawl] WARNING: high memory usage (${rssMB}MB RSS + ${chromiumMB}MB chromium)`);
       // Flush checkpoint to disk when memory is high — prevents accumulated results from OOMing
       if (checkpoint && cpPath && results.length > 0) {
-        _saveCheckpointState(cpPath, frontier, visited, results, 0, seedUrl, maxDepth, maxPages);
+        _saveCheckpointState(cpPath, frontier, visited, results, seedUrl, maxDepth, maxPages);
         log(`[checkpoint] flushed at ${rssMB}MB RSS — ${results.length} results saved`);
         results.length = 0; // ponytail: clear after flush — prevents unbounded accumulation
       }
