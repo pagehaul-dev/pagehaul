@@ -769,7 +769,7 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
     metadata,
     showMetadata,
   });
-  return _stripAnsi(_stripControlChars(output));
+  return _stripControlChars(_stripAnsi(output));
 }
 
 // Backward compat wrapper — used by tests only (mcp.mjs does NOT import cleanHtml)
