@@ -4,7 +4,7 @@
 // request forgery. Runs at input AND after redirects in all tiers.
 //
 // Defense-in-depth: net.BlockList (Node.js built-in) + dns.lookup() with
-// IPv4-mapped IPv6 blocking (::ffff:0.0.0.0/96) + 30s DNS result cache.
+// IPv4-mapped IPv6 blocking (::ffff:0.0.0.0/96) + 5s DNS result cache.
 // Fail-closed: ENOTFOUND returns false.
 
 import { promises as dns } from 'node:dns';
