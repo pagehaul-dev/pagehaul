@@ -267,17 +267,17 @@ describe('_withTimeout', () => {
 describe('MCP content framing', () => {
   it('C2-001: wraps text in content delimiters', () => {
     const framed = _frameContent('test content');
-    assert.ok(framed.startsWith('[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]'));
+    assert.ok(framed.startsWith('[BEGIN-'), 'must start with randomized BEGIN');
+    assert.ok(framed.includes('UNTRUSTED EXTERNAL DATA'));
     assert.ok(framed.includes('test content'));
-    // ponytail: random nonce — delimiter contains PAGEHAUL and ends with --
-    assert.ok(framed.includes('--END-PAGEHAUL-'));
+    assert.ok(framed.includes('--END-'), 'must have randomized END');
     assert.ok(framed.endsWith('--'));
   });
 
   it('C2-001: handles empty content', () => {
     const framed = _frameContent('');
     assert.ok(framed.startsWith('[BEGIN'));
-    assert.ok(framed.includes('--END-PAGEHAUL-'));
+    assert.ok(framed.includes('--END-'));
   });
 
   it('nonce prevents injection via static delimiter', () => {
@@ -285,15 +285,15 @@ describe('MCP content framing', () => {
     const framed = _frameContent(input);
     // The static string appears in content but cannot match the random suffix
     const suffix = framed.split('\n').pop();
-    assert.ok(suffix.startsWith('--END-PAGEHAUL-'));
-    assert.ok(suffix.length > 20); // nonce is UUID-length
+    assert.ok(suffix.startsWith('--END-'));
+    assert.ok(suffix.length > 10); // nonce is UUID-length
   });
 
   it('nonce is unique per session', () => {
     // Import fresh to get a new nonce — but since module is cached, same nonce
     // This test verifies the nonce exists and is a valid UUID pattern
     const framed = _frameContent('test');
-    const match = framed.match(/--END-PAGEHAUL-([a-f0-9-]+)--/);
+    const match = framed.match(/--END-([a-f0-9-]+)--/);
     assert.ok(match, 'suffix should contain UUID nonce');
     assert.ok(match[1].length >= 36, 'nonce should be UUID length');
   });
@@ -333,8 +333,8 @@ describe('MCP content framing', () => {
       output = output.slice(0, MAX_OUTPUT_BYTES) + '\n\n[TRUNCATED: output exceeded 500KB]';
     }
     output = _frameContent(output);
-    assert.ok(output.includes('[BEGIN PAGEHAUL OUTPUT'), 'must have BEGIN delimiter');
-    assert.ok(output.includes('--END-PAGEHAUL-'), 'must have END delimiter');
+    assert.ok(output.includes('[BEGIN-'), 'must have BEGIN delimiter');
+    assert.ok(output.includes('--END-'), 'must have END delimiter');
     assert.ok(output.endsWith('--'), 'must end with -- after nonce');
     assert.ok(output.includes('[TRUNCATED:'), 'must include truncation notice');
   });

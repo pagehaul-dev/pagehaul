@@ -11,9 +11,7 @@ import { PagehaulError } from '../lib/errors.mjs';
 
 // Strip content framing delimiters added by MCP server (SEC-049)
 const _stripFraming = (text) =>
-  text
-    .replace(/^\[BEGIN PAGEHAUL OUTPUT[^\]]*\]\n?/, '')
-    .replace(/\n?\[END PAGEHAUL OUTPUT\]$/, '');
+  text.replace(/^\[BEGIN-[^\]]*\][^\n]*\n?/, '').replace(/\n?--END-[^\n]*--$/, '');
 
 // ─── Mocks (BEFORE dynamic import) ────────────────────────────────────────────
 

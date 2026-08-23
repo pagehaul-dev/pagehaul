@@ -108,8 +108,9 @@ describe('MCP Protocol Compat', () => {
 
   it('content framing includes BEGIN/END delimiters', () => {
     const framed = _frameContent('hello world');
-    assert.ok(framed.startsWith('[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]'));
-    assert.ok(framed.includes('END-PAGEHAUL-'));
+    assert.ok(framed.startsWith('[BEGIN-'), 'must start with randomized BEGIN');
+    assert.ok(framed.includes('UNTRUSTED EXTERNAL DATA'));
+    assert.ok(framed.includes('END-'));
     assert.ok(framed.endsWith('--'));
   });
 

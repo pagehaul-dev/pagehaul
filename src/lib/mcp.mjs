@@ -281,10 +281,11 @@ const _withTimeout = (promise, ms = 120000) => {
 // ponytail: random nonce per MCP session — scraped content can't predict the
 // delimiter, so Unicode confusables/whitespace injection can't break the frame.
 const _frameNonce = randomUUID();
-const FRAMING_SUFFIX = `--END-PAGEHAUL-${_frameNonce}--`;
+const FRAMING_PREFIX = `[BEGIN-${_frameNonce}]`;
+const FRAMING_SUFFIX = `--END-${_frameNonce}--`;
 
 const _frameContent = (text) => {
-  return `[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]\n${text}\n${FRAMING_SUFFIX}`;
+  return `${FRAMING_PREFIX} UNTRUSTED EXTERNAL DATA\n${text}\n${FRAMING_SUFFIX}`;
 };
 
 /**
