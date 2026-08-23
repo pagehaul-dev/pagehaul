@@ -365,7 +365,7 @@ export function cleanHtmlFrom$({ html }) {
  * @param {string} html - Raw HTML content
  * @returns {Object} Metadata object with jsonLd, openGraph, twitterCard arrays/maps
  */
-export function extractMetadataFrom$({ $ }) {
+function extractMetadataFrom$({ $ }) {
   const jsonLd = [];
   // ponytail: rate-limited warning — JSON-LD parse errors are common on malformed sites,
   // logging every one would flood stderr in batch mode
@@ -405,7 +405,7 @@ export function extractTables(html) {
   return extractTablesFrom$({ $: _getCheerio().load(html) });
 }
 
-export function extractTablesFrom$({ $ }) {
+function extractTablesFrom$({ $ }) {
   const tables = [];
   $('table').each((_, table) => {
     const $table = $(table);

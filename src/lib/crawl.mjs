@@ -134,7 +134,7 @@ function norm(url) {
  * @param {string} seedPath - Seed URL pathname for keyword extraction
  * @returns {number} Score 0–1
  */
-export function scoreUrl(url, seedHost, seedPath) {
+function scoreUrl(url, seedHost, seedPath) {
   try {
     const u = new URL(url);
 
