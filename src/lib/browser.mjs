@@ -176,23 +176,6 @@ const _WARM_POOL_TTL_MS = 30_000; // 30s idle before eviction
 const _WARM_MAX_PAGES = 50; // retire after this many pages
 const _warmPool = new Map(); // engineName → { browser, createdAt, pageCount }
 
-// ponytail: mutex prevents two concurrent scrapes from racing on the same warm browser
-let _poolLock = Promise.resolve();
-function _withPoolLock(fn) {
-  const locked = _poolLock.then(() => {
-    try {
-      return fn();
-    } finally {
-      _poolLock = _poolLock.then(
-        () => {},
-        () => {},
-      );
-    }
-  });
-  _poolLock = locked.catch(() => {});
-  return locked;
-}
-
 function _getWarmBrowser(engineName) {
   const entry = _warmPool.get(engineName);
   if (!entry) return null;
@@ -882,12 +865,8 @@ async function launchScrape(url, _opts) {
         }
         context = await engine.launchPersistentContext(userDataDir);
       } else {
-        // ponytail: RSS guard — skip warm reuse when parent RSS is high to prevent OOM on $5 VPS
-        const rssBytes = process.memoryUsage().rss;
-        const RSS_LIMIT = 1.5 * 1024 * 1024 * 1024; // 1.5GB — leaves headroom for Chromium
-        // ponytail: warm-browser reuse — check pool before cold launch (~200MB + ~1s saved)
-        const warmEntry =
-          rssBytes > RSS_LIMIT ? null : await _withPoolLock(() => _getWarmBrowser(engine.name));
+        // ponytail: warm-browser reuse — gate on existing hysteresis system (pressure at 90%, critical at 95%)
+        const warmEntry = canAdmitBrowser() ? _getWarmBrowser(engine.name) : null;
         if (warmEntry) {
           browser = warmEntry.browser;
           _browserLog.info(
