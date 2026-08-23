@@ -17,6 +17,28 @@ import { getCached, setCache } from './cache.mjs';
 
 const MAX_FIELDS = 37;
 
+// ponytail: shared XSS sanitization — deduplicated from extractStructured + extractWithSchema.
+// Strips dangerous tags, on* handlers, and javascript:/vbscript:/livescript: URIs.
+// Uses cheerio (not DOMPurify) because happy-dom breaks DOMPurify <script> strip.
+function _sanitizeFragment(raw) {
+  const $frag = _getCheerio().load(raw);
+  $frag('script, style, noscript, iframe, object, embed').remove();
+  $frag('*').each((_, e) => {
+    for (const a of Object.keys(e.attribs || {})) {
+      if (/^on/i.test(a)) $frag(e).removeAttr(a);
+    }
+  });
+  $frag('[href],[src],[action],[formaction]').each((_, el) => {
+    for (const attr of ['href', 'src', 'action', 'formaction', 'xlink:href']) {
+      const val = el.attribs?.[attr];
+      if (val && /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val)) {
+        el.attribs[attr] = '';
+      }
+    }
+  });
+  return $frag('body').html() || $frag.html();
+}
+
 // ─── Adaptive Element Relocation ────────────────────────────────────────────
 // Source: Scrapling's auto_match — element fingerprints survive site redesigns.
 // When a CSS selector returns empty, scan candidates by similarity score.
@@ -278,27 +300,7 @@ export function extractStructured(html, spec, url) {
     if (attr === 'text') {
       value = el.text().replace(/\s+/g, ' ').trim();
     } else if (attr === 'html') {
-      // SEC-AUDIT: cheerio-based XSS sanitization (C2-005) — strips script/style/noscript/iframe/object/embed
-      // and on* event handlers from extracted HTML content. Uses cheerio instead of DOMPurify because
-      // the project uses happy-dom (not jsdom), and DOMPurify's <script> strip doesn't work with happy-dom.
-      const raw = $.html(el).trim();
-      const $frag = _getCheerio().load(raw);
-      $frag('script, style, noscript, iframe, object, embed').remove();
-      $frag('*').each((_, e) => {
-        for (const a of Object.keys(e.attribs || {})) {
-          if (/^on/i.test(a)) $frag(e).removeAttr(a);
-        }
-      });
-      // SEC-AUDIT: strip javascript:/vbscript:/livescript: URIs from href/src/action/formaction
-      $frag('[href],[src],[action],[formaction]').each((_, el) => {
-        for (const attr of ['href', 'src', 'action', 'formaction', 'xlink:href']) {
-          const val = el.attribs?.[attr];
-          if (val && /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val)) {
-            el.attribs[attr] = '';
-          }
-        }
-      });
-      value = $frag('body').html() || $frag.html();
+      value = _sanitizeFragment($.html(el).trim());
     } else {
       value = el.attr(attr) || null;
     }
@@ -391,15 +393,7 @@ function extractWithSchema(html, schema, url) {
       if (attr === 'text') {
         value = el.text().replace(/\s+/g, ' ').trim();
       } else if (attr === 'html') {
-        const raw = $.html(el).trim();
-        const $frag = _getCheerio().load(raw);
-        $frag('script, style, noscript, iframe, object, embed').remove();
-        $frag('*').each((_, e) => {
-          for (const a of Object.keys(e.attribs || {})) {
-            if (/^on/i.test(a)) $frag(e).removeAttr(a);
-          }
-        });
-        value = $frag('body').html() || $frag.html();
+        value = _sanitizeFragment($.html(el).trim());
       } else {
         value = el.attr(attr) || null;
       }
