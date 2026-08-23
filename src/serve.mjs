@@ -123,7 +123,9 @@ export async function startServer({ port = 7717, host } = {}) {
           ['-f', 'chromium.*--headless', '-u', String(process.getuid?.() ?? 0)],
           { timeout: 2000, stdio: 'ignore' },
         );
-      } catch {}
+      } catch {
+        /* intentionally empty: cleanup error non-fatal */
+      }
       process.exit(1);
     }, 10_000);
     forceExit.unref();

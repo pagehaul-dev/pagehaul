@@ -49,9 +49,9 @@
 - **macOS sed compatibility** — `sed -i` in shell scripts now uses `.bak` suffix for BSD sed compatibility.
 - **Shell safety improvements** — `install.sh` now uses `set -euo pipefail`. `install-verified.sh` adds macOS `shasum` fallback.
 - **Semaphore release-fn pattern** (`serve-helpers.mjs`): `acquire()` returns release function instead of separate acquire/release pair
-- **Browser-pool mutex** (`browser-pool.mjs`): mutex-protected `close()`, 5s restart cooldown
+- **Browser-pool** (`browser-pool.mjs`): idempotent `close()`, idle-TTL eviction, `canAdmitBrowser()` hysteresis gate
 - **Crawl checkpoint flush** (`crawl.mjs`): flush interval reduced, queue compaction every 1000 entries
-- **Nonce MCP framing** (`mcp.mjs`): random `--END-PAGEHAUL-{UUID}--` replaces static delimiter
+- **Nonce MCP framing** (`mcp.mjs`): per-call `[BEGIN-{UUID}]`/`--END-{UUID}--` replaces session-static delimiter
 - **Crawl defaults** (`crawl.mjs`): depth 2, maxPages 50 (was 10/100)
 - **Regex hoist** (`format.mjs`): compile patterns once at module scope
 - **page.close() in finally** (`browser.mjs`): guaranteed cleanup on extraction

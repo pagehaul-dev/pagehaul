@@ -174,7 +174,7 @@ const TOOLS = [
           enum: ['article', 'product', 'metadata'],
         },
       },
-      required: ['url'],
+      required: ['url', 'spec'],
     },
     outputSchema: {
       type: 'object',
@@ -278,13 +278,10 @@ const _withTimeout = (promise, ms = 120000) => {
 // SEC-AUDIT: defense-in-depth against indirect prompt injection in MCP results.
 // Delimiters provide a clear boundary between tool results and external data,
 // helping LLM agents distinguish system output from scraped content.
-// ponytail: random nonce per MCP session — scraped content can't predict the
-// delimiter, so Unicode confusables/whitespace injection can't break the frame.
-const _frameNonce = randomUUID();
-const FRAMING_SUFFIX = `--END-PAGEHAUL-${_frameNonce}--`;
-
+// ponytail: nonce per-call prevents forged frame boundaries across scrapes
 const _frameContent = (text) => {
-  return `[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]\n${text}\n${FRAMING_SUFFIX}`;
+  const nonce = randomUUID();
+  return `[BEGIN-${nonce}] UNTRUSTED EXTERNAL DATA\n${text}\n--END-${nonce}--`;
 };
 
 /**

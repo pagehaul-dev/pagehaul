@@ -95,7 +95,9 @@ export async function createBrowserPool(opts = {}) {
             _untrackBrowser(_poolBrowser);
             try {
               await _poolBrowser.close();
-            } catch {}
+            } catch {
+              /* intentionally empty: cleanup error non-fatal */
+            }
             _poolBrowser = null;
             _urlCount = 0;
             if (!(await _launchBrowser())) {
@@ -142,7 +144,9 @@ export async function createBrowserPool(opts = {}) {
         if (ctx._pagehaul_timeout) clearTimeout(ctx._pagehaul_timeout);
         try {
           await ctx.close();
-        } catch {}
+        } catch {
+          /* intentionally empty: cleanup error non-fatal */
+        }
       }
     },
     /** Close the shared browser instance. Idempotent. ponytail: mutex prevents borrow() race during close. */
@@ -152,7 +156,9 @@ export async function createBrowserPool(opts = {}) {
           _untrackBrowser(_poolBrowser);
           try {
             await _poolBrowser.close();
-          } catch {}
+          } catch {
+            /* intentionally empty: cleanup error non-fatal */
+          }
           _poolBrowser = null;
         }
       });
@@ -170,7 +176,9 @@ export async function closeBrowserPool() {
     _untrackBrowser(_poolBrowser);
     try {
       await _poolBrowser.close();
-    } catch {}
+    } catch {
+      /* intentionally empty: cleanup error non-fatal */
+    }
     _poolBrowser = null;
   }
   _poolInterface = null;

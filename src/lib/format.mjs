@@ -495,6 +495,11 @@ const _stripControlChars = (s) =>
     ' ',
   );
 
+// ponytail: strip ANSI escape codes to prevent terminal injection from crafted page content
+// eslint-disable-next-line no-control-regex -- intentional ANSI escape detection
+const _ANSI_REGEX = /\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/g;
+const _stripAnsi = (s) => s.replace(_ANSI_REGEX, '');
+
 function buildFrontMatter(article, metadata) {
   const MAX_TITLE_LEN = 500;
   const MAX_DESC_LEN = 1000;
@@ -764,7 +769,7 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
     metadata,
     showMetadata,
   });
-  return _stripControlChars(output);
+  return _stripControlChars(_stripAnsi(output));
 }
 
 // Backward compat wrapper — used by tests only (mcp.mjs does NOT import cleanHtml)
