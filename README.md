@@ -102,7 +102,7 @@ node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=
 | **Built-in MCP server** | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map` tools. One config line for AI agents. |
 | **SSRF protection** | DNS + IP classification, per-hop redirect validation, private IP blocking. |
 | **Structured extraction** | Multi-field CSS selectors via `--extract`. field=selector\|attr format. |
-| **Built-in web crawler** | BFS deep crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume. |
+| **Built-in web crawler** | Best-first crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume. |
 | **Proxy rotation** | File-based proxy lists with round-robin. HTTP and SOCKS5. |
 | **Multiple output formats** | Markdown (default), HTML, JSON. |
 | **Cross-platform** | Linux, macOS, Android/Termux (2.7GB RAM minimum). |
@@ -160,7 +160,7 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 ## 🤖 For AI Agents
 
-See [SKILL.md](SKILL.md) for full agent onboarding guide.
+See [CLAUDE.md](CLAUDE.md) for full agent onboarding guide.
 
 **MCP (recommended)** — one line in your Claude Code or Cursor MCP config:
 
@@ -177,7 +177,7 @@ Or from source (for development):
 | MCP Tool | Description | Key Parameters |
 |----------|-------------|----------------|
 | `scrape` | Fetch a URL, return Markdown/HTML/JSON | `url`, `tier`, `format`, `selector` |
-| `crawl` | BFS crawl from a seed URL (JSONL output) | `url`, `depth`, `maxPages`, `delay`, `tier`, `format` |
+| `crawl` | Best-first crawl from a seed URL (JSONL output) | `url`, `depth`, `maxPages`, `delay`, `tier`, `format` |
 | `extract` | Extract structured data via CSS selectors | `url`, `extract` (field=selector\|attr) |
 | `map` | Discover URLs from sitemap.xml | `url` |
 
@@ -226,7 +226,7 @@ See [SECURITY.md](SECURITY.md) for the full threat model and session trust bound
 
 ```bash
 pagehaul scrape <url>                              # Scrape (auto tier, markdown)
-pagehaul crawl <url>                               # BFS crawl (JSONL output)
+pagehaul crawl <url>                               # Best-first crawl (JSONL output)
 pagehaul extract <url> --extract='field=selector|attr'  # Structured extraction
 pagehaul serve                                     # HTTP server on :7717
 pagehaul doctor                                    # Environment diagnostics

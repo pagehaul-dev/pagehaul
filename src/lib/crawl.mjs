@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// ─── BFS CRAWL ENGINE ─────────────────────────────────────────────────────────
+// ─── BEST-FIRST CRAWL ENGINE ───────────────────────────────────────────────────
 // Sequential same-domain crawl with SSRF validation on every link.
 // HTTP tiers only — no browser overhead. Returns raw HTML per page.
 // Defaults: maxDepth=2, maxPages=50, delay=1000ms
@@ -290,7 +290,7 @@ function _saveCheckpointState(
 }
 
 /**
- * BFS crawl starting from seed URL. Yields {url, html, depth, links}.
+ * Crawl starting from seed URL. Yields {url, html, depth, links}.
  * @param {string} seedUrl - Starting URL
  * @param {Object} [opts] - Crawl options
  * @param {number} [opts.maxDepth=2] - Maximum link-follow depth
