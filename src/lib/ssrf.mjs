@@ -14,6 +14,13 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { PagehaulError, PATH_TRAVERSAL, HEADER_INVALID } from './errors.mjs';
 
+// SSRF bypass warning — loud and visible
+if (process.env.PAGEHAUL_SSRF_BYPASS === '1' || process.env.PAGEHAUL_SSRF_BYPASS === 'true') {
+  console.error(
+    '[SECURITY WARNING] SSRF validation is DISABLED via PAGEHAUL_SSRF_BYPASS. This is insecure and should never be used in production.',
+  );
+}
+
 // ─── BLOCKED IP RANGES (built at module load via net.BlockList) ──────────────
 // Covers all RFC 1918, RFC 5735, RFC 5737, RFC 6598, RFC 6890, CGNAT,
 // multicast, reserved, documentation, benchmarking, loopback, link-local,
