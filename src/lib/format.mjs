@@ -98,6 +98,23 @@ function _getDomPurify() {
 const _BLOCK_TAGS = ['div', 'p', 'span', 'section', 'article', 'aside', 'header', 'footer', 'main'];
 const _BLOCK_RE = new RegExp(`<(\\/?)(${_BLOCK_TAGS.join('|')})(\\s[^>]*)?>`, 'gi');
 
+// ponytail: shared article extraction — deduplicated from fast-path and fallback.
+// Loads cheerio, strips noise tags, returns {title, content, textContent, excerpt}.
+function _cheerioArticle(cleaned) {
+  const $ = _getCheerio().load(cleaned);
+  $(
+    'script, style, noscript, nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement',
+  ).remove();
+  const title = $('title').text().trim() || $('h1').first().text().trim();
+  const bodyHtml = $('body').html() || '';
+  return {
+    title,
+    content: `<div>${bodyHtml}</div>`,
+    textContent: $('body').text().replace(/\s+/g, ' ').trim(),
+    excerpt: $('body').text().replace(/\s+/g, ' ').trim().slice(0, 300),
+  };
+}
+
 function _preCleanHtml(html) {
   // B-H3 defense: flatten deeply nested block elements BEFORE cheerio parse.
   // Adversarial HTML like <div><p><p>...(10000 levels)... causes Readability's
@@ -158,19 +175,7 @@ export async function extractReadable(html, _url) {
   // content is small and looks like a static article (no SPA markers).
   // Readability's sophisticated extraction adds little value on simple pages.
   if (html.length < 50_000 && !_looksLikeSPA(html)) {
-    const cleaned = _preCleanHtml(html);
-    const $ = _getCheerio().load(cleaned);
-    $(
-      'script, style, noscript, nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement',
-    ).remove();
-    const title = $('title').text().trim() || $('h1').first().text().trim();
-    const bodyHtml = $('body').html() || '';
-    return {
-      title,
-      content: `<div>${bodyHtml}</div>`,
-      textContent: $('body').text().replace(/\s+/g, ' ').trim(),
-      excerpt: $('body').text().replace(/\s+/g, ' ').trim().slice(0, 300),
-    };
+    return _cheerioArticle(_preCleanHtml(html));
   }
   // why: _preCleanHtml stays in main thread — cheerio stays here to avoid loading a second
   // instance in the worker (~30MB RAM saved). Pre-clean is fast (~5ms).
@@ -182,18 +187,7 @@ export async function extractReadable(html, _url) {
     return result;
   } catch {
     try {
-      const $ = _getCheerio().load(cleaned);
-      $('script, style, nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement').remove();
-      const title = $('title').text().trim() || $('h1').first().text().trim();
-      // why: return cleaned HTML instead of flat text — turndown preserves headings, lists, links.
-      // The previous `$('body').text()` stripped all structure into a single paragraph.
-      const bodyHtml = $('body').html() || '';
-      return {
-        title,
-        content: `<div>${bodyHtml}</div>`,
-        textContent: $('body').text().replace(/\s+/g, ' ').trim(),
-        excerpt: $('body').text().replace(/\s+/g, ' ').trim().slice(0, 300),
-      };
+      return _cheerioArticle(cleaned);
     } catch {
       return null;
     }
