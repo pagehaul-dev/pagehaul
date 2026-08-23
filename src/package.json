@@ -47,6 +47,7 @@
     "lint:fix": "eslint --fix lib/ serve.mjs scrape.mjs",
     "format": "prettier --write '**/*.mjs' --ignore-path .gitignore",
     "format:check": "prettier --check '**/*.mjs' --ignore-path .gitignore",
+    "coverage": "c8 --branches 80 --functions 80 --lines 80 --statements 80 node scripts/test-runner.mjs tests/*.mjs tests/regression/*.mjs tests/adversarial/*.mjs tests/security/*.mjs tests/integration/*.mjs tests/performance/*.mjs tests/edge-cases/*.mjs tests/e2e/*.mjs tests/reliability/*.mjs",
     "prepublishOnly": "npm test",
     "prepare": "git config core.hooksPath .githooks 2>/dev/null || true"
   },
@@ -91,6 +92,7 @@
     "undici": "^7.19.0"
   },
   "devDependencies": {
+    "c8": "^10.1.3",
     "@eslint/js": "^10.0.1",
     "eslint": "^10.7.0",
     "globals": "^17.7.0",
