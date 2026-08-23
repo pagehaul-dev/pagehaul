@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// ─── BFS CRAWL ENGINE ─────────────────────────────────────────────────────────
+// ─── BEST-FIRST CRAWL ENGINE ───────────────────────────────────────────────────
 // Sequential same-domain crawl with SSRF validation on every link.
 // HTTP tiers only — no browser overhead. Returns raw HTML per page.
 // Defaults: maxDepth=2, maxPages=50, delay=1000ms
@@ -134,7 +134,7 @@ function norm(url) {
  * @param {string} seedPath - Seed URL pathname for keyword extraction
  * @returns {number} Score 0–1
  */
-export function scoreUrl(url, seedHost, seedPath) {
+function scoreUrl(url, seedHost, seedPath) {
   try {
     const u = new URL(url);
 
@@ -260,21 +260,11 @@ async function _validateAndEnqueue(
  * @param {Array<{url: string, depth: number, score: number}>} frontier - Priority frontier
  * @param {Set<string>} visited - Visited URLs
  * @param {object[]} results - Crawled page results
- * @param {number} head - Ignored (kept for checkpoint format compat)
  * @param {string} seedUrl - Seed URL for metadata
  * @param {number} maxDepth - Max depth for metadata
  * @param {number} maxPages - Max pages for metadata
  */
-function _saveCheckpointState(
-  cpPath,
-  frontier,
-  visited,
-  results,
-  head,
-  seedUrl,
-  maxDepth,
-  maxPages,
-) {
+function _saveCheckpointState(cpPath, frontier, visited, results, seedUrl, maxDepth, maxPages) {
   saveCheckpoint(cpPath, {
     queue: frontier.map((q) => ({
       url: q.url,
@@ -284,13 +274,12 @@ function _saveCheckpointState(
     })),
     visited: [...visited],
     results,
-    head,
     meta: { seedUrl, maxDepth, maxPages },
   });
 }
 
 /**
- * BFS crawl starting from seed URL. Yields {url, html, depth, links}.
+ * Crawl starting from seed URL. Yields {url, html, depth, links}.
  * @param {string} seedUrl - Starting URL
  * @param {Object} [opts] - Crawl options
  * @param {number} [opts.maxDepth=2] - Maximum link-follow depth
@@ -521,7 +510,7 @@ export async function* crawl(seedUrl, opts = {}) {
       log(`[crawl] WARNING: high memory usage (${rssMB}MB RSS + ${chromiumMB}MB chromium)`);
       // Flush checkpoint to disk when memory is high — prevents accumulated results from OOMing
       if (checkpoint && cpPath && results.length > 0) {
-        _saveCheckpointState(cpPath, frontier, visited, results, 0, seedUrl, maxDepth, maxPages);
+        _saveCheckpointState(cpPath, frontier, visited, results, seedUrl, maxDepth, maxPages);
         log(`[checkpoint] flushed at ${rssMB}MB RSS — ${results.length} results saved`);
         results.length = 0; // ponytail: clear after flush — prevents unbounded accumulation
       }

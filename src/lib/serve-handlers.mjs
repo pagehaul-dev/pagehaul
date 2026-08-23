@@ -4,7 +4,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { validateUrl, redactUrl, ssrfBlockedError } from './ssrf.mjs';
-import { VALID_TIERS, VALID_FORMATS } from './engine.mjs';
+import { VALID_TIERS, VALID_FORMATS } from './constants.mjs';
 import {
   PagehaulError,
   INVALID_URL,
@@ -15,6 +15,7 @@ import {
 import { normalizeUrl } from './cache.mjs';
 import { fetchAndExtract } from './extract.mjs';
 import { fetchSitemap } from './robots.mjs';
+import { DOMAIN_MAP_MAX } from './fetch.mjs';
 import { recordScrape } from './metrics.mjs';
 import { scrapeUrl } from './scrape.mjs';
 import { createLogger } from './logger.mjs';
@@ -81,10 +82,8 @@ const scrapeSemaphore = createSemaphore(
 let _active = 0;
 // SEC-AUDIT: per-domain minimum-interval limiter for scrape endpoint
 // prevents rapid-fire requests to a single domain (resource exhaustion + target bans)
-// Note: DOMAIN_MAP_MAX is module-private in fetch.mjs (not exported) — hardcode 5000.
 const _domainLastScrape = new Map(); // Map<domain, timestamp>
 const SCRAPE_DOMAIN_MIN_MS = 500; // 500ms between scrapes per domain
-const SCRAPE_DOMAIN_MAP_MAX = 5000; // mirror DOMAIN_MAP_MAX from fetch.mjs (not exported)
 function _checkDomainRate(url) {
   const domain = new URL(url).hostname;
   const now = Date.now();
@@ -94,7 +93,7 @@ function _checkDomainRate(url) {
   }
   // LRU eviction — delete before set moves entry to end of iteration order.
   // This prevents the hottest domain from being evicted first (FIFO bug).
-  if (_domainLastScrape.size >= SCRAPE_DOMAIN_MAP_MAX) {
+  if (_domainLastScrape.size >= DOMAIN_MAP_MAX) {
     _domainLastScrape.delete(_domainLastScrape.keys().next().value);
   }
   _domainLastScrape.delete(domain); // LRU: move to end of iteration order

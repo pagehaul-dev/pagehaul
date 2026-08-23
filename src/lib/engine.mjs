@@ -4,22 +4,31 @@
 // auto-escalation loop. Extracting here avoids duplicating ~60 lines.
 
 import { fetchUltraLight, fetchLight } from './fetch.mjs';
-import { launchBrowser, canAdmitBrowser } from './browser.mjs';
 import { assessContentQuality } from './quality.mjs';
 import { detectWaf } from './waf.mjs';
 import { withRetry } from './retry.mjs';
 import { redactUrl } from './ssrf.mjs';
 import { PagehaulError, INVALID_TIER, TIER_EXCEEDED } from './errors.mjs';
+import { TIER_ORDER, VALID_TIERS, VALID_FORMATS } from './constants.mjs';
+export { TIER_ORDER, VALID_TIERS, VALID_FORMATS };
 
-export const TIER_ORDER = ['ultralight', 'light', 'balanced', 'heavy'];
-export const VALID_TIERS = [...TIER_ORDER, 'auto'];
-export const VALID_FORMATS = ['markdown', 'html', 'json', 'citation'];
+// ponytail: lazy-import browser.mjs — avoids loading patchright-core on HTTP tiers
+let _browserMod = null;
+async function _loadBrowser() {
+  return _browserMod || (_browserMod = await import('./browser.mjs'));
+}
 
 export const TIER_FETCH = {
   ultralight: fetchUltraLight,
   light: fetchLight,
-  balanced: (url, opts) => launchBrowser(url, { tier: 'balanced', ...opts }),
-  heavy: (url, opts) => launchBrowser(url, { tier: 'heavy', ...opts }),
+  balanced: async (url, opts) => {
+    const { launchBrowser } = await _loadBrowser();
+    return launchBrowser(url, { tier: 'balanced', ...opts });
+  },
+  heavy: async (url, opts) => {
+    const { launchBrowser } = await _loadBrowser();
+    return launchBrowser(url, { tier: 'heavy', ...opts });
+  },
 };
 
 /**
@@ -78,7 +87,7 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
     const tierStart = Date.now();
     try {
       // ponytail: memory gate — skip browser tiers when RSS is critical (≥95%)
-      if ((tier === 'balanced' || tier === 'heavy') && !canAdmitBrowser()) {
+      if ((tier === 'balanced' || tier === 'heavy') && !(await _loadBrowser()).canAdmitBrowser()) {
         log(`[auto] ${tier} skipped — memory pressure (critical), returning best HTTP result`);
         // return whatever the last successful HTTP tier produced, or throw at end
         continue;
@@ -213,7 +222,7 @@ async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierS
     const timer = setTimeout(async () => {
       balancedLaunched = true;
       // ponytail: abort check — light may have already won; don't spawn 200MB Chromium for nothing
-      if (ac.signal.aborted || !canAdmitBrowser()) {
+      if (ac.signal.aborted || !(await _loadBrowser()).canAdmitBrowser()) {
         resolve(null);
         return;
       }

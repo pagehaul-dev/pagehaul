@@ -17,6 +17,28 @@ import { getCached, setCache } from './cache.mjs';
 
 const MAX_FIELDS = 37;
 
+// ponytail: shared XSS sanitization — deduplicated from extractStructured + extractWithSchema.
+// Strips dangerous tags, on* handlers, and javascript:/vbscript:/livescript: URIs.
+// Uses cheerio (not DOMPurify) because happy-dom breaks DOMPurify <script> strip.
+function _sanitizeFragment(raw) {
+  const $frag = _getCheerio().load(raw);
+  $frag('script, style, noscript, iframe, object, embed').remove();
+  $frag('*').each((_, e) => {
+    for (const a of Object.keys(e.attribs || {})) {
+      if (/^on/i.test(a)) $frag(e).removeAttr(a);
+    }
+  });
+  $frag('[href],[src],[action],[formaction]').each((_, el) => {
+    for (const attr of ['href', 'src', 'action', 'formaction', 'xlink:href']) {
+      const val = el.attribs?.[attr];
+      if (val && /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val)) {
+        el.attribs[attr] = '';
+      }
+    }
+  });
+  return $frag('body').html() || $frag.html();
+}
+
 // ─── Adaptive Element Relocation ────────────────────────────────────────────
 // Source: Scrapling's auto_match — element fingerprints survive site redesigns.
 // When a CSS selector returns empty, scan candidates by similarity score.
@@ -30,7 +52,7 @@ const MAX_CANDIDATES = 500;
  * @param {string} selector - CSS selector string
  * @returns {{ tag?: string, classes: string[], id?: string }}
  */
-export function _fingerprintFromSelector(selector) {
+function _fingerprintFromSelector(selector) {
   const result = { classes: [], id: undefined, tag: undefined };
   // take the rightmost simple selector (after last combinator)
   const simple =
@@ -94,7 +116,7 @@ function _elementSimilarity(fp, el) {
  * @param {Object} $ - Loaded cheerio instance
  * @returns {{ el: Object|null, score: number }} Best match and its similarity score
  */
-export function adaptiveRelocate(selector, $) {
+function adaptiveRelocate(selector, $) {
   const fp = _fingerprintFromSelector(selector);
   // candidates: filter by tag if known, otherwise scan all elements
   // ponytail: cap candidates at 500 to prevent O(n) scan on adversarial large HTML
@@ -130,7 +152,7 @@ const EXTRACTOR_PRESETS = {
  * @param {string} specOrPreset - Preset name or raw spec string
  * @returns {string} Extraction spec
  */
-export function resolvePreset(specOrPreset) {
+function resolvePreset(specOrPreset) {
   return EXTRACTOR_PRESETS[specOrPreset] || specOrPreset;
 }
 
@@ -278,27 +300,7 @@ export function extractStructured(html, spec, url) {
     if (attr === 'text') {
       value = el.text().replace(/\s+/g, ' ').trim();
     } else if (attr === 'html') {
-      // SEC-AUDIT: cheerio-based XSS sanitization (C2-005) — strips script/style/noscript/iframe/object/embed
-      // and on* event handlers from extracted HTML content. Uses cheerio instead of DOMPurify because
-      // the project uses happy-dom (not jsdom), and DOMPurify's <script> strip doesn't work with happy-dom.
-      const raw = $.html(el).trim();
-      const $frag = _getCheerio().load(raw);
-      $frag('script, style, noscript, iframe, object, embed').remove();
-      $frag('*').each((_, e) => {
-        for (const a of Object.keys(e.attribs || {})) {
-          if (/^on/i.test(a)) $frag(e).removeAttr(a);
-        }
-      });
-      // SEC-AUDIT: strip javascript:/vbscript:/livescript: URIs from href/src/action/formaction
-      $frag('[href],[src],[action],[formaction]').each((_, el) => {
-        for (const attr of ['href', 'src', 'action', 'formaction', 'xlink:href']) {
-          const val = el.attribs?.[attr];
-          if (val && /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val)) {
-            el.attribs[attr] = '';
-          }
-        }
-      });
-      value = $frag('body').html() || $frag.html();
+      value = _sanitizeFragment($.html(el).trim());
     } else {
       value = el.attr(attr) || null;
     }
@@ -366,7 +368,7 @@ function _validateSchema(schema) {
  * @param {string} url - Source URL
  * @returns {Object} Extracted data with source attribution
  */
-export function extractWithSchema(html, schema, url) {
+function extractWithSchema(html, schema, url) {
   if (!html) throw new PagehaulError(EXTRACTION_FAILED, 'HTML content is required');
   _validateSchema(schema);
 
@@ -391,15 +393,7 @@ export function extractWithSchema(html, schema, url) {
       if (attr === 'text') {
         value = el.text().replace(/\s+/g, ' ').trim();
       } else if (attr === 'html') {
-        const raw = $.html(el).trim();
-        const $frag = _getCheerio().load(raw);
-        $frag('script, style, noscript, iframe, object, embed').remove();
-        $frag('*').each((_, e) => {
-          for (const a of Object.keys(e.attribs || {})) {
-            if (/^on/i.test(a)) $frag(e).removeAttr(a);
-          }
-        });
-        value = $frag('body').html() || $frag.html();
+        value = _sanitizeFragment($.html(el).trim());
       } else {
         value = el.attr(attr) || null;
       }

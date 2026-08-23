@@ -53,7 +53,7 @@ function _nextImpitProfile() {
 /**
  * Reset profile rotation index (test-only).
  */
-export function _resetImpitProfiles() {
+function _resetImpitProfiles() {
   _profileIdx = 0;
 }
 
@@ -249,7 +249,7 @@ const COOKIE_JAR_ENABLED = process.env.PAGEHAUL_COOKIE_JAR_ENABLE !== '0';
 const _cookieJar = new Map(); // Map<domain, {cookies: string, expires: number}>
 const _lastRequestTime = new Map(); // Map<domain, number> (Date.now() timestamps)
 const COOKIE_TTL_MS = 30 * 60 * 1000; // 30 minutes — matches __cf_bm TTL
-const DOMAIN_MAP_MAX = 5000; // matches crawl dedup ceiling
+export const DOMAIN_MAP_MAX = 5000; // matches crawl dedup ceiling
 const THROTTLE_MIN_MS = 200;
 const THROTTLE_MAX_MS = 800;
 
