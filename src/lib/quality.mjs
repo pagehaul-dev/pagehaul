@@ -75,7 +75,7 @@ const _SOFT_BLOCK_PATTERNS = [
  * @param {string} html - Raw HTML from a 200 response
  * @returns {{ detected: boolean, reason?: string }}
  */
-export function detectSoftBlock(html) {
+function detectSoftBlock(html) {
   // Check 1: known challenge page markers (fast string scan)
   const lower = html.toLowerCase();
   for (const pat of _SOFT_BLOCK_PATTERNS) {

@@ -7,7 +7,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import dns from 'node:dns';
-import { TIER_ORDER } from './engine.mjs';
+import { TIER_ORDER } from './constants.mjs';
 import { isBlocked } from './ssrf.mjs';
 
 // ponytail: export DEFAULTS — required by config subcommand handler in scrape.mjs

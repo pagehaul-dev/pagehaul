@@ -12,7 +12,6 @@ import { TIER_ORDER, TIER_FETCH, autoEscalate, getRetryCount } from './engine.mj
 import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
 import { loadProxyList, createRotator, redactProxy, getEnvProxy } from './proxy.mjs';
-import { extractFromContext, BALANCED_BLOCK_PATTERNS, HEAVY_BLOCK_PATTERNS } from './browser.mjs';
 import { createBrowserPool } from './browser-pool.mjs';
 import { fetchAndExtract } from './extract.mjs';
 import { log, logVerbose, logError, formatCliError, isQuiet } from './cli-utils.mjs';
@@ -292,6 +291,8 @@ async function runBatch(
             if (!(await validateUrl(url))) return { blocked: true, url };
 
             if (pool) {
+              const { extractFromContext, BALANCED_BLOCK_PATTERNS, HEAVY_BLOCK_PATTERNS } =
+                await import('./browser.mjs');
               // why: pool reuses one browser with incognito contexts per URL
               const ctx = await pool.borrow();
               try {
