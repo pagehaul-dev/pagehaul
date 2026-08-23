@@ -15,7 +15,7 @@ import * as os from 'node:os';
 import { PagehaulError, PATH_TRAVERSAL, HEADER_INVALID } from './errors.mjs';
 
 // SSRF bypass warning — loud and visible
-if (process.env.PAGEHAUL_SSRF_BYPASS === '1' || process.env.PAGEHAUL_SSRF_BYPASS === 'true') {
+if (process.env.PAGEHAUL_SSRF_BYPASS === '1') {
   console.error(
     '[SECURITY WARNING] SSRF validation is DISABLED via PAGEHAUL_SSRF_BYPASS. This is insecure and should never be used in production.',
   );

@@ -155,7 +155,7 @@ describe('MCP tools/call', () => {
     });
     const parsed = JSON.parse(res);
     assert.ok(parsed.result.isError);
-    assert.ok(parsed.result.content[0].text.includes('spec parameter is required'));
+    assert.ok(parsed.result.content[0].text.includes('provide either spec'));
   });
 
   it('returns error for missing url (map)', async () => {

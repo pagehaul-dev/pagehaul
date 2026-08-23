@@ -174,7 +174,7 @@ const TOOLS = [
           enum: ['article', 'product', 'metadata'],
         },
       },
-      required: ['url'],
+      required: ['url', 'spec'],
     },
     outputSchema: {
       type: 'object',
