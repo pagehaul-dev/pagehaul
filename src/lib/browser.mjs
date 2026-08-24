@@ -350,7 +350,7 @@ const CHROMIUM_BASE_FLAGS = [
   '--disable-3d-apis',
   // ponytail: feature-disable merge — Chromium keeps only the LAST --disable-features flag,
   // so all features disabled by Playwright/patchright must be merged here, not appended separately.
-  '--disable-features=VizDisplayCompositor,ThirdPartyStoragePartitioning,HttpsUpgrades,OptimizationHints,Translate,AcceptCHFrame,MediaRouter,ProcessPerSiteUpToMainFrameThreshold,IsolateSandboxedIframes',
+  '--disable-features=VizDisplayCompositor,ThirdPartyStoragePartitioning,HttpsUpgrades,OptimizationHints,Translate,AcceptCHFrame,MediaRouter,ProcessPerSiteUpToMainFrameThreshold,IsolateSandboxedIframes,WebTransport',
   // SEC: --disable-component-update prevents Chromium from writing to system /tmp behind our back.
   // On SIGKILL, Chrome's component updater destructor doesn't run → orphaned files accumulate.
   '--disable-component-update',
