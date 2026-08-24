@@ -21,48 +21,7 @@ function _getCheerio() {
 }
 import { PagehaulError, SSRF_BLOCKED } from './errors.mjs';
 
-// ─── FNV-1a Hashed Visited-Set ──────────────────────────────────────────────
-// Source: Crawlee RequestDeduplicationCache.
-// Fixed-size (1M slots) direct-mapped cache. O(1) lookup, memory capped.
-// Collision overwrites (harmless cache miss, never false positive on seen URLs).
-const _FNV_SIZE = 1 << 20; // 1M slots
-const _FNV_BASIS = 0x811c9dc5;
-const _FNV_PRIME = 0x01000193;
-
-function _fnv1a(str) {
-  let h = _FNV_BASIS;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = (h * _FNV_PRIME) >>> 0;
-  }
-  return h;
-}
-
-class FnvVisitedSet {
-  constructor(size = _FNV_SIZE) {
-    this._keys = new Array(size);
-    this._size = size;
-    this._count = 0;
-  }
-
-  has(url) {
-    const idx = _fnv1a(url) % this._size;
-    return this._keys[idx] === url;
-  }
-
-  add(url) {
-    const idx = _fnv1a(url) % this._size;
-    if (this._keys[idx] === url) return false; // already present
-    const isNew = this._keys[idx] == null;
-    this._keys[idx] = url;
-    if (isNew) this._count++;
-    return true;
-  }
-
-  get size() {
-    return this._count;
-  }
-}
+// ponytail: native Set — O(1) lookup, proportional memory, iterable for checkpoint
 
 // ponytail: memory guard — 2.7GB device; warn at 200MB RSS, hard-stop at 400MB RSS
 const MEMORY_WARN_MB = 200;
@@ -373,7 +332,7 @@ export async function* crawl(seedUrl, opts = {}) {
   //   frontier: grows to visited.size in worst case (~18MB at 60K scored entries)
   //   results:  capped at 200 entries on checkpoint save (~100MB worst case)
   //   Combined worst case: ~123MB — well within 2.7GB RAM budget
-  const visited = new FnvVisitedSet();
+  const visited = new Set();
   const frontier = [{ url: seedUrl, depth: 0, retries: 0, score: 1 }];
   let pagesFetched = 0;
   /** @type {object[]} */
@@ -546,7 +505,7 @@ export async function* crawl(seedUrl, opts = {}) {
 
     // Checkpoint save: every checkpointInterval pages
     if (checkpoint && cpPath && pagesFetched % checkpointInterval === 0) {
-      _saveCheckpointState(cpPath, frontier, visited, results, 0, seedUrl, maxDepth, maxPages);
+      _saveCheckpointState(cpPath, frontier, visited, results, seedUrl, maxDepth, maxPages);
       log(`[checkpoint] saved at page ${pagesFetched} — frontier=${frontier.length}`);
     }
 
