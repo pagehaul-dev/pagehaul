@@ -12,17 +12,80 @@ let _cheerio = null;
 function _getCheerio() {
   return _cheerio || (_cheerio = require('cheerio'));
 }
+// ponytail: lazy DOMPurify — same pattern as format.mjs, ~30-50MB deferred to first use
+let _domPurify = null;
+function _getDomPurify() {
+  if (!_domPurify) {
+    const { Window } = require('happy-dom');
+    const DOMPurify = require('dompurify');
+    _domPurify = DOMPurify(new Window());
+  }
+  return _domPurify;
+}
 import { PagehaulError, EXTRACTION_FAILED } from './errors.mjs';
 import { getCached, setCache } from './cache.mjs';
 
 const MAX_FIELDS = 37;
 
 // ponytail: shared XSS sanitization — deduplicated from extractStructured + extractWithSchema.
-// Strips dangerous tags, on* handlers, and javascript:/vbscript:/livescript: URIs.
-// Uses cheerio (not DOMPurify) because happy-dom breaks DOMPurify <script> strip.
+// DOMPurify handles mXSS, on* handlers, javascript: URIs, DOM clobbering.
+// Cheerio post-pass is defense-in-depth for happy-dom backend edge cases.
 function _sanitizeFragment(raw) {
-  const $frag = _getCheerio().load(raw);
-  $frag('script, style, noscript, iframe, object, embed').remove();
+  // DOMPurify: cure53 XSS prevention — handles mXSS, on* handlers, javascript: URIs
+  const cleaned = _getDomPurify().sanitize(raw, {
+    ALLOWED_TAGS: [
+      'h1',
+      'h2',
+      'h3',
+      'h4',
+      'h5',
+      'h6',
+      'p',
+      'a',
+      'img',
+      'ul',
+      'ol',
+      'li',
+      'table',
+      'thead',
+      'tbody',
+      'tr',
+      'th',
+      'td',
+      'blockquote',
+      'pre',
+      'code',
+      'em',
+      'strong',
+      'span',
+      'div',
+      'section',
+      'article',
+      'figure',
+      'figcaption',
+      'details',
+      'summary',
+      'br',
+      'hr',
+      'sup',
+      'sub',
+      'small',
+      'del',
+      'ins',
+      'mark',
+    ],
+    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'width', 'height', 'class', 'id'],
+    ALLOW_DATA_ATTR: false,
+  });
+  // Cheerio defense-in-depth — strips what DOMPurify+happy-dom may let through
+  const $frag = _getCheerio().load(cleaned);
+  $frag('script, style, noscript, iframe, object, embed, meta').remove();
+  $frag(
+    'math, mtext, mtable, mglyph, ms, mi, mo, mn, semantics, annotation, ' +
+      'menclose, munder, mover, munderover, msup, msub, msubsup, ' +
+      'svg, foreignObject, textarea, xmp, plaintext',
+  ).remove();
+  $frag('form, input, select, option, button, label, fieldset, legend').remove();
   $frag('*').each((_, e) => {
     for (const a of Object.keys(e.attribs || {})) {
       if (/^on/i.test(a)) $frag(e).removeAttr(a);
