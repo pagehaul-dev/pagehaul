@@ -516,7 +516,14 @@ export async function* crawl(seedUrl, opts = {}) {
       }
     }
 
-    const links = _extractLinks(html, url, sameDomain, seedHost);
+    // SEC: truncate to 500KB before cheerio parse — prevents OOM on adversarial pages
+    // Links are overwhelmingly in the first 500KB; remainder is body content/footers.
+    const links = _extractLinks(
+      html.length > 500_000 ? html.slice(0, 500_000) : html,
+      url,
+      sameDomain,
+      seedHost,
+    );
     const ssrfBlocked = await _validateAndEnqueue(
       links,
       visited,

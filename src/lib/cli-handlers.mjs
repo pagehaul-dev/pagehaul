@@ -389,7 +389,15 @@ async function runSitemap(merged) {
     );
   }
   const urls = await fetchSitemap(sitemapUrl);
-  for (const u of urls) process.stdout.write(u + '\n');
+  // SEC: sanitize URLs before stdout — attacker-hosted sitemap.xml could include ANSI escape
+  // codes or control characters in <loc> elements, causing terminal escape injection.
+  for (const u of urls)
+    process.stdout.write(
+      u
+        .replace(/[\x00-\x08\x0e-\x1f\x7f]/g, '') // eslint-disable-line no-control-regex
+        .replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '') + // eslint-disable-line no-control-regex
+        '\n',
+    );
 }
 
 /**

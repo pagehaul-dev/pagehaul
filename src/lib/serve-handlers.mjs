@@ -239,7 +239,18 @@ export async function handleScrape(req, res) {
         });
       _inflight.set(dedupKey, inflightPromise);
     }
-    const { content, tier, waf } = await inflightPromise;
+    // SEC: wall-clock deadline — scrapeUrl chains tier timeouts (worst case tens of minutes).
+    // Without this, 2 concurrent attacker requests hold both semaphore slots indefinitely.
+    const SCRAPE_DEADLINE_MS = 90_000;
+    const { content, tier, waf } = await Promise.race([
+      inflightPromise,
+      new Promise((_, reject) =>
+        setTimeout(
+          () => reject(new PagehaulError('SCRAPE_TIMEOUT', 'Scrape timeout — target too slow')),
+          SCRAPE_DEADLINE_MS,
+        ),
+      ),
+    ]);
     recordScrape('ok');
     let responseContent = content;
     if (params.format === 'json' && typeof content === 'string') {
@@ -290,9 +301,19 @@ export async function handleExtract(req, res) {
     });
   }
   try {
-    const result = await fetchAndExtract(url, extractSpec, {
-      timeout: Number(query.timeout) || 15000,
-    });
+    // SEC: wall-clock deadline — /extract has no natural timeout ceiling.
+    const EXTRACT_DEADLINE_MS = 60_000;
+    const result = await Promise.race([
+      fetchAndExtract(url, extractSpec, {
+        timeout: Math.min(Number(query.timeout) || 15000, 60000),
+      }),
+      new Promise((_, reject) =>
+        setTimeout(
+          () => reject(new PagehaulError('SCRAPE_TIMEOUT', 'Extraction timeout')),
+          EXTRACT_DEADLINE_MS,
+        ),
+      ),
+    ]);
     jsonRes(res, 200, { ok: true, content: result });
     recordScrape('ok');
   } catch (err) {
