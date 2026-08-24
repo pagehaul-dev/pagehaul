@@ -12,6 +12,7 @@ import { detectWaf } from './waf.mjs';
 import { PagehaulError, SSRF_BLOCKED, INVALID_TIER, FORMAT_INVALID } from './errors.mjs';
 
 async function scrapeUrl(url, tier, format, { selector, proxy, captureXhr } = {}) {
+  const _startMs = Date.now();
   // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
   // route through scrapeUrl, so one check covers all entry points.
   if (!(await validateUrl(url)))
@@ -39,7 +40,15 @@ async function scrapeUrl(url, tier, format, { selector, proxy, captureXhr } = {}
   }
   // WAF detection: body-only (fetch functions return HTML, not headers)
   const waf = detectWaf(html);
-  const result = { content: await formatOutput(html, url, validFormat, { selector }), tier, waf };
+  const _elapsed = Date.now() - _startMs;
+  const result = {
+    content: await formatOutput(html, url, validFormat, { selector }),
+    tier,
+    waf,
+    format: validFormat,
+    contentLength: html.length,
+    elapsed: _elapsed,
+  };
   if (xhrResults && xhrResults.length > 0) result.xhr = xhrResults;
   return result;
 }
