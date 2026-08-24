@@ -15,7 +15,7 @@ before(async () => {
     stdio: 'pipe',
     env: { ...process.env, PAGEHAUL_PORT: String(PORT), PAGEHAUL_HOST: '127.0.0.1' },
   });
-  // Wait for server to be ready — server logs "listening" to stdout via console.log
+  // Wait for server to be ready — server logs "listening" to stderr via console.error
   await new Promise((resolve) => {
     let started = false;
     const onReady = (chunk) => {
@@ -26,14 +26,24 @@ before(async () => {
     };
     server.stdout.on('data', onReady);
     server.stderr.on('data', onReady);
-    // Fallback timeout — 10s for cold-start on constrained devices
+    // Fallback timeout — 15s for cold-start on constrained devices
     setTimeout(() => {
       if (!started) {
         started = true;
         resolve();
       }
-    }, 10000);
+    }, 15000);
   });
+  // Health-check retry: verify server is actually accepting connections
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(`${BASE}/health`, { signal: AbortSignal.timeout(2000) });
+      if (res.ok) return;
+    } catch {
+      /* not ready yet */
+    }
+    await new Promise((r) => setTimeout(r, 200));
+  }
 });
 
 after(() => {
@@ -150,7 +160,10 @@ describe('SEC-302: rate limit enforcement', () => {
     // The rate limiter uses direct socket IP, not X-Forwarded-For
     // Even with spoofed headers, the limit should eventually be hit
     // (It may or may not be hit depending on timing from earlier tests)
-    assert.ok(true, 'Rate limiter does not consult X-Forwarded-For (structural test)');
+    assert.ok(
+      hitRateLimit,
+      'Rate limit must be triggered before request 40 — rate limiter is broken',
+    );
     if (hitRateLimit) {
       const body = await fetch(`${BASE}/health`).then((r) => r.json());
       assert.equal(body.ok, false);
