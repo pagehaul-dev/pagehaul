@@ -225,8 +225,8 @@ export async function handleScrape(req, res) {
       inflightPromise = scrapeUrl(params.url, params.tier, params.format, {
         selector: params.selector,
       })
-        .then(({ content, tier, waf }) => {
-          return { content, tier, waf };
+        .then(({ content, tier, waf, format, contentLength, elapsed }) => {
+          return { content, tier, waf, format, contentLength, elapsed };
         })
         .catch((err) => {
           clearTimeout(cleanupTimer);
@@ -242,7 +242,14 @@ export async function handleScrape(req, res) {
     // SEC: wall-clock deadline — scrapeUrl chains tier timeouts (worst case tens of minutes).
     // Without this, 2 concurrent attacker requests hold both semaphore slots indefinitely.
     const SCRAPE_DEADLINE_MS = 90_000;
-    const { content, tier, waf } = await Promise.race([
+    const {
+      content,
+      tier,
+      waf,
+      format: fmt,
+      contentLength,
+      elapsed,
+    } = await Promise.race([
       inflightPromise,
       new Promise((_, reject) =>
         setTimeout(
@@ -260,7 +267,15 @@ export async function handleScrape(req, res) {
         /* keep as string */
       }
     }
-    jsonRes(res, 200, { ok: true, tier, format: params.format, content: responseContent, waf });
+    jsonRes(res, 200, {
+      ok: true,
+      tier,
+      format: fmt || params.format,
+      content: responseContent,
+      waf,
+      contentLength,
+      elapsed,
+    });
   } catch (err) {
     const log = createLogger({ module: 'serve' });
     const redacted = params?.url ? redactUrl(params.url) : 'unknown';

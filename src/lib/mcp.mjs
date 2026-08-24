@@ -73,7 +73,21 @@ const TOOLS = [
         },
         tier: {
           type: 'string',
+          enum: ['ultralight', 'light', 'balanced', 'heavy'],
           description: 'Tier used for scraping (ultralight/light/balanced/heavy)',
+        },
+        format: {
+          type: 'string',
+          enum: ['markdown', 'html', 'json'],
+          description: 'Output format used',
+        },
+        contentLength: {
+          type: 'number',
+          description: 'Raw HTML character count before formatting',
+        },
+        elapsed: {
+          type: 'number',
+          description: 'Total scrape time in milliseconds',
         },
         waf: {
           type: 'object',
