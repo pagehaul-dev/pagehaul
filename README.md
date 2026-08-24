@@ -107,6 +107,11 @@ node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=
 | **Multiple output formats** | Markdown (default), HTML, JSON. |
 | **Cross-platform** | Linux, macOS, Android/Termux (2.7GB RAM minimum). |
 | **Session persistence** | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction, `session-sweep`/`session-list` management. |
+| 🆕 **Shell completions** | Bash, Zsh, Fish tab completion via `pagehaul completions`. |
+| 🆕 **Structured error codes** | `SSRF_BLOCKED`, `INVALID_URL`, `INVALID_TIER`, `TIER_EXCEEDED` — machine-readable for AI agent retry logic. |
+| 🆕 **WAF detection** | Detects Cloudflare, Akamai, DataDome, Imperva, PerimeterX. Informational output, no false-positive escalation. |
+| 🆕 **Quality scoring** | Content quality assessment — score, SPA detection, login wall detection, CAPTCHA/Turnstile detection. |
+| 🆕 **Doctor diagnostics** | `pagehaul doctor` — checks Chromium, dependencies, environment health. |
 
 ---
 
