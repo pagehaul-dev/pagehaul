@@ -21,7 +21,8 @@
     "README.md",
     "CHANGELOG.md",
     "SECURITY.md",
-    "QUICKSTART.md"
+    "QUICKSTART.md",
+    "SKILL.md"
   ],
   "bin": {
     "pagehaul": "./scrape.mjs",
