@@ -1,0 +1,34 @@
+{
+  "urls": [
+    {
+      "url": "https://httpbin.org/html",
+      "name": "httpbin-static",
+      "type": "static",
+      "expectedMinChars": 500
+    },
+    {
+      "url": "https://example.com",
+      "name": "example-domain",
+      "type": "static",
+      "expectedMinChars": 100
+    },
+    {
+      "url": "https://www.rfc-editor.org/rfc/rfc2616",
+      "name": "rfc-2616",
+      "type": "static",
+      "expectedMinChars": 1000
+    },
+    {
+      "url": "https://info.cern.ch/hypertext/WWW/TheProject.html",
+      "name": "first-webpage",
+      "type": "static",
+      "expectedMinChars": 50
+    },
+    {
+      "url": "https://www.iana.org/domains/example",
+      "name": "iana-example",
+      "type": "static",
+      "expectedMinChars": 200
+    }
+  ]
+}
