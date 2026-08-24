@@ -74,7 +74,7 @@ pagehaul session-list                              # List session directories
 ```
 
 ## Critical Gotchas
-- `happy-dom` replaces jsdom — DOMPurify `<script>` strip doesn't work with it. cheerio `cleanHtml` strips `<script>, <style>, <noscript>, <iframe>, <object>, <embed>` tags plus `on*` handlers and `javascript:` URIs.
+- `happy-dom` replaces jsdom — DOMPurify `<script>` strip doesn't work with it. cheerio `cleanHtml` strips `<script>, <style>, <noscript>, <iframe>, <object>, <embed>` plus form elements (`form, input, select, option, button, label, fieldset, legend`) and `on*` handlers and `javascript:` URIs. MathML/SVG foreign-content elements are also stripped (mXSS defense).
 - `--no-sandbox` is mandatory on Android/Termux (no workaround).
 - MCP server runs over **stdio only** — no HTTP port, no network listener.
 - impit proxy fallback: retry without proxy on failure (dual try/catch). Errors throw original proxy error.
@@ -82,6 +82,7 @@ pagehaul session-list                              # List session directories
 - **redactUrl** lives in `ssrf.mjs`, not locally. All entry points import it from there. Never define ad-hoc URL redaction in entry points.
 - **Shared helpers** (import from canonical locations): `ssrfBlockedError` in `ssrf.mjs`, `validateTierHint` in `engine.mjs`, `normalizeCrawlParams` in `crawl.mjs`, `followRedirects` in `fetch.mjs`, `createSemaphore` in `serve-helpers.mjs` (used for both scrape + crawl concurrency), `forceKillChromium` in `browser.mjs`.
 - **Proxy via API, not CLI flag**: `--proxy-server` CLI flag only works for Chromium — Firefox ignores it, causing proxy bypass (security leak). Proxy is always passed via Playwright API's `proxy` option in `_buildBrowserEngines`. Never add `--proxy-server` to `launchFlags`.
+- **Browser SSRF via popups**: `_setupSsrfRoute` uses `context.route()` (not `page.route()`) to cover all pages including popups via `window.open()`/`target=_blank`. WebSocket blocking uses `context.on('page')` listener since `context.routeWebSocket()` doesn't exist in Playwright API.
 - **Chromium `headless: "shell"`**: Chromium launches use `headless: "shell"` (standalone headless shell binary, ~50-100MB less RAM). `headless: "shell"` doesn't support `page.screenshot` — existing try/catch handles this gracefully. Firefox keeps `headless: true` (CDP-only feature).
 - **Firefox fallback**: When Chromium is the selected browser, Firefox is appended as a fallback engine. Circuit breaker iterates engines in order — Firefox activates only when Chromium fails entirely. Firefox has `stealth: false` (patchright anti-detection is Chromium-only).
 - **Retry counts**: HTTP tiers (ultralight/light) get 2 retries (fast, cheap). Browser tiers (balanced/heavy) get 1 retry (each launches Chromium ~200MB).
