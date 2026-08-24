@@ -6,7 +6,7 @@
 
 **A self-hosted web scraping CLI with a built-in [MCP server](https://modelcontextprotocol.io) for AI agents.**
 
-**8 dependencies. ~50MB RAM. Runs on Android/Termux.**
+**8 dependencies. ~70MB+ RAM. Runs on Android/Termux.**
 
 pagehaul fetches any URL, renders JavaScript only when needed, and returns clean Markdown, HTML, or JSON. Four-tier auto-escalation starts with plain HTTP and escalates to a full browser only when a page's content fails a quality gate — most pages never need a browser.
 
@@ -114,7 +114,7 @@ node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=
 
 Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 8 dependencies, and it runs on hardware you already own — a $5 VPS, a laptop, or your phone. Your data never leaves your device.
 
-**Only pagehaul decides *how* to scrape.** It starts as plain HTTP (~50MB, <300ms) and escalates to a headless browser only when a page's content fails a quality gate. Most pages never need a browser. You don't configure, tune, or babysit.
+**Only pagehaul decides *how* to scrape.** It starts as plain HTTP (~70MB+) and escalates to a headless browser only when a page's content fails a quality gate. Most pages never need a browser. You don't configure, tune, or babysit.
 
 ---
 
@@ -126,7 +126,7 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 |---|---|---|---|---|
 | **Language** | Node.js | TypeScript/Python | Python | TypeScript |
 | **Runtime deps** | 8 | 76 | 34 | ~14 |
-| **Idle RAM** | ~10-50MB | Cloud / GBs | 300MB+ | ~200MB+ |
+| **Idle RAM** | ~70-120MB | Cloud / GBs | 300MB+ | ~200MB+ |
 | **License** | MIT | AGPL-3.0 | Apache-2.0 | Apache-2.0 |
 | **Built-in MCP** | ✅ [stdio](https://modelcontextprotocol.io) | ✅ SSE/HTTP | Docker only | ❌ |
 | **Install** | npm/git clone | Docker or cloud | pip install | npm install |
@@ -143,16 +143,18 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 ```
 ultralight ──→ light ──→ balanced ──→ heavy
    HTTP          HTTP      headless     full browser
- ~30-50MB      ~10MB     ~200-350MB   ~300-450MB
+~100-120MB   ~100-120MB  ~200-350MB   ~300-450MB
    <300ms       <200ms     8-15s        15-45s
 ```
 
 `auto` mode starts at ultralight and escalates only when the quality gate fails. Most pages resolve at the HTTP tier — no browser needed.
 
+> RAM figures are absolute process RSS (including Node.js runtime ~42MB). Browser-tier numbers include Chromium subprocess.
+
 | Tier | RAM | Latency | Best For |
 |------|-----|---------|----------|
-| `ultralight` | ~30-50MB | <300ms | Most pages — static + many JS-heavy |
-| `light` | ~10MB | <200ms | Simple static HTML |
+| `ultralight` | ~100-120MB | <300ms | Most pages — static + many JS-heavy |
+| `light` | ~100-120MB | <200ms | Simple static HTML |
 | `balanced` | ~200-350MB | 8-15s | JS-rendered pages, Cloudflare sites |
 | `heavy` | ~300-450MB | 15-45s | Complex SPAs, auth pages |
 
@@ -199,7 +201,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 | Metric | Value |
 |--------|-------|
 | **Runtime dependencies** | 8 |
-| **Idle RAM** | ~10-50MB |
+| **Idle RAM** | ~70-120MB |
 | **Minimum RAM** | 2.7GB (including OS) |
 | **Test coverage** | ~1,200 tests |
 | **License** | MIT |
@@ -264,7 +266,7 @@ Full options: `pagehaul --help` | See [CONFIGURATION.md](docs/CONFIGURATION.md) 
 No. pagehaul runs entirely on your device. There are no API keys, no subscriptions, no accounts. Your data never leaves your machine.
 
 **What's the minimum RAM?**
-2.7GB total including OS. The `ultralight` and `light` tiers use under 50MB. The `balanced` tier uses ~200-350MB. `heavy` uses ~300-450MB — use sparingly on low-RAM devices.
+2.7GB total including OS. The `ultralight` and `light` tiers use under ~110MB. The `balanced` tier uses ~200-350MB. `heavy` uses ~300-450MB — use sparingly on low-RAM devices.
 
 **Can I run this on Android?**
 pagehaul runs on Android via Termux. Setup requires `--no-sandbox` (disables Chromium sandboxing). Not recommended for scraping untrusted sites on mobile.

@@ -59,6 +59,28 @@ function extractCacheHeaders(headers) {
 // ─── Core Cache API ─────────────────────────────────────────────────────────
 
 /**
+ * Normalize a URL for consistent cache key generation.
+ * Strips www prefix, lowercases hostname, removes credentials, sorts params, strips hash/trailing slashes.
+ * @param {string} url
+ * @returns {string}
+ */
+export function normalizeUrl(url) {
+  try {
+    const u = new URL(url);
+    u.hostname = u.hostname.replace(/^www\./, '').toLowerCase();
+    u.username = '';
+    u.password = '';
+    u.searchParams.sort();
+    u.hash = '';
+    let result = u.href;
+    result = result.replace(/\/+$/, '').replace(/\?+$/, '');
+    return result;
+  } catch {
+    return url;
+  }
+}
+
+/**
  * Get cached HTML for a URL. Returns null on miss or if cache is disabled.
  * Refreshes TTL on access (LRU by recency).
  * @param {string} url
