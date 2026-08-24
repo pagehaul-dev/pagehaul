@@ -13,7 +13,7 @@
 | **MCP Server** | ✅ 4 tools (stdio) | ✅ 26 tools (SSE/HTTP) | ❌ | ✅ 8 tools (stdio) | ❌ |
 | **SSRF Protection** | ✅ Full (DNS+IP+redirect) | ❌ | ❌ | ✅ Full | ❌ |
 | **4-tier Escalation** | ✅ HTTP→browser, quality-gated | ❌ (per-request) | ❌ | ❌ | ❌ |
-| **Idle RAM** | ~10-50MB | 200MB+ / cloud | 200MB+ | ~50MB | 200MB+ |
+| **Idle RAM** | ~70-120MB | 200MB+ / cloud | 200MB+ | ~6MB | 200MB+ |
 | **Runs on Phone** | ✅ Termux (2.7GB RAM) | ❌ | ❌ | ❌ | ❌ |
 | **No API Keys** | ✅ | ❌ (cloud) | ✅ | ✅ | ✅ |
 | **Install** | npm / git clone | Docker or cloud | pip install | npm install | pip install |
@@ -30,7 +30,7 @@
 ### Runs anywhere
 
 - $5 VPS, laptop, or Android/Termux (2.7GB RAM minimum)
-- 8 npm dependencies, ~50MB idle RAM
+- 8 npm dependencies, ~70-120MB idle RAM
 - No Docker required (but Docker images available)
 
 ### Auto-tier escalation
@@ -45,7 +45,7 @@
 
 **What Firecrawl does well:** Polished cloud API with 26 MCP tools, built-in markdown cleaning, screenshot support, and managed infrastructure. Good for teams that want zero ops overhead and don't mind paying per-request.
 
-**Where pagehaul wins:** No API keys, no cloud dependency, MIT license (vs AGPL), ~50MB RAM (vs 200MB+), runs on a phone, and has SSRF protection. pagehaul's 4-tier escalation means most pages use plain HTTP — no browser overhead.
+**Where pagehaul wins:** No API keys, no cloud dependency, MIT license (vs AGPL), ~70-120MB RAM (vs 200MB+), runs on a phone, and has SSRF protection. pagehaul's 4-tier escalation means most pages use plain HTTP — no browser overhead.
 
 **Where Firecrawl wins:** Larger MCP tool set, managed cloud infrastructure, better for teams that want zero self-hosting. SSE/HTTP transport for remote MCP (pagehaul is stdio-only).
 
@@ -55,7 +55,7 @@
 
 **What Crawl4AI does well:** Python-native, good LLM integration, strong crawl features with depth control. Apache-2.0 license. Active Python community.
 
-**Where pagehaul wins:** 8 runtime deps (vs 34), no Docker needed for MCP, ~50MB idle RAM (vs 200MB+), built-in SSRF protection, 4-tier auto-escalation. pagehaul installs in seconds; Crawl4AI requires pip + heavier dependency tree.
+**Where pagehaul wins:** 8 runtime deps (vs 34), no Docker needed for MCP, ~70-120MB idle RAM (vs 200MB+), built-in SSRF protection, 4-tier auto-escalation. pagehaul installs in seconds; Crawl4AI requires pip + heavier dependency tree.
 
 **Where Crawl4AI wins:** Python ecosystem (more ML/AI tooling), larger community, deeper crawl customization. No MCP server means tighter Python-only integration.
 
@@ -63,19 +63,19 @@
 
 ### fastCRW
 
-**What fastCRW does well:** Similar philosophy to pagehaul — lightweight, MCP-native, TypeScript. SSRF protection. Good for Claude Code / Cursor integration.
+**What fastCRW does well:** Similar philosophy to pagehaul — lightweight, MCP-native, Rust binary. SSRF protection. 6 MCP tools. Firecrawl SDK drop-in compatibility. 6MB idle RAM. 722★, 3-4 releases/week — fastest-growing competitor in this space.
 
-**Where pagehaul wins:** 4-tier auto-escalation (fastCRW is single-tier), built-in web crawler with BFS, structured extraction, session persistence, proxy rotation. pagehaul has more features for production scraping workloads.
+**Where pagehaul wins:** 4-tier auto-escalation (fastCRW is 2-tier), MIT license (vs AGPL), built-in web crawler with BFS, structured extraction, session persistence, proxy rotation, content framing. pagehaul has more features for production scraping workloads and a permissive license for commercial embedding.
 
-**Where fastCRW wins:** Simpler setup for basic use cases, smaller surface area. If you only need "scrape a URL and get markdown," fastCRW is faster to onboard.
+**Where fastCRW wins:** Rust binary (6MB idle vs ~70-120MB), broader install options (APT, Cargo, Homebrew), Firecrawl SDK compatibility (easier migration for Firecrawl users), 6 MCP tools vs 4. Faster single-URL scraping for basic use cases.
 
-**Who should choose which:** fastCRW for quick single-URL scraping with minimal config. pagehaul when you need crawling, extraction, sessions, or tier escalation.
+**Who should choose which:** fastCRW if you need the absolute smallest footprint, Firecrawl migration path, or Rust-native tooling — but accept AGPL constraints. pagehaul when you need crawling, extraction, sessions, tier escalation, MIT license, or content framing for prompt injection defense.
 
 ### Scrapling
 
 **What Scrapling does well:** Python-native, anti-detection features, JavaScript rendering. BSD license.
 
-**Where pagehaul wins:** Built-in MCP server, SSRF protection, 4-tier escalation, runs on a phone, ~50MB idle RAM. pagehaul is a complete CLI+MCP tool; Scrapling is a library you build on.
+**Where pagehaul wins:** Built-in MCP server, SSRF protection, 4-tier escalation, runs on a phone, ~70-120MB idle RAM. pagehaul is a complete CLI+MCP tool; Scrapling is a library you build on.
 
 **Where Scrapling wins:** Python ecosystem, more anti-detection customization, deeper browser automation control.
 
