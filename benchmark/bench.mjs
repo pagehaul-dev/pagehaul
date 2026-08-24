@@ -24,7 +24,7 @@
 import { readFileSync } from "node:fs";
 import { performance } from "perf_hooks";
 import { fetchUltraLight, fetchLight } from "../src/lib/fetch.mjs";
-import { scrapeBalanced, scrapeHeavy } from "../src/lib/browser.mjs";
+import { launchBrowser } from "../src/lib/browser.mjs";
 import { selectBrowser } from "../src/lib/detect.mjs";
 import { assessContentQuality } from "../src/lib/quality.mjs";
 import {
@@ -63,13 +63,13 @@ const TIERS_ALL = [
   },
   {
     name: "balanced",
-    fn: scrapeBalanced,
+    fn: (url, opts) => launchBrowser(url, { ...opts, tier: "balanced" }),
     label: "Tier 2: Playwright",
     httpOnly: false,
   },
   {
     name: "heavy",
-    fn: scrapeHeavy,
+    fn: (url, opts) => launchBrowser(url, { ...opts, tier: "heavy" }),
     label: "Tier 3: Playwright+stealth",
     httpOnly: false,
   },
