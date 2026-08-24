@@ -127,19 +127,27 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 
 *Last verified: August 2026. Sources: GitHub repos, npm, pyproject.toml.*
 
-| | pagehaul | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | [Crawlee](https://crawlee.dev) |
-|---|---|---|---|---|
-| **Language** | Node.js | TypeScript/Python | Python | TypeScript |
-| **Runtime deps** | 8 | 76 | 34 | ~14 |
-| **Idle RAM** | ~70-120MB | Cloud / GBs | 300MB+ | ~200MB+ |
-| **License** | MIT | AGPL-3.0 | Apache-2.0 | Apache-2.0 |
-| **Built-in MCP** | ✅ [stdio](https://modelcontextprotocol.io) | ✅ SSE/HTTP | Docker only | ❌ |
-| **Install** | npm/git clone | Docker or cloud | pip install | npm install |
-| **Runs on phone** | ✅ (Termux) | ❌ | ❌ | ❌ |
-| **API key needed** | No | Yes (cloud) | No | No |
-| **Auto-tier escalation** | ✅ HTTP→browser, quality-gated | ❌ (per-request) | ❌ | ❌ |
+| | pagehaul | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | [Scrapling](https://github.com/D4Vinci/Scrapling) | [fastCRW](https://github.com/anthropics/fastcrw) |
+|---|---|---|---|---|---|
+| **Language** | Node.js | TypeScript/Python | Python | Python | Rust |
+| **Runtime deps** | 8 | 76 | 34 | ~20 | 0 (binary) |
+| **Idle RAM** | ~70-120MB | Cloud / GBs | 300MB+ | ~200MB+ | ~6MB |
+| **License** | MIT | AGPL-3.0 | Apache-2.0 | BSD-3 | AGPL-3.0 |
+| **Built-in MCP** | ✅ [stdio](https://modelcontextprotocol.io) | ✅ SSE/HTTP | Docker only | Add-on | ✅ 6 tools |
+| **SSRF protection** | ✅ Full | ❌ | ❌ | ❌ | ✅ Full |
+| **Auto-tier escalation** | ✅ HTTP→browser, quality-gated | ❌ | ❌ | ❌ | ❌ |
+| **Runs on phone** | ✅ (Termux) | ❌ | ❌ | ❌ | ❌ |
+| **API key needed** | No | Yes (cloud) | No | No | No |
 
-*Firecrawl and Crawl4AI are cloud/service-oriented. Crawlee is a framework (not a CLI). pagehaul is a self-contained web scraping CLI with built-in MCP — install and run, no infrastructure needed.*
+**When to use pagehaul:** Self-hosted AI agent scraping, privacy-sensitive data, resource-constrained environments ($5 VPS, Android/Termux), anywhere you need SSRF protection and auto-escalation without cloud dependency.
+
+**When to use Firecrawl:** You need their managed infrastructure, anti-bot cloud proxy network, or enterprise SLA. Firecrawl is excellent if budget and cloud dependency aren't concerns.
+
+**When to use Crawl4AI:** You're in a Python-first stack and want deep Python integration with custom browser configurations.
+
+**When to use Scrapling:** You need Camoufox fingerprint randomization or Python-native browser automation with anti-detection as the primary concern.
+
+**When to use fastCRW:** You need a Rust binary with near-zero footprint and are okay with AGPL licensing.
 
 ---
 
