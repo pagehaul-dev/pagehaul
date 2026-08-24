@@ -514,11 +514,13 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
 // ponytail: extract 3 helpers to keep extractFromContext() under 120 lines.
 
 /**
- * Setup SSRF route interceptor + WebSocket block on a Playwright page.
- * Validates every URL before Chromium connects. Blocks non-HTTP schemes and WebSockets.
- * @param {import('playwright-core').Page} page
+ * Setup SSRF route interceptor on a Playwright browser context.
+ * Uses context.route() so the interceptor covers ALL pages including popups
+ * created via window.open() or target=_blank links. Previously used page.route()
+ * which only covered the registered page — popups bypassed SSRF validation entirely.
+ * @param {import('playwright-core').BrowserContext} context
  */
-async function _setupSsrfRoute(page) {
+async function _setupSsrfRoute(context) {
   // ponytail: ad/tracker domain blocklist — curated from Peter Lowe's + Dan Pollock's lists
   // ~16k domains, O(depth) suffix scan per request. Disable: PAGEHAUL_AD_BLOCK_DISABLE=1
   const { isTrackerDomain } = await import('./ad-blocklist.mjs');
@@ -526,6 +528,9 @@ async function _setupSsrfRoute(page) {
   // why: SSRF interceptor — Playwright applies routes LIFO, so registering
   // AFTER block patterns means this fires FIRST on every request (sub-resources,
   // redirects, navigation). Validates every URL before Chromium connects.
+  //
+  // SEC: context.route() covers all pages including popups (window.open, target=_blank).
+  // Previously page.route() only covered the registered page — popups got no SSRF validation.
   //
   // SEC: residual DNS rebinding risk — Chromium resolves DNS independently of
   // Node.js ssrf.mjs validation. Between route.continue() and Chromium connecting
@@ -535,7 +540,7 @@ async function _setupSsrfRoute(page) {
   //      expose a custom resolver API. If patchright adds it, pin DNS here
   //      to eliminate the TOCTOU gap entirely.
   //   3. See SECURITY.md § DNS Rebinding for full threat model.
-  await page.route('**/*', async (route) => {
+  await context.route('**/*', async (route) => {
     const reqUrl = route.request().url();
     // SEC: scheme whitelist — block file://, data:, blob:, javascript: etc.
     // pagehaul is an HTTP-only scraper; non-HTTP schemes are never legitimate.
@@ -559,7 +564,11 @@ async function _setupSsrfRoute(page) {
 
   // SEC: unconditional WebSocket block — pagehaul is an HTTP scraper, not a WebSocket client.
   // MCP runs over stdio only; no legitimate WebSocket usage exists.
-  await page.routeWebSocket('**', (ws) => ws.abort('blockedbyclient'));
+  // context.routeWebSocket() doesn't exist in Playwright, so we block on each new page.
+  // This covers popups created via window.open() which get new Page objects.
+  context.on('page', (newPage) => {
+    newPage.routeWebSocket('**', (ws) => ws.abort('blockedbyclient'));
+  });
 }
 
 /**
@@ -673,7 +682,7 @@ export async function extractFromContext(context, url, opts = {}) {
       await page.route(pattern, (r) => r.abort());
     }
 
-    await _setupSsrfRoute(page);
+    await _setupSsrfRoute(context);
 
     // ponytail: XHR capture — attach listener before navigation so no responses are missed.
     // xhrSink is an accumulator array threaded through opts by the caller (scrape.mjs).

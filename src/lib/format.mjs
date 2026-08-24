@@ -146,6 +146,13 @@ function _preCleanHtml(html) {
   $('#central-banner, .banner-container, #mw-notification-area').remove();
   // why: script/style/noscript — Readability doesn't need these, and they slow parsing
   $('script, style, noscript').remove();
+  // SEC: strip MathML/SVG foreign-content elements — same defense as cleanHtmlFrom$ post-pass.
+  // Prevents mXSS vectors that survive to Readability output via foreign content parsing.
+  $(
+    'math, mtext, mtable, mglyph, ms, mi, mo, mn, semantics, annotation, ' +
+      'menclose, munder, mover, munderover, msup, msub, msubsup, ' +
+      'svg, foreignObject, textarea, xmp, plaintext',
+  ).remove();
   return $.html();
 }
 
@@ -321,7 +328,22 @@ export function cleanHtmlFrom$({ html }) {
   const $parsed = _getCheerio().load(cleaned);
   // why: strip dangerous tags DOMPurify+happy-dom may not fully remove — same set as _preCleanHtml()
   // but _preCleanHtml() only runs before Readability, not in the cleanHtml() HTML-output pipeline.
-  $parsed('script, style, noscript, iframe, object, embed, meta').remove();
+  // SEC: form elements added as defense-in-depth — DOMPurify allowlist excludes them, but
+  // happy-dom backend has edge cases where non-allowed tags survive sanitization.
+  $parsed(
+    'script, style, noscript, iframe, object, embed, meta, ' +
+      'form, input, select, option, button, label, fieldset, legend',
+  ).remove();
+  // SEC: strip MathML/SVG foreign-content elements — DOMPurify + happy-dom do not fully
+  // sanitize these (mXSS bypass: math/mtext/svg nesting mutates textarea content such
+  // that <a href="javascript:"> survives to output). pagehaul is a text scraper; these
+  // elements are never needed in markdown/HTML output.
+  $parsed(
+    'math, mtext, mtable, mglyph, ms, mi, mo, mn, semantics, annotation, ' +
+      'menclose, munder, mover, munderover, msup, msub, msubsup, ' +
+      'svg, foreignObject, ' +
+      'textarea, xmp, plaintext',
+  ).remove();
   $parsed('*').each((_, el) => {
     for (const attr of Object.keys(el.attribs || {})) {
       if (attr.startsWith('on')) $parsed(el).removeAttr(attr);
