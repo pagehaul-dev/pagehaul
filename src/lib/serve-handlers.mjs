@@ -291,7 +291,7 @@ export async function handleExtract(req, res) {
   }
   try {
     const result = await fetchAndExtract(url, extractSpec, {
-      timeout: Number(query.timeout) || 15000,
+      timeout: Math.min(Number(query.timeout) || 15000, 60000),
     });
     jsonRes(res, 200, { ok: true, content: result });
     recordScrape('ok');
