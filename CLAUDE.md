@@ -2,7 +2,7 @@
 
 ## Identity
 
-Lightweight web scraper CLI for AI agents and servers. 4-tier auto-escalation (ultralight→light→balanced→heavy), LLM-friendly Markdown/HTML/JSON output. Runs on $5 VPS, laptop, or Android/Termux (2.7GB RAM min). 8 runtime npm dependencies, ~10-50MB idle RAM. MIT license.
+Lightweight web scraper CLI for AI agents and servers. 4-tier auto-escalation (ultralight→light→balanced→heavy), LLM-friendly Markdown/HTML/JSON output. Runs on $5 VPS, laptop, or Android/Termux (2.7GB RAM min). 8 runtime npm dependencies, ~70-120MB idle RAM. MIT license.
 
 ## Architecture
 
@@ -14,7 +14,6 @@ HTTP: serve.mjs → serve-handlers.mjs → [handleScrape|handleCrawl|handleExtra
 MCP: lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 Shared constants: constants.mjs (MAX_HOPS, MAX_BODY_SIZE)
 format.mjs → readability-worker.mjs (worker thread, 10s timeout)
-crawl.mjs → best-first frontier (scoreUrl priority scoring, not BFS)
 ```
 
 ## Hard Rules
@@ -74,7 +73,7 @@ pagehaul session-list                              # List session directories
 ```
 
 ## Critical Gotchas
-- `happy-dom` replaces jsdom — DOMPurify `<script>` strip doesn't work with it. cheerio `cleanHtml` strips `<script>, <style>, <noscript>, <iframe>, <object>, <embed>` plus form elements (`form, input, select, option, button, label, fieldset, legend`) and `on*` handlers and `javascript:` URIs. MathML/SVG foreign-content elements are also stripped (mXSS defense).
+- `happy-dom` replaces jsdom — DOMPurify `<script>` strip doesn't work with it. cheerio `cleanHtml` strips `<script>, <style>, <noscript>, <iframe>, <object>, <embed>` tags plus `on*` handlers and `javascript:` URIs.
 - `--no-sandbox` is mandatory on Android/Termux (no workaround).
 - MCP server runs over **stdio only** — no HTTP port, no network listener.
 - impit proxy fallback: retry without proxy on failure (dual try/catch). Errors throw original proxy error.
@@ -82,7 +81,6 @@ pagehaul session-list                              # List session directories
 - **redactUrl** lives in `ssrf.mjs`, not locally. All entry points import it from there. Never define ad-hoc URL redaction in entry points.
 - **Shared helpers** (import from canonical locations): `ssrfBlockedError` in `ssrf.mjs`, `validateTierHint` in `engine.mjs`, `normalizeCrawlParams` in `crawl.mjs`, `followRedirects` in `fetch.mjs`, `createSemaphore` in `serve-helpers.mjs` (used for both scrape + crawl concurrency), `forceKillChromium` in `browser.mjs`.
 - **Proxy via API, not CLI flag**: `--proxy-server` CLI flag only works for Chromium — Firefox ignores it, causing proxy bypass (security leak). Proxy is always passed via Playwright API's `proxy` option in `_buildBrowserEngines`. Never add `--proxy-server` to `launchFlags`.
-- **Browser SSRF via popups**: `_setupSsrfRoute` uses `context.route()` (not `page.route()`) to cover all pages including popups via `window.open()`/`target=_blank`. WebSocket blocking uses `context.on('page')` listener since `context.routeWebSocket()` doesn't exist in Playwright API.
 - **Chromium `headless: "shell"`**: Chromium launches use `headless: "shell"` (standalone headless shell binary, ~50-100MB less RAM). `headless: "shell"` doesn't support `page.screenshot` — existing try/catch handles this gracefully. Firefox keeps `headless: true` (CDP-only feature).
 - **Firefox fallback**: When Chromium is the selected browser, Firefox is appended as a fallback engine. Circuit breaker iterates engines in order — Firefox activates only when Chromium fails entirely. Firefox has `stealth: false` (patchright anti-detection is Chromium-only).
 - **Retry counts**: HTTP tiers (ultralight/light) get 2 retries (fast, cheap). Browser tiers (balanced/heavy) get 1 retry (each launches Chromium ~200MB).
@@ -94,17 +92,17 @@ pagehaul session-list                              # List session directories
 - **Format validation before fetch**: `scrapeUrl` validates `format` and `tier` arguments before making any network calls — fail-fast prevents wasting fetch + browser resources on invalid input.
 - **Cookie jar toggle**: `PAGEHAUL_COOKIE_JAR_ENABLE=0` disables the light-tier cookie jar entirely for multi-user server isolation. Default: enabled.
 - **Chromium version logging**: Logs to stderr only (not stdout) to avoid corrupting CLI JSON output and MCP JSON-RPC. First-launch only.
-- **Warm-pool take-ownership**: `_getWarmBrowser` removes the entry from `_warmPool` on retrieval — two concurrent scrapes must never share the same browser. Browser-tier admission gated on `canAdmitBrowser()` hysteresis (90%/95% RSS, recover at 85%). Never return a warm browser to the pool on error path (kill it, untrack it).
+- **Warm-pool take-ownership**: `_getWarmBrowser` removes the entry from `_warmPool` on retrieval — two concurrent scrapes must never share the same browser. Browser-tier admission gated on `canAdmitBrowser` hysteresis (90%/95% RSS, recover at 85%). Never return a warm browser to the pool on error path (kill it, untrack it).
 - **Crawl is best-first, not BFS**: `crawl.mjs` uses a priority-scored frontier (`scoreUrl`), not a plain queue. URLs are scored by keyword overlap (40%), path depth (30%), and domain authority (30%). Dequeue sorts on each iteration — no need to presort.
 - **Adaptive relocation threshold**: `adaptiveRelocate` in `extract.mjs` uses `_SIMILARITY_THRESHOLD = 0.35`. Below this, the match is too weak to trust. Adjust with caution — too low causes false positives on unrelated elements.
 - **Schema extraction**: `extractWithSchema` takes a JSON `{ fields: [{ name, selectors, attr?, default?, type? }] }`. Adaptive relocation runs on each fallback selector. Types: `string`, `number`, `boolean`, `array`.
-- **Session identity error scoring**: `session-identity.mjs` (`createSession`/`SessionPool`) retires sessions after `maxErrorScore` (default 3) or `maxUsage` (default 50). `markBad()` increments score; `markGood()` decays by 0.5. Retired sessions are never reused.
+- **Session identity error scoring**: `session-identity.mjs` (`createSession`/`SessionPool`) retires sessions after `maxErrorScore` (default 3) or `maxUsage` (default 50). `markBad` increments score; `markGood` decays by 0.5. Retired sessions are never reused.
 - **`--format=citation`**: Citation-style markdown — rewrites `[text](url)` → `text⟨n⟩` with a deduplicated `## References` footer. Token-efficient for LLM consumers.
 - **Content pruning fallback**: `formatMarkdown` in `format.mjs` strips nav/footer/aside before Readability. If result is empty (<50 chars), re-derives without pruning — over-aggressive protection.
 - **Ad-blocklist**: `ad-blocklist.mjs` — 16k domains curated from Peter Lowe's List (MPL-2.0) + Dan Pollock's hosts (MIT). O(depth) suffix matching via `isTrackerDomain`. Generated by `scripts/build-blocklist.mjs`. Disable: `PAGEHAUL_AD_BLOCK_DISABLE=1`.
 - **XHR capture**: `xhr-capture.mjs` — captures XHR/fetch responses during browser-tier scraping. Uses accumulator pattern (`opts.xhrResults = []`) to preserve `autoEscalate`'s string-return contract. 50-response cap, 1MB total body limit (Buffer.byteLength). Fail-closed: skips capture when content-length header is absent (chunked encoding). SSRF-validated URLs. Results appended to JSON output only (--capture-xhr flag). File written before --out file write to keep output paths consistent.
 - **Stealth scripts**: `stealth.mjs` — extracted from browser.mjs. Canvas noise, WebGL fingerprint randomization, AudioContext noise, navigator.platform/hardwareConcurrency spoofing. Injected via `page.addInitScript`.
-- **Lazy turndown**: `format.mjs` uses `_getTurndown()` + `_getTurndownInstance()` for lazy loading. Rules (stripDataUri, stripDangerousUri) configured lazily on first use. ~100KB saved on import.
+- **Lazy turndown**: `format.mjs` uses `_getTurndown` + `_getTurndownInstance` for lazy loading. Rules (stripDataUri, stripDangerousUri) configured lazily on first use. ~100KB saved on import.
 - **Adaptive proxy**: `createRotator` supports `strategy: 'adaptive'` — EMA latency tracking (α=0.3), prefers fastest proxy after all proxies have at least one sample. `recordTiming(proxy, ms)` in runBatch per-URL finally block. Unknown strategies now throw (fail-fast).
 
 ## References
