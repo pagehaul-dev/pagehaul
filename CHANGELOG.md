@@ -10,6 +10,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **lazy-deps.mjs** — Shared lazy loaders for cheerio and DOMPurify (deduplicated from format/extract/crawl/quality)
+- **errors.mjs** — 11 new structured error codes: `BROWSER_POOL_EXHAUSTED`, `BROWSER_POOL_RESTART_FAILED`, `BROWSER_POOL_CRASHED`, `ROBOTS_BODY_TOO_LARGE`, `PROXY_UNKNOWN_STRATEGY`, `BROWSER_NOT_FOUND`, `CRAWL_TIER_HINT_FAILED`, `SESSION_INVALID_NAME`, `SESSION_SWEEP_DISABLED`, `SESSION_SWEEP_ROOT`, `SESSION_IN_USE` (17 → 28 total)
+
+### Changed
+- **extract.mjs** — `_SIMILARITY_THRESHOLD` bumped 0.35 → 0.4 (eliminates false-positive on zero-class-overlap elements)
+- **extract.mjs** — `_sanitizeFragment` rewritten: cheerio primary sanitizer + DOMPurify defense-in-depth with corruption guard for happy-dom backend
+- **extract.mjs** — Removed dead code: `extractWithSchema` and `_validateSchema` (never exported, never called)
+- **format.mjs / crawl.mjs / quality.mjs / extract.mjs** — Imports migrated to `lazy-deps.mjs` for shared cheerio/DOMPurify instances
+- **constants.mjs** — Now exports `TIER_ORDER`, `VALID_TIERS`, `VALID_FORMATS` (moved from `engine.mjs` re-exports)
+- **engine.mjs** — Re-exports removed (`TIER_ORDER`, `VALID_TIERS`, `VALID_FORMATS` now in `constants.mjs`)
+- **cache.mjs** — In-memory API only: `getCached`/`setCache`/`clearCache`/`normalizeUrl` (disk persistence removed)
+- **tests** — All test files updated to match in-memory cache API (removed stale `cacheRead`/`cacheWrite`/`getCacheKey` references)
+
 ### Fixed
 - **logger.test.mjs** — Fixed test intercepting `console.log` instead of `console.error` (logger outputs to stderr)
 - **integration-scrape.test.mjs** — Mocked SSRF module to allow mock server URLs (127.0.0.1) through validation
