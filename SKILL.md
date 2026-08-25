@@ -61,12 +61,17 @@ Content is wrapped in delimiters for safe injection into LLM prompts (anti-promp
 ```json
 {
   "content": { "title": "...", "text": "...", "links": [...] },
-  "tier": "light",
-  "waf": { "detected": false, "vendor": null, "confidence": 0 }
+  "_meta": {
+    "tier": "light",
+    "format": "json",
+    "waf": { "detected": false, "vendor": null, "confidence": 0 }
+  }
 }
 ```
 
-## crawl — BFS Discovery
+> **`_meta` fields:** `tier` (which tier fetched the page), `format` (output format used), `waf` (WAF detection result). `contentLength` and `elapsed` (ms) are also available in the `_meta` object.
+
+## crawl — Best-First Discovery
 
 Crawl from a seed URL using best-first search. Returns pages as they're discovered (streaming JSONL).
 
@@ -100,11 +105,12 @@ Each page is a JSON object in the response array:
 ```json
 {
   "url": "https://example.com/page",
+  "html": "<html>...</html>",
   "depth": 1,
-  "links": ["https://example.com/page2"],
-  "content": "Markdown content..."
+  "links": ["https://example.com/page2"]
 }
 ```
+> **Note:** Crawl returns raw HTML per page, not formatted Markdown. Use `pagehaul scrape` or the MCP `scrape` tool for Markdown/JSON output.
 
 ## extract — Structured Data
 
