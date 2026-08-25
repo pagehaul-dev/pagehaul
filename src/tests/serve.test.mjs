@@ -80,7 +80,7 @@ if (hasMockModule) {
     exports: { formatOutput: _mockFormatOutput },
   });
   mock.module('../lib/cache.mjs', {
-    exports: { cacheRead: () => null, cacheWrite: () => {}, normalizeUrl: (u) => u },
+    exports: { getCached: () => null, setCache: () => {}, normalizeUrl: (u) => u },
   });
   mock.module('../lib/robots.mjs', {
     exports: { fetchSitemap: _mockFetchSitemap },

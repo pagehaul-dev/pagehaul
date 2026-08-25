@@ -1,33 +1,25 @@
 // SPDX-License-Identifier: MIT
 // Concurrency edge-case tests: cache write races, rate limiter queuing.
-// Node is single-threaded — "race" tests verify ordering guarantees,
-// not multi-thread safety (which doesn't apply to sync fs calls).
+// Node is single-threaded — "race" tests verify ordering guarantees.
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { join } from 'node:path';
-import { tmpdir } from 'node:os';
 
-const { cacheWrite, cacheRead } = await import('../../lib/cache.mjs');
+const { getCached, setCache, clearCache } = await import('../../lib/cache.mjs');
 const { createDomainRateLimiter } = await import('../../lib/retry.mjs');
 
 // ─── RACE-001: Concurrent cache writes — same URL, last write wins ────────────
 
 describe('RACE-001: concurrent writes to same URL', () => {
   it('last synchronous write wins, content is valid', () => {
-    const cacheDir = mkdtempSync(join(tmpdir(), 'pagehaul-race-'));
-    try {
-      const url = 'http://race-test.example.com/page';
-      for (let i = 0; i < 10; i++) {
-        cacheWrite(url, 'ultralight', 'markdown', `content-${i}`, undefined, { cacheDir });
-      }
-      const cached = cacheRead(url, 'ultralight', 'markdown', undefined, { cacheDir });
-      assert.ok(cached, 'Should have cached content');
-      assert.equal(cached, 'content-9', 'Last write (i=9) should win');
-    } finally {
-      rmSync(cacheDir, { recursive: true, force: true });
+    clearCache();
+    const url = 'http://race-test.example.com/page';
+    for (let i = 0; i < 10; i++) {
+      setCache(url, `content-${i}`);
     }
+    const cached = getCached(url);
+    assert.ok(cached, 'Should have cached content');
+    assert.equal(cached, 'content-9', 'Last write (i=9) should win');
   });
 });
 
@@ -35,31 +27,14 @@ describe('RACE-001: concurrent writes to same URL', () => {
 
 describe('RACE-002: different URLs do not contaminate each other', () => {
   it('20 URLs written and read back with correct content', () => {
-    const cacheDir = mkdtempSync(join(tmpdir(), 'pagehaul-race-'));
-    try {
-      const count = 20;
-      for (let i = 0; i < count; i++) {
-        cacheWrite(
-          `http://example.com/page${i}`,
-          'ultralight',
-          'markdown',
-          `content-${i}`,
-          undefined,
-          { cacheDir },
-        );
-      }
-      for (let i = 0; i < count; i++) {
-        const cached = cacheRead(
-          `http://example.com/page${i}`,
-          'ultralight',
-          'markdown',
-          undefined,
-          { cacheDir },
-        );
-        assert.equal(cached, `content-${i}`, `page${i} should have correct content`);
-      }
-    } finally {
-      rmSync(cacheDir, { recursive: true, force: true });
+    clearCache();
+    const count = 20;
+    for (let i = 0; i < count; i++) {
+      setCache(`http://example.com/page${i}`, `content-${i}`);
+    }
+    for (let i = 0; i < count; i++) {
+      const cached = getCached(`http://example.com/page${i}`);
+      assert.equal(cached, `content-${i}`, `page${i} should have correct content`);
     }
   });
 });

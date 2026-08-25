@@ -62,7 +62,7 @@ describe('integration: tier escalation via mock server', () => {
   });
 
   it('TIER_ORDER is correct', async () => {
-    const { TIER_ORDER } = await import('../lib/engine.mjs');
+    const { TIER_ORDER } = await import('../lib/constants.mjs');
     assert.deepEqual(TIER_ORDER, ['ultralight', 'light', 'balanced', 'heavy']);
   });
 

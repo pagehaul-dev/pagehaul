@@ -25,8 +25,8 @@ const mockFetchSitemap = mock.fn(async () => [
   'https://example.com/safe',
   'http://127.0.0.1/secret',
 ]);
-const mockCacheRead = mock.fn(() => null);
-const mockCacheWrite = mock.fn(() => {});
+const mockGetCached = mock.fn(() => null);
+const mockSetCache = mock.fn(() => {});
 const mockRecordScrape = mock.fn(() => {});
 const mockNormalizeUrl = mock.fn((u) => u);
 
@@ -80,8 +80,8 @@ if (hasMockModule) {
   });
   mock.module('../lib/cache.mjs', {
     exports: {
-      cacheRead: mockCacheRead,
-      cacheWrite: mockCacheWrite,
+      getCached: mockGetCached,
+      setCache: mockSetCache,
       normalizeUrl: mockNormalizeUrl,
     },
   });
@@ -213,9 +213,9 @@ function resetMocks() {
   mockFetchAndExtract.mock.mockImplementation(async () => ({ title: 'extracted', links: [] }));
   mockFetchSitemap.mock.resetCalls();
   mockFetchSitemap.mock.mockImplementation(async () => ['https://example.com/safe']);
-  mockCacheRead.mock.resetCalls();
-  mockCacheRead.mock.mockImplementation(() => null);
-  mockCacheWrite.mock.resetCalls();
+  mockGetCached.mock.resetCalls();
+  mockGetCached.mock.mockImplementation(() => null);
+  mockSetCache.mock.resetCalls();
   mockRecordScrape.mock.resetCalls();
   _resetDomainRate?.();
 }
@@ -261,7 +261,7 @@ describe('handleScrape', { skip: !hasMockModule && 'mock.module unavailable' }, 
 
   it('returns cached content when available', async () => {
     resetMocks();
-    mockCacheRead.mock.mockImplementation(() => 'cached html');
+    mockGetCached.mock.mockImplementation(() => 'cached html');
     const res = fakeRes();
     await handleScrape(fakeReq('/scrape?url=https://example.com&tier=light'), res);
     assert.equal(res.statusCode, 200);
@@ -375,7 +375,7 @@ describe('handleExtract', { skip: !hasMockModule && 'mock.module unavailable' },
 
   it('returns cached extract result', async () => {
     resetMocks();
-    mockCacheRead.mock.mockImplementation(() => JSON.stringify({ cached: true }));
+    mockGetCached.mock.mockImplementation(() => JSON.stringify({ cached: true }));
     const res = fakeRes();
     await handleExtract(fakeReq('/extract?url=https://example.com&extract=title=h1'), res);
     assert.equal(res.statusCode, 200);

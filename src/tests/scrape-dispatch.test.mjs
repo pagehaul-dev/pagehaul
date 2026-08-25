@@ -16,8 +16,8 @@ import * as path from 'node:path';
 const _mockValidateUrl = mock.fn(async () => true);
 const _mockRedactUrl = mock.fn((u) => u);
 const _mockValidatePath = mock.fn((p) => p);
-const _mockCacheRead = mock.fn(() => null);
-const _mockCacheWrite = mock.fn();
+const _mockGetCached = mock.fn(() => null);
+const _mockSetCache = mock.fn();
 const _mockWithRetry = mock.fn(async (fn) => fn());
 const _mockRateLimit = mock.fn(async () => {});
 const _mockAutoEscalate = mock.fn(async () => '<html>auto</html>');
@@ -73,7 +73,7 @@ if (hasMockModule) {
     },
   });
   mock.module('../lib/cache.mjs', {
-    exports: { cacheRead: _mockCacheRead, cacheWrite: _mockCacheWrite, normalizeUrl: (u) => u },
+    exports: { getCached: _mockGetCached, setCache: _mockSetCache, normalizeUrl: (u) => u },
   });
   mock.module('../lib/format.mjs', { exports: { formatOutput: _mockFormatOutput } });
   mock.module('../lib/retry.mjs', {
@@ -145,9 +145,9 @@ if (hasMockModule) {
 function _resetAll() {
   _mockValidateUrl.mock.resetCalls();
   _mockValidateUrl.mock.mockImplementation(async () => true);
-  _mockCacheRead.mock.resetCalls();
-  _mockCacheRead.mock.mockImplementation(() => null);
-  _mockCacheWrite.mock.resetCalls();
+  _mockGetCached.mock.resetCalls();
+  _mockGetCached.mock.mockImplementation(() => null);
+  _mockSetCache.mock.resetCalls();
   _mockWithRetry.mock.resetCalls();
   _mockWithRetry.mock.mockImplementation(async (fn) => fn());
   _mockRateLimit.mock.resetCalls();
@@ -188,7 +188,7 @@ describe('runScrape', () => {
   it('returns cached content on HIT', async () => {
     if (!hasMockModule) return;
     _resetAll();
-    _mockCacheRead.mock.mockImplementation(() => 'CACHED_CONTENT');
+    _mockGetCached.mock.mockImplementation(() => 'CACHED_CONTENT');
     const result = await runScrape('https://example.com', 'light', 'markdown');
     assert.equal(result, 'CACHED_CONTENT');
     assert.equal(_mockWithRetry.mock.callCount(), 0, 'should not fetch on cache hit');
@@ -197,7 +197,7 @@ describe('runScrape', () => {
   it('skips cache when noCache=true', async () => {
     if (!hasMockModule) return;
     _resetAll();
-    _mockCacheRead.mock.mockImplementation(() => 'CACHED_CONTENT');
+    _mockGetCached.mock.mockImplementation(() => 'CACHED_CONTENT');
     const result = await runScrape('https://example.com', 'light', 'markdown', { noCache: true });
     assert.notEqual(result, 'CACHED_CONTENT');
     assert.equal(_mockWithRetry.mock.callCount(), 1, 'should fetch when noCache=true');
@@ -263,7 +263,9 @@ describe('runScrape', () => {
     } finally {
       try {
         fs.unlinkSync(tmpFile);
-      } catch {}
+      } catch {
+        /* ignore cleanup error */
+      }
     }
   });
 
@@ -272,7 +274,7 @@ describe('runScrape', () => {
     _resetAll();
     await runScrape('https://example.com', 'light', 'json');
     assert.equal(_mockFormatOutput.mock.callCount(), 1);
-    assert.equal(_mockCacheWrite.mock.callCount(), 1);
+    assert.equal(_mockSetCache.mock.callCount(), 1);
   });
 
   it('error path logs and rethrows', async () => {
@@ -303,16 +305,16 @@ describe('runBatch', () => {
     } finally {
       try {
         fs.unlinkSync(tmpFile);
-      } catch {}
+      } catch {
+        /* ignore cleanup error */
+      }
     }
   });
 
   it('skips SSRF-blocked URLs', async () => {
     if (!hasMockModule) return;
     _resetAll();
-    let callCount = 0;
     _mockValidateUrl.mock.mockImplementation(async (url) => {
-      callCount++;
       return !url.includes('127.0.0.1');
     });
     const tmpFile = path.join(os.tmpdir(), `pagehaul-batch-ssrf-${Date.now()}.txt`);
@@ -323,7 +325,9 @@ describe('runBatch', () => {
     } finally {
       try {
         fs.unlinkSync(tmpFile);
-      } catch {}
+      } catch {
+        /* ignore cleanup error */
+      }
     }
   });
 
@@ -349,7 +353,9 @@ describe('runBatch', () => {
     } finally {
       try {
         fs.unlinkSync(tmpFile);
-      } catch {}
+      } catch {
+        /* ignore cleanup error */
+      }
     }
   });
 });
@@ -376,7 +382,7 @@ describe('runExtract', () => {
     if (!hasMockModule) return;
     _resetAll();
     const cached = JSON.stringify({ fields: { title: 'Cached' } });
-    _mockCacheRead.mock.mockImplementation(() => cached);
+    _mockGetCached.mock.mockImplementation(() => cached);
     await runExtract({ url: 'https://example.com', extract: 'title=h1|text' });
     assert.equal(_mockFetchAndExtract.mock.callCount(), 0, 'should not fetch on cache hit');
   });
@@ -386,7 +392,7 @@ describe('runExtract', () => {
     _resetAll();
     await runExtract({ url: 'https://example.com', extract: 'title=h1|text' });
     assert.equal(_mockFetchAndExtract.mock.callCount(), 1);
-    assert.equal(_mockCacheWrite.mock.callCount(), 1);
+    assert.equal(_mockSetCache.mock.callCount(), 1);
   });
 });
 
