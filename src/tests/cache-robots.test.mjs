@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { getCacheKey, normalizeUrl } from '../lib/cache.mjs';
+import { normalizeUrl } from '../lib/cache.mjs';
 
 // SEC-AUDIT: mock validateUrl to bypass DNS resolution — prevents flaky tests
 // (robots.mjs:61 calls validateUrl which does real DNS; DNS cache poisoning
@@ -19,41 +19,13 @@ if (hasMockModule) {
   });
 
   {
-    (fetchRobotsTxt, (isAllowed = await import('../lib/robots.mjs')));
+    const mod = await import('../lib/robots.mjs');
+    fetchRobotsTxt = mod.fetchRobotsTxt;
+    isAllowed = mod.isAllowed;
   }
 }
 
 // ─── Cache ──────────────────────────────────────────────────────────────────
-
-describe('getCacheKey', () => {
-  it('produces deterministic keys', () => {
-    if (!hasMockModule) return;
-    const key1 = getCacheKey('https://example.com', 'auto', 'markdown');
-    const key2 = getCacheKey('https://example.com', 'auto', 'markdown');
-    assert.equal(key1, key2);
-  });
-
-  it('produces different keys for different tiers', () => {
-    if (!hasMockModule) return;
-    const light = getCacheKey('https://example.com', 'light', 'markdown');
-    const heavy = getCacheKey('https://example.com', 'heavy', 'markdown');
-    assert.notEqual(light, heavy);
-  });
-
-  it('produces different keys for different formats', () => {
-    if (!hasMockModule) return;
-    const md = getCacheKey('https://example.com', 'auto', 'markdown');
-    const json = getCacheKey('https://example.com', 'auto', 'json');
-    assert.notEqual(md, json);
-  });
-
-  it('truncates to 64 characters', () => {
-    if (!hasMockModule) return;
-    const longUrl = 'https://example.com/' + 'a'.repeat(200);
-    const key = getCacheKey(longUrl, 'auto', 'markdown');
-    assert.ok(key.length <= 64, `Key length ${key.length} exceeds 64 chars`);
-  });
-});
 
 // ─── URL Normalization ───────────────────────────────────────────────────────
 

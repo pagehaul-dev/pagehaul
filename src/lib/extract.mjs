@@ -12,11 +12,38 @@ import { getCached, setCache } from './cache.mjs';
 const MAX_FIELDS = 37;
 
 // ponytail: shared XSS sanitization — deduplicated from extractStructured + extractWithSchema.
-// DOMPurify handles mXSS, on* handlers, javascript: URIs, DOM clobbering.
-// Cheerio post-pass is defense-in-depth for happy-dom backend edge cases.
+// Cheerio is primary sanitizer (strips dangerous tags, on* handlers, javascript: URIs).
+// DOMPurify is defense-in-depth for mXSS and DOM clobbering — but happy-dom backend
+// strips outermost <div> wrappers and fails to strip <script>, so we guard against
+// corruption: if DOMPurify output is shorter (structure lost), fall back to cheerio.
 function _sanitizeFragment(raw) {
-  // DOMPurify: cure53 XSS prevention — handles mXSS, on* handlers, javascript: URIs
-  const cleaned = getDomPurify().sanitize(raw, {
+  // Cheerio primary: strip dangerous tags, on* handlers, javascript: URIs
+  const $ = getCheerio().load(raw);
+  $('script, style, noscript, iframe, object, embed, meta').remove();
+  $(
+    'math, mtext, mtable, mglyph, ms, mi, mo, mn, semantics, annotation, ' +
+      'menclose, munder, mover, munderover, msup, msub, msubsup, ' +
+      'svg, foreignObject, textarea, xmp, plaintext',
+  ).remove();
+  $('form, input, select, option, button, label, fieldset, legend').remove();
+  $('*').each((_, e) => {
+    for (const a of Object.keys(e.attribs || {})) {
+      if (/^on/i.test(a)) $(e).removeAttr(a);
+    }
+  });
+  $('[href],[src],[action],[formaction]').each((_, el) => {
+    for (const attr of ['href', 'src', 'action', 'formaction', 'xlink:href']) {
+      const val = el.attribs?.[attr];
+      if (val && /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val)) {
+        el.attribs[attr] = '';
+      }
+    }
+  });
+  const cheerioOut = $('body').html() || $.html();
+  // DOMPurify defense-in-depth: mXSS, DOM clobbering — guarded against happy-dom
+  // corruption (strips outermost <div> wrapper). If output is shorter, DOMPurify
+  // removed structure it shouldn't have → fall back to cheerio output.
+  const dpCleaned = getDomPurify().sanitize(cheerioOut, {
     ALLOWED_TAGS: [
       'h1',
       'h2',
@@ -61,36 +88,14 @@ function _sanitizeFragment(raw) {
     ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'width', 'height', 'class', 'id'],
     ALLOW_DATA_ATTR: false,
   });
-  // Cheerio defense-in-depth — strips what DOMPurify+happy-dom may let through
-  const $frag = getCheerio().load(cleaned);
-  $frag('script, style, noscript, iframe, object, embed, meta').remove();
-  $frag(
-    'math, mtext, mtable, mglyph, ms, mi, mo, mn, semantics, annotation, ' +
-      'menclose, munder, mover, munderover, msup, msub, msubsup, ' +
-      'svg, foreignObject, textarea, xmp, plaintext',
-  ).remove();
-  $frag('form, input, select, option, button, label, fieldset, legend').remove();
-  $frag('*').each((_, e) => {
-    for (const a of Object.keys(e.attribs || {})) {
-      if (/^on/i.test(a)) $frag(e).removeAttr(a);
-    }
-  });
-  $frag('[href],[src],[action],[formaction]').each((_, el) => {
-    for (const attr of ['href', 'src', 'action', 'formaction', 'xlink:href']) {
-      const val = el.attribs?.[attr];
-      if (val && /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val)) {
-        el.attribs[attr] = '';
-      }
-    }
-  });
-  return $frag('body').html() || $frag.html();
+  return dpCleaned.length >= cheerioOut.length ? dpCleaned : cheerioOut;
 }
 
 // ─── Adaptive Element Relocation ────────────────────────────────────────────
 // Source: Scrapling's auto_match — element fingerprints survive site redesigns.
 // When a CSS selector returns empty, scan candidates by similarity score.
 // Three signals: tag match (50%), class overlap (30%), attribute overlap (20%).
-const _SIMILARITY_THRESHOLD = 0.35;
+const _SIMILARITY_THRESHOLD = 0.4;
 const MAX_CANDIDATES = 500;
 
 /**

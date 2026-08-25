@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// STATE-001: Disk cache cross-request
+// STATE-001: In-memory cache cross-request
 // Verifies cache write/read roundtrip and checkpoint save/load roundtrip.
 
 import { describe, it, after } from 'node:test';
@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { cacheWrite, cacheRead } from '../../lib/cache.mjs';
+import { getCached, setCache, clearCache } from '../../lib/cache.mjs';
 import {
   saveCheckpoint,
   loadCheckpoint,
@@ -15,55 +15,27 @@ import {
   createCheckpointPath,
 } from '../../lib/checkpoint.mjs';
 
-// ─── STATE-001: Disk cache ─────────────────────────────────────────────────
+// ─── STATE-001: In-memory cache ──────────────────────────────────────────
 
-describe('STATE-001: Disk cache cross-request', () => {
-  const cacheDir = mkdtempSync(join(tmpdir(), 'pagehaul-cache-'));
-
+describe('STATE-001: In-memory cache cross-request', () => {
   after(() => {
-    rmSync(cacheDir, { recursive: true, force: true });
+    clearCache();
   });
 
   it('cached URL returns same content on second read', () => {
     const url = 'http://test-cache.example.com/page';
     const html = '<html><body><h1>Cached</h1></body></html>';
 
-    cacheWrite(url, 'ultralight', 'markdown', html, undefined, { cacheDir });
-    const cached = cacheRead(url, 'ultralight', 'markdown', undefined, { cacheDir });
+    setCache(url, html);
+    const cached = getCached(url);
 
     assert.ok(cached, 'Should return cached content');
     assert.ok(cached.includes('Cached'), 'Cached content should match original');
   });
 
   it('returns null for cache miss', () => {
-    const result = cacheRead('http://miss.example.com/none', 'ultralight', 'markdown', undefined, {
-      cacheDir,
-    });
+    const result = getCached('http://miss.example.com/none');
     assert.equal(result, null, 'Cache miss should return null');
-  });
-
-  it('different tier produces different cache key', () => {
-    const url = 'http://tier-test.example.com';
-    cacheWrite(url, 'ultralight', 'markdown', 'ultra-content', undefined, { cacheDir });
-    cacheWrite(url, 'balanced', 'markdown', 'balanced-content', undefined, { cacheDir });
-
-    const ultra = cacheRead(url, 'ultralight', 'markdown', undefined, { cacheDir });
-    const balanced = cacheRead(url, 'balanced', 'markdown', undefined, { cacheDir });
-
-    assert.equal(ultra, 'ultra-content');
-    assert.equal(balanced, 'balanced-content');
-  });
-
-  it('selector parameter creates distinct cache entries', () => {
-    const url = 'http://selector-test.example.com';
-    cacheWrite(url, 'ultralight', 'markdown', 'full', undefined, { cacheDir });
-    cacheWrite(url, 'ultralight', 'markdown', 'partial', '.main', { cacheDir });
-
-    const full = cacheRead(url, 'ultralight', 'markdown', undefined, { cacheDir });
-    const partial = cacheRead(url, 'ultralight', 'markdown', '.main', { cacheDir });
-
-    assert.equal(full, 'full');
-    assert.equal(partial, 'partial');
   });
 });
 
