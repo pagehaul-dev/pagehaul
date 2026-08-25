@@ -11,6 +11,12 @@ import {
   _untrackBrowser,
   CHROMIUM_COMMON_FLAGS,
 } from './browser.mjs';
+import {
+  PagehaulError,
+  BROWSER_POOL_EXHAUSTED,
+  BROWSER_POOL_RESTART_FAILED,
+  BROWSER_POOL_CRASHED,
+} from './errors.mjs';
 
 // ─── Browser Pool ─────────────────────────────────────────────────────────────
 
@@ -80,7 +86,7 @@ export async function createBrowserPool(opts = {}) {
   }
 
   if (!(await _launchBrowser())) {
-    throw new Error('No browser engine available for pool');
+    throw new PagehaulError(BROWSER_POOL_EXHAUSTED, 'No browser engine available for pool');
   }
 
   _poolInterface = {
@@ -101,7 +107,10 @@ export async function createBrowserPool(opts = {}) {
             _poolBrowser = null;
             _urlCount = 0;
             if (!(await _launchBrowser())) {
-              throw new Error('Browser pool failed to restart after TTL');
+              throw new PagehaulError(
+                BROWSER_POOL_RESTART_FAILED,
+                'Browser pool failed to restart after TTL',
+              );
             }
           }
         });
@@ -112,16 +121,26 @@ export async function createBrowserPool(opts = {}) {
           if (!_poolBrowser) {
             // ponytail: cooldown prevents tight restart loop when Chromium consistently fails
             if (Date.now() - _lastRestartAttempt < RESTART_COOLDOWN_MS) {
-              throw new Error('Browser pool crashed, restart cooldown active');
+              throw new PagehaulError(
+                BROWSER_POOL_CRASHED,
+                'Browser pool crashed, restart cooldown active',
+              );
             }
             _lastRestartAttempt = Date.now();
             _urlCount = 0;
             if (!(await _launchBrowser())) {
-              throw new Error('Browser pool crashed and failed to restart');
+              throw new PagehaulError(
+                BROWSER_POOL_CRASHED,
+                'Browser pool crashed and failed to restart',
+              );
             }
           }
         });
-        if (!_poolBrowser) throw new Error('Browser pool crashed and failed to restart');
+        if (!_poolBrowser)
+          throw new PagehaulError(
+            BROWSER_POOL_CRASHED,
+            'Browser pool crashed and failed to restart',
+          );
       }
       // ponytail: counter inside mutex-protected path — prevents TOCTOU between
       // count check and context creation if borrows overlap at TTL boundary

@@ -10,6 +10,13 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
+import {
+  PagehaulError,
+  SESSION_INVALID_NAME,
+  SESSION_SWEEP_DISABLED,
+  SESSION_SWEEP_ROOT,
+  SESSION_IN_USE,
+} from './errors.mjs';
 
 // ─── CONSTANTS ───────────────────────────────────────────────────────────────
 
@@ -51,7 +58,7 @@ export function _getSweepDisabled() {
  * Default OFF to prevent accidental deletion of CLI-held sessions.
  * @returns {boolean}
  */
-export function _getSweepEnabled() {
+function _getSweepEnabled() {
   return process.env.PAGEHAUL_SESSION_SWEEP_ENABLE === '1';
 }
 
@@ -73,7 +80,8 @@ export const SESSION_SWEEP_ALLOW_ROOT = process.env.PAGEHAUL_SESSION_SWEEP_ALLOW
  */
 export function _validateSessionName(name) {
   if (!name || !SESSION_NAME_RE.test(name)) {
-    throw new Error(
+    throw new PagehaulError(
+      SESSION_INVALID_NAME,
       `Invalid session name: "${name}" — use alphanumeric, hyphens, underscores only`,
     );
   }
@@ -229,8 +237,10 @@ export function sweepSessions(opts = {}) {
   const { log = console.warn, dir = SESSIONS_DIR, dryRun = false } = opts;
 
   // Precondition checks — throw on failure (consistent error contract)
-  if (_getSweepDisabled()) throw new Error('Session sweep is disabled');
-  if (_isRoot && !SESSION_SWEEP_ALLOW_ROOT) throw new Error('Session sweep not allowed as root');
+  if (_getSweepDisabled())
+    throw new PagehaulError(SESSION_SWEEP_DISABLED, 'Session sweep is disabled');
+  if (_isRoot && !SESSION_SWEEP_ALLOW_ROOT)
+    throw new PagehaulError(SESSION_SWEEP_ROOT, 'Session sweep not allowed as root');
 
   // ENOENT-safe readdir
   let entries;
@@ -482,7 +492,10 @@ export function getSessionDir(name) {
 export function clearSession(name) {
   _validateSessionName(name);
   if (_activeSessions.has(name)) {
-    throw new Error(`Cannot clear active session: "${name}" — session is in use`);
+    throw new PagehaulError(
+      SESSION_IN_USE,
+      `Cannot clear active session: "${name}" — session is in use`,
+    );
   }
   const dir = path.join(SESSIONS_DIR, name);
   // why: rmSync force:true absorbs ENOENT atomically — replaces existsSync→rmSync TOCTOU race

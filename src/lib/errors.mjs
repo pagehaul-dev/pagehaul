@@ -16,6 +16,17 @@ export const PATH_TRAVERSAL = 'PATH_TRAVERSAL';
 export const MISSING_FIELD = 'MISSING_FIELD';
 export const FORMAT_INVALID = 'FORMAT_INVALID';
 export const HEADER_INVALID = 'HEADER_INVALID';
+export const BROWSER_POOL_EXHAUSTED = 'BROWSER_POOL_EXHAUSTED';
+export const BROWSER_POOL_RESTART_FAILED = 'BROWSER_POOL_RESTART_FAILED';
+export const BROWSER_POOL_CRASHED = 'BROWSER_POOL_CRASHED';
+export const ROBOTS_BODY_TOO_LARGE = 'ROBOTS_BODY_TOO_LARGE';
+export const PROXY_UNKNOWN_STRATEGY = 'PROXY_UNKNOWN_STRATEGY';
+export const BROWSER_NOT_FOUND = 'BROWSER_NOT_FOUND';
+export const CRAWL_TIER_HINT_FAILED = 'CRAWL_TIER_HINT_FAILED';
+export const SESSION_INVALID_NAME = 'SESSION_INVALID_NAME';
+export const SESSION_SWEEP_DISABLED = 'SESSION_SWEEP_DISABLED';
+export const SESSION_SWEEP_ROOT = 'SESSION_SWEEP_ROOT';
+export const SESSION_IN_USE = 'SESSION_IN_USE';
 
 /**
  * Error message template: [CODE] message. Suggestion: action
@@ -41,6 +52,20 @@ function defaultSuggestion(code) {
     MISSING_FIELD: 'Provide the required parameter',
     FORMAT_INVALID: 'Use one of: markdown, html, json',
     HEADER_INVALID: 'Use valid ASCII header names without CRLF characters',
+    BROWSER_POOL_EXHAUSTED: 'Install Chromium: npx patchright install chromium',
+    BROWSER_POOL_RESTART_FAILED: 'Check available memory (2.7GB min) and try again',
+    BROWSER_POOL_CRASHED:
+      'Browser crashed — memory may be exhausted. Try --tier=light for HTTP-only mode',
+    ROBOTS_BODY_TOO_LARGE: 'Robots.txt too large — site may be misconfigured. Try --no-robots',
+    PROXY_UNKNOWN_STRATEGY: 'Use round-robin, random, weighted, or adaptive',
+    BROWSER_NOT_FOUND:
+      'Install Chromium: npx patchright install chromium. Use --tier=light for no-browser mode',
+    CRAWL_TIER_HINT_FAILED: 'Tier hint fetch failed — using default tier. Check network connection',
+    SESSION_INVALID_NAME: 'Session names must be alphanumeric, hyphens, and underscores only',
+    SESSION_SWEEP_DISABLED:
+      'Session sweep is disabled. Use the pagehaul session-sweep command instead',
+    SESSION_SWEEP_ROOT: 'Session sweep is blocked when running as root — run as a non-root user',
+    SESSION_IN_USE: 'Close the browser using this session first, or use a different session name',
   };
   return map[code];
 }

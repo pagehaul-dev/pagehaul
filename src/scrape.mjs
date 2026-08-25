@@ -41,7 +41,7 @@ import { triggerShutdown } from './lib/browser.mjs';
 // Re-exports for backward compat (library consumers and tests)
 export { parseArgs } from './lib/args.mjs';
 export { setVerbosity } from './lib/cli-utils.mjs';
-export { TIER_ORDER } from './lib/engine.mjs';
+export { TIER_ORDER } from './lib/constants.mjs';
 
 // ─── CLI DISPATCH ─────────────────────────────────────────────────────────────
 // why: cold-start critical on $5 VPS — heavy command handlers lazy-loaded on
@@ -54,7 +54,7 @@ export { TIER_ORDER } from './lib/engine.mjs';
 async function main() {
   // lazy imports — only when running as CLI entry point, not library import
   const { validatePath, validateHeader } = await import('./lib/ssrf.mjs');
-  const { TIER_ORDER, VALID_TIERS, VALID_FORMATS } = await import('./lib/engine.mjs');
+  const { TIER_ORDER, VALID_TIERS, VALID_FORMATS } = await import('./lib/constants.mjs');
   const { loadConfig } = await import('./lib/config.mjs');
   const { loadProxyList, createRotator, redactProxy, getEnvProxy } =
     await import('./lib/proxy.mjs');

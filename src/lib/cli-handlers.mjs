@@ -8,7 +8,8 @@ import * as fs from 'node:fs';
 import { validateUrl, redactUrl, validatePath, ssrfBlockedError } from './ssrf.mjs';
 // ponytail: old tier/format-keyed cache removed — caching moved to extract.mjs (URL-only key)
 import { rateLimit, withRetry } from './retry.mjs';
-import { TIER_ORDER, TIER_FETCH, autoEscalate, getRetryCount } from './engine.mjs';
+import { TIER_ORDER } from './constants.mjs';
+import { TIER_FETCH, autoEscalate, getRetryCount } from './engine.mjs';
 import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
 import { loadProxyList, createRotator, redactProxy, getEnvProxy } from './proxy.mjs';

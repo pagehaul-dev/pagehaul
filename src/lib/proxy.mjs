@@ -6,6 +6,7 @@
 
 import * as fs from 'node:fs';
 import { validatePath } from './ssrf.mjs';
+import { PagehaulError, PROXY_UNKNOWN_STRATEGY } from './errors.mjs';
 
 /**
  * Load proxy URLs from a file (one per line) or a comma-separated string.
@@ -187,7 +188,8 @@ export function createRotator(proxies, opts = {}) {
   // ponytail: fail-fast on unknown strategy — silent fallback hides config bugs
   // weighted without weights falls through here as round-robin (handled above)
   if (strategy !== 'round-robin' && strategy !== 'weighted') {
-    throw new Error(
+    throw new PagehaulError(
+      PROXY_UNKNOWN_STRATEGY,
       `Unknown proxy strategy: '${strategy}' — use round-robin, random, weighted, or adaptive`,
     );
   }

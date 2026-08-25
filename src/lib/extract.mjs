@@ -5,23 +5,7 @@
 // Max 37 keys (ScrapeGraphAI-100k constraint), max depth 5.
 // Format: --extract 'title=h1|text,price=.price|text'
 
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-// ponytail: lazy cheerio — ~5MB saved on import, loaded on first use
-let _cheerio = null;
-function _getCheerio() {
-  return _cheerio || (_cheerio = require('cheerio'));
-}
-// ponytail: lazy DOMPurify — same pattern as format.mjs, ~30-50MB deferred to first use
-let _domPurify = null;
-function _getDomPurify() {
-  if (!_domPurify) {
-    const { Window } = require('happy-dom');
-    const DOMPurify = require('dompurify');
-    _domPurify = DOMPurify(new Window());
-  }
-  return _domPurify;
-}
+import { getCheerio, getDomPurify } from './lazy-deps.mjs';
 import { PagehaulError, EXTRACTION_FAILED } from './errors.mjs';
 import { getCached, setCache } from './cache.mjs';
 
@@ -32,7 +16,7 @@ const MAX_FIELDS = 37;
 // Cheerio post-pass is defense-in-depth for happy-dom backend edge cases.
 function _sanitizeFragment(raw) {
   // DOMPurify: cure53 XSS prevention — handles mXSS, on* handlers, javascript: URIs
-  const cleaned = _getDomPurify().sanitize(raw, {
+  const cleaned = getDomPurify().sanitize(raw, {
     ALLOWED_TAGS: [
       'h1',
       'h2',
@@ -78,7 +62,7 @@ function _sanitizeFragment(raw) {
     ALLOW_DATA_ATTR: false,
   });
   // Cheerio defense-in-depth — strips what DOMPurify+happy-dom may let through
-  const $frag = _getCheerio().load(cleaned);
+  const $frag = getCheerio().load(cleaned);
   $frag('script, style, noscript, iframe, object, embed, meta').remove();
   $frag(
     'math, mtext, mtable, mglyph, ms, mi, mo, mn, semantics, annotation, ' +
@@ -344,7 +328,7 @@ export function extractStructured(html, spec, url) {
   if (!spec) throw new PagehaulError(EXTRACTION_FAILED, 'Extract spec is required');
 
   const plan = parseExtractSpec(spec);
-  const $ = _getCheerio().load(html);
+  const $ = getCheerio().load(html);
   const fields = {};
 
   for (const { field, selector, attr } of plan) {
@@ -435,7 +419,7 @@ function extractWithSchema(html, schema, url) {
   if (!html) throw new PagehaulError(EXTRACTION_FAILED, 'HTML content is required');
   _validateSchema(schema);
 
-  const $ = _getCheerio().load(html);
+  const $ = getCheerio().load(html);
   const fields = {};
 
   for (const field of schema.fields) {
