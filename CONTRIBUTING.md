@@ -195,7 +195,7 @@ describe("autoEscalate", () => {
 | HTTP route handlers     | `src/lib/serve-handlers.mjs` → `handleScrape()`, `handleCrawl()` |
 | HTTP server helpers     | `src/lib/serve-helpers.mjs` → auth, rate limiting, CORS        |
 | Shared scrape logic     | `src/lib/scrape.mjs` → `scrapeUrl()`                          |
-| Error codes             | `src/lib/errors.mjs` → `PagehaulError` + 17 error codes       |
+| Error codes             | `src/lib/errors.mjs` → `PagehaulError` + 28 error codes       |
 | Config loading          | `src/lib/config.mjs` → `loadConfig()`                         |
 | Environment diagnostics | `src/lib/doctor.mjs` → `runDoctor()`                          |
 | Shell completions       | `src/lib/completions.mjs` → `generateCompletions()`           |
@@ -206,7 +206,7 @@ describe("autoEscalate", () => {
 | Crawl checkpoints       | `src/lib/checkpoint.mjs` → save/load crawl progress            |
 | Logging                 | `src/lib/logger.mjs` → `createLogger()` with sanitization      |
 | Metrics                 | `src/lib/metrics.mjs` → Prometheus /metrics endpoint           |
-| Constants               | `src/lib/constants.mjs` → MAX_HOPS, MAX_BODY_SIZE              |
+| Constants               | `src/lib/constants.mjs` → MAX_HOPS, MAX_BODY_SIZE, TIER_ORDER, VALID_TIERS, VALID_FORMATS |
 | Adding a fetch tier     | `src/lib/fetch.mjs` (HTTP) or `src/lib/browser.mjs` (browser) |
 | Browser pool management | `src/lib/browser-pool.mjs`                                    |
 | Adding a CLI flag       | `src/lib/args.mjs` → `parseArgs()`                            |
@@ -253,7 +253,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 ## ➕ Adding a New Tier
 
 1. Create the function in `src/lib/fetch.mjs` (HTTP tiers 0-1) or `src/lib/browser.mjs` (browser tiers 2-3)
-2. Add the tier name to `TIER_ORDER` in `src/lib/engine.mjs` and to the CLI parser in `scrape.mjs`
+2. Add the tier name to `TIER_ORDER` in `src/lib/constants.mjs` and to the CLI parser in `scrape.mjs`
 3. Register the tier in `TIER_FETCH` in `src/lib/engine.mjs`
 4. Add performance expectations to README tier table
 5. Add test cases to TESTING.md

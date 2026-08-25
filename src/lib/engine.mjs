@@ -9,7 +9,7 @@ import { detectWaf } from './waf.mjs';
 import { withRetry } from './retry.mjs';
 import { redactUrl } from './ssrf.mjs';
 import { PagehaulError, INVALID_TIER, TIER_EXCEEDED } from './errors.mjs';
-import { TIER_ORDER, VALID_TIERS, VALID_FORMATS } from './constants.mjs';
+import { TIER_ORDER } from './constants.mjs';
 
 // ponytail: lazy-import browser.mjs — avoids loading patchright-core on HTTP tiers
 let _browserMod = null;

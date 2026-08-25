@@ -11,7 +11,7 @@ import { getCached, setCache } from './cache.mjs';
 
 const MAX_FIELDS = 37;
 
-// ponytail: shared XSS sanitization — deduplicated from extractStructured + extractWithSchema.
+// ponytail: shared XSS sanitization — used by extractStructured.
 // Cheerio is primary sanitizer (strips dangerous tags, on* handlers, javascript: URIs).
 // DOMPurify is defense-in-depth for mXSS and DOM clobbering — but happy-dom backend
 // strips outermost <div> wrappers and fails to strip <script>, so we guard against
@@ -375,106 +375,3 @@ export function extractStructured(html, spec, url) {
 // Source: Firecrawl extract endpoint, ScrapeGraphAI schema-based extraction.
 // JSON schema defines fields with fallback selectors, defaults, and type coercion.
 // Schema: { fields: [{ name, selectors: ['h1', '.title'], attr, default, type }] }
-
-/**
- * Validate a JSON extraction schema.
- * @param {Object} schema - Schema object with `fields` array
- * @throws {PagehaulError} If schema is invalid
- */
-function _validateSchema(schema) {
-  if (!schema || typeof schema !== 'object' || !Array.isArray(schema.fields)) {
-    throw new PagehaulError(EXTRACTION_FAILED, 'Schema must have a `fields` array');
-  }
-  if (schema.fields.length > MAX_FIELDS) {
-    throw new PagehaulError(
-      EXTRACTION_FAILED,
-      `Schema exceeds ${MAX_FIELDS} fields (got ${schema.fields.length})`,
-    );
-  }
-  for (const [i, f] of schema.fields.entries()) {
-    if (!f.name || typeof f.name !== 'string') {
-      throw new PagehaulError(EXTRACTION_FAILED, `Field ${i}: name is required`);
-    }
-    if (!Array.isArray(f.selectors) || f.selectors.length === 0) {
-      throw new PagehaulError(
-        EXTRACTION_FAILED,
-        `Field "${f.name}": selectors must be non-empty array`,
-      );
-    }
-    for (const s of f.selectors) {
-      if (typeof s !== 'string' || s.length > 200) {
-        throw new PagehaulError(
-          EXTRACTION_FAILED,
-          `Field "${f.name}": invalid selector "${String(s).slice(0, 30)}"`,
-        );
-      }
-    }
-  }
-}
-
-/**
- * Extract structured data using a JSON schema with fallback selectors.
- * Tries selectors in order; first match wins. Supports default values and type coercion.
- * @param {string} html - Raw HTML
- * @param {Object} schema - { fields: [{ name, selectors, attr?, default?, type? }] }
- * @param {string} url - Source URL
- * @returns {Object} Extracted data with source attribution
- */
-function extractWithSchema(html, schema, url) {
-  if (!html) throw new PagehaulError(EXTRACTION_FAILED, 'HTML content is required');
-  _validateSchema(schema);
-
-  const $ = getCheerio().load(html);
-  const fields = {};
-
-  for (const field of schema.fields) {
-    const { name, selectors, attr = 'text', default: def = null, type } = field;
-    let value = null;
-    let matchedSelector = null;
-
-    // try selectors in order — first match wins
-    for (const selector of selectors) {
-      let el = $(selector).first();
-      // ponytail: adaptive relocation on each fallback selector
-      if (el.length === 0) {
-        const { el: best } = adaptiveRelocate(selector, $);
-        if (best) el = best;
-      }
-      if (el.length === 0) continue;
-
-      if (attr === 'text') {
-        value = el.text().replace(/\s+/g, ' ').trim();
-      } else if (attr === 'html') {
-        value = _sanitizeFragment($.html(el).trim());
-      } else {
-        value = el.attr(attr) || null;
-      }
-      matchedSelector = selector;
-      break;
-    }
-
-    // apply default if no match
-    if (value === null || value === '') value = def;
-
-    // type coercion
-    if (value !== null && type) {
-      if (type === 'number') {
-        const n = Number(value);
-        value = isNaN(n) ? def : n;
-      } else if (type === 'boolean') {
-        value = !['false', '0', 'no', ''].includes(String(value).toLowerCase());
-      } else if (type === 'array') {
-        value = Array.isArray(value) ? value : [value];
-      } else {
-        value = String(value);
-      }
-    }
-
-    fields[name] = { value, selector: matchedSelector || selectors[0], offset: -1 };
-  }
-
-  return {
-    fields,
-    meta: { url, fieldCount: schema.fields.length, schema: true },
-  };
-}
