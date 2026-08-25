@@ -6,7 +6,7 @@ updates:
     schedule:
       interval: "weekly"
     reviewers:
-      - "pandabuild"
+      - "pagehaul-dev"
     labels:
       - "dependencies"
     commit-message:
@@ -17,7 +17,7 @@ updates:
     schedule:
       interval: "weekly"
     reviewers:
-      - "pandabuild"
+      - "pagehaul-dev"
     labels:
       - "ci"
     commit-message:
