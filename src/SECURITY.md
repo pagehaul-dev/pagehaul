@@ -4,13 +4,13 @@
 
 | Version | Supported          |
 |---------|--------------------|
-| 0.1.x   | ✅                 |
+| 0.2.x   | ✅                 |
 
 ## Reporting a Vulnerability
 
 Email pandabuild@users.noreply.github.com with details. Do NOT post exploitable PoCs publicly or open a GitHub issue for security reports — private disclosure only.
 
-- **Response time**: We aim to acknowledge reports within 48 hours
+- **Response time**: We aim to acknowledge reports within 48 hours (best effort — single-maintainer project)
 - **Disclosure policy**: We follow a coordinated 90-day disclosure policy
 
 ---
