@@ -305,6 +305,11 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | `src/lib/logger.mjs`       | Structured JSON logging with sanitization (~32 lines)               |
 | `src/lib/metrics.mjs`      | Prometheus /metrics endpoint (~44 lines)                            |
 | `src/lib/constants.mjs`    | Shared constants: MAX_HOPS, MAX_BODY_SIZE (~4 lines)                |
+| `src/lib/stealth.mjs`      | Browser stealth: canvas noise, WebGL randomization, fingerprint spoofing |
+| `src/lib/xhr-capture.mjs`  | XHR/fetch response capture during browser scraping (~50 cap, 1MB limit) |
+| `src/lib/ad-blocklist.mjs` | Ad/tracker blocking: 16k domains, O(depth) suffix matching          |
+| `src/lib/session-identity.mjs` | Session error scoring and identity-based session management |
+| `src/lib/readability-worker.mjs` | Worker thread for Readability extraction (10s timeout) |
 | `src/lib/version.mjs`      | VERSION constant (~2 lines)                                         |
 | `src/lib/index.mjs`        | Public API re-exports (~40 lines)                                   |
 
