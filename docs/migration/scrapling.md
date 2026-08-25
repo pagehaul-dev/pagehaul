@@ -174,7 +174,7 @@ Be honest — Scrapling has unique, high-value features:
 2. **Cloudflare Turnstile solver** — Built-in bypass for Cloudflare's challenge page. pagehaul's browser tier can handle some Cloudflare sites, but has no Turnstile-specific solver.
 3. **TLS fingerprint impersonation** — curl_cffi impersonates real browser TLS fingerprints at the C level. pagehaul's impit (Rust) does similar HTTP-level impersonation, but Scrapling's is more battle-tested.
 4. **Auto ad-blocking** — Pre-built blocklist for ~3,500 ad/tracker domains. pagehaul has no ad-blocking (Readability handles some, but not at network level).
-5. **Spider framework** — Scrapling's Spider class handles distributed crawling with pause/resume. pagehaul's crawl mode is single-process, no resume.
+5. **Spider framework** — Scrapling's Spider class handles distributed crawling with pause/resume. pagehaul's crawl mode is single-process, supports `--checkpoint` for crawl state saves.
 6. **Prompt injection protection** — Scrapling sanitizes content to prevent malicious HTML from manipulating LLM agents. pagehaul's content framing provides this via MCP output delimiters, but not at the HTML level.
 7. **Python ecosystem** — If your pipeline is pandas/dbt/LLM-based, Scrapling integrates natively. pagehaul is Node.js.
 8. **Interactive CLI shell** — Scrapling's `scrapling-cli` provides an interactive exploration shell. pagehaul is CLI-only (no interactive mode).

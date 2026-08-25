@@ -27,7 +27,7 @@
 
 | Scrapy Feature | pagehaul Equivalent | Notes |
 |----------------|-------------------|-------|
-| `scrapy crawl <spider>` | `pagehaul crawl <url>` | pagehaul uses BFS, not custom spiders |
+| `scrapy crawl <spider>` | `pagehaul crawl <url>` | pagehaul uses best-first crawl, not custom spiders |
 | `scrapy parse` / shell | `pagehaul scrape <url>` | Interactive exploration vs CLI fetch |
 | CSS selectors (`response.css()`) | `--extract='field=selector|attr'` | Both use CSS selectors |
 | XPath (`response.xpath()`) | CSS selectors only | pagehaul doesn't support XPath |
