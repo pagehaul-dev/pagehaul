@@ -3,13 +3,7 @@
 // Determines whether scraped HTML contains real content or is broken/SPA/paywalled.
 // Used by auto-mode to decide whether to escalate tiers.
 
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-// ponytail: lazy cheerio — ~5MB saved on import, loaded on first use
-let _cheerio = null;
-function _getCheerio() {
-  return _cheerio || (_cheerio = require('cheerio'));
-}
+import { getCheerio } from './lazy-deps.mjs';
 import { detectCaptcha } from './captcha.mjs';
 
 const MIN_VALID_HTML_LENGTH = 500;
@@ -84,7 +78,7 @@ function detectSoftBlock(html) {
     }
   }
   // Check 2: data-URI image dominance — cloaked pages use tiny data-URIs as visual filler
-  const $ = _getCheerio().load(html);
+  const $ = getCheerio().load(html);
   const imgs = $('img[src]');
   if (imgs.length >= 5) {
     let dataUriCount = 0;
@@ -139,7 +133,7 @@ export function detectCookieBanner(html) {
  * @returns {number} Quality score 0–100 (40+ = real content)
  */
 export function scoreContent(html) {
-  const $ = _getCheerio().load(html);
+  const $ = getCheerio().load(html);
   const bodyText = $('body').text().replace(/\s+/g, ' ').trim();
   const linkText = $('a').text().replace(/\s+/g, ' ').trim();
   const contentTextLen = bodyText.length > linkText.length ? bodyText.length - linkText.length : 0;

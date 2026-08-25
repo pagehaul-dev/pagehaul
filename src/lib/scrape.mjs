@@ -5,7 +5,8 @@
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { getEnvProxy } from './proxy.mjs';
-import { TIER_FETCH, autoEscalate, getRetryCount, VALID_FORMATS } from './engine.mjs';
+import { TIER_FETCH, autoEscalate, getRetryCount } from './engine.mjs';
+import { VALID_FORMATS } from './constants.mjs';
 import { withRetry } from './retry.mjs';
 import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';

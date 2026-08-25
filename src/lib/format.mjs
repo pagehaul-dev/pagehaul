@@ -5,11 +5,7 @@
 
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-// ponytail: lazy cheerio — ~5MB saved on import, loaded on first use
-let _cheerio = null;
-function _getCheerio() {
-  return _cheerio || (_cheerio = require('cheerio'));
-}
+import { getCheerio, getDomPurify } from './lazy-deps.mjs';
 // ponytail: lazy turndown — ~100KB saved on import, loaded on first use
 let _TurndownModule = null;
 function _getTurndown() {
@@ -76,16 +72,6 @@ function _dispatchWorker(html, url, timeoutMs = 10_000) {
 // Regex missed: on* event handlers, javascript: URIs, DOM clobbering, mXSS.
 // happy-dom replaces jsdom for ~30-50% memory reduction. DOMPurify's <script> strip
 // doesn't work with happy-dom, but cheerio post-processing in cleanHtml() handles it.
-// ponytail: lazy-init — defers happy-dom + DOMPurify allocation (~30-50MB) to first request
-let _domPurify = null;
-function _getDomPurify() {
-  if (!_domPurify) {
-    const { Window } = require('happy-dom');
-    const DOMPurify = require('dompurify');
-    _domPurify = DOMPurify(new Window());
-  }
-  return _domPurify;
-}
 
 /**
  * Strip non-content elements before Readability extraction.
@@ -101,7 +87,7 @@ const _BLOCK_RE = new RegExp(`<(\\/?)(${_BLOCK_TAGS.join('|')})(\\s[^>]*)?>`, 'g
 // ponytail: shared article extraction — deduplicated from fast-path and fallback.
 // Loads cheerio, strips noise tags, returns {title, content, textContent, excerpt}.
 function _cheerioArticle(cleaned) {
-  const $ = _getCheerio().load(cleaned);
+  const $ = getCheerio().load(cleaned);
   $(
     'script, style, noscript, nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement',
   ).remove();
@@ -132,7 +118,7 @@ function _preCleanHtml(html) {
     return tagDepth[t] > 50 ? '' : match;
   });
 
-  const $ = _getCheerio().load(flat);
+  const $ = getCheerio().load(flat);
   // why: CMP-specific selectors — Readability doesn't know about OneTrust, CookieBot, etc.
   $(
     '.cookie-consent, .cookie-banner, .cookie-bar, #cookie-notice, #onetrust-banner-sdk, ' +
@@ -258,10 +244,10 @@ export function htmlToMarkdown(html) {
  * @param {string} html - Raw HTML to clean
  * @returns {string} Cleaned HTML with only content elements
  */
-export function cleanHtmlFrom$({ html }) {
+function cleanHtmlFrom$({ html }) {
   // why: DOMPurify (cure53, OpenSSF certified) strips event handlers, javascript: URIs,
   // DOM clobbering, and mXSS — classes of XSS that regex-based cleaning missed.
-  const cleaned = _getDomPurify().sanitize(html, {
+  const cleaned = getDomPurify().sanitize(html, {
     ALLOWED_TAGS: [
       'h1',
       'h2',
@@ -325,7 +311,7 @@ export function cleanHtmlFrom$({ html }) {
   // on* event handler strip is defense-in-depth — DOMPurify handles this, but
   // happy-dom backend has edge cases where on* attrs leak through on multi-element docs.
   // ponytail: universal strip — covers all ~100+ on* handlers, not just the 9 common ones.
-  const $parsed = _getCheerio().load(cleaned);
+  const $parsed = getCheerio().load(cleaned);
   // why: strip dangerous tags DOMPurify+happy-dom may not fully remove — same set as _preCleanHtml()
   // but _preCleanHtml() only runs before Readability, not in the cleanHtml() HTML-output pipeline.
   // SEC: form elements added as defense-in-depth — DOMPurify allowlist excludes them, but
@@ -418,7 +404,7 @@ function extractMetadataFrom$({ $ }) {
  */
 // ponytail: backward-compat wrapper — tests and external callers pass raw HTML
 export function extractTables(html) {
-  return extractTablesFrom$({ $: _getCheerio().load(html) });
+  return extractTablesFrom$({ $: getCheerio().load(html) });
 }
 
 function extractTablesFrom$({ $ }) {
@@ -619,7 +605,7 @@ const _PRUNE_SELECTORS =
   'nav, footer, aside, header, .sidebar, .breadcrumb, .breadcrumbs, .menu, .navigation, [role="navigation"], [role="banner"], [role="contentinfo"]';
 
 function _pruneNonContent(html) {
-  const $ = _getCheerio().load(html);
+  const $ = getCheerio().load(html);
   $(_PRUNE_SELECTORS).remove();
   return $.html();
 }
@@ -631,7 +617,7 @@ async function formatMarkdown({ $, html, url, metadata, showMetadata }) {
   const article = await extractReadable(prunedHtml, url);
   if (article?.content && !_isArticleEmpty(article)) {
     // why: parse pruned HTML for link footer — original $ may have nav links we just removed
-    const $pruned = _getCheerio().load(prunedHtml);
+    const $pruned = getCheerio().load(prunedHtml);
     return _buildMarkdown({ article, $: $pruned, html: prunedHtml, url, metadata, showMetadata });
   }
   // fallback: no pruning — protects against over-aggressive removal
@@ -763,14 +749,14 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
   if (selector) {
     if (selector.length > 200)
       throw new PagehaulError(FORMAT_INVALID, 'CSS selector too long (max 200 chars)');
-    const $ = _getCheerio().load(html);
+    const $ = getCheerio().load(html);
     const scoped = $(selector).html();
     if (scoped) html = `<div>${scoped}</div>`;
     // ponytail: no-match re-parses same HTML — skip reuse optimization
     // (rare case, negligible cost vs code complexity)
   }
 
-  const $ = _getCheerio().load(html);
+  const $ = getCheerio().load(html);
   const metadata = extractMetadataFrom$({ $ });
 
   const formatMap = {
@@ -791,10 +777,10 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
 
 // Backward compat wrapper — used by tests only (mcp.mjs does NOT import cleanHtml)
 export function cleanHtml(html) {
-  return cleanHtmlFrom$({ $: _getCheerio().load(html), html });
+  return cleanHtmlFrom$({ $: getCheerio().load(html), html });
 }
 
 // Backward compat wrapper — exported, used in 3 test files
 export function extractMetadata(html) {
-  return extractMetadataFrom$({ $: _getCheerio().load(html) });
+  return extractMetadataFrom$({ $: getCheerio().load(html) });
 }

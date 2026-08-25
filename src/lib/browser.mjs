@@ -108,7 +108,7 @@ export function canAdmitBrowser(totalMB = 2765) {
 }
 
 /** @returns {'normal'|'pressure'|'critical'} Current memory gate state */
-export function getMemoryState() {
+function getMemoryState() {
   return _memoryState;
 }
 

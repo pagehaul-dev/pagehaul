@@ -5,6 +5,7 @@
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { followRedirects } from './fetch.mjs';
+import { PagehaulError, ROBOTS_BODY_TOO_LARGE } from './errors.mjs';
 
 // ─── DOMAIN CACHE ─────────────────────────────────────────────────────────────
 // why: batch mode scrapes many URLs per domain — fetching robots.txt once per domain
@@ -21,7 +22,10 @@ async function _readBodyCapped(res, maxBytes = 2_000_000) {
   const contentLength = Number(res.headers.get('content-length') || 0);
   if (contentLength > maxBytes) {
     res.body?.cancel?.();
-    throw new Error(`Response too large: ${contentLength} bytes (max ${maxBytes})`);
+    throw new PagehaulError(
+      ROBOTS_BODY_TOO_LARGE,
+      `Response too large: ${contentLength} bytes (max ${maxBytes})`,
+    );
   }
   const reader = res.body?.getReader?.();
   if (!reader) return await res.text(); // fallback for non-ReadableStream (test mocks)
@@ -33,7 +37,10 @@ async function _readBodyCapped(res, maxBytes = 2_000_000) {
     totalBytes += value.length;
     if (totalBytes > maxBytes) {
       reader.cancel();
-      throw new Error(`Response body exceeded ${maxBytes} bytes during read`);
+      throw new PagehaulError(
+        ROBOTS_BODY_TOO_LARGE,
+        `Response body exceeded ${maxBytes} bytes during read`,
+      );
     }
     chunks.push(value);
   }

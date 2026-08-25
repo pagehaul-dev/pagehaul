@@ -377,7 +377,7 @@ This tool fetches URLs you provide. Users are responsible for complying with web
 ---
 
 <p align="center">
-  <a href="https://github.com/pandabuild"><img src="https://img.shields.io/badge/Built%20by-pandabuild-blue?style=flat" alt="Built by pandabuild"></a>
+  <a href="https://github.com/pagehaul-dev"><img src="https://img.shields.io/badge/Built%20by-pagehaul--dev-blue?style=flat" alt="Built by pagehaul-dev"></a>
   <a href="https://github.com/pagehaul-dev/pagehaul/graphs/contributors"><img src="https://img.shields.io/badge/Contributors-👥-green?style=flat" alt="Contributors"></a>
   <a href="https://github.com/sponsors/pagehaul-dev"><img src="https://img.shields.io/badge/Sponsor-💖-pink?style=flat" alt="Sponsor"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-lightgrey?style=flat" alt="MIT License"></a>

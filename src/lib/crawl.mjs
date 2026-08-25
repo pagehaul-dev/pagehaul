@@ -12,14 +12,13 @@ import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
 import { createLogger } from './logger.mjs';
 import { readFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
-// ponytail: lazy cheerio — ~5MB saved on import, loaded on first use
-let _cheerio = null;
-function _getCheerio() {
-  return _cheerio || (_cheerio = require('cheerio'));
-}
-import { PagehaulError, SSRF_BLOCKED } from './errors.mjs';
+import { getCheerio } from './lazy-deps.mjs';
+import {
+  PagehaulError,
+  SSRF_BLOCKED,
+  BROWSER_NOT_FOUND,
+  CRAWL_TIER_HINT_FAILED,
+} from './errors.mjs';
 
 // ponytail: native Set — O(1) lookup, proportional memory, iterable for checkpoint
 
@@ -145,7 +144,7 @@ function scoreUrl(url, seedHost, seedPath) {
  * @returns {string[]} Unique resolved URLs
  */
 function _extractLinks(html, url, sameDomain, seedHost) {
-  const $ = _getCheerio().load(html);
+  const $ = getCheerio().load(html);
   const links = [];
   const linkSet = new Set();
 
@@ -292,9 +291,13 @@ export async function* crawl(seedUrl, opts = {}) {
       tierHint = raw;
     } catch (err) {
       if (err.message.includes('Invalid tier')) throw err;
-      throw new Error(`Failed to load tier hint — ${err.message.split('\n')[0]}`, {
-        cause: err,
-      });
+      throw new PagehaulError(
+        CRAWL_TIER_HINT_FAILED,
+        `Failed to load tier hint — ${err.message.split('\n')[0]}`,
+        {
+          cause: err,
+        },
+      );
     }
   } else if (tierHintRaw) {
     validateTierHint(tierHintRaw);
@@ -318,7 +321,7 @@ export async function* crawl(seedUrl, opts = {}) {
   try {
     const { selectBrowser } = await import('./detect.mjs');
     const detected = selectBrowser();
-    if (!detected) throw new Error('No browser found');
+    if (!detected) throw new PagehaulError(BROWSER_NOT_FOUND, 'No browser found');
   } catch {
     effectiveMaxTierIdx = 1;
     log('[crawl] No browser found — limiting to HTTP tiers (ultralight/light)');
