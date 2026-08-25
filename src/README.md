@@ -382,5 +382,5 @@ MIT — see [LICENSE](LICENSE) for full terms.
 ---
 
 <p align="center">
-  Built by <a href="https://github.com/pandabuild">pandabuild</a> · <a href="LICENSE">MIT License</a> · <a href="https://github.com/pagehaul-dev/pagehaul/issues">Report a bug</a>
+  Built by <a href="https://github.com/pagehaul-dev">pagehaul-dev</a> · <a href="LICENSE">MIT License</a> · <a href="https://github.com/pagehaul-dev/pagehaul/issues">Report a bug</a>
 </p>
