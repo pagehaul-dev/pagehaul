@@ -329,6 +329,45 @@ To manually update: `cd src && npm update <package-name>` then commit the lockfi
 
 All updates must pass: `npm audit --audit-level=moderate` and full test suite.
 
+## 🚀 Release Process
+
+Releases are automated via [release-please](https://github.com/googleapis/release-please).
+When conventional commits land on `main`, release-please creates a release PR with
+version bumps and CHANGELOG updates.
+
+### Release Gate
+
+When a release-please PR merges to main, an automated gate runs before publishing:
+
+1. **Version sync** — package.json version matches CHANGELOG heading
+2. **Package contents** — no test/vault/internal files leak to npm
+3. **License compatibility** — no GPL/AGPL/SSPL in production deps
+4. **Dependency signatures** — all deps verified against npm registry
+5. **Dangerous patterns** — no eval/Function/vm/child_process in source
+6. **CHANGELOG entry** — well-formed with subsections (Added/Changed/Fixed/...)
+7. **Security-critical tests** — SSRF, XSS, DOMPurify, hardening suite
+8. **Benchmark regression** — <20% degradation vs baseline
+
+**If the gate fails:** nothing is published. Fix on `main` and wait for the next
+release-please PR, or re-run the workflow:
+
+```bash
+gh workflow run release.yml -f confirm=release
+```
+
+### What CI Already Covers (Not Duplicated in Gate)
+
+The CI workflow runs on every push to main and covers: full test suite (Node 20/22/24 × Ubuntu/macOS/Windows), ESLint, Prettier, npm audit, Docker build + Trivy CVE scan, CodeQL SAST, Gitleaks secret scan, shell script lint, and dependency review. The release gate adds release-specific checks only.
+
+### Manual Steps (Still Required)
+
+Before the release-please PR is merged:
+
+- Review the CHANGELOG diff for accuracy
+- Verify no breaking changes without migration notes
+- Check that SECURITY.md supported versions table is updated
+- Smoke test on at least one non-CI platform (e.g., Android/Termux)
+
 ## 💻 IDE Setup
 
 ### VS Code (Recommended)
