@@ -29,7 +29,7 @@
 | `BrowserConfig()` | `--tier=balanced` or `--tier=heavy` | pagehaul chooses browser automatically |
 | `LlmExtractionConfig` | Agent processes MCP output | No built-in LLM — the AI agent IS the extraction pipeline |
 | `fit_markdown()` | `--format=markdown` | pagehaul uses Readability algorithm; less noise filtering than crawl4ai's heuristic |
-| `CrawlerRunConfig(extract_links=)` | `pagehaul crawl <url>` | BFS crawl with depth/limit controls |
+| `CrawlerRunConfig(extract_links=)` | `pagehaul crawl <url>` | Best-first crawl with depth/limit controls |
 | CSS/XPath selectors | `--extract='field=selector|attr'` | Multi-field structured extraction |
 | `session_id` | `--session=<name>` | Cookie persistence with TTL auto-cleanup |
 | Docker deployment | `npm install -g pagehaul` or `curl \| bash` | No Docker needed for most use cases |
@@ -155,7 +155,7 @@ Be honest — crawl4ai has features pagehaul doesn't:
 
 4. **If you use LLM extraction:** Keep crawl4ai for that step, or restructure: use pagehaul for fetching → feed Markdown to your LLM pipeline. The agent-as-extractor pattern.
 
-5. **If you use deep crawling:** Map to `pagehaul crawl --crawl-depth=N --crawl-max-pages=M`. Note: pagehaul's crawl is BFS-only (no BestFirst scoring).
+5. **If you use deep crawling:** Map to `pagehaul crawl --crawl-depth=N --crawl-max-pages=M`. Note: pagehaul's crawl uses best-first priority scoring (keyword overlap, path depth, domain authority).
 
 6. **Test on 5-10 representative URLs.** Compare output quality. pagehaul's HTTP tiers will be faster; browser-tier output should be comparable.
 

@@ -11,11 +11,11 @@
 
 ## 🛡️ Reporting a Vulnerability
 
-Email pandabuild@users.noreply.github.com with details. Do NOT post exploitable PoCs publicly or open a GitHub issue for security reports — private disclosure only.
+Email pagehaul-dev@users.noreply.github.com with details. Do NOT post exploitable PoCs publicly or open a GitHub issue for security reports — private disclosure only.
 
 - **Response time**: We aim to acknowledge reports within 48 hours
 - **Disclosure policy**: We follow a coordinated 90-day disclosure policy
-- **Incident response**: See `INCIDENT-RESPONSE.md` for detailed response procedures, severity classification, and communication templates
+- **Incident response**: See `docs/incident-checklist.md` for an incident response checklist
 
 ---
 

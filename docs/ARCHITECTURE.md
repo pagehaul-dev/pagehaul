@@ -210,3 +210,4 @@ User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
 | turndown | ^7.2.4 | HTML-to-Markdown conversion | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
 | dompurify | ^3.4.12 | XSS sanitization for HTML output | ![MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-orange?style=flat) |
 | happy-dom | 20.11.1 | DOM implementation for DOMPurify | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
+| undici | ^7.19.0 | HTTP client (DNS resolution in light tier) | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |

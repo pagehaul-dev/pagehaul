@@ -27,7 +27,7 @@
 | Firecrawl Feature | pagehaul Equivalent | Notes |
 |-------------------|-------------------|-------|
 | `/scrape` endpoint | `pagehaul scrape <url>` | pagehaul uses auto-tier; Firecrawl always sends to cloud |
-| `/crawl` endpoint | `pagehaul crawl <url>` | Both BFS. pagehaul outputs JSONL. |
+| `/crawl` endpoint | `pagehaul crawl <url>` | Both support structured output. |
 | `/map` endpoint | `pagehaul map <url>` | Both discover sitemap URLs. |
 | `/extract` (LLM) | Agent processes MCP output | No built-in LLM extraction |
 | `/search` | Not available | Firecrawl's search is API-only |

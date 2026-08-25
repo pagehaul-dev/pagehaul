@@ -81,4 +81,3 @@ All environment variables recognized by pagehaul:
 ### Config File Permissions
 
 Config files (`scrape.config.json`, `~/.scrape/config.json`) are created with `0o600` permissions (owner-only read/write). On shared systems, adjust umask if other users need access.
-```

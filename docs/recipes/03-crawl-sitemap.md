@@ -1,6 +1,6 @@
 # Crawl a Sitemap and Collect All URLs
 
-> Discover every URL from a sitemap, then BFS-crawl the site with depth and page limits.
+> Discover every URL from a sitemap, then best-first crawl the site with depth and page limits.
 
 ## Prerequisites
 
@@ -24,7 +24,7 @@ https://example.com/blog/post-2
 https://example.com/contact
 ```
 
-## Step 2: BFS crawl from a seed URL
+## Step 2: Crawl from a seed URL
 
 ```bash
 pagehaul crawl https://example.com \
