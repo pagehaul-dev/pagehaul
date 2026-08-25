@@ -70,7 +70,7 @@ cd pagehaul/src && npm install && npm link
 # Now `pagehaul` is on your PATH
 ```
 
-> **npm:** `npm install -g pagehaul` — coming in v0.2.0.
+> **npm:** `npm install -g pagehaul`
 
 ## Quick Start
 
@@ -310,8 +310,11 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 | [docs/MCP.md](docs/MCP.md) | 🤖 MCP server setup for AI agents |
 | [SECURITY.md](SECURITY.md) | 🛡️ Threat model and mitigations |
 | [COMPATIBILITY.md](COMPATIBILITY.md) | 🔄 Backward compatibility policy |
-| [INCIDENT-RESPONSE.md](INCIDENT-RESPONSE.md) | 🚨 Incident response playbook |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | 📝 v1.0 migration guide |
+| [docs/migration/README.md](docs/migration/README.md) | 🔄 Migration guides from competing tools |
+| [docs/recipes/README.md](docs/recipes/README.md) | 🍳 Usage recipe gallery (10 examples) |
+| [docs/error-codes.md](docs/error-codes.md) | 🔢 Error code reference |
+| [docs/incident-checklist.md](docs/incident-checklist.md) | 🚨 Incident response checklist |
 | [SKILL.md](SKILL.md) | 🤖 MCP agent onboarding guide |
 | [TESTING.md](TESTING.md) | 🏗️ Test matrix and procedures |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 📐 Architecture overview and module map |
