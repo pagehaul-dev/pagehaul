@@ -8,7 +8,9 @@ import * as os from 'node:os';
 // ─── Test helpers ─────────────────────────────────────────────────────────────
 
 function tmpDir() {
-  return fs.mkdtempSync(path.join(os.tmpdir(), 'pagehaul-integ-'));
+  const dir = path.join(process.cwd(), `.test-integ-${process.pid}-${Date.now()}`);
+  fs.mkdirSync(dir, { recursive: true });
+  return dir;
 }
 
 const PAGE_A = `<html><body>

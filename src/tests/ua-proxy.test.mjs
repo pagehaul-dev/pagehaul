@@ -2,7 +2,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
 import { randomUA } from '../lib/ua.mjs';
 import { loadProxyList, createRotator, redactProxy } from '../lib/proxy.mjs';
@@ -30,11 +29,18 @@ describe('loadProxyList', () => {
   });
 
   it('filters comments and empty lines from file', () => {
-    const tmp = path.join(os.tmpdir(), `proxies-${Date.now()}.txt`);
-    fs.writeFileSync(tmp, 'http://p1:8080\n# comment\n\nhttp://p2:8080');
-    const { urls } = loadProxyList(tmp);
-    fs.unlinkSync(tmp);
-    assert.deepEqual(urls, ['http://p1:8080', 'http://p2:8080']);
+    const tmp = path.join(process.cwd(), `.test-proxies-${process.pid}.txt`);
+    try {
+      fs.writeFileSync(tmp, 'http://p1:8080\n# comment\n\nhttp://p2:8080');
+      const { urls } = loadProxyList(tmp);
+      assert.deepEqual(urls, ['http://p1:8080', 'http://p2:8080']);
+    } finally {
+      try {
+        fs.unlinkSync(tmp);
+      } catch {
+        /* ignore cleanup error */
+      }
+    }
   });
 
   it('returns empty for null/undefined', () => {

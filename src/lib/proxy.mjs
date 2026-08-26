@@ -6,7 +6,7 @@
 
 import * as fs from 'node:fs';
 import { validatePath } from './ssrf.mjs';
-import { PagehaulError, PROXY_UNKNOWN_STRATEGY } from './errors.mjs';
+import { PagehaulError, PROXY_UNKNOWN_STRATEGY, PATH_TRAVERSAL } from './errors.mjs';
 
 /**
  * Load proxy URLs from a file (one per line) or a comma-separated string.
@@ -41,20 +41,8 @@ export function loadProxyList(source) {
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith('#'));
   } else if (looksLikePath) {
-    // Path looks like a file but failed validation — still try reading it
-    // (e.g., test files in /tmp/)
-    try {
-      lines = fs
-        .readFileSync(source, 'utf8')
-        .split('\n')
-        .map((l) => l.trim())
-        .filter((l) => l && !l.startsWith('#'));
-    } catch {
-      lines = source
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-    }
+    // SEC: path failed validation — reject, do not fall back to raw read
+    throw new PagehaulError(PATH_TRAVERSAL, `Proxy list path rejected by security validation`);
   } else {
     // Not a path — treat as comma-separated proxy list
     lines = source
