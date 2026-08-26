@@ -306,8 +306,9 @@ const _frameContent = (text) => {
  */
 const _truncateJsonFields = (jsonStr) => {
   const parsed = JSON.parse(jsonStr);
-  if (parsed.title) parsed.title = parsed.title.slice(0, 500);
-  if (parsed.description) parsed.description = parsed.description.slice(0, 1000);
+  if (typeof parsed.title === 'string') parsed.title = parsed.title.slice(0, 500);
+  if (typeof parsed.description === 'string')
+    parsed.description = parsed.description.slice(0, 1000);
   return JSON.stringify(parsed, null, 2);
 };
 
