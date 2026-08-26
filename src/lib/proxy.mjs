@@ -6,7 +6,7 @@
 
 import * as fs from 'node:fs';
 import { validatePath } from './ssrf.mjs';
-import { PagehaulError, PROXY_UNKNOWN_STRATEGY } from './errors.mjs';
+import { PagehaulError, PROXY_UNKNOWN_STRATEGY, PATH_TRAVERSAL } from './errors.mjs';
 
 /**
  * Load proxy URLs from a file (one per line) or a comma-separated string.
@@ -21,15 +21,16 @@ export function loadProxyList(source) {
 
   let lines;
   // SEC-AUDIT: validate path before file read to prevent traversal (A-5).
-  // Only apply strict validation when source looks like a file path
-  // (contains / or \) — comma-separated proxy strings are not paths.
-  const looksLikePath = source.includes('/') || source.includes('\\');
+  // Comma-containing strings are proxy lists (URLs contain /), not file paths.
+  // Only validate file paths (no comma, but contains / or \).
+  const isCommaList = source.includes(',');
+  const looksLikePath = !isCommaList && (source.includes('/') || source.includes('\\'));
   let validatedPath = null;
   if (looksLikePath) {
     try {
       validatedPath = validatePath(source);
     } catch {
-      // Path outside CWD/homedir — skip validation, readFileSync will handle it
+      // Path outside CWD/homedir — reject, do not fall back to raw read
     }
   }
 
@@ -41,20 +42,8 @@ export function loadProxyList(source) {
       .map((l) => l.trim())
       .filter((l) => l && !l.startsWith('#'));
   } else if (looksLikePath) {
-    // Path looks like a file but failed validation — still try reading it
-    // (e.g., test files in /tmp/)
-    try {
-      lines = fs
-        .readFileSync(source, 'utf8')
-        .split('\n')
-        .map((l) => l.trim())
-        .filter((l) => l && !l.startsWith('#'));
-    } catch {
-      lines = source
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-    }
+    // SEC: path failed validation — reject, do not fall back to raw read
+    throw new PagehaulError(PATH_TRAVERSAL, `Proxy list path rejected by security validation`);
   } else {
     // Not a path — treat as comma-separated proxy list
     lines = source

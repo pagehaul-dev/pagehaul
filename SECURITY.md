@@ -278,6 +278,14 @@ scrape.local {
 9. **Sitemap stdout unsanitized** (Group B audit) — `pagehaul map` writes URLs raw to stdout. Attacker-hosted sitemap.xml could include ANSI escape codes in `<loc>` elements. Fix planned (Task 4).
 10. **Crawl cheerio parses full 50MB HTML** (Group B audit) — `_extractLinks` parses untruncated HTML; 50MB pages cause 250-500MB DOM spike. Fix planned (Task 5).
 
+### Aug 26 Group B Audit Fixes Applied
+
+11. **`_truncateJsonFields` TypeError on non-string fields** — Non-string `title`/`description` in JSON-LD structured data caused `.slice()` TypeError, returning an error response for that request. Fixed with `typeof === 'string'` guard (`src/lib/mcp.mjs`).
+12. **Proxy-list path validation bypass** — `loadProxyList` silently fell back to raw `readFileSync` when `validatePath` rejected the path, defeating path traversal protection. Fixed to throw `PATH_TRAVERSAL` error. Comma-separated proxy lists (URLs with `/`) correctly skip path validation (`src/lib/proxy.mjs`).
+13. **Missing `CRAWL_MAX_BYTES` cap for HTTP/CLI crawl paths** — MCP mode had a 10MB total output cap, but HTTP/CLI crawl paths had none. Added `MAX_CRAWL_BYTES = 10MB` accumulator that counts all yielded pages (`src/lib/crawl.mjs`).
+14. **Proxy fallback exposes real IP** (documented, no code change) — `_withProxyFallback` retries without proxy on failure, exposing the real IP to the target. Accepted trade-off: proxy failure = target ban risk anyway. Documented in code (`src/lib/fetch.mjs`).
+15. **SSRF bypass env var scope** (documented, no code change) — `PAGEHAUL_SSRF_BYPASS=1` disables SSRF validation. Warning already fires at module load time. Strict `=== '1'` check means `=true` or `=1` (number) do NOT trigger bypass (`src/lib/ssrf.mjs`).
+
 ## 🔐 Dependency Security
 
 Run these checks before releases:
