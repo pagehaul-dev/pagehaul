@@ -550,7 +550,7 @@ async function _setupSsrfRoute(context) {
     // ponytail: ad/tracker domain fast path — avoids DNS/TCP/TLS for known trackers
     try {
       const hostname = new URL(reqUrl).hostname;
-      if (isTrackerDomain(hostname)) {
+      if (await isTrackerDomain(hostname)) {
         return route.abort('blockedbyclient');
       }
     } catch {
