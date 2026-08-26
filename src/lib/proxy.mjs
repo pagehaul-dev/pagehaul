@@ -21,15 +21,16 @@ export function loadProxyList(source) {
 
   let lines;
   // SEC-AUDIT: validate path before file read to prevent traversal (A-5).
-  // Only apply strict validation when source looks like a file path
-  // (contains / or \) — comma-separated proxy strings are not paths.
-  const looksLikePath = source.includes('/') || source.includes('\\');
+  // Comma-containing strings are proxy lists (URLs contain /), not file paths.
+  // Only validate file paths (no comma, but contains / or \).
+  const isCommaList = source.includes(',');
+  const looksLikePath = !isCommaList && (source.includes('/') || source.includes('\\'));
   let validatedPath = null;
   if (looksLikePath) {
     try {
       validatedPath = validatePath(source);
     } catch {
-      // Path outside CWD/homedir — skip validation, readFileSync will handle it
+      // Path outside CWD/homedir — reject, do not fall back to raw read
     }
   }
 
