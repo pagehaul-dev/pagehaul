@@ -20,6 +20,9 @@ if (process.env.PAGEHAUL_SSRF_BYPASS === '1') {
     '[SECURITY WARNING] SSRF validation is DISABLED via PAGEHAUL_SSRF_BYPASS. This is insecure and should never be used in production.',
   );
 }
+// why: fires at module load time — every process that imports ssrf.mjs gets this warning.
+// Only `=== '1'` (strict) triggers the bypass — `=true` or `=1` (number) do NOT.
+// This is intentional: bypass requires explicit, deliberate operator action.
 
 // ─── BLOCKED IP RANGES (built at module load via net.BlockList) ──────────────
 // Covers all RFC 1918, RFC 5735, RFC 5737, RFC 6598, RFC 6890, CGNAT,

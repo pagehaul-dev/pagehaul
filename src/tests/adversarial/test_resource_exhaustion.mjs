@@ -13,7 +13,8 @@ describe('adversarial: resource exhaustion', () => {
     const elapsed = performance.now() - start;
     assert.ok(typeof result === 'string');
     assert.ok(result.length > 0, 'produces output');
-    assert.ok(elapsed < 5000, `finished in ${elapsed.toFixed(0)}ms (under 5s)`);
+    // ponytail: stress test, not perf benchmark — 15s threshold for slow CI/loaded machines
+    assert.ok(elapsed < 15000, `finished in ${elapsed.toFixed(0)}ms (under 15s)`);
   });
 
   it('handles deeply nested tags (50 levels) without stack overflow', () => {

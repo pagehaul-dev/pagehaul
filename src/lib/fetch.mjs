@@ -79,6 +79,9 @@ export async function _withProxyFallback(impl, url, options) {
     return await impl(url, options);
   } catch (err) {
     if (options.proxy && _PROXY_RETRY_ERRORS.has(err.code)) {
+      // PRIVACY: on proxy failure, retries without proxy — target sees real IP.
+      // This is an ACCEPTED trade-off: proxy failure = target ban risk anyway.
+      // To prevent fallback entirely, do not pass proxy to this function.
       try {
         return await impl(url, { ...options, proxy: undefined });
       } catch {

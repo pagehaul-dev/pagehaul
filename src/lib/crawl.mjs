@@ -341,6 +341,8 @@ export async function* crawl(seedUrl, opts = {}) {
   /** @type {object[]} */
   const results = [];
   const MAX_URL_RETRIES = 2; // ponytail: per-URL reclaim cap — prevents infinite retry loops
+  const MAX_CRAWL_BYTES = 10 * 1024 * 1024; // 10MB total crawl output cap
+  let totalBytes = 0;
 
   // Checkpoint restore: if a valid checkpoint exists, resume from saved state
   let cpPath = null;
@@ -365,6 +367,7 @@ export async function* crawl(seedUrl, opts = {}) {
       for (const normalized of restored.visited) visited.add(normalized);
       pagesFetched = restored.results.length;
       results.push(...restored.results);
+      totalBytes = restored.results.reduce((sum, r) => sum + (r.html?.length || 0), 0);
       log(
         `[checkpoint] restored from ${cpPath} — frontier=${frontier.length}, visited=${visited.size}, pages=${pagesFetched}`,
       );
@@ -505,6 +508,15 @@ export async function* crawl(seedUrl, opts = {}) {
     // SEC-AUDIT: only accumulate results when checkpointing (HIGH-3)
     // Without checkpointing, the generator yields results but doesn't retain them.
     if (checkpoint) results.push(result);
+
+    // SEC: bounds accumulated result size — counts ALL yielded pages, not just checkpointed
+    totalBytes += result.html?.length || 0;
+    if (totalBytes > MAX_CRAWL_BYTES) {
+      log(
+        `[crawl] memory cap reached (${(totalBytes / 1024 / 1024).toFixed(1)}MB), stopping crawl`,
+      );
+      break;
+    }
 
     // Checkpoint save: every checkpointInterval pages
     if (checkpoint && cpPath && pagesFetched % checkpointInterval === 0) {
