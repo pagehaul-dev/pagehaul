@@ -1,0 +1,40 @@
+{
+  "timing": {
+    "wall_ms": 1362,
+    "median_ms": null,
+    "mad_ms": null,
+    "min_ms": null,
+    "max_ms": null,
+    "individual": []
+  },
+  "rss": {
+    "before_kb": 0,
+    "after_kb": 0,
+    "delta_kb": 0,
+    "peak_kb": 0
+  },
+  "rusage": {
+    "ru_maxrss_kb": 0,
+    "ru_minflt": 0,
+    "ru_majflt": 0
+  },
+  "page_faults": {
+    "minor": 0,
+    "major": 0
+  },
+  "output": {
+    "chars": 4,
+    "bytes": 4,
+    "estimated_tokens": 1
+  },
+  "success": true,
+  "exit_code": 0,
+  "error": null,
+  "stdout_length": 4,
+  "stderr_snippet": "[SECURITY WARNING] SSRF validation is DISABLED via PAGEHAUL_SSRF_BYPASS. This is insecure and should never be used in production.\n[ultralight] fetching http://127.0.0.1:45357/edge/empty\n[ultralight] done in 0.3s, 0 chars\n",
+  "tool": "pagehaul",
+  "phase": 1,
+  "edge_case": "E1",
+  "edge_desc": "empty body",
+  "env_note": "SSRF_BYPASS=1 for mock URL"
+}
