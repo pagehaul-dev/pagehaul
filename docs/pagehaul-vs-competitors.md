@@ -73,13 +73,22 @@
 
 ### Scrapling
 
-**What Scrapling does well:** Python-native, anti-detection features, JavaScript rendering. BSD license.
+**What Scrapling does well:** Python-native, TLS fingerprint impersonation via curl_cffi, raw HTTP speed. BSD license. No built-in SSRF protection means zero overhead for trusted-URL workloads.
 
-**Where pagehaul wins:** Built-in MCP server, SSRF protection, 4-tier escalation, runs on a phone, ~70-120MB idle RAM. pagehaul is a complete CLI+MCP tool; Scrapling is a library you build on.
+**Where pagehaul wins:**
+- **SSRF protection** — pagehaul blocks `file:///etc/passwd` and all internal/metadata URIs. Scrapling has no SSRF protection (verified: `file://` URIs succeed).
+- **Built-in crawl** — pagehaul has BFS with priority scoring and depth control. Scrapling has no crawl — you write your own BFS.
+- **Content extraction** — pagehaul runs Readability, ad-block filtering, and content pruning. Scrapling returns raw HTML/text with no extraction.
+- **Output formats** — pagehaul offers Markdown, Citation, HTML, JSON, and text. Scrapling offers raw HTML, text, and dict.
+- **Interface** — pagehaul has CLI, HTTP server, and MCP server. Scrapling is a library only — no CLI, no MCP, no HTTP server.
+- **Auto-tier escalation** — pagehaul starts with HTTP and escalates to browser only when needed. Scrapling has one mode.
 
-**Where Scrapling wins:** Python ecosystem, more anti-detection customization, deeper browser automation control.
+**Where Scrapling wins:**
+- **Raw speed** — Scrapling's curl_cffi (C library) is ~2.4× faster on wall-clock time for simple HTTP fetches. The difference is feature overhead: SSRF validation, Readability, markdown conversion add processing time.
+- **TLS impersonation** — curl_cffi can impersonate browser TLS fingerprints, useful for anti-detection. pagehaul uses standard Node.js TLS.
+- **Python ecosystem** — natural fit for Python ML/AI pipelines.
 
-**Who should choose which:** Scrapling if you're Python-native and want fine-grained browser control. pagehaul if you want a batteries-included CLI+MCP with security built in.
+**Who should choose which:** Scrapling if you need raw HTTP speed with TLS fingerprint impersonation and you're building your own extraction pipeline. pagehaul if you want a batteries-included CLI+MCP with security, content extraction, and crawl built in.
 
 ## Summary
 

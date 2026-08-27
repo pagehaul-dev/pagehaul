@@ -33,7 +33,7 @@
 | `Adaptor(url, html)` | `--format=html` then process | No adaptive tracking in pagehaul |
 | Smart Element Tracking | CSS selectors (`--extract`) | pagehaul uses fixed selectors; breaks on redesign |
 | `url_filter` parameter | `--crawl-depth`, same-domain scoping | Less flexible than Scrapling's URL filtering |
-| `block_images`/`block_ads` | Not available | pagehaul has no ad-blocking |
+| `block_images`/`block_ads` | Readability strips ads + 16k-domain blocklist (`ad-blocklist.mjs`) | pagehaul strips ads at extraction level; no network-level image blocking |
 | `prompt_injection_protection` | `--format=markdown` | pagehaul's Readability strips scripts/ads by design |
 | Cloudflare bypass (Turnstile) | `--tier=heavy` + impit | pagehaul's browser tier handles some WAFs; no Turnstile solver |
 | Pause/resume | `--crawl-depth` with checkpoint | pagehaul supports `--checkpoint` for periodic crawl state saves, but not per-URL pause/resume like Scrapling's Spider framework |
@@ -173,7 +173,7 @@ Be honest — Scrapling has unique, high-value features:
 1. **Adaptive element tracking** — Scrapling's killer feature. CSS selectors that survive site redesigns via SQLite fingerprint matching. pagehaul's fixed selectors break on redesign. This is the #1 maintenance burden for production scrapers, and Scrapling solves it.
 2. **Cloudflare Turnstile solver** — Built-in bypass for Cloudflare's challenge page. pagehaul's browser tier can handle some Cloudflare sites, but has no Turnstile-specific solver.
 3. **TLS fingerprint impersonation** — curl_cffi impersonates real browser TLS fingerprints at the C level. pagehaul's impit (Rust) does similar HTTP-level impersonation, but Scrapling's is more battle-tested.
-4. **Auto ad-blocking** — Pre-built blocklist for ~3,500 ad/tracker domains. pagehaul has no ad-blocking (Readability handles some, but not at network level).
+4. **Auto ad-blocking** — Scrapling blocks ~3,500 domains at network level. pagehaul has a 16k-domain blocklist (`ad-blocklist.mjs`) and Readability strips ads at extraction level — different approach, broader coverage.
 5. **Spider framework** — Scrapling's Spider class handles distributed crawling with pause/resume. pagehaul's crawl mode is single-process, supports `--checkpoint` for crawl state saves.
 6. **Prompt injection protection** — Scrapling sanitizes content to prevent malicious HTML from manipulating LLM agents. pagehaul's content framing provides this via MCP output delimiters, but not at the HTML level.
 7. **Python ecosystem** — If your pipeline is pandas/dbt/LLM-based, Scrapling integrates natively. pagehaul is Node.js.
