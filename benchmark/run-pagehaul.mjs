@@ -10,7 +10,8 @@
 import { readFileSync, existsSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
-import { benchRun, writeResult, RESULTS_DIR } from "./harness.mjs";
+import harness from "./harness.mjs";
+const { benchRun, writeResult, RESULTS_DIR } = harness;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const urls = JSON.parse(

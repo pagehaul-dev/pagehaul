@@ -1,0 +1,57 @@
+{
+  "timing": {
+    "median_ms": 5343.5,
+    "mad_ms": 10,
+    "min_ms": 5317,
+    "max_ms": 5359,
+    "individual": [
+      5317,
+      5348,
+      5339,
+      5359
+    ]
+  },
+  "rss": {
+    "before_kb": 0,
+    "after_kb": 0,
+    "delta_kb": 0,
+    "peak_kb": 0
+  },
+  "rusage": {
+    "ru_maxrss_kb": 0,
+    "ru_minflt": 0,
+    "ru_majflt": 0
+  },
+  "page_faults": {
+    "minor": 0,
+    "major": 0
+  },
+  "output": {
+    "chars": 15,
+    "bytes": 15,
+    "estimated_tokens": 4
+  },
+  "success": true,
+  "exit_code": 0,
+  "error": null,
+  "retried": false,
+  "iterations_total": 5,
+  "iterations_used": 4,
+  "fingerprint": {
+    "node_version": "v24.16.0",
+    "python_version": "Python 3.12.3",
+    "scrapling_version": "not installed",
+    "curl_cffi_version": "not installed",
+    "pagehaul_commit": "e8b75e39504c8b2fe74a971bd1992b489529b9fa",
+    "uname": "Linux Ego 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "cpu_model": "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx",
+    "mem_total_kb": 4010612
+  },
+  "tool": "pagehaul",
+  "phase": 1,
+  "url_index": 8,
+  "url": "https://httpbin.org/base64/aGVsbG8gd29ybGQ=",
+  "tier": "light",
+  "network_type": "live",
+  "content_recall": null
+}
