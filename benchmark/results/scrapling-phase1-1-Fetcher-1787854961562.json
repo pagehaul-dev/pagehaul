@@ -1,0 +1,63 @@
+{
+  "timing": {
+    "median_ms": 2178,
+    "mad_ms": 27.5,
+    "min_ms": 2102,
+    "max_ms": 2222,
+    "individual": [
+      2102,
+      2189,
+      2167,
+      2222
+    ]
+  },
+  "rss": {
+    "before_kb": 0,
+    "after_kb": 0,
+    "delta_kb": 0,
+    "peak_kb": 0
+  },
+  "rusage": {
+    "ru_maxrss_kb": 0,
+    "ru_minflt": 0,
+    "ru_majflt": 0
+  },
+  "page_faults": {
+    "minor": 0,
+    "major": 0
+  },
+  "output": {
+    "chars": 87,
+    "bytes": 87,
+    "estimated_tokens": 22
+  },
+  "success": true,
+  "exit_code": 0,
+  "error": null,
+  "retried": false,
+  "iterations_total": 5,
+  "iterations_used": 4,
+  "fingerprint": {
+    "node_version": "v24.16.0",
+    "python_version": "Python 3.12.3",
+    "scrapling_version": "not installed",
+    "curl_cffi_version": "not installed",
+    "pagehaul_commit": "9272721145ad7d63461ec94a1a9965aec684c9d7",
+    "uname": "Linux Ego 6.18.33.2-microsoft-standard-WSL2 #1 SMP PREEMPT_DYNAMIC Thu Jun 18 21:54:43 UTC 2026 x86_64 x86_64 x86_64 GNU/Linux",
+    "cpu_model": "AMD Ryzen 5 3500U with Radeon Vega Mobile Gfx",
+    "mem_total_kb": 4010612
+  },
+  "tool": "scrapling",
+  "phase": 1,
+  "url_index": 1,
+  "url": "https://httpbin.org/html",
+  "mode": "Fetcher",
+  "network_type": "live",
+  "content_recall": {
+    "expected_heading": "Herman Melville - Moby-Dick",
+    "expected_strings": [
+      "Herman Melville",
+      "Moby-Dick"
+    ]
+  }
+}

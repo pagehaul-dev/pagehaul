@@ -1,0 +1,53 @@
+{
+  "timing": {
+    "median_ms": 561.0,
+    "mad_ms": 11.0,
+    "min_ms": 549,
+    "max_ms": 1279,
+    "individual": [
+      571,
+      1279,
+      549,
+      551
+    ]
+  },
+  "rss": {
+    "before_kb": 0,
+    "after_kb": 0,
+    "delta_kb": 0,
+    "peak_kb": 0
+  },
+  "rusage": {
+    "ru_maxrss_kb": 0,
+    "ru_minflt": 0,
+    "ru_majflt": 0
+  },
+  "page_faults": {
+    "minor": 0,
+    "major": 0
+  },
+  "output": {
+    "chars": 105,
+    "bytes": 105,
+    "estimated_tokens": 27
+  },
+  "success": true,
+  "exit_code": -1,
+  "error": null,
+  "retried": false,
+  "iterations_total": 5,
+  "iterations_used": 4,
+  "tool": "scrapling",
+  "phase": 1,
+  "url_index": 4,
+  "url": "http://127.0.0.1:36195/spa",
+  "mode": "Fetcher",
+  "network_type": "mock",
+  "content_recall": {
+    "expected_heading": null,
+    "expected_strings": [
+      "rendered content"
+    ],
+    "note": "JS-rendered text; HTTP tiers should see empty/minimal, browser tiers see rendered"
+  }
+}

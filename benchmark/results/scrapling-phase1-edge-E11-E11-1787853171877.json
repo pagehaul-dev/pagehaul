@@ -1,0 +1,97 @@
+{
+  "tool": "scrapling",
+  "phase": 1,
+  "edge_case": "E11",
+  "edge_desc": "concurrent 10-scrape",
+  "timing": {
+    "wall_ms": 3461,
+    "median_ms": null,
+    "mad_ms": null,
+    "min_ms": null,
+    "max_ms": null,
+    "individual": []
+  },
+  "rss": {
+    "before_kb": 0,
+    "after_kb": 0,
+    "delta_kb": 0,
+    "peak_kb": 0
+  },
+  "rusage": {
+    "ru_maxrss_kb": 0,
+    "ru_minflt": 0,
+    "ru_majflt": 0
+  },
+  "page_faults": {
+    "minor": 0,
+    "major": 0
+  },
+  "output": {
+    "chars": 34,
+    "bytes": 0,
+    "estimated_tokens": 0
+  },
+  "success": true,
+  "concurrent_results": [
+    {
+      "index": 2,
+      "success": true,
+      "exit_code": 0,
+      "chars": 34
+    },
+    {
+      "index": 8,
+      "success": true,
+      "exit_code": 0,
+      "chars": 34
+    },
+    {
+      "index": 3,
+      "success": true,
+      "exit_code": 0,
+      "chars": 34
+    },
+    {
+      "index": 9,
+      "success": true,
+      "exit_code": 0,
+      "chars": 34
+    },
+    {
+      "index": 7,
+      "success": true,
+      "exit_code": 0,
+      "chars": 34
+    },
+    {
+      "index": 0,
+      "success": true,
+      "exit_code": 0,
+      "chars": 34
+    },
+    {
+      "index": 5,
+      "success": true,
+      "exit_code": 0,
+      "chars": 34
+    },
+    {
+      "index": 4,
+      "success": true,
+      "exit_code": 0,
+      "chars": 34
+    },
+    {
+      "index": 6,
+      "success": true,
+      "exit_code": 0,
+      "chars": 34
+    },
+    {
+      "index": 1,
+      "success": true,
+      "exit_code": 0,
+      "chars": 34
+    }
+  ]
+}

@@ -1,0 +1,47 @@
+{
+  "timing": {
+    "median_ms": 2569.5,
+    "mad_ms": 38.0,
+    "min_ms": 2495,
+    "max_ms": 2814,
+    "individual": [
+      2495,
+      2568,
+      2814,
+      2571
+    ]
+  },
+  "rss": {
+    "before_kb": 0,
+    "after_kb": 0,
+    "delta_kb": 0,
+    "peak_kb": 0
+  },
+  "rusage": {
+    "ru_maxrss_kb": 0,
+    "ru_minflt": 0,
+    "ru_majflt": 0
+  },
+  "page_faults": {
+    "minor": 0,
+    "major": 0
+  },
+  "output": {
+    "chars": 108,
+    "bytes": 108,
+    "estimated_tokens": 27
+  },
+  "success": true,
+  "exit_code": -1,
+  "error": null,
+  "retried": false,
+  "iterations_total": 5,
+  "iterations_used": 4,
+  "tool": "scrapling",
+  "phase": 1,
+  "url_index": 6,
+  "url": "https://httpbin.org/status/403",
+  "mode": "Fetcher",
+  "network_type": "live",
+  "content_recall": null
+}
