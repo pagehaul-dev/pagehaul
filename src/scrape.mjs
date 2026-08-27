@@ -62,7 +62,7 @@ async function main() {
     await import('./lib/args.mjs');
   const { VERSION } = await import('./lib/version.mjs');
   const { log, logVerbose, setVerbosity } = await import('./lib/cli-utils.mjs');
-  const { handleDoctor, handleConfig, handleCompletion, handleInit } =
+  const { handleDoctor, handleConfig, handleCompletion, handleInit, handleBrowserInstall } =
     await import('./lib/admin-commands.mjs');
   const { _DISPATCH, buildScrapeOpts } = await import('./lib/cli-handlers.mjs');
 
@@ -135,6 +135,7 @@ async function main() {
     'init',
     'session-sweep',
     'session-list',
+    'browser-install',
   ]);
   if (ADMIN_SUBCOMMANDS.has(subcommand)) {
     const handlers = {
@@ -142,6 +143,7 @@ async function main() {
       config: handleConfig,
       completion: handleCompletion,
       init: handleInit,
+      'browser-install': handleBrowserInstall,
       'session-sweep': async (cli) => {
         setVerbosity({ quiet: cli.quiet });
         const { sweepSessions } = await import('./lib/session.mjs');

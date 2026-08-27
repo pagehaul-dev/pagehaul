@@ -85,5 +85,12 @@ fi
 echo -e "${GREEN}Integrity verified.${NC}"
 echo ""
 
+# Browser tiers (balanced/heavy) require Chromium.
+# HTTP tiers (ultralight/light) work without a browser.
+echo -e "${YELLOW}Browser tiers (balanced/heavy) require Chromium.${NC}"
+echo "  Install: pagehaul browser-install"
+echo "  Or skip: HTTP tiers (ultralight/light) work without a browser."
+echo ""
+
 # why: pass through env vars and flags to the actual installer
 exec bash "$TMPDIR/install.sh" "$@"
