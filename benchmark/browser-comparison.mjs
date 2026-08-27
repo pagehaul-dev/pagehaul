@@ -24,6 +24,10 @@ const urls = JSON.parse(
 // ─── Browser detection ────────────────────────────────────────────────────
 
 function detectBrowser() {
+  // Check CHROMIUM_PATH env var first
+  if (process.env.CHROMIUM_PATH && existsSync(process.env.CHROMIUM_PATH)) {
+    return process.env.CHROMIUM_PATH;
+  }
   const paths = [
     "/usr/bin/chromium",
     "/usr/bin/chromium-browser",

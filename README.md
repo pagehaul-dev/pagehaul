@@ -125,7 +125,7 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 
 ## How Does pagehaul Compare?
 
-*Last verified: August 2026. Sources: GitHub repos, npm, pyproject.toml.*
+*Last verified: August 2026. Sources: GitHub repos, npm, pyproject.toml, head-to-head benchmark audit.*
 
 | | pagehaul | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | [Scrapling](https://github.com/D4Vinci/Scrapling) | [fastCRW](https://github.com/anthropics/fastcrw) |
 |---|---|---|---|---|---|
@@ -135,17 +135,21 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 | **License** | MIT | AGPL-3.0 | Apache-2.0 | BSD-3 | AGPL-3.0 |
 | **Built-in MCP** | ✅ [stdio](https://modelcontextprotocol.io) | ✅ SSE/HTTP | Docker only | Add-on | ✅ 6 tools |
 | **SSRF protection** | ✅ Full | ❌ | ❌ | ❌ | ✅ Full |
+| **Built-in crawl** | ✅ BFS + priority scoring | ✅ | ✅ | ❌ (manual) | ✅ |
+| **Output formats** | Markdown, HTML, JSON, Citation | Markdown, HTML | Markdown, HTML | Raw HTML, text, dict | Markdown, HTML |
+| **Content extraction** | Readability + ad-block + pruning | Basic | Basic | None (raw) | Basic |
 | **Auto-tier escalation** | ✅ HTTP→browser, quality-gated | ❌ | ❌ | ❌ | ❌ |
+| **CLI + HTTP + MCP** | ✅ All three | HTTP + MCP | Library only | Library only | CLI + MCP |
 | **Runs on phone** | ✅ (Termux) | ❌ | ❌ | ❌ | ❌ |
 | **API key needed** | No | Yes (cloud) | No | No | No |
 
-**When to use pagehaul:** Self-hosted AI agent scraping, privacy-sensitive data, resource-constrained environments ($5 VPS, Android/Termux), anywhere you need SSRF protection and auto-escalation without cloud dependency.
+**When to use pagehaul:** Self-hosted AI agent scraping, privacy-sensitive data, resource-constrained environments ($5 VPS, Android/Termux), anywhere you need SSRF protection and auto-escalation without cloud dependency. Best choice when you need clean, LLM-ready output from any URL.
 
 **When to use Firecrawl:** You need their managed infrastructure, anti-bot cloud proxy network, or enterprise SLA. Firecrawl is excellent if budget and cloud dependency aren't concerns.
 
 **When to use Crawl4AI:** You're in a Python-first stack and want deep Python integration with custom browser configurations.
 
-**When to use Scrapling:** You need Camoufox fingerprint randomization or Python-native browser automation with anti-detection as the primary concern.
+**When to use Scrapling:** You need TLS fingerprint impersonation (curl_cffi) for anti-detection, or Python-native HTTP scraping where raw speed matters more than content extraction. Scrapling has no built-in crawl, no SSRF protection, and no CLI — it's a library for developers who build their own pipeline.
 
 **When to use fastCRW:** You need a Rust binary with near-zero footprint and are okay with AGPL licensing.
 
@@ -227,6 +231,7 @@ pagehaul is a web scraping tool built for untrusted URLs. Every request passes t
 
 - **DNS + IP classification** — blocks private IPs, link-local, cloud metadata endpoints (169.254.169.254)
 - **Per-hop redirect validation** — re-validates every redirect hop (no open redirect chains)
+- **File URI blocking** — `file:///etc/passwd` and similar URIs are rejected (verified: blocks while Scrapling allows)
 - **Timing-safe auth** — Bearer token comparison uses `crypto.timingSafeEqual`
 - **Input validation** — all URLs, paths, and extract specs validated at system boundaries
 - **URL redaction** — credentials and tokens stripped from all logs and error messages
