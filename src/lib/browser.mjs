@@ -500,12 +500,19 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
   // Proxy uses Playwright API (not CLI flag) so it works for both engines.
   // Firefox ignores Chromium-specific flags gracefully (degradation, not breakage).
   // When isFirefox=true, the existing entries above already use Firefox — no extra fallback needed.
-  if (!isFirefox) {
+  // Guard: only add fallback when a browser was actually detected — avoids TypeError on null path.
+  if (!isFirefox && browser?.path) {
     engines.push({
       name: 'playwright-firefox-fallback',
       launch: launchFirefox,
       launchPersistentContext: launchFirefoxPersistent,
     });
+  }
+
+  if (engines.length === 0) {
+    console.error('[browser] No Chromium or Firefox found. Browser tiers unavailable.');
+    console.error('[browser] Install: pagehaul browser-install');
+    console.error('[browser] Or set CHROMIUM_PATH=/path/to/chromium');
   }
 
   return { engines, isFirefox };
@@ -814,6 +821,16 @@ function wrapBrowserError(err) {
   if (/launch|install|executable|not found|Failed to launch/i.test(msg)) {
     return new PagehaulError(BROWSER_UNAVAILABLE, err.message, { cause: err });
   }
+  // catch: TypeError from null browser.path or similar missing-browser failures
+  if (/null|no browser|not installed/i.test(msg)) {
+    return new PagehaulError(
+      BROWSER_UNAVAILABLE,
+      'No browser installed — browser tiers unavailable',
+      {
+        cause: err,
+      },
+    );
+  }
   return err;
 }
 
@@ -957,6 +974,12 @@ async function launchScrape(url, _opts) {
       _cleanupSessionScratch(scratchDir);
     }
   }
+
+  // catch: no engines available (null selectBrowser + no env path)
+  throw new PagehaulError(
+    BROWSER_UNAVAILABLE,
+    'No browser installed — install Chromium: pagehaul browser-install',
+  );
 }
 
 // ─── WebRTC Leak Prevention ──────────────────────────────────────────────────
