@@ -17,6 +17,8 @@
 
 import * as fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 
 // ─── Browser registry ─────────────────────────────────────────────────────────
 // why: ordered list — each entry defines a candidate binary to probe.
@@ -81,6 +83,35 @@ const DISPLAY_NAMES = {
 
 // why: 2s timeout prevents hanging on slow storage or hung binaries
 const VERSION_TIMEOUT = 2000;
+
+// ─── Patchright cache detection ────────────────────────────────────────────────
+// patchright downloads browsers to ~/.cache/ms-playwright/<browser>-<revision>/
+// headless: "shell" requires chromium_headless_shell binary specifically
+const _PATCHRIGHT_CACHE_DIR = join(homedir(), '.cache', 'ms-playwright');
+const _PATCHRIGHT_BROWSERS = [
+  {
+    dirPattern: /^chromium_headless_shell-(\d+)$/,
+    id: 'chromium',
+    engine: 'chromium',
+    stealth: true,
+    // why: headless shell saves ~50-100MB vs full chromium — preferred for headless: "shell"
+    binaryRel: join('chrome-headless-shell-linux64', 'chrome-headless-shell'),
+  },
+  {
+    dirPattern: /^chromium-(\d+)$/,
+    id: 'chromium',
+    engine: 'chromium',
+    stealth: true,
+    binaryRel: join('chrome-linux64', 'chrome'),
+  },
+  {
+    dirPattern: /^firefox-(\d+)$/,
+    id: 'firefox',
+    engine: 'firefox',
+    stealth: false,
+    binaryRel: join('firefox', 'firefox'),
+  },
+];
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 
@@ -198,6 +229,61 @@ export function detectBrowsers() {
       ...RESOURCE_MAP[m.id],
     });
     seen.add(m.id);
+  }
+
+  // 4. patchright cache scan (~/.cache/ms-playwright/)
+  // Priority: env var > PATH > cache. Skip if id already found above.
+  // Two-pass: headless_shell first (saves ~50-100MB RAM), then full chromium.
+  // Alphabetical readdir order means chromium-XXXX sorts before chromium_headless_shell-XXXX,
+  // so a single pass would always pick the heavier full binary — two passes fix this.
+  try {
+    const cacheEntries = fs.readdirSync(_PATCHRIGHT_CACHE_DIR);
+    const matched = new Set(); // track matched entries to skip in pass 2
+    // Pass 1: headless_shell (preferred — lighter RAM footprint)
+    for (const entry of cacheEntries) {
+      const cfg = _PATCHRIGHT_BROWSERS[0]; // chromium_headless_shell
+      if (!cfg.dirPattern.test(entry)) continue;
+      if (seen.has(cfg.id)) continue;
+      const binPath = join(_PATCHRIGHT_CACHE_DIR, entry, cfg.binaryRel);
+      if (!fs.existsSync(binPath)) continue;
+      const version = probeVersion(binPath);
+      results.push({
+        id: cfg.id,
+        name: DISPLAY_NAMES[cfg.id],
+        path: binPath,
+        engine: cfg.engine,
+        stealth: cfg.stealth,
+        version,
+        ...RESOURCE_MAP[cfg.id],
+      });
+      seen.add(cfg.id);
+      matched.add(entry);
+    }
+    // Pass 2: remaining patterns (full chromium, firefox)
+    for (const entry of cacheEntries) {
+      if (matched.has(entry)) continue;
+      for (let i = 1; i < _PATCHRIGHT_BROWSERS.length; i++) {
+        const cfg = _PATCHRIGHT_BROWSERS[i];
+        if (!cfg.dirPattern.test(entry)) continue;
+        if (seen.has(cfg.id)) break;
+        const binPath = join(_PATCHRIGHT_CACHE_DIR, entry, cfg.binaryRel);
+        if (!fs.existsSync(binPath)) continue;
+        const version = probeVersion(binPath);
+        results.push({
+          id: cfg.id,
+          name: DISPLAY_NAMES[cfg.id],
+          path: binPath,
+          engine: cfg.engine,
+          stealth: cfg.stealth,
+          version,
+          ...RESOURCE_MAP[cfg.id],
+        });
+        seen.add(cfg.id);
+        break;
+      }
+    }
+  } catch {
+    // cache dir may not exist — not an error
   }
 
   // why: preference sort — Chromium (stealth) > Chrome > Firefox > Edge

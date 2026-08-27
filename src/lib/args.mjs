@@ -36,6 +36,7 @@ const SUBCOMMANDS = new Set([
   'init',
   'session-sweep',
   'session-list',
+  'browser-install',
 ]);
 
 // why: backward compat — old modal flags mapped to subcommands with deprecation warnings
@@ -234,6 +235,17 @@ ${color.bold('Env vars:')}
 Shows session name, age, and size for each non-active session.
 
   ${color.cyan('--all')}             Include active sessions in the listing`,
+    'browser-install': `pagehaul browser-install — Install browsers for scraping
+
+Installs Chromium and/or Firefox via patchright-core for use with
+balanced/heavy tiers. HTTP tiers (ultralight/light) work without a browser.
+
+  ${color.cyan('--browser=<name>')}  chromium|chromium-headless-shell|firefox|webkit
+                     ${color.dim('(default: chromium chromium-headless-shell)')}
+
+${color.bold('Examples:')}
+  pagehaul browser-install                    # Install Chromium (default)
+  pagehaul browser-install --browser=firefox  # Install Firefox only`,
   };
   console.log(lines[subcommand] || `Unknown subcommand: ${subcommand}`);
 }
