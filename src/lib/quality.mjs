@@ -78,6 +78,8 @@ function detectSoftBlock(html) {
     }
   }
   // Check 2: data-URI image dominance — cloaked pages use tiny data-URIs as visual filler
+  // ponytail: skip cheerio parse if no <img tags — saves ~5ms per page for most content
+  if (!/<img[\s>]/i.test(html)) return { detected: false };
   const $ = getCheerio().load(html);
   const imgs = $('img[src]');
   if (imgs.length >= 5) {

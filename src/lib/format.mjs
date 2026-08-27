@@ -33,7 +33,9 @@ let _nextId = 0;
 
 function _getWorker() {
   if (_worker && _worker.threadId > 0) return _worker;
-  _worker = new Worker(join(__dirname, 'readability-worker.mjs'));
+  _worker = new Worker(join(__dirname, 'readability-worker.mjs'), {
+    execArgv: ['--max-old-space-size=64'],
+  });
   _worker.unref(); // don't keep event loop alive after tests/CLI exit
   _worker.on('message', ({ id, article, error }) => {
     const p = _pending.get(id);
