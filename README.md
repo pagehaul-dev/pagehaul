@@ -149,7 +149,7 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 
 **When to use Crawl4AI:** You're in a Python-first stack and want deep Python integration with custom browser configurations.
 
-**When to use Scrapling:** You need TLS fingerprint impersonation (curl_cffi) for anti-detection, or Python-native HTTP scraping where raw speed matters more than content extraction. Scrapling has no built-in crawl, no SSRF protection, and no CLI — it's a library for developers who build their own pipeline.
+**When to use Scrapling:** You need TLS fingerprint impersonation (curl_cffi) for anti-detection, or Python-native HTTP scraping where raw speed matters more than content extraction.
 
 **When to use fastCRW:** You need a Rust binary with near-zero footprint and are okay with AGPL licensing.
 
@@ -231,7 +231,7 @@ pagehaul is a web scraping tool built for untrusted URLs. Every request passes t
 
 - **DNS + IP classification** — blocks private IPs, link-local, cloud metadata endpoints (169.254.169.254)
 - **Per-hop redirect validation** — re-validates every redirect hop (no open redirect chains)
-- **File URI blocking** — `file:///etc/passwd` and similar URIs are rejected (verified: blocks while Scrapling allows)
+- **File URI blocking** — `file:///etc/passwd` and similar URIs are rejected (verified against competitors)
 - **Timing-safe auth** — Bearer token comparison uses `crypto.timingSafeEqual`
 - **Input validation** — all URLs, paths, and extract specs validated at system boundaries
 - **URL redaction** — credentials and tokens stripped from all logs and error messages
