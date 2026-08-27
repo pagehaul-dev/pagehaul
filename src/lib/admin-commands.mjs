@@ -4,6 +4,11 @@
 // scrape setup — they don't need browser, proxy, or URL validation.
 // Admin handlers use raw console.log/process.exit, NOT cli-utils.mjs helpers.
 
+import { execFileSync } from 'node:child_process';
+
+// SEC: allowlist — rejects unknown browser names before exec
+const INSTALLABLE = new Set(['chromium', 'chromium-headless-shell', 'firefox', 'webkit']);
+
 /**
  * Run system diagnostics.
  * @param {object} cli - Parsed CLI flags
@@ -88,6 +93,81 @@ export async function handleCompletion(cli, args) {
   const script = generateCompletions(shell);
   console.log(script);
   console.error(`# Install: pagehaul completion ${shell} >> appropriate-config-file`);
+}
+
+/**
+ * Install Chromium or Firefox via patchright-core CLI.
+ * @param {object} cli - Parsed CLI flags (uses cli.browser, cli.help)
+ */
+export async function handleBrowserInstall(cli) {
+  if (cli.help) {
+    console.log('Usage: pagehaul browser-install [options]');
+    console.log('');
+    console.log('Install browsers for pagehaul browser tiers (balanced/heavy).');
+    console.log('');
+    console.log('Options:');
+    console.log(
+      '  --browser <name>   Browser to install (default: chromium chromium-headless-shell)',
+    );
+    console.log(
+      '                     Supported: chromium, chromium-headless-shell, firefox, webkit',
+    );
+    console.log('  --help             Show this help');
+    console.log('');
+    console.log('Examples:');
+    console.log('  pagehaul browser-install                   # Install Chromium (default)');
+    console.log('  pagehaul browser-install --browser=firefox  # Install Firefox');
+    return;
+  }
+
+  // SEC: resolve patchright-core CLI directly — never `npx patchright` (unpinned)
+  let cliPath;
+  try {
+    cliPath = require.resolve('patchright-core/cli.js');
+  } catch {
+    console.error('patchright-core not found. Install it first: npm install patchright-core');
+    process.exit(1);
+  }
+
+  // Parse --browser flag (default: chromium + chromium-headless-shell for headless: "shell")
+  const rawBrowser = cli.browser || 'chromium chromium-headless-shell';
+  const browsers = rawBrowser.split(/\s+/).filter(Boolean);
+
+  // SEC: validate against allowlist before exec
+  const invalid = browsers.filter((b) => !INSTALLABLE.has(b));
+  if (invalid.length > 0) {
+    console.error(`Invalid browser: ${invalid.join(', ')}`);
+    console.error(`Supported: ${[...INSTALLABLE].join(', ')}`);
+    process.exit(1);
+  }
+
+  console.log(`Installing: ${browsers.join(', ')}...`);
+  try {
+    execFileSync(process.execPath, [cliPath, 'install', ...browsers], {
+      stdio: 'inherit',
+      timeout: 300_000, // 5 min max
+    });
+  } catch (err) {
+    console.error(`Installation failed: ${err.message}`);
+    process.exit(1);
+  }
+
+  // Verify installation by running detection
+  const { detectBrowsers } = await import('./detect.mjs');
+  const { _resetDetectionCache } = await import('./detect.mjs');
+  _resetDetectionCache();
+  const found = detectBrowsers();
+  if (found.length > 0) {
+    console.log('');
+    console.log('Detected browsers:');
+    for (const b of found) {
+      const stealth = b.stealth ? ' (patchright stealth)' : '';
+      console.log(`  ${b.icon} ${b.name} — ${b.path}${stealth}`);
+    }
+  } else {
+    console.warn('');
+    console.warn('No browsers detected after install. Check your system configuration.');
+  }
 }
 
 /**

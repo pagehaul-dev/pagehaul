@@ -339,6 +339,20 @@ describe('_buildBrowserEngines', () => {
     assert.equal(engines[1].name, 'playwright-firefox-fallback');
   });
 
+  it('returns empty engines when no browser found (regression: TypeError on null path)', () => {
+    if (!hasMockModule) return;
+    // Clear CHROMIUM_PATH so getChromiumPath returns null
+    const saved = process.env.CHROMIUM_PATH;
+    delete process.env.CHROMIUM_PATH;
+    try {
+      const { engines } = _buildBrowserEngines(['--test-flag']);
+      assert.equal(engines.length, 0, 'engines should be empty when no browser found');
+      // Regression: must NOT throw TypeError: Cannot read properties of null (reading 'path')
+    } finally {
+      if (saved !== undefined) process.env.CHROMIUM_PATH = saved;
+    }
+  });
+
   it('passes proxy via API option, not CLI flag', async () => {
     if (!hasMockModule) return;
     const { engines } = _buildBrowserEngines(['--disable-gpu'], 'http://proxy:8080');
