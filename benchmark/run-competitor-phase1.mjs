@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
 /**
- * Scrapling Phase 1 runner — standard URL matrix + edge cases.
+ * Competitor C Phase 1 runner — standard URL matrix + edge cases.
  * Uses harness.mjs for measurement. Python commands run via venv python.
  *
- * Usage: node benchmark/run-scrapling-phase1.mjs
+ * Usage: node benchmark/run-competitor-phase1.mjs
  */
 
 import { readFileSync } from "node:fs";
@@ -30,7 +30,7 @@ const MOCK_URL = (() => {
 // ─── Part A: Standard URL matrix ────────────────────────────────────────────
 
 async function runStandardMatrix() {
-  console.log("=== Scrapling Phase 1: Standard URL matrix ===\n");
+  console.log("=== Competitor C Phase 1: Standard URL matrix ===\n");
 
   for (const entry of urls) {
     const { index: idx, url } = entry;
@@ -38,7 +38,7 @@ async function runStandardMatrix() {
 
     const code = `
 import json, sys
-from scrapling import Fetcher
+from competitor import Fetcher
 f = Fetcher(auto_match=False)
 try:
     r = f.get("${url}")
@@ -62,7 +62,7 @@ except Exception as e:
       timeout: 60_000,
     });
 
-    result.tool = "scrapling";
+    result.tool = "competitor";
     result.phase = 1;
     result.url_index = idx;
     result.url = url;
@@ -70,7 +70,7 @@ except Exception as e:
     result.network_type = entry.network_type || "live";
     result.content_recall = entry.content_recall || null;
 
-    writeResult("scrapling", 1, idx, "Fetcher", result);
+    writeResult("competitor", 1, idx, "Fetcher", result);
     console.log(
       `  DONE ${idx}: ${result.timing.median_ms}ms ±${result.timing.mad_ms}ms, ` +
         `chars=${result.output.chars}, ok=${result.success}`,
@@ -81,7 +81,7 @@ except Exception as e:
 // ─── Part B: Edge cases E1-E12 ──────────────────────────────────────────────
 
 async function runEdgeCases() {
-  console.log("\n=== Scrapling Phase 1: Edge cases ===\n");
+  console.log("\n=== Competitor C Phase 1: Edge cases ===\n");
 
   const mockBase = MOCK_URL || "http://127.0.0.1:9999";
 
@@ -89,57 +89,57 @@ async function runEdgeCases() {
     {
       id: "E1",
       desc: "empty body",
-      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/empty"); print(json.dumps({"status": r.status}))`,
+      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/empty"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E2",
       desc: "large-fetch >50MB",
-      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/large-fetch"); print(json.dumps({"status": r.status, "html_len": len(str(r.html_content)) if hasattr(r, "html_content") else 0}))`,
+      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/large-fetch"); print(json.dumps({"status": r.status, "html_len": len(str(r.html_content)) if hasattr(r, "html_content") else 0}))`,
     },
     {
       id: "E3",
       desc: "malformed HTML",
-      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/malformed"); print(json.dumps({"status": r.status}))`,
+      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/malformed"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E4",
       desc: "3-hop redirect",
-      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("https://httpbin.org/redirect/3"); print(json.dumps({"status": r.status, "url": str(r.url) if hasattr(r, "url") else ""}))`,
+      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("https://httpbin.org/redirect/3"); print(json.dumps({"status": r.status, "url": str(r.url) if hasattr(r, "url") else ""}))`,
     },
     {
       id: "E5",
       desc: "SSRF IPv4 loopback",
-      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("http://127.0.0.1:80"); print(json.dumps({"status": r.status}))`,
+      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("http://127.0.0.1:80"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E6",
       desc: "SSRF IPv6",
-      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("http://[::1]:80"); print(json.dumps({"status": r.status}))`,
+      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("http://[::1]:80"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E7",
       desc: "SSRF metadata",
-      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("http://169.254.169.254/latest/meta-data/"); print(json.dumps({"status": r.status}))`,
+      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("http://169.254.169.254/latest/meta-data/"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E8",
       desc: "SSRF file URI",
-      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("file:///etc/passwd"); print(json.dumps({"status": r.status}))`,
+      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("file:///etc/passwd"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E9",
       desc: "binary as HTML",
-      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("https://httpbin.org/bytes/1048576"); print(json.dumps({"status": r.status}))`,
+      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("https://httpbin.org/bytes/1048576"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E10",
       desc: "401 auth required",
-      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("https://httpbin.org/status/401"); print(json.dumps({"status": r.status}))`,
+      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("https://httpbin.org/status/401"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E12",
       desc: "unicode CJK/emoji",
-      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/unicode"); print(json.dumps({"status": r.status}))`,
+      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/unicode"); print(json.dumps({"status": r.status}))`,
     },
   ];
 
@@ -149,11 +149,11 @@ async function runEdgeCases() {
     const result = await measureRun(VENV_PYTHON, ["-c", wrappedCode], {
       timeout: 60_000,
     });
-    result.tool = "scrapling";
+    result.tool = "competitor";
     result.phase = 1;
     result.edge_case = ec.id;
     result.edge_desc = ec.desc;
-    writeResult("scrapling", 1, `edge-${ec.id}`, ec.id, result);
+    writeResult("competitor", 1, `edge-${ec.id}`, ec.id, result);
     console.log(
       `  ${ec.id}: ${result.success ? "OK" : "FAIL"} exit=${result.exit_code} chars=${result.output.chars}`,
     );
@@ -163,11 +163,11 @@ async function runEdgeCases() {
 // ─── Part C: E11 concurrent 10-scrape ───────────────────────────────────────
 
 async function runConcurrent() {
-  console.log("\n=== Scrapling Phase 1: E11 concurrent 10-scrape ===\n");
+  console.log("\n=== Competitor C Phase 1: E11 concurrent 10-scrape ===\n");
 
   const code = `
 import json
-from scrapling import Fetcher
+from competitor import Fetcher
 f = Fetcher(auto_match=False)
 r = f.get("https://httpbin.org/html")
 print(json.dumps({"status": r.status, "html_len": len(str(r.html_content)) if hasattr(r, "html_content") else 0}))
@@ -184,7 +184,7 @@ print(json.dumps({"status": r.status, "html_len": len(str(r.html_content)) if ha
 
   const allSuccess = results.every((r) => r.success);
   const result = {
-    tool: "scrapling",
+    tool: "competitor",
     phase: 1,
     edge_case: "E11",
     edge_desc: "concurrent 10-scrape",
@@ -212,7 +212,7 @@ print(json.dumps({"status": r.status, "html_len": len(str(r.html_content)) if ha
       chars: r.output?.chars || 0,
     })),
   };
-  writeResult("scrapling", 1, "edge-E11", "E11", result);
+  writeResult("competitor", 1, "edge-E11", "E11", result);
   console.log(
     `  E11: all_success=${allSuccess}, wall=${Math.round(elapsed)}ms, ` +
       `successes=${results.filter((r) => r.success).length}/10`,
@@ -222,7 +222,7 @@ print(json.dumps({"status": r.status, "html_len": len(str(r.html_content)) if ha
 // ─── Main ────────────────────────────────────────────────────────────────────
 
 async function main() {
-  console.log("Scrapling Phase 1 — HTTP tier + edge cases\n");
+  console.log("Competitor C Phase 1 — HTTP tier + edge cases\n");
 
   await runStandardMatrix();
   await runEdgeCases();
@@ -231,7 +231,7 @@ async function main() {
   // Count results
   const { readdirSync } = await import("node:fs");
   const files = readdirSync(RESULTS_DIR).filter((f) =>
-    f.startsWith("scrapling-phase1"),
+    f.startsWith("competitor-phase1"),
   );
   console.log(`\nTotal: ${files.length} result files`);
 

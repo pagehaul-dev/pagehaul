@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
 /**
- * Scrapling Phase 2+3 runner — crawl (manual BFS) + formats.
+ * Competitor C Phase 2+3 runner — crawl (manual BFS) + formats.
  *
- * Usage: node benchmark/run-scrapling-phase23.mjs
+ * Usage: node benchmark/run-competitor-phase23.mjs
  */
 
 import { readFileSync } from "node:fs";
@@ -15,10 +15,10 @@ const { measureRun, benchRun, writeResult, RESULTS_DIR } = harness;
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const VENV_PYTHON = resolve(__dirname, ".venv/bin/python3");
 
-// ─── Phase 2: Crawl (manual BFS via Scrapling) ─────────────────────────────
+// ─── Phase 2: Crawl (manual BFS via Competitor C) ─────────────────────────────
 
 async function runCrawl() {
-  console.log("=== Scrapling Phase 2: Crawl BFS ===\n");
+  console.log("=== Competitor C Phase 2: Crawl BFS ===\n");
 
   const crawlConfigs = [
     {
@@ -40,7 +40,7 @@ async function runCrawl() {
     const code = `
 import json, sys
 from urllib.parse import urljoin, urlparse
-from scrapling import Fetcher
+from competitor import Fetcher
 
 f = Fetcher(auto_match=False)
 visited = set()
@@ -84,11 +84,11 @@ print(json.dumps({
     const result = await measureRun(VENV_PYTHON, ["-c", code], {
       timeout: 180_000,
     });
-    result.tool = "scrapling";
+    result.tool = "competitor";
     result.phase = 2;
     result.test = cfg.test;
     result.description = cfg.desc;
-    writeResult("scrapling", 2, cfg.test, "crawl", result);
+    writeResult("competitor", 2, cfg.test, "crawl", result);
     console.log(
       `  DONE ${cfg.test}: ${result.timing.wall_ms}ms, ok=${result.success}, chars=${result.output.chars}`,
     );
@@ -98,7 +98,7 @@ print(json.dumps({
 // ─── Phase 3: Formats ───────────────────────────────────────────────────────
 
 async function runFormats() {
-  console.log("\n=== Scrapling Phase 3: Formats ===\n");
+  console.log("\n=== Competitor C Phase 3: Formats ===\n");
 
   const MOCK_URL = (() => {
     try {
@@ -137,19 +137,19 @@ async function runFormats() {
   for (const u of urls) {
     for (const fmt of formats) {
       const code = fmt.code.replace("{url}", u.url);
-      const fullCode = `import json\nfrom scrapling import Fetcher\nf = Fetcher(auto_match=False)\n${code}`;
+      const fullCode = `import json\nfrom competitor import Fetcher\nf = Fetcher(auto_match=False)\n${code}`;
       console.log(`  URL${u.idx} format=${fmt.name} ...`);
       const result = await benchRun(VENV_PYTHON, ["-c", fullCode], {
         iterations: 5,
         discardWarmup: 1,
         timeout: 60_000,
       });
-      result.tool = "scrapling";
+      result.tool = "competitor";
       result.phase = 3;
       result.url_index = u.idx;
       result.url = u.url;
       result.format = fmt.name;
-      writeResult("scrapling", 3, u.idx, fmt.name, result);
+      writeResult("competitor", 3, u.idx, fmt.name, result);
       console.log(
         `  DONE ${fmt.name}: ${result.timing.median_ms}ms, chars=${result.output.chars}`,
       );
@@ -160,7 +160,7 @@ async function runFormats() {
 // ─── Main ────────────────────────────────────────────────────────────────────
 
 async function main() {
-  console.log("Scrapling Phase 2+3 — crawl + formats\n");
+  console.log("Competitor C Phase 2+3 — crawl + formats\n");
 
   await runCrawl();
   await runFormats();
@@ -168,7 +168,8 @@ async function main() {
   // Count results
   const { readdirSync } = await import("node:fs");
   const files = readdirSync(RESULTS_DIR).filter(
-    (f) => f.startsWith("scrapling-phase2") || f.startsWith("scrapling-phase3"),
+    (f) =>
+      f.startsWith("competitor-phase2") || f.startsWith("competitor-phase3"),
   );
   console.log(`\nTotal: ${files.length} Phase 2+3 result files`);
 }
