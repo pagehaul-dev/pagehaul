@@ -4,7 +4,7 @@
 **Node.js:** v24.16.0 | **Python:** 3.12.3
 **Machine:** AMD Ryzen 5 3500U, 4GB RAM, WSL2 Linux
 **Environment:** HTTP tiers only (no Chromium — browser tiers out of scope)
-**Methodology:** `benchmark/harness.mjs` + `benchmark/harness.py`, child-process isolation, 7 iterations with warmup discard, MAD for spread
+**Methodology:** `benchmark/harness.mjs`, child-process isolation, 7 iterations with warmup discard, MAD for spread
 
 ---
 
@@ -14,25 +14,28 @@
 
 | Metric | pagehaul (light tier) | Competitor C (Fetcher) | Ratio |
 |--------|----------------------|---------------------|-------|
-| **Median latency (live)** | 5,521 ms | 2,314 ms | 2.4× slower |
-| **Output chars (median)** | 3,628 | 105 | 34.6× more |
-| **Output tokens (est.)** | 908 | 27 | 33.6× more |
-| **Crawl output** | 147k-352k chars | 349-365 chars | ~500× more |
+| **Median latency (live)** | 5,477 ms (n=5) | 2,650 ms (n=6) | 2.1× slower |
+| **Output chars (live URLs, light tier)** | 3,628 (httpbin) – 136,650 (JP pref.) | 103–140 | See per-URL below |
+| **Crawl output (depth 2)** | 147k–352k chars | 349–365 chars | ~500× more |
 | **SSRF protection** | ✅ Full | ❌ None (file:// allowed) | — |
 | **Built-in crawl** | ✅ BFS + priority scoring | ❌ Manual implementation | — |
 | **MCP server** | ✅ stdio | ❌ | — |
 | **License** | MIT | BSD-3-Clause | — |
 
+> **Reading the numbers:** pagehaul light tier succeeds on 5 of 10 Phase 1 URLs (4 FAIL on mock/spa endpoints and 1 on Hacker News). Competitor C succeeds on all 10. Latency and output medians are computed only over successful live-URL runs. Output varies enormously by page size (15 chars for base64 redirect → 136k chars for JP prefectures) — single-number summaries are misleading; see the per-URL table below.
+
 ### Timing Profiles (live URLs only)
 
-| Tool | Count | Median | Mean | Min | Max |
-|------|-------|--------|------|-----|-----|
-| pagehaul | 13 | 5,521 ms | 6,274 ms | 5,344 ms | 11,416 ms |
-| Competitor C | 14 | 2,314 ms | 2,352 ms | 1,269 ms | 3,676 ms |
+| Tool | Tiers | Count | Median | Mean | Min | Max |
+|------|-------|-------|--------|------|-----|-----|
+| pagehaul | light + ultralight | 13 | 5,521 ms | 6,274 ms | 5,344 ms | 11,416 ms |
+| Competitor C | Fetcher | 14 | 2,314 ms | 2,352 ms | 1,269 ms | 3,676 ms |
 
-> **Note:** Competitor C is ~2.4× faster on raw wall-clock time. This is expected — Competitor C uses curl_cffi (C library) while pagehaul uses Node.js fetch with Readability extraction, markdown conversion, and SSRF validation on every URL. The time difference reflects feature scope, not inefficiency.
+> **Note:** Competitor C is ~2.1× faster on raw wall-clock time. This is expected — Competitor C uses curl_cffi (C library) while pagehaul uses Node.js fetch with Readability extraction, markdown conversion, and SSRF validation on every URL. The time difference reflects feature scope, not inefficiency.
 
 ### Content Output Comparison
+
+> The table below shows one representative URL per size class. Output varies by 10,000× across URLs — no single ratio captures the gap. The crawl comparison (Phase 2) is the most apples-to-apples test since both tools process the same page set.
 
 | URL | Type | pagehaul chars | Competitor C chars | pagehaul tokens | Competitor C tokens |
 |-----|------|---------------|-----------------|-----------------|------------------|
@@ -43,7 +46,7 @@
 | URL8 base64 | live | 15 | 121 | 4 | 30 |
 | URL10 JP prefectures | live | 136,650 | 140 | 34,163 | 35 |
 
-> **Critical note on Competitor C `r.text`:** Competitor C's `.text` property returns a TextHandler with minimal content (~100 chars). The full HTML is in `.html_content`, and extracted text is in `.get_all_text()`. The Phase 1 numbers above use `.text` — they underrepresent Competitor C's actual output. Competitor C's `.html_content` returns full HTML comparable to pagehaul's HTML output.
+> **Critical note on Competitor C `r.text`:** Competitor C's `.text` property returns a TextHandler with minimal content (~100 chars). The full HTML is in `.html_content`, and extracted text is in `.get_all_text()`. The Phase 1 numbers above use `.text` — they underrepresent Competitor C's actual output. Phase 3 below tests Competitor C's other format accessors (text, html, body, dict) which produce 3,902–19,055 chars — 30–180× more than Phase 1's `.text` alone.
 
 ### Phase 1: Full URL Matrix (pagehaul light vs Competitor C Fetcher)
 
