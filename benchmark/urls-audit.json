@@ -6,7 +6,10 @@
     "network_type": "live",
     "content_recall": {
       "expected_heading": "Herman Melville - Moby-Dick",
-      "expected_strings": ["Herman Melville", "Moby-Dick"]
+      "expected_strings": [
+        "Herman Melville",
+        "Moby-Dick"
+      ]
     }
   },
   {
@@ -16,7 +19,11 @@
     "network_type": "live",
     "content_recall": {
       "expected_heading": "Web scraping",
-      "expected_strings": ["Web scraping", "Spider (computing)", "Web crawler"]
+      "expected_strings": [
+        "Web scraping",
+        "Spider (computing)",
+        "Web crawler"
+      ]
     }
   },
   {
@@ -26,18 +33,23 @@
     "network_type": "live",
     "content_recall": {
       "expected_heading": "Hacker News",
-      "expected_strings": ["Hacker News", "new | past | comments | ask | show | jobs | submit"]
+      "expected_strings": [
+        "Hacker News",
+        "new | past | comments | ask | show | jobs | submit"
+      ]
     }
   },
   {
     "index": 4,
-    "url": "__MOCK__/spa",
+    "url": "http://127.0.0.1:36195/spa",
     "description": "SPA/JS-heavy — content injected via <script>, impit/fetch can't see it",
     "network_type": "mock",
     "mock_endpoint": "/spa",
     "content_recall": {
       "expected_heading": null,
-      "expected_strings": ["rendered content"],
+      "expected_strings": [
+        "rendered content"
+      ],
       "note": "JS-rendered text; HTTP tiers should see empty/minimal, browser tiers see rendered"
     }
   },
@@ -57,7 +69,7 @@
   },
   {
     "index": 7,
-    "url": "__MOCK__/edge/large-fetch",
+    "url": "http://127.0.0.1:36195/edge/large-fetch",
     "description": ">50MB body — triggers MAX_BODY_SIZE fetch cap",
     "network_type": "mock",
     "mock_endpoint": "/edge/large-fetch",
@@ -72,13 +84,15 @@
   },
   {
     "index": 9,
-    "url": "__MOCK__/spa",
+    "url": "http://127.0.0.1:36195/spa",
     "description": "Ad-heavy mock — JS-rendered content + nav/sidebar bloat",
     "network_type": "mock",
     "mock_endpoint": "/spa",
     "content_recall": {
       "expected_heading": null,
-      "expected_strings": ["rendered content"],
+      "expected_strings": [
+        "rendered content"
+      ],
       "note": "Same SPA endpoint; tests HTTP-tier handling of JS-heavy pages"
     }
   },
@@ -89,7 +103,11 @@
     "network_type": "live",
     "content_recall": {
       "expected_heading": "Prefectures of Japan",
-      "expected_strings": ["Prefectures of Japan", "Hokkaido", "Tokyo"]
+      "expected_strings": [
+        "Prefectures of Japan",
+        "Hokkaido",
+        "Tokyo"
+      ]
     }
   }
 ]

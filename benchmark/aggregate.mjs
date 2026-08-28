@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
 /**
- * Aggregation + Feature Matrix for pagehaul vs Scrapling audit.
+ * Aggregation + Feature Matrix for pagehaul vs Competitor C audit.
  *
  * Reads all result JSONs from benchmark/results/, merges into unified
  * comparison tables, and writes benchmark/results/aggregate.json.
@@ -58,7 +58,7 @@ function aggregatePhase1(results) {
     grouped[key].push(r);
   }
 
-  // Build comparison: for each URL, compare pagehaul tiers vs Scrapling Fetcher
+  // Build comparison: for each URL, compare pagehaul tiers vs Competitor C Fetcher
   const urls = new Map(); // url_index → { url, network_type, tools: { tool: { tier: stats } } }
   for (const [key, runs] of Object.entries(grouped)) {
     const [tool, urlIdx, tier] = key.split("|");
@@ -221,7 +221,7 @@ function aggregateFormats(results) {
 // ─── Timing profiles ──────────────────────────────────────────────────────
 
 function timingProfiles(phase1) {
-  const profiles = { pagehaul: {}, scrapling: {} };
+  const profiles = { pagehaul: {}, competitor: {} };
 
   for (const r of phase1) {
     if (r.phase !== 1 || r.edge_case) continue;
@@ -296,8 +296,8 @@ function resourceComparison(results) {
   const pagehaul = results.filter(
     (r) => r.tool === "pagehaul" && r.success && r.rusage?.ru_maxrss_kb > 0,
   );
-  const scrapling = results.filter(
-    (r) => r.tool === "scrapling" && r.success && r.rusage?.ru_maxrss_kb > 0,
+  const competitor = results.filter(
+    (r) => r.tool === "competitor" && r.success && r.rusage?.ru_maxrss_kb > 0,
   );
 
   const profile = (arr) => {
@@ -312,7 +312,7 @@ function resourceComparison(results) {
 
   return {
     pagehaul: profile(pagehaul),
-    scrapling: profile(scrapling),
+    competitor: profile(competitor),
     note: "ru_maxrss may return 0 on WSL2 — RSS data is best-effort",
   };
 }
@@ -325,265 +325,265 @@ function featureMatrix() {
     {
       feature: "Language",
       pagehaul: "Node.js (ESM)",
-      scrapling: "Python",
+      competitor: "Python",
       category: "core",
     },
     {
       feature: "License",
       pagehaul: "MIT",
-      scrapling: "BSD-3-Clause",
+      competitor: "BSD-3-Clause",
       category: "core",
     },
     {
       feature: "Total npm/pip deps",
       pagehaul: "8 runtime",
-      scrapling: "~15+ (curl_cffi, parsel, fastselect, etc.)",
+      competitor: "~15+ (curl_cffi, parsel, fastselect, etc.)",
       category: "core",
     },
     {
       feature: "Minimum RAM",
       pagehaul: "~70-120MB idle",
-      scrapling: "~50-80MB idle",
+      competitor: "~50-80MB idle",
       category: "core",
     },
     {
       feature: "Browser tiers",
       pagehaul: "4 tiers (ultralight→light→balanced→heavy)",
-      scrapling: "1 mode (HTTP only, Fetcher class)",
+      competitor: "1 mode (HTTP only, Fetcher class)",
       category: "tiers",
     },
     {
       feature: "Auto-escalation",
       pagehaul: "Yes (auto tier selects optimal)",
-      scrapling: "No",
+      competitor: "No",
       category: "tiers",
     },
     {
       feature: "HTTP backend",
       pagehaul: "fetch (Node native)",
-      scrapling: "curl_cffi (impersonation capable)",
+      competitor: "curl_cffi (impersonation capable)",
       category: "fetch",
     },
     {
       feature: "TLS impersonation",
       pagehaul: "No (standard TLS)",
-      scrapling: "Yes (curl_cffi BrowserTransport)",
+      competitor: "Yes (curl_cffi BrowserTransport)",
       category: "fetch",
     },
     {
       feature: "Built-in crawl",
       pagehaul: "Yes (BFS + priority scoring)",
-      scrapling: "No (manual implementation required)",
+      competitor: "No (manual implementation required)",
       category: "crawl",
     },
     {
       feature: "Crawl depth control",
       pagehaul: "Yes (--max-hops)",
-      scrapling: "N/A (manual)",
+      competitor: "N/A (manual)",
       category: "crawl",
     },
     {
       feature: "Domain authority scoring",
       pagehaul: "Yes (scoreUrl: 40% keywords + 30% depth + 30% authority)",
-      scrapling: "N/A (manual)",
+      competitor: "N/A (manual)",
       category: "crawl",
     },
     {
       feature: "SSRF protection",
       pagehaul: "Full (ssrf.mjs: blocks loopback, IPv6, metadata, file URIs)",
-      scrapling: "None (file:///etc/passwd succeeds)",
+      competitor: "None (file:///etc/passwd succeeds)",
       category: "security",
     },
     {
       feature: "URL redaction in logs",
       pagehaul: "Yes (redactUrl for all logged URLs)",
-      scrapling: "No",
+      competitor: "No",
       category: "security",
     },
     {
       feature: "Secret management",
       pagehaul: "Env vars only, never in code/logs",
-      scrapling: "Env vars (user responsibility)",
+      competitor: "Env vars (user responsibility)",
       category: "security",
     },
     {
       feature: "CORS / X-Frame protection",
       pagehaul: "DOMPurify on HTML output",
-      scrapling: "No (raw HTML returned)",
+      competitor: "No (raw HTML returned)",
       category: "security",
     },
     {
       feature: "Cookie jar",
       pagehaul: "Yes (toggleable, multi-user isolation)",
-      scrapling: "No (stateless)",
+      competitor: "No (stateless)",
       category: "fetch",
     },
     {
       feature: "Redirect following",
       pagehaul: "Yes (with SSRF re-validation per hop)",
-      scrapling: "Yes (curl_cffi default)",
+      competitor: "Yes (curl_cffi default)",
       category: "fetch",
     },
     {
       feature: "Proxy support",
       pagehaul: "Yes (rotator, adaptive strategy)",
-      scrapling: "Yes (via requests.Session proxy)",
+      competitor: "Yes (via requests.Session proxy)",
       category: "fetch",
     },
     {
       feature: "Stealth / anti-detection",
       pagehaul: "Yes (canvas, WebGL, AudioContext noise)",
-      scrapling: "Yes (curl_cffi TLS impersonation)",
+      competitor: "Yes (curl_cffi TLS impersonation)",
       category: "stealth",
     },
     {
       feature: "Ad-block / tracker blocking",
       pagehaul: "Yes (16k domain blocklist, Peter Lowe's List)",
-      scrapling: "No",
+      competitor: "No",
       category: "content",
     },
     {
       feature: "Readability extraction",
       pagehaul: "Yes (worker thread, 10s timeout)",
-      scrapling: "No (raw HTML or manual parsing)",
+      competitor: "No (raw HTML or manual parsing)",
       category: "content",
     },
     {
       feature: "Markdown output",
       pagehaul: "Yes (turndown, lazy-loaded)",
-      scrapling: "Requires scrapling[rag] extra (markdownify)",
+      competitor: "Requires competitor[rag] extra (markdownify)",
       category: "output",
     },
     {
       feature: "Citation output",
       pagehaul: "Yes (deduped references footer)",
-      scrapling: "No",
+      competitor: "No",
       category: "output",
     },
     {
       feature: "JSON structured output",
       pagehaul: "Yes (--format=json)",
-      scrapling: "Yes (r.as_dict or manual)",
+      competitor: "Yes (r.as_dict or manual)",
       category: "output",
     },
     {
       feature: "HTML output",
       pagehaul: "Yes (--format=html, DOMPurified)",
-      scrapling: "Yes (r.html_content)",
+      competitor: "Yes (r.html_content)",
       category: "output",
     },
     {
       feature: "Text output",
       pagehaul: "Yes (--format=text)",
-      scrapling: "Yes (r.get_all_text())",
+      competitor: "Yes (r.get_all_text())",
       category: "output",
     },
     {
       feature: "CLI interface",
       pagehaul: "Yes (scrape.mjs + CLI wrapper)",
-      scrapling: "No (library only, Python API)",
+      competitor: "No (library only, Python API)",
       category: "interface",
     },
     {
       feature: "MCP server",
       pagehaul: "Yes (JSON-RPC 2.0 over stdio)",
-      scrapling: "No",
+      competitor: "No",
       category: "interface",
     },
     {
       feature: "HTTP server mode",
       pagehaul: "Yes (serve.mjs, default 127.0.0.1)",
-      scrapling: "No",
+      competitor: "No",
       category: "interface",
     },
     {
       feature: "Config file",
       pagehaul: "Yes (scrape.config.json > ~/.scrape/config.json > defaults)",
-      scrapling: "No (code-only configuration)",
+      competitor: "No (code-only configuration)",
       category: "interface",
     },
     {
       feature: "Format validation before fetch",
       pagehaul: "Yes (fail-fast on invalid format/tier)",
-      scrapling: "N/A",
+      competitor: "N/A",
       category: "robustness",
     },
     {
       feature: "Memory budget enforcement",
       pagehaul: "Yes (2.7GB limit, canAdmitBrowser hysteresis)",
-      scrapling: "No",
+      competitor: "No",
       category: "robustness",
     },
     {
       feature: "Worker thread isolation",
       pagehaul: "Yes (readability in worker, 10s timeout)",
-      scrapling: "No",
+      competitor: "No",
       category: "robustness",
     },
     {
       feature: "Session management",
       pagehaul: "Yes (TTL sweep, LRU eviction, error scoring)",
-      scrapling: "No",
+      competitor: "No",
       category: "robustness",
     },
     {
       feature: "Circuit breaker",
       pagehaul: "Yes (engine tier fallback)",
-      scrapling: "No",
+      competitor: "No",
       category: "robustness",
     },
     {
       feature: "Content size limits",
       pagehaul: "Yes (MAX_BODY_SIZE constant)",
-      scrapling: "No (loads everything)",
+      competitor: "No (loads everything)",
       category: "robustness",
     },
     {
       feature: "Concurrent scraping",
       pagehaul: "Yes (semaphore-based)",
-      scrapling: "Yes (manual threading/multiprocessing)",
+      competitor: "Yes (manual threading/multiprocessing)",
       category: "concurrency",
     },
     {
       feature: "Warm browser pool",
       pagehaul: "Yes (reuse Chromium instances)",
-      scrapling: "N/A",
+      competitor: "N/A",
       category: "concurrency",
     },
     {
       feature: "XHR capture",
       pagehaul: "Yes (xhr-capture.mjs, 50-response cap)",
-      scrapling: "No",
+      competitor: "No",
       category: "content",
     },
     {
       feature: "Content pruning",
       pagehaul: "Yes (nav/footer/aside stripping + fallback)",
-      scrapling: "No",
+      competitor: "No",
       category: "content",
     },
     {
       feature: "Edge case: empty body",
       pagehaul: "Handled (Phase 1 E1)",
-      scrapling: "Handled (Phase 1 E1)",
+      competitor: "Handled (Phase 1 E1)",
       category: "edge_cases",
     },
     {
       feature: "Edge case: SSRF file URI",
       pagehaul: "BLOCKED (Phase 1 E8)",
-      scrapling: "ALLOWED (Phase 1 E8 — no protection)",
+      competitor: "ALLOWED (Phase 1 E8 — no protection)",
       category: "edge_cases",
     },
     {
       feature: "Edge case: redirect chain",
       pagehaul: "Followed (Phase 1 E4)",
-      scrapling: "Followed (Phase 1 E4)",
+      competitor: "Followed (Phase 1 E4)",
       category: "edge_cases",
     },
     {
       feature: "Edge case: large response >50MB",
       pagehaul: "Handled (Phase 1 E2)",
-      scrapling: "Handled (Phase 1 E2)",
+      competitor: "Handled (Phase 1 E2)",
       category: "edge_cases",
     },
   ];
@@ -593,7 +593,7 @@ function featureMatrix() {
 
 function cveVerification(results) {
   // From Task 2: curl_cffi 0.16.2 installed, CVE-2026-33752 fixed in >= 0.15.0
-  // Scrapling pins: "curl_cffi>=0.8.58b17,<1.0.0"
+  // Competitor C pins: "curl_cffi>=0.8.58b17,<1.0.0"
   // Installed: 0.16.2
   return {
     cve_id: "CVE-2026-33752",
@@ -601,7 +601,7 @@ function cveVerification(results) {
     affected_range: "< 0.15.0",
     installed_version: "0.16.2",
     status: "PATCHED",
-    scrapling_pin: "curl_cffi>=0.8.58b17,<1.0.0",
+    competitor_pin: "curl_cffi>=0.8.58b17,<1.0.0",
     pagehaul_impact: "Not affected (uses Node.js fetch, not curl_cffi)",
     verification:
       "Installed version 0.16.2 is above the fix threshold of 0.15.0",
@@ -647,13 +647,13 @@ function main() {
       generated: new Date().toISOString(),
       result_files: results.length,
       machine: "AMD Ryzen 5 3500U, 4GB RAM, WSL2 Linux, Node v24.16.0",
-      tools: { pagehaul: "latest (src/)", scrapling: "0.4.15 (pip)" },
+      tools: { pagehaul: "latest (src/)", competitor: "0.4.15 (pip)" },
       methodology:
         "7 iterations with warmup discard, MAD for spread, child-process isolation",
       known_limitations: [
-        "Scrapling Phase 1 uses r.text (TextHandler, minimal content ~100 chars); r.html_content or r.get_all_text() return full content",
-        "Scrapling crawl output is r.get_all_text() — returns extracted text only, not full HTML (349 chars for Wikipedia)",
-        "pagehaul mock URLs (4, 7, 9) failed because mock server port changed between pagehaul and Scrapling runs",
+        "Competitor C Phase 1 uses r.text (TextHandler, minimal content ~100 chars); r.html_content or r.get_all_text() return full content",
+        "Competitor C crawl output is r.get_all_text() — returns extracted text only, not full HTML (349 chars for Wikipedia)",
+        "pagehaul mock URLs (4, 7, 9) failed because mock server port changed between pagehaul and Competitor C runs",
         "ru_maxrss returns 0 on WSL2 — RSS data is best-effort only",
         "E5-E7 SSRF tests: 'blocked' means connection refused/timeout (no server listening), not actual SSRF protection",
       ],

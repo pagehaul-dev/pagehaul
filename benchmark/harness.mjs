@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
 /**
- * Cross-tool measurement harness for pagehaul vs Scrapling audit.
+ * Cross-tool measurement harness for pagehaul vs Competitor C audit.
  *
  * Provides child-process isolation, wait4/ru_maxrss peak RSS tracking,
  * n=7 MAD retry, and safe filename writing.
@@ -52,13 +52,13 @@ export function collectFingerprint() {
     fp.python_version = "not installed";
   }
   try {
-    fp.scrapling_version = execFileSync(
+    fp.competitor_version = execFileSync(
       "python3",
-      ["-c", "import importlib.metadata as m; print(m.version('scrapling'))"],
+      ["-c", "import importlib.metadata as m; print(m.version('competitor'))"],
       { encoding: "utf8" },
     ).trim();
   } catch {
-    fp.scrapling_version = "not installed";
+    fp.competitor_version = "not installed";
   }
   try {
     fp.curl_cffi_version = execFileSync(

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // SPDX-License-Identifier: MIT
 /**
- * Browser-tier comparison: pagehaul (Chromium/Firefox) vs Scrapling (curl_cffi).
+ * Browser-tier comparison: pagehaul (Chromium/Firefox) vs Competitor C (curl_cffi).
  *
  * Runs when Chromium is available. Falls back to skip with explanation.
  * Measures: latency, RSS delta, output quality across tiers.
@@ -82,7 +82,7 @@ async function main() {
     console.log("Install: sudo apt install chromium-browser");
     console.log("Or set CHROMIUM_PATH in .env");
     console.log(
-      "\nTo test HTTP-only comparison, use run-pagehaul.mjs + run-scrapling-phase1.mjs",
+      "\nTo test HTTP-only comparison, use run-pagehaul.mjs + run-competitor-phase1.mjs",
     );
     process.exit(0);
   }

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT
 """
-Scrapling benchmark runner — iterates mode×URL matrix via harness.
+Competitor C benchmark runner — iterates mode×URL matrix via harness.
 
 Usage:
-    source benchmark/.scrapling-env.sh
-    python3 benchmark/run-scrapling.py --phase=1 --urls=1-10 --modes=Fetcher
+    source benchmark/.competitor-env.sh
+    python3 benchmark/run-competitor.py --phase=1 --urls=1-10 --modes=Fetcher
 """
 
 import json
@@ -49,7 +49,7 @@ def main():
     url_end = int(end_str)
     url_indices = list(range(url_start, url_end + 1))
 
-    print(f"Phase {phase} — Scrapling")
+    print(f"Phase {phase} — Competitor C")
     print(f"URLs: {url_indices}")
     print(f"Modes: {modes}")
 
@@ -77,7 +77,7 @@ def main():
             if RESULTS_DIR.exists():
                 existing = [f.name for f in RESULTS_DIR.iterdir()]
                 skip = any(
-                    f.startswith("scrapling-phase1-")
+                    f.startswith("competitor-phase1-")
                     and f"{url_idx}-{mode}" in f
                     for f in existing
                 )
@@ -88,31 +88,31 @@ def main():
 
             print(f"  RUN  {config_key} ({mode} x URL {url_idx}) ...")
 
-            # Build Scrapling command
-            # Use python3 -c to run Scrapling Fetcher
-            scrapling_code = f"""
+            # Build Competitor C command
+            # Use python3 -c to run Competitor C Fetcher
+            competitor_code = f"""
 import json, sys
 from scrapling import Fetcher
-f = Fetcher(auto_match=False)
+f = Fetcher()
 r = f.get("{url}")
 print(json.dumps({{
     "status": r.status,
-    "text_length": len(r.text) if hasattr(r, 'text') else 0,
+    "text_length": len(r.html_content) if hasattr(r, 'html_content') else 0,
     "body_length": len(r.body) if hasattr(r, 'body') else 0,
-    "text": r.text[:50000] if hasattr(r, 'text') else "",
-    "body": r.body[:50000] if hasattr(r, 'body') else "",
+    "text": str(r.html_content)[:50000] if hasattr(r, 'html_content') else "",
+    "body": r.body[:50000] if hasattr(r, 'body') else b"",
     "url": str(r.url) if hasattr(r, 'url') else "{url}",
 }}))
 """
             result = bench_run(
-                ["python3", "-c", scrapling_code],
+                ["python3", "-c", competitor_code],
                 iterations=5,
                 discard_warmup=1,
                 timeout=60,
             )
 
             # Attach metadata
-            result["tool"] = "scrapling"
+            result["tool"] = "competitor"
             result["phase"] = phase
             result["url_index"] = url_idx
             result["url"] = url
@@ -121,7 +121,7 @@ print(json.dumps({{
             result["content_recall"] = url_entry.get("content_recall")
             result["content_recall_check"] = "deferred_to_aggregate"
 
-            path = write_result("scrapling", phase, url_idx, mode, result)
+            path = write_result("competitor", phase, url_idx, mode, result)
             print(
                 f"  DONE {config_key}: "
                 f"{result['timing']['median_ms']}ms "
