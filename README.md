@@ -142,6 +142,9 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 | **CLI + HTTP + MCP** | ✅ All three | HTTP + MCP | Library only | Library only | CLI + MCP |
 | **Runs on phone** | ✅ (Termux) | ❌ | ❌ | ❌ | ❌ |
 | **API key needed** | No | Yes (cloud) | No | No | No |
+| **Adaptive proxy rotation** | ✅ Adaptive (EMA) + round-robin | Limited | ❌ Round-robin | ❌ | N/A |
+| **WAF detection** | ✅ 6 engines (Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX) | ❌ | ❌ | ❌ | N/A |
+| **Error-based session health** | ✅ Error scoring + auto-retirement | ❌ | ❌ | ❌ | N/A |
 
 **When to use pagehaul:** Self-hosted AI agent scraping, privacy-sensitive data, resource-constrained environments ($5 VPS, Android/Termux), anywhere you need SSRF protection and auto-escalation without cloud dependency. Best choice when you need clean, LLM-ready output from any URL.
 
@@ -237,6 +240,8 @@ pagehaul is a web scraping tool built for untrusted URLs. Every request passes t
 - **URL redaction** — credentials and tokens stripped from all logs and error messages
 - **No eval** — zero dynamic code execution anywhere in the codebase
 - **Session isolation** — set `PAGEHAUL_COOKIE_JAR_ENABLE=0` when running as a multi-user server to prevent cross-user cookie leakage
+- **Defense-in-depth SSRF** — NUL byte stripping prevents null-byte path truncation attacks; DNS caching with TTL prevents DNS rebinding during redirect chains
+- **Session retirement** — sessions earn an error score on each failure (`markBad`) and auto-retire at threshold (default: 3), preventing poisoned sessions from re-entering the browser pool
 
 See [SECURITY.md](SECURITY.md) for the full threat model and session trust boundaries.
 
@@ -305,7 +310,7 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 |-----|-------------|
 | [QUICKSTART.md](QUICKSTART.md) | ⚡ First scrape in 30 seconds |
 | [docs/ADVANCED-USAGE.md](docs/ADVANCED-USAGE.md) | 🔬 Advanced usage and configuration patterns |
-| [docs/API.md](docs/API.md) | 📖 Programmatic API reference (30 symbols, 17 export statements) |
+| [docs/API.md](docs/API.md) | 📖 Programmatic API reference (14 symbols, 10 export statements) |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | ⚙️ Config file options and precedence |
 | [docs/PROXY.md](docs/PROXY.md) | 🌐 Proxy setup and rotation |
 | [docs/BROWSERS.md](docs/BROWSERS.md) | 🖥️ Browser detection and selection |
@@ -314,6 +319,7 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 | [CHANGELOG.md](CHANGELOG.md) | 📋 Version history and changes |
 | [docs/MCP.md](docs/MCP.md) | 🤖 MCP server setup for AI agents |
 | [SECURITY.md](SECURITY.md) | 🛡️ Threat model and mitigations |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 🤝 Community standards |
 | [COMPATIBILITY.md](COMPATIBILITY.md) | 🔄 Backward compatibility policy |
 | [docs/MIGRATION.md](docs/MIGRATION.md) | 📝 v1.0 migration guide |
 | [docs/migration/README.md](docs/migration/README.md) | 🔄 Migration guides from competing tools |
