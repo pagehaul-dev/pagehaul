@@ -1,16 +1,14 @@
-# pagehaul — Lightweight Web Scraper CLI for AI Agents
+# pagehaul — Self-Hosted Web Scraper CLI with MCP Server for AI Agents
 
 <p align="center">
   <img src="assets/cover/pagehaul-readme-cover.png" alt="pagehaul — lightweight web scraper CLI" width="600" loading="lazy">
 </p>
 
-**A self-hosted web scraping CLI with a built-in [MCP server](https://modelcontextprotocol.io) for AI agents.**
+**8 dependencies. 2.7GB. One scraper.**
 
-**8 dependencies. ~70MB+ RAM. Runs on Android/Termux.**
+Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. Most pages resolve at plain HTTP; pagehaul auto-escalates to a headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit.
 
-pagehaul fetches any URL, renders JavaScript only when needed, and returns clean Markdown, HTML, or JSON. Four-tier auto-escalation starts with plain HTTP and escalates to a full browser only when a page's content fails a quality gate — most pages never need a browser.
-
-No cloud account. No API keys. No Docker.
+**4-tier auto-escalation · Built-in SSRF protection · Built-in MCP server**
 
 <p align="center">
   <a href="https://github.com/pagehaul-dev/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pagehaul-dev/pagehaul?style=social" alt="GitHub stars"></a>
@@ -27,30 +25,7 @@ No cloud account. No API keys. No Docker.
   <a href="https://github.com/pagehaul-dev/pagehaul/issues"><img src="https://img.shields.io/github/issues/pagehaul-dev/pagehaul?style=flat" alt="Issues"></a>
 </p>
 
-## Sponsors
-
-<!-- SPONSORS:BEGIN -->
-
-<p align="center">
-  <a href="https://instagram.com/zquare.design">
-    <img src="assets/sponsors/zquare-design.png"
-         alt="Zquare Design — Cover image and branding design"
-         width="400" loading="lazy">
-  </a>
-</p>
-
-<p align="center">
-  <em>Sponsored by <a href="https://instagram.com/zquare.design">Zquare Design</a>
-  <a href="https://instagram.com/zquare.design"><img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Instagram @zquare.design"></a> · <a href="SPONSORS.md">See all sponsors</a></em>
-</p>
-
-<!-- SPONSORS:END -->
-
-<p align="center">
-  <em>Want your logo here? <a href="https://github.com/sponsors/pagehaul-dev">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
-</p>
-
-**[Install](#install)** · **[Quick Start](#quick-start)** · **[For AI Agents](#for-ai-agents)** · **[Features](#features)** · **[Why pagehaul?](#why-pagehaul)** · **[How Auto-Tier Works](#how-auto-tier-works)** · **[Performance](#performance)** · **[Security](#security)** · **[CLI Reference](#cli-reference)** · **[FAQ](#faq)** · **[Sponsors](#sponsors)** · **[Roadmap](#roadmap)**
+**[Install](#-install)** · **[Quick Start](#quick-start)** · **[Features](#-features)** · **[Why pagehaul?](#why-pagehaul)** · **[Comparison](#how-does-pagehaul-compare--self-hosted-firecrawl--crawl4ai-alternative)** · **[How Auto-Tier Works](#-how-auto-tier-works)** · **[For AI Agents](#-for-ai-agents)** · **[Security](#-security)** · **[FAQ](#-faq)**
 
 ---
 
@@ -72,6 +47,8 @@ cd pagehaul/src && npm install && npm link
 
 > **npm:** `npm install -g pagehaul`
 
+---
+
 ## Quick Start
 
 **MCP server** — add to your Claude Code or Cursor config:
@@ -82,13 +59,13 @@ cd pagehaul/src && npm install && npm link
 
 ```bash
 # scrape any page — auto-detects the lightest tier that works
-node src/scrape.mjs scrape https://example.com
+pagehaul scrape https://example.com
 
 # structured extraction
-node src/scrape.mjs extract https://example.com --extract='title=h1|text, links=a|href'
+pagehaul extract https://example.com --extract='title=h1|text, links=a|href'
 
 # crawl with depth limit
-node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
+pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 ```
 
 ---
@@ -97,35 +74,46 @@ node src/scrape.mjs crawl https://example.com --crawl-depth=2 --crawl-max-pages=
 
 | Feature | Details |
 |---|---|
-| **4-tier auto-escalation** | HTTP → enhanced HTTP → headless → full browser. Starts lightest, escalates on quality gate failure. |
+| **Scrape any page with one command** | Auto-detects the lightest tier that works. Most pages resolve at plain HTTP — no browser needed. |
 | **8 runtime dependencies** | Minimal footprint. Installs in seconds, no Docker required. |
 | **Built-in MCP server** | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map` tools. One config line for AI agents. |
-| **SSRF protection** | DNS + IP classification, per-hop redirect validation, private IP blocking. |
-| **Structured extraction** | Multi-field CSS selectors via `--extract`. field=selector\|attr format. |
+| **SSRF protection** | [DNS + IP classification](SECURITY.md), per-hop redirect validation, private IP blocking, NUL byte defense. |
 | **Built-in web crawler** | Best-first crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume. |
-| **Proxy rotation** | File-based proxy lists with round-robin. HTTP and SOCKS5. |
-| **Multiple output formats** | Markdown (default), HTML, JSON. |
+| **Structured extraction** | Multi-field CSS selectors via `--extract`. field=selector\|attr format. |
+| **Proxy rotation** | 4 strategies: adaptive (EMA latency tracking), round-robin, weighted, random. HTTP and SOCKS5. |
+| **Multiple output formats** | Markdown (default), HTML, JSON, citation format (`text⟨n⟩` with deduplicated references). |
 | **Cross-platform** | Linux, macOS, Android/Termux (2.7GB RAM minimum). |
-| **Session persistence** | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction, `session-sweep`/`session-list` management. |
+| **Session persistence** | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction, error-score retirement. |
 | 🆕 **Shell completions** | Bash, Zsh, Fish tab completion via `pagehaul completions`. |
-| 🆕 **Structured error codes** | `SSRF_BLOCKED`, `INVALID_URL`, `BROWSER_POOL_EXHAUSTED`, `SESSION_IN_USE` — 28 machine-readable codes for AI agent retry logic. |
-| 🆕 **WAF detection** | Detects Cloudflare, Akamai, DataDome, Imperva, PerimeterX. Informational output, no false-positive escalation. |
-| 🆕 **Quality scoring** | Content quality assessment — score, SPA detection, login wall detection, CAPTCHA/Turnstile detection. |
+| 🆕 **Structured error codes** | `SSRF_BLOCKED`, `BROWSER_POOL_EXHAUSTED`, `SESSION_IN_USE` — 28 machine-readable codes for AI agent retry logic. |
+| 🆕 **WAF detection** | Detects Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5 BIG-IP, Sucuri, Barracuda. Informational, no false-positive escalation. |
+| 🆕 **Quality scoring** | Content quality score 0–100, SPA detection, login wall detection, CAPTCHA/Turnstile detection. |
 | 🆕 **Doctor diagnostics** | `pagehaul doctor` — checks Chromium, dependencies, environment health. |
+| 🆕 **Ad-blocklist** | 16k domains (Peter Lowe + Dan Pollock). O(depth) suffix matching. Disable: `PAGEHAUL_AD_BLOCK_DISABLE=1`. |
 
 ---
 
 ## Why pagehaul?
 
-Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 8 dependencies, and it runs on hardware you already own — a $5 VPS, a laptop, or your phone. Your data never leaves your device.
+Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 8 dependencies, and it runs on hardware you already own.
 
-**Only pagehaul decides *how* to scrape.** It starts as plain HTTP (~70MB+) and escalates to a headless browser only when a page's content fails a quality gate. Most pages never need a browser. You don't configure, tune, or babysit.
+**Why teams choose pagehaul:**
+
+- **Most pages never need a browser.** 4-tier auto-escalation starts at plain HTTP (~70MB) and escalates only when quality gates fail.
+- **Runs anywhere.** $5 VPS, laptop, Android/Termux. 2.7GB RAM minimum.
+- **MCP built in.** One config line — no Docker, no extra server.
+- **Security first.** SSRF protection, per-hop redirect validation, private IP blocking. Built for untrusted URLs.
+- **Clean output by default.** Markdown, HTML, JSON, or citation format. 16k domain ad-blocklist. Readability extraction.
+
+Built for self-hosted AI agents, privacy-sensitive scraping, and resource-constrained environments. Your data never leaves your device.
+
+**[Get started →](#-install)** · **[See how it compares →](#how-does-pagehaul-compare--self-hosted-firecrawl--crawl4ai-alternative)**
 
 ---
 
-## How Does pagehaul Compare?
+## How Does pagehaul Compare? — Self-Hosted Firecrawl / Crawl4AI Alternative
 
-*Last verified: August 2026. Sources: GitHub repos, npm, pyproject.toml, head-to-head benchmark audit.*
+*pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https://github.com/unclecode/crawl4ai) alternative. Last verified: August 2026. Sources: GitHub repos, npm, pyproject.toml, head-to-head benchmark audit.*
 
 | | pagehaul | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | Competitor C | [fastCRW](https://github.com/anthropics/fastcrw) |
 |---|---|---|---|---|---|
@@ -135,16 +123,18 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 | **License** | MIT | AGPL-3.0 | Apache-2.0 | BSD-3 | AGPL-3.0 |
 | **Built-in MCP** | ✅ [stdio](https://modelcontextprotocol.io) | ✅ SSE/HTTP | Docker only | Add-on | ✅ 6 tools |
 | **SSRF protection** | ✅ Full | ❌ | ❌ | ❌ | ✅ Full |
-| **Built-in crawl** | ✅ BFS + priority scoring | ✅ | ✅ | ❌ (manual) | ✅ |
+| **Built-in crawl** | ✅ Best-first + priority scoring | ✅ | ✅ | ❌ (manual) | ✅ |
 | **Output formats** | Markdown, HTML, JSON, Citation | Markdown, HTML | Markdown, HTML | Raw HTML, text, dict | Markdown, HTML |
 | **Content extraction** | Readability + ad-block + pruning | Basic | Basic | None (raw) | Basic |
 | **Auto-tier escalation** | ✅ HTTP→browser, quality-gated | ❌ | ❌ | ❌ | ❌ |
 | **CLI + HTTP + MCP** | ✅ All three | HTTP + MCP | Library only | Library only | CLI + MCP |
 | **Runs on phone** | ✅ (Termux) | ❌ | ❌ | ❌ | ❌ |
 | **API key needed** | No | Yes (cloud) | No | No | No |
-| **Adaptive proxy rotation** | ✅ Adaptive (EMA) + round-robin | Limited | ❌ Round-robin | ❌ | N/A |
-| **WAF detection** | ✅ 6 engines (Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX) | ❌ | ❌ | ❌ | N/A |
-| **Error-based session health** | ✅ Error scoring + auto-retirement | ❌ | ❌ | ❌ | N/A |
+| **Proxy rotation** | ✅ Adaptive (EMA) + round-robin + weighted + random | Limited | ❌ Round-robin | ❌ | N/A |
+| **WAF detection** | ✅ 9 engines (Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5, Sucuri, Barracuda) | ❌ | ❌ | ❌ | N/A |
+| **Session health** | ✅ Error scoring + auto-retirement | ❌ | ❌ | ❌ | N/A |
+| **Quality scoring** | ✅ Score 0–100 + SPA/login/CAPTCHA detection | ❌ | ❌ | ❌ | N/A |
+| **Citation format** | ✅ Token-efficient `text⟨n⟩` with deduplicated refs | ❌ | ❌ | ❌ | ❌ |
 
 **When to use pagehaul:** Self-hosted AI agent scraping, privacy-sensitive data, resource-constrained environments ($5 VPS, Android/Termux), anywhere you need SSRF protection and auto-escalation without cloud dependency. Best choice when you need clean, LLM-ready output from any URL.
 
@@ -155,6 +145,8 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 **When to use Competitor C:** You need TLS fingerprint impersonation (curl_cffi) for anti-detection, or Python-native HTTP scraping where raw speed matters more than content extraction.
 
 **When to use fastCRW:** You need a Rust binary with near-zero footprint and are okay with AGPL licensing.
+
+**[Get started →](#-install)** · **[See how it compares →](#why-pagehaul)**
 
 ---
 
@@ -223,27 +215,27 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 | **Runtime dependencies** | 8 |
 | **Idle RAM** | ~70-120MB |
 | **Minimum RAM** | 2.7GB (including OS) |
-| **Test coverage** | ~1,200 tests |
+| **Tests** | ~1,180 |
 | **License** | MIT |
 
 ---
 
 ## 🔒 Security
 
-pagehaul is a web scraping tool built for untrusted URLs. Every request passes through SSRF protection before any network call:
+pagehaul is built for untrusted URLs. Every request passes through SSRF protection before any network call. See [SECURITY.md](SECURITY.md) for the full threat model and session trust boundaries.
 
-- **DNS + IP classification** — blocks private IPs, link-local, cloud metadata endpoints (169.254.169.254)
-- **Per-hop redirect validation** — re-validates every redirect hop (no open redirect chains)
-- **File URI blocking** — `file:///etc/passwd` and similar URIs are rejected (verified against competitors)
-- **Timing-safe auth** — Bearer token comparison uses `crypto.timingSafeEqual`
-- **Input validation** — all URLs, paths, and extract specs validated at system boundaries
-- **URL redaction** — credentials and tokens stripped from all logs and error messages
-- **No eval** — zero dynamic code execution anywhere in the codebase
-- **Session isolation** — set `PAGEHAUL_COOKIE_JAR_ENABLE=0` when running as a multi-user server to prevent cross-user cookie leakage
-- **Defense-in-depth SSRF** — NUL byte stripping prevents null-byte path truncation attacks; DNS caching with TTL prevents DNS rebinding during redirect chains
-- **Session retirement** — sessions earn an error score on each failure (`markBad`) and auto-retire at threshold (default: 3), preventing poisoned sessions from re-entering the browser pool
-
-See [SECURITY.md](SECURITY.md) for the full threat model and session trust boundaries.
+| Defense | What it does |
+|---|---|
+| [**SSRF protection**](SECURITY.md) | DNS + IP classification, private IP blocking, cloud metadata endpoint blocking (169.254.169.254) |
+| [**Per-hop redirect validation**](SECURITY.md) | Re-validates every redirect hop — no open redirect chains |
+| [**NUL byte defense**](SECURITY.md) | Strips null bytes to prevent path truncation attacks |
+| **DNS caching** | 5s TTL prevents DNS rebinding during redirect chains |
+| **File URI blocking** | `file:///etc/passwd` and similar URIs are rejected |
+| **Timing-safe auth** | Bearer token comparison uses `crypto.timingSafeEqual` |
+| **URL redaction** | Credentials and tokens stripped from all logs and error messages |
+| **No eval** | Zero dynamic code execution anywhere in the codebase |
+| **Session isolation** | `PAGEHAUL_COOKIE_JAR_ENABLE=0` prevents cross-user cookie leakage |
+| **Session retirement** | Sessions auto-retire on error threshold (default: 3 failures) |
 
 ---
 
@@ -294,11 +286,11 @@ No. pagehaul runs entirely on your device. There are no API keys, no subscriptio
 **Can I run this on Android?**
 pagehaul runs on Android via Termux. Setup requires `--no-sandbox` (disables Chromium sandboxing). Not recommended for scraping untrusted sites on mobile.
 
-**How does this compare to Firecrawl or crawl4ai?**
-Firecrawl is a cloud service with API rate limits and pricing tiers. crawl4ai is a Python library with heavier dependencies (34 runtime deps). It uses Docker for its MCP server. pagehaul has 8 runtime dependencies, installs in seconds, runs on a phone with 2.7GB RAM, and keeps all data local. No API keys required. See the [comparison table](#how-pagehaul-compares) for detailed specs.
+**How does this compare to Firecrawl or Crawl4AI?**
+Firecrawl is a cloud service with API rate limits and pricing tiers. Crawl4AI is a Python library with heavier dependencies (34 runtime deps). It uses Docker for its MCP server. pagehaul has 8 runtime dependencies, installs in seconds, runs on a phone with 2.7GB RAM, and keeps all data local. No API keys required. See the [comparison table](#how-does-pagehaul-compare-self-hosted-firecrawl--crawl4ai-alternative) for detailed specs.
 
 **Does it handle proxy rotation?**
-Yes. Create a text file with one proxy per line (HTTP or SOCKS5), pass `--proxy-list=proxies.txt`, and pagehaul rotates through them with round-robin. Zero configuration needed.
+Yes. pagehaul supports 4 proxy strategies: **adaptive** (EMA latency tracking, prefers fastest), **round-robin** (sequential cycling), **weighted** (proxy weight via URL fragment `#weight=N`), and **random**. Create a text file with one proxy per line (HTTP or SOCKS5), pass `--proxy-list=proxies.txt`. Default strategy is round-robin.
 
 More questions? See [docs/FAQ.md](docs/FAQ.md).
 
@@ -310,7 +302,7 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 |-----|-------------|
 | [QUICKSTART.md](QUICKSTART.md) | ⚡ First scrape in 30 seconds |
 | [docs/ADVANCED-USAGE.md](docs/ADVANCED-USAGE.md) | 🔬 Advanced usage and configuration patterns |
-| [docs/API.md](docs/API.md) | 📖 Programmatic API reference (14 symbols, 10 export statements) |
+| [docs/API.md](docs/API.md) | 📖 Programmatic API reference (32 symbols, 10 export statements) |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | ⚙️ Config file options and precedence |
 | [docs/PROXY.md](docs/PROXY.md) | 🌐 Proxy setup and rotation |
 | [docs/BROWSERS.md](docs/BROWSERS.md) | 🖥️ Browser detection and selection |
@@ -375,6 +367,8 @@ See the [GitHub Projects](https://github.com/pagehaul-dev/pagehaul/projects) boa
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architecture overview.
 
+---
+
 ## 📄 License
 
 MIT — see [LICENSE](LICENSE) for full terms.
@@ -384,6 +378,29 @@ This tool fetches URLs you provide. Users are responsible for complying with web
 ---
 
 **Enjoying pagehaul? [Give it a star ⭐](https://github.com/pagehaul-dev/pagehaul)** — one click, it's free, and it's how a solo project stays alive.
+
+---
+
+<!-- SPONSORS:BEGIN -->
+
+<p align="center">
+  <a href="https://instagram.com/zquare.design">
+    <img src="assets/sponsors/zquare-design.png"
+         alt="Zquare Design — Cover image and branding design"
+         width="400" loading="lazy">
+  </a>
+</p>
+
+<p align="center">
+  <em>Sponsored by <a href="https://instagram.com/zquare.design">Zquare Design</a>
+  <a href="https://instagram.com/zquare.design"><img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Instagram @zquare.design"></a> · <a href="SPONSORS.md">See all sponsors</a></em>
+</p>
+
+<!-- SPONSORS:END -->
+
+<p align="center">
+  <em>Want your logo here? <a href="https://github.com/sponsors/pagehaul-dev">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
+</p>
 
 ---
 
