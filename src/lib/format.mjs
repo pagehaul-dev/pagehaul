@@ -22,6 +22,10 @@ const MAX_TOKENS = Number.isFinite(_parsed) && _parsed >= 0 ? _parsed : 0; // 0 
 import { stripUrlCredentials as stripCredentials } from './ssrf.mjs';
 import { PagehaulError, FORMAT_INVALID } from './errors.mjs';
 
+// Shared MathML/SVG elements to strip (union of both strip lists)
+const _MATHML_SVG_ELEMENTS =
+  'math, maction, maligngroup, malignmark, menclose, merror, mfenced, mfrac, mglyph, mi, mlabeledtr, mmultiscripts, mn, mo, mover, mpadded, mphantom, mroot, mrow, ms, mspace, msqrt, mstyle, msub, msup, msubsup, mtable, mtd, mtext, mtr, munder, munderover, none, semantics, annotation, annotation-xml, svg, circle, clipPath, defs, desc, ellipse, feBlend, feColorMatrix, feComponentTransfer, feComposite, feConvolveMatrix, feDiffuseLighting, feDisplacementMap, feDistantLighting, feDropShadow, feFlood, feFuncA, feFuncB, feFuncG, feFuncR, feGaussianBlur, feImage, feMerge, feMergeNode, feMorphology, feOffset, fePointLight, feSpecularLighting, feSpotLight, feTile, feTurbulence, foreignObject, g, glyph, image, line, linearGradient, marker, mask, metadata, path, pattern, polygon, polyline, radialGradient, rect, stop, switch, text, textPath, tref, tspan, use, textarea, xmp, plaintext';
+
 // ─── Readability Worker Thread ────────────────────────────────────────────────
 // why: Readability blocks the event loop for up to 10s on large pages. Worker thread
 // enables true timeout enforcement — killing the thread, not just rejecting a promise.
@@ -136,11 +140,7 @@ function _preCleanHtml(html) {
   $('script, style, noscript').remove();
   // SEC: strip MathML/SVG foreign-content elements — same defense as cleanHtmlFrom$ post-pass.
   // Prevents mXSS vectors that survive to Readability output via foreign content parsing.
-  $(
-    'math, mtext, mtable, mglyph, ms, mi, mo, mn, semantics, annotation, ' +
-      'menclose, munder, mover, munderover, msup, msub, msubsup, ' +
-      'svg, foreignObject, textarea, xmp, plaintext',
-  ).remove();
+  $(_MATHML_SVG_ELEMENTS).remove();
   return $.html();
 }
 
@@ -326,12 +326,7 @@ function cleanHtmlFrom$({ html }) {
   // sanitize these (mXSS bypass: math/mtext/svg nesting mutates textarea content such
   // that <a href="javascript:"> survives to output). pagehaul is a text scraper; these
   // elements are never needed in markdown/HTML output.
-  $parsed(
-    'math, mtext, mtable, mglyph, ms, mi, mo, mn, semantics, annotation, ' +
-      'menclose, munder, mover, munderover, msup, msub, msubsup, ' +
-      'svg, foreignObject, ' +
-      'textarea, xmp, plaintext',
-  ).remove();
+  $parsed(_MATHML_SVG_ELEMENTS).remove();
   $parsed('*').each((_, el) => {
     for (const attr of Object.keys(el.attribs || {})) {
       if (attr.startsWith('on')) $parsed(el).removeAttr(attr);
