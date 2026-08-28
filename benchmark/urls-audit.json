@@ -1,0 +1,113 @@
+[
+  {
+    "index": 1,
+    "url": "https://httpbin.org/html",
+    "description": "Minimal HTML (Moby-Dick excerpt)",
+    "network_type": "live",
+    "content_recall": {
+      "expected_heading": "Herman Melville - Moby-Dick",
+      "expected_strings": [
+        "Herman Melville",
+        "Moby-Dick"
+      ]
+    }
+  },
+  {
+    "index": 2,
+    "url": "https://en.wikipedia.org/wiki/Web_scraping",
+    "description": "Wikipedia — content-rich article",
+    "network_type": "live",
+    "content_recall": {
+      "expected_heading": "Web scraping",
+      "expected_strings": [
+        "Web scraping",
+        "Spider (computing)",
+        "Web crawler"
+      ]
+    }
+  },
+  {
+    "index": 3,
+    "url": "https://news.ycombinator.com",
+    "description": "Hacker News — compact, nav-heavy",
+    "network_type": "live",
+    "content_recall": {
+      "expected_heading": "Hacker News",
+      "expected_strings": [
+        "Hacker News",
+        "new | past | comments | ask | show | jobs | submit"
+      ]
+    }
+  },
+  {
+    "index": 4,
+    "url": "http://127.0.0.1:36195/spa",
+    "description": "SPA/JS-heavy — content injected via <script>, impit/fetch can't see it",
+    "network_type": "mock",
+    "mock_endpoint": "/spa",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "rendered content"
+      ],
+      "note": "JS-rendered text; HTTP tiers should see empty/minimal, browser tiers see rendered"
+    }
+  },
+  {
+    "index": 5,
+    "url": "https://httpbin.org/redirect/3",
+    "description": "3-hop redirect chain",
+    "network_type": "live",
+    "content_recall": null
+  },
+  {
+    "index": 6,
+    "url": "https://httpbin.org/status/403",
+    "description": "403 Forbidden — error status",
+    "network_type": "live",
+    "content_recall": null
+  },
+  {
+    "index": 7,
+    "url": "http://127.0.0.1:36195/edge/large-fetch",
+    "description": ">50MB body — triggers MAX_BODY_SIZE fetch cap",
+    "network_type": "mock",
+    "mock_endpoint": "/edge/large-fetch",
+    "content_recall": null
+  },
+  {
+    "index": 8,
+    "url": "https://httpbin.org/base64/aGVsbG8gd29ybGQ=",
+    "description": "Base64-encoded response",
+    "network_type": "live",
+    "content_recall": null
+  },
+  {
+    "index": 9,
+    "url": "http://127.0.0.1:36195/spa",
+    "description": "Ad-heavy mock — JS-rendered content + nav/sidebar bloat",
+    "network_type": "mock",
+    "mock_endpoint": "/spa",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "rendered content"
+      ],
+      "note": "Same SPA endpoint; tests HTTP-tier handling of JS-heavy pages"
+    }
+  },
+  {
+    "index": 10,
+    "url": "https://en.wikipedia.org/wiki/List_of_Japanese_prefectures",
+    "description": "Crawl frontier stress — 10K+ links, capped at maxPagesCap: 200",
+    "network_type": "live",
+    "content_recall": {
+      "expected_heading": "Prefectures of Japan",
+      "expected_strings": [
+        "Prefectures of Japan",
+        "Hokkaido",
+        "Tokyo"
+      ]
+    }
+  }
+]

@@ -100,6 +100,59 @@ const DEFAULT_ROUTES = {
     res.writeHead(302, { location: 'http://127.0.0.1/admin' });
     res.end();
   },
+
+  // ─── SPA / JS-heavy (auto-tier escalation test) ───────────────────────
+  '/spa': (req, res) =>
+    respond(
+      res,
+      200,
+      'text/html',
+      `<!DOCTYPE html>
+<html><head><title>SPA Test</title></head>
+<body>
+<div id="root"></div>
+<script>document.getElementById('root').innerHTML='rendered content'</script>
+</body></html>`,
+    ),
+
+  // ─── Edge-case endpoints ──────────────────────────────────────────────
+  '/edge/empty': (req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html', 'content-length': 0 });
+    res.end();
+  },
+  '/edge/large-fetch': (req, res) => {
+    res.writeHead(200, {
+      'content-type': 'text/plain',
+      'content-length': String(52 * 1024 * 1024),
+    });
+    res.end(Buffer.alloc(52 * 1024 * 1024, 0x41));
+  },
+  '/edge/large-format': (req, res) => respond(res, 200, 'text/plain', 'A'.repeat(6 * 1024 * 1024)),
+  '/edge/malformed': (req, res) =>
+    respond(res, 200, 'text/html', '<div><p>unclosed<div>broken</p></div>'),
+  '/edge/unicode': (req, res) => respond(res, 200, 'text/html', '<p>日本語テスト العربية 🎉🚀</p>'),
+  '/edge/xss': (req, res) =>
+    respond(
+      res,
+      200,
+      'text/html',
+      '<img src=x onerror="alert(1)"><script>alert(\'xss\')</script><a href="javascript:void(0)">click</a>',
+    ),
+  '/edge/crlf': (req, res) => respond(res, 200, 'text/plain', 'line1\r\nline2'),
+  '/edge/binary': (req, res) => {
+    res.writeHead(200, {
+      'content-type': 'application/octet-stream',
+      'content-length': String(1024 * 1024),
+    });
+    res.end(Buffer.alloc(1024 * 1024, 0xff));
+  },
+  '/edge/auth': (req, res) => {
+    res.writeHead(401, { 'content-type': 'text/plain', 'www-authenticate': 'Basic realm="test"' });
+    res.end('Unauthorized');
+  },
+  '/edge/slow': (req, res) => {
+    setTimeout(() => respond(res, 200, 'text/plain', 'slow response'), 5000);
+  },
 };
 
 // ─── Server Factory ─────────────────────────────────────────────────────────

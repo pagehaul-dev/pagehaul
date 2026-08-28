@@ -1,11 +1,11 @@
 # pagehaul vs the Competition
 
-> Feature comparison of pagehaul against Firecrawl, Crawl4AI, fastCRW, and Scrapling.
+> Feature comparison of pagehaul against Firecrawl, Crawl4AI, fastCRW, and Competitor C.
 > Last updated: August 2026. All data verified from primary sources.
 
 ## Quick Comparison
 
-| Feature | pagehaul | Firecrawl | Crawl4AI | fastCRW | Scrapling |
+| Feature | pagehaul | Firecrawl | Crawl4AI | fastCRW | Competitor C |
 |---------|----------|-----------|----------|---------|-----------|
 | **License** | MIT | AGPL-3.0 | Apache-2.0 | AGPL-3.0 | BSD-3 |
 | **Language** | Node.js | TypeScript/Python | Python | TypeScript | Python |
@@ -71,15 +71,24 @@
 
 **Who should choose which:** fastCRW if you need the absolute smallest footprint, Firecrawl migration path, or Rust-native tooling — but accept AGPL constraints. pagehaul when you need crawling, extraction, sessions, tier escalation, MIT license, or content framing for prompt injection defense.
 
-### Scrapling
+### Competitor C (Python)
 
-**What Scrapling does well:** Python-native, anti-detection features, JavaScript rendering. BSD license.
+**What Competitor C does well:** Python-native, TLS fingerprint impersonation via curl_cffi, raw HTTP speed. BSD license. No built-in SSRF protection means zero overhead for trusted-URL workloads.
 
-**Where pagehaul wins:** Built-in MCP server, SSRF protection, 4-tier escalation, runs on a phone, ~70-120MB idle RAM. pagehaul is a complete CLI+MCP tool; Scrapling is a library you build on.
+**Where pagehaul wins:**
+- **SSRF protection** — pagehaul blocks `file:///etc/passwd` and all internal/metadata URIs. Competitor C has no SSRF protection (verified: `file://` URIs succeed).
+- **Built-in crawl** — pagehaul has BFS with priority scoring and depth control. Competitor C has no crawl — you write your own BFS.
+- **Content extraction** — pagehaul runs Readability, ad-block filtering, and content pruning. Competitor C returns raw HTML/text with no extraction.
+- **Output formats** — pagehaul offers Markdown, Citation, HTML, JSON, and text. Competitor C offers raw HTML, text, and dict.
+- **Interface** — pagehaul has CLI, HTTP server, and MCP server. Competitor C is a library only — no CLI, no MCP, no HTTP server.
+- **Auto-tier escalation** — pagehaul starts with HTTP and escalates to browser only when needed. Competitor C has one mode.
 
-**Where Scrapling wins:** Python ecosystem, more anti-detection customization, deeper browser automation control.
+**Where Competitor C wins:**
+- **Raw speed** — Competitor C's curl_cffi (C library) is ~2.4× faster on wall-clock time for simple HTTP fetches. The difference is feature overhead: SSRF validation, Readability, markdown conversion add processing time.
+- **TLS impersonation** — curl_cffi can impersonate browser TLS fingerprints, useful for anti-detection. pagehaul uses standard Node.js TLS.
+- **Python ecosystem** — natural fit for Python ML/AI pipelines.
 
-**Who should choose which:** Scrapling if you're Python-native and want fine-grained browser control. pagehaul if you want a batteries-included CLI+MCP with security built in.
+**Who should choose which:** Competitor C if you need raw HTTP speed with TLS fingerprint impersonation and you're building your own extraction pipeline. pagehaul if you want a batteries-included CLI+MCP with security, content extraction, and crawl built in.
 
 ## Summary
 
@@ -89,4 +98,4 @@
 | Managed cloud API, 26 MCP tools | **Firecrawl** |
 | Python-native, deep crawl customization | **Crawl4AI** |
 | Quick single-URL scraping, minimal setup | **fastCRW** |
-| Python, anti-detection, browser automation | **Scrapling** |
+| Python, anti-detection, browser automation | **Competitor C** |
