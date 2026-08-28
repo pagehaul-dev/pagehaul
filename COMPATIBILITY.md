@@ -85,7 +85,7 @@ Environment variables are part of the public contract. Renaming or removing an e
 
 | Variable | Purpose | Default |
 |----------|---------|---------|
-| `PAGEHAUL_PORT` | Server listen port | `3000` |
+| `PAGEHAUL_PORT` | Server listen port | `7717` |
 | `PAGEHAUL_HOST` | Server bind address | `127.0.0.1` |
 | `PAGEHAUL_API_KEY` | Bearer token for auth | (none) |
 | `PAGEHAUL_COOKIE_JAR_ENABLE` | Enable/disable light-tier cookie jar | `1` (enabled) |
