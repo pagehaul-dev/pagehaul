@@ -222,7 +222,15 @@ export async function validateUrl(url, { checkProtocol = true } = {}) {
     // SEC-AUDIT: test-only bypass — set PAGEHAUL_SSRF_BYPASS=1 to skip validation.
     // Used by integration tests where mock.module() is unavailable (Node <22.x).
     // NEVER set this in production — it disables ALL SSRF protection.
-    if (process.env.PAGEHAUL_SSRF_BYPASS === '1') return true;
+    if (process.env.PAGEHAUL_SSRF_BYPASS === '1') {
+      if (process.env.NODE_ENV === 'production') {
+        throw new Error(
+          'pagehaul: SSRF bypass is not allowed in production. Remove PAGEHAUL_SSRF_BYPASS or set NODE_ENV=development',
+        );
+      }
+      console.error('⚠️  SSRF validation bypassed (development only) — this is a security risk');
+      return true;
+    }
 
     // NUL byte SSRF bypass defense (Node <24.17.0 truncates hostname at \0)
     if (url.includes('\0') || url.includes('%00')) return false;
