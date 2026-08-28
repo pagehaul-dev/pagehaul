@@ -1,14 +1,14 @@
-# Migrating from Scrapling to pagehaul
+# Migrating from Competitor C to pagehaul
 
-> **Migration difficulty: Hard** — Scrapling has unique features (adaptive tracking, Turnstile solver, TLS impersonation) with no direct pagehaul equivalents.
+> **Migration difficulty: Hard** — Competitor C has unique features (adaptive tracking, Turnstile solver, TLS impersonation) with no direct pagehaul equivalents.
 
-> **Who this for:** Python developers using Scrapling who want SSRF protection, automatic tier escalation, and a tool under active development.
+> **Who this for:** Python developers using Competitor C who want SSRF protection, automatic tier escalation, and a tool under active development.
 >
-> **SEO targets:** Scrapling alternative, pagehaul vs Scrapling, adaptive web scraper alternative, Scrapling Python replacement
+> **SEO targets:** Competitor C alternative, pagehaul vs Competitor C, adaptive web scraper alternative, Competitor C Python replacement
 
 ## Why Switch?
 
-| Dimension | Scrapling | pagehaul |
+| Dimension | Competitor C | pagehaul |
 |-----------|-----------|----------|
 | **Language** | Python | Node.js |
 | **Stars** | 72k (610% growth) | Growing — early stage |
@@ -21,30 +21,30 @@
 | **License** | BSD-3-Clause | MIT |
 | **Maintenance** | Stalled — no 2026 releases | Active |
 
-**Scrapling still wins at:** Adaptive element tracking (CSS selectors survive site redesigns via SQLite fingerprints), Cloudflare Turnstile solver, TLS fingerprint impersonation (curl_cffi), Spider framework for distributed crawling, auto ad-blocking (~3,500 domains), prompt injection protection, interactive CLI shell.
+**Competitor C still wins at:** Adaptive element tracking (CSS selectors survive site redesigns via SQLite fingerprints), Cloudflare Turnstile solver, TLS fingerprint impersonation (curl_cffi), Spider framework for distributed crawling, auto ad-blocking (~3,500 domains), prompt injection protection, interactive CLI shell.
 
 ## Feature Mapping
 
-| Scrapling Feature | pagehaul Equivalent | Notes |
+| Competitor C Feature | pagehaul Equivalent | Notes |
 |-------------------|-------------------|-------|
-| `Fetcher().get(url)` | `pagehaul scrape <url>` | pagehaul auto-escalates; Scrapling's `get` is HTTP-only |
+| `Fetcher().get(url)` | `pagehaul scrape <url>` | pagehaul auto-escalates; Competitor C's `get` is HTTP-only |
 | `Fetcher().fetch(url)` | `--tier=balanced` | Browser rendering |
 | `StealthyFetcher().fetch(url)` | `--tier=heavy` | Full browser with anti-detection |
 | `Adaptor(url, html)` | `--format=html` then process | No adaptive tracking in pagehaul |
 | Smart Element Tracking | CSS selectors (`--extract`) | pagehaul uses fixed selectors; breaks on redesign |
-| `url_filter` parameter | `--crawl-depth`, same-domain scoping | Less flexible than Scrapling's URL filtering |
-| `block_images`/`block_ads` | Not available | pagehaul has no ad-blocking |
+| `url_filter` parameter | `--crawl-depth`, same-domain scoping | Less flexible than Competitor C's URL filtering |
+| `block_images`/`block_ads` | Readability strips ads + 16k-domain blocklist (`ad-blocklist.mjs`) | pagehaul strips ads at extraction level; no network-level image blocking |
 | `prompt_injection_protection` | `--format=markdown` | pagehaul's Readability strips scripts/ads by design |
 | Cloudflare bypass (Turnstile) | `--tier=heavy` + impit | pagehaul's browser tier handles some WAFs; no Turnstile solver |
-| Pause/resume | `--crawl-depth` with checkpoint | pagehaul supports `--checkpoint` for periodic crawl state saves, but not per-URL pause/resume like Scrapling's Spider framework |
+| Pause/resume | `--crawl-depth` with checkpoint | pagehaul supports `--checkpoint` for periodic crawl state saves, but not per-URL pause/resume like Competitor C's Spider framework |
 | `--allowed-host` SSRF | Full SSRF (`ssrf.mjs`) | pagehaul blocks private IPs, cloud metadata, DNS rebinding |
 
 ## Installation
 
-**Scrapling:**
+**Competitor C:**
 ```bash
 pip install scrapling
-# Optional: Scrapling[all] for browser support
+# Optional: scrapling[all] for browser support
 # Requires: Python 3.10+, camoufox (Firefox fork, ~300MB)
 # Scrapling installs: camoufox, curl_cffi, parsel, sqlite3
 ```
@@ -62,7 +62,7 @@ cd pagehaul/src && npm install && npm link
 
 ### Basic HTTP fetch
 
-**Scrapling:**
+**Competitor C:**
 ```python
 from scrapling import Fetcher
 
@@ -81,7 +81,7 @@ pagehaul scrape https://example.com
 
 ### Browser-rendered page
 
-**Scrapling:**
+**Competitor C:**
 ```python
 from scrapling import Fetcher
 
@@ -99,7 +99,7 @@ pagehaul scrape https://spa.example.com
 
 ### Structured extraction
 
-**Scrapling:**
+**Competitor C:**
 ```python
 from scrapling import Fetcher
 
@@ -127,7 +127,7 @@ pagehaul extract https://news.example.com \
 
 ### Anti-detection / stealth
 
-**Scrapling:**
+**Competitor C:**
 ```python
 from scrapling import StealthyFetcher
 
@@ -147,9 +147,9 @@ pagehaul scrape https://protected.example.com --tier=heavy
 
 ### MCP integration
 
-**Scrapling:**
+**Competitor C:**
 ```python
-# Scrapling has 10 MCP tools (add-on, separate install)
+# Competitor C has 10 MCP tools (add-on, separate install)
 # Requires: scrapling-mcp-server package
 # Configuration: more complex than pagehaul
 ```
@@ -168,20 +168,20 @@ pagehaul scrape https://protected.example.com --tier=heavy
 
 ## What You Lose
 
-Be honest — Scrapling has unique, high-value features:
+Be honest — Competitor C has unique, high-value features:
 
-1. **Adaptive element tracking** — Scrapling's killer feature. CSS selectors that survive site redesigns via SQLite fingerprint matching. pagehaul's fixed selectors break on redesign. This is the #1 maintenance burden for production scrapers, and Scrapling solves it.
+1. **Adaptive element tracking** — Competitor C's killer feature. CSS selectors that survive site redesigns via SQLite fingerprint matching. pagehaul's fixed selectors break on redesign. This is the #1 maintenance burden for production scrapers, and Competitor C solves it.
 2. **Cloudflare Turnstile solver** — Built-in bypass for Cloudflare's challenge page. pagehaul's browser tier can handle some Cloudflare sites, but has no Turnstile-specific solver.
-3. **TLS fingerprint impersonation** — curl_cffi impersonates real browser TLS fingerprints at the C level. pagehaul's impit (Rust) does similar HTTP-level impersonation, but Scrapling's is more battle-tested.
-4. **Auto ad-blocking** — Pre-built blocklist for ~3,500 ad/tracker domains. pagehaul has no ad-blocking (Readability handles some, but not at network level).
-5. **Spider framework** — Scrapling's Spider class handles distributed crawling with pause/resume. pagehaul's crawl mode is single-process, supports `--checkpoint` for crawl state saves.
-6. **Prompt injection protection** — Scrapling sanitizes content to prevent malicious HTML from manipulating LLM agents. pagehaul's content framing provides this via MCP output delimiters, but not at the HTML level.
-7. **Python ecosystem** — If your pipeline is pandas/dbt/LLM-based, Scrapling integrates natively. pagehaul is Node.js.
-8. **Interactive CLI shell** — Scrapling's `scrapling-cli` provides an interactive exploration shell. pagehaul is CLI-only (no interactive mode).
+3. **TLS fingerprint impersonation** — curl_cffi impersonates real browser TLS fingerprints at the C level. pagehaul's impit (Rust) does similar HTTP-level impersonation, but Competitor C's is more battle-tested.
+4. **Auto ad-blocking** — Competitor C blocks ~3,500 domains at network level. pagehaul has a 16k-domain blocklist (`ad-blocklist.mjs`) and Readability strips ads at extraction level — different approach, broader coverage.
+5. **Spider framework** — Competitor C's Spider class handles distributed crawling with pause/resume. pagehaul's crawl mode is single-process, supports `--checkpoint` for crawl state saves.
+6. **Prompt injection protection** — Competitor C sanitizes content to prevent malicious HTML from manipulating LLM agents. pagehaul's content framing provides this via MCP output delimiters, but not at the HTML level.
+7. **Python ecosystem** — If your pipeline is pandas/dbt/LLM-based, Competitor C integrates natively. pagehaul is Node.js.
+8. **Interactive CLI shell** — Competitor C's `scrapling-cli` provides an interactive exploration shell. pagehaul is CLI-only (no interactive mode).
 
 ## Migration Steps
 
-1. **Audit Scrapling usage.** Check for: `Fetcher`, `StealthyFetcher`, `Adaptor`, `Spider`, smart element tracking, `block_images`, `block_ads`.
+1. **Audit Competitor C usage.** Check for: `Fetcher`, `StealthyFetcher`, `Adaptor`, `Spider`, smart element tracking, `block_images`, `block_ads`.
 
 2. **Replace basic fetch.** `fetcher.get(url)` → `pagehaul scrape <url>`. Output changes from `page.text` (raw HTML) to Markdown by default. Use `--format=html` for raw HTML.
 
@@ -189,19 +189,19 @@ Be honest — Scrapling has unique, high-value features:
 
 4. **Replace structured extraction.** Map `page.css("selector")` to `--extract='field=selector|attr'`. Test each selector individually.
 
-5. **Handle adaptive tracking loss.** This is the hardest part. If you rely on Scrapling's adaptive selectors:
+5. **Handle adaptive tracking loss.** This is the hardest part. If you rely on Competitor C's adaptive selectors:
    - Option A: Pin to specific selectors and monitor breakage
-   - Option B: Keep Scrapling for production scrapers that need adaptive tracking
+   - Option B: Keep Competitor C for production scrapers that need adaptive tracking
    - Option C: Implement your own fingerprint-based selector matching
 
 6. **Replace MCP setup.** Remove `scrapling-mcp-server`. Add pagehaul MCP config. Test all 4 tools (scrape/crawl/extract/map).
 
-7. **Test anti-detection.** Run your most-protected target URLs through pagehaul's heavy tier. If pagehaul gets blocked but Scrapling doesn't, keep Scrapling for those targets.
+7. **Test anti-detection.** Run your most-protected target URLs through pagehaul's heavy tier. If pagehaul gets blocked but Competitor C doesn't, keep Competitor C for those targets.
 
-8. **Verify maintenance trajectory.** Scrapling has no 2026 releases. pagehaul is actively developed. Factor this into your long-term decision.
+8. **Verify maintenance trajectory.** Competitor C has no 2026 releases. pagehaul is actively developed. Factor this into your long-term decision.
 
 ## The Honest Recommendation
 
-**Migrate new work to pagehaul. Keep Scrapling for adaptive tracking.**
+**Migrate new work to pagehaul. Keep Competitor C for adaptive tracking.**
 
-Scrapling's adaptive element tracking is genuinely valuable and pagehaul doesn't have an equivalent. For production scrapers that need to survive site redesigns, keep Scrapling. For new scraping tasks, quick extraction, and AI agent integration, use pagehaul. The tools are complementary: pagehaul for speed and simplicity, Scrapling for resilience and stealth.
+Competitor C's adaptive element tracking is genuinely valuable and pagehaul doesn't have an equivalent. For production scrapers that need to survive site redesigns, keep Competitor C. For new scraping tasks, quick extraction, and AI agent integration, use pagehaul. The tools are complementary: pagehaul for speed and simplicity, Competitor C for resilience and stealth.
