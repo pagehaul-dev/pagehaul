@@ -1,0 +1,47 @@
+{
+  "timing": {
+    "median_ms": 2093.5,
+    "mad_ms": 193.5,
+    "min_ms": 1551,
+    "max_ms": 2420,
+    "individual": [
+      2154,
+      2420,
+      2033,
+      1551
+    ]
+  },
+  "rss": {
+    "before_kb": 0,
+    "after_kb": 0,
+    "delta_kb": 0,
+    "peak_kb": 0
+  },
+  "rusage": {
+    "ru_maxrss_kb": 0,
+    "ru_minflt": 0,
+    "ru_majflt": 0
+  },
+  "page_faults": {
+    "minor": 0,
+    "major": 0
+  },
+  "output": {
+    "chars": 123,
+    "bytes": 123,
+    "estimated_tokens": 31
+  },
+  "success": true,
+  "exit_code": -1,
+  "error": null,
+  "retried": false,
+  "iterations_total": 5,
+  "iterations_used": 4,
+  "tool": "competitor",
+  "phase": 1,
+  "url_index": 7,
+  "url": "http://127.0.0.1:36195/edge/large-fetch",
+  "mode": "Fetcher",
+  "network_type": "mock",
+  "content_recall": null
+}

@@ -1,0 +1,53 @@
+{
+  "timing": {
+    "median_ms": 2649.5,
+    "mad_ms": 18.0,
+    "min_ms": 2565,
+    "max_ms": 2670,
+    "individual": [
+      2634,
+      2565,
+      2665,
+      2670
+    ]
+  },
+  "rss": {
+    "before_kb": 0,
+    "after_kb": 0,
+    "delta_kb": 0,
+    "peak_kb": 0
+  },
+  "rusage": {
+    "ru_maxrss_kb": 0,
+    "ru_minflt": 0,
+    "ru_majflt": 0
+  },
+  "page_faults": {
+    "minor": 0,
+    "major": 0
+  },
+  "output": {
+    "chars": 104,
+    "bytes": 104,
+    "estimated_tokens": 26
+  },
+  "success": true,
+  "exit_code": -1,
+  "error": null,
+  "retried": false,
+  "iterations_total": 5,
+  "iterations_used": 4,
+  "tool": "competitor",
+  "phase": 1,
+  "url_index": 1,
+  "url": "https://httpbin.org/html",
+  "mode": "Fetcher",
+  "network_type": "live",
+  "content_recall": {
+    "expected_heading": "Herman Melville - Moby-Dick",
+    "expected_strings": [
+      "Herman Melville",
+      "Moby-Dick"
+    ]
+  }
+}

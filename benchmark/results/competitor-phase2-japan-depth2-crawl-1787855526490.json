@@ -1,0 +1,39 @@
+{
+  "timing": {
+    "wall_ms": 57667,
+    "median_ms": null,
+    "mad_ms": null,
+    "min_ms": null,
+    "max_ms": null,
+    "individual": []
+  },
+  "rss": {
+    "before_kb": 0,
+    "after_kb": 0,
+    "delta_kb": 0,
+    "peak_kb": 0
+  },
+  "rusage": {
+    "ru_maxrss_kb": 0,
+    "ru_minflt": 0,
+    "ru_majflt": 0
+  },
+  "page_faults": {
+    "minor": 0,
+    "major": 0
+  },
+  "output": {
+    "chars": 365,
+    "bytes": 365,
+    "estimated_tokens": 92
+  },
+  "success": true,
+  "exit_code": 0,
+  "error": null,
+  "stdout_length": 365,
+  "stderr_snippet": "[2026-08-27 18:31:12] WARNING: This logic is deprecated now, and have no effect; It will be removed with v0.3. Use `Fetcher.configure(auto_match=False)` instead before fetching\n[2026-08-27 18:31:12] INFO: Fetched (200) <GET https://en.wikipedia.org/wiki/List_of_Japanese_prefectures> (referer: https://www.google.com/)\n[2026-08-27 18:31:13] INFO: Fetched (200) <GET https://en.wikipedia.org/wiki/Main_Page> (referer: https://www.google.com/)\n[2026-08-27 18:31:14] INFO: Fetched (200) <GET https://en.",
+  "tool": "competitor",
+  "phase": 2,
+  "test": "japan-depth2",
+  "description": "Japanese prefectures depth=2 frontier stress"
+}
