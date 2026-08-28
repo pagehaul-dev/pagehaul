@@ -288,7 +288,7 @@ pagehaul's 2.4× latency gap vs Competitor C is partly inherent (Node.js fetch v
 | C8 | "balanced 8-15s" | ⚠️ UNVERIFIED | No Chromium in test env |
 | C9 | "heavy 15-45s" | ⚠️ UNVERIFIED | No Chromium in test env |
 | C10 | "8 runtime dependencies" | ✅ PASS | Verified in package.json |
-| C11 | "~1,200 tests" | ✅ PASS | ~1169 it() calls |
+| C11 | "~1,180 tests" | ✅ PASS | ~1,180 it() calls |
 
 ---
 

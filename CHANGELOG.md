@@ -40,9 +40,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **CODE_OF_CONDUCT.md** — Replaced Contributor Covenant v2.1 boilerplate with Axios-style short version
 - **FUNDING.yml / FUNDING.json** — Updated sponsor platform to `pagehaul-dev` org
 - **README.md / CONTRIBUTING.md / package.json** — Updated sponsor links from `pandabuild` to `pagehaul-dev`
-- **TESTING.md** — Updated test count badge from ~960 to ~1,200 (actual: 1,246)
+- **TESTING.md** — Updated test count badge from ~960 to ~1,180 (actual: ~1,180)
 - **ARCHITECTURE.md** — Updated 7 drifted module line counts to match actuals
-- **AGENTS.md** — Updated dependency count (7 → 8), test count (~960 → ~1,200), and 3 module line counts
+- **AGENTS.md** — Updated dependency count (7 → 8), test count (~960 → ~1,180), and 3 module line counts
 - **SECURITY.md** — Added tier hint atomic write documentation
 - **logger.mjs** — Log output now goes to stderr (was stdout)
 
