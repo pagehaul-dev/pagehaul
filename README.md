@@ -127,7 +127,7 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 
 *Last verified: August 2026. Sources: GitHub repos, npm, pyproject.toml, head-to-head benchmark audit.*
 
-| | pagehaul | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | [Scrapling](https://github.com/D4Vinci/Scrapling) | [fastCRW](https://github.com/anthropics/fastcrw) |
+| | pagehaul | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | Competitor C | [fastCRW](https://github.com/anthropics/fastcrw) |
 |---|---|---|---|---|---|
 | **Language** | Node.js | TypeScript/Python | Python | Python | Rust |
 | **Runtime deps** | 8 | 76 | 34 | ~20 | 0 (binary) |
@@ -149,7 +149,7 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 
 **When to use Crawl4AI:** You're in a Python-first stack and want deep Python integration with custom browser configurations.
 
-**When to use Scrapling:** You need TLS fingerprint impersonation (curl_cffi) for anti-detection, or Python-native HTTP scraping where raw speed matters more than content extraction.
+**When to use Competitor C:** You need TLS fingerprint impersonation (curl_cffi) for anti-detection, or Python-native HTTP scraping where raw speed matters more than content extraction.
 
 **When to use fastCRW:** You need a Rust binary with near-zero footprint and are okay with AGPL licensing.
 

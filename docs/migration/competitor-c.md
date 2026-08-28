@@ -43,10 +43,10 @@
 
 **Competitor C:**
 ```bash
-pip install competitor-c
-# Optional: Competitor C[all] for browser support
+pip install scrapling
+# Optional: scrapling[all] for browser support
 # Requires: Python 3.10+, camoufox (Firefox fork, ~300MB)
-# Competitor C installs: camoufox, curl_cffi, parsel, sqlite3
+# Scrapling installs: camoufox, curl_cffi, parsel, sqlite3
 ```
 
 **pagehaul:**
@@ -64,7 +64,7 @@ cd pagehaul/src && npm install && npm link
 
 **Competitor C:**
 ```python
-from competitor-c import Fetcher
+from scrapling import Fetcher
 
 fetcher = Fetcher(auto_match=False)
 page = fetcher.get("https://example.com")
@@ -83,7 +83,7 @@ pagehaul scrape https://example.com
 
 **Competitor C:**
 ```python
-from competitor-c import Fetcher
+from scrapling import Fetcher
 
 fetcher = Fetcher()
 page = fetcher.fetch("https://spa.example.com")  # Launches Camoufox
@@ -101,7 +101,7 @@ pagehaul scrape https://spa.example.com
 
 **Competitor C:**
 ```python
-from competitor-c import Fetcher
+from scrapling import Fetcher
 
 fetcher = Fetcher(auto_match=False)
 page = fetcher.get("https://news.example.com")
@@ -129,7 +129,7 @@ pagehaul extract https://news.example.com \
 
 **Competitor C:**
 ```python
-from competitor-c import StealthyFetcher
+from scrapling import StealthyFetcher
 
 fetcher = StealthyFetcher()
 # Uses Camoufox (custom Firefox) + curl_cffi TLS impersonation
@@ -150,7 +150,7 @@ pagehaul scrape https://protected.example.com --tier=heavy
 **Competitor C:**
 ```python
 # Competitor C has 10 MCP tools (add-on, separate install)
-# Requires: competitor-c-mcp-server package
+# Requires: scrapling-mcp-server package
 # Configuration: more complex than pagehaul
 ```
 
@@ -177,7 +177,7 @@ Be honest — Competitor C has unique, high-value features:
 5. **Spider framework** — Competitor C's Spider class handles distributed crawling with pause/resume. pagehaul's crawl mode is single-process, supports `--checkpoint` for crawl state saves.
 6. **Prompt injection protection** — Competitor C sanitizes content to prevent malicious HTML from manipulating LLM agents. pagehaul's content framing provides this via MCP output delimiters, but not at the HTML level.
 7. **Python ecosystem** — If your pipeline is pandas/dbt/LLM-based, Competitor C integrates natively. pagehaul is Node.js.
-8. **Interactive CLI shell** — Competitor C's `competitor-c-cli` provides an interactive exploration shell. pagehaul is CLI-only (no interactive mode).
+8. **Interactive CLI shell** — Competitor C's `scrapling-cli` provides an interactive exploration shell. pagehaul is CLI-only (no interactive mode).
 
 ## Migration Steps
 
@@ -194,7 +194,7 @@ Be honest — Competitor C has unique, high-value features:
    - Option B: Keep Competitor C for production scrapers that need adaptive tracking
    - Option C: Implement your own fingerprint-based selector matching
 
-6. **Replace MCP setup.** Remove `competitor-c-mcp-server`. Add pagehaul MCP config. Test all 4 tools (scrape/crawl/extract/map).
+6. **Replace MCP setup.** Remove `scrapling-mcp-server`. Add pagehaul MCP config. Test all 4 tools (scrape/crawl/extract/map).
 
 7. **Test anti-detection.** Run your most-protected target URLs through pagehaul's heavy tier. If pagehaul gets blocked but Competitor C doesn't, keep Competitor C for those targets.
 

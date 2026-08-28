@@ -252,19 +252,15 @@ Chars÷4 approximation (standard OpenAI/Anthropic estimate).
 
 ## 5. Improvement Proposals (from audit findings)
 
-### Priority 1: SSRF on Competitor C-like tools
-
-Competitor C has no SSRF protection. If pagehaul's SSRF module (`ssrf.mjs`) were extracted as a standalone Python package, it could protect Competitor C and similar tools. Proposal: extract `ssrf.mjs` logic into a reusable `ssrf-py` package.
-
-### Priority 2: Competitor C `r.text` API confusion
+### Priority 1: Competitor C `r.text` API confusion
 
 Competitor C's `.text` property returns a TextHandler with minimal content (~100 chars). Users expecting full page text (like BeautifulSoup's `.text`) will be confused. This is a Competitor C API design issue, not a pagehaul concern — but worth documenting in competitive analysis.
 
-### Priority 3: Crawl output parity
+### Priority 2: Crawl output parity
 
 pagehaul's built-in crawl produces 400-1000× more content than Competitor C's manual BFS. The gap is primarily because pagehaul runs Readability extraction per page while Competitor C's manual BFS only extracts `get_all_text()`. For users who need raw crawl data, Competitor C's approach is sufficient; for LLM-consumable output, pagehaul is significantly better.
 
-### Priority 4: Latency optimization
+### Priority 3: Latency optimization
 
 pagehaul's 2.4× latency gap vs Competitor C is partly inherent (Node.js fetch vs curl_cffi C library) and partly feature overhead (SSRF validation, Readability, markdown conversion). Potential optimizations:
 - Parallel DNS resolution for light tier

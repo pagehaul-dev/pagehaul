@@ -60,5 +60,8 @@ docs/superpowers/
 # Test artifacts
 .test-checkpoint-tmp/
 
-# Benchmark Python venv
+# Benchmark
 benchmark/.venv/
+benchmark/__pycache__/
+benchmark/results/
+*.bak
