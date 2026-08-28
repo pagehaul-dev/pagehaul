@@ -1,0 +1,53 @@
+{
+  "timing": {
+    "median_ms": 2288.0,
+    "mad_ms": 87.5,
+    "min_ms": 2032,
+    "max_ms": 2462,
+    "individual": [
+      2289,
+      2462,
+      2287,
+      2032
+    ]
+  },
+  "rss": {
+    "before_kb": 0,
+    "after_kb": 0,
+    "delta_kb": 0,
+    "peak_kb": 0
+  },
+  "rusage": {
+    "ru_maxrss_kb": 0,
+    "ru_minflt": 0,
+    "ru_majflt": 0
+  },
+  "page_faults": {
+    "minor": 0,
+    "major": 0
+  },
+  "output": {
+    "chars": 110,
+    "bytes": 110,
+    "estimated_tokens": 28
+  },
+  "success": true,
+  "exit_code": -1,
+  "error": null,
+  "retried": false,
+  "iterations_total": 5,
+  "iterations_used": 4,
+  "tool": "competitor",
+  "phase": 1,
+  "url_index": 3,
+  "url": "https://news.ycombinator.com",
+  "mode": "Fetcher",
+  "network_type": "live",
+  "content_recall": {
+    "expected_heading": "Hacker News",
+    "expected_strings": [
+      "Hacker News",
+      "new | past | comments | ask | show | jobs | submit"
+    ]
+  }
+}

@@ -1,0 +1,47 @@
+{
+  "timing": {
+    "median_ms": 3676.0,
+    "mad_ms": 59.5,
+    "min_ms": 3594,
+    "max_ms": 3768,
+    "individual": [
+      3713,
+      3594,
+      3639,
+      3768
+    ]
+  },
+  "rss": {
+    "before_kb": 0,
+    "after_kb": 0,
+    "delta_kb": 0,
+    "peak_kb": 0
+  },
+  "rusage": {
+    "ru_maxrss_kb": 0,
+    "ru_minflt": 0,
+    "ru_majflt": 0
+  },
+  "page_faults": {
+    "minor": 0,
+    "major": 0
+  },
+  "output": {
+    "chars": 103,
+    "bytes": 103,
+    "estimated_tokens": 26
+  },
+  "success": true,
+  "exit_code": -1,
+  "error": null,
+  "retried": false,
+  "iterations_total": 5,
+  "iterations_used": 4,
+  "tool": "competitor",
+  "phase": 1,
+  "url_index": 5,
+  "url": "https://httpbin.org/redirect/3",
+  "mode": "Fetcher",
+  "network_type": "live",
+  "content_recall": null
+}
