@@ -277,6 +277,7 @@ scrape.local {
 8. **~~_sanitizeFragment lacks DOMPurify~~** — **RESOLVED**. `_sanitizeFragment` now uses cheerio as primary sanitizer with DOMPurify as defense-in-depth (corruption guard for happy-dom backend). Applied to all `|html` extraction fields in `extractStructured`.
 9. **Sitemap stdout unsanitized** (Group B audit) — `pagehaul map` writes URLs raw to stdout. Attacker-hosted sitemap.xml could include ANSI escape codes in `<loc>` elements. Fix planned (Task 4).
 10. **Crawl cheerio parses full 50MB HTML** (Group B audit) — `_extractLinks` parses untruncated HTML; 50MB pages cause 250-500MB DOM spike. Fix planned (Task 5).
+11. **DNS rebinding:** `validateUrl` resolves and checks IPs, but the HTTP client re-resolves independently. A DNS-rebinding attacker could serve a safe IP to validation and a private IP at connect. The 5-second DNS cache narrows the window. This is standard for scraper tools and acceptable for self-hosted deployments behind a firewall.
 
 ### Aug 26 Group B Audit Fixes Applied
 

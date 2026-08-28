@@ -357,8 +357,9 @@ async function _fetchLightImpl(url, options = {}) {
   if (options.proxy && ProxyAgent) fetchOpts.dispatcher = new ProxyAgent(options.proxy);
 
   // SEC: DNS rebinding mitigation — validateUrl resolves + blocks bad hosts before connect.
-  // Custom tls.connect/net.connect override was crashing on undici7.x assert(socket).
-  // validateUrl is the primary defense; letting undici handle DNS after validation is safe.
+  // NOTE: validateUrl checked the resolved IP, but undici resolves independently here.
+  // DNS rebinding could serve a different IP at connect time. The 5s DNS cache in ssrf.mjs
+  // narrows but doesn't close this window. Accepted limitation for self-hosted deployments.
   // Only applies to non-proxy requests (ProxyAgent handles its own DNS).
   const _buildDispatcher = async (u) => {
     if (fetchOpts.dispatcher instanceof ProxyAgent) return fetchOpts.dispatcher;
