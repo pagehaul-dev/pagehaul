@@ -1,5 +1,7 @@
 # pagehaul Benchmark Report
 
+> **TL;DR:** pagehaul trades single-URL latency for 400× more extracted content, built-in crawl, SSRF protection, and MCP. For bulk extraction workloads, pagehaul is 3× faster. Single-URL latency is 2.1× slower due to feature scope (Readability extraction, quality scoring, ad blocking).
+
 **Date:** 2026-08-27 (updated with Competitor C head-to-head audit)
 **Node.js:** v24.16.0 | **Python:** 3.12.3
 **Machine:** AMD Ryzen 5 3500U, 4GB RAM, WSL2 Linux
