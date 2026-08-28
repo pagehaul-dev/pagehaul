@@ -12,12 +12,12 @@
   ],
   "maintainers": [
     {
-      "name": "pandabuild",
-      "github": "pandabuild"
+      "name": "pagehaul-dev",
+      "github": "pagehaul-dev"
     }
   ],
   "contact": {
-    "name": "pandabuild",
+    "name": "pagehaul-dev",
     "email": null,
     "web": "https://github.com/pagehaul-dev/pagehaul/issues"
   }
