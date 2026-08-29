@@ -1,7 +1,13 @@
 // SPDX-License-Identifier: MIT
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { getCached, setCache, clearCache, normalizeUrl } from '../lib/cache.mjs';
+import {
+  getCached,
+  setCache,
+  clearCache,
+  normalizeUrl,
+  _backdoorExpireEntry,
+} from '../lib/cache.mjs';
 
 describe('getCached/setCache', () => {
   after(() => {
@@ -20,14 +26,12 @@ describe('getCached/setCache', () => {
     assert.equal(result, null);
   });
 
-  it('read expired entry returns null', async () => {
+  it('read expired entry returns null', () => {
     const url = 'https://expired-cache-test.com';
-    // Write with 1 second TTL via Cache-Control
     setCache(url, '<p>Should expire</p>', { cacheControl: 'max-age=1' });
-    // Wait 1.1 seconds for TTL to expire
-    await new Promise((r) => setTimeout(r, 1100));
-    const result = getCached(url);
-    assert.equal(result, null);
+    // ponytail: backdate timestamp instead of sleeping — deterministic, no flakiness
+    _backdoorExpireEntry(url, 5000);
+    assert.equal(getCached(url), null);
   });
 
   it('LRU eviction removes oldest when > 100 entries', () => {

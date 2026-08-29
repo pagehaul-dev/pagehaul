@@ -11,7 +11,7 @@ const { Window } = require('happy-dom');
 // ponytail: reuse Window across messages — saves 10-30ms per page
 const _sharedWindow = new Window();
 
-parentPort.on('message', ({ html, url, id }) => {
+parentPort.on('message', ({ html, id }) => {
   try {
     // Use DOMParser.parseFromString — matches format.mjs:90 exactly
     const w = _sharedWindow;
