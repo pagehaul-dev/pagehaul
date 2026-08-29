@@ -105,12 +105,11 @@ Each page is a JSON object in the response array:
 ```json
 {
   "url": "https://example.com/page",
-  "html": "<html>...</html>",
   "depth": 1,
   "links": ["https://example.com/page2"]
 }
 ```
-> **Note:** Crawl returns raw HTML per page, not formatted Markdown. Use `pagehaul scrape` or the MCP `scrape` tool for Markdown/JSON output.
+> **Note:** Crawl results contain `url`, `depth`, and `links` only — raw HTML is stripped from output (security hardening, HIGH-4). When `--format` is explicitly set (`markdown` or `json`), a `content` field with the formatted output is included alongside `links`. (`--format=html` is not supported for crawl.) Use `pagehaul scrape` or the MCP `scrape` tool for Markdown/JSON of a single page.
 
 ## extract — Structured Data
 
