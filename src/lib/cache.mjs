@@ -14,6 +14,17 @@ const _disabled = process.env.PAGEHAUL_CACHE_DISABLE === '1';
 // ─── Cache-Control Parsing ──────────────────────────────────────────────────
 
 /**
+ * Test-only: backdate a cache entry's timestamp to force expiry.
+ * Eliminates flaky setTimeout-based expiry tests.
+ * @param {string} url
+ * @param {number} ageMs - how old the entry should appear (ms)
+ */
+export function _backdoorExpireEntry(url, ageMs) {
+  const entry = _cache.get(url);
+  if (entry) entry.ts = Date.now() - ageMs;
+}
+
+/**
  * Parse Cache-Control header into a directives map.
  * Handles comma-separated directives and quoted values.
  * @param {string} header
@@ -37,23 +48,6 @@ function parseCacheControl(header) {
     }
   }
   return directives;
-}
-
-/**
- * Extract ETag and Last-Modified from response headers.
- * @param {Object} headers - Response headers (case-insensitive)
- * @returns {{ etag?: string, lastModified?: string }}
- */
-function extractCacheHeaders(headers) {
-  if (!headers) return {};
-  const h =
-    typeof headers.get === 'function'
-      ? (k) => headers.get(k)
-      : (k) => headers[k] || headers[k.toLowerCase()];
-  return {
-    etag: h('etag') || h('ETag') || undefined,
-    lastModified: h('last-modified') || h('Last-Modified') || undefined,
-  };
 }
 
 // ─── Core Cache API ─────────────────────────────────────────────────────────
@@ -98,27 +92,6 @@ export function getCached(url) {
   _cache.delete(url);
   _cache.set(url, entry);
   return entry.html;
-}
-
-/**
- * Get stale cache entry for conditional revalidation.
- * Returns { html, etag, lastModified, age } if entry exists past TTL.
- * Returns null if not cached or cache is disabled.
- * @param {string} url
- * @returns {{ html: string, etag?: string, lastModified?: string, age: number }|null}
- */
-function getStaleEntry(url) {
-  if (_disabled) return null;
-  const entry = _cache.get(url);
-  if (!entry) return null;
-  const age = Date.now() - entry.ts;
-  if (age <= entry.ttlMs) return null; // still fresh — use getCached instead
-  return {
-    html: entry.html,
-    etag: entry.etag,
-    lastModified: entry.lastModified,
-    age,
-  };
 }
 
 /**

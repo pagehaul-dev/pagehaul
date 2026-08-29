@@ -53,9 +53,6 @@ function _nextImpitProfile() {
 /**
  * Reset profile rotation index (test-only).
  */
-function _resetImpitProfiles() {
-  _profileIdx = 0;
-}
 
 // why: undici ProxyAgent for HTTP/HTTPS proxy + SSRF connect override.
 // Declared as direct dependency (was phantom — relied on cheerio transitive).

@@ -58,10 +58,6 @@ export function _getSweepDisabled() {
  * Default OFF to prevent accidental deletion of CLI-held sessions.
  * @returns {boolean}
  */
-function _getSweepEnabled() {
-  return process.env.PAGEHAUL_SESSION_SWEEP_ENABLE === '1';
-}
-
 // why: module-level constants — NOT env-dependent, safe to cache at load time
 /** Sweep interval in ms (10 minutes) — used by server periodic sweep. */
 export const SESSION_SWEEP_INTERVAL_MS = 10 * 60_000;

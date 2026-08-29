@@ -107,11 +107,6 @@ export function canAdmitBrowser(totalMB = 2765) {
   return _memoryState !== 'critical';
 }
 
-/** @returns {'normal'|'pressure'|'critical'} Current memory gate state */
-function getMemoryState() {
-  return _memoryState;
-}
-
 // ─── Circuit Breaker (per-engine) ─────────────────────────────────────────
 // why: prevents wasting ~200MB per Chromium launch when browser is systematically broken.
 // Per-engine Map — Chromium failing doesn't block Firefox fallback.
