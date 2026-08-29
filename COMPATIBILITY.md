@@ -10,7 +10,7 @@
 | CLI flags (deprecated) | `--crawl` → `crawl` subcommand | Warning + redirect, removed in next minor |
 | MCP tool names + required params | `scrape`, `crawl`, `extract`, `map` | Stable |
 | MCP `outputSchema` fields | `content`, `tier`, `waf` | Stable |
-| HTTP endpoint paths | `/scrape`, `/crawl`, `/extract`, `/map`, `/health` | Stable |
+| HTTP endpoint paths | `/scrape`, `/crawl`, `/extract`, `/map`, `/health`, `/metrics` | Stable |
 | HTTP response envelope | `{ ok, error, code }` | Stable |
 | Output format keys | JSON: 12 top-level keys; Markdown: H1 + body + Links | Stable |
 | scrape.config.json documented keys | `tier`, `format`, `timeout`, etc. (13 keys) | Stable |
@@ -91,5 +91,5 @@ Environment variables are part of the public contract. Renaming or removing an e
 | `PAGEHAUL_COOKIE_JAR_ENABLE` | Enable/disable light-tier cookie jar | `1` (enabled) |
 | `PAGEHAUL_SESSION_SWEEP_ENABLE` | Enable server-side session sweep | `0` (disabled) |
 | `PAGEHAUL_SESSION_TTL_HOURS` | Session TTL | `24` |
-| `PAGEHAUL_SESSION_MAX` | Max session count | `50` |
+| `PAGEHAUL_SESSION_MAX` | Max session count | `10` |
 | `PAGEHAUL_RATE_MAX` | Max requests per window | `30` |

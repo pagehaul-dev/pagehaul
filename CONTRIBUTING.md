@@ -65,7 +65,7 @@ Hooks auto-install via `npm install` in `src/` (sets `core.hooksPath .githooks`)
 pagehaul has 3 entry points sharing one pipeline:
 
 ```
-CLI:      scrape.sh → scrape.mjs → [Admin dispatch: doctor/config/completion/init/session-sweep/session-list]
+CLI:      scrape.sh → scrape.mjs → [Admin dispatch: doctor/config/completion/init/session-sweep/session-list/browser-install]
                               ↓ (scrape pipeline)
                           engine.mjs → [Tier 0..3] → format.mjs → stdout
 HTTP:     serve.mjs → serve-handlers.mjs → [handleScrape|handleCrawl|handleExtract|handleMap] → shared pipeline
@@ -270,23 +270,23 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 
 | Module                     | Purpose                                                             |
 | -------------------------- | ------------------------------------------------------------------- |
-| `src/scrape.mjs`           | Entry point: subcommand dispatch (~108 lines)                       |
+| `src/scrape.mjs`           | Entry point: subcommand dispatch (~385 lines)                       |
 | `src/serve.mjs`            | HTTP server: /scrape, /crawl, /extract, /map, /health (~178 lines)  |
 | `src/lib/cli-handlers.mjs` | CLI command implementations (~541 lines)                             |
-| `src/lib/admin-commands.mjs`| Admin subcommands: doctor, config, completion, init (~146 lines)   |
+| `src/lib/admin-commands.mjs`| Admin subcommands: doctor, config, completion, init (~227 lines)   |
 | `src/lib/cli-utils.mjs`    | CLI utility functions (~69 lines)                                   |
 | `src/lib/args.mjs`         | CLI argument parsing, help text (~351 lines)                        |
-| `src/lib/engine.mjs`       | Shared tier engine: autoEscalate, TIER_ORDER (~133 lines)           |
-| `src/lib/fetch.mjs`        | HTTP tiers + browser re-exports (~380 lines)                        |
-| `src/lib/browser.mjs`      | Browser tiers via patchright-core (~722 lines)                      |
+| `src/lib/engine.mjs`       | Shared tier engine: autoEscalate, TIER_ORDER (~283 lines)           |
+| `src/lib/fetch.mjs`        | HTTP tiers + browser re-exports (~398 lines)                        |
+| `src/lib/browser.mjs`      | Browser tiers via patchright-core (~1,020 lines)                    |
 | `src/lib/browser-pool.mjs` | Browser instance pooling for batch mode (~177 lines)                |
 | `src/lib/scrape.mjs`       | Shared scrape orchestration: scrapeUrl (~34 lines)                  |
 | `src/lib/ssrf.mjs`         | SSRF protection: validateUrl, redactUrl, DNS cache (~402 lines)     |
 | `src/lib/format.mjs`       | Output: Readability + turndown + DOMPurify (~605 lines)             |
-| `src/lib/crawl.mjs`        | BFS crawl engine: async generator, checkpoint (~361 lines)          |
-| `src/lib/extract.mjs`      | Structured CSS extraction (~163 lines)                              |
+| `src/lib/crawl.mjs`        | BFS crawl engine: async generator, checkpoint (~537 lines)          |
+| `src/lib/extract.mjs`      | Structured CSS extraction (~377 lines)                              |
 | `src/lib/mcp.mjs`          | MCP server: JSON-RPC 2.0 over stdio, 4 tools (~536 lines)          |
-| `src/lib/errors.mjs`       | `PagehaulError` class with 17 structured error codes (~72 lines)    |
+| `src/lib/errors.mjs`       | `PagehaulError` class with 28 structured error codes (~99 lines)    |
 | `src/lib/quality.mjs`      | Content quality scoring and login wall detection (~133 lines)       |
 | `src/lib/cache.mjs`        | Disk cache with LRU eviction (~150 lines)                           |
 | `src/lib/retry.mjs`        | Error classification and retry logic (~161 lines)                   |

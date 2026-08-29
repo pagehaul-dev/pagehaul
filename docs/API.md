@@ -1,6 +1,6 @@
 # API Reference — pagehaul
 
-Import from `pagehaul` for programmatic use (10 export statements (14 named symbols)):
+Import from `pagehaul` for programmatic use (10 export statements (32 named symbols)):
 
 ```js
 import {
@@ -149,6 +149,17 @@ try {
 | `MISSING_FIELD` | Required parameter missing | URL or extract spec not provided |
 | `FORMAT_INVALID` | Unknown output format | Typo in format parameter |
 | `HEADER_INVALID` | HTTP header injection attempt | CRLF in header name or value |
+| `BROWSER_POOL_EXHAUSTED` | No warm browser available | Chromium not installed or pool empty |
+| `BROWSER_POOL_RESTART_FAILED` | Warm browser restart failed | Out of memory (2.7GB min) |
+| `BROWSER_POOL_CRASHED` | Warm browser crashed | Memory exhausted |
+| `ROBOTS_BODY_TOO_LARGE` | Robots.txt exceeded size limit | Site misconfigured robots.txt |
+| `PROXY_UNKNOWN_STRATEGY` | Unknown proxy rotation strategy | Invalid strategy name |
+| `BROWSER_NOT_FOUND` | No browser binary found | Chromium not installed |
+| `CRAWL_TIER_HINT_FAILED` | Tier hint fetch failed | Network connectivity issue |
+| `SESSION_INVALID_NAME` | Session name has invalid chars | Non-alphanumeric session name |
+| `SESSION_SWEEP_DISABLED` | Session sweep is disabled | Sweep not enabled for this command |
+| `SESSION_SWEEP_ROOT` | Session sweep blocked as root | Running as root user |
+| `SESSION_IN_USE` | Session held by a browser | Browser still using the session |
 
 See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for detailed resolution steps.
 
@@ -187,7 +198,6 @@ Array of page results:
     "url": "https://example.com/page",
     "depth": 1,
     "links": ["https://example.com/page2"],
-    "html": "<p>Raw HTML content...</p>",
     "format": "markdown"
   }
 ]
