@@ -175,18 +175,28 @@ async function _resolveAndCheckInner(hostname) {
     hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
 
   let results;
-  try {
-    // why: 5s timeout — prevents slow DNS server from stalling entire crawl
-    const DNS_TIMEOUT = 5000;
-    results = await Promise.race([
-      dns.lookup(lookupHost, { all: true, verbatim: true }),
-      new Promise((_, reject) =>
-        setTimeout(() => reject(new Error('DNS lookup timeout')), DNS_TIMEOUT),
-      ),
-    ]);
-  } catch {
-    dnsCacheSet(hostname, []);
-    return null;
+  // why: single retry with 500ms backoff — handles transient DNS resolver overload
+  // (e.g. 92 parallel test workers hammering the system resolver, or production
+  // under concurrent crawl requests). Total worst case: 10.5s (2×5s + 500ms).
+  const DNS_TIMEOUT = 5000;
+  const DNS_RETRY_DELAY = 500;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      results = await Promise.race([
+        dns.lookup(lookupHost, { all: true, verbatim: true }),
+        new Promise((_, reject) =>
+          setTimeout(() => reject(new Error('DNS lookup timeout')), DNS_TIMEOUT),
+        ),
+      ]);
+      break; // success — exit retry loop
+    } catch {
+      if (attempt === 0) {
+        await new Promise((r) => setTimeout(r, DNS_RETRY_DELAY));
+        continue; // retry once
+      }
+      dnsCacheSet(hostname, []);
+      return null; // fail-closed after retry
+    }
   }
 
   if (!results || results.length === 0) {
