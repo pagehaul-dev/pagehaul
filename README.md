@@ -97,6 +97,8 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 
 Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 8 dependencies, and it runs on hardware you already own.
 
+**Firecrawl** is a polished SaaS with a managed proxy network — great if you want someone else to handle infrastructure. **Crawl4AI** is a powerful Python framework with deep browser control — ideal for Python-native pipelines. pagehaul fills a different gap: zero cloud dependency, zero Docker, and SSRF protection baked in from the start. Pick it when your data can't leave your machine, when you're on a $5 VPS or a phone, or when you need an MCP server that fits in one config line.
+
 **Why teams choose pagehaul:**
 
 - **Most pages never need a browser.** 4-tier auto-escalation starts at plain HTTP (~70MB) and escalates only when quality gates fail.
