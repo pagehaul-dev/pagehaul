@@ -1,12 +1,12 @@
-# pagehaul — Self-Hosted Web Scraper CLI with MCP Server for AI Agents
+# pagehaul — Open-Source Node.js Web Scraper with MCP Server for LLM Agents
 
 <p align="center">
   <img src="assets/cover/pagehaul-readme-cover.png" alt="pagehaul — lightweight web scraper CLI" width="600" loading="lazy">
 </p>
 
-**8 dependencies. 2.7GB. One scraper.**
+**8 dependencies. 2.7GB. 1,180 tests. One scraper.**
 
-Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. Most pages resolve at plain HTTP; pagehaul auto-escalates to a headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit.
+Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys, no Docker. pagehaul is a lightweight web scraping CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
 
 **4-tier auto-escalation · Built-in SSRF protection · Built-in MCP server**
 
@@ -25,7 +25,7 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. Most page
   <a href="https://github.com/pagehaul-dev/pagehaul/issues"><img src="https://img.shields.io/github/issues/pagehaul-dev/pagehaul?style=flat" alt="Issues"></a>
 </p>
 
-**[Install](#-install)** · **[Quick Start](#quick-start)** · **[Features](#-features)** · **[Why pagehaul?](#why-pagehaul)** · **[Comparison](#how-does-pagehaul-compare--self-hosted-firecrawl--crawl4ai-alternative)** · **[How Auto-Tier Works](#-how-auto-tier-works)** · **[For AI Agents](#-for-ai-agents)** · **[Security](#-security)** · **[FAQ](#-faq)**
+**[Install](#-install)** · **[Quick Start](#quick-start)** · **[Features](#-features)** · **[Why pagehaul?](#why-pagehaul)** · **[Comparison](#how-does-pagehaul-compare--self-hosted-firecrawl--crawl4ai-alternative)** · **[How Auto-Tier Works](#-how-auto-tier-works)** · **[For AI Agents](#-for-ai-agents)** · **[Security](#-security--ssrf-protection)** · **[FAQ](#-faq)**
 
 ---
 
@@ -72,24 +72,32 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 
 ## ✨ Features
 
-| Feature | Details |
-|---|---|
-| **Scrape any page with one command** | Auto-detects the lightest tier that works. Most pages resolve at plain HTTP — no browser needed. |
-| **8 runtime dependencies** | Minimal footprint. Installs in seconds, no Docker required. |
-| **Built-in MCP server** | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map` tools. One config line for AI agents. |
-| **SSRF protection** | [DNS + IP classification](SECURITY.md), per-hop redirect validation, private IP blocking, NUL byte defense. |
-| **Built-in web crawler** | Best-first crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume. |
-| **Structured extraction** | Multi-field CSS selectors via `--extract`. field=selector\|attr format. |
-| **Proxy rotation** | 4 strategies: adaptive (EMA latency tracking), round-robin, weighted, random. HTTP and SOCKS5. |
-| **Multiple output formats** | Markdown (default), HTML, JSON, citation format (`text⟨n⟩` with deduplicated references). |
-| **Cross-platform** | Linux, macOS, Android/Termux (2.7GB RAM minimum). |
-| **Session persistence** | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction, error-score retirement. |
-| 🆕 **Shell completions** | Bash, Zsh, Fish tab completion via `pagehaul completions`. |
-| 🆕 **Structured error codes** | `SSRF_BLOCKED`, `BROWSER_POOL_EXHAUSTED`, `SESSION_IN_USE` — 28 machine-readable codes for AI agent retry logic. |
-| 🆕 **WAF detection** | Detects Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5 BIG-IP, Sucuri, Barracuda. Informational, no false-positive escalation. |
-| 🆕 **Quality scoring** | Content quality score 0–100, SPA detection, login wall detection, CAPTCHA/Turnstile detection. |
-| 🆕 **Doctor diagnostics** | `pagehaul doctor` — checks Chromium, dependencies, environment health. |
-| 🆕 **Ad-blocklist** | 16k domains (Peter Lowe + Dan Pollock). O(depth) suffix matching. Disable: `PAGEHAUL_AD_BLOCK_DISABLE=1`. |
+| Feature                              | Details                                                                                                                                        |
+| ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Scrape any page with one command** | Auto-detects the lightest tier that works. Most pages resolve at plain HTTP — no browser needed.                                               |
+| **8 runtime dependencies**           | Minimal footprint. Installs in seconds, no Docker required.                                                                                    |
+| **Built-in MCP server**              | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map` tools. One config line for AI agents.                                             |
+| **SSRF protection**                  | [DNS + IP classification](SECURITY.md), per-hop redirect validation, private IP blocking, NUL byte defense.                                    |
+| **Built-in web crawler**             | Best-first crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume.                                                  |
+| **Structured extraction**            | Multi-field CSS selectors via `--extract`. field=selector\|attr format.                                                                        |
+| **Proxy rotation**                   | 4 strategies: adaptive (EMA latency tracking), round-robin, weighted, random. HTTP and SOCKS5.                                                 |
+| **Multiple output formats**          | Markdown (default), HTML, JSON, citation format (`text⟨n⟩` with deduplicated references).                                                      |
+| **Cross-platform**                   | Linux, macOS, Android/Termux (2.7GB RAM minimum).                                                                                              |
+| **Session persistence**              | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction, error-score retirement.                                             |
+| 🆕 **Shell completions**             | Bash, Zsh, Fish tab completion via `pagehaul completions`.                                                                                     |
+| 🆕 **Structured error codes**        | `SSRF_BLOCKED`, `BROWSER_POOL_EXHAUSTED`, `SESSION_IN_USE` — 28 machine-readable codes for AI agent retry logic.                               |
+| 🆕 **WAF detection**                 | Detects Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5 BIG-IP, Sucuri, Barracuda. Informational, no false-positive escalation. |
+| 🆕 **Quality scoring**               | Content quality score 0–100, SPA detection, login wall detection, CAPTCHA/Turnstile detection.                                                 |
+| 🆕 **Doctor diagnostics**            | `pagehaul doctor` — checks Chromium, dependencies, environment health.                                                                         |
+| 🆕 **Ad-blocklist**                  | 16k domains (Peter Lowe + Dan Pollock). O(depth) suffix matching. Disable: `PAGEHAUL_AD_BLOCK_DISABLE=1`.                                      |
+| 🆕 **Turnstile solving**             | `--solve-cf` — automatically solves Cloudflare Turnstile challenges on browser-tier pages.                                                     |
+| 🆕 **Robots.txt compliance**         | Respects robots.txt by default. Discovers sitemaps for intelligent crawl seeding.                                                              |
+| 🆕 **HTTP caching**                  | Conditional revalidation via ETag and Last-Modified headers. Reduces bandwidth and respects server cache policies.                             |
+| 🆕 **Rate limiting**                 | Built-in retry with adaptive backoff. Configurable per-host delays for crawl politeness.                                                       |
+| 🆕 **Prometheus metrics**            | `GET /metrics` on HTTP server — scrape targets, tier escalations, errors, latency histograms.                                                  |
+| 🆕 **XHR capture**                   | `--capture-xhr` — captures XHR/fetch responses during browser scraping. 50-response cap, 1MB body limit.                                       |
+| 🆕 **UA rotation**                   | User-Agent rotation with fingerprint-matched browser version. Prevents mismatch detection.                                                     |
+| 🆕 **Stealth fingerprints**          | Canvas noise, WebGL randomization, AudioContext noise, navigator spoofing via `addInitScript`.                                                 |
 
 ---
 
@@ -97,15 +105,22 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 
 Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 8 dependencies, and it runs on hardware you already own.
 
+**The developer frustrations pagehaul solves:**
+
+- "I just need clean Markdown from one URL — why do I need Docker, 34 deps, and an API key?"
+- "My scraper broke because the target site added Cloudflare Turnstile."
+- "I'm paying $50/month for a scraping API when the data never leaves my VPS."
+- "I need to feed web content to my LLM but raw HTML is 10x the tokens."
+
 **Firecrawl** is a polished SaaS with a managed proxy network — great if you want someone else to handle infrastructure. **Crawl4AI** is a powerful Python framework with deep browser control — ideal for Python-native pipelines. pagehaul fills a different gap: zero cloud dependency, zero Docker, and SSRF protection baked in from the start. Pick it when your data can't leave your machine, when you're on a $5 VPS or a phone, or when you need an MCP server that fits in one config line.
 
 **Why teams choose pagehaul:**
 
-- **Most pages never need a browser.** 4-tier auto-escalation starts at plain HTTP (~70MB) and escalates only when quality gates fail.
-- **Runs anywhere.** $5 VPS, laptop, Android/Termux. 2.7GB RAM minimum.
-- **MCP built in.** One config line — no Docker, no extra server.
-- **Security first.** SSRF protection, per-hop redirect validation, private IP blocking. Built for untrusted URLs.
-- **Clean output by default.** Markdown, HTML, JSON, or citation format. 16k domain ad-blocklist. Readability extraction.
+- **Most pages never need a browser.** 4-tier auto-escalation starts at plain HTTP (~70MB) and escalates only when quality gates fail — saves RAM, speeds up bulk scraping.
+- **Runs anywhere.** $5 VPS, laptop, Android/Termux. 2.7GB RAM minimum — scrape from the device in your pocket.
+- **MCP built in.** One config line — no Docker, no extra server. Feed clean web content to Claude, Cursor, or any MCP client.
+- **Security first.** SSRF protection, per-hop redirect validation, private IP blocking — built for untrusted URLs from day one.
+- **Clean output by default.** Markdown, HTML, JSON, or citation format. 16k domain ad-blocklist. Readability extraction — tokens your LLM can actually use.
 
 Built for self-hosted AI agents, privacy-sensitive scraping, and resource-constrained environments. Your data never leaves your device.
 
@@ -115,30 +130,38 @@ Built for self-hosted AI agents, privacy-sensitive scraping, and resource-constr
 
 ## How Does pagehaul Compare? — Self-Hosted Firecrawl / Crawl4AI Alternative
 
-*pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https://github.com/unclecode/crawl4ai) alternative. Last verified: August 2026. Sources: GitHub repos, npm, pyproject.toml, head-to-head benchmark audit.*
+_pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https://github.com/unclecode/crawl4ai) alternative. Last verified: August 2026. Sources: GitHub repos, npm, pyproject.toml, head-to-head benchmark audit._
 
-| | pagehaul | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | Competitor C | [fastCRW](https://github.com/anthropics/fastcrw) |
-|---|---|---|---|---|---|
-| **Language** | Node.js | TypeScript/Python | Python | Python | Rust |
-| **Runtime deps** | 8 | 76 | 34 | ~20 | 0 (binary) |
-| **Idle RAM** | ~70-120MB | Cloud / GBs | 300MB+ | ~200MB+ | ~6MB |
-| **License** | MIT | AGPL-3.0 | Apache-2.0 | BSD-3 | AGPL-3.0 |
-| **Built-in MCP** | ✅ [stdio](https://modelcontextprotocol.io) | ✅ SSE/HTTP | Docker only | Add-on | ✅ 6 tools |
-| **SSRF protection** | ✅ Full | ❌ | ❌ | ❌ | ✅ Full |
-| **Built-in crawl** | ✅ Best-first + priority scoring | ✅ | ✅ | ❌ (manual) | ✅ |
-| **Output formats** | Markdown, HTML, JSON, Citation | Markdown, HTML | Markdown, HTML | Raw HTML, text, dict | Markdown, HTML |
-| **Content extraction** | Readability + ad-block + pruning | Basic | Basic | None (raw) | Basic |
-| **Auto-tier escalation** | ✅ HTTP→browser, quality-gated | ❌ | ❌ | ❌ | ❌ |
-| **CLI + HTTP + MCP** | ✅ All three | HTTP + MCP | Library only | Library only | CLI + MCP |
-| **Runs on phone** | ✅ (Termux) | ❌ | ❌ | ❌ | ❌ |
-| **API key needed** | No | Yes (cloud) | No | No | No |
-| **Proxy rotation** | ✅ Adaptive (EMA) + round-robin + weighted + random | Limited | ❌ Round-robin | ❌ | N/A |
-| **WAF detection** | ✅ 9 engines (Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5, Sucuri, Barracuda) | ❌ | ❌ | ❌ | N/A |
-| **Session health** | ✅ Error scoring + auto-retirement | ❌ | ❌ | ❌ | N/A |
-| **Quality scoring** | ✅ Score 0–100 + SPA/login/CAPTCHA detection | ❌ | ❌ | ❌ | N/A |
-| **Citation format** | ✅ Token-efficient `text⟨n⟩` with deduplicated refs | ❌ | ❌ | ❌ | ❌ |
+|                          | pagehaul                                                                                         | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | Competitor C         | [fastCRW](https://github.com/anthropics/fastcrw) |
+| ------------------------ | ------------------------------------------------------------------------------------------------ | ---------------------------------- | ------------------------------------------------- | -------------------- | ------------------------------------------------ |
+| **Language**             | Node.js                                                                                          | TypeScript/Python                  | Python                                            | Python               | Rust                                             |
+| **Runtime deps**         | 8                                                                                                | 76                                 | 34                                                | ~20                  | 0 (binary)                                       |
+| **Idle RAM**             | ~70-120MB                                                                                        | Cloud / GBs                        | 300MB+                                            | ~200MB+              | ~6MB                                             |
+| **License**              | MIT                                                                                              | AGPL-3.0                           | Apache-2.0                                        | BSD-3                | AGPL-3.0                                         |
+| **Built-in MCP**         | ✅ [stdio](https://modelcontextprotocol.io)                                                      | ✅ SSE/HTTP                        | Docker only                                       | Add-on               | ✅ 6 tools                                       |
+| **SSRF protection**      | ✅ Full                                                                                          | ❌                                 | ❌                                                | ❌                   | ✅ Full                                          |
+| **Built-in crawl**       | ✅ Best-first + priority scoring                                                                 | ✅                                 | ✅                                                | ❌ (manual)          | ✅                                               |
+| **Output formats**       | Markdown, HTML, JSON, Citation                                                                   | Markdown, HTML                     | Markdown, HTML                                    | Raw HTML, text, dict | Markdown, HTML                                   |
+| **Content extraction**   | Readability + ad-block + pruning                                                                 | Basic                              | Basic                                             | None (raw)           | Basic                                            |
+| **Auto-tier escalation** | ✅ HTTP→browser, quality-gated                                                                   | ❌                                 | ❌                                                | ❌                   | ❌                                               |
+| **CLI + HTTP + MCP**     | ✅ All three                                                                                     | HTTP + MCP                         | Library only                                      | Library only         | CLI + MCP                                        |
+| **Runs on phone**        | ✅ (Termux)                                                                                      | ❌                                 | ❌                                                | ❌                   | ❌                                               |
+| **API key needed**       | No                                                                                               | Yes (cloud)                        | No                                                | No                   | No                                               |
+| **Proxy rotation**       | ✅ Adaptive (EMA) + round-robin + weighted + random                                              | Limited                            | ❌ Round-robin                                    | ❌                   | N/A                                              |
+| **WAF detection**        | ✅ 9 engines (Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5, Sucuri, Barracuda) | ❌                                 | ❌                                                | ❌                   | N/A                                              |
+| **Session health**       | ✅ Error scoring + auto-retirement                                                               | ❌                                 | ❌                                                | ❌                   | N/A                                              |
+| **Quality scoring**      | ✅ Score 0–100 + SPA/login/CAPTCHA detection                                                     | ❌                                 | ❌                                                | ❌                   | N/A                                              |
+| **Citation format**      | ✅ Token-efficient `text⟨n⟩` with deduplicated refs                                              | ❌                                 | ❌                                                | ❌                   | ❌                                               |
+| **Turnstile solving**    | ✅ `--solve-cf`                                                                                  | ❌                                 | ❌                                                | ❌                   | N/A                                              |
+| **Robots.txt**           | ✅ Compliant + sitemap discovery                                                                 | ✅                                 | ❌                                                | ❌                   | ❌                                               |
+| **HTTP caching**         | ✅ ETag + Last-Modified                                                                          | ❌                                 | ❌                                                | ❌                   | N/A                                              |
+| **Rate limiting**        | ✅ Adaptive backoff                                                                              | ✅                                 | ❌                                                | ❌                   | N/A                                              |
+| **Prometheus /metrics**  | ✅                                                                                               | ❌                                 | ❌                                                | ❌                   | N/A                                              |
+| **XHR capture**          | ✅ `--capture-xhr`                                                                               | ❌                                 | ❌                                                | ❌                   | ❌                                               |
+| **UA rotation**          | ✅ Fingerprint-matched                                                                           | ❌                                 | ❌                                                | ❌                   | N/A                                              |
+| **Stealth fingerprints** | ✅ Canvas/WebGL/AudioContext                                                                     | ✅                                 | ❌                                                | ❌                   | N/A                                              |
 
-**When to use pagehaul:** Self-hosted AI agent scraping, privacy-sensitive data, resource-constrained environments ($5 VPS, Android/Termux), anywhere you need SSRF protection and auto-escalation without cloud dependency. Best choice when you need clean, LLM-ready output from any URL.
+**When to use pagehaul:** Self-hosted AI agent scraping, privacy-sensitive data, resource-constrained environments ($5 VPS, Android/Termux), anywhere you need SSRF protection and auto-escalation without cloud dependency. Open-source (MIT), no vendor lock-in. Best choice when you need clean, LLM-ready output from any URL.
 
 **When to use Firecrawl:** You need their managed infrastructure, anti-bot cloud proxy network, or enterprise SLA. Firecrawl is excellent if budget and cloud dependency aren't concerns.
 
@@ -147,6 +170,12 @@ Built for self-hosted AI agents, privacy-sensitive scraping, and resource-constr
 **When to use Competitor C:** You need TLS fingerprint impersonation (curl_cffi) for anti-detection, or Python-native HTTP scraping where raw speed matters more than content extraction.
 
 **When to use fastCRW:** You need a Rust binary with near-zero footprint and are okay with AGPL licensing.
+
+### "Why not just use fastCRW / Crawl4AI?"
+
+Fair question. **fastCRW** is a great Rust binary with ~6MB RAM — if you're okay with AGPL licensing and don't need proxy rotation, session persistence, or stealth mode. **Crawl4AI** has deep Python browser control — if you're already in a Python pipeline and don't mind 34 runtime deps + Docker for MCP.
+
+pagehaul is the choice when you need: all three interfaces (CLI + HTTP + MCP), zero Docker, zero API keys, SSRF protection, adaptive proxy rotation, stealth fingerprints, session health scoring, Turnstile solving, robots.txt compliance, Prometheus metrics, and clean LLM-ready output — all in 8 npm dependencies that install in seconds on a $5 VPS or a phone.
 
 **[Get started →](#-install)** · **[See how it compares →](#why-pagehaul)**
 
@@ -165,12 +194,12 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 > RAM figures are absolute process RSS (including Node.js runtime ~42MB). Browser-tier numbers include Chromium subprocess.
 
-| Tier | RAM | Latency | Best For |
-|------|-----|---------|----------|
-| `ultralight` | ~100-120MB | <300ms | Most pages — static + many JS-heavy |
-| `light` | ~100-120MB | <300ms | Simple static HTML |
-| `balanced` | ~200-350MB | 8-15s | JS-rendered pages, Cloudflare sites |
-| `heavy` | ~300-450MB | 15-45s | Complex SPAs, auth pages |
+| Tier         | RAM        | Latency | Best For                            |
+| ------------ | ---------- | ------- | ----------------------------------- |
+| `ultralight` | ~100-120MB | <300ms  | Most pages — static + many JS-heavy |
+| `light`      | ~100-120MB | <300ms  | Simple static HTML                  |
+| `balanced`   | ~200-350MB | 8-15s   | JS-rendered pages, Cloudflare sites |
+| `heavy`      | ~300-450MB | 15-45s  | Complex SPAs, auth pages            |
 
 ---
 
@@ -190,12 +219,12 @@ Or from source (for development):
 { "command": "node", "args": ["/path/to/pagehaul/src/lib/mcp.mjs"] }
 ```
 
-| MCP Tool | Description | Key Parameters |
-|----------|-------------|----------------|
-| `scrape` | Fetch a URL, return Markdown/HTML/JSON | `url`, `tier`, `format`, `selector` |
-| `crawl` | Best-first crawl from a seed URL (JSONL output) | `url`, `depth`, `maxPages`, `delay`, `tier`, `format` |
-| `extract` | Extract structured data via CSS selectors | `url`, `extract` (field=selector\|attr) |
-| `map` | Discover URLs from sitemap.xml | `url` |
+| MCP Tool  | Description                                     | Key Parameters                                        |
+| --------- | ----------------------------------------------- | ----------------------------------------------------- |
+| `scrape`  | Fetch a URL, return Markdown/HTML/JSON          | `url`, `tier`, `format`, `selector`                   |
+| `crawl`   | Best-first crawl from a seed URL (JSONL output) | `url`, `depth`, `maxPages`, `delay`, `tier`, `format` |
+| `extract` | Extract structured data via CSS selectors       | `url`, `extract` (field=selector\|attr)               |
+| `map`     | Discover URLs from sitemap.xml                  | `url`                                                 |
 
 **HTTP server** — for custom integrations:
 
@@ -212,32 +241,36 @@ Measured on a 2-core VPS (2GB RAM), median of 3 runs with mock server.
 
 Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. `auto` mode escalates ultralight → heavy, stops at first tier that passes the quality gate.
 
-| Metric | Value |
-|--------|-------|
-| **Runtime dependencies** | 8 |
-| **Idle RAM** | ~70-120MB |
-| **Minimum RAM** | 2.7GB (including OS) |
-| **Tests** | ~1,180 |
-| **License** | MIT |
+| Metric                   | Value                                                             |
+| ------------------------ | ----------------------------------------------------------------- |
+| **Runtime dependencies** | 8                                                                 |
+| **Idle RAM**             | ~70-120MB                                                         |
+| **Minimum RAM**          | 2.7GB (including OS)                                              |
+| **Tests**                | ~1,180                                                            |
+| **Token savings**        | 30-70% vs raw HTML (citation format + Readability + ad-blocklist) |
+| **License**              | MIT                                                               |
+
+> **LLM consumers:** Citation format (`text⟨n⟩` with deduplicated references) and Readability extraction reduce token count by 30-70% compared to raw HTML scraping. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for extraction pipeline details.
 
 ---
 
-## 🔒 Security
+## 🔒 Security & SSRF Protection
 
-pagehaul is built for untrusted URLs. Every request passes through SSRF protection before any network call. See [SECURITY.md](SECURITY.md) for the full threat model and session trust boundaries.
+pagehaul is built for untrusted URLs. **Every request passes through SSRF protection** before any network call — DNS + IP classification, per-hop redirect validation, NUL byte defense, and 5s DNS caching to prevent rebinding. See [SECURITY.md](SECURITY.md) for the full threat model and session trust boundaries.
 
-| Defense | What it does |
-|---|---|
-| [**SSRF protection**](SECURITY.md) | DNS + IP classification, private IP blocking, cloud metadata endpoint blocking (169.254.169.254) |
-| [**Per-hop redirect validation**](SECURITY.md) | Re-validates every redirect hop — no open redirect chains |
-| [**NUL byte defense**](SECURITY.md) | Strips null bytes to prevent path truncation attacks |
-| **DNS caching** | 5s TTL prevents DNS rebinding during redirect chains |
-| **File URI blocking** | `file:///etc/passwd` and similar URIs are rejected |
-| **Timing-safe auth** | Bearer token comparison uses `crypto.timingSafeEqual` |
-| **URL redaction** | Credentials and tokens stripped from all logs and error messages |
-| **No eval** | Zero dynamic code execution anywhere in the codebase |
-| **Session isolation** | `PAGEHAUL_COOKIE_JAR_ENABLE=0` prevents cross-user cookie leakage |
-| **Session retirement** | Sessions auto-retire on error threshold (default: 3 failures) |
+| Defense                                        | What it does                                                                                     |
+| ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| [**SSRF protection**](SECURITY.md)             | DNS + IP classification, private IP blocking, cloud metadata endpoint blocking (169.254.169.254) |
+| [**Per-hop redirect validation**](SECURITY.md) | Re-validates every redirect hop — no open redirect chains                                        |
+| [**NUL byte defense**](SECURITY.md)            | Strips null bytes to prevent path truncation attacks                                             |
+| **DNS caching**                                | 5s TTL prevents DNS rebinding during redirect chains                                             |
+| **File URI blocking**                          | `file:///etc/passwd` and similar URIs are rejected                                               |
+| **Timing-safe auth**                           | Bearer token comparison uses `crypto.timingSafeEqual`                                            |
+| **URL redaction**                              | Credentials and tokens stripped from all logs and error messages                                 |
+| **No eval**                                    | Zero dynamic code execution anywhere in the codebase                                             |
+| **Session isolation**                          | `PAGEHAUL_COOKIE_JAR_ENABLE=0` prevents cross-user cookie leakage                                |
+| **Session retirement**                         | Sessions auto-retire on error threshold (default: 3 failures)                                    |
+| **Env-only secrets**                           | All secrets via env vars only — never written to disk, never logged, never in config files       |
 
 ---
 
@@ -258,20 +291,23 @@ pagehaul session-list                              # List session directories
 
 ### Common Flags
 
-| Flag | Description |
-|------|-------------|
-| `--tier=<tier>` | `ultralight`, `light`, `balanced`, `heavy`, `auto` (default: `auto`) |
-| `--format=<fmt>` | `markdown` (default), `html`, `json` |
-| `--browser=<br>` | `auto`, `chromium`, `chrome`, `firefox`, `edge` |
-| `--proxy=<url>` | HTTP/SOCKS5 proxy |
-| `--proxy-list=<file>` | Rotate proxies from file (one per line) |
-| `--batch=<file>` | Process URLs from file |
-| `--out=<file>` | Write output to file |
-| `--timeout=<ms>` | Request timeout (default: 15000) |
-| `--verbose` | Show tier escalation and timing |
-| `--screenshot` | Save full-page PNG (browser tiers) |
-| `--session=<name>` | Persistent browser session (cookies/state survive) |
-| `--session-clear` | Delete session directory before starting |
+| Flag                  | Description                                                          |
+| --------------------- | -------------------------------------------------------------------- |
+| `--tier=<tier>`       | `ultralight`, `light`, `balanced`, `heavy`, `auto` (default: `auto`) |
+| `--format=<fmt>`      | `markdown` (default), `html`, `json`                                 |
+| `--browser=<br>`      | `auto`, `chromium`, `chrome`, `firefox`, `edge`                      |
+| `--proxy=<url>`       | HTTP/SOCKS5 proxy                                                    |
+| `--proxy-list=<file>` | Rotate proxies from file (one per line)                              |
+| `--batch=<file>`      | Process URLs from file                                               |
+| `--out=<file>`        | Write output to file                                                 |
+| `--timeout=<ms>`      | Request timeout (default: 15000)                                     |
+| `--verbose`           | Show tier escalation and timing                                      |
+| `--screenshot`        | Save full-page PNG (browser tiers)                                   |
+| `--session=<name>`    | Persistent browser session (cookies/state survive)                   |
+| `--session-clear`     | Delete session directory before starting                             |
+| `--solve-cf`          | Solve Cloudflare Turnstile challenges (browser tiers)                |
+| `--capture-xhr`       | Capture XHR/fetch responses during browser scraping                  |
+| `--no-robots`         | Disable robots.txt compliance                                        |
 
 Full options: `pagehaul --help` | See [CONFIGURATION.md](docs/CONFIGURATION.md) for config file options.
 
@@ -300,32 +336,32 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 
 ## 📚 Documentation
 
-| Doc | Description |
-|-----|-------------|
-| [QUICKSTART.md](QUICKSTART.md) | ⚡ First scrape in 30 seconds |
-| [docs/ADVANCED-USAGE.md](docs/ADVANCED-USAGE.md) | 🔬 Advanced usage and configuration patterns |
-| [docs/API.md](docs/API.md) | 📖 Programmatic API reference (32 symbols, 10 export statements) |
-| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | ⚙️ Config file options and precedence |
-| [docs/PROXY.md](docs/PROXY.md) | 🌐 Proxy setup and rotation |
-| [docs/BROWSERS.md](docs/BROWSERS.md) | 🖥️ Browser detection and selection |
-| [docs/DEPLOY.md](docs/DEPLOY.md) | 🔧 Deploy on VPS, laptop, or Android |
-| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) | 🛠️ Error codes and common issues |
-| [CHANGELOG.md](CHANGELOG.md) | 📋 Version history and changes |
-| [docs/MCP.md](docs/MCP.md) | 🤖 MCP server setup for AI agents |
-| [SECURITY.md](SECURITY.md) | 🛡️ Threat model and mitigations |
-| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | 🤝 Community standards |
-| [COMPATIBILITY.md](COMPATIBILITY.md) | 🔄 Backward compatibility policy |
-| [docs/MIGRATION.md](docs/MIGRATION.md) | 📝 v1.0 migration guide |
-| [docs/migration/README.md](docs/migration/README.md) | 🔄 Migration guides from competing tools |
-| [docs/recipes/README.md](docs/recipes/README.md) | 🍳 Usage recipe gallery (10 examples) |
-| [docs/error-codes.md](docs/error-codes.md) | 🔢 Error code reference |
-| [docs/incident-checklist.md](docs/incident-checklist.md) | 🚨 Incident response checklist |
-| [SKILL.md](SKILL.md) | 🤖 MCP agent onboarding guide |
-| [TESTING.md](TESTING.md) | 🏗️ Test matrix and procedures |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | 📐 Architecture overview and module map |
-| [docs/FAQ.md](docs/FAQ.md) | ❓ Frequently asked questions |
-| [docs/pagehaul-vs-competitors.md](docs/pagehaul-vs-competitors.md) | 🏁 Competitor comparison and positioning |
-| [docs/CROSS-DEVICE.md](docs/CROSS-DEVICE.md) | 📱 Android/Termux and multi-device setup |
+| Doc                                                                | Description                                                      |
+| ------------------------------------------------------------------ | ---------------------------------------------------------------- |
+| [QUICKSTART.md](QUICKSTART.md)                                     | ⚡ First scrape in 30 seconds                                    |
+| [docs/ADVANCED-USAGE.md](docs/ADVANCED-USAGE.md)                   | 🔬 Advanced usage and configuration patterns                     |
+| [docs/API.md](docs/API.md)                                         | 📖 Programmatic API reference (32 symbols, 10 export statements) |
+| [docs/CONFIGURATION.md](docs/CONFIGURATION.md)                     | ⚙️ Config file options and precedence                            |
+| [docs/PROXY.md](docs/PROXY.md)                                     | 🌐 Proxy setup and rotation                                      |
+| [docs/BROWSERS.md](docs/BROWSERS.md)                               | 🖥️ Browser detection and selection                               |
+| [docs/DEPLOY.md](docs/DEPLOY.md)                                   | 🔧 Deploy on VPS, laptop, or Android                             |
+| [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)                 | 🛠️ Error codes and common issues                                 |
+| [CHANGELOG.md](CHANGELOG.md)                                       | 📋 Version history and changes                                   |
+| [docs/MCP.md](docs/MCP.md)                                         | 🤖 MCP server setup for AI agents                                |
+| [SECURITY.md](SECURITY.md)                                         | 🛡️ Threat model and mitigations                                  |
+| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)                           | 🤝 Community standards                                           |
+| [COMPATIBILITY.md](COMPATIBILITY.md)                               | 🔄 Backward compatibility policy                                 |
+| [docs/MIGRATION.md](docs/MIGRATION.md)                             | 📝 v1.0 migration guide                                          |
+| [docs/migration/README.md](docs/migration/README.md)               | 🔄 Migration guides from competing tools                         |
+| [docs/recipes/README.md](docs/recipes/README.md)                   | 🍳 Usage recipe gallery (10 examples)                            |
+| [docs/error-codes.md](docs/error-codes.md)                         | 🔢 Error code reference                                          |
+| [docs/incident-checklist.md](docs/incident-checklist.md)           | 🚨 Incident response checklist                                   |
+| [SKILL.md](SKILL.md)                                               | 🤖 MCP agent onboarding guide                                    |
+| [TESTING.md](TESTING.md)                                           | 🏗️ Test matrix and procedures                                    |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)                       | 📐 Architecture overview and module map                          |
+| [docs/FAQ.md](docs/FAQ.md)                                         | ❓ Frequently asked questions                                    |
+| [docs/pagehaul-vs-competitors.md](docs/pagehaul-vs-competitors.md) | 🏁 Competitor comparison and positioning                         |
+| [docs/CROSS-DEVICE.md](docs/CROSS-DEVICE.md)                       | 📱 Android/Termux and multi-device setup                         |
 
 ---
 
