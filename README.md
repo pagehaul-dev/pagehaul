@@ -402,7 +402,7 @@ Or use Podman Compose: `podman compose up pagehaul-lite`
 
 ## 🗺️ Roadmap
 
-- [ ] Publish to npm (v0.2.0)
+- [ ] Publish to npm (v0.1.0)
 - [ ] Container images published to GitHub Container Registry
 - [x] Session persistence for multi-turn crawl state
 - [x] Session lifecycle management (TTL, LRU, sweep, list)

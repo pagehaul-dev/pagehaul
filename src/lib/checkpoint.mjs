@@ -7,7 +7,10 @@
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
+import { createLogger } from './logger.mjs';
 import { validatePath } from './ssrf.mjs';
+
+const _log = createLogger({ module: 'checkpoint' });
 
 // SEC-066: v2 stores depth alongside URL in queue (v1 lost depth on resume)
 const CHECKPOINT_VERSION = 2;
@@ -81,8 +84,8 @@ export function loadCheckpoint(checkpointPath) {
   try {
     const stat = fs.statSync(checkpointPath);
     if (stat.size > MAX_CHECKPOINT_FILE_SIZE) {
-      console.warn(
-        `[checkpoint] file too large: ${stat.size} bytes (max ${MAX_CHECKPOINT_FILE_SIZE}) — ${checkpointPath}`,
+      _log.warn(
+        `file too large: ${stat.size} bytes (max ${MAX_CHECKPOINT_FILE_SIZE}) — ${checkpointPath}`,
       );
       return null;
     }

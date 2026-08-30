@@ -1,6 +1,6 @@
 # Changelog — pagehaul
 
-<a href="https://github.com/pagehaul-dev/pagehaul/releases"><img src="https://img.shields.io/badge/Version-0.2.0-blue?style=flat" alt="Current version"></a>
+<a href="https://github.com/pagehaul-dev/pagehaul/releases"><img src="https://img.shields.io/badge/Version-0.1.0-blue?style=flat" alt="Current version"></a>
 <a href="https://semver.org"><img src="https://img.shields.io/badge/SemVer-2.0.0-brightgreen?style=flat" alt="Semantic Versioning"></a>
 
 All notable changes to pagehaul are documented here.
@@ -10,147 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added
-- **lazy-deps.mjs** — Shared lazy loaders for cheerio and DOMPurify (deduplicated from format/extract/crawl/quality)
-- **errors.mjs** — 11 new structured error codes: `BROWSER_POOL_EXHAUSTED`, `BROWSER_POOL_RESTART_FAILED`, `BROWSER_POOL_CRASHED`, `ROBOTS_BODY_TOO_LARGE`, `PROXY_UNKNOWN_STRATEGY`, `BROWSER_NOT_FOUND`, `CRAWL_TIER_HINT_FAILED`, `SESSION_INVALID_NAME`, `SESSION_SWEEP_DISABLED`, `SESSION_SWEEP_ROOT`, `SESSION_IN_USE` (17 → 28 total)
+## [0.1.0] — 2026-08-30
 
-### Changed
-- **extract.mjs** — `_SIMILARITY_THRESHOLD` bumped 0.35 → 0.4 (eliminates false-positive on zero-class-overlap elements)
-- **extract.mjs** — `_sanitizeFragment` rewritten: cheerio primary sanitizer + DOMPurify defense-in-depth with corruption guard for happy-dom backend
-- **extract.mjs** — Removed dead code: `extractWithSchema` and `_validateSchema` (never exported, never called)
-- **format.mjs / crawl.mjs / quality.mjs / extract.mjs** — Imports migrated to `lazy-deps.mjs` for shared cheerio/DOMPurify instances
-- **constants.mjs** — Now exports `TIER_ORDER`, `VALID_TIERS`, `VALID_FORMATS` (moved from `engine.mjs` re-exports)
-- **engine.mjs** — Re-exports removed (`TIER_ORDER`, `VALID_TIERS`, `VALID_FORMATS` now in `constants.mjs`)
-- **cache.mjs** — In-memory API only: `getCached`/`setCache`/`clearCache`/`normalizeUrl` (disk persistence removed)
-- **tests** — All test files updated to match in-memory cache API (removed stale `cacheRead`/`cacheWrite`/`getCacheKey` references)
-
-### Fixed
-- **logger.test.mjs** — Fixed test intercepting `console.log` instead of `console.error` (logger outputs to stderr)
-- **integration-scrape.test.mjs** — Mocked SSRF module to allow mock server URLs (127.0.0.1) through validation
-- **test_binary_content.mjs** — Same SSRF mock pattern for mock server compatibility
-- **THIRD_PARTY_LICENSES.md** — Added missing `undici` to runtime dependencies table (8 of 8 now listed)
-- **NOTICE** — Added attributions for undici, turndown, happy-dom, cheerio (all MIT)
-- **serve-handlers.mjs** — Tier hint temp files now use `flag: 'wx'` (atomic exclusive create) to prevent symlink race conditions on `/tmp`
-- **logger.mjs** — Base `log()` now writes to stderr (`console.error`) instead of stdout, preventing log/JSONL intermixing in crawl mode
-- **CONFIGURATION.md** — Fixed unclosed code fence that broke the Environment Variables section
-- **README.md** — Fixed runtime dependency count in comparison table (7 → 8)
-
-### Changed
-- **SPONSORS.md** — Restructured to 6 tiers ($5–$300+) with visible upgrade path, invitational tone
-- **CODE_OF_CONDUCT.md** — Replaced Contributor Covenant v2.1 boilerplate with Axios-style short version
-- **FUNDING.yml / FUNDING.json** — Updated sponsor platform to `pagehaul-dev` org
-- **README.md / CONTRIBUTING.md / package.json** — Updated sponsor links from `pandabuild` to `pagehaul-dev`
-- **TESTING.md** — Updated test count badge from ~960 to ~1,180 (actual: ~1,180)
-- **ARCHITECTURE.md** — Updated 7 drifted module line counts to match actuals
-- **AGENTS.md** — Updated dependency count (7 → 8), test count (~960 → ~1,180), and 3 module line counts
-- **SECURITY.md** — Added tier hint atomic write documentation
-- **logger.mjs** — Log output now goes to stderr (was stdout)
-
-## [0.2.0] — 2026-08-16
-
-### Added
-- **SKILL.md** — AI agent onboarding document for Claude Code / Cursor integration (147 lines)
-- **docs/pagehaul-vs-competitors.md** — Feature comparison against Firecrawl, Crawl4AI, fastCRW, and Scrapling
-- **docs/migration/** — Migration guides from 5 competitors (crawl4ai, firecrawl, playwright, scrapy, scrapling) with difficulty ratings and index page
-- **docs/recipes/** — Recipe gallery with 10 usage patterns (scrape, extract, crawl, proxy, MCP, batch, auth, Docker, RAG, monitor) and index page
-
-### Changed
-- **SKILL.md** — Added `_meta` field (tier/format/waf) to scrape output docs; fixed RAM figures (ultralight ~30-50MB, balanced ~200-350MB)
-- **README.md** — Documentation table now includes all doc files (pagehaul-vs-competitors, ADVANCED-USAGE, SKILL.md)
-- **docs/MCP.md** — Added SKILL.md cross-reference for AI agent onboarding
-
-### Fixed
-- **args.mjs** — Registered `--concurrency` in `SUBCOMMAND_FLAGS.scrape` so it appears in `pagehaul scrape --help` and shell completions
-
-### Changed
-- **MCP protocolVersion bumped to 2026-07-28** — aligns with latest MCP specification release candidate
-- **README restructured for MCP-first** — Quick Start now leads with MCP config; "For AI Agents" section updated with npx one-liner and SKILL.md link; nav bar reordered
-- **Dependency count corrected** — README now accurately says "8 dependencies" (was "7")
-
-### Fixed
-- **detectWaf signature mismatch** — TypeScript declaration (`index.d.ts`) corrected from 2-param `(headers, body)` to 1-param `(body?)` matching the actual `waf.mjs` implementation
-
-### Fixed
-- Light-tier HTTPS crash from undici 7.x `assert(socket)` — removed custom `tls.connect`/`net.connect` dispatcher that was incompatible with undici 7.x socket assertion. `validateUrl` SSRF validation is primary defense; standard Agent handles DNS natively. (`fetch.mjs`)
-- Benchmark harness: browser tiers (balanced/heavy) now skip gracefully when no Chromium/Firefox detected, instead of throwing ERROR rows that pollute baselines. (`benchmark/bench.mjs`)
-- `_inflight` Map in scrape dedup now has 150s TTL cleanup with ownership guard — prevents stale entries when response handler is killed before promise settles. (`serve-handlers.mjs`)
-
-### Performance
-- DOMPurify init deferred to first request — happy-dom `Window` + `DOMPurify` allocation (~30-50MB) no longer blocks module import. (`format.mjs`)
-- Rate limiter busy-wait (`setTimeout(50)` poll) replaced with per-instance Promise queue — eliminates unnecessary wakeups. (`retry.mjs`)
-
-### Test
-- `wrapBrowserError` classification tests (timeout → BROWSER_TIMEOUT, crash → BROWSER_CRASH, launch → BROWSER_UNAVAILABLE) + circuit breaker trip/reset tests. Tests skip on Node <24.17 (`mock.module` guard). (`tests/browser-error-handling.test.mjs`)
-- HTTP crawl streaming NDJSON handler tests — validates NDJSON output, maxPages limit, empty results, and error path. (`tests/crawl-streaming.test.mjs`)
-- CLI offline pipeline tests — validates `autoEscalate` throws `TIER_EXCEEDED` when all tiers fail, single-tier throws raw error, no unhandled rejections. (`tests/cli-offline.test.mjs`)
-- `_wrapBrowserError` exported from `browser.mjs` (test-only, underscore prefix convention). (`browser.mjs`)
-
-### Added
-- `session-sweep` and `session-list` CLI subcommands for session lifecycle management
-- `--dry-run` flag for `session-sweep`; `--all` flag for `session-list`
-- `--session-clear` flag for persistent browser sessions
-- 5 session management env vars: `PAGEHAUL_SESSION_TTL_HOURS`, `PAGEHAUL_SESSION_MAX`, `PAGEHAUL_SESSION_SWEEP_ENABLE`, `PAGEHAUL_SESSION_SWEEP_DISABLE`, `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT`
-- Opt-in periodic server sweep via `PAGEHAUL_SESSION_SWEEP_ENABLE=1`
-- Docker tmpfs ceilings for sessions (128MB) and temp (256MB)
-
-### Fixed
-- `session-sweep --help` and `session-list --help` now show proper help text instead of "Unknown subcommand"
-- `sweepSessions` LRU eviction now computes against post-TTL count, preventing over-eviction when TTL and LRU overlap
-- `sweepSessions` execute path `kept` count now excludes LRU-evicted sessions for accurate reporting
-- `getSessionDir` no longer evicts the session being accessed when at capacity
-- Screenshot path traversal rejection fix
-
-### Fixed — `fix(security)`: remediate 10 findings from red team security audit
-- Post-fetch DNS rebinding check in impit tier (ultralight) (`fetch.mjs`)
-- Fresh DNS resolve on cache miss in light tier dispatcher (`fetch.mjs`)
-- Awaited `validateUrl()` in light tier dispatcher — first request per hostname previously bypassed DNS pinning because the async validation was not awaited before checking the cache (`fetch.mjs`)
-- Rate limit enforced before auth check, was after (`serve.mjs`)
-- Config files created with 0o600 owner-only permissions (`admin-commands.mjs`)
-- Crawl endpoint: 100s wall-time deadline before `server.requestTimeout` kills the stream (`serve-handlers.mjs`)
-- Chromium memory tracking: `activeBrowserCrawls` counter in crawl memory guard (`crawl.mjs`)
-- Streaming body reads via `ReadableStream.getReader()` enforcing `MAX_BODY_SIZE` on actual bytes, not spoofed Content-Length (`fetch.mjs`)
-- CLI crawl output: strip HTML field from output, matching the `serve-handlers.mjs` XSS strip (`cli-commands.mjs`)
-- Release pipeline: `npm audit --audit-level=moderate` gate before publish (`.github/workflows/release.yml`)
-- Chromium DNS rebinding residual risk documented (`browser.mjs`)
-
-### Security — `fix(security): P1+P2+P3` Group B remediation (14 findings)
-- **Worker thread offloading**: Readability extraction runs in a dedicated worker thread (`readability-worker.mjs`) with 10s hard timeout — kills the thread, not just rejects a promise. `formatOutput` is now `async` (returns `Promise<string>`). `worker.unref()` prevents keeping the event loop alive. (`format.mjs`, `index.d.ts`)
-- **Service worker cleanup**: Session-scoped browser contexts unregister service workers after each scrape to prevent persistent SW side-effects. Runs inside `page.evaluate` to avoid `ServiceWorkerRegistration` serialization issues across the Playwright boundary. 3s timeout prevents hostile pages from stalling cleanup. (`browser.mjs`)
-- **`console.info` → `console.error`**: Chromium version logging switched to stderr to prevent stdout corruption for CLI JSON output and MCP JSON-RPC. First-launch only. (`browser.mjs`)
-- **tierHint key count cap**: `validateTierHint` rejects tier hint files with >1,000 entries to prevent O(n) memory growth per request. (`engine.mjs`)
-- **Cookie jar toggle**: `PAGEHAUL_COOKIE_JAR_ENABLE=0` disables the light-tier cookie jar entirely for multi-user server isolation. (`fetch.mjs`)
-- **Format validation before fetch**: `scrapeUrl` validates `format` and `tier` arguments before making network calls — fail-fast prevents wasting fetch + browser resources on invalid input. (`scrape.mjs`)
-- **Per-domain rate limiter**: LRU eviction (not FIFO) with 100-domain cap prevents unbounded memory growth. `delete` before `set` ensures correct LRU order. (`serve-handlers.mjs`)
-- **\0MD: prefix strip**: Null-byte sentinel prefix stripped before `_stripControlChars` runs. (`format.mjs`)
-- **Control char regex update**: Added `\x0d` (CR) and `\x85` (NEL) to the strip pattern. (`format.mjs`)
-- **DNS rebinding TOCTOU gap documented**: Acceptable residual risk in ultralight tier (impit has no custom resolver API). Documented in `fetch.mjs` and `SECURITY.md` Known Limitations.
-- **mXSS regression test**: SEC-204 test updated for async `formatOutput`. (`tests/adversarial/xss-advanced.test.mjs`)
-- **Test infrastructure**: `--test-force-exit` added to test runner as defense-in-depth against worker thread preventing process exit. All test callbacks using `formatOutput`/`extractReadable` updated to `async`/`await`. Mock functions return `Promise.resolve()`. (`test-runner.mjs`, 7 test files)
-
-### Fixed — `fix(security,concurrency,perf)`: remediate 13 audit findings
-- Semaphore `acquire()` returns a single-use release function instead of a separate acquire/release pair — prevents negative counter on timeout (`serve-helpers.mjs`)
-- Browser pool: mutex-protected `close()`, 5s restart cooldown (`browser-pool.mjs`)
-- Crawl checkpoint flush interval reduced from 50 to 10 (`crawl.mjs`)
-- `_lastRequestTime` capped at `Date.now()` to prevent negative delays (`crawl.mjs`)
-- Redirect follow: cancel response body on redirect to prevent socket leak (`fetch.mjs`)
-- MCP framing: random nonce `--END-PAGEHAUL-{UUID}--` replaces static `[END PAGEHAUL OUTPUT]` delimiter (`mcp.mjs`)
-- Crawl defaults: depth 2, maxPages 50 (was 10/100) (`crawl.mjs`)
-- Regex hoist: compile patterns once at module scope instead of per call (`format.mjs`)
-- `page.close()` moved to `finally` block for guaranteed cleanup (`browser.mjs`)
-- Browser restart cooldown: 5s minimum between close and relaunch (`browser-pool.mjs`)
-
-### Security
-- ReDoS protection: cap wildcards at 5 in robots.txt pattern compilation (`_patternToRegex`)
-- `_regexCache` capped at 200 entries with FIFO eviction to prevent memory-DoS
-- DNS-pinned Agent per redirect hop: rebuilds undici dispatcher on each redirect to prevent DNS rebinding (`fetch.mjs`)
-- Deep nesting flattening: pre-parse HTML to 50 levels to prevent Readability hangs (`format.mjs`)
-- RFC 9309 compliant wildcard matching in `isAllowed` (most-specific rule wins)
-
----
-
-## [0.1.0] — 2026-07-30
-
-> First public release. Version reset from internal pre-release numbering (1.x/2.x).
+> First public release. npm + GitHub debut. Version numbering reset from internal pre-release (1.x/2.x).
 > All pre-release history is preserved below under Development History.
 
 ### Added
@@ -199,7 +61,114 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Benchmark script** — `bench.mjs` measures tier performance across public URLs
 - **URL fuzz tests** — 69 adversarial tests for SSRF bypass attempts
 - **Security regression test suite** — 19 tests covering CRLF validation, prototype pollution, cookie jar, throttling
-- **~1009 tests** — Unit, integration, adversarial, security, performance, edge-case, E2E, and reliability suites
+- **~1,180 tests** — Unit, integration, adversarial, security, performance, edge-case, E2E, and reliability suites
+- **SKILL.md** — AI agent onboarding document for Claude Code / Cursor integration
+- **docs/pagehaul-vs-competitors.md** — Feature comparison against Firecrawl, Crawl4AI, fastCRW, and Scrapling
+- **docs/migration/** — Migration guides from 5 competitors with difficulty ratings and index page
+- **docs/recipes/** — Recipe gallery with 10 usage patterns and index page
+- `session-sweep` and `session-list` CLI subcommands for session lifecycle management
+- `--dry-run` flag for `session-sweep`; `--all` flag for `session-list`
+- `--session-clear` flag for persistent browser sessions
+- 5 session management env vars: `PAGEHAUL_SESSION_TTL_HOURS`, `PAGEHAUL_SESSION_MAX`, `PAGEHAUL_SESSION_SWEEP_ENABLE`, `PAGEHAUL_SESSION_SWEEP_DISABLE`, `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT`
+- Opt-in periodic server sweep via `PAGEHAUL_SESSION_SWEEP_ENABLE=1`
+- Docker tmpfs ceilings for sessions (128MB) and temp (256MB)
+- **lazy-deps.mjs** — Shared lazy loaders for cheerio and DOMPurify (deduplicated from format/extract/crawl/quality)
+- **errors.mjs** — 11 new structured error codes: `BROWSER_POOL_EXHAUSTED`, `BROWSER_POOL_RESTART_FAILED`, `BROWSER_POOL_CRASHED`, `ROBOTS_BODY_TOO_LARGE`, `PROXY_UNKNOWN_STRATEGY`, `BROWSER_NOT_FOUND`, `CRAWL_TIER_HINT_FAILED`, `SESSION_INVALID_NAME`, `SESSION_SWEEP_DISABLED`, `SESSION_SWEEP_ROOT`, `SESSION_IN_USE` (17 → 28 total)
+
+### Changed
+- **extract.mjs** — `_SIMILARITY_THRESHOLD` bumped 0.35 → 0.4 (eliminates false-positive on zero-class-overlap elements)
+- **extract.mjs** — `_sanitizeFragment` rewritten: cheerio primary sanitizer + DOMPurify defense-in-depth with corruption guard for happy-dom backend
+- **extract.mjs** — Removed dead code: `extractWithSchema` and `_validateSchema` (never exported, never called)
+- **format.mjs / crawl.mjs / quality.mjs / extract.mjs** — Imports migrated to `lazy-deps.mjs` for shared cheerio/DOMPurify instances
+- **constants.mjs** — Now exports `TIER_ORDER`, `VALID_TIERS`, `VALID_FORMATS` (moved from `engine.mjs` re-exports)
+- **engine.mjs** — Re-exports removed (`TIER_ORDER`, `VALID_TIERS`, `VALID_FORMATS` now in `constants.mjs`)
+- **cache.mjs** — In-memory API only: `getCached`/`setCache`/`clearCache`/`normalizeUrl` (disk persistence removed)
+- **tests** — All test files updated to match in-memory cache API (removed stale `cacheRead`/`cacheWrite`/`getCacheKey` references)
+- **SPONSORS.md** — Restructured to 6 tiers ($5–$300+) with visible upgrade path, invitational tone
+- **CODE_OF_CONDUCT.md** — Replaced Contributor Covenant v2.1 boilerplate with Axios-style short version
+- **FUNDING.yml / FUNDING.json** — Updated sponsor platform to `pagehaul-dev` org
+- **README.md / CONTRIBUTING.md / package.json** — Updated sponsor links from `pandabuild` to `pagehaul-dev`
+- **TESTING.md** — Updated test count badge from ~960 to ~1,180 (actual: ~1,180)
+- **ARCHITECTURE.md** — Updated 7 drifted module line counts to match actuals
+- **AGENTS.md** — Updated dependency count (7 → 8), test count (~960 → ~1,180), and 3 module line counts
+- **SECURITY.md** — Added tier hint atomic write documentation
+- **logger.mjs** — Log output now goes to stderr (was stdout)
+- **SKILL.md** — Added `_meta` field (tier/format/waf) to scrape output docs; fixed RAM figures (ultralight ~30-50MB, balanced ~200-350MB)
+- **README.md** — Documentation table now includes all doc files (pagehaul-vs-competitors, ADVANCED-USAGE, SKILL.md)
+- **docs/MCP.md** — Added SKILL.md cross-reference for AI agent onboarding
+- **MCP protocolVersion bumped to 2026-07-28** — aligns with latest MCP specification release candidate
+- **README restructured for MCP-first** — Quick Start now leads with MCP config; "For AI Agents" section updated with npx one-liner and SKILL.md link; nav bar reordered
+- **Dependency count corrected** — README now accurately says "8 dependencies" (was "7")
+
+### Fixed
+- **args.mjs** — Registered `--concurrency` in `SUBCOMMAND_FLAGS.scrape` so it appears in `pagehaul scrape --help` and shell completions
+- **detectWaf signature mismatch** — TypeScript declaration (`index.d.ts`) corrected from 2-param `(headers, body)` to 1-param `(body?)` matching the actual `waf.mjs` implementation
+- Light-tier HTTPS crash from undici 7.x `assert(socket)` — removed custom `tls.connect`/`net.connect` dispatcher that was incompatible with undici 7.x socket assertion. `validateUrl` SSRF validation is primary defense; standard Agent handles DNS natively. (`fetch.mjs`)
+- Benchmark harness: browser tiers (balanced/heavy) now skip gracefully when no Chromium/Firefox detected, instead of throwing ERROR rows that pollute baselines. (`benchmark/bench.mjs`)
+- `_inflight` Map in scrape dedup now has 150s TTL cleanup with ownership guard — prevents stale entries when response handler is killed before promise settles. (`serve-handlers.mjs`)
+- `session-sweep --help` and `session-list --help` now show proper help text instead of "Unknown subcommand"
+- `sweepSessions` LRU eviction now computes against post-TTL count, preventing over-eviction when TTL and LRU overlap
+- `sweepSessions` execute path `kept` count now excludes LRU-evicted sessions for accurate reporting
+- `getSessionDir` no longer evicts the session being accessed when at capacity
+- Screenshot path traversal rejection fix
+- **logger.test.mjs** — Fixed test intercepting `console.log` instead of `console.error` (logger outputs to stderr)
+- **integration-scrape.test.mjs** — Mocked SSRF module to allow mock server URLs (127.0.0.1) through validation
+- **test_binary_content.mjs** — Same SSRF mock pattern for mock server compatibility
+- **THIRD_PARTY_LICENSES.md** — Added missing `undici` to runtime dependencies table (8 of 8 now listed)
+- **NOTICE** — Added attributions for undici, turndown, happy-dom, cheerio (all MIT)
+- **serve-handlers.mjs** — Tier hint temp files now use `flag: 'wx'` (atomic exclusive create) to prevent symlink race conditions on `/tmp`
+- **logger.mjs** — Base `log()` now writes to stderr (`console.error`) instead of stdout, preventing log/JSONL intermixing in crawl mode
+- **CONFIGURATION.md** — Fixed unclosed code fence that broke the Environment Variables section
+- **README.md** — Fixed runtime dependency count in comparison table (7 → 8)
+
+### Fixed — `fix(security)`: remediate 10 findings from red team security audit
+- Post-fetch DNS rebinding check in impit tier (ultralight) (`fetch.mjs`)
+- Fresh DNS resolve on cache miss in light tier dispatcher (`fetch.mjs`)
+- Awaited `validateUrl()` in light tier dispatcher — first request per hostname previously bypassed DNS pinning because the async validation was not awaited before checking the cache (`fetch.mjs`)
+- Rate limit enforced before auth check, was after (`serve.mjs`)
+- Config files created with 0o600 owner-only permissions (`admin-commands.mjs`)
+- Crawl endpoint: 100s wall-time deadline before `server.requestTimeout` kills the stream (`serve-handlers.mjs`)
+- Chromium memory tracking: `activeBrowserCrawls` counter in crawl memory guard (`crawl.mjs`)
+- Streaming body reads via `ReadableStream.getReader()` enforcing `MAX_BODY_SIZE` on actual bytes, not spoofed Content-Length (`fetch.mjs`)
+- CLI crawl output: strip HTML field from output, matching the `serve-handlers.mjs` XSS strip (`cli-commands.mjs`)
+- Release pipeline: `npm audit --audit-level=moderate` gate before publish (`.github/workflows/release.yml`)
+- Chromium DNS rebinding residual risk documented (`browser.mjs`)
+
+### Security — `fix(security): P1+P2+P3` Group B remediation (14 findings)
+- **Worker thread offloading**: Readability extraction runs in a dedicated worker thread (`readability-worker.mjs`) with 10s hard timeout — kills the thread, not just rejects a promise. `formatOutput` is now `async` (returns `Promise<string>`). `worker.unref()` prevents keeping the event loop alive. (`format.mjs`, `index.d.ts`)
+- **Service worker cleanup**: Session-scoped browser contexts unregister service workers after each scrape to prevent persistent SW side-effects. Runs inside `page.evaluate` to avoid `ServiceWorkerRegistration` serialization issues across the Playwright boundary. 3s timeout prevents hostile pages from stalling cleanup. (`browser.mjs`)
+- **`console.info` → `console.error`**: Chromium version logging switched to stderr to prevent stdout corruption for CLI JSON output and MCP JSON-RPC. First-launch only. (`browser.mjs`)
+- **tierHint key count cap**: `validateTierHint` rejects tier hint files with >1,000 entries to prevent O(n) memory growth per request. (`engine.mjs`)
+- **Cookie jar toggle**: `PAGEHAUL_COOKIE_JAR_ENABLE=0` disables the light-tier cookie jar entirely for multi-user server isolation. (`fetch.mjs`)
+- **Format validation before fetch**: `scrapeUrl` validates `format` and `tier` arguments before making network calls — fail-fast prevents wasting fetch + browser resources on invalid input. (`scrape.mjs`)
+- **Per-domain rate limiter**: LRU eviction (not FIFO) with 100-domain cap prevents unbounded memory growth. `delete` before `set` ensures correct LRU order. (`serve-handlers.mjs`)
+- **\0MD: prefix strip**: Null-byte sentinel prefix stripped before `_stripControlChars` runs. (`format.mjs`)
+- **Control char regex update**: Added `\x0d` (CR) and `\x85` (NEL) to the strip pattern. (`format.mjs`)
+- **DNS rebinding TOCTOU gap documented**: Acceptable residual risk in ultralight tier (impit has no custom resolver API). Documented in `fetch.mjs` and `SECURITY.md` Known Limitations.
+- **mXSS regression test**: SEC-204 test updated for async `formatOutput`. (`tests/adversarial/xss-advanced.test.mjs`)
+- **Test infrastructure**: `--test-force-exit` added to test runner as defense-in-depth against worker thread preventing process exit. All test callbacks using `formatOutput`/`extractReadable` updated to `async`/`await`. Mock functions return `Promise.resolve()`. (`test-runner.mjs`, 7 test files)
+
+### Fixed — `fix(security,concurrency,perf)`: remediate 13 audit findings
+- Semaphore `acquire()` returns a single-use release function instead of a separate acquire/release pair — prevents negative counter on timeout (`serve-helpers.mjs`)
+- Browser pool: mutex-protected `close()`, 5s restart cooldown (`browser-pool.mjs`)
+- Crawl checkpoint flush interval reduced from 50 to 10 (`crawl.mjs`)
+- `_lastRequestTime` capped at `Date.now()` to prevent negative delays (`crawl.mjs`)
+- Redirect follow: cancel response body on redirect to prevent socket leak (`fetch.mjs`)
+- MCP framing: random nonce `--END-PAGEHAUL-{UUID}--` replaces static `[END PAGEHAUL OUTPUT]` delimiter (`mcp.mjs`)
+- Crawl defaults: depth 2, maxPages 50 (was 10/100) (`crawl.mjs`)
+- Regex hoist: compile patterns once at module scope instead of per call (`format.mjs`)
+- `page.close()` moved to `finally` block for guaranteed cleanup (`browser.mjs`)
+- Browser restart cooldown: 5s minimum between close and relaunch (`browser-pool.mjs`)
+
+### Performance
+- DOMPurify init deferred to first request — happy-dom `Window` + `DOMPurify` allocation (~30-50MB) no longer blocks module import. (`format.mjs`)
+- Rate limiter busy-wait (`setTimeout(50)` poll) replaced with per-instance Promise queue — eliminates unnecessary wakeups. (`retry.mjs`)
+
+### Test
+- `wrapBrowserError` classification tests (timeout → BROWSER_TIMEOUT, crash → BROWSER_CRASH, launch → BROWSER_UNAVAILABLE) + circuit breaker trip/reset tests. Tests skip on Node <24.17 (`mock.module` guard). (`tests/browser-error-handling.test.mjs`)
+- HTTP crawl streaming NDJSON handler tests — validates NDJSON output, maxPages limit, empty results, and error path. (`tests/crawl-streaming.test.mjs`)
+- CLI offline pipeline tests — validates `autoEscalate` throws `TIER_EXCEEDED` when all tiers fail, single-tier throws raw error, no unhandled rejections. (`tests/cli-offline.test.mjs`)
+- `_wrapBrowserError` exported from `browser.mjs` (test-only, underscore prefix convention). (`browser.mjs`)
 
 ### Security
 - SSRF protection validates every URL before any network call (DNS + IP classification)
@@ -214,20 +183,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `cleanHtml` strips `<script>`, `<style>`, and event handlers (defense-in-depth)
 - MCP error sanitization — server logs full error; client receives only action + redacted URL
 - Error message hardening — stripped internal details from user-facing messages
+- ReDoS protection: cap wildcards at 5 in robots.txt pattern compilation (`_patternToRegex`)
+- `_regexCache` capped at 200 entries with FIFO eviction to prevent memory-DoS
+- DNS-pinned Agent per redirect hop: rebuilds undici dispatcher on each redirect to prevent DNS rebinding (`fetch.mjs`)
+- Deep nesting flattening: pre-parse HTML to 50 levels to prevent Readability hangs (`format.mjs`)
+- RFC 9309 compliant wildcard matching in `isAllowed` (most-specific rule wins)
 
 ---
 
 ## Development History
 
-> Pre-release versions. Preserved for reference. Version numbering was reset to 0.1.0 for the first public release.
+> Internal pre-release versions. Preserved for reference. Version numbering was reset to 0.1.0 for the first public release on npm/GitHub.
 
-### [1.6.0]
+### [Internal 1.6.0]
 
 #### Added
 - Structured JSON logging, Prometheus /metrics endpoint, deep health check, browser circuit breaker, crawl memory guard, Docker support, E2E smoke tests
 - Test file reorganization (1267-line monolith split into 6 per-module test files)
 
-### [2.0.0]
+### [Internal 2.0.0]
 
 > **Major version bump.** CLI subcommands replace modal flags (breaking change).
 
@@ -252,7 +226,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Docs
 - Rewrote ARCHITECTURE.md dependency table, fixed dep count, added Responsible Use section, fixed SECURITY.md placeholder email, added SPDX license headers, added badges, fixed 6 misleading comments, synced CLAUDE.md root shadow
 
-### [1.4.0]
+### [Internal 1.4.0]
 
 #### Added
 - Browser auto-detection (`lib/detect.mjs`), `--browser` flag, Firefox support, startup browser info, lazy detection, installer browser detection/choice menu, installer sudo philosophy, installer detected .env, 22 new tests
@@ -263,7 +237,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Fixed
 - Flaky network tests (mocked fetchRobotsTxt)
 
-### [1.3.0]
+### [Internal 1.3.0]
 
 #### Added
 - HTTP server mode (`pagehaul serve`), server CORS, server SSRF protection, QUICKSTART.md, 53 new orchestration tests
@@ -271,7 +245,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Changed
 - CLI subcommand for serve, README updated, AGENTS.md updated
 
-### [1.2.0]
+### [Internal 1.2.0]
 
 #### Added
 - UA rotation (40 real UAs), CAPTCHA detection, proxy rotation, custom headers, screenshot capture, browser context isolation, 3 new modules, 48 new tests
@@ -279,7 +253,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Changed
 - Quality gate updated (CAPTCHA detection), auto-tier escalation, fetchLight UA, Chromium tiers UA, batch mode proxy rotation
 
-### [1.1.0]
+### [Internal 1.1.0]
 
 #### Added
 - Interactive profile selection, resource warnings, permission handling, missing tool detection, CLI flags (--yes, --dry-run, --help)
@@ -287,9 +261,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 #### Changed
 - install.sh rewritten, end message updated
 
-### [1.0.0]
+### [Internal 1.0.0]
 
-First public release. Fresh versioning — all internal pre-release history is preserved in git.
+Internal version reset from earlier numbering.
 
 #### Added
 - Config file support, proxy support, batch concurrency/progress, verbose/quiet modes, CHROMIUM_PATH warning, JSDoc annotations, 12 new tests
@@ -297,7 +271,7 @@ First public release. Fresh versioning — all internal pre-release history is p
 #### Changed
 - Version reset (v1.0.0), help text updated, install.sh fail-fast env var
 
-### [2.3.0]
+### [Internal 2.3.0]
 
 #### Added
 - Module split (6 focused modules from monolith), automated tests (35 unit), "Why" comments, dev container, git repository, main() guard
@@ -308,7 +282,7 @@ First public release. Fresh versioning — all internal pre-release history is p
 #### Changed
 - Architecture docs, CLAUDE.md, README project structure
 
-### [2.2.0]
+### [Internal 2.2.0]
 
 #### Added
 - SSRF Protection, Login Wall Detection, Content Scoring, Quality Gate, Bounded Cache (LRU), Token Budget, Link Footer, Error Classification, Browser Tier Retry
@@ -319,7 +293,7 @@ First public release. Fresh versioning — all internal pre-release history is p
 #### Changed
 - Error handling (throw instead of process.exit), architecture docs
 
-### [2.1.0]
+### [Internal 2.1.0]
 
 #### Added
 - `--timeout` option, `--wait-until` option, `puppeteer-core` dependency
@@ -327,7 +301,7 @@ First public release. Fresh versioning — all internal pre-release history is p
 #### Fixed
 - Puppeteer stealth on Android, auto-tier timeout passing, timeout handling for anti-bot sites
 
-### [2.0.0] (original)
+### [Internal 2.0.0 (original)]
 
 #### Added
 - 4th tier (ultralight) via `got-scraping`, Markdown output, JSON output, Mozilla Readability, anti-detection (puppeteer-extra), disk cache, rate limiting, retry logic, memory cap, one-line installer, full test matrix, architecture docs
@@ -346,6 +320,5 @@ First public release. Fresh versioning — all internal pre-release history is p
 - Batch mode for URL lists
 - Shell wrapper and maintenance scripts
 
-[Unreleased]: https://github.com/pagehaul-dev/pagehaul/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/pagehaul-dev/pagehaul/compare/v0.1.0...v0.2.0
+[Unreleased]: https://github.com/pagehaul-dev/pagehaul/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/pagehaul-dev/pagehaul/releases/tag/v0.1.0

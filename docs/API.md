@@ -109,7 +109,7 @@ Fetch and parse `robots.txt` sitemap entries. Returns array of discovered URLs.
 
 ```js
 const retries = getRetryCount("balanced"); // Returns 1 for browser tiers, 2 for HTTP
-console.log(VERSION); // '0.2.0'
+console.log(VERSION); // '0.1.0'
 ```
 
 ## Error Handling

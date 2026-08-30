@@ -19,7 +19,7 @@ MCP Server · Auto-escalation · SSRF protection · 8 deps · MIT license
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="pagehaul License: MIT"></a>
 </p>
 
-> **⚠️ v0.2.0 — First npm release.** pagehaul is actively developed and API-stable. Install via `npm install -g pagehaul` or from source. Contributions and bug reports welcome.
+> **⚠️ v0.1.0 — First npm release.** pagehaul is actively developed and API-stable. Install via `npm install -g pagehaul` or from source. Contributions and bug reports welcome.
 
 ---
 
@@ -65,7 +65,7 @@ More information... [https://www.iana.org/domains/example](https://www.iana.org/
 
 </details>
 
-> **npm:** `npm install -g pagehaul` — coming in v0.2.0.
+> **npm:** `npm install -g pagehaul` — available in v0.1.0.
 
 **New here?** See the [QUICKSTART.md](https://github.com/pagehaul-dev/pagehaul/blob/main/QUICKSTART.md) — your first scrape in 30 seconds.
 

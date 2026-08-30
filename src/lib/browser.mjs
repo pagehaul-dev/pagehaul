@@ -881,7 +881,7 @@ async function launchScrape(url, _opts) {
         // where the server sweep timer could fire and delete the dir.
         markSessionActive(session);
         if (!engine.launchPersistentContext) {
-          console.warn(`[browser] ${engine.name} doesn't support persistent context, skipping`);
+          _browserLog.warn(`${engine.name} doesn't support persistent context, skipping`);
           continue;
         }
         context = await engine.launchPersistentContext(userDataDir);
