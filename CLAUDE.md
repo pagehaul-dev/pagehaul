@@ -29,6 +29,7 @@ format.mjs → readability-worker.mjs (worker thread, 10s timeout)
 - **SPDX headers**: Every new source file MUST include `// SPDX-License-Identifier: MIT` as its first line. All existing source files already have this header.
 - **Publish guard**: Before any `git add .` or `git commit`, run `node scripts/detect-private.mjs --staged` to verify no private content is staged. The pre-commit hook runs this automatically, but verify manually before force-adding (`git add -f`) anything.
 
+
 ## Git Workflow (MANDATORY)
 
 Agents MUST follow these rules for all git operations. No exceptions.
@@ -64,7 +65,7 @@ Agents MUST follow these rules for all git operations. No exceptions.
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + ~1,180 it calls (add PAGEHAUL_E2E=1 for +6 E2E)
+cd src && npm test                    # Lint + format + ~1,180 it() calls (add PAGEHAUL_E2E=1 for +6 E2E)
 cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -87,21 +88,22 @@ pagehaul session-list                              # List session directories
 - **pagehaul.mjs** uses `import './scrape.mjs'` (side-effect import) — no error catching wrapper. Errors propagate to process uncaughtException handler.
 - **Test mocking**: `engine.mjs` uses a call-time mock check on `TIER_FETCH` for mock-aware tier lookup; `extract.mjs` uses a `_realExtractStructured` private function wrapped by public `extractStructured` with mock check. New modules needing testability should follow the same call-time mock check pattern.
 - **Session cleanup**: `session.mjs` handles TTL-based sweep + LRU eviction. `markSessionActive`/`markSessionInactive` prevent deletion of sessions held by Chromium. Server sweep is opt-in (`PAGEHAUL_SESSION_SWEEP_ENABLE=1`). Env vars: `PAGEHAUL_SESSION_TTL_HOURS`, `PAGEHAUL_SESSION_MAX`, `PAGEHAUL_SESSION_SWEEP_DISABLE`, `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT`.
-- **`formatOutput` is async**: Returns `Promise<string>`. All callers must `await` it. `extractReadable` dispatches to a worker thread (`readability-worker.mjs`) with 10s hard timeout — kills the thread, not just rejects a promise. Worker is `unref`ed to not keep the event loop alive. New modules should follow the call-time mock check pattern for testability.
-- **`--test-force-exit`**: The test runner uses `--test-force-exit` to prevent the worker thread from keeping Node.js alive after tests complete. If adding new worker threads, ensure they are `unref`ed.
+- **`formatOutput` is async**: Returns `Promise<string>`. All callers must `await` it. `extractReadable` dispatches to a worker thread (`readability-worker.mjs`) with 10s hard timeout — kills the thread, not just rejects a promise. Worker is `unref()`ed to not keep the event loop alive. New modules should follow the call-time mock check pattern for testability.
+- **`--test-force-exit`**: The test runner uses `--test-force-exit` to prevent the worker thread from keeping Node.js alive after tests complete. If adding new worker threads, ensure they are `unref()`ed.
 - **Format validation before fetch**: `scrapeUrl` validates `format` and `tier` arguments before making any network calls — fail-fast prevents wasting fetch + browser resources on invalid input.
 - **Cookie jar toggle**: `PAGEHAUL_COOKIE_JAR_ENABLE=0` disables the light-tier cookie jar entirely for multi-user server isolation. Default: enabled.
 - **Chromium version logging**: Logs to stderr only (not stdout) to avoid corrupting CLI JSON output and MCP JSON-RPC. First-launch only.
-- **Warm-pool take-ownership**: `_getWarmBrowser` removes the entry from `_warmPool` on retrieval — two concurrent scrapes must never share the same browser. Browser-tier admission gated on `canAdmitBrowser` hysteresis (90%/95% RSS, recover at 85%). Never return a warm browser to the pool on error path (kill it, untrack it).
+- **Warm-pool take-ownership**: `_getWarmBrowser` removes the entry from `_warmPool` on retrieval — two concurrent scrapes must never share the same browser. Browser-tier admission gated on `canAdmitBrowser()` hysteresis (90%/95% RSS, recover at 85%). Never return a warm browser to the pool on error path (kill it, untrack it).
 - **Crawl is best-first, not BFS**: `crawl.mjs` uses a priority-scored frontier (`scoreUrl`), not a plain queue. URLs are scored by keyword overlap (40%), path depth (30%), and domain authority (30%). Dequeue sorts on each iteration — no need to presort.
 - **Adaptive relocation threshold**: `adaptiveRelocate` in `extract.mjs` uses `_SIMILARITY_THRESHOLD = 0.4`. Below this, the match is too weak to trust. Adjust with caution — too low causes false positives on unrelated elements.
-- **Session identity error scoring**: `session-identity.mjs` (`createSession`/`SessionPool`) retires sessions after `maxErrorScore` (default 3) or `maxUsage` (default 50). `markBad` increments score; `markGood` decays by 0.5. Retired sessions are never reused.
+- **Schema extraction**: `extractWithSchema` takes a JSON `{ fields: [{ name, selectors, attr?, default?, type? }] }`. Adaptive relocation runs on each fallback selector. Types: `string`, `number`, `boolean`, `array`.
+- **Session identity error scoring**: `session-identity.mjs` (`createSession`/`SessionPool`) retires sessions after `maxErrorScore` (default 3) or `maxUsage` (default 50). `markBad()` increments score; `markGood()` decays by 0.5. Retired sessions are never reused.
 - **`--format=citation`**: Citation-style markdown — rewrites `[text](url)` → `text⟨n⟩` with a deduplicated `## References` footer. Token-efficient for LLM consumers.
 - **Content pruning fallback**: `formatMarkdown` in `format.mjs` strips nav/footer/aside before Readability. If result is empty (<50 chars), re-derives without pruning — over-aggressive protection.
 - **Ad-blocklist**: `ad-blocklist.mjs` — 16k domains curated from Peter Lowe's List (MPL-2.0) + Dan Pollock's hosts (MIT). O(depth) suffix matching via `isTrackerDomain`. Generated by `scripts/build-blocklist.mjs`. Disable: `PAGEHAUL_AD_BLOCK_DISABLE=1`.
 - **XHR capture**: `xhr-capture.mjs` — captures XHR/fetch responses during browser-tier scraping. Uses accumulator pattern (`opts.xhrResults = []`) to preserve `autoEscalate`'s string-return contract. 50-response cap, 1MB total body limit (Buffer.byteLength). Fail-closed: skips capture when content-length header is absent (chunked encoding). SSRF-validated URLs. Results appended to JSON output only (--capture-xhr flag). File written before --out file write to keep output paths consistent.
 - **Stealth scripts**: `stealth.mjs` — extracted from browser.mjs. Canvas noise, WebGL fingerprint randomization, AudioContext noise, navigator.platform/hardwareConcurrency spoofing. Injected via `page.addInitScript`.
-- **Lazy turndown**: `format.mjs` uses `_getTurndown` + `_getTurndownInstance` for lazy loading. Rules (stripDataUri, stripDangerousUri) configured lazily on first use. ~100KB saved on import.
+- **Lazy turndown**: `format.mjs` uses `_getTurndown()` + `_getTurndownInstance()` for lazy loading. Rules (stripDataUri, stripDangerousUri) configured lazily on first use. ~100KB saved on import.
 - **Adaptive proxy**: `createRotator` supports `strategy: 'adaptive'` — EMA latency tracking (α=0.3), prefers fastest proxy after all proxies have at least one sample. `recordTiming(proxy, ms)` in runBatch per-URL finally block. Unknown strategies now throw (fail-fast).
 
 ## References
@@ -111,4 +113,5 @@ pagehaul session-list                              # List session directories
 - `TESTING.md` — full test matrix
 - `CONTRIBUTING.md` — fork workflow, dev setup, PR checklist, release process
 - `THIRD_PARTY_LICENSES.md` — third-party dependency licenses (Apache-2.0 attributions)
+
 
