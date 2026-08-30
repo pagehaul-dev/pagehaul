@@ -46,21 +46,26 @@ jobs:
     needs: [gate]
     if: ${{ needs.release-please.outputs.release_created || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'release') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: npm-publish
+      cancel-in-progress: false
     defaults:
       run:
         working-directory: src
     permissions:
       contents: read
-      id-token: write
+      id-token: write # OIDC provenance (Sigstore attestation)
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 24
+          node-version: 22
           registry-url: https://registry.npmjs.org
       - run: npm ci
       - run: npm audit signatures
       - run: npm audit --audit-level=moderate
+      - run: npm test
       - run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
