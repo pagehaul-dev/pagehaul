@@ -16,7 +16,7 @@ We are committed to providing a welcoming and inclusive experience for everyone.
 
 ## Enforcement
 
-Report issues to [pagehaul-dev@users.noreply.github.com](mailto:pagehaul-dev@users.noreply.github.com). Reports will be reviewed promptly and confidentially.
+Report issues to [pagehaul@protonmail.com](mailto:pagehaul@protonmail.com). Reports will be reviewed promptly and confidentially.
 
 Violations may result in a warning, temporary ban, or permanent ban from the project.
 

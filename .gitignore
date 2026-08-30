@@ -57,6 +57,9 @@ docs/superpowers/
 .execution/
 .agents/
 
+# Temp files
+tmp/
+
 # Test artifacts
 .test-checkpoint-tmp/
 

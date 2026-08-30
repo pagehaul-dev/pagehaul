@@ -11,7 +11,7 @@
 
 ## 🛡️ Reporting a Vulnerability
 
-Email pagehaul-dev@users.noreply.github.com with details. Do NOT post exploitable PoCs publicly or open a GitHub issue for security reports — private disclosure only.
+Email pagehaul@protonmail.com with details. Do NOT post exploitable PoCs publicly or open a GitHub issue for security reports — private disclosure only.
 
 - **Response time**: We aim to acknowledge reports within 48 hours (best effort — single-maintainer project)
 - **Disclosure policy**: We follow a coordinated 90-day disclosure policy
