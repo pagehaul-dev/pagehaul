@@ -1,7 +1,7 @@
 {
   "name": "pagehaul",
   "version": "0.1.0",
-  "description": "Lightweight web scraping CLI with MCP server for AI agents — Markdown, HTML, or JSON output. 8 deps, runs on a $5 VPS or Android phone.",
+  "description": "SSRF-safe web scraper with built-in MCP server for AI agents — Markdown/HTML/JSON output. Zero Docker, 8 deps, runs on your $5 VPS.",
   "type": "module",
   "sideEffects": false,
   "main": "./lib/index.mjs",
@@ -54,15 +54,19 @@
   },
   "keywords": [
     "web-scraper",
-    "web-crawler",
+    "web-scraping",
     "mcp-server",
     "ai-agent",
-    "cli",
-    "self-hosted",
     "llm",
+    "ssrf",
+    "ssrf-protection",
+    "secure",
+    "self-hosted",
+    "cli",
+    "markdown",
+    "web-crawler",
     "firecrawl-alternative",
-    "crawl4ai-alternative",
-    "termux"
+    "crawl4ai-alternative"
   ],
   "engines": {
     "node": ">=20.11.0"

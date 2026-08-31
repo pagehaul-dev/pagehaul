@@ -10,6 +10,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Security
+- **ANSI terminal-injection hardening** — `_ANSI_REGEX` in `format.mjs` now strips all sequence types: CSI (`ESC [`), OSC (`ESC ]`), DCS (`ESC P`), APC (`ESC _`), PM (`ESC ^`), and SS2/SS3 (`ESC N/O`). OSC/DCS/APC can inject terminal links and hyperlinks, not just CSI. (VULN-1 remediation)
+- **DEL/C1 control character stripping** — `_stripControlChars` extended to remove DEL (`\x7f`) and C1 control range (`\x80-\x9f`), closing terminal-control injection gaps beyond the base C0 range. (VULN-2 remediation)
+- **Log injection fix** — Comprehensive ANSI strip applied across sitemap output and all log/error paths, matching the `cli-utils.mjs:_sanitizeControlChars` range. `_stripControlChars` intentionally preserves tab (`\x09`) and newline (`\x0a`) as they are valid in markdown output. (VULN-9 remediation)
+- **Security docs updated** — SECURITY.md and root documentation shadows updated to reflect the hardened ANSI/control-character mitigation surface.
+
+### Fixed
+- **TDZ (temporal dead zone) bug** — Resolved a flagged temporal-dead-zone issue surfaced by the pre-ship audit; variable initialization ordering corrected.
+- **Config proxy warning** — `scrape.config.json` now emits a warning when a proxy is configured via config file, aligning behavior with the proxy-via-API-only rule (never `--proxy-server` CLI for Firefox).
+- **MCP exit code handling** — MCP server now sets the correct `exitCode` on shutdown paths.
+- **`assertUrlSafe` helper** — Extracted as a shared helper for consistent URL-safety assertions across entry points.
+- **SPDX header fixes** — Missing/inconsistent SPDX headers corrected in the audit pass.
+- **Test fixes** — Audit-flagged test issues resolved (docs, tests).
+- **Docs fixes** — Audit-flagged documentation issues resolved.
+
+### Changed
+- **Session-identity cleanup** — Removed the stale session-identity logic in favor of the canonical session management in `session.mjs`.
+- **`scrapeUrl` JSDoc** — Documented the `scrapeUrl` signature/behavior to match the actual implementation.
+
+### Chore
+- **Vault sync system** — Added a one-way vault-to-root doc generation pipeline (`scripts/sync-docs.mjs` + `scripts/detect-private.mjs` workflow) so root doc shadows are generated from the authoritative `.vault/` sources.
+
 ## [0.1.0] — 2026-08-30
 
 > First public release. npm + GitHub debut. Version numbering reset from internal pre-release (1.x/2.x).

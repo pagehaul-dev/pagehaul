@@ -14,7 +14,7 @@
 | **Pricing** | Free 500 credits → $16-599/mo | Free forever |
 | **Data location** | Cloud (API) or self-hosted | Local — never leaves your machine |
 | **API keys** | Required | None |
-| **Idle RAM (self-hosted)** | 200-500MB | 10-50MB (HTTP tiers) |
+| **Idle RAM (self-hosted)** | 200-500MB | 70-120MB idle |
 | **MCP tools** | 11 | 4 |
 | **SSRF protection** | None (CVE-2025-57818) | Full |
 | **Tier escalation** | None (manual) | 4-tier auto |

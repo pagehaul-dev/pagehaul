@@ -124,7 +124,7 @@ rm -rf ~/scrape/.cache
 
 Change cache TTL (requires source edit in `src/lib/cache.mjs`):
 ```javascript
-const CACHE_TTL_MS = 30 * 60 * 1000; // 30 minutes instead of 5
+const DEFAULT_TTL_MS = 30 * 60 * 1000; // 30 minutes instead of 5
 ```
 
 ## Custom User Agents

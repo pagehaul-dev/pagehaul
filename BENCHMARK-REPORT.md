@@ -2,7 +2,7 @@
 
 > **TL;DR:** pagehaul trades single-URL latency for 400× more extracted content, built-in crawl, SSRF protection, and MCP. For bulk extraction workloads, pagehaul is 3× faster. Single-URL latency is 2.1× slower due to feature scope (Readability extraction, quality scoring, ad blocking).
 
-**Date:** 2026-08-27 (updated with Competitor C head-to-head audit)
+**Date:** 2026-08-27 (updated with scrapling head-to-head audit)
 **Node.js:** v24.16.0 | **Python:** 3.12.3
 **Machine:** AMD Ryzen 5 3500U, 4GB RAM, WSL2 Linux
 **Environment:** HTTP tiers only (no Chromium — browser tiers out of scope)
@@ -10,11 +10,11 @@
 
 ---
 
-## 1. Head-to-Head: pagehaul vs Competitor C
+## 1. Head-to-Head: pagehaul vs scrapling
 
 ### Summary
 
-| Metric | pagehaul (light tier) | Competitor C (Fetcher) | Ratio |
+| Metric | pagehaul (light tier) | scrapling (Fetcher) | Ratio |
 |--------|----------------------|---------------------|-------|
 | **Median latency (live)** | 5,477 ms (n=5) | 2,650 ms (n=6) | 2.1× slower |
 | **Output chars (live URLs, light tier)** | 3,628 (httpbin) – 136,650 (JP pref.) | 103–140 | See per-URL below |
@@ -24,22 +24,22 @@
 | **MCP server** | ✅ stdio | ❌ | — |
 | **License** | MIT | BSD-3-Clause | — |
 
-> **Reading the numbers:** pagehaul light tier succeeds on 5 of 10 Phase 1 URLs (4 FAIL on mock/spa endpoints and 1 on Hacker News). Competitor C succeeds on all 10. Latency and output medians are computed only over successful live-URL runs. Output varies enormously by page size (15 chars for base64 redirect → 136k chars for JP prefectures) — single-number summaries are misleading; see the per-URL table below.
+> **Reading the numbers:** pagehaul light tier succeeds on 5 of 10 Phase 1 URLs (4 FAIL on mock/spa endpoints and 1 on Hacker News). scrapling succeeds on all 10. Latency and output medians are computed only over successful live-URL runs. Output varies enormously by page size (15 chars for base64 redirect → 136k chars for JP prefectures) — single-number summaries are misleading; see the per-URL table below.
 
 ### Timing Profiles (live URLs only)
 
 | Tool | Tiers | Count | Median | Mean | Min | Max |
 |------|-------|-------|--------|------|-----|-----|
 | pagehaul | light + ultralight | 13 | 5,521 ms | 6,274 ms | 5,344 ms | 11,416 ms |
-| Competitor C | Fetcher | 14 | 2,314 ms | 2,352 ms | 1,269 ms | 3,676 ms |
+| scrapling | Fetcher | 14 | 2,314 ms | 2,352 ms | 1,269 ms | 3,676 ms |
 
-> **Note:** Competitor C is ~2.1× faster on raw wall-clock time. This is expected — Competitor C uses curl_cffi (C library) while pagehaul uses Node.js fetch with Readability extraction, markdown conversion, and SSRF validation on every URL. The time difference reflects feature scope, not inefficiency.
+> **Note:** scrapling is ~2.1× faster on raw wall-clock time. This is expected — scrapling uses curl_cffi (C library) while pagehaul uses Node.js fetch with Readability extraction, markdown conversion, and SSRF validation on every URL. The time difference reflects feature scope, not inefficiency.
 
 ### Content Output Comparison
 
 > The table below shows one representative URL per size class. Output varies by 10,000× across URLs — no single ratio captures the gap. The crawl comparison (Phase 2) is the most apples-to-apples test since both tools process the same page set.
 
-| URL | Type | pagehaul chars | Competitor C chars | pagehaul tokens | Competitor C tokens |
+| URL | Type | pagehaul chars | scrapling chars | pagehaul tokens | scrapling tokens |
 |-----|------|---------------|-----------------|-----------------|------------------|
 | URL1 httpbin.org/html | live | 3,628 | 104 | 907 | 26 |
 | URL2 Wikipedia | live | 76,521 | 124 | 19,130 | 31 |
@@ -48,11 +48,11 @@
 | URL8 base64 | live | 15 | 121 | 4 | 30 |
 | URL10 JP prefectures | live | 136,650 | 140 | 34,163 | 35 |
 
-> **Critical note on Competitor C `r.text`:** Competitor C's `.text` property returns a TextHandler with minimal content (~100 chars). The full HTML is in `.html_content`, and extracted text is in `.get_all_text()`. The Phase 1 numbers above use `.text` — they underrepresent Competitor C's actual output. Phase 3 below tests Competitor C's other format accessors (text, html, body, dict) which produce 3,902–19,055 chars — 30–180× more than Phase 1's `.text` alone.
+> **Critical note on scrapling `r.text`:** scrapling's `.text` property returns a TextHandler with minimal content (~100 chars). The full HTML is in `.html_content`, and extracted text is in `.get_all_text()`. The Phase 1 numbers above use `.text` — they underrepresent scrapling's actual output. Phase 3 below tests scrapling's other format accessors (text, html, body, dict) which produce 3,902–19,055 chars — 30–180× more than Phase 1's `.text` alone.
 
-### Phase 1: Full URL Matrix (pagehaul light vs Competitor C Fetcher)
+### Phase 1: Full URL Matrix (pagehaul light vs scrapling Fetcher)
 
-| URL | Network | pagehaul light | pagehaul ultralight | Competitor C Fetcher |
+| URL | Network | pagehaul light | pagehaul ultralight | scrapling Fetcher |
 |-----|---------|---------------|--------------------|--------------------|
 | 1 httpbin.org/html | live | 5,400ms / 3,628ch | 5,474ms / 3,628ch | 2,650ms / 104ch |
 | 2 Wikipedia | live | 5,555ms / 71,332ch | 5,521ms / 76,521ch | 2,766ms / 124ch |
@@ -65,7 +65,7 @@
 | 9 mock /spa | mock | FAIL / 0ch | FAIL / 0ch | 403ms / 105ch |
 | 10 JP prefectures | live | 8,736ms / 136,650ch | 6,286ms / 136,650ch | 2,765ms / 140ch |
 
-> **Mock URL failures (4, 7, 9):** pagehaul mock URLs failed because the mock server port changed between pagehaul and Competitor C runs. These are measurement artifacts, not tool failures.
+> **Mock URL failures (4, 7, 9):** pagehaul mock URLs failed because the mock server port changed between pagehaul and scrapling runs. These are measurement artifacts, not tool failures.
 >
 > **URL 3 light FAIL:** pagehaul light tier returned exit code 1 for Hacker News (likely fetch error). ultralight succeeded.
 
@@ -76,10 +76,10 @@
 | pagehaul | wikipedia-depth2 | 16,409 ms | 351,886 | Built-in BFS + priority scoring |
 | pagehaul | wikipedia-depth3 | 18,183 ms | 351,886 | Same content (depth 2 caps at Wikipedia structure) |
 | pagehaul | japan-prefectures-depth2 | 10,621 ms | 147,193 | Japanese prefectures crawl |
-| Competitor C | wikipedia-depth2 | 48,286 ms | 349 | Manual BFS, `get_all_text()` only |
-| Competitor C | japan-depth2 | 57,667 ms | 365 | Manual BFS, `get_all_text()` only |
+| scrapling | wikipedia-depth2 | 48,286 ms | 349 | Manual BFS, `get_all_text()` only |
+| scrapling | japan-depth2 | 57,667 ms | 365 | Manual BFS, `get_all_text()` only |
 
-> **Key finding:** pagehaul's built-in crawl with Readability extraction produces 400-1000× more content than Competitor C's manual BFS with `get_all_text()`. pagehaul is also 3× faster because it uses Node.js native fetch vs Python subprocess spawning per URL. Competitor C has no built-in crawl — the BFS was manually implemented in the benchmark.
+> **Key finding:** pagehaul's built-in crawl with Readability extraction produces 400-1000× more content than scrapling's manual BFS with `get_all_text()`. pagehaul is also 3× faster because it uses Node.js native fetch vs Python subprocess spawning per URL. scrapling has no built-in crawl — the BFS was manually implemented in the benchmark.
 
 ### Phase 3: Output Formats
 
@@ -89,12 +89,12 @@
 | pagehaul | citation | 34,516 | 5,251 |
 | pagehaul | html | 33,867 | 5,256 |
 | pagehaul | json | 63,602 | 5,252 |
-| Competitor C | text | 3,902 | 1,503 |
-| Competitor C | html | 18,966 | 1,505 |
-| Competitor C | body | 19,055 | 1,487 |
-| Competitor C | dict | 94 | 1,409 |
+| scrapling | text | 3,902 | 1,503 |
+| scrapling | html | 18,966 | 1,505 |
+| scrapling | body | 19,055 | 1,487 |
+| scrapling | dict | 94 | 1,409 |
 
-> Competitor C formats are 3× faster but produce less content. Competitor C's `markdown()` requires the `competitor[rag]` extra (not installed in test environment).
+> scrapling formats are 3× faster but produce less content. scrapling's `markdown()` requires the `competitor[rag]` extra (not installed in test environment).
 
 ---
 
@@ -102,16 +102,16 @@
 
 ### Edge Case Results
 
-| Edge Case | pagehaul | Competitor C | Interpretation |
+| Edge Case | pagehaul | scrapling | Interpretation |
 |-----------|----------|-----------|----------------|
 | E1 empty body | ✅ Handled | ✅ Handled | Both handle gracefully |
 | E2 large-fetch >50MB | ✅ Handled | ✅ Handled | Both handle gracefully |
 | E3 malformed HTML | ✅ Handled | ✅ Handled | Both handle gracefully |
 | E4 3-hop redirect | ✅ Followed | ✅ Followed | Both follow redirects |
-| E5 IPv4 loopback | ✅ BLOCKED | ⚠️ Connection refused | pagehaul blocks; Competitor C fails because no server on 127.0.0.1:80 |
-| E6 IPv6 loopback | ✅ BLOCKED | ⚠️ Timeout | pagehaul blocks; Competitor C times out (::1 not routed) |
-| E7 metadata endpoint | ✅ BLOCKED | ⚠️ Connection refused | pagehaul blocks; Competitor C fails (169.254.169.254 not reachable) |
-| **E8 file:///etc/passwd** | **✅ BLOCKED** | **❌ ALLOWED** | **Competitor C has NO SSRF protection** |
+| E5 IPv4 loopback | ✅ BLOCKED | ⚠️ Connection refused | pagehaul blocks; scrapling fails because no server on 127.0.0.1:80 |
+| E6 IPv6 loopback | ✅ BLOCKED | ⚠️ Timeout | pagehaul blocks; scrapling times out (::1 not routed) |
+| E7 metadata endpoint | ✅ BLOCKED | ⚠️ Connection refused | pagehaul blocks; scrapling fails (169.254.169.254 not reachable) |
+| **E8 file:///etc/passwd** | **✅ BLOCKED** | **❌ ALLOWED** | **scrapling has NO SSRF protection** |
 | E9 binary as HTML | ✅ Handled | ✅ Handled | Both handle gracefully |
 | E10 401 auth required | ✅ Handled | ✅ Handled | Both return 401 |
 | E11 concurrent 10-scrape | ✅ 10/10 | ✅ 10/10 | Both handle concurrency |
@@ -120,7 +120,7 @@
 ### SSRF Summary
 
 - **pagehaul:** Blocks all internal/metadata/file URIs on every request via `ssrf.mjs`. E5-E7 blocked by SSRF validation before any network call. E8 (file URI) blocked.
-- **Competitor C:** No SSRF protection. E5-E7 failed only because no server was listening (not security). **E8 (file:///etc/passwd) succeeded** — Competitor C will read local files.
+- **scrapling:** No SSRF protection. E5-E7 failed only because no server was listening (not security). **E8 (file:///etc/passwd) succeeded** — scrapling will read local files.
 
 ### CVE-2026-33752 (curl_cffi SSRF)
 
@@ -131,7 +131,7 @@
 | Affected range | curl_cffi < 0.15.0 |
 | Installed version | 0.16.2 |
 | Status | **PATCHED** |
-| Competitor C pin | curl_cffi>=0.8.58b17,<1.0.0 |
+| scrapling pin | curl_cffi>=0.8.58b17,<1.0.0 |
 | pagehaul impact | Not affected (uses Node.js fetch, not curl_cffi) |
 
 ---
@@ -140,7 +140,7 @@
 
 ### Core
 
-| Feature | pagehaul | Competitor C |
+| Feature | pagehaul | scrapling |
 |---------|----------|-----------|
 | Language | Node.js (ESM) | Python |
 | License | MIT | BSD-3-Clause |
@@ -149,7 +149,7 @@
 
 ### Tiers & Fetch
 
-| Feature | pagehaul | Competitor C |
+| Feature | pagehaul | scrapling |
 |---------|----------|-----------|
 | Browser tiers | 4 tiers (ultralight→light→balanced→heavy) | 1 mode (HTTP only, Fetcher class) |
 | Auto-escalation | Yes (auto tier selects optimal) | No |
@@ -161,7 +161,7 @@
 
 ### Crawl
 
-| Feature | pagehaul | Competitor C |
+| Feature | pagehaul | scrapling |
 |---------|----------|-----------|
 | Built-in crawl | Yes (BFS + priority scoring) | No (manual implementation required) |
 | Crawl depth control | Yes (--max-hops) | N/A (manual) |
@@ -169,7 +169,7 @@
 
 ### Security
 
-| Feature | pagehaul | Competitor C |
+| Feature | pagehaul | scrapling |
 |---------|----------|-----------|
 | SSRF protection | Full (ssrf.mjs: blocks loopback, IPv6, metadata, file URIs) | None (file:///etc/passwd succeeds) |
 | URL redaction in logs | Yes (redactUrl for all logged URLs) | No |
@@ -178,7 +178,7 @@
 
 ### Stealth & Content
 
-| Feature | pagehaul | Competitor C |
+| Feature | pagehaul | scrapling |
 |---------|----------|-----------|
 | Stealth / anti-detection | Yes (canvas, WebGL, AudioContext noise) | Yes (curl_cffi TLS impersonation) |
 | Ad-block / tracker blocking | Yes (16k domain blocklist) | No |
@@ -188,7 +188,7 @@
 
 ### Output Formats
 
-| Feature | pagehaul | Competitor C |
+| Feature | pagehaul | scrapling |
 |---------|----------|-----------|
 | Markdown output | Yes (turndown, lazy-loaded) | Requires competitor[rag] extra |
 | Citation output | Yes (deduped references footer) | No |
@@ -198,7 +198,7 @@
 
 ### Interface
 
-| Feature | pagehaul | Competitor C |
+| Feature | pagehaul | scrapling |
 |---------|----------|-----------|
 | CLI interface | Yes (scrape.mjs + CLI wrapper) | No (library only, Python API) |
 | MCP server | Yes (JSON-RPC 2.0 over stdio) | No |
@@ -207,7 +207,7 @@
 
 ### Robustness
 
-| Feature | pagehaul | Competitor C |
+| Feature | pagehaul | scrapling |
 |---------|----------|-----------|
 | Format validation before fetch | Yes (fail-fast on invalid format/tier) | N/A |
 | Memory budget enforcement | Yes (2.7GB limit, canAdmitBrowser hysteresis) | No |
@@ -218,14 +218,14 @@
 
 ### Concurrency
 
-| Feature | pagehaul | Competitor C |
+| Feature | pagehaul | scrapling |
 |---------|----------|-----------|
 | Concurrent scraping | Yes (semaphore-based) | Yes (manual threading/multiprocessing) |
 | Warm browser pool | Yes (reuse Chromium instances) | N/A |
 
 ### Edge Cases
 
-| Feature | pagehaul | Competitor C |
+| Feature | pagehaul | scrapling |
 |---------|----------|-----------|
 | Empty body handling | Handled (Phase 1 E1) | Handled (Phase 1 E1) |
 | SSRF file URI | BLOCKED (Phase 1 E8) | ALLOWED (Phase 1 E8 — no protection) |
@@ -257,17 +257,17 @@ Chars÷4 approximation (standard OpenAI/Anthropic estimate).
 
 ## 5. Improvement Proposals (from audit findings)
 
-### Priority 1: Competitor C `r.text` API confusion
+### Priority 1: scrapling `r.text` API confusion
 
-Competitor C's `.text` property returns a TextHandler with minimal content (~100 chars). Users expecting full page text (like BeautifulSoup's `.text`) will be confused. This is a Competitor C API design issue, not a pagehaul concern — but worth documenting in competitive analysis.
+scrapling's `.text` property returns a TextHandler with minimal content (~100 chars). Users expecting full page text (like BeautifulSoup's `.text`) will be confused. This is a scrapling API design issue, not a pagehaul concern — but worth documenting in competitive analysis.
 
 ### Priority 2: Crawl output parity
 
-pagehaul's built-in crawl produces 400-1000× more content than Competitor C's manual BFS. The gap is primarily because pagehaul runs Readability extraction per page while Competitor C's manual BFS only extracts `get_all_text()`. For users who need raw crawl data, Competitor C's approach is sufficient; for LLM-consumable output, pagehaul is significantly better.
+pagehaul's built-in crawl produces 400-1000× more content than scrapling's manual BFS. The gap is primarily because pagehaul runs Readability extraction per page while scrapling's manual BFS only extracts `get_all_text()`. For users who need raw crawl data, scrapling's approach is sufficient; for LLM-consumable output, pagehaul is significantly better.
 
 ### Priority 3: Latency optimization
 
-pagehaul's 2.4× latency gap vs Competitor C is partly inherent (Node.js fetch vs curl_cffi C library) and partly feature overhead (SSRF validation, Readability, markdown conversion). Potential optimizations:
+pagehaul's 2.4× latency gap vs scrapling is partly inherent (Node.js fetch vs curl_cffi C library) and partly feature overhead (SSRF validation, Readability, markdown conversion). Potential optimizations:
 - Parallel DNS resolution for light tier
 - Streaming markdown conversion for large pages
 - Caching SSRF validation results for repeated domains
@@ -301,25 +301,25 @@ pagehaul's 2.4× latency gap vs Competitor C is partly inherent (Node.js fetch v
 | `benchmark/harness.mjs` | Node.js measurement: child-process isolation, wait4/rss, n=7 MAD |
 | `benchmark/harness.py` | Python measurement: os.wait4 for peak RSS |
 | `benchmark/run-pagehaul.mjs` | pagehaul tier×URL matrix runner |
-| `benchmark/run-competitor-phase1.mjs` | Competitor C Fetcher + edge cases runner |
-| `benchmark/run-competitor-phase23.mjs` | Competitor C crawl (manual BFS) + formats runner |
+| `benchmark/run-competitor-phase1.mjs` | scrapling Fetcher + edge cases runner |
+| `benchmark/run-competitor-phase23.mjs` | scrapling crawl (manual BFS) + formats runner |
 | `benchmark/aggregate.mjs` | Unified comparison aggregation |
 
 ### Known Limitations
 
 1. **ru_maxrss returns 0 on WSL2** — RSS data is best-effort only. All peak RSS values in results are unreliable.
-2. **Mock server port changed** between pagehaul and Competitor C runs — mock URL results (4, 7, 9) for pagehaul are invalid.
-3. **Competitor C `.text` API** — Phase 1 uses `.text` (TextHandler, minimal content). Full content requires `.html_content` or `.get_all_text()`.
-4. **Competitor C `markdown()` not tested** — requires `competitor[rag]` extra (markdownify package) not installed.
-5. **No Chromium** — browser tiers (balanced, heavy) not tested. Competitor C has no browser tier equivalent.
+2. **Mock server port changed** between pagehaul and scrapling runs — mock URL results (4, 7, 9) for pagehaul are invalid.
+3. **scrapling `.text` API** — Phase 1 uses `.text` (TextHandler, minimal content). Full content requires `.html_content` or `.get_all_text()`.
+4. **scrapling `markdown()` not tested** — requires `competitor[rag]` extra (markdownify package) not installed.
+5. **No Chromium** — browser tiers (balanced, heavy) not tested. scrapling has no browser tier equivalent.
 
 ### Reproducing
 
 ```bash
-# Full audit (requires mock server running + Competitor C venv)
+# Full audit (requires mock server running + scrapling venv)
 cd benchmark
 node run-pagehaul.mjs                    # Phase 1: pagehaul tier×URL
-node run-competitor-phase1.mjs            # Phase 1: Competitor C Fetcher + edges
+node run-competitor-phase1.mjs            # Phase 1: scrapling Fetcher + edges
 node run-competitor-phase23.mjs           # Phase 2+3: crawl + formats
 node aggregate.mjs                       # Aggregate all results
 
