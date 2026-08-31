@@ -393,8 +393,13 @@ async function runSitemap(merged) {
   for (const u of urls)
     process.stdout.write(
       u
-        .replace(/[\x00-\x08\x0e-\x1f\x7f]/g, '') // eslint-disable-line no-control-regex
-        .replace(/\x1b\[[0-9;]*[a-zA-Z]/g, '') + // eslint-disable-line no-control-regex
+        /* eslint-disable no-control-regex -- comprehensive ANSI strip */
+        .replace(
+          /\x1B(?:[\x40-\x5a\x5c-\x5f]|\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[P\\^_].*?(?:\x1b\\|\x07))/g,
+          '',
+        )
+        /* eslint-enable no-control-regex */
+        .replace(/[\x00-\x1f\x7f-\x9f]/g, '') + // eslint-disable-line no-control-regex
         '\n',
     );
 }
