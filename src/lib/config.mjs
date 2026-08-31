@@ -55,6 +55,7 @@ export function loadConfig(startDir = process.cwd()) {
         try {
           new URL(parsed.proxy);
         } catch {
+          console.warn('[config] WARNING: invalid proxy URL in config — ignoring');
           delete parsed.proxy;
         }
         // SEC: SSRF validation — reject proxy hosts resolving to blocked IPs
