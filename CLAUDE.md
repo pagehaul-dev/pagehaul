@@ -104,6 +104,8 @@ pagehaul session-list                              # List session directories
 - **Stealth scripts**: `stealth.mjs` — extracted from browser.mjs. Canvas noise, WebGL fingerprint randomization, AudioContext noise, navigator.platform/hardwareConcurrency spoofing. Injected via `page.addInitScript`.
 - **Lazy turndown**: `format.mjs` uses `_getTurndown()` + `_getTurndownInstance()` for lazy loading. Rules (stripDataUri, stripDangerousUri) configured lazily on first use. ~100KB saved on import.
 - **Adaptive proxy**: `createRotator` supports `strategy: 'adaptive'` — EMA latency tracking (α=0.3), prefers fastest proxy after all proxies have at least one sample. `recordTiming(proxy, ms)` in runBatch per-URL finally block. Unknown strategies now throw (fail-fast).
+- **`_stripControlChars` excludes `\x09` (tab) and `\x0a` (newline)**: The regex intentionally skips these — tab is valid in markdown tables, newline is structural. Only strip control chars that are never legitimate in output: `\x00-\x08`, `\x0b-\x0c`, `\x0e-\x1f`, `\x7f-\x9f`. Match `cli-utils.mjs:_sanitizeControlChars` range for consistency.
+- **ANSI strip covers all sequence types**: `_ANSI_REGEX` in `format.mjs` strips CSI (`ESC [`), OSC (`ESC ]`), DCS (`ESC P`), APC (`ESC _`), PM (`ESC ^`), and SS2/SS3 (`ESC N/O`). Not just CSI — OSC/DCS/APC can inject terminal links and hyperlinks.
 
 ## References
 
