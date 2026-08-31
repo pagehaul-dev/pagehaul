@@ -66,7 +66,7 @@ Agents MUST follow these rules for all git operations. No exceptions.
 
 ```bash
 cd src && npm test                    # Lint + format + ~1,180 it() calls (add PAGEHAUL_E2E=1 for +6 E2E)
-cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs src/pagehaul.mjs
+cd src && npx eslint lib/ serve.mjs scrape.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
 pagehaul session-sweep                             # Clean up expired/excess sessions
@@ -85,7 +85,6 @@ pagehaul session-list                              # List session directories
 - **Chromium `headless: "shell"`**: Chromium launches use `headless: "shell"` (standalone headless shell binary, ~50-100MB less RAM). `headless: "shell"` doesn't support `page.screenshot` — existing try/catch handles this gracefully. Firefox keeps `headless: true` (CDP-only feature).
 - **Firefox fallback**: When Chromium is the selected browser, Firefox is appended as a fallback engine. Circuit breaker iterates engines in order — Firefox activates only when Chromium fails entirely. Firefox has `stealth: false` (patchright anti-detection is Chromium-only).
 - **Retry counts**: HTTP tiers (ultralight/light) get 2 retries (fast, cheap). Browser tiers (balanced/heavy) get 1 retry (each launches Chromium ~200MB).
-- **pagehaul.mjs** uses `import './scrape.mjs'` (side-effect import) — no error catching wrapper. Errors propagate to process uncaughtException handler.
 - **Test mocking**: `engine.mjs` uses a call-time mock check on `TIER_FETCH` for mock-aware tier lookup; `extract.mjs` uses a `_realExtractStructured` private function wrapped by public `extractStructured` with mock check. New modules needing testability should follow the same call-time mock check pattern.
 - **Session cleanup**: `session.mjs` handles TTL-based sweep + LRU eviction. `markSessionActive`/`markSessionInactive` prevent deletion of sessions held by Chromium. Server sweep is opt-in (`PAGEHAUL_SESSION_SWEEP_ENABLE=1`). Env vars: `PAGEHAUL_SESSION_TTL_HOURS`, `PAGEHAUL_SESSION_MAX`, `PAGEHAUL_SESSION_SWEEP_DISABLE`, `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT`.
 - **`formatOutput` is async**: Returns `Promise<string>`. All callers must `await` it. `extractReadable` dispatches to a worker thread (`readability-worker.mjs`) with 10s hard timeout — kills the thread, not just rejects a promise. Worker is `unref()`ed to not keep the event loop alive. New modules should follow the call-time mock check pattern for testability.
