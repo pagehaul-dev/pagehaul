@@ -55,7 +55,6 @@ src/
 ├── serve.mjs               HTTP server: /scrape, /crawl, /extract, /map, /health (~178 lines)
 │   ├── serve-handlers.mjs  HTTP route handlers: handleScrape, handleCrawl, handleExtract, handleMap (~474 lines)
 │   ├── serve-helpers.mjs   Auth, rate limiting, CORS, semaphore factory (~207 lines)
-├── pagehaul.mjs            ESM entry: side-effect import of scrape.mjs for programmatic use
 ├── lib/
 │   ├── cli-handlers.mjs    CLI command implementations (scrape, crawl, extract, map, serve) (~541 lines)
 │   ├── admin-commands.mjs  Admin subcommands: doctor, config, completion, init (~146 lines)

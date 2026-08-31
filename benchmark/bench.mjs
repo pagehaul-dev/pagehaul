@@ -250,21 +250,29 @@ async function benchTier(tier, url, tracker) {
   }
 
   const s = tracker.stats(tier.name);
+  // ponytail: browser tier completing < 100ms means launch failed — don't record as success
+  const suspiciouslyFast =
+    !tier.httpOnly && s?.time.avg > 0 && s.time.avg < 100;
+  const hasError = lastHtml?.startsWith("ERROR:");
   return {
     tier: tier.label,
     name: tier.name,
     rssBefore,
     rssAfter: rssBefore + (s?.memory.avg ?? 0),
     rssDelta: s?.memory.avg ?? 0,
-    avgTime: s?.time.avg ?? 0,
-    minTime: s?.time.min ?? 0,
-    maxTime: s?.time.max ?? 0,
-    p95Time: s?.time.p95 ?? 0,
-    iterations: s?.iterations ?? ITERATIONS,
+    avgTime: suspiciouslyFast ? 0 : (s?.time.avg ?? 0),
+    minTime: suspiciouslyFast ? 0 : (s?.time.min ?? 0),
+    maxTime: suspiciouslyFast ? 0 : (s?.time.max ?? 0),
+    p95Time: suspiciouslyFast ? 0 : (s?.time.p95 ?? 0),
+    iterations: suspiciouslyFast ? 0 : (s?.iterations ?? ITERATIONS),
     contentScore: lastQuality?.contentScore ?? "N/A",
     qualityPassed: lastQuality?.qualityPassed ?? "N/A",
     htmlLength: lastHtml?.length ?? 0,
-    error: lastHtml?.startsWith("ERROR:") ? lastHtml : null,
+    error: hasError
+      ? lastHtml
+      : suspiciouslyFast
+        ? "FAILED: browser tier completed in <100ms — launch likely failed"
+        : null,
     output: lastHtml,
   };
 }
