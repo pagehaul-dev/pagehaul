@@ -32,8 +32,8 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (4 tools: scrape, craw
 
 - **Tier 0** (ultralight / Instant): impit (replaces got-scraping), ~30MB, 20s timeout. Proxy fallback: retries without proxy on proxy failure.
 - **Tier 1** (light / Light): native fetch, ~0MB, 15s timeout. Proxy fallback: retries without proxy on proxy failure. Native markdown detection via `Accept: text/markdown` header.
-- **Tier 2** (balanced / Medium): Chromium + stealth, ~200MB, blocks images/fonts/analytics. Firefox via patchright-core (~150MB) when detected/selected.
-- **Tier 3** (heavy / Heavy): Chromium full, ~350MB, networkidle wait
+- **Tier 2** (balanced / Medium): Chromium + stealth, ~200-350MB, blocks images/fonts/analytics. Firefox via patchright-core (~150MB) when detected/selected.
+- **Tier 3** (heavy / Heavy): Chromium full, ~300-450MB, networkidle wait
 - **Auto mode**: tries tiers in order, escalates on quality failure. SPA detected by HTTP tier skips remaining HTTP tiers and jumps to first browser tier (balanced). CAPTCHA detection stops escalation immediately. Browser detection is lazy (first scrape call, not module import) so CLI flags can override before detection runs.
 
 - **TLS-compatible HTTP**: 40 real browser UAs (ua.mjs), impit TLS/header randomization/impersonation (JA4+), --no-rotate-ua to disable per-request UA rotation

@@ -70,7 +70,7 @@ Each URL is rate-limited (1.5s between requests) to avoid being blocked.
 For extended use, stick to `ultralight`. It handles most pages.
 
 ### What about RAM on my 2.7GB device?
-- `ultralight` and `light`: safe — <50MB RAM
+- `ultralight` and `light`: safe — ~70-120MB RAM
 - `balanced` with Firefox: better option (~150MB). Preferred on low-end devices.
 - `balanced` with Chromium: somewhat risky (~200MB). Works if other apps aren't running.
 - `heavy` with Chromium: risky (~350MB). Only use for pages that absolutely need it.
