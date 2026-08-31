@@ -136,7 +136,7 @@ curl "http://localhost:7717/scrape?url=https://example.com"
 ultralight ──→ light ──→ balanced ──→ heavy
    HTTP          HTTP      headless     full browser
  ~30-50MB      ~10MB     ~200-350MB   ~300-450MB
-   <300ms       <200ms     8-15s        15-45s
+   <300ms       ~300ms     8-15s        15-45s
 ```
 
 `auto` mode starts at ultralight and escalates only when the quality gate fails. Most pages resolve at the HTTP tier — no browser needed.
@@ -144,7 +144,7 @@ ultralight ──→ light ──→ balanced ──→ heavy
 | Tier | RAM | Latency | Best For |
 |------|-----|---------|----------|
 | `ultralight` | ~30-50MB | <300ms | Most pages — static + many JS-heavy |
-| `light` | ~10MB | <200ms | Simple static HTML |
+| `light` | ~10MB | ~300ms | Simple static HTML |
 | `balanced` | ~200-350MB | 8-15s | JS-rendered pages, Cloudflare sites |
 | `heavy` | ~300-450MB | 15-45s | Complex SPAs, auth pages |
 
