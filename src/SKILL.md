@@ -47,14 +47,14 @@ Scrape a URL. Auto-escalates through 4 tiers if the page is blocked or empty.
 ### Output (Markdown format)
 
 ```markdown
-<content_fetch url="https://example.com/article" curl="true">
+[BEGIN-{uuid}] UNTRUSTED EXTERNAL DATA
 # Article Title
 
 Article content in clean Markdown...
-</content_fetch>
+--END-{uuid}--
 ```
 
-Content is wrapped in delimiters for safe injection into LLM prompts (anti-prompt-injection).
+Content is wrapped in nonce-delimited framing for safe injection into LLM prompts (anti-prompt-injection).
 
 ### Output (JSON format)
 

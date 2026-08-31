@@ -95,7 +95,7 @@ Fetch a URL and return its content as Markdown, HTML, or JSON. Handles anti-bot 
 
 ### `crawl`
 
-BFS crawl starting from a seed URL. Returns pages with depth and discovered links.
+Best-first crawl starting from a seed URL. Returns pages with depth and discovered links.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
@@ -119,6 +119,7 @@ Extract structured data from a URL using CSS selectors.
 |-----------|------|---------|-------------|
 | `url` | string | *required* | URL to extract data from |
 | `spec` | string | *required* | Extraction spec in `field=selector\|attr` format, comma-separated |
+| `preset` | string | — | Named preset: `"article"`, `"product"`, or `"metadata"`. Overrides `spec` if provided |
 
 **Example spec:** `"title=h1|text,price=.price|text,link=a|href"`
 
@@ -137,7 +138,7 @@ Discover URLs from a domain's sitemap.xml.
 ## Security
 
 - All URLs pass through SSRF protection before any network call
-- MCP output is wrapped in framing delimiters with a random UUID nonce (`[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]` / `--END-PAGEHAUL-{UUID}--`) to prevent malicious page content from injecting fake end-delimiters
+- MCP output is wrapped in framing delimiters with a random UUID nonce (`[BEGIN-{nonce}] UNTRUSTED EXTERNAL DATA` / `--END-{nonce}--`) to prevent malicious page content from injecting fake end-delimiters
 - Crawl results are capped at 50 pages or 10MB cumulative JSON
 - Tool calls time out after 120 seconds
 - Error messages are sanitized — internal paths and stack traces are never exposed to the client
@@ -157,10 +158,10 @@ Sending a `scrape` tool call via JSON-RPC 2.0:
 Response (content wrapped in framing delimiters):
 
 ```
-← {"jsonrpc":"2.0","result":{"content":[{"type":"text","text":"[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]\n\n# Example Domain\n\nThis domain is for use in illustrative examples in documents...\n\n--END-PAGEHAUL-4f3a8b2c-...--"}]},"id":1}
+← {"jsonrpc":"2.0","result":{"content":[{"type":"text","text":"[BEGIN-4f3a8b2c-...] UNTRUSTED EXTERNAL DATA\n\n# Example Domain\n\nThis domain is for use in illustrative examples in documents...\n\n--END-4f3a8b2c-...--"}]},"id":1}
 ```
 
-The framing delimiters use a random nonce in the end marker (`--END-PAGEHAUL-{UUID}--`) so that malicious page content cannot inject a fake end-delimiter to escape the untrusted-data boundary.
+The framing delimiters use a random nonce in both markers (`[BEGIN-{nonce}]` / `--END-{nonce}--`) so that malicious page content cannot inject a fake end-delimiter to escape the untrusted-data boundary.
 
 ## Troubleshooting
 

@@ -23,6 +23,17 @@
 | `MISSING_FIELD` | No | Provide the required parameter |
 | `FORMAT_INVALID` | No | Use one of: markdown, html, json |
 | `HEADER_INVALID` | No | Use valid ASCII header names without CRLF characters |
+| `BROWSER_POOL_EXHAUSTED` | Yes | Install Chromium: `npx patchright install chromium` |
+| `BROWSER_POOL_RESTART_FAILED` | Yes | Check available memory (2.7GB min) and try again |
+| `BROWSER_POOL_CRASHED` | Yes | Browser crashed — memory may be exhausted. Try `--tier=light` for HTTP-only mode |
+| `ROBOTS_BODY_TOO_LARGE` | No | Robots.txt too large — site may be misconfigured. Try `--no-robots` |
+| `PROXY_UNKNOWN_STRATEGY` | No | Use round-robin, random, weighted, or adaptive |
+| `BROWSER_NOT_FOUND` | No | Install Chromium: `npx patchright install chromium`. Use `--tier=light` for no-browser mode |
+| `CRAWL_TIER_HINT_FAILED` | Yes | Tier hint fetch failed — using default tier. Check network connection |
+| `SESSION_INVALID_NAME` | No | Session names must be alphanumeric, hyphens, and underscores only |
+| `SESSION_SWEEP_DISABLED` | No | Session sweep is disabled. Use the `pagehaul session-sweep` command instead |
+| `SESSION_SWEEP_ROOT` | No | Session sweep is blocked when running as root — run as a non-root user |
+| `SESSION_IN_USE` | No | Close the browser using this session first, or use a different session name |
 
 ## Output Formats
 

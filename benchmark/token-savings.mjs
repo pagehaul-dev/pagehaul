@@ -7,9 +7,10 @@
  * HTML of a page. Token count is estimated with the standard approximation
  * tokens ≈ chars ÷ 4 (OpenAI/Anthropic use ~3-4 chars/token for English).
  *
- * Produces four representations of one page and compares them:
+ * Produces five representations of one page and compares them:
  *   - raw       the unmodified HTML fetched from the URL
  *   - markdown  pagehaul `--format=markdown` (Readability + Turndown)
+ *   - citation  pagehaul `--format=citation` (markdown with deduplicated reference footer)
  *   - cleaned   cheerio cleanHtml (strip script/style/nav/ads)
  *   - json      pagehaul `--format=json` (title, content, textContent, links)
  *
@@ -62,6 +63,7 @@ function fmtTokens(n) {
 
 async function analyze(label, source, html, url) {
   const md = await formatOutput(html, url, "markdown");
+  const citation = await formatOutput(html, url, "citation");
   const clean = cleanHtml(html);
   const json = await formatOutput(html, url, "json");
 
@@ -77,6 +79,12 @@ async function analyze(label, source, html, url) {
       chars: md.length,
       tokens: estimateTokens(md),
       pctOfRaw: Math.round((md.length / html.length) * 100),
+    },
+    {
+      format: "citation",
+      chars: citation.length,
+      tokens: estimateTokens(citation),
+      pctOfRaw: Math.round((citation.length / html.length) * 100),
     },
     {
       format: "cleaned HTML",
@@ -107,6 +115,19 @@ async function analyze(label, source, html, url) {
     console.log(
       `| ${r.format} | ${fmtTokens(r.chars)} | ${fmtTokens(r.tokens)} | ${r.pctOfRaw}% | ${savings >= 0 ? `${savings}% saved` : `${-savings}% larger`} |`,
     );
+  }
+  // Citation is markdown-derivative — show savings over markdown specifically
+  const citVsMd = Math.round((1 - citation.length / md.length) * 100);
+  if (citVsMd > 0) {
+    console.log(
+      `- Citation vs Markdown: ${citVsMd}% smaller (link deduplication)`,
+    );
+  } else if (citVsMd < 0) {
+    console.log(
+      `- Citation vs Markdown: ${-citVsMd}% larger (low link density — references footer dominates)`,
+    );
+  } else {
+    console.log(`- Citation vs Markdown: same size (no links in content)`);
   }
   console.log("");
 }

@@ -8,6 +8,8 @@ import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 const fetchUltraLight = mock.fn(() => '<html><body><p>Good content</p></body></html>');
 const fetchLight = mock.fn(() => '<html><body><p>Good content</p></body></html>');
 const launchBrowser = mock.fn(() => '<html><body><p>Good content</p></body></html>');
+const detectWaf = mock.fn(() => null);
+const canAdmitBrowser = mock.fn(() => true);
 
 const _withRetry = mock.fn((fn) => fn());
 const assessContentQuality = mock.fn(() => ({
@@ -26,7 +28,11 @@ if (hasMockModule) {
   });
 
   mock.module('../lib/browser.mjs', {
-    exports: { launchBrowser },
+    exports: { launchBrowser, canAdmitBrowser },
+  });
+
+  mock.module('../lib/waf.mjs', {
+    exports: { detectWaf },
   });
 
   mock.module('../lib/retry.mjs', {
@@ -56,6 +62,10 @@ const reset = () => {
   fetchLight.mock.mockImplementation(defaultFetchImpl);
   launchBrowser.mock.mockImplementation(defaultFetchImpl);
   _withRetry.mock.resetCalls();
+  detectWaf.mock.resetCalls();
+  detectWaf.mock.mockImplementation(() => null);
+  canAdmitBrowser.mock.resetCalls();
+  canAdmitBrowser.mock.mockImplementation(() => true);
   assessContentQuality.mock.resetCalls();
   assessContentQuality.mock.mockImplementation(() => ({
     qualityPassed: true,
@@ -260,6 +270,76 @@ describe('autoEscalate', () => {
       message: /All tiers failed/,
     });
   });
+
+  // ─── WAF detection → skip to browser tier ──────────────────────────────────
+
+  it('WAF detected on HTTP tier skips to browser tier', async () => {
+    if (!hasMockModule) return;
+    reset();
+    let qualityCall = 0;
+    assessContentQuality.mock.mockImplementation(() => {
+      qualityCall++;
+      // why: HTTP tiers return low quality, browser tier returns good
+      if (qualityCall <= 2) return { qualityPassed: false, hasRealContent: false };
+      return { qualityPassed: true, hasRealContent: true };
+    });
+    detectWaf.mock.mockImplementation(() => ({
+      detected: true,
+      vendor: 'Cloudflare',
+      confidence: 0.9,
+      evidence: ['cf-browser-verify'],
+    }));
+    const html = await autoEscalate('https://example.com');
+    assert.ok(html.includes('Good content'));
+    // why: WAF on ultralight should skip to balanced (browser tier)
+    assert.equal(launchBrowser.mock.callCount(), 1);
+  });
+
+  it('no WAF allows normal escalation', async () => {
+    if (!hasMockModule) return;
+    reset();
+    detectWaf.mock.mockImplementation(() => null);
+    const html = await autoEscalate('https://example.com');
+    assert.ok(html.includes('Good content'));
+    assert.equal(fetchUltraLight.mock.callCount(), 1);
+  });
+
+  // ─── Memory gate (canAdmitBrowser) ────────────────────────────────────────
+
+  it('memory gate blocks browser tier when canAdmitBrowser returns false', async () => {
+    if (!hasMockModule) return;
+    reset();
+    canAdmitBrowser.mock.mockImplementation(() => false);
+    assessContentQuality.mock.mockImplementation(() => ({
+      qualityPassed: false,
+      hasRealContent: false,
+      captchaDetected: false,
+      loginWall: false,
+      likelySPA: false,
+      contentScore: 5,
+    }));
+    await assert.rejects(() => autoEscalate('https://example.com'), {
+      message: /All tiers failed/,
+    });
+    // why: browser tier should be skipped entirely due to memory pressure
+    assert.equal(launchBrowser.mock.callCount(), 0);
+  });
+
+  it('memory gate allows browser tier when canAdmitBrowser returns true', async () => {
+    if (!hasMockModule) return;
+    reset();
+    canAdmitBrowser.mock.mockImplementation(() => true);
+    assessContentQuality.mock.mockImplementation(() => ({
+      qualityPassed: false,
+      hasRealContent: false,
+      captchaDetected: false,
+      loginWall: false,
+      likelySPA: false,
+      contentScore: 5,
+    }));
+    await autoEscalate('https://example.com');
+    assert.equal(launchBrowser.mock.callCount(), 1);
+  });
 });
 
 describe('validateTierHint', () => {
@@ -291,5 +371,45 @@ describe('validateTierHint', () => {
   it('rejects invalid tier value', async () => {
     const { validateTierHint } = await import('../lib/engine.mjs');
     assert.throws(() => validateTierHint({ 'example.com': 'invalid' }), /Invalid tier/);
+  });
+});
+
+// ─── resolveTier ─────────────────────────────────────────────────────────────
+
+describe('resolveTier', () => {
+  it('resolves exact hostname match', async () => {
+    const { resolveTier } = await import('../lib/engine.mjs');
+    const idx = resolveTier('https://example.com/page', { 'example.com': 'light' });
+    assert.equal(idx, 1); // light = index 1
+  });
+
+  it('does not match subdomains (exact match only)', async () => {
+    const { resolveTier } = await import('../lib/engine.mjs');
+    const idx = resolveTier('https://blog.example.com/post', { 'example.com': 'balanced' });
+    assert.equal(idx, 3); // subdomain not matched → default 3
+  });
+
+  it('resolves wildcard fallback', async () => {
+    const { resolveTier } = await import('../lib/engine.mjs');
+    const idx = resolveTier('https://unknown.com/page', { '*': 'ultralight' });
+    assert.equal(idx, 0); // ultralight = index 0
+  });
+
+  it('returns 3 (all tiers) when no hint matches', async () => {
+    const { resolveTier } = await import('../lib/engine.mjs');
+    const idx = resolveTier('https://unknown.com/page', {});
+    assert.equal(idx, 3);
+  });
+
+  it('returns 3 for invalid URL', async () => {
+    const { resolveTier } = await import('../lib/engine.mjs');
+    const idx = resolveTier('not-a-url', { 'example.com': 'light' });
+    assert.equal(idx, 3);
+  });
+
+  it('returns 3 for invalid tier name (fallback)', async () => {
+    const { resolveTier } = await import('../lib/engine.mjs');
+    const idx = resolveTier('https://example.com', { 'example.com': 'invalid' });
+    assert.equal(idx, 3);
   });
 });

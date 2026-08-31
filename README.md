@@ -262,10 +262,10 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 | **Idle RAM**             | ~70-120MB                                                               |
 | **Minimum RAM**          | 2.7GB (including OS)                                                    |
 | **Tests**                | ~1,180                                                                  |
-| **Token savings**        | 30-70% vs raw HTML, median ~45% (citation + Readability + ad-blocklist) |
+| **Token savings**        | 58-71% vs raw HTML, median ~65% (citation + Readability + ad-blocklist) |
 | **License**              | MIT                                                                     |
 
-> **Token-efficient web scraping for LLMs:** Citation format (`text⟨n⟩` with deduplicated references) and Readability extraction reduce token count by 30-70% (median ~45%) compared to raw HTML scraping. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for extraction pipeline details.
+> **Token-efficient web scraping for LLMs:** Citation format (`text⟨n⟩` with deduplicated references) and Readability extraction reduce token count by 58-71% (median ~65%) compared to raw HTML scraping. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for extraction pipeline details.
 
 ---
 

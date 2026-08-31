@@ -148,5 +148,5 @@ Your AI agent can now call this same URL to scrape any website — no command-li
 - **Learn about tiers**: `pagehaul scrape https://example.com --tier=ultralight` (fastest) vs `--tier=heavy` (most thorough)
 - **Choose a browser**: `pagehaul scrape https://example.com --browser=firefox` (lighter on RAM)
 - **Scrape a list of URLs**: save them to a file, then `pagehaul scrape --batch urls.txt`
-- **Connect your agent**: see [ADVANCED-USAGE.md](docs/ADVANCED-USAGE.md) for Hermes, Claude Code, and OpenAI integration examples
-- **Something wrong?**: see [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
+- **Connect your agent**: see [ADVANCED-USAGE.md](../docs/ADVANCED-USAGE.md) for Hermes, Claude Code, and OpenAI integration examples
+- **Something wrong?**: see [TROUBLESHOOTING.md](../docs/TROUBLESHOOTING.md)

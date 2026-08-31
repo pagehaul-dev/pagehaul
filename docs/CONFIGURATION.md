@@ -72,6 +72,7 @@ All environment variables recognized by pagehaul:
 | `PAGEHAUL_COOKIE_JAR_ENABLE` | `1` | Set to `0` to disable the light-tier cookie jar (recommended for multi-user servers) |
 | `PAGEHAUL_SSRF_BYPASS` | — | For development/testing only. Disables SSRF validation. Never use in production. |
 | `PAGEHAUL_AD_BLOCK_DISABLE` | — | Set to `1` to disable the 16k domain ad-blocklist. |
+| `PAGEHAUL_CACHE_DISABLE` | — | Set to `1` to disable the disk cache. Useful for multi-user servers where cached content from one user could leak to another. |
 | `CHROMIUM_PATH` | auto | Override auto-detected Chromium/Chrome binary path |
 | `PUPPETEER_EXECUTABLE_PATH` | — | Alternative Chromium path (Puppeteer compat) |
 | `SCRAPER_MAX_TOKENS` | — | Truncate output at ~N tokens (~4 chars/token) |
@@ -79,6 +80,10 @@ All environment variables recognized by pagehaul:
 | `PROFILE` | `full` | Install profile: `lite` (HTTP-only) or `full` (with browser) |
 | `PLAYWRIGHT_BROWSERS_PATH` | — | Playwright browser install location |
 | `NODE_OPTIONS` | — | Node.js runtime flags (e.g., `--max-old-space-size=512`) |
+| `HTTP_PROXY` | — | HTTP proxy URL (lowercase `http_proxy` also accepted). Precedence: CLI `--proxy` flag > `scrape.config.json` proxy > env var |
+| `HTTPS_PROXY` | — | HTTPS proxy URL (lowercase `https_proxy` also accepted) |
+| `ALL_PROXY` | — | Proxy for all protocols (lowercase `all_proxy` also accepted) |
+| `NO_PROXY` | — | Comma-separated hosts to bypass proxy (lowercase `no_proxy` also accepted) |
 
 ### Config File Permissions
 

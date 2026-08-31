@@ -23,7 +23,7 @@ node src/serve.mjs                    # Direct invocation
 | GET | `/scrape` | `url`, `tier` | Specify tier: auto, ultralight, light, balanced, heavy |
 | GET | `/scrape` | `url`, `format` | Output format: markdown, html, json |
 | GET | `/scrape` | `url`, `selector` | CSS selector to scope extraction |
-| GET | `/crawl` | `url` (required), `depth`, `maxPages`, `delay`, `tier`, `format` | BFS crawl from seed URL (JSONL output) |
+| GET | `/crawl` | `url` (required), `depth`, `maxPages`, `delay`, `tier`, `format` | Best-first crawl from seed URL (JSONL output) |
 | GET | `/extract` | `url` (required), `extract` | Extract structured data via CSS selectors |
 | GET | `/map` | `url` (required) | Discover URLs from sitemap.xml |
 
@@ -59,8 +59,8 @@ Port can be configured three ways (in order of priority):
 - Binds to `127.0.0.1` (loopback only) by default — use `--host 0.0.0.0` for external access (requires `PAGEHAUL_API_KEY`)
 - SSRF protection: all incoming URLs pass through `validateUrl()` — blocks private IPs, localhost, non-HTTP schemes
 - CORS: only allows `localhost` and `127.0.0.1` origins
-- Authentication: required when bound to non-loopback (see `PAGEHAUL_API_KEY` in SECURITY.md)
-- See SECURITY.md for full threat model
+- Authentication: required when bound to non-loopback (see `PAGEHAUL_API_KEY` in ../SECURITY.md)
+- See ../SECURITY.md for full threat model
 
 ---
 
