@@ -12,6 +12,18 @@ import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
 import { PagehaulError, SSRF_BLOCKED, INVALID_TIER, FORMAT_INVALID } from './errors.mjs';
 
+/**
+ * Scrape a URL through the tier engine and return formatted content.
+ * Used by HTTP handler, MCP server, and programmatic API.
+ * @param {string} url - URL to scrape (must pass SSRF validation)
+ * @param {string} tier - Tier to use: 'ultralight' | 'light' | 'balanced' | 'heavy' | 'auto'
+ * @param {string} format - Output format: 'markdown' | 'html' | 'json' | 'citation'
+ * @param {object} [opts] - Additional options
+ * @param {string} [opts.selector] - CSS selector to extract specific content
+ * @param {string} [opts.proxy] - Proxy URL override
+ * @param {boolean} [opts.captureXhr] - Capture XHR/fetch responses during browser scrape
+ * @returns {Promise<{content: string, tier: string, waf: boolean, format: string, contentLength: number, elapsed: number, xhr?: object[]}>}
+ */
 async function scrapeUrl(url, tier, format, { selector, proxy, captureXhr } = {}) {
   const _startMs = Date.now();
   // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
