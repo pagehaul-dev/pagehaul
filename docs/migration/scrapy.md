@@ -17,7 +17,7 @@
 | **SSRF protection** | Weak (file:// blocking only) | Full (DNS + IP + per-hop redirect) |
 | **MCP server** | None | Built-in (4 tools) |
 | **Markdown output** | None (raw HTML or custom pipeline) | Default output format |
-| **Idle RAM** | ~100MB (Scrapy shell) | 10-50MB (HTTP tiers) |
+| **Idle RAM** | ~100MB (Scrapy shell) | 70-120MB idle |
 | **License** | BSD-3-Clause | MIT |
 | **Learning curve** | Steep (Twisted, async patterns, settings.py) | Flat (one command) |
 

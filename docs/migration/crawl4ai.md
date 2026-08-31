@@ -12,7 +12,7 @@
 |-----------|----------|----------|
 | **Language** | Python | Node.js |
 | **Runtime deps** | 33+ | 8 |
-| **Idle RAM** | 200-400MB (always launches browser) | 10-50MB (HTTP tiers) |
+| **Idle RAM** | 200-400MB (always launches browser) | 70-120MB idle |
 | **SSRF protection** | None (no DNS/IP validation for private networks) | Full (DNS + IP + per-hop redirect) |
 | **Tier escalation** | None — always headless | 4-tier auto (HTTP → browser, quality-gated) |
 | **MCP server** | Community (3 tools, separate install) | Built-in (4 tools, one config line) |

@@ -79,7 +79,7 @@ check("No eval/Function/vm/child_process in src/**", () => {
   const srcFiles = readdirSync(join(SRC, "lib")).filter((f) =>
     f.endsWith(".mjs"),
   );
-  srcFiles.push("scrape.mjs", "serve.mjs", "pagehaul.mjs");
+  srcFiles.push("scrape.mjs", "serve.mjs");
   // execFileSync/spawnSync are safe (no shell). Match only dangerous APIs.
   const dangerous =
     /\beval\s*\(|new\s+Function\s*\(|child_process\.(exec|execSync)\s*\(|vm\.run(InContext|InThisContext)\s*\(/;

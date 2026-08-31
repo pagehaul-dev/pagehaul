@@ -147,7 +147,7 @@ function printSubcommandHelp(subcommand) {
   ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}`;
   const stealthSection = `${color.bold('Stealth:')}
   ${color.cyan('--solve-cf')}          Solve Cloudflare Turnstile challenges
-  ${color.cyan('--block-webrtc')}      Disable WebRTC to prevent IP leaks
+  ${color.cyan('--block-webrtc')}      ${color.dim('(deprecated, always on)')}
   ${color.cyan('--canvas-noise')}      Inject canvas fingerprint noise
   ${color.cyan('--google-search')}     Spoof Google referer header
   ${color.cyan('--capture-xhr')}      Capture XHR/fetch responses (SPA scraping)
@@ -158,7 +158,7 @@ function printSubcommandHelp(subcommand) {
 
 ${fetchSection}
 ${color.bold('Output:')}
-  ${color.cyan('--format=<fmt>')}      markdown|html|json ${color.dim('(default: markdown)')}
+  ${color.cyan('--format=<fmt>')}      markdown|html|json|citation ${color.dim('(default: markdown)')}
   ${color.cyan('--out=<file>')}        Save output to file
   ${color.cyan('--selector=<css>')}    Scope extraction to CSS selector
   ${color.cyan('--screenshot[=dir]')}  Save full-page PNG (Chromium tiers)
@@ -166,15 +166,22 @@ ${stealthSection}
 ${color.bold('Advanced:')}
   ${color.cyan('--batch=<file>')}      Process URL list (one per line)
   ${color.cyan('--proxy-list=<f>')}    Rotate proxies from file (one per line)
-  ${color.cyan('--proxy-strategy=s')}  round-robin|random|weighted ${color.dim('(default: round-robin)')}
-  ${color.cyan('--session=<name>')}    Persistent browser session`,
+  ${color.cyan('--proxy-strategy=s')}  round-robin|random|weighted|adaptive ${color.dim('(default: round-robin)')}
+  ${color.cyan('--session=<name>')}    Persistent browser session
+  ${color.cyan('--session-clear=<n>')} Clear a named session's data
+  ${color.cyan('--no-rate-limit')}     Disable rate limiting ${color.dim('(dev/testing)')}
+  ${color.cyan('--wait-until=<evt>')}  Load event: load|domcontentloaded|networkidle`,
     crawl: `pagehaul crawl <url> [options] — BFS deep crawl (JSONL to stdout)
 
 ${fetchSection}
 ${color.bold('Crawl:')}
   ${color.cyan('--crawl-depth=<n>')}   Max crawl depth ${color.dim('(default: 2)')}
   ${color.cyan('--crawl-max-pages=<n>')}  Max pages to crawl ${color.dim('(default: 50)')}
+  ${color.cyan('--delay=<ms>')}        Delay between requests ${color.dim('(default: 1000)')}
+  ${color.cyan('--max-concurrent=<n>')}  Max parallel requests ${color.dim('(default: 3, cap 10)')}
   ${color.cyan('--checkpoint')}        Enable checkpoint saves during crawl
+  ${color.cyan('--checkpoint-path=<f>')}  Checkpoint file path
+  ${color.cyan('--checkpoint-interval=<n>')}  Pages between checkpoints
   ${color.cyan('--throttle=<ms>')}     Per-domain crawl delay ${color.dim('(default: 0 = disabled)')}
 ${stealthSection}`,
     extract: `pagehaul extract <url> [options] — Multi-field CSS extraction
@@ -183,7 +190,7 @@ ${fetchSection}
 ${color.bold('Extract:')}
   ${color.cyan('--extract=<spec>')}    Field spec (e.g. "title=h1|text,price=span.price")
 ${color.bold('Output:')}
-  ${color.cyan('--format=<fmt>')}      markdown|html|json ${color.dim('(default: json)')}
+  ${color.cyan('--format=<fmt>')}      markdown|html|json|citation ${color.dim('(default: json)')}
 ${stealthSection}`,
     map: `pagehaul map <url> — Fetch sitemap URLs`,
     serve: `pagehaul serve [options] — Start HTTP server (default: 127.0.0.1:7717)
@@ -267,6 +274,7 @@ ${color.bold('Subcommands:')}
   ${color.bold('init')}             Create default configuration file
   ${color.bold('session-sweep')}    Clean up expired and excess sessions
   ${color.bold('session-list')}     List active session directories
+  ${color.bold('browser-install')}  Install browsers for scraping
 
 Run 'pagehaul <subcommand> --help' for subcommand-specific options.
 

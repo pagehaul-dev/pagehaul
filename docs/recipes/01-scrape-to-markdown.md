@@ -24,7 +24,7 @@ domain in literature without prior coordination or asking for permission.
 More information...
 ```
 
-The output is clean Markdown — headers, paragraphs, links preserved, navigation/footer stripped. pagehaul auto-selects the lightest tier (usually `ultralight`, ~30-50MB, <300ms).
+The output is clean Markdown — headers, paragraphs, links preserved, navigation/footer stripped. pagehaul auto-selects the lightest tier (usually `ultralight`, ~70-120MB, <300ms).
 
 ## Variations
 
