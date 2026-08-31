@@ -12,7 +12,7 @@
 |-----------|-----------|----------|
 | **Purpose** | Browser automation framework | Web scraping CLI + MCP server |
 | **Stars** | 94k | Growing — early stage |
-| **Idle RAM** | 200MB+ (always launches browser) | 10-50MB (HTTP tiers skip browser) |
+| **Idle RAM** | 200MB+ (always launches browser) | 70-120MB idle |
 | **Boilerplate** | High — launch browser, create context, navigate, extract | Zero — `pagehaul scrape <url>` |
 | **SSRF protection** | None | Full |
 | **MCP server** | 14 tools (separate package) | 4 tools (built-in) |

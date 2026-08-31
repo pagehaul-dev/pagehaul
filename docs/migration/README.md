@@ -8,7 +8,7 @@ Moving from another scraper to pagehaul? Pick the guide for your current tool.
 | [Firecrawl](firecrawl.md) | Medium | SaaS API → self-hosted CLI; replaces API but not managed infra |
 | [Playwright](playwright.md) | Easy | Raw browser automation → pagehaul's auto-tier pipeline |
 | [Scrapy](scrapy.md) | Hard | Full framework → lightweight CLI; middleware/pipeline trade-offs |
-| [Competitor C](competitor-c.md) | Hard | Adaptive scraping → fixed selectors; unique feature gaps |
+| [scrapling](scrapling.md) | Hard | Adaptive scraping → fixed selectors; unique feature gaps |
 
 ## Choosing a migration path
 

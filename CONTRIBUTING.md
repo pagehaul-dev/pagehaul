@@ -109,7 +109,7 @@ refactor: rename _yv to _escapeYamlValue
 ```bash
 cd src && npm test                    # Full test suite (~1,180 it() calls)
 cd src && npm run test:compat         # Backward compat tests (66 cases)
-cd src && npx eslint src/lib/ src/serve.mjs src/scrape.mjs  # Lint
+cd src && npx eslint lib/ serve.mjs scrape.mjs  # Lint
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore  # Format check
 ```
 
@@ -308,7 +308,6 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | `src/lib/stealth.mjs`      | Browser stealth: canvas noise, WebGL randomization, fingerprint spoofing |
 | `src/lib/xhr-capture.mjs`  | XHR/fetch response capture during browser scraping (~50 cap, 1MB limit) |
 | `src/lib/ad-blocklist.mjs` | Ad/tracker blocking: 16k domains, O(depth) suffix matching          |
-| `src/lib/session-identity.mjs` | Session error scoring and identity-based session management |
 | `src/lib/readability-worker.mjs` | Worker thread for Readability extraction (10s timeout) |
 | `src/lib/version.mjs`      | VERSION constant (~2 lines)                                         |
 | `src/lib/index.mjs`        | Public API re-exports (~40 lines)                                   |
