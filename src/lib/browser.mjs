@@ -472,7 +472,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
         const { chromium } = require('patchright-core');
         return chromium.launch({
           executablePath: chromiumPath,
-          headless: 'shell',
+          headless: true,
           proxy: proxyOption,
           args: chromiumFlags,
           env: env || undefined,
@@ -481,7 +481,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
       launchPersistentContext: async (userDataDir) => {
         const { chromium } = require('patchright-core');
         return chromium.launchPersistentContext(userDataDir, {
-          headless: 'shell',
+          headless: true,
           proxy: proxyOption,
           args: chromiumFlags,
           env: env || undefined,
