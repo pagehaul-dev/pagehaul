@@ -12,7 +12,7 @@ import * as net from 'node:net';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { PagehaulError, PATH_TRAVERSAL, HEADER_INVALID } from './errors.mjs';
+import { PagehaulError, PATH_TRAVERSAL, HEADER_INVALID, SSRF_BLOCKED } from './errors.mjs';
 
 // SSRF bypass warning — loud and visible
 if (process.env.PAGEHAUL_SSRF_BYPASS === '1') {
@@ -260,6 +260,21 @@ export async function validateUrl(url, { checkProtocol = true } = {}) {
     return result !== null;
   } catch {
     return false; // fail-closed
+  }
+}
+
+/**
+ * Validate URL against SSRF rules. Throws PagehaulError on block.
+ * @param {string} url - URL to validate (must be string)
+ * @returns {Promise<void>} Resolves if safe, throws SSRF_BLOCKED if blocked
+ * @throws {PagehaulError} SSRF_BLOCKED if URL fails validation
+ */
+export async function assertUrlSafe(url) {
+  if (typeof url !== 'string') {
+    throw new PagehaulError(SSRF_BLOCKED, 'URL must be a string');
+  }
+  if (!(await validateUrl(url))) {
+    throw new PagehaulError(SSRF_BLOCKED, ssrfBlockedError(url));
   }
 }
 
