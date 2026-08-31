@@ -1,6 +1,6 @@
 # Cross-Device Compatibility Notes — pagehaul
 
-> **Cross-platform**: pagehaul runs on Linux, macOS, and Android/Termux. This document focuses on Android/Termux-specific constraints. For general usage, see README.md.
+> **Cross-platform**: pagehaul runs on Linux, macOS, and Android/Termux. This document focuses on Android/Termux-specific constraints. For general usage, see [README.md](../README.md).
 
 ## Browser Options for Low-End Devices
 

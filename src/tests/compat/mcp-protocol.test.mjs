@@ -56,9 +56,11 @@ describe('MCP Protocol Compat', () => {
     assert.deepEqual(crawl.inputSchema.required, ['url']);
   });
 
-  it('extract requires url and spec params', () => {
+  it('extract requires url param (spec or preset validated at runtime)', () => {
     const extract = TOOLS.find((t) => t.name === 'extract');
-    assert.deepEqual(extract.inputSchema.required, ['url', 'spec']);
+    assert.deepEqual(extract.inputSchema.required, ['url']);
+    assert.ok(extract.inputSchema.properties.spec);
+    assert.ok(extract.inputSchema.properties.preset);
   });
 
   it('map requires url param', () => {

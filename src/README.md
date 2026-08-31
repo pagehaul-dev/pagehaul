@@ -135,16 +135,16 @@ curl "http://localhost:7717/scrape?url=https://example.com"
 ```
 ultralight ──→ light ──→ balanced ──→ heavy
    HTTP          HTTP      headless     full browser
- ~30-50MB      ~10MB     ~200-350MB   ~300-450MB
-   <300ms       ~300ms     8-15s        15-45s
+~100-120MB   ~100-120MB  ~200-350MB   ~300-450MB
+   <300ms       <300ms     8-15s        15-45s
 ```
 
 `auto` mode starts at ultralight and escalates only when the quality gate fails. Most pages resolve at the HTTP tier — no browser needed.
 
 | Tier | RAM | Latency | Best For |
 |------|-----|---------|----------|
-| `ultralight` | ~30-50MB | <300ms | Most pages — static + many JS-heavy |
-| `light` | ~10MB | ~300ms | Simple static HTML |
+| `ultralight` | ~100-120MB | <300ms | Most pages — static + many JS-heavy |
+| `light` | ~100-120MB | <300ms | Simple static HTML |
 | `balanced` | ~200-350MB | 8-15s | JS-rendered pages, Cloudflare sites |
 | `heavy` | ~300-450MB | 15-45s | Complex SPAs, auth pages |
 
@@ -158,7 +158,7 @@ ultralight ──→ light ──→ balanced ──→ heavy
 | **TLS-compatible HTTP** | impit TLS fingerprinting + patchright (Playwright fork with stealth) |
 | **UA rotation** | 40 real Chrome/Firefox/Edge user agents, random per request |
 | **CAPTCHA detection** | Detects reCAPTCHA, hCaptcha, Cloudflare Turnstile, generic CAPTCHA |
-| **Proxy rotation** | Round-robin from file or env var, per-URL in batch mode |
+| **Proxy rotation** | 4 strategies: adaptive (EMA latency), round-robin, weighted, random. HTTP and SOCKS5 |
 | **Custom headers** | `--header` flag (repeatable) for auth tokens, API keys, etc. |
 | **Screenshot capture** | `--screenshot` saves full-page PNG for debugging rendered output |
 | **Context isolation** | Incognito browser contexts prevent cookie/state leakage between scrapes |
@@ -177,10 +177,16 @@ ultralight ──→ light ──→ balanced ──→ heavy
 | **Memory capped** | Node heap limited to 512MB for ~2.7GB RAM devices |
 | **Browser auto-detection** | Finds Chrome, Chromium, Firefox, Edge on Linux/macOS |
 | **--browser flag** | Explicitly choose browser: `auto\|chromium\|chrome\|firefox\|edge` |
-| **robots.txt** | Opt-in compliance via `--check-robots`, sitemap fetch via `--sitemap` |
+| **robots.txt** | Opt-in compliance via `--check-robots`, sitemap discovery via `map` subcommand |
 | **Deep crawl** | BFS crawl via `--crawl` — configurable depth, page limit, same-domain scoping |
 | **Structured extraction** | Multi-field CSS extraction via `--extract` — field=selector\|attr format |
 | **MCP server** | Model Context Protocol over stdio — 4 tools: scrape, crawl, extract, map |
+| **Token savings** | 58-71% fewer tokens vs raw HTML via citation format + Readability + ad-blocklist |
+| **Shell completions** | Bash, Zsh, Fish tab completion via `pagehaul completion` |
+| **WAF detection** | Detects Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5, Sucuri, Barracuda |
+| **Ad-blocklist** | 16k domains (Peter Lowe + Dan Pollock). O(depth) suffix matching. Disable: `PAGEHAUL_AD_BLOCK_DISABLE=1` |
+| **Session persistence** | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction |
+| **HTTP caching** | Conditional revalidation via ETag and Last-Modified headers |
 
 ---
 
@@ -233,8 +239,8 @@ Fits on a 2.7GB RAM VPS ($5/mo on most providers). The MCP server + HTTP API let
 pkg update -y && pkg install -y nodejs
 curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install.sh | bash
 
-# Lite profile recommended for most phones (HTTP-only, ~10-50MB RAM)
-# Full profile needs Chromium: pkg install -y x11-repo chromium
+# HTTP-only tiers (ultralight/light) use ~100-120MB RAM — best for phones
+# Full tiers need Chromium: pkg install -y x11-repo chromium
 
 # Start scraping
 source ~/.bashrc

@@ -50,8 +50,9 @@ describe('MCP tools/list', () => {
   it('extract tool has correct input schema', () => {
     const extract = TOOLS[2];
     assert.ok(extract.inputSchema.required.includes('url'));
-    assert.ok(extract.inputSchema.required.includes('spec'));
+    // either spec or preset is required (runtime-validated), not both in schema
     assert.ok(extract.inputSchema.properties.spec);
+    assert.ok(extract.inputSchema.properties.preset);
   });
 
   it('map tool has correct input schema', () => {

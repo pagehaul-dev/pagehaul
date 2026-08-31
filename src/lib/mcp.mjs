@@ -51,9 +51,9 @@ const TOOLS = [
         },
         format: {
           type: 'string',
-          enum: ['markdown', 'html', 'json'],
+          enum: ['markdown', 'html', 'json', 'citation'],
           description:
-            'Output format. "markdown" (default) returns clean Markdown. "html" returns sanitized HTML. "json" returns structured data with title, text, links, and metadata.',
+            'Output format. "markdown" (default) returns clean Markdown. "html" returns sanitized HTML. "json" returns structured data with title, text, links, and metadata. "citation" returns citation-style markdown with deduplicated reference footer.',
         },
         selector: {
           type: 'string',
@@ -188,7 +188,8 @@ const TOOLS = [
           enum: ['article', 'product', 'metadata'],
         },
       },
-      required: ['url', 'spec'],
+      // ponytail: either spec or preset is required — validated at runtime in handler
+      required: ['url'],
     },
     outputSchema: {
       type: 'object',
@@ -498,6 +499,23 @@ import { fileURLToPath } from 'node:url';
 import { createInterface } from 'node:readline';
 
 if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
+  // why: graceful shutdown — close browser pool before exit to prevent orphaned Chromium processes
+  // why: defined first because readline and signal handlers reference it
+  let _shuttingDown = false;
+  const gracefulShutdown = async () => {
+    if (_shuttingDown) return;
+    _shuttingDown = true;
+    try {
+      const { closeBrowserPool } = await import('./browser-pool.mjs');
+      await closeBrowserPool();
+    } catch {
+      /* ponytail: pool may not be initialized */
+    }
+    process.exit(0);
+  };
+  process.on('SIGTERM', gracefulShutdown);
+  process.on('SIGINT', gracefulShutdown);
+
   // why: readline processes lines sequentially — eliminates the _buffer race condition
   // where concurrent data events could interleave handleRequest() calls
   const rl = createInterface({ input: process.stdin, crlfDelay: Infinity });
@@ -542,20 +560,4 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
     console.error('[mcp] uncaught exception:', err);
     process.exit(1);
   });
-
-  // why: graceful shutdown — close browser pool before exit to prevent orphaned Chromium processes
-  let _shuttingDown = false;
-  const gracefulShutdown = async () => {
-    if (_shuttingDown) return;
-    _shuttingDown = true;
-    try {
-      const { closeBrowserPool } = await import('./browser-pool.mjs');
-      await closeBrowserPool();
-    } catch {
-      /* ponytail: pool may not be initialized */
-    }
-    process.exit(0);
-  };
-  process.on('SIGTERM', gracefulShutdown);
-  process.on('SIGINT', gracefulShutdown);
 }

@@ -33,7 +33,7 @@ const _mockCrawl = mock.fn(async function* () {
 
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 
-let runScrape, runBatch, runCrawl, runExtract;
+let runScrape, runBatch, runCrawl, runExtract, runSitemap;
 if (hasMockModule) {
   mock.module('../lib/ssrf.mjs', {
     exports: {
@@ -139,7 +139,8 @@ if (hasMockModule) {
   });
 
   {
-    ({ runScrape, runBatch, runCrawl, runExtract } = await import('../lib/cli-handlers.mjs'));
+    ({ runScrape, runBatch, runCrawl, runExtract, runSitemap } =
+      await import('../lib/cli-handlers.mjs'));
   }
 }
 
@@ -425,5 +426,120 @@ describe('runCrawl', () => {
     await runCrawl({ url: 'https://example.com' });
     assert.equal(process.exitCode, 1, 'should set exitCode=1 on crawl error');
     process.exitCode = prevExitCode; // restore
+  });
+});
+
+// ─── runSitemap ──────────────────────────────────────────────────────────────
+
+describe('runSitemap', () => {
+  it('blocks SSRF URLs', async () => {
+    if (!hasMockModule) return;
+    _resetAll();
+    _mockValidateUrl.mock.mockImplementation(async () => false);
+    await assert.rejects(
+      () => runSitemap({ url: 'http://127.0.0.1/sitemap.xml' }),
+      /SSRF protection/,
+    );
+  });
+
+  it('strips ANSI escape codes from sitemap URLs', async () => {
+    if (!hasMockModule) return;
+    _resetAll();
+    // why: attacker-controlled sitemap could inject terminal escape sequences
+    const maliciousUrl = 'https://example.com/page\x1B[31mHIDDEN\x1B[0m';
+    // Mock fetchSitemap to return ANSI-injected URL
+    const robotsMock = await import('../lib/robots.mjs');
+    robotsMock.fetchSitemap = mock.fn(async () => [maliciousUrl]);
+
+    const output = [];
+    const origWrite = process.stdout.write;
+    process.stdout.write = (data) => {
+      output.push(data);
+      return true;
+    };
+    try {
+      await runSitemap({ url: 'https://example.com/sitemap.xml' });
+      const written = output.join('');
+      // ANSI escape should be stripped
+      assert.ok(
+        !written.includes('\x1B'),
+        `output must not contain ANSI escapes: ${JSON.stringify(written)}`,
+      );
+      assert.ok(written.includes('pageHIDDEN'), 'clean URL should be present');
+    } finally {
+      process.stdout.write = origWrite;
+      // Restore original mock
+      robotsMock.fetchSitemap = mock.fn(async () => ['https://example.com/page1']);
+    }
+  });
+
+  it('strips control characters from sitemap URLs', async () => {
+    if (!hasMockModule) return;
+    _resetAll();
+    const maliciousUrl = 'https://example.com/\x00\x01\x02page';
+    const robotsMock = await import('../lib/robots.mjs');
+    robotsMock.fetchSitemap = mock.fn(async () => [maliciousUrl]);
+
+    const output = [];
+    const origWrite = process.stdout.write;
+    process.stdout.write = (data) => {
+      output.push(data);
+      return true;
+    };
+    try {
+      await runSitemap({ url: 'https://example.com/sitemap.xml' });
+      const written = output.join('');
+      assert.ok(!written.includes('\x00'), 'output must not contain null bytes');
+      assert.ok(written.includes('page'), 'clean URL should be present');
+    } finally {
+      process.stdout.write = origWrite;
+      robotsMock.fetchSitemap = mock.fn(async () => ['https://example.com/page1']);
+    }
+  });
+});
+
+// ─── runScrape checkRobots ──────────────────────────────────────────────────
+
+describe('runScrape checkRobots', () => {
+  it('blocks URL disallowed by robots.txt', async () => {
+    if (!hasMockModule) return;
+    _resetAll();
+    // why: mock isAllowed to return false — robots.txt disallows this URL
+    const robotsMock = await import('../lib/robots.mjs');
+    robotsMock.isAllowed = mock.fn(() => false);
+    try {
+      await assert.rejects(
+        () => runScrape('https://example.com/private', 'light', 'markdown', { checkRobots: true }),
+        /Blocked by robots\.txt/,
+      );
+    } finally {
+      robotsMock.isAllowed = mock.fn(() => true);
+    }
+  });
+
+  it('allows URL permitted by robots.txt', async () => {
+    if (!hasMockModule) return;
+    _resetAll();
+    const robotsMock = await import('../lib/robots.mjs');
+    robotsMock.isAllowed = mock.fn(() => true);
+    const result = await runScrape('https://example.com/public', 'light', 'markdown', {
+      checkRobots: true,
+    });
+    assert.ok(result, 'should return content for allowed URL');
+  });
+
+  it('skips robots check when checkRobots is false', async () => {
+    if (!hasMockModule) return;
+    _resetAll();
+    const robotsMock = await import('../lib/robots.mjs');
+    const prevIsAllowed = robotsMock.isAllowed;
+    robotsMock.isAllowed = mock.fn(() => false);
+    try {
+      // should NOT throw even though robots disallows — checkRobots is false
+      const result = await runScrape('https://example.com/private', 'light', 'markdown');
+      assert.ok(result);
+    } finally {
+      robotsMock.isAllowed = prevIsAllowed;
+    }
   });
 });
