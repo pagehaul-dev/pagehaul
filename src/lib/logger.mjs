@@ -4,10 +4,19 @@
 // createLogger returns a callable (msg) => void for backward-compat with
 // crawl.mjs log param and browser.mjs triggerShutdown logFn.
 
+// VULN-9 FIX: comprehensive control char + ANSI strip matching cli-utils.mjs and format.mjs
+// eslint-disable-next-line no-control-regex
+const _LOG_SANITIZE_RE = /[\x00-\x1f\x7f-\x9f]/g;
+const _ANSI_RE =
+  // eslint-disable-next-line no-control-regex
+  /\x1B(?:[\x40-\x5a\x5c-\x5f]|\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[P\\^_].*?(?:\x1b\\|\x07))/g;
+
 export function sanitizeForLog(msg) {
   if (typeof msg !== 'string') return String(msg);
-  // eslint-disable-next-line no-control-regex
-  return msg.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g, '').replace(/[\r\n]+/g, ' ');
+  return msg
+    .replace(_ANSI_RE, '')
+    .replace(_LOG_SANITIZE_RE, ' ')
+    .replace(/[\r\n]+/g, ' ');
 }
 
 export function createLogger(context = {}) {

@@ -474,7 +474,7 @@ const _escapeYamlValue = (s) =>
   s
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
-    // eslint-disable-next-line no-control-regex -- SEC-AUDIT: intentional control char strip (MED-11)
+    // eslint-disable-next-line no-control-regex -- SEC-AUDIT: intentional control char strip (MED-11, VULN-2)
     .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x85\u2028\u2029]+/g, ' ')
     .replace(/[\r\n]+/g, ' ');
 
@@ -488,16 +488,19 @@ const _escapeMarkdownUrl = (u) => u.replace(/[()<>|\]]/g, (c) => _MD_URL_ENCODE[
 // SEC-AUDIT: strip control chars AND Unicode invisible/formatting characters
 // that can be used for bidi attacks, zero-width injection, or parser confusion.
 // ponytail: extended — covers ZWJ/ZWNJ, bidi overrides, word joiners, soft hyphen, BOM
+// VULN-2 FIX: added \x7f (DEL) and \x80-\x9f (C1 controls) to match cli-utils.mjs
 const _stripControlChars = (s) =>
   s.replace(
     // eslint-disable-next-line no-control-regex -- SEC-AUDIT: intentional control char strip (MED-11)
-    /[\x00-\x08\x0d\x0b\x0c\x0e-\x1f\x85\u200b\u200c\u200e\u200f\u2028\u2029\u202a-\u202e\u2060\u2066\u2067\u2068\u2069\ufeff\u00ad\u200d]/g,
+    /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\x85\u200b\u200c\u200e\u200f\u2028\u2029\u202a-\u202e\u2060\u2066\u2067\u2068\u2069\ufeff\u00ad\u200d]/g,
     ' ',
   );
 
 // ponytail: strip ANSI escape codes to prevent terminal injection from crafted page content
-// eslint-disable-next-line no-control-regex -- intentional ANSI escape detection
-const _ANSI_REGEX = /\x1B(?:[@-Z\\-_]|\[[0-?]*[ -/]*[@-~])/g;
+// VULN-1 FIX: comprehensive strip covering CSI, OSC, DCS, APC, PM, SS2/SS3 — not just CSI
+const _ANSI_REGEX =
+  // eslint-disable-next-line no-control-regex -- intentional ANSI escape detection
+  /\x1B(?:[\x40-\x5a\x5c-\x5f]|\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[P\\^_].*?(?:\x1b\\|\x07))/g;
 const _stripAnsi = (s) => s.replace(_ANSI_REGEX, '');
 
 function buildFrontMatter(article, metadata) {
