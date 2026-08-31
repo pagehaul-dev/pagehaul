@@ -46,6 +46,7 @@ if (hasMockModule) {
       validatePath: _mockValidatePath,
       validateHeader: mock.fn(() => true),
       ssrfBlockedError: mock.fn((u) => `URL blocked by SSRF protection — ${u}`),
+      assertUrlSafe: mock.fn(async () => {}),
     },
   });
   mock.module('../lib/engine.mjs', {

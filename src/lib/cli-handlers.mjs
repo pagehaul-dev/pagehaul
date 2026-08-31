@@ -5,7 +5,7 @@
 // _DISPATCH lives here to avoid circular dependency with runBatch.
 
 import * as fs from 'node:fs';
-import { validateUrl, redactUrl, validatePath, ssrfBlockedError } from './ssrf.mjs';
+import { validateUrl, redactUrl, validatePath, assertUrlSafe } from './ssrf.mjs';
 // ponytail: old tier/format-keyed cache removed — caching moved to extract.mjs (URL-only key)
 import { rateLimit, withRetry } from './retry.mjs';
 import { TIER_ORDER } from './constants.mjs';
@@ -65,9 +65,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     throw new PagehaulError(INVALID_URL, 'Provide a valid URL (http:// or https://)');
   }
 
-  if (!(await validateUrl(url))) {
-    throw new PagehaulError(SSRF_BLOCKED, ssrfBlockedError(url));
-  }
+  await assertUrlSafe(url);
 
   // why: --check-robots fetches robots.txt and skips disallowed URLs
   if (opts.checkRobots) {
@@ -407,9 +405,7 @@ async function runSitemap(merged) {
  */
 async function runExtract(merged) {
   if (!merged.url) throw new PagehaulError(MISSING_FIELD, 'URL is required for extraction');
-  if (!(await validateUrl(merged.url))) {
-    throw new PagehaulError(SSRF_BLOCKED, ssrfBlockedError(merged.url));
-  }
+  await assertUrlSafe(merged.url);
 
   log(`[extract] fetching ${redactUrl(merged.url)}`);
   const startTime = Date.now();
