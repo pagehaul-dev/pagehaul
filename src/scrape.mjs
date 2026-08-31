@@ -4,7 +4,7 @@
  * pagehaul — 4-Tier Intelligent Scraper for AI Agents
  *
  * TIER SYSTEM:
- *   --tier=ultralight → impit (HTTP, ~30-50MB RAM)
+ *   --tier=ultralight → impit (HTTP, ~70-120MB RAM)
  *   --tier=light      → Node fetch() (instant, ~10MB RAM, for static HTML)
  *   --tier=balanced   → Chromium, memory-optimized (~200-350MB RAM)
  *   --tier=heavy      → Chromium, full features (~300-450MB RAM)
