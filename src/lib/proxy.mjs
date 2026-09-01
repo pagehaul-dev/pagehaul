@@ -22,9 +22,12 @@ export function loadProxyList(source) {
   let lines;
   // SEC-AUDIT: validate path before file read to prevent traversal (A-5).
   // Comma-containing strings are proxy lists (URLs contain /), not file paths.
-  // Only validate file paths (no comma, but contains / or \).
+  // URL schemes (http://, https://) are proxy URLs, not file paths.
+  // Only validate file paths (no comma, no URL scheme, but contains / or \).
   const isCommaList = source.includes(',');
-  const looksLikePath = !isCommaList && (source.includes('/') || source.includes('\\'));
+  const looksLikeUrl = /^(https?:|socks[45]?:)/i.test(source);
+  const looksLikePath =
+    !isCommaList && !looksLikeUrl && (source.includes('/') || source.includes('\\'));
   let validatedPath = null;
   if (looksLikePath) {
     try {
