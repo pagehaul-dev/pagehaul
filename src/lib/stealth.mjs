@@ -49,11 +49,8 @@ export const STEALTH_SCRIPTS = `
     };
   }
   // Navigator fingerprint noise — spoof platform and hardwareConcurrency
+  // platform: use real navigator.platform (don't hardcode — 'Win32' on Linux is a detectable mismatch)
   {
-    Object.defineProperty(navigator, 'platform', {
-      get: () => 'Win32',
-      configurable: true,
-    });
     Object.defineProperty(navigator, 'hardwareConcurrency', {
       get: () => 8,
       configurable: true,
@@ -66,17 +63,18 @@ export const STEALTH_SCRIPTS = `
       configurable: true,
     });
   }
-  // navigator.plugins — headless has empty array. Randomize count to avoid static fingerprint.
+  // navigator.plugins — headless has empty array. Use real Chrome 130+ plugin set (exactly 5).
+  // Do NOT randomize count — real Chrome reports exactly 5 for a given version.
   {
-    const pluginNames = ['Chrome PDF Plugin', 'Chrome PDF Viewer', 'Native Client', 'Chromium PDF Plugin'];
-    const count = 4 + Math.floor(Math.random() * 4); // 4-7
-    const shuffled = pluginNames.sort(() => Math.random() - 0.5).slice(0, count);
+    const chromePlugins = [
+      { name: 'PDF Viewer',       filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+      { name: 'Chrome PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+      { name: 'Chromium PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+      { name: 'Microsoft Edge PDF Viewer', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+      { name: 'WebKit built-in PDF', filename: 'internal-pdf-viewer', description: 'Portable Document Format' },
+    ];
     Object.defineProperty(navigator, 'plugins', {
-      get: () => {
-        const arr = shuffled.map(name => ({ name, filename: name.toLowerCase().replace(/\\s+/g, '_') + '.so', description: name }));
-        arr.length = count;
-        return arr;
-      },
+      get: () => chromePlugins,
       configurable: true,
     });
   }
@@ -97,12 +95,12 @@ export const STEALTH_SCRIPTS = `
       };
     }
   }
-  // Permissions.query — notifications returns 'denied' in headless
+  // Permissions.query — notifications returns 'prompt' for fresh sessions (real Chrome behavior)
   {
     const origQuery = Permissions.prototype.query;
     Permissions.prototype.query = function(desc) {
       if (desc && desc.name === 'notifications') {
-        return Promise.resolve({ state: 'denied', onchange: null });
+        return Promise.resolve({ state: 'prompt', onchange: null });
       }
       return origQuery.call(this, desc);
     };
