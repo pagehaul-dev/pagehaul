@@ -179,13 +179,18 @@ const TOOLS = [
         spec: {
           type: 'string',
           description:
-            'Extraction spec in field=selector|attr format, comma-separated (e.g. "title=h1|text,price=.price|text")',
+            'Extraction spec in field=selector|attr format, comma-separated (e.g. "title=h1|text,price=.price|text"). Use |llm:prompt or |json:schema for LLM extraction.',
         },
         preset: {
           type: 'string',
           description:
             'Named preset: "article", "product", or "metadata". Overrides spec if provided.',
           enum: ['article', 'product', 'metadata'],
+        },
+        llmPrompt: {
+          type: 'string',
+          description:
+            'LLM extraction prompt (requires PAGEHAUL_LLM_KEY env var). When provided, extracts data via LLM instead of CSS selectors.',
         },
       },
       // ponytail: either spec or preset is required — validated at runtime in handler
@@ -441,22 +446,35 @@ const TOOL_HANDLERS = {
 
   extract: async (args, id) => {
     const spec = args.preset || args.spec;
-    if (!spec) {
+    // llmPrompt is an alternative extraction path — no spec required
+    if (!spec && !args.llmPrompt) {
       return rpcResult(id, {
         content: [
           {
             type: 'text',
-            text: 'Error: provide either spec (field=selector|attr) or preset (article|product|metadata)',
+            text: 'Error: provide either spec (field=selector|attr), preset (article|product|metadata), or llmPrompt',
           },
         ],
         isError: true,
       });
     }
     try {
-      const { fetchAndExtract } = await import('./extract.mjs');
+      const { fetchAndExtract, llmExtract } = await import('./extract.mjs');
       const blocked = await _ssrfGuard(args.url, id);
       if (blocked) return blocked;
-      const result = await fetchAndExtract(args.url, spec);
+
+      let result;
+      if (args.llmPrompt && !spec) {
+        // Pure LLM extraction — fetch page, then extract via prompt
+        const { fetchLight } = await import('./fetch.mjs');
+        const html = await fetchLight(args.url, { timeout: 15000 });
+        result = await llmExtract(html, args.llmPrompt, { url: args.url });
+      } else {
+        // CSS extraction with optional LLM fields
+        const hasLlmFields = spec.includes('|llm:') || spec.includes('|json:');
+        result = await fetchAndExtract(args.url, spec, { llmExtract: hasLlmFields });
+      }
+
       return rpcResult(id, {
         content: [{ type: 'text', text: _frameContent(JSON.stringify(result)) }],
       });
