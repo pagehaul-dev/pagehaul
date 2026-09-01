@@ -5,6 +5,10 @@
 // Admin handlers use raw console.log/process.exit, NOT cli-utils.mjs helpers.
 
 import { execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+
+// ponytail: ESM modules don't have require — create it from import.meta.url
+const _require = createRequire(import.meta.url);
 
 // SEC: allowlist — rejects unknown browser names before exec
 const INSTALLABLE = new Set(['chromium', 'chromium-headless-shell', 'firefox', 'webkit']);
@@ -123,7 +127,7 @@ export async function handleBrowserInstall(cli) {
   // SEC: resolve patchright-core CLI directly — never `npx patchright` (unpinned)
   let cliPath;
   try {
-    cliPath = require.resolve('patchright-core/cli.js');
+    cliPath = _require.resolve('patchright-core/cli.js');
   } catch {
     console.error('patchright-core not found. Install it first: npm install patchright-core');
     process.exit(1);
