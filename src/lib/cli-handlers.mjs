@@ -412,9 +412,15 @@ async function runExtract(merged) {
   if (!merged.url) throw new PagehaulError(MISSING_FIELD, 'URL is required for extraction');
   await assertUrlSafe(merged.url);
 
+  // LLM extraction env var override
+  if (merged['llm-model']) process.env.PAGEHAUL_LLM_MODEL = merged['llm-model'];
+
   log(`[extract] fetching ${redactUrl(merged.url)}`);
   const startTime = Date.now();
-  const result = await fetchAndExtract(merged.url, merged.extract, { timeout: merged.timeout });
+  const result = await fetchAndExtract(merged.url, merged.extract, {
+    timeout: merged.timeout,
+    llmExtract: merged['llm-extract'] || merged['llm-fallback'] || false,
+  });
   log(`[extract] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
   const json = JSON.stringify(result, null, 2);
   process.stdout.write(json);
