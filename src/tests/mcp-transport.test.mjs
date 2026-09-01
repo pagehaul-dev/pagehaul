@@ -109,10 +109,15 @@ describe('MCP transport — critical path', () => {
     }
   });
 
-  it('A4: malformed JSON is skipped', async () => {
+  it('A4: malformed JSON returns -32700 parse error', async () => {
     const s = startServer();
     try {
       s.child.stdin.write('not json at all\n');
+      // ponytail: malformed JSON now returns -32700 per JSON-RPC 2.0 spec
+      const parseErr = JSON.parse(await s.read());
+      assert.equal(parseErr.error.code, -32700);
+      assert.equal(parseErr.id, null);
+      // subsequent valid request still works
       s.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
       const res = JSON.parse(await s.read());
       assert.equal(res.id, 1);

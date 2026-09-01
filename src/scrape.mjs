@@ -36,7 +36,7 @@ import * as fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { logError, formatCliError } from './lib/cli-utils.mjs';
 import { closeBrowserPool } from './lib/browser-pool.mjs';
-import { triggerShutdown } from './lib/browser.mjs';
+import { triggerShutdown, closeWarmPool } from './lib/browser.mjs';
 
 // Re-exports for backward compat (library consumers and tests)
 export { parseArgs } from './lib/args.mjs';
@@ -326,6 +326,10 @@ async function main() {
         },
       );
       process.stdout.write(result);
+      // why: close warm-pool browser — single scrape is done, no reuse needed.
+      // Without this, the live Playwright connection keeps Node's event loop alive,
+      // causing the process to hang indefinitely after scrape completes.
+      await closeWarmPool();
     }
   }
 }
@@ -355,8 +359,9 @@ if (_isMain) {
     if (_shuttingDown) return; // avoid double-trigger from SIGINT+SIGTERM
     _shuttingDown = true;
     logError(`\n[pagehaul] ${sig} received, shutting down...`);
-    // why: close browser pool first (idempotent), then fall through to triggerShutdown
+    // why: close both pools first (idempotent), then fall through to triggerShutdown
     await closeBrowserPool();
+    await closeWarmPool();
     triggerShutdown(logError);
     // why: 10s force-exit — if finally blocks don't complete in time,
     // we don't want orphan processes either. pkill is the safety net.
