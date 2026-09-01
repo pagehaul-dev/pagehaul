@@ -63,15 +63,15 @@ export function _trackBrowser(b) {
   // operators to verify their Chromium version independently
   if (!_chromiumVersionLogged) {
     _chromiumVersionLogged = true;
-    b.version()
-      .then((v) => {
-        // SEC-AUDIT: route to stderr — stdout is JSON output for CLI (--format=json)
-        // and MCP JSON-RPC. console.info writes to stdout, breaking both contracts.
-        console.error(`[browser] Chromium version: ${v}`);
-      })
-      .catch(() => {
-        /* non-fatal */
-      });
+    try {
+      // ponytail: browser.version() is synchronous (returns string, not Promise)
+      const v = b.version();
+      // SEC-AUDIT: route to stderr — stdout is JSON output for CLI (--format=json)
+      // and MCP JSON-RPC. console.info writes to stdout, breaking both contracts.
+      console.error(`[browser] Chromium version: ${v}`);
+    } catch {
+      /* non-fatal — version() may not be available on all browser types */
+    }
   }
 }
 export function _untrackBrowser(b) {
