@@ -3,6 +3,8 @@
 <a href="https://github.com/pagehaul-dev/pagehaul/security/policy"><img src="https://img.shields.io/badge/Security-Policy-blue?style=flat" alt="Security Policy"></a>
 <a href="https://github.com/pagehaul-dev/pagehaul/security/advisories/new"><img src="https://img.shields.io/badge/Disclosure-Private-red?style=flat" alt="Private Disclosure"></a>
 
+**SSRF protection in plain English:** SSRF (Server-Side Request Forgery) lets attackers trick your server into making requests to internal services — databases, cloud metadata endpoints, admin panels. pagehaul blocks every URL through DNS resolution + CIDR blocking + per-hop redirect validation before any request is made. This protected against CVE-2026-33626 in MCP server mode.
+
 ## ✅ Supported Versions
 
 | Version | Supported          |
