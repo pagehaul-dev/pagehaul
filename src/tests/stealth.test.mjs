@@ -14,10 +14,17 @@ describe('STEALTH_SCRIPTS', () => {
     assert.ok(STEALTH_SCRIPTS.includes('get: () => false'));
   });
 
-  it('spoofs navigator.plugins with randomized count', () => {
+  it('spoofs navigator.plugins with exactly 5 real Chrome 130+ plugins', () => {
     assert.ok(STEALTH_SCRIPTS.includes("'plugins'"));
-    assert.ok(STEALTH_SCRIPTS.includes('Math.floor(Math.random() * 4)'));
-    assert.ok(STEALTH_SCRIPTS.includes('Chrome PDF Plugin'));
+    // Real Chrome 130+ plugin names — do NOT randomize count
+    assert.ok(STEALTH_SCRIPTS.includes('PDF Viewer'));
+    assert.ok(STEALTH_SCRIPTS.includes('Chrome PDF Viewer'));
+    assert.ok(STEALTH_SCRIPTS.includes('Chromium PDF Viewer'));
+    assert.ok(STEALTH_SCRIPTS.includes('Microsoft Edge PDF Viewer'));
+    assert.ok(STEALTH_SCRIPTS.includes('WebKit built-in PDF'));
+    // Must NOT have old deprecated names
+    assert.ok(!STEALTH_SCRIPTS.includes('Chrome PDF Plugin'));
+    assert.ok(!STEALTH_SCRIPTS.includes('Native Client'));
   });
 
   it('sets navigator.languages to en-US', () => {
@@ -32,16 +39,23 @@ describe('STEALTH_SCRIPTS', () => {
     assert.ok(STEALTH_SCRIPTS.includes('sendMessage: () => {}'));
   });
 
-  it('overrides Permissions.prototype.query for notifications', () => {
+  it('overrides Permissions.prototype.query for notifications to prompt', () => {
     assert.ok(STEALTH_SCRIPTS.includes('Permissions.prototype.query'));
     assert.ok(STEALTH_SCRIPTS.includes("'notifications'"));
-    assert.ok(STEALTH_SCRIPTS.includes("state: 'denied'"));
+    // Real Chrome 130+ returns 'prompt' for fresh sessions, not 'denied'
+    assert.ok(STEALTH_SCRIPTS.includes("state: 'prompt'"));
   });
 
-  it('includes original stealth patches (canvas, WebGL, AudioContext, platform)', () => {
+  it('does NOT hardcode navigator.platform (avoids Win32-on-Linux mismatch)', () => {
+    assert.ok(
+      !STEALTH_SCRIPTS.includes("get: () => 'Win32'"),
+      'must not hardcode Win32 — platform should match real host OS',
+    );
+  });
+
+  it('includes original stealth patches (canvas, WebGL, AudioContext)', () => {
     assert.ok(STEALTH_SCRIPTS.includes('CanvasRenderingContext2D'));
     assert.ok(STEALTH_SCRIPTS.includes('WebGLRenderingContext'));
     assert.ok(STEALTH_SCRIPTS.includes('AnalyserNode'));
-    assert.ok(STEALTH_SCRIPTS.includes("'Win32'"));
   });
 });
