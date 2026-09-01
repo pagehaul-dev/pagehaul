@@ -43,7 +43,9 @@ const _getImpitClient = (opts) => {
 // ponytail: fingerprint rotation — Scrapling pattern: randomize impersonation target
 // per request so TLS fingerprints vary across a crawl (JA3 diversity).
 // Each profile creates a distinct impit client keyed by profile name.
-const IMPIT_PROFILES = ['chrome124', 'chrome131'];
+// ponytail: 5 Chrome versions for JA3 diversity — all coherent with Chrome-style UA headers.
+// Firefox/ios18 skipped: TLS fingerprint would mismatch sec-ch-ua headers (detectable).
+const IMPIT_PROFILES = ['chrome116', 'chrome124', 'chrome131', 'chrome136', 'chrome142'];
 let _profileIdx = 0;
 function _nextImpitProfile() {
   const profile = IMPIT_PROFILES[_profileIdx % IMPIT_PROFILES.length];

@@ -73,6 +73,9 @@ const KNOWN_FLAGS = new Set([
   'check-robots',
   'sitemap',
   'tierCap',
+  'llm-extract',
+  'llm-model',
+  'llm-fallback',
   'crawl',
   'crawl-depth',
   'crawl-max-pages',
@@ -189,6 +192,9 @@ ${stealthSection}`,
 ${fetchSection}
 ${color.bold('Extract:')}
   ${color.cyan('--extract=<spec>')}    Field spec (e.g. "title=h1|text,price=span.price")
+  ${color.cyan('--llm-extract')}      Enable LLM for |llm: and |json: fields (needs PAGEHAUL_LLM_KEY)
+  ${color.cyan('--llm-model=<m>')}     LLM model override ${color.dim('(default: gpt-4o-mini)')}
+  ${color.cyan('--llm-fallback')}     Retry null CSS fields via LLM
 ${color.bold('Output:')}
   ${color.cyan('--format=<fmt>')}      markdown|html|json|citation ${color.dim('(default: json)')}
 ${stealthSection}`,
@@ -357,6 +363,9 @@ export const SUBCOMMAND_FLAGS = {
     'extract',
     'selector',
     'screenshot',
+    'llm-extract',
+    'llm-model',
+    'llm-fallback',
     'no-cache',
     'no-rate-limit',
     'verbose',
