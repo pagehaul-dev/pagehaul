@@ -201,6 +201,23 @@ function _returnToPool(engineName, browser) {
   _warmPool.set(engineName, { browser, createdAt: Date.now(), pageCount: 0 });
 }
 
+/**
+ * Close all warm-pool browsers and clear the pool.
+ * Called on CLI exit path to prevent orphaned Chromium processes from keeping
+ * the Node event loop alive. Safe to call multiple times (idempotent).
+ * Does NOT affect the batch pool (browser-pool.mjs) or active browsers (_activeBrowsers).
+ */
+export async function closeWarmPool() {
+  const entries = [..._warmPool.values()];
+  _warmPool.clear();
+  await Promise.allSettled(
+    entries.map(async (e) => {
+      _untrackBrowser(e.browser);
+      await forceKillChromium(e.browser);
+    }),
+  );
+}
+
 // ponytail: tracks browsers mid-graceful-close — second close escalates to SIGKILL immediately.
 const _gracefullyClosing = new Set();
 
