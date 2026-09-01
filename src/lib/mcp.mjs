@@ -534,6 +534,8 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
       try {
         msg = JSON.parse(trimmed);
       } catch {
+        // SEC: JSON-RPC 2.0 requires -32700 (Parse error) with id: null
+        process.stdout.write(rpcError(null, -32700, 'Parse error') + '\n');
         continue;
       }
 

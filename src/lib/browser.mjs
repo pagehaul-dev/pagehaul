@@ -63,15 +63,15 @@ export function _trackBrowser(b) {
   // operators to verify their Chromium version independently
   if (!_chromiumVersionLogged) {
     _chromiumVersionLogged = true;
-    b.version()
-      .then((v) => {
-        // SEC-AUDIT: route to stderr — stdout is JSON output for CLI (--format=json)
-        // and MCP JSON-RPC. console.info writes to stdout, breaking both contracts.
-        console.error(`[browser] Chromium version: ${v}`);
-      })
-      .catch(() => {
-        /* non-fatal */
-      });
+    try {
+      // ponytail: browser.version() is synchronous (returns string, not Promise)
+      const v = b.version();
+      // SEC-AUDIT: route to stderr — stdout is JSON output for CLI (--format=json)
+      // and MCP JSON-RPC. console.info writes to stdout, breaking both contracts.
+      console.error(`[browser] Chromium version: ${v}`);
+    } catch {
+      /* non-fatal — version() may not be available on all browser types */
+    }
   }
 }
 export function _untrackBrowser(b) {
@@ -199,6 +199,23 @@ function _returnToPool(engineName, browser) {
     forceKillChromium(existing.browser).catch(() => {});
   }
   _warmPool.set(engineName, { browser, createdAt: Date.now(), pageCount: 0 });
+}
+
+/**
+ * Close all warm-pool browsers and clear the pool.
+ * Called on CLI exit path to prevent orphaned Chromium processes from keeping
+ * the Node event loop alive. Safe to call multiple times (idempotent).
+ * Does NOT affect the batch pool (browser-pool.mjs) or active browsers (_activeBrowsers).
+ */
+export async function closeWarmPool() {
+  const entries = [..._warmPool.values()];
+  _warmPool.clear();
+  await Promise.allSettled(
+    entries.map(async (e) => {
+      _untrackBrowser(e.browser);
+      await forceKillChromium(e.browser);
+    }),
+  );
 }
 
 // ponytail: tracks browsers mid-graceful-close — second close escalates to SIGKILL immediately.
@@ -472,7 +489,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
         const { chromium } = require('patchright-core');
         return chromium.launch({
           executablePath: chromiumPath,
-          headless: 'shell',
+          headless: true,
           proxy: proxyOption,
           args: chromiumFlags,
           env: env || undefined,
@@ -481,7 +498,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
       launchPersistentContext: async (userDataDir) => {
         const { chromium } = require('patchright-core');
         return chromium.launchPersistentContext(userDataDir, {
-          headless: 'shell',
+          headless: true,
           proxy: proxyOption,
           args: chromiumFlags,
           env: env || undefined,

@@ -367,7 +367,7 @@ async function runBatch(
  * @param {Object} merged - Merged config+CLI args
  */
 async function runServer(merged) {
-  const { startServer } = await import('./serve.mjs');
+  const { startServer } = await import('../serve.mjs');
   const port = merged.port ?? process.env.PAGEHAUL_PORT ?? 7717;
   const host = merged.host ?? process.env.PAGEHAUL_HOST ?? '127.0.0.1';
   await startServer({ port, host });
