@@ -604,21 +604,15 @@ async function formatJson({ $, html, url, metadata }) {
 const _PRUNE_SELECTORS =
   'nav, footer, aside, header, .sidebar, .breadcrumb, .breadcrumbs, .menu, .navigation, [role="navigation"], [role="banner"], [role="contentinfo"]';
 
-function _pruneNonContent(html) {
-  const $ = getCheerio().load(html);
-  $(_PRUNE_SELECTORS).remove();
-  return $.html();
-}
-
 async function formatMarkdown({ $, html, url, metadata, showMetadata }) {
-  // ponytail: try pruned extraction first — strips nav/footer/breadcrumbs before Readability.
-  // If result is empty, re-derive without pruning (over-aggressive removal protection).
-  const prunedHtml = _pruneNonContent(html);
+  // ponytail: prune on existing $ — avoids 2 extra cheerio DOMs (was: _pruneNonContent re-parse + $pruned re-parse).
+  // Remove first, then serialize — prunedHtml is used by extractReadable worker and _buildMarkdown link footer.
+  // Original $ not needed after this point — metadata was already extracted by formatOutput.
+  $(_PRUNE_SELECTORS).remove();
+  const prunedHtml = $.html();
   const article = await extractReadable(prunedHtml, url);
   if (article?.content && !_isArticleEmpty(article)) {
-    // why: parse pruned HTML for link footer — original $ may have nav links we just removed
-    const $pruned = getCheerio().load(prunedHtml);
-    return _buildMarkdown({ article, $: $pruned, html: prunedHtml, url, metadata, showMetadata });
+    return _buildMarkdown({ article, $, html: prunedHtml, url, metadata, showMetadata });
   }
   // fallback: no pruning — protects against over-aggressive removal
   const articleRaw = article?.content ? article : await extractReadable(html, url);
@@ -689,18 +683,35 @@ function _buildMarkdown({ article, $, html, url, metadata, showMetadata }) {
 // ponytail: citation-style markdown — rewrites [text](url) → text⟨n⟩
 // with a deduplicated ## References section. Token-efficient for LLM consumers.
 // Source: Crawl4AI markdown_generation_strategy.py (Apache-2.0, pattern reimplementation)
+// SEC: code block/inline code segments are preserved — only prose links are rewritten.
 const _LINK_RE = /\[([^\]]+)\]\(([^)]+)\)/g;
+const _CODE_BLOCK_RE = /(```[\s\S]*?```)/g;
+const _INLINE_CODE_RE = /(`[^`\n]+`)/g;
 async function formatCitation(opts) {
   const markdown = await formatMarkdown(opts);
   const refs = new Map(); // url → { num, text }
   let counter = 0;
-  const result = markdown.replace(_LINK_RE, (match, text, href) => {
-    if (!refs.has(href)) {
-      counter++;
-      refs.set(href, { num: counter, text });
-    }
-    return `${text}⟨${refs.get(href).num}⟩`;
-  });
+  const result = markdown
+    .split(_CODE_BLOCK_RE)
+    .map((segment, i) => {
+      // odd indices = code blocks — preserve as-is
+      if (i % 2 !== 0) return segment;
+      return segment
+        .split(_INLINE_CODE_RE)
+        .map((part, j) => {
+          // odd indices = inline code — preserve as-is
+          if (j % 2 !== 0) return part;
+          return part.replace(_LINK_RE, (match, text, href) => {
+            if (!refs.has(href)) {
+              counter++;
+              refs.set(href, { num: counter, text });
+            }
+            return `${text}⟨${refs.get(href).num}⟩`;
+          });
+        })
+        .join('');
+    })
+    .join('');
   if (refs.size === 0) return result;
   const refList = [...refs.entries()]
     .map(([url, { num, text }]) => `${num}. [${text}](${url})`)

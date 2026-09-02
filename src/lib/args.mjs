@@ -101,6 +101,29 @@ const KNOWN_FLAGS = new Set([
 ]);
 
 function parseArgs(args) {
+  // ponytail: normalize space-separated flags — `--tier balanced` → `--tier=balanced`
+  // Matches standard CLI convention (curl, wget, etc.). Guard: skip when next token
+  // starts with -- (another flag), is a URL, is a subcommand, or looks like a URL.
+  const _normalized = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (
+      arg.startsWith('--') &&
+      !arg.includes('=') &&
+      arg !== '--no-rotate-ua' &&
+      i + 1 < args.length &&
+      !args[i + 1].startsWith('--') &&
+      !SUBCOMMANDS.has(args[i + 1]) &&
+      !/^https?:\/\//.test(args[i + 1])
+    ) {
+      _normalized.push(`${arg}=${args[i + 1]}`);
+      i++; // skip value — consumed as part of --flag=value
+    } else {
+      _normalized.push(arg);
+    }
+  }
+  args = _normalized;
+
   // why: detect subcommand as first positional arg — "pagehaul scrape <url>" style
   let subcommand = null;
   let startIdx = 0;

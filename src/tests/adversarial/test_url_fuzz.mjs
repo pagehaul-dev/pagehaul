@@ -9,9 +9,15 @@ import {
   redactUrl,
 } from '../../lib/ssrf.mjs';
 
-// Helper: assert blocked
+// Helper: assert blocked (returns false OR throws DNS_LOOKUP_FAILED)
 async function blocked(url, msg) {
-  assert.equal(await validateUrl(url), false, msg || `should block: ${url}`);
+  try {
+    const result = await validateUrl(url);
+    assert.equal(result, false, msg || `should block: ${url}`);
+  } catch (err) {
+    // DNS_LOOKUP_FAILED = hostname doesn't exist → effectively blocked
+    assert.equal(err.code, 'DNS_LOOKUP_FAILED', msg || `should block: ${url}`);
+  }
 }
 
 // Helper: assert allowed
@@ -332,25 +338,31 @@ describe('URL fuzz: encoding confusion', () => {
 // ─── 11. DNS REBINDING / TIMING ──────────────────────────────────────────────
 
 describe('URL fuzz: DNS cache and rebind defenses', () => {
-  it('validateUrl returns boolean on unreachable host', async () => {
-    const result = await validateUrl('http://this-host-definitely-does-not-exist-abc123.com/');
-    assert.equal(result, false, 'ENOTFOUND should return false (fail-closed)');
+  it('validateUrl throws DNS_LOOKUP_FAILED on unreachable host', async () => {
+    await assert.rejects(
+      () => validateUrl('http://this-host-definitely-does-not-exist-abc123.com/'),
+      { code: 'DNS_LOOKUP_FAILED' },
+    );
   });
 
-  it('second lookup of same hostname uses cache', async () => {
+  it('second lookup of same hostname uses cache (still throws)', async () => {
     // First call populates cache
-    await validateUrl('http://this-host-definitely-does-not-exist-abc123.com/');
-    // Second call should hit cache (still false, but no DNS error thrown)
-    const result = await validateUrl('http://this-host-definitely-does-not-exist-abc123.com/');
-    assert.equal(result, false);
+    await validateUrl('http://this-host-definitely-does-not-exist-abc123.com/').catch(() => {});
+    // Second call should hit cache — still throws DNS_LOOKUP_FAILED
+    await assert.rejects(
+      () => validateUrl('http://this-host-definitely-does-not-exist-abc123.com/'),
+      { code: 'DNS_LOOKUP_FAILED' },
+    );
   });
 
   it('clearDnsCache removes cached entries', async () => {
-    await validateUrl('http://this-host-definitely-does-not-exist-abc123.com/');
+    await validateUrl('http://this-host-definitely-does-not-exist-abc123.com/').catch(() => {});
     clearDnsCache();
-    // After clearing, next lookup hits DNS again
-    const result = await validateUrl('http://this-host-definitely-does-not-exist-abc123.com/');
-    assert.equal(result, false);
+    // After clearing, next lookup hits DNS again — still throws
+    await assert.rejects(
+      () => validateUrl('http://this-host-definitely-does-not-exist-abc123.com/'),
+      { code: 'DNS_LOOKUP_FAILED' },
+    );
   });
 });
 

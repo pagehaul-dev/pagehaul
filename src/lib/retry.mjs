@@ -8,7 +8,9 @@ const DOMAIN_MAP_MAX = 1000;
 
 import { PagehaulError } from './errors.mjs';
 
-const NON_RETRYABLE_RE = /SSL|CERT|ENOTFOUND|ECONNREFUSED|self[- ]signed|certificate/i;
+// ponytail: BROWSER_UNAVAILABLE/MEMORY_LIMIT — permanent failures, won't self-heal on retry.
+const NON_RETRYABLE_RE =
+  /SSL|CERT|ENOTFOUND|ECONNREFUSED|self[- ]signed|certificate|BROWSER_UNAVAILABLE|MEMORY_LIMIT/i;
 const RATE_LIMIT_RE = /429|rate.?limit|too many requests/i;
 const CLIENT_ERROR_RE = /^HTTP\s+4[0-9]{2}/;
 const OOM_RE = /out of memory|OOM|heap\s+(size|limit|exceed|out|overflow)|killed|ENOMEM/i;

@@ -136,8 +136,8 @@ export function _ensureParentDirs() {
   }
 }
 
-// Run at module load — ensures ~/.pagehaul/sessions exists before any operation.
-_ensureParentDirs();
+// ponytail: lazy init — _ensureParentDirs() runs inside getSessionDir() on first use,
+// not at module load. Import-time IO crashes all entry points on read-only FS / ENOSPC.
 
 /**
  * List non-active sessions with metadata, sorted by mtime (newest first).
@@ -420,6 +420,7 @@ export function listSessions(opts = {}) {
  * @returns {string} Absolute path to session directory
  */
 export function getSessionDir(name) {
+  _ensureParentDirs(); // lazy init — created on first use, not at module load
   _validateSessionName(name);
   const dir = path.join(SESSIONS_DIR, name);
 

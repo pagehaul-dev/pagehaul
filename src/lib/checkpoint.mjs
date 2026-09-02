@@ -4,7 +4,7 @@
 // On restart, crawl resumes from checkpoint instead of starting over.
 // Checkpoint path is deterministic (SHA256 of seed URL) — same URL → same file.
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createLogger } from './logger.mjs';
@@ -23,6 +23,8 @@ const MAX_CHECKPOINT_VISITED = 10_000;
 // why: reject checkpoint files >10MB on load — prevents OOM on `readFileSync` + `JSON.parse`.
 // A 10MB checkpoint is already 3x normal size (corrupted or from pre-cap saves).
 const MAX_CHECKPOINT_FILE_SIZE = 10 * 1024 * 1024;
+// why: cap serialized queue — prevents 30MB+ checkpoint JSON from 60K+ frontier URLs.
+const MAX_CHECKPOINT_QUEUE = 20_000;
 
 // ─── SAVE ────────────────────────────────────────────────────────────────────
 
@@ -42,27 +44,22 @@ export function saveCheckpoint(checkpointPath, state) {
   // why: cap visited to last 10K — prevents 20MB+ JSON from 50K+ visited URLs.
   const data = {
     version: CHECKPOINT_VERSION,
-    queue: state.queue.slice(state.head),
+    queue: state.queue.slice(state.head, state.head + MAX_CHECKPOINT_QUEUE),
     visited: (state.visited || []).slice(-MAX_CHECKPOINT_VISITED),
     results: (state.results || []).slice(-MAX_CHECKPOINT_RESULTS),
     head: 0,
-    meta: state.meta || {},
+    meta: { ...state.meta, pagesFetched: state.pagesFetched },
   };
-  const json = JSON.stringify(data);
-  const tmpPath = checkpointPath + '.tmp';
-  // SEC: use openSync with 'wx' flag to prevent symlink TOCTOU — fails if path is a symlink
-  // Handle concurrent crawls hitting the same tmp file: EEXIST means another process
-  // already started writing — open with 'w' to overwrite instead of crashing.
-  let fd;
-  try {
-    fd = fs.openSync(tmpPath, 'wx', 0o600);
-  } catch (err) {
-    if (err.code === 'EEXIST') {
-      fd = fs.openSync(tmpPath, 'w', 0o600);
-    } else {
-      throw err;
-    }
+  let json = JSON.stringify(data);
+  // why: if serialized JSON exceeds file cap, truncate queue further and retry
+  if (Buffer.byteLength(json, 'utf8') > MAX_CHECKPOINT_FILE_SIZE) {
+    data.queue = data.queue.slice(0, 5000);
+    json = JSON.stringify(data);
   }
+  // SEC: randomUUID temp name defeats symlink TOCTOU — unpredictable, no EEXIST race.
+  // openSync('wx') fails if path is a symlink; no 'w' fallback (symlink attack surface).
+  const tmpPath = checkpointPath + '.' + randomUUID() + '.tmp';
+  const fd = fs.openSync(tmpPath, 'wx', 0o600);
   try {
     fs.writeSync(fd, json, undefined, undefined, 0);
   } finally {

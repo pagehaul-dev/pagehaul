@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import { validateUrl, redactUrl, validatePath, assertUrlSafe } from './ssrf.mjs';
 // ponytail: old tier/format-keyed cache removed — caching moved to extract.mjs (URL-only key)
 import { rateLimit, withRetry } from './retry.mjs';
-import { TIER_ORDER } from './constants.mjs';
+import { TIER_ORDER, normalizeTimeout } from './constants.mjs';
 import { TIER_FETCH, autoEscalate, getRetryCount } from './engine.mjs';
 import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
@@ -128,7 +128,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
       const fetch = TIER_FETCH[tier];
       if (!fetch) throw new PagehaulError(INVALID_TIER, `Unknown tier: ${tier}`);
       const fetchOpts = {};
-      if (opts.timeout) fetchOpts.timeout = Number(opts.timeout);
+      if (opts.timeout) fetchOpts.timeout = normalizeTimeout(opts.timeout);
       if (opts.waitUntil) fetchOpts.waitUntil = opts.waitUntil;
       if (proxy) fetchOpts.proxy = proxy;
       if (opts.customHeaders) fetchOpts.customHeaders = opts.customHeaders;
@@ -297,7 +297,7 @@ async function runBatch(
               try {
                 const { content } = await extractFromContext(ctx, url, {
                   waitUntil: waitUntil || (tier === 'heavy' ? 'networkidle' : 'domcontentloaded'),
-                  timeout: Number(timeout) || (tier === 'heavy' ? 45000 : 25000),
+                  timeout: normalizeTimeout(timeout, tier === 'heavy' ? 45000 : 25000),
                   blockPatterns:
                     tier === 'balanced' ? BALANCED_BLOCK_PATTERNS : HEAVY_BLOCK_PATTERNS,
                   customHeaders,
@@ -388,6 +388,10 @@ async function runSitemap(merged) {
     );
   }
   const urls = await fetchSitemap(sitemapUrl);
+  if (urls.length === 0) {
+    console.error(`[sitemap] no URLs found in ${redactUrl(sitemapUrl)}`);
+    process.exit(1);
+  }
   // SEC: sanitize URLs before stdout — attacker-hosted sitemap.xml could include ANSI escape
   // codes or control characters in <loc> elements, causing terminal escape injection.
   for (const u of urls)
@@ -418,7 +422,7 @@ async function runExtract(merged) {
   log(`[extract] fetching ${redactUrl(merged.url)}`);
   const startTime = Date.now();
   const result = await fetchAndExtract(merged.url, merged.extract, {
-    timeout: merged.timeout,
+    timeout: normalizeTimeout(merged.timeout),
     llmExtract: merged['llm-extract'] || merged['llm-fallback'] || false,
   });
   log(`[extract] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
@@ -518,7 +522,7 @@ function buildScrapeOpts(
     format: merged.format || 'markdown',
     noCache: merged['no-cache'] || merged.noCache,
     noRateLimit: merged['no-rate-limit'] || merged.noRateLimit,
-    timeout: merged.timeout,
+    timeout: normalizeTimeout(merged.timeout),
     waitUntil: merged['wait-until'] || merged.waitUntil,
     maxTierIdx,
     selector: merged.selector,

@@ -5,3 +5,12 @@ export const MAX_BODY_SIZE = 50 * 1024 * 1024; // 50 MB — OOM prevention
 export const TIER_ORDER = ['ultralight', 'light', 'balanced', 'heavy'];
 export const VALID_TIERS = [...TIER_ORDER, 'auto'];
 export const VALID_FORMATS = ['markdown', 'html', 'json', 'citation'];
+
+// ponytail: normalize timeout at entry points — prevents user-supplied string/NaN/Infinity
+// from reaching fetch or browser timeouts. Clamps to 120s max (browser tiers worst case).
+const MAX_TIMEOUT_MS = 120_000;
+export function normalizeTimeout(v, fallback = 15_000) {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return fallback;
+  return Math.min(n, MAX_TIMEOUT_MS);
+}

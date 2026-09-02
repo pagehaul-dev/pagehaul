@@ -7,6 +7,8 @@
 
 const _cache = new Map();
 const MAX_ENTRIES = 100;
+const MAX_CACHE_BYTES = 64 * 1024 * 1024; // 64MB hard cap — fits 2.7GB budget
+let _cacheBytes = 0;
 const DEFAULT_TTL_MS = 5 * 60 * 1000;
 
 const _disabled = process.env.PAGEHAUL_CACHE_DISABLE === '1';
@@ -85,6 +87,7 @@ export function getCached(url) {
   const entry = _cache.get(url);
   if (!entry) return null;
   if (Date.now() - entry.ts > entry.ttlMs) {
+    _cacheBytes -= entry.size || 0;
     _cache.delete(url);
     return null;
   }
@@ -106,9 +109,14 @@ export function getCached(url) {
  */
 export function setCache(url, html, opts = {}) {
   if (_disabled) return;
-  if (_cache.size >= MAX_ENTRIES) {
-    // ponytail: Map iterator yields insertion order — first key is oldest
+  const size = Buffer.byteLength(html, 'utf8');
+  // skip caching single entries larger than the whole budget (fail-safe)
+  if (size > MAX_CACHE_BYTES) return;
+  // evict oldest entries until both count and byte budget are satisfied
+  while ((_cache.size >= MAX_ENTRIES || _cacheBytes + size > MAX_CACHE_BYTES) && _cache.size > 0) {
     const oldest = _cache.keys().next().value;
+    const removed = _cache.get(oldest);
+    _cacheBytes -= removed.size || 0;
     _cache.delete(oldest);
   }
   // Parse Cache-Control for max-age override
@@ -120,10 +128,12 @@ export function setCache(url, html, opts = {}) {
       ttlMs = cc['max-age'] * 1000;
     }
   }
+  _cacheBytes += size;
   _cache.set(url, {
     html,
     ts: Date.now(),
     ttlMs,
+    size,
     etag: opts.etag,
     lastModified: opts.lastModified,
   });
@@ -132,4 +142,5 @@ export function setCache(url, html, opts = {}) {
 /** Clear entire cache. Used by session sweep. */
 export function clearCache() {
   _cache.clear();
+  _cacheBytes = 0;
 }

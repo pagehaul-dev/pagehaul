@@ -15,7 +15,7 @@ const sizes = [
 const lookups = 50000;
 const start = performance.now();
 for (let i = 0; i < lookups; i++) {
-  for (const d of sizes) isTrackerDomain(d);
+  for (const d of sizes) await isTrackerDomain(d);
 }
 const elapsed = performance.now() - start;
 const total = lookups * sizes.length;
@@ -23,5 +23,5 @@ console.log(
   `${total} lookups in ${elapsed.toFixed(1)}ms = ${((elapsed / total) * 1000).toFixed(3)}μs/lookup`,
 );
 for (const d of sizes) {
-  console.log(`  ${d}: ${isTrackerDomain(d) ? 'BLOCKED' : 'allowed'}`);
+  console.log(`  ${d}: ${(await isTrackerDomain(d)) ? 'BLOCKED' : 'allowed'}`);
 }

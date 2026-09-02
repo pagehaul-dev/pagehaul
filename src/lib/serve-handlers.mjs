@@ -222,8 +222,11 @@ export async function handleScrape(req, res) {
       const cleanupTimer = setTimeout(() => {
         if (_inflight.get(dedupKey) === inflightPromise) _inflight.delete(dedupKey);
       }, INFLIGHT_TTL_MS);
+      // SEC-AUDIT: per-request cookie jar isolation — each HTTP request gets its own jar
+      // to prevent cross-user cookie leakage in multi-user server mode.
       inflightPromise = scrapeUrl(params.url, params.tier, params.format, {
         selector: params.selector,
+        _jar: new Map(),
       })
         .then(({ content, tier, waf, format, contentLength, elapsed }) => {
           return { content, tier, waf, format, contentLength, elapsed };
@@ -321,6 +324,7 @@ export async function handleExtract(req, res) {
     const result = await Promise.race([
       fetchAndExtract(url, extractSpec, {
         timeout: Math.min(Number(query.timeout) || 15000, 60000),
+        _jar: new Map(),
       }),
       new Promise((_, reject) =>
         setTimeout(
@@ -333,6 +337,7 @@ export async function handleExtract(req, res) {
     recordScrape('ok');
   } catch (err) {
     recordScrape('error');
+    createLogger({ module: 'serve' }).error(`extract failed: ${redactUrl(url)} — ${err.message}`);
     return jsonError(res, 500, 'Extraction failed (details logged server-side)', err);
   } finally {
     releaseExtract();
@@ -431,6 +436,8 @@ export async function handleCrawl(req, res) {
   const deadline = Date.now() + 100_000;
   try {
     const { crawl } = await import('./crawl.mjs');
+    // SEC-AUDIT: per-crawl cookie jar isolation — shared within crawl for session continuity,
+    // isolated between concurrent crawls to prevent cross-user cookie leakage.
     for await (const result of crawl(url, {
       maxDepth: depth,
       maxPages,
@@ -440,6 +447,7 @@ export async function handleCrawl(req, res) {
       throttle,
       maxConcurrent,
       checkRobots,
+      _jar: new Map(),
     })) {
       if (Date.now() > deadline) {
         res.write(JSON.stringify({ $error: 'Crawl timeout — partial results returned' }) + '\n');

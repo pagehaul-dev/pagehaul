@@ -27,6 +27,7 @@ export const SESSION_INVALID_NAME = 'SESSION_INVALID_NAME';
 export const SESSION_SWEEP_DISABLED = 'SESSION_SWEEP_DISABLED';
 export const SESSION_SWEEP_ROOT = 'SESSION_SWEEP_ROOT';
 export const SESSION_IN_USE = 'SESSION_IN_USE';
+export const DNS_LOOKUP_FAILED = 'DNS_LOOKUP_FAILED';
 
 /**
  * Error message template: [CODE] message. Suggestion: action
@@ -50,7 +51,8 @@ function defaultSuggestion(code) {
     EXTRACTION_FAILED: 'Check the --extract spec format and selectors',
     PATH_TRAVERSAL: 'Use a path within the current or home directory',
     MISSING_FIELD: 'Provide the required parameter',
-    FORMAT_INVALID: 'Use one of: markdown, html, json',
+    FORMAT_INVALID: 'Use one of: markdown, html, json, citation',
+    DNS_LOOKUP_FAILED: 'Check the URL spelling and network connectivity',
     HEADER_INVALID: 'Use valid ASCII header names without CRLF characters',
     BROWSER_POOL_EXHAUSTED: 'Install Chromium: npx patchright install chromium',
     BROWSER_POOL_RESTART_FAILED: 'Check available memory (2.7GB min) and try again',

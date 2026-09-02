@@ -94,10 +94,20 @@ let _memoryState = 'normal'; // normal | pressure | critical
  * @returns {boolean} true if admission is allowed
  */
 export function canAdmitBrowser(totalMB = 2765) {
-  const rssMB = process.memoryUsage().rss / 1024 / 1024;
+  // ponytail: count Chromium children — process.memoryUsage().rss excludes child processes.
+  // ×300MB matches crawl.mjs:464 estimate and is conservative (heavy tier ≈350MB).
+  const rssMB = process.memoryUsage().rss / 1024 / 1024 + _activeBrowsers.size * 300;
   const ratio = rssMB / totalMB;
   if (_memoryState === 'normal') {
-    if (ratio >= _MEM_PRESSURE_RATIO) _memoryState = 'pressure';
+    if (ratio >= _MEM_PRESSURE_RATIO) {
+      _memoryState = 'pressure';
+      // SEC-AUDIT: drain warm pool under pressure — ~200MB reclaimed from idle Chromium.
+      for (const [name, entry] of _warmPool) {
+        _warmPool.delete(name);
+        _untrackBrowser(entry.browser);
+        forceKillChromium(entry.browser).catch(() => {});
+      }
+    }
   } else if (_memoryState === 'pressure') {
     if (ratio >= _MEM_CRITICAL_RATIO) _memoryState = 'critical';
     else if (ratio <= _MEM_RECOVERY_RATIO) _memoryState = 'normal';
@@ -170,6 +180,19 @@ export {
 const _WARM_POOL_TTL_MS = 30_000; // 30s idle before eviction
 const _WARM_MAX_PAGES = 50; // retire after this many pages
 const _warmPool = new Map(); // engineName → { browser, createdAt, pageCount }
+
+// ponytail: proactive sweep — TTL eviction was lazy (only on _getWarmBrowser).
+// 15s interval force-kills stale entries so Chromium doesn't hold memory between scrapes.
+setInterval(() => {
+  const now = Date.now();
+  for (const [name, entry] of _warmPool) {
+    if (now - entry.createdAt > _WARM_POOL_TTL_MS) {
+      _warmPool.delete(name);
+      _untrackBrowser(entry.browser);
+      forceKillChromium(entry.browser).catch(() => {});
+    }
+  }
+}, 15_000).unref();
 
 function _getWarmBrowser(engineName) {
   const entry = _warmPool.get(engineName);
@@ -673,9 +696,20 @@ export async function extractFromContext(context, url, opts = {}) {
     solveCf,
     session,
     captureXhr,
+    signal,
   } = opts;
 
   const page = await context.newPage();
+  // ponytail: cooperative cancellation — patchright-core 1.61.1 has no page.goto({ signal }).
+  // On abort, close page to cancel in-flight goto (~10-30ms). page.close() rejects goto with "Target closed".
+  if (signal) {
+    const _onAbort = () => {
+      page.close().catch(() => {});
+    };
+    signal.addEventListener('abort', _onAbort, { once: true });
+    // why: prevent orphaned listener if page closes before abort fires
+    page.on('close', () => signal.removeEventListener('abort', _onAbort));
+  }
   try {
     await page.setViewportSize(DEFAULT_VIEWPORT);
 
@@ -862,6 +896,7 @@ async function launchScrape(url, _opts) {
     solveCf,
     captureXhr,
     xhrResults,
+    signal: raceSignal,
   } = _opts;
   // why: signal check — reject early if shutdown was signaled during escalation
   const signal = getAbortSignal();
@@ -930,6 +965,7 @@ async function launchScrape(url, _opts) {
         solveCf,
         session,
         captureXhr,
+        signal: raceSignal,
       });
       const { content } = extractResult;
 
@@ -946,11 +982,14 @@ async function launchScrape(url, _opts) {
       }
       return content;
     } catch (err) {
-      _browserLog.error(`${engine.name} failed: ${err.message}`, { url: redactUrl(url) });
-      // SEC: only trip circuit breaker on infrastructure failures (OOM, crash, timeout)
-      // Content errors (DOM too large, SSRF block) indicate the page loaded but isn't usable —
-      // not that the browser engine is broken.
-      if (_isInfrastructureError(err)) recordBrowserFailure(engine.name);
+      // ponytail: abort from tier race — page.close() throws "Target closed". Not an infra failure.
+      const isAbort =
+        raceSignal?.aborted || err.name === 'AbortError' || /Target closed/i.test(err.message);
+      if (!isAbort) {
+        _browserLog.error(`${engine.name} failed: ${err.message}`, { url: redactUrl(url) });
+        // SEC: only trip circuit breaker on infrastructure failures (OOM, crash, timeout)
+        if (_isInfrastructureError(err)) recordBrowserFailure(engine.name);
+      }
       // ponytail: on error, evict warm browser for this engine (it's broken)
       if (browser && !session) {
         _warmPool.delete(engine.name);
