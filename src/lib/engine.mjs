@@ -79,6 +79,7 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
   const tiers = TIER_ORDER.slice(0, maxTierIdx + 1);
   const tierErrors = [];
   let cfRetried = false; // ponytail: one-shot CF retry — prevents infinite loop
+  let bestHttpHtml = null; // track best HTTP-tier result for graceful degradation
 
   for (let idx = 0; idx < tiers.length; idx++) {
     const tier = tiers[idx];
@@ -87,8 +88,14 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
     try {
       // ponytail: memory gate — skip browser tiers when RSS is critical (≥95%)
       if ((tier === 'balanced' || tier === 'heavy') && !(await _loadBrowser()).canAdmitBrowser()) {
-        log(`[auto] ${tier} skipped — memory pressure (critical), returning best HTTP result`);
-        // return whatever the last successful HTTP tier produced, or throw at end
+        // graceful degradation: return best HTTP result instead of throwing TIER_EXCEEDED
+        if (bestHttpHtml) {
+          log(
+            `[auto] ${tier} skipped — memory pressure, returning degraded HTTP result (${bestHttpHtml.length} chars)`,
+          );
+          return bestHttpHtml;
+        }
+        log(`[auto] ${tier} skipped — memory pressure, no HTTP result available`);
         continue;
       }
       const fetchFn = TIER_FETCH[tier];
@@ -107,6 +114,9 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
 
       const html = await withRetry(() => fetchFn(url, options), tier, retries);
       const elapsed = Date.now() - tierStart;
+
+      // track best HTTP-tier result for graceful degradation under memory pressure
+      if ((tier === 'ultralight' || tier === 'light') && html) bestHttpHtml = html;
 
       const quality = assessContentQuality(html);
       // ponytail: WAF detection — skip wasting browser launch on known WAF-blocked pages
@@ -268,13 +278,17 @@ async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierS
 export function resolveTier(url, tierHint = {}) {
   try {
     const hostname = new URL(url).hostname;
-    const tierName =
-      tierHint[hostname] ??
-      Object.keys(tierHint).find((k) => hostname.endsWith('.' + k)) ??
-      tierHint['*'];
+    // SEC: suffix check returns tierHint[matchKey] (the VALUE), not matchKey (the KEY).
+    // Without this, `blog.example.com` with `{ 'example.com': 'balanced' }` would
+    // resolve to 'example.com' (unknown tier name) instead of 'balanced'.
+    const matchKey = Object.keys(tierHint).find((k) => hostname.endsWith('.' + k));
+    const tierName = tierHint[hostname] ?? (matchKey ? tierHint[matchKey] : null) ?? tierHint['*'];
     if (tierName) {
       const idx = TIER_ORDER.indexOf(tierName);
-      return idx >= 0 ? idx : 3;
+      // ponytail: fail-conservative — unknown tier name defaults to cheapest (0), not heaviest (3).
+      // Prevents accidentally running heavy tier due to a typo in tierHint config.
+      if (idx < 0) return 0;
+      return idx;
     }
   } catch {
     /* invalid URL — allow all tiers */

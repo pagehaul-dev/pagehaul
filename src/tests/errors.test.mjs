@@ -118,7 +118,7 @@ describe('PagehaulError', () => {
     [EXTRACTION_FAILED, 'Check the --extract spec format and selectors'],
     [PATH_TRAVERSAL, 'Use a path within the current or home directory'],
     [MISSING_FIELD, 'Provide the required parameter'],
-    [FORMAT_INVALID, 'Use one of: markdown, html, json'],
+    [FORMAT_INVALID, 'Use one of: markdown, html, json, citation'],
     [HEADER_INVALID, 'Use valid ASCII header names without CRLF characters'],
   ];
 

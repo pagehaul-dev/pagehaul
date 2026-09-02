@@ -35,9 +35,16 @@ process.on('unhandledRejection', (err) => {
   log.error('unhandled rejection', err);
   process.exitCode = 1;
 });
-process.on('uncaughtException', (err) => {
+process.on('uncaughtException', async (err) => {
   log.error('uncaught exception', err);
-  process.exitCode = 1;
+  // ponytail: crash-fast on unrecoverable state — torn server is worse than a supervised restart
+  try {
+    const { closeWarmPool } = await import('./lib/browser.mjs');
+    await closeWarmPool();
+  } catch {
+    /* best-effort cleanup */
+  }
+  process.exit(1);
 });
 
 // ─── REQUEST ROUTER ────────────────────────────────────────────────────────

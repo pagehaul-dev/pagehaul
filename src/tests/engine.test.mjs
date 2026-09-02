@@ -383,10 +383,10 @@ describe('resolveTier', () => {
     assert.equal(idx, 1); // light = index 1
   });
 
-  it('does not match subdomains (exact match only)', async () => {
+  it('matches subdomains via suffix check', async () => {
     const { resolveTier } = await import('../lib/engine.mjs');
     const idx = resolveTier('https://blog.example.com/post', { 'example.com': 'balanced' });
-    assert.equal(idx, 3); // subdomain not matched → default 3
+    assert.equal(idx, 2); // subdomain matched → balanced (index 2)
   });
 
   it('resolves wildcard fallback', async () => {
@@ -407,9 +407,9 @@ describe('resolveTier', () => {
     assert.equal(idx, 3);
   });
 
-  it('returns 3 for invalid tier name (fallback)', async () => {
+  it('returns 0 for invalid tier name (fail-conservative)', async () => {
     const { resolveTier } = await import('../lib/engine.mjs');
     const idx = resolveTier('https://example.com', { 'example.com': 'invalid' });
-    assert.equal(idx, 3);
+    assert.equal(idx, 0);
   });
 });

@@ -21,8 +21,9 @@
 | `EXTRACTION_FAILED` | No | Check the --extract spec format and selectors |
 | `PATH_TRAVERSAL` | No | Use a path within the current or home directory |
 | `MISSING_FIELD` | No | Provide the required parameter |
-| `FORMAT_INVALID` | No | Use one of: markdown, html, json |
+| `FORMAT_INVALID` | No | Use one of: markdown, html, json, citation |
 | `HEADER_INVALID` | No | Use valid ASCII header names without CRLF characters |
+| `DNS_LOOKUP_FAILED` | Yes | Check the URL spelling and network connectivity |
 | `BROWSER_POOL_EXHAUSTED` | Yes | Install Chromium: `npx patchright install chromium` |
 | `BROWSER_POOL_RESTART_FAILED` | Yes | Check available memory (2.7GB min) and try again |
 | `BROWSER_POOL_CRASHED` | Yes | Browser crashed — memory may be exhausted. Try `--tier=light` for HTTP-only mode |

@@ -70,9 +70,16 @@ async function main() {
     console.error('[fatal] unhandled rejection:', err);
     process.exitCode = 1;
   });
-  process.on('uncaughtException', (err) => {
+  process.on('uncaughtException', async (err) => {
     console.error('[fatal] uncaught exception:', err);
-    process.exitCode = 1;
+    // ponytail: crash-fast — orphaned Chromium holds event loop, exitCode alone hangs
+    try {
+      const { closeWarmPool } = await import('./lib/browser.mjs');
+      await closeWarmPool();
+    } catch {
+      /* best-effort cleanup */
+    }
+    process.exit(1);
   });
 
   const args = process.argv.slice(2);
@@ -161,9 +168,9 @@ async function main() {
           log('[session] no sessions found');
           return;
         }
-        log('NAME\tAGE\tSIZE\tSTATUS');
+        log('NAME\t\tAGE\tSIZE\tSTATUS');
         for (const s of sessions) {
-          log(`${s.name}\t${s.age}\t${s.size}\t${s.active ? 'active' : ''}`);
+          log(`${s.name.padEnd(20)}\t${s.age}\t${s.size}\t${s.active ? 'active' : ''}`);
         }
       },
     };
@@ -273,6 +280,13 @@ async function main() {
         : undefined;
   const noRotateUA = merged['no-rotate-ua'] || undefined;
 
+  // ponytail: fail-fast — subcommands requiring URL get a clear error instead of silent empty output.
+  const URL_REQUIRED = new Set(['scrape', 'crawl', 'extract', 'map']);
+  if (URL_REQUIRED.has(subcommand) && !merged.url && !merged.batch) {
+    console.error(`'pagehaul ${subcommand}' requires a URL. Usage: pagehaul ${subcommand} <url>`);
+    process.exit(2);
+  }
+
   // why: subcommand-based dispatch — old modal flags mapped earlier via DEPRECATED_FLAGS
   switch (subcommand) {
     case 'serve':
@@ -294,6 +308,11 @@ async function main() {
       // why: --batch stays as a flag within scrape subcommand
       const batchFile = merged.batch && merged.batch !== true ? merged.batch : null;
       if (batchFile) {
+        // ponytail: --out with --batch overwrites same file per URL — warn on data loss
+        if (merged.out)
+          console.error(
+            'Warning: --out with --batch overwrites the file for each URL. Use --out with a directory or omit for stdout.',
+          );
         await _DISPATCH.runBatch(batchFile, {
           ...buildScrapeOpts(merged, {
             maxTierIdx,

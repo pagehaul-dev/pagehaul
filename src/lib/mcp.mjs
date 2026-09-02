@@ -108,9 +108,9 @@ const TOOLS = [
   },
   {
     name: 'crawl',
-    title: 'BFS Crawl',
+    title: 'Best-First Crawl',
     description:
-      'BFS crawl starting from a seed URL, returns pages with depth and discovered links.',
+      'Crawl a website starting from a seed URL using best-first scoring (keyword overlap, path depth, domain authority). Returns pages with depth and discovered links. Use when you need multiple pages from a site — for single-page scraping, use scrape instead. Max 50 pages by default.',
     annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: 'object',
@@ -218,7 +218,8 @@ const TOOLS = [
   {
     name: 'map',
     title: 'Sitemap URLs',
-    description: 'Get sitemap URLs for a domain. URLs are validated against SSRF protection.',
+    description:
+      'Discover all URLs from a domain sitemap.xml. Use this to get a complete URL inventory before crawling or extracting. Faster than crawl for discovering page URLs, but does not fetch page content. Supports sitemap index files and compressed sitemaps.',
     annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: 'object',

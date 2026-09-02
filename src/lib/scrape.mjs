@@ -24,7 +24,7 @@ import { PagehaulError, SSRF_BLOCKED, INVALID_TIER, FORMAT_INVALID } from './err
  * @param {boolean} [opts.captureXhr] - Capture XHR/fetch responses during browser scrape
  * @returns {Promise<{content: string, tier: string, waf: boolean, format: string, contentLength: number, elapsed: number, xhr?: object[]}>}
  */
-async function scrapeUrl(url, tier, format, { selector, proxy, captureXhr } = {}) {
+async function scrapeUrl(url, tier, format, { selector, proxy, captureXhr, _jar } = {}) {
   const _startMs = Date.now();
   // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
   // route through scrapeUrl, so one check covers all entry points.
@@ -42,7 +42,7 @@ async function scrapeUrl(url, tier, format, { selector, proxy, captureXhr } = {}
   let html;
   // ponytail: XHR accumulator — populated by extractFromContext when captureXhr is set
   const xhrResults = captureXhr ? [] : undefined;
-  const fetchOpts = { proxy: proxyUrl, captureXhr, xhrResults };
+  const fetchOpts = { proxy: proxyUrl, captureXhr, xhrResults, _jar };
   if (tier === 'auto') {
     html = await autoEscalate(url, fetchOpts);
   } else {

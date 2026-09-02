@@ -176,12 +176,23 @@ export async function followRedirects(startUrl, fetchFn) {
       throw new PagehaulError(FETCH_FAILED, `HTTP ${response.status}: ${response.statusText}`);
     }
 
-    // SSRF: final URL check
-    if (response.url && response.url !== startUrl && !(await validateFinalUrl(response.url))) {
-      throw new PagehaulError(
-        SSRF_BLOCKED,
-        `SSRF blocked: redirected to ${new URL(response.url).hostname}`,
-      );
+    // SSRF: final URL check — catch DNS failures (treat as blocked redirect)
+    try {
+      if (response.url && response.url !== startUrl && !(await validateFinalUrl(response.url))) {
+        throw new PagehaulError(
+          SSRF_BLOCKED,
+          `SSRF blocked: redirected to ${new URL(response.url).hostname}`,
+        );
+      }
+    } catch (err) {
+      if (err?.code === 'DNS_LOOKUP_FAILED') {
+        throw new PagehaulError(
+          SSRF_BLOCKED,
+          `SSRF blocked: redirect DNS failed — ${new URL(response.url).hostname}`,
+          { cause: err },
+        );
+      }
+      throw err;
     }
 
     return response;
@@ -214,8 +225,19 @@ async function _fetchUltraLightImpl(url, options = {}) {
   // SEC: post-fetch DNS rebinding check — defense-in-depth. impit resolves DNS
   // independently (no custom resolver API), so a TOCTOU gap remains between
   // initial validateUrl and impit.connect(). This catches the final URL.
-  if (response.url && !(await validateFinalUrl(response.url))) {
-    throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: final URL ${redactUrl(response.url)}`);
+  try {
+    if (response.url && !(await validateFinalUrl(response.url))) {
+      throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: final URL ${redactUrl(response.url)}`);
+    }
+  } catch (err) {
+    if (err?.code === 'DNS_LOOKUP_FAILED') {
+      throw new PagehaulError(
+        SSRF_BLOCKED,
+        `SSRF blocked: final URL DNS failed — ${redactUrl(response.url)}`,
+        { cause: err },
+      );
+    }
+    throw err;
   }
   const body = await _readBodyWithLimit(response);
   return body;
@@ -264,19 +286,20 @@ const THROTTLE_MAX_MS = 800;
  * @param {string} domain
  * @param {string[]|null} setCookieHeaders - Array of raw Set-Cookie header values, or null
  */
-export function setCookies(domain, setCookieHeaders) {
+export function setCookies(domain, setCookieHeaders, jar) {
   if (!COOKIE_JAR_ENABLED) return; // SEC-AUDIT: cookie jar disabled per PAGEHAUL_COOKIE_JAR_ENABLE=0
   if (!setCookieHeaders || !setCookieHeaders.length) return;
   const now = Date.now();
-  for (const [key, val] of _cookieJar) {
-    if (val.expires < now) _cookieJar.delete(key);
+  const target = jar || _cookieJar;
+  for (const [key, val] of target) {
+    if (val.expires < now) target.delete(key);
   }
-  while (_cookieJar.size >= DOMAIN_MAP_MAX) {
-    _cookieJar.delete(_cookieJar.keys().next().value);
+  while (target.size >= DOMAIN_MAP_MAX) {
+    target.delete(target.keys().next().value);
   }
   const pairs = setCookieHeaders.map((h) => h.split(';')[0].trim()).filter(Boolean);
   if (pairs.length) {
-    _cookieJar.set(domain, { cookies: pairs.join('; '), expires: now + COOKIE_TTL_MS });
+    target.set(domain, { cookies: pairs.join('; '), expires: now + COOKIE_TTL_MS });
   }
 }
 
@@ -286,12 +309,13 @@ export function setCookies(domain, setCookieHeaders) {
  * @param {string} domain
  * @returns {string|null}
  */
-export function getCookies(domain) {
+export function getCookies(domain, jar) {
   if (!COOKIE_JAR_ENABLED) return ''; // SEC-AUDIT: cookie jar disabled per PAGEHAUL_COOKIE_JAR_ENABLE=0
-  const entry = _cookieJar.get(domain);
+  const source = jar || _cookieJar;
+  const entry = source.get(domain);
   if (!entry) return null;
   if (entry.expires < Date.now()) {
-    _cookieJar.delete(domain);
+    source.delete(domain);
     return null;
   }
   return entry.cookies;
@@ -334,6 +358,11 @@ export function fetchLight(url, options = {}) {
 /** Internal implementation — called with or without proxy for fallback. */
 async function _fetchLightImpl(url, options = {}) {
   const hostname = new URL(url).hostname;
+  // SEC-AUDIT: per-request cookie jar isolation — prevents cross-user leakage in server mode.
+  // Server mode: each request gets its own jar via options._jar (set by serve-handlers).
+  // CLI mode: options._jar is undefined → falls back to process-global _cookieJar.
+  if (!options._jar && COOKIE_JAR_ENABLED) options._jar = _cookieJar;
+  const jar = options._jar;
   await throttleRequest(hostname, options?.skipThrottle);
 
   const ua = options.noRotateUA ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomUA());
@@ -345,7 +374,7 @@ async function _fetchLightImpl(url, options = {}) {
     ...deriveClientHints(ua),
   };
   if (options.googleSearch) baseHeaders['Referer'] = 'https://www.google.com/';
-  const storedCookies = getCookies(hostname);
+  const storedCookies = getCookies(hostname, jar);
   if (storedCookies) baseHeaders['Cookie'] = storedCookies;
 
   const fetchOpts = {
@@ -378,7 +407,7 @@ async function _fetchLightImpl(url, options = {}) {
     return fetch(u, fetchOpts);
   });
   // ponytail: parse Set-Cookie for cookie jar persistence across requests
-  setCookies(hostname, response.headers.getSetCookie?.() || null);
+  setCookies(hostname, response.headers.getSetCookie?.() || null, jar);
   const text = await _readBodyWithLimit(response);
   // ponytail: \x00 prefixes — native content types skip Readability+Turndown pipeline.
   // text/plain (llms.txt) passes through untouched (turndown corrupts underscores in URLs).

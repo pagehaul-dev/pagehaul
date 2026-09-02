@@ -199,17 +199,60 @@ async function _validateAndEnqueue(
     if (visited.has(n)) continue;
     visited.add(n);
     // SSRF check on every discovered link (defense-in-depth)
-    if (!(await validateUrl(link))) {
-      log(`[crawl] SSRF blocked: ${redactUrl(link)}`);
-      ssrfBlocked.add(n);
-      continue;
+    // ponytail: catch DNS_LOOKUP_FAILED — treat as blocked (can't crawl what DNS can't resolve)
+    try {
+      if (!(await validateUrl(link))) {
+        log(`[crawl] SSRF blocked: ${redactUrl(link)}`);
+        ssrfBlocked.add(n);
+        continue;
+      }
+    } catch (err) {
+      if (err?.code === 'DNS_LOOKUP_FAILED') {
+        log(`[crawl] DNS failed: ${redactUrl(link)}`);
+        ssrfBlocked.add(n);
+        continue;
+      }
+      throw err;
     }
     if (depth + 1 <= maxDepth && queue.length < 60_000) {
       const score = scoreUrl(link, seedHost, seedPath);
-      queue.push({ url: link, depth: depth + 1, score });
+      _heapPush(queue, { url: link, depth: depth + 1, score });
     }
   }
   return ssrfBlocked;
+}
+
+// ─── Inline Binary Max-Heap (score priority) ─────────────────────────────────
+// why: O(n log n) instead of O(n²) sort+shift. No new dependency — heap-js rejected per project rule.
+// Parent of i: floor((i-1)/2). Children: 2i+1, 2i+2. Max-heap by .score.
+function _heapPush(h, node) {
+  h.push(node);
+  let i = h.length - 1;
+  while (i > 0) {
+    const p = (i - 1) >> 1;
+    if (h[p].score >= h[i].score) break;
+    [h[p], h[i]] = [h[i], h[p]];
+    i = p;
+  }
+}
+function _heapPop(h) {
+  const top = h[0];
+  const last = h.pop();
+  if (h.length > 0) {
+    h[0] = last;
+    let i = 0;
+    for (;;) {
+      let best = i;
+      const l = 2 * i + 1;
+      const r = 2 * i + 2;
+      if (l < h.length && h[l].score > h[best].score) best = l;
+      if (r < h.length && h[r].score > h[best].score) best = r;
+      if (best === i) break;
+      [h[i], h[best]] = [h[best], h[i]];
+      i = best;
+    }
+  }
+  return top;
 }
 
 /**
@@ -222,7 +265,16 @@ async function _validateAndEnqueue(
  * @param {number} maxDepth - Max depth for metadata
  * @param {number} maxPages - Max pages for metadata
  */
-function _saveCheckpointState(cpPath, frontier, visited, results, seedUrl, maxDepth, maxPages) {
+function _saveCheckpointState(
+  cpPath,
+  frontier,
+  visited,
+  results,
+  seedUrl,
+  maxDepth,
+  maxPages,
+  pagesFetched,
+) {
   saveCheckpoint(cpPath, {
     queue: frontier.map((q) => ({
       url: q.url,
@@ -232,7 +284,7 @@ function _saveCheckpointState(cpPath, frontier, visited, results, seedUrl, maxDe
     })),
     visited: [...visited],
     results,
-    meta: { seedUrl, maxDepth, maxPages },
+    meta: { seedUrl, maxDepth, maxPages, pagesFetched },
   });
 }
 
@@ -267,6 +319,7 @@ export async function* crawl(seedUrl, opts = {}) {
     throttle: throttleDelay,
     maxConcurrent = 3,
     maxMemoryMB,
+    _jar,
     // ponytail: test injection override — callers don't set this
     _autoEscalate = autoEscalate,
   } = opts;
@@ -305,11 +358,22 @@ export async function* crawl(seedUrl, opts = {}) {
   }
 
   // Validate seed URL before starting
-  if (!(await validateUrl(seedUrl))) {
-    throw new PagehaulError(
-      SSRF_BLOCKED,
-      `Seed URL blocked by SSRF protection — ${redactUrl(seedUrl)}`,
-    );
+  try {
+    if (!(await validateUrl(seedUrl))) {
+      throw new PagehaulError(
+        SSRF_BLOCKED,
+        `Seed URL blocked by SSRF protection — ${redactUrl(seedUrl)}`,
+      );
+    }
+  } catch (err) {
+    if (err?.code === 'DNS_LOOKUP_FAILED') {
+      throw new PagehaulError(
+        SSRF_BLOCKED,
+        `Seed URL DNS lookup failed — ${redactUrl(seedUrl)}: ${err.message}`,
+        { cause: err },
+      );
+    }
+    throw err;
   }
 
   // SEC-064: crawl progress reporting — log start and completion
@@ -358,14 +422,15 @@ export async function* crawl(seedUrl, opts = {}) {
     if (restored) {
       frontier.length = 0;
       // SEC-066: restore depth from checkpoint — v1 lost depth, v2 stores {url, depth}
-      frontier.push(
-        ...restored.queue.map((entry) => {
-          if (typeof entry === 'string') return { url: entry, depth: 0, score: 0 };
-          return { ...entry, score: entry.score ?? scoreUrl(entry.url, seedHost, seedPath) };
-        }),
-      );
+      for (const entry of restored.queue) {
+        const node =
+          typeof entry === 'string'
+            ? { url: entry, depth: 0, score: 0 }
+            : { ...entry, score: entry.score ?? scoreUrl(entry.url, seedHost, seedPath) };
+        _heapPush(frontier, node);
+      }
       for (const normalized of restored.visited) visited.add(normalized);
-      pagesFetched = restored.results.length;
+      pagesFetched = restored.meta?.pagesFetched ?? restored.results.length;
       results.push(...restored.results);
       totalBytes = restored.results.reduce((sum, r) => sum + (r.html?.length || 0), 0);
       log(
@@ -382,15 +447,20 @@ export async function* crawl(seedUrl, opts = {}) {
       log('[crawl] dedup ceiling reached (50K unique URLs), stopping discovery');
       break;
     }
-    // ponytail: O(n log n) sort on dequeue — frontier grows ~20-50 entries per page on typical
-    // sites, so sort cost is negligible vs network latency. Replace with a heap if profiling shows it matters.
-    frontier.sort((a, b) => b.score - a.score);
-    const { url, depth, retries = 0, score } = frontier.shift();
+    const { url, depth, retries = 0, score } = _heapPop(frontier);
 
     // SSRF: defense-in-depth — validate before every fetch
-    if (!(await validateUrl(url))) {
-      log(`[crawl] SSRF blocked: ${redactUrl(url)}`);
-      continue;
+    try {
+      if (!(await validateUrl(url))) {
+        log(`[crawl] SSRF blocked: ${redactUrl(url)}`);
+        continue;
+      }
+    } catch (err) {
+      if (err?.code === 'DNS_LOOKUP_FAILED') {
+        log(`[crawl] DNS failed: ${redactUrl(url)}`);
+        continue;
+      }
+      throw err;
     }
 
     // Robots.txt check (opt-in)
@@ -429,7 +499,7 @@ export async function* crawl(seedUrl, opts = {}) {
     try {
       html = await _autoEscalate(
         url,
-        { skipThrottle: true },
+        { skipThrottle: true, _jar },
         { log, maxTierIdx: effectiveMaxTier },
       );
       if (limiter?.recordResult) {
@@ -442,7 +512,7 @@ export async function* crawl(seedUrl, opts = {}) {
       // ponytail: reclaim — push back into queue with incremented retry count
       // Source: Crawlee ThrottlingRequestManager. 429-held retries don't count against maxRetries.
       if (retries < MAX_URL_RETRIES) {
-        frontier.push({ url, depth, retries: retries + 1, score });
+        _heapPush(frontier, { url, depth, retries: retries + 1, score });
         log(
           `[crawl] fetch failed: ${redactUrl(url)} — reclaiming (retry ${retries + 1}/${MAX_URL_RETRIES})`,
         );
@@ -475,7 +545,16 @@ export async function* crawl(seedUrl, opts = {}) {
       log(`[crawl] WARNING: high memory usage (${rssMB}MB RSS + ${chromiumMB}MB chromium)`);
       // Flush checkpoint to disk when memory is high — prevents accumulated results from OOMing
       if (checkpoint && cpPath && results.length > 0) {
-        _saveCheckpointState(cpPath, frontier, visited, results, seedUrl, maxDepth, maxPages);
+        _saveCheckpointState(
+          cpPath,
+          frontier,
+          visited,
+          results,
+          seedUrl,
+          maxDepth,
+          maxPages,
+          pagesFetched,
+        );
         log(`[checkpoint] flushed at ${rssMB}MB RSS — ${results.length} results saved`);
         results.length = 0; // ponytail: clear after flush — prevents unbounded accumulation
       }
@@ -520,7 +599,16 @@ export async function* crawl(seedUrl, opts = {}) {
 
     // Checkpoint save: every checkpointInterval pages
     if (checkpoint && cpPath && pagesFetched % checkpointInterval === 0) {
-      _saveCheckpointState(cpPath, frontier, visited, results, seedUrl, maxDepth, maxPages);
+      _saveCheckpointState(
+        cpPath,
+        frontier,
+        visited,
+        results,
+        seedUrl,
+        maxDepth,
+        maxPages,
+        pagesFetched,
+      );
       log(`[checkpoint] saved at page ${pagesFetched} — frontier=${frontier.length}`);
     }
 

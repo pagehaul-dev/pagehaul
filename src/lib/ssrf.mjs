@@ -12,7 +12,13 @@ import * as net from 'node:net';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { PagehaulError, PATH_TRAVERSAL, HEADER_INVALID, SSRF_BLOCKED } from './errors.mjs';
+import {
+  PagehaulError,
+  PATH_TRAVERSAL,
+  HEADER_INVALID,
+  SSRF_BLOCKED,
+  DNS_LOOKUP_FAILED,
+} from './errors.mjs';
 
 // SSRF bypass warning — loud and visible
 if (process.env.PAGEHAUL_SSRF_BYPASS === '1') {
@@ -189,13 +195,17 @@ async function _resolveAndCheckInner(hostname) {
         ),
       ]);
       break; // success — exit retry loop
-    } catch {
+    } catch (err) {
       if (attempt === 0) {
         await new Promise((r) => setTimeout(r, DNS_RETRY_DELAY));
         continue; // retry once
       }
-      dnsCacheSet(hostname, []);
-      return null; // fail-closed after retry
+      // SEC: distinguish DNS failure from blocked — callers surface DNS_LOOKUP_FAILED
+      // instead of misleading "SSRF blocked" when the domain simply doesn't exist.
+      throw new PagehaulError(
+        DNS_LOOKUP_FAILED,
+        `DNS lookup failed for ${hostname}: ${err.code || err.message}`,
+      );
     }
   }
 
@@ -229,16 +239,22 @@ async function _resolveAndCheckInner(hostname) {
  */
 export async function validateUrl(url, { checkProtocol = true } = {}) {
   try {
+    // SEC: propagate DNS_LOOKUP_FAILED — callers need to distinguish DNS failure from SSRF block.
     // SEC-AUDIT: test-only bypass — set PAGEHAUL_SSRF_BYPASS=1 to skip validation.
     // Used by integration tests where mock.module() is unavailable (Node <22.x).
     // NEVER set this in production — it disables ALL SSRF protection.
     if (process.env.PAGEHAUL_SSRF_BYPASS === '1') {
-      if (process.env.NODE_ENV === 'production') {
+      // SEC: explicit blocklist — bypass blocked in production and custom envs.
+      // Unset NODE_ENV allowed for local dev (matches original behavior).
+      const env = process.env.NODE_ENV;
+      if (env === 'production' || (env && env !== 'development' && env !== 'test')) {
         throw new Error(
-          'pagehaul: SSRF bypass is not allowed in production. Remove PAGEHAUL_SSRF_BYPASS or set NODE_ENV=development',
+          `pagehaul: SSRF bypass is not allowed in "${env}" environment. Remove PAGEHAUL_SSRF_BYPASS or set NODE_ENV=development`,
         );
       }
-      console.error('⚠️  SSRF validation bypassed (development only) — this is a security risk');
+      console.error(
+        `⚠️  SSRF validation bypassed (${env || 'no NODE_ENV'}) — this is a security risk`,
+      );
       return true;
     }
 
@@ -258,7 +274,9 @@ export async function validateUrl(url, { checkProtocol = true } = {}) {
     // Resolve + validate all addresses
     const result = await resolveAndCheck(hostname);
     return result !== null;
-  } catch {
+  } catch (err) {
+    // SEC: propagate DNS_LOOKUP_FAILED — callers surface as distinct error, not generic SSRF block.
+    if (err?.code === 'DNS_LOOKUP_FAILED') throw err;
     return false; // fail-closed
   }
 }

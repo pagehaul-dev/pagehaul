@@ -219,7 +219,7 @@ function resolvePreset(specOrPreset) {
  * @param {boolean} [opts.llmExtract] - Enable LLM extraction for |llm: and |json: fields
  * @returns {Promise<Object>} Extracted data with source attribution
  */
-export async function fetchAndExtract(url, spec, { timeout, llmExtract: llmEnabled } = {}) {
+export async function fetchAndExtract(url, spec, { timeout, llmExtract: llmEnabled, _jar } = {}) {
   const { fetchLight, fetchUltraLight } = await import('./fetch.mjs');
   const resolved = resolvePreset(spec);
   const cached = getCached(url);
@@ -229,7 +229,7 @@ export async function fetchAndExtract(url, spec, { timeout, llmExtract: llmEnabl
   }
   let html;
   try {
-    html = await fetchLight(url, { timeout: timeout || 15000 });
+    html = await fetchLight(url, { timeout: timeout || 15000, _jar });
   } catch {
     // ponytail: fallback to ultralight if light fails (e.g. anti-bot pages)
     html = await fetchUltraLight(url, { timeout: timeout || 15000 });

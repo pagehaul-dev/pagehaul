@@ -270,10 +270,10 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 
 | Module                     | Purpose                                                             |
 | -------------------------- | ------------------------------------------------------------------- |
-| `src/scrape.mjs`           | Entry point: subcommand dispatch (~385 lines)                       |
-| `src/serve.mjs`            | HTTP server: /scrape, /crawl, /extract, /map, /health (~178 lines)  |
-| `src/lib/cli-handlers.mjs` | CLI command implementations (~541 lines)                             |
-| `src/lib/admin-commands.mjs`| Admin subcommands: doctor, config, completion, init (~227 lines)   |
+| `src/scrape.mjs`           | Entry point: subcommand dispatch (~401 lines)                       |
+| `src/serve.mjs`            | HTTP server: /scrape, /crawl, /extract, /map, /health (~182 lines)  |
+| `src/lib/cli-handlers.mjs` | CLI command implementations (~558 lines)                             |
+| `src/lib/admin-commands.mjs`| Admin subcommands: doctor, config, completion, init (~231 lines)   |
 | `src/lib/cli-utils.mjs`    | CLI utility functions (~69 lines)                                   |
 | `src/lib/args.mjs`         | CLI argument parsing, help text (~351 lines)                        |
 | `src/lib/engine.mjs`       | Shared tier engine: autoEscalate, TIER_ORDER (~283 lines)           |
