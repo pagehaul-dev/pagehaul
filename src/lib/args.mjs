@@ -215,7 +215,9 @@ ${color.bold('Crawl:')}
   ${color.cyan('--checkpoint')}        Enable checkpoint saves during crawl
   ${color.cyan('--checkpoint-path=<f>')}  Checkpoint file path
   ${color.cyan('--checkpoint-interval=<n>')}  Pages between checkpoints
+  ${color.cyan('--checkpoint-cleanup')}  Delete checkpoint after successful crawl
   ${color.cyan('--throttle=<ms>')}     Per-domain crawl delay ${color.dim('(default: 0 = disabled)')}
+  ${color.cyan('--crawl-delay=<ms>')}  Alias for --throttle
 ${stealthSection}`,
     extract: `pagehaul extract <url> [options] — Multi-field CSS extraction
 
