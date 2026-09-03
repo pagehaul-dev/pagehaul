@@ -4,19 +4,19 @@
 //   spec format: field1=selector1|attr1,field2=selector2|attr2
 //   Example: 'title=h1|text,price=.price|text,image=img.hero|src'
 
-import { fetchAndExtract, validateUrl } from '../src/lib/index.mjs';
+import { fetchAndExtract, validateUrl } from "../src/lib/index.mjs";
 
 const url = process.argv[2];
 const spec = process.argv[3];
 
 if (!url || !spec) {
-  console.error('Usage: node extract-data.mjs <url> <spec>');
-  console.error('  spec: title=h1|text,price=.price|text');
+  console.error("Usage: node extract-data.mjs <url> <spec>");
+  console.error("  spec: title=h1|text,price=.price|text");
   process.exit(1);
 }
 
 if (!(await validateUrl(url))) {
-  console.error('URL blocked by SSRF protection');
+  console.error("URL blocked by SSRF protection");
   process.exit(1);
 }
 
