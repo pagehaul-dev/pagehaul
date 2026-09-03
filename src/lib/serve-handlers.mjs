@@ -239,6 +239,7 @@ export async function handleScrape(req, res) {
       inflightPromise = scrapeUrl(params.url, params.tier, params.format, {
         selector: params.selector,
         _jar: new Map(),
+        skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
       })
         .then(({ content, tier, waf, format, contentLength, elapsed }) => {
           return { content, tier, waf, format, contentLength, elapsed };
