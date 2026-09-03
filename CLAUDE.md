@@ -65,7 +65,7 @@ Agents MUST follow these rules for all git operations. No exceptions.
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + ~1,180 it() calls (add PAGEHAUL_E2E=1 for +6 E2E)
+cd src && npm test                    # Lint + format + ~1,220 it() calls (add PAGEHAUL_E2E=1 for +6 E2E)
 cd src && npx eslint lib/ serve.mjs scrape.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -106,6 +106,15 @@ pagehaul session-list                              # List session directories
 - **Adaptive proxy**: `createRotator` supports `strategy: 'adaptive'` — EMA latency tracking (α=0.3), prefers fastest proxy after all proxies have at least one sample. `recordTiming(proxy, ms)` in runBatch per-URL finally block. Unknown strategies now throw (fail-fast).
 - **`_stripControlChars` excludes `\x09` (tab) and `\x0a` (newline)**: The regex intentionally skips these — tab is valid in markdown tables, newline is structural. Only strip control chars that are never legitimate in output: `\x00-\x08`, `\x0b-\x0c`, `\x0e-\x1f`, `\x7f-\x9f`. Match `cli-utils.mjs:_sanitizeControlChars` range for consistency.
 - **ANSI strip covers all sequence types**: `_ANSI_REGEX` in `format.mjs` strips CSI (`ESC [`), OSC (`ESC ]`), DCS (`ESC P`), APC (`ESC _`), PM (`ESC ^`), and SS2/SS3 (`ESC N/O`). Not just CSI — OSC/DCS/APC can inject terminal links and hyperlinks.
+- **DNS_LOOKUP_FAILED throws**: `validateUrl` in `ssrf.mjs` throws `PagehaulError(DNS_LOOKUP_FAILED, ...)` for DNS failures instead of returning `false`. All callers must wrap in try/catch — treat DNS failures as blocked. Callers: `crawl.mjs` (3), `fetch.mjs` (2), `serve-handlers.mjs`.
+- **resolveTier suffix returns value, not key**: `tierHint[matchKey]` not `matchKey`. The `find()` returns the key; returning it (e.g., `'example.com'`) instead of the value (e.g., `'balanced'`) causes silent fallback to tier 0.
+- **SSRF bypass requires unset or dev/test NODE_ENV**: `PAGEHAUL_SSRF_BYPASS=1` blocked when `NODE_ENV` is `production` or custom. Unset `NODE_ENV` (local dev) allowed. Integration tests rely on this.
+- **normalizeTimeout**: `constants.mjs` exports `normalizeTimeout(v, fallback)` — clamps to 120s max, falls back to 15s. Applied at all entry points.
+- **Crawl frontier is a binary heap**: `crawl.mjs` uses inline `_heapPush`/`_heapPop` for O(n log n). Don't `.sort()` the frontier — use `_heapPop`/`_heapPush`.
+- **Checkpoint queue cap**: `MAX_CHECKPOINT_QUEUE = 20_000`. `MAX_CHECKPOINT_FILE_SIZE` is the hard byte limit. Prevents 30MB+ checkpoint files.
+- **Warm pool sweep**: 15s `setInterval` force-kills warm entries past TTL. Under memory pressure, warm pool drained immediately.
+- **Graceful degradation**: `autoEscalate` returns best HTTP-tier result under memory pressure instead of throwing `TIER_EXCEEDED`.
+- **Citation code block protection**: `formatCitation` splits on code boundaries before link rewriting. Code segments pass through untouched.
 
 ## References
 
