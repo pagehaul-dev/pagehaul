@@ -67,6 +67,12 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
 
   await assertUrlSafe(url);
 
+  // M2: validate session name early — prevents path traversal on all tiers (not just browser)
+  if (opts.session) {
+    const { _validateSessionName } = await import('./session.mjs');
+    _validateSessionName(opts.session);
+  }
+
   // why: --check-robots fetches robots.txt and skips disallowed URLs
   if (opts.checkRobots) {
     const { fetchRobotsTxt, isAllowed } = await import('./robots.mjs');
@@ -121,6 +127,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
           solveCf: opts.solveCf,
           captureXhr: opts.captureXhr,
           xhrResults,
+          skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
         },
         { log, maxTierIdx: opts.maxTierIdx },
       );
@@ -141,6 +148,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
       if (opts.solveCf) fetchOpts.solveCf = true;
       if (opts.captureXhr) fetchOpts.captureXhr = true;
       if (xhrResults) fetchOpts.xhrResults = xhrResults;
+      fetchOpts.skipThrottle = true; // single-scrape: throttle only matters for crawl politeness
       html = await withRetry(() => fetch(url, fetchOpts), tier, getRetryCount(tier));
     }
     log(`[${tier}] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s, ${html.length} chars`);
@@ -499,8 +507,13 @@ async function runCrawl(merged) {
       }
       process.stdout.write(JSON.stringify(output) + '\n');
     }
-    // Cleanup: delete checkpoint file on successful completion
-    if (checkpoint && checkpointPath && hasCheckpoint(checkpointPath)) {
+    // H6: only delete checkpoint if --checkpoint-cleanup is set (default: keep for resume)
+    if (
+      merged['checkpoint-cleanup'] &&
+      checkpoint &&
+      checkpointPath &&
+      hasCheckpoint(checkpointPath)
+    ) {
       fs.unlinkSync(checkpointPath);
       log(`[crawl] checkpoint cleaned up: ${checkpointPath}`);
     }
