@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+/* eslint-disable no-empty -- intentional empty catch blocks in test cleanup */
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
@@ -409,7 +410,7 @@ describe('sweepSessions', () => {
     assert.ok(fs.existsSync(dir), 'fresh dir should remain');
   });
 
-  it('active expired session IS removed by TTL (stale active = leaked resource)', () => {
+  it('active expired session is NOT removed by TTL (M1: aligns with markSessionActive contract)', () => {
     const dir = path.join(sweepDir, 'active-expired');
     fs.mkdirSync(dir, { recursive: true });
     const expiredTime = now - 25 * 3600_000;
@@ -418,10 +419,8 @@ describe('sweepSessions', () => {
 
     try {
       const r = sweepSessions({ dir: sweepDir });
-      // plan: "Active sessions ARE subject to TTL (stale active session = leaked resource)"
-      // TTL phase doesn't filter by active — it checks age only
-      assert.ok(!fs.existsSync(dir), 'active expired dir should be removed by TTL');
-      assert.ok(r.swept >= 1, `expected swept >= 1, got ${r.swept}`);
+      // M1: active sessions are skipped by TTL — aligns with markSessionActive contract
+      assert.ok(fs.existsSync(dir), 'active expired dir should NOT be removed by TTL');
     } finally {
       markSessionInactive('active-expired');
       try {
