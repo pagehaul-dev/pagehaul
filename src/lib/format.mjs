@@ -38,7 +38,7 @@ let _nextId = 0;
 function _getWorker() {
   if (_worker && _worker.threadId > 0) return _worker;
   _worker = new Worker(join(__dirname, 'readability-worker.mjs'), {
-    execArgv: ['--max-old-space-size=64'],
+    execArgv: ['--max-old-space-size=128'],
   });
   _worker.unref(); // don't keep event loop alive after tests/CLI exit
   _worker.on('message', ({ id, article, error }) => {
@@ -732,6 +732,7 @@ async function formatCitation(opts) {
  * @returns {string} Formatted output ready for stdout or file
  */
 export async function formatOutput(html, url, format, { selector, showMetadata } = {}) {
+  const _origLen = html.length; // track original size for empty-output guard
   // SEC-AUDIT: strip \0MD: prefix — pagehaul's own fetchLight (fetch.mjs:372) adds this
   // sentinel for markdown content-type, but no consumer exists to short-circuit the pipeline.
   // NOTE: _stripControlChars replaces \x00 with SPACE, so \0MD: becomes " MD:" — not stripped.
@@ -783,7 +784,14 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
     metadata,
     showMetadata,
   });
-  return _stripControlChars(_stripAnsi(output));
+  // H3 guard: large page + empty output = worker OOM or Readability failure.
+  // Return degraded body text instead of empty string to avoid silent data loss.
+  const stripped = _stripControlChars(_stripAnsi(output));
+  if (stripped.length < 50 && _origLen > 500_000) {
+    const degraded = $('body').text().replace(/\s+/g, ' ').trim().slice(0, 5000);
+    return degraded || stripped;
+  }
+  return stripped;
 }
 
 // Backward compat wrapper — used by tests only (mcp.mjs does NOT import cleanHtml)
