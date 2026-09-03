@@ -82,6 +82,7 @@ const KNOWN_FLAGS = new Set([
   'checkpoint',
   'checkpoint-path',
   'checkpoint-interval',
+  'checkpoint-cleanup',
   'session',
   'session-clear',
   'block-webrtc',
@@ -91,6 +92,7 @@ const KNOWN_FLAGS = new Set([
   'capture-xhr',
   'tier-hint',
   'throttle',
+  'crawl-delay',
   'max-concurrent',
   'host',
   'port',
@@ -161,6 +163,11 @@ function parseArgs(args) {
     }
   }
   if (headers.length > 0) out.headers = headers;
+  // L1: --crawl-delay is an alias for --throttle (backward compat with test harness)
+  if (out['crawl-delay'] && !out.throttle) {
+    out.throttle = out['crawl-delay'];
+    delete out['crawl-delay'];
+  }
   if (unknown.length > 0) out._unknown = unknown;
   return { subcommand, url, ...out };
 }
@@ -208,7 +215,9 @@ ${color.bold('Crawl:')}
   ${color.cyan('--checkpoint')}        Enable checkpoint saves during crawl
   ${color.cyan('--checkpoint-path=<f>')}  Checkpoint file path
   ${color.cyan('--checkpoint-interval=<n>')}  Pages between checkpoints
+  ${color.cyan('--checkpoint-cleanup')}  Delete checkpoint after successful crawl
   ${color.cyan('--throttle=<ms>')}     Per-domain crawl delay ${color.dim('(default: 0 = disabled)')}
+  ${color.cyan('--crawl-delay=<ms>')}  Alias for --throttle
 ${stealthSection}`,
     extract: `pagehaul extract <url> [options] — Multi-field CSS extraction
 

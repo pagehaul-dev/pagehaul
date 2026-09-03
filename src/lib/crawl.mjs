@@ -622,4 +622,19 @@ export async function* crawl(seedUrl, opts = {}) {
 
   // SEC-064: log crawl completion
   log(`[crawl] done: ${results.length} pages fetched, ${visited.size} URLs visited`);
+
+  // H6: save final checkpoint — ensures short crawls (< checkpointInterval) produce a file
+  if (checkpoint && cpPath && results.length > 0) {
+    _saveCheckpointState(
+      cpPath,
+      frontier,
+      visited,
+      results,
+      seedUrl,
+      maxDepth,
+      maxPages,
+      pagesFetched,
+    );
+    log(`[checkpoint] final save at page ${pagesFetched} — frontier=${frontier.length}`);
+  }
 }

@@ -30,7 +30,12 @@ import {
  * @param {boolean} [opts.captureXhr] - Capture XHR/fetch responses during browser scrape
  * @returns {Promise<{content: string, tier: string, waf: boolean, format: string, contentLength: number, elapsed: number, xhr?: object[]}>}
  */
-async function scrapeUrl(url, tier, format, { selector, proxy, captureXhr, _jar } = {}) {
+async function scrapeUrl(
+  url,
+  tier,
+  format,
+  { selector, proxy, captureXhr, _jar, skipThrottle } = {},
+) {
   const _startMs = Date.now();
   // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
   // route through scrapeUrl, so one check covers all entry points.
@@ -57,7 +62,7 @@ async function scrapeUrl(url, tier, format, { selector, proxy, captureXhr, _jar 
   let html;
   // ponytail: XHR accumulator — populated by extractFromContext when captureXhr is set
   const xhrResults = captureXhr ? [] : undefined;
-  const fetchOpts = { proxy: proxyUrl, captureXhr, xhrResults, _jar };
+  const fetchOpts = { proxy: proxyUrl, captureXhr, xhrResults, _jar, skipThrottle };
   if (tier === 'auto') {
     html = await autoEscalate(url, fetchOpts);
   } else {
