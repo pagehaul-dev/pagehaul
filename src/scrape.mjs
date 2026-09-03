@@ -404,6 +404,11 @@ if (_isMain) {
 
   main().catch((err) => {
     logError(`Fatal: ${formatCliError(err)}`);
+    // H4: surface upstream HTTP status as distinct exit codes
+    // 4xx → exit 2, 5xx → exit 3, other → exit 1
+    const status = err?.meta?.status;
+    if (status >= 400 && status < 500) process.exit(2);
+    if (status >= 500) process.exit(3);
     process.exit(1);
   });
 }
