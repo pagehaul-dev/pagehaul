@@ -362,6 +362,7 @@ const TOOL_HANDLERS = {
         {
           selector: args.selector,
           _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
+          skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
         },
       );
       let output = content;
@@ -470,7 +471,7 @@ const TOOL_HANDLERS = {
       if (args.llmPrompt && !spec) {
         // Pure LLM extraction — fetch page, then extract via prompt
         const { fetchLight } = await import('./fetch.mjs');
-        const html = await fetchLight(args.url, { timeout: 15000 });
+        const html = await fetchLight(args.url, { timeout: 15000, _jar: new Map() });
         result = await llmExtract(html, args.llmPrompt, { url: args.url });
       } else {
         // CSS extraction with optional LLM fields

@@ -5,12 +5,12 @@
  * Used by benchmark/bench.mjs. Pure data class — no network calls except saveBaseline/compareBaseline (fs only).
  */
 
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const BASELINE_PATH = join(__dirname, '..', '.baselines.json');
+const BASELINE_PATH = join(__dirname, "..", ".baselines.json");
 
 const REGRESSION_THRESHOLD = 0.2; // 20% — regressions beyond this flag a failure
 
@@ -25,7 +25,11 @@ class BenchmarkTracker {
    */
   record(tierName, { timeMs, memoryDeltaMB, qualityScore }) {
     if (!this.#data[tierName]) {
-      this.#data[tierName] = { timeMs: [], memoryDeltaMB: [], qualityScore: [] };
+      this.#data[tierName] = {
+        timeMs: [],
+        memoryDeltaMB: [],
+        qualityScore: [],
+      };
     }
     const d = this.#data[tierName];
     d.timeMs.push(timeMs);
@@ -44,7 +48,8 @@ class BenchmarkTracker {
 
     const sorted = [...d.timeMs].sort((a, b) => a - b);
     const p95Idx = Math.ceil(sorted.length * 0.95) - 1;
-    const avg = (arr) => Math.round((arr.reduce((s, v) => s + v, 0) / arr.length) * 100) / 100;
+    const avg = (arr) =>
+      Math.round((arr.reduce((s, v) => s + v, 0) / arr.length) * 100) / 100;
 
     return {
       time: {
@@ -71,7 +76,7 @@ class BenchmarkTracker {
    */
   compareBaseline() {
     try {
-      const raw = readFileSync(BASELINE_PATH, 'utf8');
+      const raw = readFileSync(BASELINE_PATH, "utf8");
       const baseline = JSON.parse(raw);
       const regressions = [];
 
@@ -81,11 +86,16 @@ class BenchmarkTracker {
         if (!current || !base) continue;
 
         // Check time regression
-        if (base.time?.avg && current.time.avg > base.time.avg * (1 + REGRESSION_THRESHOLD)) {
-          const pct = Math.round(((current.time.avg - base.time.avg) / base.time.avg) * 100);
+        if (
+          base.time?.avg &&
+          current.time.avg > base.time.avg * (1 + REGRESSION_THRESHOLD)
+        ) {
+          const pct = Math.round(
+            ((current.time.avg - base.time.avg) / base.time.avg) * 100,
+          );
           regressions.push({
             tier: tierName,
-            metric: 'time',
+            metric: "time",
             current: current.time.avg,
             baseline: base.time.avg,
             regressionPct: pct,
@@ -97,10 +107,12 @@ class BenchmarkTracker {
           base.memory?.avg != null &&
           current.memory.avg > base.memory.avg * (1 + REGRESSION_THRESHOLD)
         ) {
-          const pct = Math.round(((current.memory.avg - base.memory.avg) / base.memory.avg) * 100);
+          const pct = Math.round(
+            ((current.memory.avg - base.memory.avg) / base.memory.avg) * 100,
+          );
           regressions.push({
             tier: tierName,
-            metric: 'memory',
+            metric: "memory",
             current: current.memory.avg,
             baseline: base.memory.avg,
             regressionPct: pct,
@@ -123,7 +135,11 @@ class BenchmarkTracker {
       baseline[tierName] = this.stats(tierName);
     }
     mkdirSync(dirname(BASELINE_PATH), { recursive: true });
-    writeFileSync(BASELINE_PATH, JSON.stringify(baseline, null, 2) + '\n', 'utf8');
+    writeFileSync(
+      BASELINE_PATH,
+      JSON.stringify(baseline, null, 2) + "\n",
+      "utf8",
+    );
   }
 }
 

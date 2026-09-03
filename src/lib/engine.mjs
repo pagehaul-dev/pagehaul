@@ -183,6 +183,16 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
     } catch (err) {
       const elapsed = Date.now() - tierStart;
       tierErrors.push({ tier, message: err.message, elapsed });
+      // SEC-C1: WAF 403/429 — skip directly to browser tier. HTTP tiers will also get 403'd.
+      const isHttpBlock = /HTTP (403|429)/i.test(err.message);
+      if (isHttpBlock && tier !== 'balanced' && tier !== 'heavy') {
+        const browserIdx = tiers.findIndex((t) => t === 'balanced');
+        if (browserIdx > idx) {
+          log(`[auto] ${tier} HTTP block (${err.message}), jumping to browser tier, ${elapsed}ms`);
+          idx = browserIdx - 1; // -1 because loop will increment
+          continue;
+        }
+      }
       log(`[auto] ${tier} failed (${err.message}), ${elapsed}ms${isLast ? '' : ', escalating...'}`);
     }
   }

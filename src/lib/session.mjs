@@ -273,13 +273,15 @@ export function sweepSessions(opts = {}) {
   }
 
   // Phase 1: TTL expiration — remove sessions older than _getTtlMs()
-  // Active sessions ARE subject to TTL (stale active session = leaked resource)
+  // M1: skip active sessions — aligns with markSessionActive contract in CLAUDE.md
   const ttlMs = _getTtlMs();
   const ttlCandidates = [];
   const remaining = [];
   for (const s of sessions) {
     const ageMs = Date.now() - s.mtimeMs;
-    if (ttlMs > 0 && ageMs > ttlMs) {
+    if (s.active) {
+      remaining.push(s); // active sessions are never swept
+    } else if (ttlMs > 0 && ageMs > ttlMs) {
       ttlCandidates.push(s.name);
     } else {
       remaining.push(s);

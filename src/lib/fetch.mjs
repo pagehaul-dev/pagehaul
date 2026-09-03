@@ -170,10 +170,15 @@ export async function followRedirects(startUrl, fetchFn) {
     }
 
     if (!response.ok) {
+      const _meta = { status: response.status, statusText: response.statusText };
       if (response.status >= 500) {
-        throw new PagehaulError(UPSTREAM_ERROR, `HTTP ${response.status}: ${response.statusText}`);
+        throw new PagehaulError(UPSTREAM_ERROR, `HTTP ${response.status}: ${response.statusText}`, {
+          meta: _meta,
+        });
       }
-      throw new PagehaulError(FETCH_FAILED, `HTTP ${response.status}: ${response.statusText}`);
+      throw new PagehaulError(FETCH_FAILED, `HTTP ${response.status}: ${response.statusText}`, {
+        meta: _meta,
+      });
     }
 
     // SSRF: final URL check — catch DNS failures (treat as blocked redirect)
