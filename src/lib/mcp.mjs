@@ -361,6 +361,7 @@ const TOOL_HANDLERS = {
         format,
         {
           selector: args.selector,
+          _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
         },
       );
       let output = content;
@@ -428,6 +429,7 @@ const TOOL_HANDLERS = {
         tierHint,
         throttle,
         maxConcurrent,
+        _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
       })) {
         // SEC-044: strip html field from crawl results to reduce memory
         const stripped = { ...page };
@@ -473,7 +475,10 @@ const TOOL_HANDLERS = {
       } else {
         // CSS extraction with optional LLM fields
         const hasLlmFields = spec.includes('|llm:') || spec.includes('|json:');
-        result = await fetchAndExtract(args.url, spec, { llmExtract: hasLlmFields });
+        result = await fetchAndExtract(args.url, spec, {
+          llmExtract: hasLlmFields,
+          _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
+        });
       }
 
       return rpcResult(id, {
@@ -493,8 +498,13 @@ const TOOL_HANDLERS = {
       // Security: every URL from the sitemap must be SSRF-validated before inclusion
       const validated = [];
       for (const u of sitemapUrls) {
-        if (await validateUrl(u)) {
-          validated.push(u);
+        // SEC: skip URLs with DNS failures instead of crashing the entire sitemap
+        try {
+          if (await validateUrl(u)) {
+            validated.push(u);
+          }
+        } catch {
+          // DNS lookup failed for this URL — skip, don't abort the whole sitemap
         }
       }
       return rpcResult(id, {

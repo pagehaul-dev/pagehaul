@@ -238,26 +238,28 @@ async function _resolveAndCheckInner(hostname) {
  * @returns {Promise<boolean>} True if safe to fetch, false if blocked
  */
 export async function validateUrl(url, { checkProtocol = true } = {}) {
+  // SEC-AUDIT: test-only bypass — set PAGEHAUL_SSRF_BYPASS=1 to skip validation.
+  // Used by integration tests where mock.module() is unavailable (Node <22.x).
+  // NEVER set this in production — it disables ALL SSRF protection.
+  // Why OUTSIDE try/catch: the throw for blocked envs must not be caught by
+  // the fail-closed catch below (which returns false, swallowing the error).
+  if (process.env.PAGEHAUL_SSRF_BYPASS === '1') {
+    // SEC: explicit blocklist — bypass blocked in production and custom envs.
+    // Unset NODE_ENV allowed for local dev (matches original behavior).
+    const env = process.env.NODE_ENV;
+    if (env === 'production' || (env && env !== 'development' && env !== 'test')) {
+      throw new Error(
+        `pagehaul: SSRF bypass is not allowed in "${env}" environment. Remove PAGEHAUL_SSRF_BYPASS or set NODE_ENV=development`,
+      );
+    }
+    console.error(
+      `⚠️  SSRF validation bypassed (${env || 'no NODE_ENV'}) — this is a security risk`,
+    );
+    return true;
+  }
+
   try {
     // SEC: propagate DNS_LOOKUP_FAILED — callers need to distinguish DNS failure from SSRF block.
-    // SEC-AUDIT: test-only bypass — set PAGEHAUL_SSRF_BYPASS=1 to skip validation.
-    // Used by integration tests where mock.module() is unavailable (Node <22.x).
-    // NEVER set this in production — it disables ALL SSRF protection.
-    if (process.env.PAGEHAUL_SSRF_BYPASS === '1') {
-      // SEC: explicit blocklist — bypass blocked in production and custom envs.
-      // Unset NODE_ENV allowed for local dev (matches original behavior).
-      const env = process.env.NODE_ENV;
-      if (env === 'production' || (env && env !== 'development' && env !== 'test')) {
-        throw new Error(
-          `pagehaul: SSRF bypass is not allowed in "${env}" environment. Remove PAGEHAUL_SSRF_BYPASS or set NODE_ENV=development`,
-        );
-      }
-      console.error(
-        `⚠️  SSRF validation bypassed (${env || 'no NODE_ENV'}) — this is a security risk`,
-      );
-      return true;
-    }
-
     // NUL byte SSRF bypass defense (Node <24.17.0 truncates hostname at \0)
     if (url.includes('\0') || url.includes('%00')) return false;
 

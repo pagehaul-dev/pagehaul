@@ -50,4 +50,27 @@ describe('formatOutput — citation format', () => {
     const out = await formatOutput(html, URL, 'citation');
     assert.match(out, /https:\/\/y\.com\/bare/);
   });
+
+  it('does not rewrite links inside code blocks', async () => {
+    const html = `<p>see ${link('first', 'https://a.com/1')}</p>
+<pre><code>Check https://example.com/code here</code></pre>`;
+    const out = await formatOutput(html, URL, 'citation');
+    // Prose link rewritten
+    assert.match(out, /first⟨1⟩/);
+    // Code block URL preserved as raw text
+    assert.ok(
+      out.includes('https://example.com/code'),
+      'code block URL should not be citation-rewritten',
+    );
+  });
+
+  it('does not rewrite links inside inline code', async () => {
+    const html = `<p>use <code>[text](https://example.com/inline)</code> here and ${link('real', 'https://a.com/2')}</p>`;
+    const out = await formatOutput(html, URL, 'citation');
+    assert.match(out, /real⟨1⟩/);
+    assert.ok(
+      out.includes('[text](https://example.com/inline)'),
+      'inline code link should be preserved',
+    );
+  });
 });
