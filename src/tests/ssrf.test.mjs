@@ -247,6 +247,74 @@ describe('SSRF bypass vectors', () => {
   });
 });
 
+describe('SSRF bypass NODE_ENV tightening', () => {
+  it('blocks bypass when NODE_ENV=production', async () => {
+    const saved = process.env.NODE_ENV;
+    const savedBypass = process.env.PAGEHAUL_SSRF_BYPASS;
+    process.env.NODE_ENV = 'production';
+    process.env.PAGEHAUL_SSRF_BYPASS = '1';
+    try {
+      await assert.rejects(() => validateUrl('http://127.0.0.1/test'), {
+        message: /not allowed.*production/,
+      });
+    } finally {
+      if (saved === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = saved;
+      if (savedBypass === undefined) delete process.env.PAGEHAUL_SSRF_BYPASS;
+      else process.env.PAGEHAUL_SSRF_BYPASS = savedBypass;
+    }
+  });
+
+  it('blocks bypass when NODE_ENV=staging (custom)', async () => {
+    const saved = process.env.NODE_ENV;
+    const savedBypass = process.env.PAGEHAUL_SSRF_BYPASS;
+    process.env.NODE_ENV = 'staging';
+    process.env.PAGEHAUL_SSRF_BYPASS = '1';
+    try {
+      await assert.rejects(() => validateUrl('http://127.0.0.1/test'), {
+        message: /not allowed.*staging/,
+      });
+    } finally {
+      if (saved === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = saved;
+      if (savedBypass === undefined) delete process.env.PAGEHAUL_SSRF_BYPASS;
+      else process.env.PAGEHAUL_SSRF_BYPASS = savedBypass;
+    }
+  });
+
+  it('allows bypass when NODE_ENV=development', async () => {
+    const saved = process.env.NODE_ENV;
+    const savedBypass = process.env.PAGEHAUL_SSRF_BYPASS;
+    process.env.NODE_ENV = 'development';
+    process.env.PAGEHAUL_SSRF_BYPASS = '1';
+    try {
+      const result = await validateUrl('http://127.0.0.1/test');
+      assert.equal(result, true); // bypass active
+    } finally {
+      if (saved === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = saved;
+      if (savedBypass === undefined) delete process.env.PAGEHAUL_SSRF_BYPASS;
+      else process.env.PAGEHAUL_SSRF_BYPASS = savedBypass;
+    }
+  });
+
+  it('allows bypass when NODE_ENV is unset', async () => {
+    const saved = process.env.NODE_ENV;
+    const savedBypass = process.env.PAGEHAUL_SSRF_BYPASS;
+    delete process.env.NODE_ENV;
+    process.env.PAGEHAUL_SSRF_BYPASS = '1';
+    try {
+      const result = await validateUrl('http://127.0.0.1/test');
+      assert.equal(result, true); // bypass active
+    } finally {
+      if (saved === undefined) delete process.env.NODE_ENV;
+      else process.env.NODE_ENV = saved;
+      if (savedBypass === undefined) delete process.env.PAGEHAUL_SSRF_BYPASS;
+      else process.env.PAGEHAUL_SSRF_BYPASS = savedBypass;
+    }
+  });
+});
+
 // stripUrlCredentials catch block (lines 291-292): invalid URL falls through
 describe('stripUrlCredentials', () => {
   it('returns raw string when URL is invalid', () => {

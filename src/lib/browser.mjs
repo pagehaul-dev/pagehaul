@@ -982,9 +982,10 @@ async function launchScrape(url, _opts) {
       }
       return content;
     } catch (err) {
-      // ponytail: abort from tier race — page.close() throws "Target closed". Not an infra failure.
-      const isAbort =
-        raceSignal?.aborted || err.name === 'AbortError' || /Target closed/i.test(err.message);
+      // SEC: only check raceSignal.aborted (set by tier race cancel) and AbortError.
+      // Removed bare /Target closed/ — memory-pressure kills produce this error too,
+      // and those ARE infrastructure failures that must trip the circuit breaker.
+      const isAbort = raceSignal?.aborted || err.name === 'AbortError';
       if (!isAbort) {
         _browserLog.error(`${engine.name} failed: ${err.message}`, { url: redactUrl(url) });
         // SEC: only trip circuit breaker on infrastructure failures (OOM, crash, timeout)

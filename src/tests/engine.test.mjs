@@ -325,6 +325,28 @@ describe('autoEscalate', () => {
     assert.equal(launchBrowser.mock.callCount(), 0);
   });
 
+  it('returns best HTTP result under memory pressure instead of throwing', async () => {
+    if (!hasMockModule) return;
+    reset();
+    canAdmitBrowser.mock.mockImplementation(() => false);
+    // HTTP tier returns good content
+    fetchUltraLight.mock.mockImplementation(() => '<html><body>Good HTTP content</body></html>');
+    assessContentQuality.mock.mockImplementation(() => ({
+      qualityPassed: true,
+      hasRealContent: true,
+      captchaDetected: false,
+      loginWall: false,
+      likelySPA: false,
+      contentScore: 80,
+    }));
+    const html = await autoEscalate('https://example.com');
+    assert.ok(
+      html.includes('Good HTTP content'),
+      'should return HTTP-tier result under memory pressure',
+    );
+    assert.equal(launchBrowser.mock.callCount(), 0, 'browser should not launch');
+  });
+
   it('memory gate allows browser tier when canAdmitBrowser returns true', async () => {
     if (!hasMockModule) return;
     reset();

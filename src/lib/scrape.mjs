@@ -10,7 +10,13 @@ import { VALID_FORMATS } from './constants.mjs';
 import { withRetry } from './retry.mjs';
 import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
-import { PagehaulError, SSRF_BLOCKED, INVALID_TIER, FORMAT_INVALID } from './errors.mjs';
+import {
+  PagehaulError,
+  SSRF_BLOCKED,
+  INVALID_TIER,
+  FORMAT_INVALID,
+  DNS_LOOKUP_FAILED,
+} from './errors.mjs';
 
 /**
  * Scrape a URL through the tier engine and return formatted content.
@@ -28,8 +34,17 @@ async function scrapeUrl(url, tier, format, { selector, proxy, captureXhr, _jar 
   const _startMs = Date.now();
   // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
   // route through scrapeUrl, so one check covers all entry points.
-  if (!(await validateUrl(url)))
-    throw new PagehaulError(SSRF_BLOCKED, `URL blocked by SSRF protection — ${redactUrl(url)}`);
+  // SEC: validateUrl now throws DNS_LOOKUP_FAILED — catch and rethrow as SSRF_BLOCKED
+  try {
+    if (!(await validateUrl(url)))
+      throw new PagehaulError(SSRF_BLOCKED, `URL blocked by SSRF protection — ${redactUrl(url)}`);
+  } catch (err) {
+    if (err?.code === DNS_LOOKUP_FAILED)
+      throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: DNS failed — ${redactUrl(url)}`, {
+        cause: err,
+      });
+    throw err;
+  }
   // SEC-AUDIT: validate format BEFORE fetch — fail-fast prevents wasting
   // a full fetch+browser launch on invalid format from MCP/programmatic path.
   const validFormat = format || 'markdown';
