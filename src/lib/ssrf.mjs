@@ -180,6 +180,26 @@ async function _resolveAndCheckInner(hostname) {
   const lookupHost =
     hostname.startsWith('[') && hostname.endsWith(']') ? hostname.slice(1, -1) : hostname;
 
+  // SEC: DNS-over-HTTPS opt-in — when enabled, resolve via DoH instead of system DNS.
+  // DoH prevents DNS leaks when using proxies. All addresses still pass through isBlocked().
+  const { isDoHEnabled, resolveViaDoH } = await import('./doh.mjs');
+  if (isDoHEnabled()) {
+    const dohAddrs = await resolveViaDoH(lookupHost);
+    if (!dohAddrs || dohAddrs.length === 0) {
+      dnsCacheSet(hostname, []);
+      return null;
+    }
+    // DoH returns string IPs — check against block list (assume family 4 for A records)
+    for (const addr of dohAddrs) {
+      if (isBlocked(addr, 4)) {
+        dnsCacheSet(hostname, []);
+        return null;
+      }
+    }
+    dnsCacheSet(hostname, dohAddrs);
+    return dohAddrs;
+  }
+
   let results;
   // why: single retry with 500ms backoff — handles transient DNS resolver overload
   // (e.g. 92 parallel test workers hammering the system resolver, or production

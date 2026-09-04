@@ -537,3 +537,56 @@ export async function handleCrawl(req, res) {
 export function getActiveCount() {
   return _active;
 }
+
+// ─── WATCH HANDLER ───────────────────────────────────────────────────────
+// Single-shot content change detection — call repeatedly at desired interval.
+
+/**
+ * Handle GET /watch?url=...&selector=...&format=...
+ * @param {import('node:http').IncomingMessage} req
+ * @param {import('node:http').ServerResponse} res
+ * @param {URL} reqUrl
+ */
+export async function handleWatch(req, res, reqUrl) {
+  const query = parseQuery(reqUrl);
+  const url = query.url;
+  if (!url) {
+    return jsonRes(res, 400, {
+      ok: false,
+      error: 'Missing ?url= parameter',
+      code: 'MISSING_FIELD',
+    });
+  }
+  try {
+    if (!(await validateUrl(url))) {
+      return jsonRes(res, 400, {
+        ok: false,
+        error: ssrfBlockedError(url),
+        code: 'SSRF_BLOCKED',
+      });
+    }
+  } catch (err) {
+    if (err?.code === DNS_LOOKUP_FAILED)
+      return jsonRes(res, 400, {
+        ok: false,
+        error: ssrfBlockedError(url),
+        code: 'DNS_LOOKUP_FAILED',
+      });
+    throw err;
+  }
+  try {
+    const { watchUrl } = await import('./watch.mjs');
+    const result = await watchUrl(url, {
+      format: query.format || 'markdown',
+      selector: query.selector,
+    });
+    return jsonRes(res, 200, { ok: true, ...result });
+  } catch (err) {
+    const code = err instanceof PagehaulError ? err.code : undefined;
+    return jsonRes(res, 500, {
+      ok: false,
+      error: err.message,
+      ...(code ? { code } : {}),
+    });
+  }
+}

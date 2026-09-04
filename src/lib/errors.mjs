@@ -28,6 +28,9 @@ export const SESSION_SWEEP_DISABLED = 'SESSION_SWEEP_DISABLED';
 export const SESSION_SWEEP_ROOT = 'SESSION_SWEEP_ROOT';
 export const SESSION_IN_USE = 'SESSION_IN_USE';
 export const DNS_LOOKUP_FAILED = 'DNS_LOOKUP_FAILED';
+export const CRAWL_STREAM_ERROR = 'CRAWL_STREAM_ERROR';
+export const CDP_ENDPOINT = 'CDP_ENDPOINT';
+export const BULK_LIMIT = 'BULK_LIMIT';
 
 /**
  * Error message template: [CODE] message. Suggestion: action
@@ -68,6 +71,9 @@ function defaultSuggestion(code) {
       'Session sweep is disabled. Use the pagehaul session-sweep command instead',
     SESSION_SWEEP_ROOT: 'Session sweep is blocked when running as root — run as a non-root user',
     SESSION_IN_USE: 'Close the browser using this session first, or use a different session name',
+    CRAWL_STREAM_ERROR: 'Streaming write failed — check output path and disk space',
+    CDP_ENDPOINT: 'Check the CDP endpoint URL and ensure the browser is running',
+    BULK_LIMIT: 'Reduce the number of URLs (max 5 per bulk call)',
   };
   return map[code];
 }

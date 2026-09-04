@@ -80,7 +80,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Scrape any page with one command** | Auto-detects the lightest tier that works. Most pages resolve at plain HTTP — no browser needed.                                               |
 | **8 runtime dependencies**           | Minimal footprint. Installs in seconds, no Docker required.                                                                                    |
-| **Built-in MCP server**              | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map` tools. One config line for AI agents.                                             |
+| **Built-in MCP server**              | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map`, `watch`, `bulk_scrape` tools. One config line for AI agents.                   |
 | **SSRF protection**                  | [DNS + IP classification](SECURITY.md), per-hop redirect validation, private IP blocking, NUL byte defense.                                    |
 | **Built-in web crawler**             | Best-first crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume.                                                  |
 | **Structured extraction**            | Multi-field CSS selectors via `--extract`. field=selector\|attr format.                                                                        |
@@ -110,6 +110,14 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **JSON with CSV tables**          | JSON output auto-converts HTML tables to CSV, includes full link graph, metadata, and formula-injection neutralization.                        |
 | 🆕 **In-flight request dedup**       | HTTP server deduplicates identical concurrent scrapes — prevents duplicate Chromium launches for shared deployments.                           |
 | 🆕 **Adversarial crawl resilience**  | Honors Retry-After headers, auto-abandons failing domains, 200MB/400MB memory guard, per-URL retry reclaim.                                    |
+| 🆕 **Watch mode**                    | Single-shot content change detection with hash-based diff. CLI loop, HTTP `/watch`, MCP `watch` tool.                                         |
+| 🆕 **Streaming JSONL**               | Crawl outputs newline-delimited JSON for streaming consumers — no wait for full completion.                                                    |
+| 🆕 **Docker images**                 | Lite (~80MB, HTTP-only) and full (~450MB, with Chromium) container images. Podman Compose support.                                            |
+| 🆕 **CDP connection**                | Connect to existing Chrome/Chromium via `--cdp-url` for remote debugging or pre-authenticated sessions.                                       |
+| 🆕 **DNS-over-HTTPS**                | `PAGEHAUL_DNS_OVER_HTTPS=1` — resolves via Cloudflare DoH to prevent DNS manipulation attacks.                                                |
+| 🆕 **Bulk scrape**                   | `bulk_scrape` MCP tool and `--batch` CLI flag — scrape up to 5 URLs with sequential processing and per-URL error isolation.                   |
+| 🆕 **Pause/resume**                  | SIGINT saves checkpoint; `--checkpoint` resumes from saved state. Works across CLI restarts.                                                   |
+| 🆕 **Expanded TypeScript types**     | Standalone `.d.ts` declarations for all 32 exported symbols including crawl, extract, format, and MCP modules.                               |
 
 ---
 
@@ -178,6 +186,12 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 | **UA rotation**          | ✅ Fingerprint-matched                                                                           | ❌                                 | ❌                                                | ❌                                               | N/A                                  |
 | **Stealth fingerprints** | ✅ Canvas/WebGL/AudioContext                                                                     | ✅                                 | ❌                                                | ❌                                               | N/A                                  |
 | **LLM extraction**       | ✅ CSS→LLM fallback, OpenAI + Anthropic                                                          | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
+| **Watch mode**           | ✅ Single-shot change detection + CLI loop                                                       | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
+| **Streaming JSONL**      | ✅ Crawl output streams as newline-delimited JSON                                                | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
+| **Docker images**        | ✅ Lite (~80MB) + Full (~450MB)                                                                  | ✅                                 | ✅                                                | ❌                                               | ❌                                   |
+| **CDP connection**       | ✅ `--cdp-url` to existing Chrome                                                                | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
+| **DNS-over-HTTPS**       | ✅ `PAGEHAUL_DNS_OVER_HTTPS=1` via Cloudflare                                                    | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
+| **Bulk scrape**          | ✅ `bulk_scrape` MCP tool, up to 5 URLs                                                          | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 
 **When to use pagehaul:** Self-hosted web scraper for AI agents, privacy-sensitive data, resource-constrained environments ($5 VPS, Android/Termux), web scraping without API key or Docker. SSRF protection and auto-escalation without cloud dependency. Open-source (MIT), no vendor lock-in. Best choice when you need clean, LLM-ready output from any URL.
 
@@ -239,12 +253,14 @@ Or from source (for development):
 { "command": "node", "args": ["/path/to/pagehaul/src/lib/mcp.mjs"] }
 ```
 
-| MCP Tool  | Description                                     | Key Parameters                                        |
-| --------- | ----------------------------------------------- | ----------------------------------------------------- |
-| `scrape`  | Fetch a URL, return Markdown/HTML/JSON          | `url`, `tier`, `format`, `selector`                   |
-| `crawl`   | Best-first crawl from a seed URL (JSONL output) | `url`, `depth`, `maxPages`, `delay`, `tier`, `format` |
-| `extract` | Extract structured data via CSS selectors       | `url`, `extract` (field=selector\|attr)               |
-| `map`     | Discover URLs from sitemap.xml                  | `url`                                                 |
+| MCP Tool       | Description                                        | Key Parameters                                        |
+| -------------- | -------------------------------------------------- | ----------------------------------------------------- |
+| `scrape`       | Fetch a URL, return Markdown/HTML/JSON             | `url`, `tier`, `format`, `selector`                   |
+| `crawl`        | Best-first crawl from a seed URL (JSONL output)    | `url`, `depth`, `maxPages`, `delay`, `tier`, `format` |
+| `extract`      | Extract structured data via CSS selectors          | `url`, `extract` (field=selector\|attr)               |
+| `map`          | Discover URLs from sitemap.xml                     | `url`                                                 |
+| `watch`        | Single-shot content change detection               | `url`, `selector`                                     |
+| `bulk_scrape`  | Scrape multiple URLs (max 5, sequential)           | `urls`, `tier`, `format`                              |
 
 **HTTP server** — for custom integrations:
 

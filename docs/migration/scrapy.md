@@ -15,7 +15,7 @@
 | **Setup time** | Minutes (project scaffolding, settings, deps) | Seconds (single install command) |
 | **JS rendering** | Plugin only (scrapy-playwright, ~200MB+) | Built-in, auto-tiered |
 | **SSRF protection** | Weak (file:// blocking only) | Full (DNS + IP + per-hop redirect) |
-| **MCP server** | None | Built-in (4 tools) |
+| **MCP server** | None | Built-in (6 tools) |
 | **Markdown output** | None (raw HTML or custom pipeline) | Default output format |
 | **Idle RAM** | ~100MB (Scrapy shell) | 70-120MB idle |
 | **License** | BSD-3-Clause | MIT |

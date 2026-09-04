@@ -15,7 +15,7 @@
 | **Idle RAM** | 200-400MB (always launches browser) | 70-120MB idle |
 | **SSRF protection** | None (no DNS/IP validation for private networks) | Full (DNS + IP + per-hop redirect) |
 | **Tier escalation** | None — always headless | 4-tier auto (HTTP → browser, quality-gated) |
-| **MCP server** | Community (3 tools, separate install) | Built-in (4 tools, one config line) |
+| **MCP server** | Community (3 tools, separate install) | Built-in (6 tools, one config line) |
 | **License** | Apache-2.0 | MIT |
 | **Maintenance** | Stalled — no 2026 releases | Active development |
 
