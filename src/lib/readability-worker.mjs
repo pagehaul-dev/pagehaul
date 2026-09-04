@@ -19,6 +19,6 @@ parentPort.on('message', ({ html, id }) => {
     const article = new Readability(doc).parse();
     parentPort.postMessage({ id, article: article || null });
   } catch (err) {
-    parentPort.postMessage({ id, article: null, error: err.message });
+    parentPort.postMessage({ id, article: null, error: { message: err.message, code: err.code } });
   }
 });

@@ -46,8 +46,11 @@ function _getWorker() {
     if (!p) return;
     clearTimeout(p.timer);
     _pending.delete(id);
-    if (error) p.reject(new Error(error));
-    else p.resolve(article);
+    if (error) {
+      const err = new Error(error.message);
+      if (error.code) err.code = error.code;
+      p.reject(err);
+    } else p.resolve(article);
   });
   _worker.on('error', (err) => {
     console.error('[pagehaul] Readability worker crashed:', err?.message || err);
