@@ -378,7 +378,7 @@ describe('handleRequest', () => {
     await handleRequest(fakeReq('GET', '/scrape', 'ep-nourl-1'), res);
     assert.equal(res.statusCode, 400);
     assert.equal(res.jsonBody.ok, false);
-    assert.ok(res.jsonBody.error.includes('url parameter required'));
+    assert.ok(res.jsonBody.error.includes('Invalid request'));
   });
 
   it('/scrape with invalid tier returns 400', async () => {
@@ -929,7 +929,7 @@ describe('/extract edge cases', () => {
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/extract', 'ep-ext-1'), res);
     assert.equal(res.statusCode, 400);
-    assert.ok(res.jsonBody.error.includes('url parameter required'));
+    assert.ok(res.jsonBody.error.includes('Invalid request'));
   });
 
   it('returns 400 when spec missing', async () => {
@@ -947,7 +947,7 @@ describe('/map edge cases', () => {
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/map', 'ep-map-2'), res);
     assert.equal(res.statusCode, 400);
-    assert.ok(res.jsonBody.error.includes('url parameter required'));
+    assert.ok(res.jsonBody.error.includes('Invalid request'));
   });
 });
 

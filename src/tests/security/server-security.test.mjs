@@ -81,7 +81,7 @@ describe('SEC-304: error responses do not leak internals', () => {
     assert.equal(res.status, 400);
     const body = await res.json();
     assert.equal(body.ok, false);
-    assert.equal(body.error, 'url parameter required');
+    assert.equal(body.error, 'Invalid request');
   });
 });
 

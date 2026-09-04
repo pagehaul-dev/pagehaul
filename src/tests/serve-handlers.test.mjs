@@ -239,7 +239,7 @@ describe('handleScrape', { skip: !hasMockModule && 'mock.module unavailable' }, 
     const res = fakeRes();
     await handleScrape(fakeReq('/scrape'), res);
     assert.equal(res.statusCode, 400);
-    assert.ok(res.jsonBody.error.includes('url parameter required'));
+    assert.ok(res.jsonBody.error.includes('Invalid request'));
   });
 
   it('returns 400 on invalid tier', async () => {
@@ -353,7 +353,7 @@ describe('handleExtract', { skip: !hasMockModule && 'mock.module unavailable' },
     const res = fakeRes();
     await handleExtract(fakeReq('/extract?extract=title=h1'), res);
     assert.equal(res.statusCode, 400);
-    assert.ok(res.jsonBody.error.includes('url parameter required'));
+    assert.ok(res.jsonBody.error.includes('Invalid request'));
   });
 
   it('returns 400 on missing extract spec', async () => {
@@ -420,7 +420,7 @@ describe('handleMap', { skip: !hasMockModule && 'mock.module unavailable' }, () 
     const res = fakeRes();
     await handleMap(fakeReq('/map'), res);
     assert.equal(res.statusCode, 400);
-    assert.ok(res.jsonBody.error.includes('url parameter required'));
+    assert.ok(res.jsonBody.error.includes('Invalid request'));
   });
 
   it('returns 400 on SSRF-blocked URL', async () => {
@@ -483,7 +483,7 @@ describe('handleCrawl', { skip: !hasMockModule && 'mock.module unavailable' }, (
     const res = fakeRes();
     await handleCrawl(fakeReq('/crawl'), res);
     assert.equal(res.statusCode, 400);
-    assert.ok(res.jsonBody.error.includes('url parameter required'));
+    assert.ok(res.jsonBody.error.includes('Invalid request'));
   });
 
   it('returns 400 on SSRF-blocked URL', async () => {
