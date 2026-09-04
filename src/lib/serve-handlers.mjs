@@ -193,7 +193,7 @@ export async function handleScrape(req, res) {
     try {
       params = await parseScrapeQuery(query);
     } catch (err) {
-      return jsonError(res, 400, err.message, err);
+      return jsonError(res, 400, 'Invalid request', err);
     }
 
     // why: SSRF validation BEFORE cache read — prevents serving cached content for internal URLs
@@ -482,7 +482,7 @@ export async function handleCrawl(req, res) {
       writeFileSync(tierHintFile, JSON.stringify(parsed), { flag: 'wx', mode: 0o600 });
     } catch (err) {
       if (err.message.includes('Invalid tier'))
-        return jsonRes(res, 400, { ok: false, error: err.message });
+        return jsonRes(res, 400, { ok: false, error: 'Invalid tier configuration' });
       return jsonRes(res, 400, { ok: false, error: 'Invalid tierHint JSON' });
     }
   }
@@ -585,7 +585,7 @@ export async function handleWatch(req, res, reqUrl) {
     const code = err instanceof PagehaulError ? err.code : undefined;
     return jsonRes(res, 500, {
       ok: false,
-      error: err.message,
+      error: 'Watch failed',
       ...(code ? { code } : {}),
     });
   }

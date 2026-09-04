@@ -64,7 +64,7 @@ describe('INT-006: scrape endpoint validation', () => {
     assert.equal(res.status, 400);
     const body = await res.json();
     assert.equal(body.ok, false);
-    assert.equal(body.error, 'url parameter required');
+    assert.equal(body.error, 'Invalid request');
   });
 
   it('GET with invalid url format returns 400', async () => {
@@ -79,7 +79,7 @@ describe('INT-006: scrape endpoint validation', () => {
     assert.equal(res.status, 400);
     const body = await res.json();
     assert.equal(body.ok, false);
-    assert.ok(body.error.includes('invalid tier'));
+    assert.ok(body.error.includes('Invalid request'));
   });
 
   it('GET with invalid format returns 400', async () => {
@@ -87,7 +87,7 @@ describe('INT-006: scrape endpoint validation', () => {
     assert.equal(res.status, 400);
     const body = await res.json();
     assert.equal(body.ok, false);
-    assert.ok(body.error.includes('invalid format'));
+    assert.ok(body.error.includes('Invalid request'));
   });
 
   it('GET with SSRF-blocked url returns 400', async () => {

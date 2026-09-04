@@ -42,7 +42,7 @@ export async function bulkScrape(urls, opts = {}) {
         validated.push({ url: u, ok: false, error: `DNS failed: ${redactUrl(u)}` });
         continue;
       }
-      validated.push({ url: u, ok: false, error: err.message });
+      validated.push({ url: u, ok: false, error: 'Validation failed' });
       continue;
     }
     validated.push({ url: u, ok: true });
@@ -72,8 +72,8 @@ export async function bulkScrape(urls, opts = {}) {
         timeout: Math.min(remaining, opts.timeout || 15_000),
       });
       results.push({ url: entry.url, ok: true, content: result.content });
-    } catch (err) {
-      results.push({ url: entry.url, ok: false, error: redactUrl(err.message) });
+    } catch {
+      results.push({ url: entry.url, ok: false, error: 'Scrape failed' });
     }
   }
 
