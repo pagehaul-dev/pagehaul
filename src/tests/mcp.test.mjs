@@ -12,14 +12,14 @@ import {
 // ─── tools/list ───────────────────────────────────────────────────────────────
 
 describe('MCP tools/list', () => {
-  it('returns 4 tools with correct schemas', async () => {
+  it('returns 6 tools with correct schemas', async () => {
     const res = await handleRequest({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
     const parsed = JSON.parse(res);
     assert.equal(parsed.id, 1);
-    assert.equal(parsed.result.tools.length, 4);
+    assert.equal(parsed.result.tools.length, 6);
 
     const names = parsed.result.tools.map((t) => t.name);
-    assert.deepEqual(names, ['scrape', 'crawl', 'extract', 'map']);
+    assert.deepEqual(names, ['scrape', 'crawl', 'extract', 'map', 'watch', 'bulk_scrape']);
 
     // Scrape tool has correct input schema
     assert.ok(parsed.result.tools[0].inputSchema.properties.url);
@@ -31,13 +31,15 @@ describe('MCP tools/list', () => {
     }
   });
 
-  it('TOOLS export has 4 tools', () => {
+  it('TOOLS export has 6 tools', () => {
     assert.ok(Array.isArray(TOOLS));
-    assert.equal(TOOLS.length, 4);
+    assert.equal(TOOLS.length, 6);
     assert.equal(TOOLS[0].name, 'scrape');
     assert.equal(TOOLS[1].name, 'crawl');
     assert.equal(TOOLS[2].name, 'extract');
     assert.equal(TOOLS[3].name, 'map');
+    assert.equal(TOOLS[4].name, 'watch');
+    assert.equal(TOOLS[5].name, 'bulk_scrape');
   });
 
   it('crawl tool has correct input schema', () => {

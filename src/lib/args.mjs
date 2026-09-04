@@ -37,6 +37,7 @@ const SUBCOMMANDS = new Set([
   'session-sweep',
   'session-list',
   'browser-install',
+  'watch',
 ]);
 
 // why: backward compat — old modal flags mapped to subcommands with deprecation warnings
@@ -100,6 +101,8 @@ const KNOWN_FLAGS = new Set([
   'dry-run',
   'raw',
   'path',
+  'interval',
+  'cdp-endpoint',
 ]);
 
 function parseArgs(args) {
@@ -280,6 +283,19 @@ ${color.bold('Env vars:')}
 Shows session name, age, and size for each non-active session.
 
   ${color.cyan('--all')}             Include active sessions in the listing`,
+    watch: `pagehaul watch <url> [options] — Monitor URL for content changes
+
+Periodically scrapes a URL and compares content hashes. Reports changes
+with a line-by-line diff. First check always reports as unchanged.
+
+${fetchSection}
+${color.bold('Watch:')}
+  ${color.cyan('--interval=<ms>')}    Poll interval in ms ${color.dim('(default: 300000 = 5m)')}
+  ${color.cyan('--format=<fmt>')}     Content format for hashing ${color.dim('(default: markdown)')}
+  ${color.cyan('--selector=<css>')}   CSS selector to scope content
+
+${color.bold('Env vars:')}
+  PAGEHAUL_WATCH_HASH_DIR   Hash storage directory ${color.dim('(default: ~/.pagehaul/watch/)')}`,
     'browser-install': `pagehaul browser-install — Install browsers for scraping
 
 Installs Chromium and/or Firefox via patchright-core for use with
@@ -313,6 +329,7 @@ ${color.bold('Subcommands:')}
   ${color.bold('session-sweep')}    Clean up expired and excess sessions
   ${color.bold('session-list')}     List active session directories
   ${color.bold('browser-install')}  Install browsers for scraping
+  ${color.bold('watch')} <url>      Monitor URL for content changes
 
 Run 'pagehaul <subcommand> --help' for subcommand-specific options.
 
@@ -363,6 +380,7 @@ export const SUBCOMMAND_FLAGS = {
     'verbose',
     'quiet',
     'wait-until',
+    'cdp-endpoint',
   ],
   crawl: [
     'tier',
@@ -412,4 +430,5 @@ export const SUBCOMMAND_FLAGS = {
   init: [],
   'session-sweep': ['dry-run'],
   'session-list': ['all'],
+  watch: ['tier', 'format', 'timeout', 'proxy', 'interval', 'selector', 'verbose', 'quiet'],
 };

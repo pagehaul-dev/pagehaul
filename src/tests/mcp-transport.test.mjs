@@ -78,7 +78,7 @@ describe('MCP transport — critical path', () => {
 
       s.send({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
       const list = JSON.parse(await s.read());
-      assert.equal(list.result.tools.length, 4);
+      assert.equal(list.result.tools.length, 6);
     } finally {
       s.close();
     }

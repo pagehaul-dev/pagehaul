@@ -320,7 +320,7 @@ function cleanHtmlFrom$({ html }) {
   // happy-dom backend has edge cases where non-allowed tags survive sanitization.
   $parsed(
     'script, style, noscript, iframe, object, embed, meta, ' +
-      'form, input, select, option, button, label, fieldset, legend',
+      'form, input, select, option, button, label, fieldset, legend, link, template',
   ).remove();
   // SEC: strip MathML/SVG foreign-content elements — DOMPurify + happy-dom do not fully
   // sanitize these (mXSS bypass: math/mtext/svg nesting mutates textarea content such
@@ -544,7 +544,7 @@ function buildFrontMatter(article, metadata) {
  * @param {Object} metadata - Extracted metadata
  * @returns {string} JSON string
  */
-async function formatJson({ $, html, url, metadata }) {
+async function formatJson({ $, html, url, metadata, scrapeMeta }) {
   const article = await extractReadable(html, url);
   const title = (article?.title || $('title').text().trim() || '').replace(/<[^>]*>/g, '');
   const description = ($('meta[name="description"]').attr('content') || '').replace(/<[^>]*>/g, '');
@@ -582,6 +582,7 @@ async function formatJson({ $, html, url, metadata }) {
       links: links.slice(0, 50),
       metadata,
       tables: tables.map((t) => ({ headers: t.headers, rows: t.rows, csv: t.csv })),
+      ...(scrapeMeta ? { _meta: scrapeMeta } : {}),
     },
     null,
     2,
@@ -731,7 +732,7 @@ async function formatCitation(opts) {
  * @param {boolean} [opts.showMetadata] - Include YAML front matter in markdown
  * @returns {string} Formatted output ready for stdout or file
  */
-export async function formatOutput(html, url, format, { selector, showMetadata } = {}) {
+export async function formatOutput(html, url, format, { selector, showMetadata, scrapeMeta } = {}) {
   const _origLen = html.length; // track original size for empty-output guard
   // SEC-AUDIT: strip \0MD: prefix — pagehaul's own fetchLight (fetch.mjs:372) adds this
   // sentinel for markdown content-type, but no consumer exists to short-circuit the pipeline.
@@ -776,6 +777,7 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
     html: cleanHtmlFrom$,
     json: formatJson,
     citation: formatCitation,
+    jsonl: formatJson, // jsonl: single scrape outputs one JSON line; crawl streams per-result
   };
   const output = await (formatMap[format] || formatMap.markdown)({
     $,
@@ -783,6 +785,7 @@ export async function formatOutput(html, url, format, { selector, showMetadata }
     url,
     metadata,
     showMetadata,
+    scrapeMeta,
   });
   // H3 guard: large page + empty output = worker OOM or Readability failure.
   // Return degraded body text instead of empty string to avoid silent data loss.
