@@ -456,6 +456,21 @@ async function _extractWithLlm(html, spec, url) {
     }
   }
 
+  // Build schema from llmFields if no explicit json: schema provided
+  if (!schema && llmFields.length > 0) {
+    schema = {
+      type: 'object',
+      properties: {},
+      required: llmFields.map((p) => p.field),
+    };
+    for (const p of llmFields) {
+      const desc = p.attr.startsWith('llm:')
+        ? p.attr.slice(4)
+        : `Extract from selector "${p.selector}"`;
+      schema.properties[p.field] = { type: 'string', description: desc };
+    }
+  }
+
   const result = await callLlm({
     ...config,
     prompt: promptParts.join('\n'),
