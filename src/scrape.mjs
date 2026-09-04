@@ -61,7 +61,7 @@ async function main() {
   const { parseArgs, printHelp, printSubcommandHelp, SUBCOMMANDS, DEPRECATED_FLAGS } =
     await import('./lib/args.mjs');
   const { VERSION } = await import('./lib/version.mjs');
-  const { log, logVerbose, setVerbosity } = await import('./lib/cli-utils.mjs');
+  const { log, setVerbosity } = await import('./lib/cli-utils.mjs');
   const { handleDoctor, handleConfig, handleCompletion, handleInit, handleBrowserInstall } =
     await import('./lib/admin-commands.mjs');
   const { _DISPATCH, buildScrapeOpts } = await import('./lib/cli-handlers.mjs');
