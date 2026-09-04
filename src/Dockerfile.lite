@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: MIT
+# pagehaul lite — HTTP tiers only (ultralight/light), ~80MB image
+# No Chromium — browser tiers unavailable
+FROM node:20-alpine AS builder
+WORKDIR /app
+COPY package.json ./
+RUN npm ci --production --ignore-scripts && npm cache clean --force
+
+FROM node:20-alpine
+RUN addgroup -S pagehaul && adduser -S pagehaul -G pagehaul
+WORKDIR /app
+COPY --from=builder /app/node_modules ./node_modules
+COPY . .
+USER pagehaul
+ENV NODE_ENV=production
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- http://localhost:3000/health || exit 1
+CMD ["node", "serve.mjs"]
