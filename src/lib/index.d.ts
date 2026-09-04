@@ -82,6 +82,8 @@ export interface ExtractedField {
   value: string | null;
   selector: string;
   offset: number;
+  /** Set to true when this field was extracted via LLM */
+  llm?: boolean;
 }
 
 export interface ExtractResult {
@@ -92,7 +94,7 @@ export interface ExtractResult {
 export function fetchAndExtract(
   url: string,
   spec: string,
-  opts?: { timeout?: number },
+  opts?: { timeout?: number; llmExtract?: boolean },
 ): Promise<ExtractResult>;
 
 export function extractStructured(
@@ -104,6 +106,12 @@ export function extractStructured(
 export function parseExtractSpec(
   spec: string,
 ): Array<{ field: string; selector: string; attr: string }>;
+
+export function llmExtract(
+  html: string,
+  prompt: string,
+  opts?: { url?: string; schema?: object },
+): Promise<ExtractResult>;
 
 // ─── FORMAT ─────────────────────────────────────────────────────────────────
 
