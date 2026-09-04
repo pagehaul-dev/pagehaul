@@ -32,8 +32,10 @@ export {
   MEMORY_LIMIT,
   EXTRACTION_FAILED,
   PATH_TRAVERSAL,
-} from './errors.mjs'; // Public API — 14 of 28 error codes; rest are internal
+  BULK_LIMIT,
+} from './errors.mjs'; // Public API — 16 of 28 error codes; rest are internal
 export { VERSION } from './version.mjs';
+export { bulkScrape } from './bulk.mjs';
 
 // why: scrapeUrl is the shared orchestration function used by MCP and HTTP — re-export for library consumers
 // who want the full scrape pipeline without starting a server.
