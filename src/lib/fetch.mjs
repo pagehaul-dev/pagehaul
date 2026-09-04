@@ -117,17 +117,17 @@ async function _readBodyWithLimit(response) {
   if (reader) {
     let totalBytes = 0;
     const decoder = new TextDecoder();
-    let result = '';
+    const chunks = [];
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
       totalBytes += Buffer.byteLength(value, 'utf8');
       if (totalBytes > MAX_BODY_SIZE)
         throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
-      result += decoder.decode(value, { stream: true });
+      chunks.push(decoder.decode(value, { stream: true }));
     }
-    result += decoder.decode();
-    return result;
+    chunks.push(decoder.decode());
+    return chunks.join('');
   }
   const text = await response.text();
   if (text.length > MAX_BODY_SIZE)
