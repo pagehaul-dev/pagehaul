@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MIT
+# pagehaul full — all tiers including browser (balanced/heavy), ~450MB image
+# Includes Chromium for browser-tier scraping
+FROM node:20-slim AS builder
+WORKDIR /app
+COPY package.json ./
+RUN npm ci --production --ignore-scripts && npm cache clean --force
+
+FROM node:20-slim
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    chromium \
+    fonts-liberation \
+    libasound2 \
+    libatk-bridge2.0-0 \
+    libatk1.0-0 \
+    libcups2 \
+    libdbus-1-3 \
+    libdrm2 \
+    libgbm1 \
+    libgtk-3-0 \
+    libnspr4 \
+    libnss3 \
+    libx11-xcb1 \
+    libxcomposite1 \
+    libxdamage1 \
+    libxrandr2 \
+    xdg-utils \
+    wget \
+  && rm -rf /var/lib/apt/lists/*
+RUN groupadd -r pagehaul && useradd -r -g pagehaul -G audio,video pagehaul
+WORKDIR /app
+COPY --from=builder /app/node_modules ./node_modules
+COPY . .
+RUN chown -R pagehaul:pagehaul /app
+USER pagehaul
+ENV NODE_ENV=production
+ENV PUPPETEER_SKIP_CHROMIUM_DOWNLOAD=true
+ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
+EXPOSE 3000
+HEALTHCHECK --interval=30s --timeout=5s CMD wget -qO- http://localhost:3000/health || exit 1
+CMD ["node", "serve.mjs"]

@@ -3,7 +3,7 @@
 /**
  * pagehaul MCP server — Model Context Protocol tools over stdio.
  *
- * Exposes 4 tools (scrape, crawl, extract, map) for LLM agents (Claude, GPT, etc.)
+ * Exposes 6 tools (scrape, crawl, extract, map, watch, bulk_scrape) for LLM agents (Claude, GPT, etc.)
  * via JSON-RPC 2.0 over stdin/stdout (MCP stdio transport).
  *
  * Usage:
@@ -51,9 +51,9 @@ const TOOLS = [
         },
         format: {
           type: 'string',
-          enum: ['markdown', 'html', 'json', 'citation'],
+          enum: ['markdown', 'html', 'json', 'citation', 'jsonl'],
           description:
-            'Output format. "markdown" (default) returns clean Markdown. "html" returns sanitized HTML. "json" returns structured data with title, text, links, and metadata. "citation" returns citation-style markdown with deduplicated reference footer.',
+            'Output format. "markdown" (default) returns clean Markdown. "html" returns sanitized HTML. "json" returns structured data with title, text, links, and metadata. "citation" returns citation-style markdown with deduplicated reference footer. "jsonl" returns one JSON object per line (for crawl: streaming per-page output).',
         },
         selector: {
           type: 'string',
@@ -78,7 +78,7 @@ const TOOLS = [
         },
         format: {
           type: 'string',
-          enum: ['markdown', 'html', 'json'],
+          enum: ['markdown', 'html', 'json', 'citation', 'jsonl'],
           description: 'Output format used',
         },
         contentLength: {
@@ -233,6 +233,115 @@ const TOOLS = [
       required: ['url'],
     },
     outputSchema: { type: 'array', items: { type: 'string' } },
+  },
+  {
+    name: 'watch',
+    title: 'Watch URL',
+    description:
+      'Monitor a URL for content changes. Single-shot check: scrapes the URL, compares content hash against previous check, returns change status and optional diff. Call repeatedly at your desired interval for continuous monitoring.',
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        url: {
+          type: 'string',
+          format: 'uri',
+          description: 'URL to monitor for changes',
+        },
+        selector: {
+          type: 'string',
+          description: 'CSS selector to scope content (e.g. "article", ".main-content")',
+        },
+        format: {
+          type: 'string',
+          enum: ['markdown', 'html', 'json'],
+          description: 'Content format for hashing (default: markdown)',
+        },
+      },
+      required: ['url'],
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        changed: { type: 'boolean', description: 'Whether content changed since last check' },
+        hash: { type: 'string', description: 'SHA-256 hash of current content' },
+        previousHash: {
+          type: ['string', 'null'],
+          description: 'SHA-256 hash from previous check, or null on first check',
+        },
+        timestamp: { type: 'string', description: 'ISO 8601 timestamp of this check' },
+        diff: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              type: { type: 'string', enum: ['added', 'removed', 'context'] },
+              line: { type: 'string' },
+            },
+          },
+          description: 'Line-by-line diff (only present when changed=true)',
+        },
+      },
+    },
+  },
+  {
+    name: 'bulk_scrape',
+    title: 'Bulk Scrape',
+    description:
+      'Scrape multiple URLs in a single call. Returns per-URL results with success/error status. Max 5 URLs. Sequential processing prevents memory exhaustion.',
+    annotations: { readOnlyHint: true, openWorldHint: true },
+    inputSchema: {
+      type: 'object',
+      properties: {
+        urls: {
+          type: 'array',
+          items: { type: 'string', format: 'uri' },
+          minItems: 1,
+          maxItems: 5,
+          description: 'URLs to scrape (max 5)',
+        },
+        tier: {
+          type: 'string',
+          enum: ['auto', 'ultralight', 'light', 'balanced', 'heavy'],
+          description: 'Tier for all URLs (default: auto)',
+        },
+        format: {
+          type: 'string',
+          enum: ['markdown', 'html', 'json'],
+          description: 'Output format for all URLs (default: markdown)',
+        },
+        selector: {
+          type: 'string',
+          description: 'CSS selector to scope extraction',
+        },
+      },
+      required: ['urls'],
+    },
+    outputSchema: {
+      type: 'object',
+      properties: {
+        results: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              url: { type: 'string' },
+              ok: { type: 'boolean' },
+              content: { type: 'string' },
+              error: { type: 'string' },
+            },
+          },
+        },
+        meta: {
+          type: 'object',
+          properties: {
+            total: { type: 'number' },
+            succeeded: { type: 'number' },
+            failed: { type: 'number' },
+          },
+        },
+      },
+    },
   },
 ];
 
@@ -513,6 +622,39 @@ const TOOL_HANDLERS = {
       });
     } catch (err) {
       return rpcResult(id, _mcpError('map', _redact(args.url), err));
+    }
+  },
+
+  watch: async (args, id) => {
+    try {
+      const blocked = await _ssrfGuard(args.url, id);
+      if (blocked) return blocked;
+      const { watchUrl } = await import('./watch.mjs');
+      const result = await watchUrl(args.url, {
+        format: args.format || 'markdown',
+        selector: args.selector,
+      });
+      return rpcResult(id, {
+        content: [{ type: 'text', text: _frameContent(JSON.stringify(result)) }],
+      });
+    } catch (err) {
+      return rpcResult(id, _mcpError('watch', _redact(args.url), err));
+    }
+  },
+
+  bulk_scrape: async (args, id) => {
+    try {
+      const { bulkScrape } = await import('./bulk.mjs');
+      const result = await bulkScrape(args.urls, {
+        tier: args.tier || config.tier || 'auto',
+        format: args.format || config.format || 'markdown',
+        selector: args.selector,
+      });
+      return rpcResult(id, {
+        content: [{ type: 'text', text: _frameContent(JSON.stringify(result)) }],
+      });
+    } catch (err) {
+      return rpcResult(id, _mcpError('bulk_scrape', 'bulk', err));
     }
   },
 };

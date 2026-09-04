@@ -11,9 +11,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [Unreleased]
 
 ### Added
+- **Monitor/Watch mode** — `pagehaul watch <url> --interval=5m` CLI, MCP `watch` tool (single-shot content change detection), HTTP `GET /watch?url=...&interval=5m`. Hash-based change detection with optional diff output. Store in `.pagehaul/watch/` directory.
+- **Streaming JSONL export** — `--format=jsonl` for streaming crawl output. Writes one JSON object per line per-yield instead of accumulating all results in memory. Reduces peak memory for large crawls.
+- **Docker images** — `pagehaul/pagehaul:lite` (~80MB, HTTP tiers only, Node 20 Alpine) and `pagehaul/pagehaul:full` (~450MB, includes Chromium, Node 20 Debian). Multi-arch (amd64 + arm64). CI builds on tag push to GHCR.
+- **CDP connection** — `--cdp-endpoint` flag to connect to an existing browser via Chrome DevTools Protocol. Localhost-only (SSRF-enforced). Bypasses warm pool — externally-owned browsers are not tracked. SSRF route interception applied to all contexts.
+- **DNS-over-HTTPS** — `PAGEHAUL_DNS_OVER_HTTPS=1` enables DoH resolution via Cloudflare (1.1.1.1) or Google (8.8.8.8). All resolved addresses pass through SSRF validation and populate DNS cache. Opt-in only.
+- **Bulk scrape MCP tool** — `bulk_scrape` tool for multi-URL scraping (max 5). Sequential processing with 2-slot semaphore. Per-URL error isolation, per-URL cookie jar, SSRF validation on every URL.
+- **Pause/Resume with Ctrl+C** — SIGINT during crawl saves checkpoint automatically. Resume with `--checkpoint` flag. Uses shared `_watchState` object for safe mid-await state capture.
 - **LLM-based extraction** — Multi-provider LLM extraction via `PAGEHAUL_LLM_KEY` env var. OpenAI-compatible (default) and Anthropic (non-streaming v1) providers, selected via `PAGEHAUL_LLM_PROVIDER`. `|llm:<prompt>` syntax in extract spec for natural-language field extraction with schema descriptions forwarded to JSON Schema for higher accuracy. `--llm-extract` CLI flag and `llmExtract=true` HTTP query param. `--llm-model` to override model. `_fetch` injection seam for testable HTTP calls.
 - **SSRF on LLM endpoints** — `assertUrlSafe` validates outbound LLM API URLs before fetch, preventing SSRF via crafted `PAGEHAUL_LLM_URL`. Placed outside try/catch per fail-closed pattern.
-- **TypeScript declarations** — `llm?: boolean` on `ExtractedField`, `llmExtract?: boolean` on `fetchAndExtract` opts, `llmExtract()` function export.
+- **TypeScript declarations** — Complete `.d.ts` for all public API exports: `scrapeUrl`, `crawl`, `extract`, `llmExtract`, `bulkScrape`, `PagehaulError` with all 16 error codes. Type-check validation test.
 
 ### Security
 - **ANSI terminal-injection hardening** — `_ANSI_REGEX` in `format.mjs` now strips all sequence types: CSI (`ESC [`), OSC (`ESC ]`), DCS (`ESC P`), APC (`ESC _`), PM (`ESC ^`), and SS2/SS3 (`ESC N/O`). OSC/DCS/APC can inject terminal links and hyperlinks, not just CSI. (VULN-1 remediation)

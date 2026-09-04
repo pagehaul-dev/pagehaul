@@ -1070,3 +1070,6 @@ export { launchBrowser, wrapBrowserError as _wrapBrowserError };
 
 // test-only export — launchScrape needs integration testing for proxy creds, WebRTC, circuit breaker
 export { launchScrape };
+
+// CDP module needs SSRF route — same route applied to all contexts for security
+export { _setupSsrfRoute };

@@ -61,7 +61,7 @@ async function main() {
   const { parseArgs, printHelp, printSubcommandHelp, SUBCOMMANDS, DEPRECATED_FLAGS } =
     await import('./lib/args.mjs');
   const { VERSION } = await import('./lib/version.mjs');
-  const { log, logVerbose, setVerbosity } = await import('./lib/cli-utils.mjs');
+  const { log, setVerbosity } = await import('./lib/cli-utils.mjs');
   const { handleDoctor, handleConfig, handleCompletion, handleInit, handleBrowserInstall } =
     await import('./lib/admin-commands.mjs');
   const { _DISPATCH, buildScrapeOpts } = await import('./lib/cli-handlers.mjs');
@@ -281,7 +281,7 @@ async function main() {
   const noRotateUA = merged['no-rotate-ua'] || undefined;
 
   // ponytail: fail-fast — subcommands requiring URL get a clear error instead of silent empty output.
-  const URL_REQUIRED = new Set(['scrape', 'crawl', 'extract', 'map']);
+  const URL_REQUIRED = new Set(['scrape', 'crawl', 'extract', 'map', 'watch']);
   if (URL_REQUIRED.has(subcommand) && !merged.url && !merged.batch) {
     console.error(`'pagehaul ${subcommand}' requires a URL. Usage: pagehaul ${subcommand} <url>`);
     process.exit(2);
@@ -291,6 +291,18 @@ async function main() {
   switch (subcommand) {
     case 'serve':
       return _DISPATCH.runServer(merged);
+
+    case 'watch': {
+      const { watchLoop } = await import('./lib/watch.mjs');
+      await watchLoop(merged.url, {
+        interval: merged.interval ? Number(merged.interval) : undefined,
+        format: merged.format || 'markdown',
+        selector: merged.selector,
+        timeout: merged.timeout,
+      });
+      await closeWarmPool();
+      break;
+    }
 
     case 'map':
       // why: runSitemap reads merged.sitemap — set it so handler falls back to merged.url
@@ -378,6 +390,16 @@ if (_isMain) {
     if (_shuttingDown) return; // avoid double-trigger from SIGINT+SIGTERM
     _shuttingDown = true;
     logError(`\n[pagehaul] ${sig} received, shutting down...`);
+
+    // Save checkpoint for active crawl before shutdown (pause/resume support)
+    try {
+      const { saveActiveCheckpoint } = await import('./lib/crawl.mjs');
+      if (saveActiveCheckpoint()) {
+        logError('[pagehaul] checkpoint saved — resume with --checkpoint');
+      }
+    } catch {
+      /* crawl not imported — no active crawl to checkpoint */
+    }
     // why: close both pools first (idempotent), then fall through to triggerShutdown
     await closeBrowserPool();
     await closeWarmPool();

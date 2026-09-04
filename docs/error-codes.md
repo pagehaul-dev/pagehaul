@@ -31,6 +31,9 @@
 | `PROXY_UNKNOWN_STRATEGY` | No | Use round-robin, random, weighted, or adaptive |
 | `BROWSER_NOT_FOUND` | No | Install Chromium: `npx patchright install chromium`. Use `--tier=light` for no-browser mode |
 | `CRAWL_TIER_HINT_FAILED` | Yes | Tier hint fetch failed — using default tier. Check network connection |
+| `CRAWL_STREAM_ERROR` | No | Streaming write failed — check output path and disk space |
+| `CDP_ENDPOINT` | Yes | Check the CDP endpoint URL and ensure the browser is running |
+| `BULK_LIMIT` | No | Reduce the number of URLs (max 5 per bulk call) |
 | `SESSION_INVALID_NAME` | No | Session names must be alphanumeric, hyphens, and underscores only |
 | `SESSION_SWEEP_DISABLED` | No | Session sweep is disabled. Use the `pagehaul session-sweep` command instead |
 | `SESSION_SWEEP_ROOT` | No | Session sweep is blocked when running as root — run as a non-root user |

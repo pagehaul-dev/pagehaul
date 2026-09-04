@@ -30,13 +30,13 @@ describe('MCP Protocol Compat', () => {
 
   // --- Tool discovery ---
 
-  it('exactly 4 tools registered', () => {
-    assert.equal(TOOLS.length, 4);
+  it('exactly 6 tools registered', () => {
+    assert.equal(TOOLS.length, 6);
   });
 
-  it('tool names are scrape, crawl, extract, map', () => {
+  it('tool names are scrape, crawl, extract, map, watch, bulk_scrape', () => {
     const names = TOOLS.map((t) => t.name);
-    assert.deepEqual(names, ['scrape', 'crawl', 'extract', 'map']);
+    assert.deepEqual(names, ['scrape', 'crawl', 'extract', 'map', 'watch', 'bulk_scrape']);
   });
 
   it('all tools have readOnlyHint + openWorldHint', () => {
@@ -96,7 +96,7 @@ describe('MCP Protocol Compat', () => {
     assert.equal(res.jsonrpc, '2.0');
     assert.equal(res.id, 1);
     assert.ok(Array.isArray(res.result.tools));
-    assert.equal(res.result.tools.length, 4);
+    assert.equal(res.result.tools.length, 6);
   });
 
   // --- Notifications ---

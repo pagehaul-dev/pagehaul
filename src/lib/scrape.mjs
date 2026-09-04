@@ -75,7 +75,10 @@ async function scrapeUrl(
   const waf = detectWaf(html);
   const _elapsed = Date.now() - _startMs;
   const result = {
-    content: await formatOutput(html, url, validFormat, { selector }),
+    content: await formatOutput(html, url, validFormat, {
+      selector,
+      scrapeMeta: { tier, waf: waf.detected, elapsed: _elapsed },
+    }),
     tier,
     waf,
     format: validFormat,
