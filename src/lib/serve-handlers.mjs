@@ -28,6 +28,31 @@ import {
   createSemaphore,
 } from './serve-helpers.mjs';
 
+// ─── SSRF GUARD ──────────────────────────────────────────────────────────
+
+/**
+ * Validate URL via SSRF check. Returns early with JSON error if blocked/DNS-failed.
+ * Callers must return the result: `if (await requireValidUrl(url, res)) return;`
+ * @param {string} url
+ * @param {object} res - HTTP response object
+ * @returns {Promise<boolean>} true if blocked (caller should return), false if OK
+ */
+async function requireValidUrl(url, res) {
+  try {
+    if (!(await validateUrl(url))) {
+      jsonRes(res, 400, { ok: false, error: ssrfBlockedError(url), code: 'SSRF_BLOCKED' });
+      return true;
+    }
+  } catch (err) {
+    if (err?.code === DNS_LOOKUP_FAILED) {
+      jsonRes(res, 400, { ok: false, error: ssrfBlockedError(url), code: 'DNS_LOOKUP_FAILED' });
+      return true;
+    }
+    throw err;
+  }
+  return false;
+}
+
 // ─── QUERY PARSER ─────────────────────────────────────────────────────────
 
 /**
@@ -196,25 +221,8 @@ export async function handleScrape(req, res) {
       return jsonError(res, 400, 'Invalid request', err);
     }
 
-    // why: SSRF validation BEFORE cache read — prevents serving cached content for internal URLs
-    // SEC: validateUrl now throws DNS_LOOKUP_FAILED — catch and return clean 400
-    try {
-      if (!(await validateUrl(params.url))) {
-        return jsonRes(res, 400, {
-          ok: false,
-          error: ssrfBlockedError(params.url),
-          code: 'SSRF_BLOCKED',
-        });
-      }
-    } catch (err) {
-      if (err?.code === DNS_LOOKUP_FAILED)
-        return jsonRes(res, 400, {
-          ok: false,
-          error: ssrfBlockedError(params.url),
-          code: 'DNS_LOOKUP_FAILED',
-        });
-      throw err;
-    }
+    // SEC: SSRF validation BEFORE cache read — prevents serving cached content for internal URLs
+    if (await requireValidUrl(params.url, res)) return;
 
     // SEC-AUDIT: per-domain rate check — BEFORE cache and dedup to fail fast
     if (!_checkDomainRate(params.url)) {
@@ -313,24 +321,7 @@ export async function handleExtract(req, res) {
   const extractSpec = query.extract;
   if (!extractSpec) return jsonRes(res, 400, { ok: false, error: 'extract parameter required' });
 
-  // SEC: validateUrl now throws DNS_LOOKUP_FAILED — catch and return clean 400
-  try {
-    if (!(await validateUrl(url))) {
-      return jsonRes(res, 400, {
-        ok: false,
-        error: ssrfBlockedError(url),
-        code: 'SSRF_BLOCKED',
-      });
-    }
-  } catch (err) {
-    if (err?.code === DNS_LOOKUP_FAILED)
-      return jsonRes(res, 400, {
-        ok: false,
-        error: ssrfBlockedError(url),
-        code: 'DNS_LOOKUP_FAILED',
-      });
-    throw err;
-  }
+  if (await requireValidUrl(url, res)) return;
 
   let releaseExtract;
   try {
@@ -381,24 +372,7 @@ export async function handleMap(req, res) {
   const url = query.url;
   if (!url) return jsonRes(res, 400, { ok: false, error: 'url parameter required' });
 
-  // SEC: validateUrl now throws DNS_LOOKUP_FAILED — catch and return clean 400
-  try {
-    if (!(await validateUrl(url))) {
-      return jsonRes(res, 400, {
-        ok: false,
-        error: ssrfBlockedError(url),
-        code: 'SSRF_BLOCKED',
-      });
-    }
-  } catch (err) {
-    if (err?.code === DNS_LOOKUP_FAILED)
-      return jsonRes(res, 400, {
-        ok: false,
-        error: ssrfBlockedError(url),
-        code: 'DNS_LOOKUP_FAILED',
-      });
-    throw err;
-  }
+  if (await requireValidUrl(url, res)) return;
 
   try {
     const rawUrls = await fetchSitemap(url);
@@ -435,24 +409,7 @@ export async function handleCrawl(req, res) {
   const url = query.url;
   if (!url) return jsonRes(res, 400, { ok: false, error: 'url parameter required' });
 
-  // SEC: validateUrl now throws DNS_LOOKUP_FAILED — catch and return clean 400
-  try {
-    if (!(await validateUrl(url))) {
-      return jsonRes(res, 400, {
-        ok: false,
-        error: ssrfBlockedError(url),
-        code: 'SSRF_BLOCKED',
-      });
-    }
-  } catch (err) {
-    if (err?.code === DNS_LOOKUP_FAILED)
-      return jsonRes(res, 400, {
-        ok: false,
-        error: ssrfBlockedError(url),
-        code: 'DNS_LOOKUP_FAILED',
-      });
-    throw err;
-  }
+  if (await requireValidUrl(url, res)) return;
 
   const { normalizeCrawlParams } = await import('./crawl.mjs');
   const { depth, maxPages, delay, throttle, maxConcurrent, checkRobots } =
@@ -557,23 +514,7 @@ export async function handleWatch(req, res, reqUrl) {
       code: 'MISSING_FIELD',
     });
   }
-  try {
-    if (!(await validateUrl(url))) {
-      return jsonRes(res, 400, {
-        ok: false,
-        error: ssrfBlockedError(url),
-        code: 'SSRF_BLOCKED',
-      });
-    }
-  } catch (err) {
-    if (err?.code === DNS_LOOKUP_FAILED)
-      return jsonRes(res, 400, {
-        ok: false,
-        error: ssrfBlockedError(url),
-        code: 'DNS_LOOKUP_FAILED',
-      });
-    throw err;
-  }
+  if (await requireValidUrl(url, res)) return;
   try {
     const { watchUrl } = await import('./watch.mjs');
     const result = await watchUrl(url, {
