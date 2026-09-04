@@ -13,7 +13,6 @@ import { logError } from './cli-utils.mjs';
 
 const WATCH_HASH_DIR = join(homedir(), '.pagehaul', 'watch');
 const WATCH_INTERVAL_DEFAULT = 300_000; // 5 minutes
-const MAX_HASH_ENTRIES = 500; // prevent unbounded disk growth
 
 /**
  * Compute a simple line diff between two strings.

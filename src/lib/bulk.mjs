@@ -6,7 +6,7 @@
 
 import { scrapeUrl } from './scrape.mjs';
 import { validateUrl, redactUrl } from './ssrf.mjs';
-import { PagehaulError, BULK_LIMIT, SSRF_BLOCKED, DNS_LOOKUP_FAILED } from './errors.mjs';
+import { PagehaulError, BULK_LIMIT, DNS_LOOKUP_FAILED } from './errors.mjs';
 
 const MAX_BULK_URLS = 5;
 const MAX_BULK_TIMEOUT_MS = 120_000;

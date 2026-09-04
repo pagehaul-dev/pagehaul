@@ -3,7 +3,6 @@
 // Uses Cloudflare/Google JSON DNS API. DoH endpoint resolved via system DNS (public IP, safe to pin).
 // SECURITY: ALL resolved addresses pass through isBlocked() + DNS_CACHE — same as system DNS path.
 
-import { promises as dns } from 'node:dns';
 import { createLogger } from './logger.mjs';
 
 const _dohLog = createLogger({ module: 'doh' });
