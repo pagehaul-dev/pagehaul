@@ -41,7 +41,7 @@ curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install-
 
 This script verifies the remote HEAD matches a pinned commit before downloading ([read it first](https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install-verified.sh)).
 
-**From source** (requires [Node.js](https://nodejs.org) ≥ 20):
+**From source** (requires [Node.js](https://nodejs.org) ≥ 22.12.0):
 
 ```bash
 git clone https://github.com/pagehaul-dev/pagehaul.git

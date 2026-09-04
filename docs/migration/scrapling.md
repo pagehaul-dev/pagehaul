@@ -55,7 +55,7 @@ curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install-
 # Or from source:
 git clone https://github.com/pagehaul-dev/pagehaul.git
 cd pagehaul/src && npm install && npm link
-# 8 runtime deps, ~50MB disk, Node.js 20+
+# 8 runtime deps, ~50MB disk, Node.js 22+
 ```
 
 ## Side-by-Side Code Examples

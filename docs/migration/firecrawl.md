@@ -56,7 +56,7 @@ curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install-
 # Or from source:
 git clone https://github.com/pagehaul-dev/pagehaul.git
 cd pagehaul/src && npm install && npm link
-# Requires: Node.js 20+, 2.7GB RAM minimum (including OS)
+# Requires: Node.js 22+, 2.7GB RAM minimum (including OS)
 ```
 
 ## Side-by-Side Code Examples
