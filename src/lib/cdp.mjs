@@ -57,5 +57,3 @@ export async function connectCdp(endpoint, _opts = {}) {
     close: () => browser.close(),
   };
 }
-
-export { connectCdp as _connectCdp };
