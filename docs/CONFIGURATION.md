@@ -76,6 +76,10 @@ All environment variables recognized by pagehaul:
 | `CHROMIUM_PATH` | auto | Override auto-detected Chromium/Chrome binary path |
 | `PUPPETEER_EXECUTABLE_PATH` | — | Alternative Chromium path (Puppeteer compat) |
 | `SCRAPER_MAX_TOKENS` | — | Truncate output at ~N tokens (~4 chars/token) |
+| `PAGEHAUL_LLM_KEY` | — | LLM API key (required for `--llm-extract`). Supports OpenAI, Anthropic, Ollama |
+| `PAGEHAUL_LLM_URL` | `https://api.openai.com/v1/chat/completions` | LLM API endpoint URL. For Ollama: `http://localhost:11434/v1/chat/completions` |
+| `PAGEHAUL_LLM_MODEL` | `gpt-4o-mini` | LLM model name to use for extraction |
+| `PAGEHAUL_LLM_PROVIDER` | `openai` | LLM provider: `openai` (SSE streaming) or `anthropic` (non-streaming v1) |
 | `NO_COLOR` | — | Disable ANSI color in CLI output |
 | `PROFILE` | `full` | Install profile: `lite` (HTTP-only) or `full` (with browser) |
 | `PLAYWRIGHT_BROWSERS_PATH` | — | Playwright browser install location |
