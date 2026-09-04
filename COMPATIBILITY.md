@@ -28,7 +28,7 @@
 
 **Guaranteed stable:**
 - **CLI flags:** All documented flags remain functional. Deprecated flags (`--crawl`, `--extract`, `--sitemap`) emit a warning but continue to work.
-- **MCP tool schemas:** Tool names (`scrape`, `crawl`, `extract`, `map`), required parameters, and the JSON-RPC 2.0 response envelope structure are stable. New optional parameters may be added without notice. Existing parameters are never removed or renamed.
+- **MCP tool schemas:** Tool names (`scrape`, `crawl`, `extract`, `map`, `watch`, `bulk_scrape`), required parameters, and the JSON-RPC 2.0 response envelope structure are stable. New optional parameters may be added without notice. Existing parameters are never removed or renamed.
 - **HTTP API:** All endpoint paths (`/`, `/health`, `/scrape`, `/crawl`, `/extract`, `/map`, `/metrics`), query parameter names, and response envelope structure (`{ok, error, code}`) are stable. New optional response fields may be added. Existing fields are never removed or renamed.
 - **Output format:** JSON keys (`url`, `title`, `description`, `content`, `textContent`, `excerpt`, `htmlLength`, `textLength`, `linkCount`, `links`, `metadata`, `tables`), Markdown structure (H1 title, body, Links section), and HTML sanitization behavior are stable. New optional keys may be added.
 - **scrape.config.json:** All documented keys remain functional. Unknown keys are silently ignored (forward compat).
@@ -93,3 +93,9 @@ Environment variables are part of the public contract. Renaming or removing an e
 | `PAGEHAUL_SESSION_TTL_HOURS` | Session TTL | `24` |
 | `PAGEHAUL_SESSION_MAX` | Max session count | `10` |
 | `PAGEHAUL_RATE_MAX` | Max requests per window | `30` |
+| `PAGEHAUL_DNS_OVER_HTTPS` | Enable DNS-over-HTTPS resolution | `0` (disabled) |
+| `PAGEHAUL_LLM_PROVIDER` | LLM provider selection | `openai` |
+| `PAGEHAUL_LLM_URL` | LLM API endpoint URL | (none) |
+| `PAGEHAUL_LLM_KEY` | LLM API key | (none) |
+| `PAGEHAUL_LLM_MODEL` | LLM model name | (provider default) |
+| `PAGEHAUL_SSRF_BYPASS` | Bypass SSRF checks (dev/test only) | `0` (disabled) |

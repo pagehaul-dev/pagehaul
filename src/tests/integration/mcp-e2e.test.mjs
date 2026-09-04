@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // INT-009 to INT-012: MCP full pipeline tests
-// Tests the full MCP flow: initialize → tools/list → tools/call for all 4 tools.
+// Tests the full MCP flow: initialize → tools/list → tools/call for all 6 tools.
 // Network-dependent tests gated behind PAGEHAUL_E2E=1.
 // SSRF and protocol tests run without network.
 

@@ -3,7 +3,7 @@
 /**
  * pagehaul MCP server — Model Context Protocol tools over stdio.
  *
- * Exposes 4 tools (scrape, crawl, extract, map) for LLM agents (Claude, GPT, etc.)
+ * Exposes 6 tools (scrape, crawl, extract, map, watch, bulk_scrape) for LLM agents (Claude, GPT, etc.)
  * via JSON-RPC 2.0 over stdin/stdout (MCP stdio transport).
  *
  * Usage:

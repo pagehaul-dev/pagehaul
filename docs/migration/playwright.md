@@ -15,7 +15,7 @@
 | **Idle RAM** | 200MB+ (always launches browser) | 70-120MB idle |
 | **Boilerplate** | High — launch browser, create context, navigate, extract | Zero — `pagehaul scrape <url>` |
 | **SSRF protection** | None | Full |
-| **MCP server** | 14 tools (separate package) | 4 tools (built-in) |
+| **MCP server** | 14 tools (separate package) | 6 tools (built-in) |
 | **JS rendering** | Always | Only when quality gate fails |
 | **License** | Apache-2.0 | MIT |
 
@@ -180,7 +180,7 @@ pagehaul crawl https://docs.example.com --crawl-depth=2 --crawl-max-pages=10
     }
   }
 }
-// 4 tools, purpose-built for scraping with outputSchema
+// 6 tools, purpose-built for scraping with outputSchema
 ```
 
 ## What You Lose

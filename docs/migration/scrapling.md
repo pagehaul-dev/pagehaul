@@ -16,7 +16,7 @@
 | **SSRF protection** | Limited (`--allowed-host` flag) | Full (DNS + IP + per-hop redirect) |
 | **Tier escalation** | Manual (`get` vs `fetch` vs `stealthy_fetch`) | 4-tier auto (quality-gated) |
 | **Markdown output** | None | Default format |
-| **MCP server** | 10 tools (add-on) | 4 tools (built-in) |
+| **MCP server** | 10 tools (add-on) | 6 tools (built-in) |
 | **Idle RAM** | Python runtime + browser | 70-120MB idle |
 | **License** | BSD-3-Clause | MIT |
 | **Maintenance** | Stalled — no 2026 releases | Active |
@@ -194,7 +194,7 @@ Be honest — scrapling has unique, high-value features:
    - Option B: Keep scrapling for production scrapers that need adaptive tracking
    - Option C: Implement your own fingerprint-based selector matching
 
-6. **Replace MCP setup.** Remove `scrapling-mcp-server`. Add pagehaul MCP config. Test all 4 tools (scrape/crawl/extract/map).
+6. **Replace MCP setup.** Remove `scrapling-mcp-server`. Add pagehaul MCP config. Test all 6 tools (scrape/crawl/extract/map/watch/bulk_scrape).
 
 7. **Test anti-detection.** Run your most-protected target URLs through pagehaul's heavy tier. If pagehaul gets blocked but scrapling doesn't, keep scrapling for those targets.
 

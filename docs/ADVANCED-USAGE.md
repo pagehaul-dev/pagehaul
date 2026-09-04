@@ -208,7 +208,7 @@ MCP (Model Context Protocol) is the open standard for connecting AI agents to to
 }
 ```
 
-The MCP server provides 4 tools: `scrape`, `crawl`, `extract`, and `map`.
+The MCP server provides 6 tools: `scrape`, `crawl`, `extract`, `map`, `watch`, and `bulk_scrape`.
 
 ### Hermes Agent
 ```bash
