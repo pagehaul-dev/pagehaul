@@ -21,7 +21,7 @@ const _cdpLog = createLogger({ module: 'cdp' });
  * @param {boolean} [opts.canvasNoise] - Inject stealth scripts on new contexts
  * @returns {Promise<{browser, contexts: Function, isConnected: Function, close: Function}>}
  */
-export async function connectCdp(endpoint, opts = {}) {
+export async function connectCdp(endpoint, _opts = {}) {
   // SEC: localhost-only — remote CDP endpoints are a security boundary (out of scope)
   if (!endpoint.startsWith('ws://localhost:') && !endpoint.startsWith('ws://127.0.0.1:')) {
     throw new PagehaulError(
