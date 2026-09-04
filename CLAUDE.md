@@ -130,6 +130,32 @@ pagehaul session-list                              # List session directories
 - **Pause/resume uses `_watchState` shared object**: `crawl.mjs` lifts crawl state (`frontier`, `visited`, `results`) to a shared mutable object. SIGINT handler in `scrape.mjs` calls `saveActiveCheckpoint()` which reads `_watchState` and saves via `saveCheckpoint()`. Generator clears `_watchState._active` on completion.
 - **Bulk scrape: sequential, not parallel**: `bulkScrape` in `bulk.mjs` processes URLs sequentially with a 2-slot semaphore. Per-URL `_jar: new Map()` for cookie isolation. `skipThrottle: false` (crawl-like, must throttle). MAX_BULK_URLS = 5, MAX_BULK_TIMEOUT_MS = 120,000. `sem.withLock()` resolves to a release function, not `withLock` callback.
 
+## Environment Variables
+
+All configuration via `process.env`. Never hardcode secrets. See `.env.example` for defaults.
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `PAGEHAUL_PORT` | `7717` | HTTP server port |
+| `PAGEHAUL_HOST` | `127.0.0.1` | Bind address (never 0.0.0.0 without `--host`) |
+| `PAGEHAUL_API_KEY` | — | API key for non-loopback auth (required when host != 127.0.0.1) |
+| `PAGEHAUL_BROWSER` | `auto` | Browser selection: auto\|chromium\|chrome\|firefox\|edge |
+| `PAGEHAUL_COOKIE_JAR_ENABLE` | `1` | Cookie jar for light tier (set 0 for multi-user isolation) |
+| `PAGEHAUL_CACHE_DISABLE` | `0` | Disable disk cache (set 1 for multi-user isolation) |
+| `PAGEHAUL_LIVE` | `0` | Live mode (real-time output) |
+| `PAGEHAUL_AD_BLOCK_DISABLE` | `0` | Disable ad/tracker blocklist |
+| `PAGEHAUL_DNS_OVER_HTTPS` | `0` | DNS-over-HTTPS (opt-in only, never default) |
+| `PAGEHAUL_SSRF_BYPASS` | `0` | Bypass SSRF validation (dev/test only, blocked in production) |
+| `PAGEHAUL_LLM_PROVIDER` | `openai` | LLM provider for extraction: openai \| anthropic |
+| `PAGEHAUL_LLM_KEY` | — | API key for LLM extraction (env var only) |
+| `PAGEHAUL_LLM_MODEL` | — | Model override for LLM extraction |
+| `PAGEHAUL_LLM_URL` | — | Custom LLM API endpoint URL |
+| `PAGEHAUL_SESSION_TTL_HOURS` | `24` | Session TTL in hours (0 = disable age-based sweep) |
+| `PAGEHAUL_SESSION_MAX` | `10` | Max sessions before LRU eviction |
+| `PAGEHAUL_SESSION_SWEEP_ENABLE` | `0` | Enable periodic server sweep |
+| `PAGEHAUL_SESSION_SWEEP_DISABLE` | `0` | Disable CLI sweep |
+| `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT` | `0` | Allow sweep as root |
+
 ## References
 
 - `AGENTS.md` — full architecture, all commands, key files, development practices, emergency protocols, testing coverage (gotchas are vault-only)
