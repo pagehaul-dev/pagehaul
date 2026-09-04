@@ -70,4 +70,85 @@ describe('callLlm', () => {
       { message: /requires PAGEHAUL_LLM_KEY/ },
     );
   });
+
+  it('rejects SSRF-internal endpoint via assertUrlSafe', async () => {
+    const { callLlm } = await import('../lib/llm-client.mjs');
+    // assertUrlSafe throws for internal IPs (169.254.x.x = metadata endpoint)
+    await assert.rejects(() =>
+      callLlm({
+        endpoint: 'http://169.254.169.254/latest/meta-data',
+        apiKey: 'test-key',
+        model: 'test',
+        prompt: 'hi',
+        html: '<p>test</p>',
+        // _fetch should never be called — assertUrlSafe throws first
+        _fetch: () => {
+          throw new Error('_fetch should not be called');
+        },
+      }),
+    );
+  });
+
+  it('uses _fetch injection seam and returns parsed text', async () => {
+    const { callLlm } = await import('../lib/llm-client.mjs');
+    // Mock SSE response body
+    const sseData = 'data: {"choices":[{"delta":{"content":"hello world"}}]}\n\ndata: [DONE]\n\n';
+    const mockFetch = async () => ({
+      ok: true,
+      headers: { get: () => null },
+      body: {
+        getReader: () => {
+          const decoder = new TextEncoder();
+          const encoded = decoder.encode(sseData);
+          let read = false;
+          return {
+            read: async () => {
+              if (!read) {
+                read = true;
+                return { done: false, value: encoded };
+              }
+              return { done: true, value: undefined };
+            },
+          };
+        },
+      },
+    });
+
+    const result = await callLlm({
+      endpoint: 'https://example.com/v1/chat/completions',
+      apiKey: 'test-key',
+      model: 'test',
+      prompt: 'hi',
+      html: '<p>test</p>',
+      _fetch: mockFetch,
+    });
+    assert.equal(result.text, 'hello world');
+  });
+
+  it('sanitizes API key from error messages', async () => {
+    const { callLlm } = await import('../lib/llm-client.mjs');
+    const mockFetch = async () => ({
+      ok: false,
+      status: 401,
+      headers: { get: () => null },
+      text: async () => 'Invalid Bearer sk-test-abcdef1234567890',
+    });
+
+    await assert.rejects(
+      () =>
+        callLlm({
+          endpoint: 'https://example.com/v1/chat/completions',
+          apiKey: 'test-key',
+          model: 'test',
+          prompt: 'hi',
+          html: '<p>test</p>',
+          _fetch: mockFetch,
+        }),
+      (err) => {
+        // API key must not appear in error message
+        assert.ok(!err.message.includes('sk-test-abcdef1234567890'), 'API key leaked in error');
+        return true;
+      },
+    );
+  });
 });

@@ -4,7 +4,7 @@
 // Env vars: PAGEHAUL_LLM_URL, PAGEHAUL_LLM_KEY, PAGEHAUL_LLM_MODEL
 // ponytail: ~100 lines. SSE parser + retry + timeout + error sanitization.
 
-import { redactUrl } from './ssrf.mjs';
+import { redactUrl, assertUrlSafe } from './ssrf.mjs';
 import { PagehaulError, EXTRACTION_FAILED } from './errors.mjs';
 
 const DEFAULT_ENDPOINT = 'https://api.openai.com/v1/chat/completions';
@@ -12,6 +12,68 @@ const DEFAULT_MODEL = 'gpt-4o-mini';
 const MAX_CONTENT_CHARS = 12000;
 const LLM_TIMEOUT_MS = 120_000;
 const MAX_RETRIES = 3;
+
+// Provider detection — operator env only, never prompt-influenced
+const _provider = (process.env.PAGEHAUL_LLM_PROVIDER || 'openai').toLowerCase();
+
+/**
+ * Shape request body for detected provider.
+ * @param {Object} opts
+ * @returns {Object} Request body for the provider's API
+ */
+function _buildRequestBody({ model, messages, schema }) {
+  if (_provider === 'anthropic') {
+    // Anthropic: system goes in top-level field, schema via tools
+    const systemMsg = messages.find((m) => m.role === 'system');
+    const userMsg = messages.filter((m) => m.role !== 'system');
+    const body = { model, messages: userMsg, max_tokens: 4096, stream: false };
+    if (systemMsg) body.system = systemMsg.content;
+    if (schema) {
+      body.tools = [{ name: 'extraction', input_schema: schema }];
+      body.tool_choice = { type: 'tool', name: 'extraction' };
+    }
+    return body;
+  }
+  // OpenAI-compatible (default)
+  const body = { model, messages, stream: true };
+  if (schema) {
+    body.response_format = { type: 'json_schema', json_schema: { name: 'extraction', schema } };
+  }
+  return body;
+}
+
+/**
+ * Build headers for detected provider.
+ * @param {string} apiKey
+ * @returns {Object}
+ */
+function _buildHeaders(apiKey) {
+  if (_provider === 'anthropic') {
+    return {
+      'Content-Type': 'application/json',
+      'x-api-key': apiKey,
+      'anthropic-version': '2023-06-01',
+    };
+  }
+  return { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` };
+}
+
+/**
+ * Parse response from detected provider.
+ * @param {Response} res
+ * @returns {Promise<{ text: string, usage: Object }>}
+ */
+async function _parseResponse(res) {
+  if (_provider === 'anthropic') {
+    const json = await res.json();
+    const text = json.content?.[0]?.text || '';
+    const usage = json.usage || {};
+    return { text, usage };
+  }
+  // OpenAI — SSE stream
+  const text = await _parseSseStream(res.body);
+  return { text, usage: {} };
+}
 
 /**
  * Build LLM config from env vars. Called once per request.
@@ -82,7 +144,15 @@ async function _parseSseStream(body) {
  * @param {Object} [opts.schema] - JSON Schema for structured output
  * @returns {Promise<{ text: string, usage: Object }>}
  */
-export async function callLlm({ endpoint, apiKey, model, prompt, html, schema }) {
+export async function callLlm({
+  endpoint,
+  apiKey,
+  model,
+  prompt,
+  html,
+  schema,
+  _fetch = globalThis.fetch,
+}) {
   if (!apiKey) {
     throw new PagehaulError(EXTRACTION_FAILED, 'LLM extraction requires PAGEHAUL_LLM_KEY env var', {
       suggestion: 'Set PAGEHAUL_LLM_KEY to your API key',
@@ -101,30 +171,26 @@ export async function callLlm({ endpoint, apiKey, model, prompt, html, schema })
     },
   ];
 
-  const body = { model, messages, stream: true };
-  if (schema) {
-    body.response_format = { type: 'json_schema', json_schema: { name: 'extraction', schema } };
-  }
+  const body = _buildRequestBody({ model, messages, schema });
 
   // Log every LLM call for audit trail (data exfiltration detection)
   process.stderr.write(`[llm-extract] POST ${redactUrl(endpoint)} model=${model}\n`);
 
+  // SSRF: validate endpoint before any fetch attempts
+  await assertUrlSafe(endpoint);
+
   let lastError;
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     try {
-      const res = await fetch(endpoint, {
+      const res = await _fetch(endpoint, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${apiKey}`,
-        },
+        headers: _buildHeaders(apiKey),
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
       });
 
       if (res.ok) {
-        const text = await _parseSseStream(res.body);
-        return { text, usage: {} };
+        return await _parseResponse(res);
       }
 
       // Retry on 429 (rate limit) and 5xx (transient)

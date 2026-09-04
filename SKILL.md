@@ -83,10 +83,11 @@ extract(url, spec | preset)
 | `url` | string | *required* | |
 | `spec` | `field=selector\|attr` comma-separated | — | e.g. `"title=h1\|text,price=.price\|text"` |
 | `preset` | `article` · `product` · `metadata` | — | Overrides `spec` if provided |
+| `llmExtract` | `true` · `false` | `false` | Enable LLM fallback when CSS matches nothing (requires `PAGEHAUL_LLM_KEY`) |
 
 **At least one of `spec` or `preset` is required.** If neither is provided, the tool returns an error.
 
-**Spec format:** `fieldName=cssSelector|attribute`. Use `text` as attribute for inner text. Comma-separate multiple fields.
+**Spec format:** `fieldName=cssSelector|attribute`. Use `text` as attribute for inner text. Comma-separate multiple fields. For LLM extraction, use `|llm:<prompt>` instead of `|attr` — e.g. `"summary=body|llm:summarize in 2 sentences"`. LLM prompts are forwarded as JSON Schema descriptions for higher accuracy.
 
 **Output:** `fields` (keyed by field name, each with value/selector/offset), `meta` (url, fieldCount).
 
