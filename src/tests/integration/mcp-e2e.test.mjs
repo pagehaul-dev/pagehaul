@@ -26,15 +26,15 @@ describe('INT-009: MCP full pipeline — initialize', () => {
 // ─── tools/list ──────────────────────────────────────────────────────────────
 
 describe('INT-009: MCP full pipeline — tools/list', () => {
-  it('returns all 4 tools with correct names', async () => {
+  it('returns all 6 tools with correct names', async () => {
     const res = await handleRequest({ jsonrpc: '2.0', method: 'tools/list', id: 2 });
     const parsed = JSON.parse(res);
     assert.ok(parsed.result, 'should have result');
     assert.ok(Array.isArray(parsed.result.tools), 'should have tools array');
-    assert.equal(parsed.result.tools.length, 4, 'should have 4 tools');
+    assert.equal(parsed.result.tools.length, 6, 'should have 6 tools');
 
     const names = parsed.result.tools.map((t) => t.name);
-    assert.deepEqual(names, ['scrape', 'crawl', 'extract', 'map']);
+    assert.deepEqual(names, ['scrape', 'crawl', 'extract', 'map', 'watch', 'bulk_scrape']);
   });
 
   it('each tool has required inputSchema', async () => {

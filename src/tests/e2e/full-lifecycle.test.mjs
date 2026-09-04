@@ -76,7 +76,7 @@ describe('E2E-002: AI agent MCP roundtrip', () => {
     handleRequest = mcp.handleRequest;
   });
 
-  it('lists 4 tools (no network needed)', async () => {
+  it('lists 6 tools (no network needed)', async () => {
     const raw = await handleRequest({
       jsonrpc: '2.0',
       method: 'tools/list',
@@ -84,9 +84,9 @@ describe('E2E-002: AI agent MCP roundtrip', () => {
     });
     const list = JSON.parse(raw);
     assert.ok(list.result, 'Response should have a result property');
-    assert.equal(list.result.tools.length, 4, 'Should list exactly 4 tools');
+    assert.equal(list.result.tools.length, 6, 'Should list exactly 6 tools');
     const names = list.result.tools.map((t) => t.name).sort();
-    assert.deepEqual(names, ['crawl', 'extract', 'map', 'scrape']);
+    assert.deepEqual(names, ['bulk_scrape', 'crawl', 'extract', 'map', 'scrape', 'watch']);
   });
 
   itIfE2E('scrapes a URL via MCP scrape tool', async () => {

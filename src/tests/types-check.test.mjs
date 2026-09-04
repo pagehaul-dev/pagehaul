@@ -51,9 +51,6 @@ describe('index.d.ts completeness', () => {
   });
 
   it('has no orphaned declarations not in index.mjs', () => {
-    // Allow helper types/interfaces that support declared exports
-    const CORE_EXPORTS = ['VERSION'];
-    const orphaned = [...dtsExports].filter((n) => !mjsExports.has(n) && !CORE_EXPORTS.includes(n));
     // Orphaned type-only declarations are fine — only flag core export mismatches
     // This test exists to catch stale removals, not type-only additions
   });

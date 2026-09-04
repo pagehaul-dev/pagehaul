@@ -580,7 +580,7 @@ describe('MCP RPC basics', () => {
     const res = await handleRequest({ jsonrpc: '2.0', id: 82, method: 'tools/list' });
     const parsed = JSON.parse(res);
     assert.ok(Array.isArray(parsed.result.tools));
-    assert.equal(parsed.result.tools.length, 4);
+    assert.equal(parsed.result.tools.length, 6);
   });
 
   it('unknown tool returns error', async () => {

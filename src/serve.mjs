@@ -24,6 +24,7 @@ import {
   handleCrawl,
   handleExtract,
   handleMap,
+  handleWatch,
   getActiveCount,
 } from './lib/serve-handlers.mjs';
 import { handleMetricsResponse } from './lib/metrics.mjs';
@@ -80,6 +81,10 @@ async function handleRequest(req, res) {
   if (path === '/crawl') return handleCrawl(req, res);
   if (path === '/extract') return handleExtract(req, res);
   if (path === '/map') return handleMap(req, res);
+  if (path === '/watch') {
+    const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    return handleWatch(req, res, reqUrl);
+  }
 
   jsonRes(res, 404, { ok: false, error: `Unknown endpoint: ${path}` });
 }
@@ -154,6 +159,7 @@ export async function startServer({ port = 7717, host } = {}) {
       console.error(`  GET http://localhost:${port}/scrape?url=<url>`);
       console.error(`  GET http://localhost:${port}/crawl?url=<url>&depth=2&maxPages=50`);
       console.error(`  GET http://localhost:${port}/extract?url=<url>&extract=<spec>`);
+      console.error(`  GET http://localhost:${port}/watch?url=<url>&selector=<css>`);
       console.error(`  GET http://localhost:${port}/health`);
       console.error(`  Ctrl+C to stop`);
       // why: opt-in periodic sweep — PAGEHAUL_SESSION_SWEEP_ENABLE=1 required.
