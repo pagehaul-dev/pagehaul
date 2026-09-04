@@ -28,6 +28,53 @@ const MEMORY_STOP_MB = 400;
 
 // SEC: track active browser-tier crawls across concurrent requests for memory estimation
 // Each Chromium instance uses ~200-350MB; this counter enables cross-crawl OOM prevention
+
+// ─── SHARED STATE FOR SIGINT CHECKPOINT SAVE ──────────────────────────────────
+// Crawl state is lifted to a shared object so the SIGINT handler in scrape.mjs
+// can access it mid-await and save a checkpoint on Ctrl+C.
+// Pattern: same as _crawlState in browser.mjs for memory tracking.
+/** @type {{ frontier: object[]|null, visited: Set|null, results: object[]|null, seedUrl: string|null, cpPath: string|null, checkpoint: boolean, checkpointInterval: number, maxDepth: number, maxPages: number, pagesFetched: number, _active: boolean }} */
+const _watchState = {
+  frontier: null,
+  visited: null,
+  results: null,
+  seedUrl: null,
+  cpPath: null,
+  checkpoint: false,
+  checkpointInterval: 10,
+  maxDepth: 2,
+  maxPages: 50,
+  pagesFetched: 0,
+  _active: false,
+};
+
+/**
+ * Get current crawl state for SIGINT checkpoint save.
+ * Returns the shared mutable _watchState — caller must check _active before saving.
+ */
+export function getWatchState() {
+  return _watchState;
+}
+
+/**
+ * Save checkpoint for the currently active crawl (called from SIGINT handler).
+ * No-op if no crawl is active or checkpointing is disabled.
+ */
+export function saveActiveCheckpoint() {
+  if (!_watchState._active || !_watchState.checkpoint || !_watchState.cpPath) return false;
+  if (!_watchState.frontier || !_watchState.visited) return false;
+  _saveCheckpointState(
+    _watchState.cpPath,
+    _watchState.frontier,
+    _watchState.visited,
+    _watchState.results || [],
+    _watchState.seedUrl,
+    _watchState.maxDepth,
+    _watchState.maxPages,
+    _watchState.pagesFetched,
+  );
+  return true;
+}
 let activeBrowserCrawls = 0;
 
 const _defaultLog = createLogger({ module: 'crawl' });
@@ -284,6 +331,7 @@ function _saveCheckpointState(
     })),
     visited: [...visited],
     results,
+    pagesFetched,
     meta: { seedUrl, maxDepth, maxPages, pagesFetched },
   });
 }
@@ -417,6 +465,16 @@ export async function* crawl(seedUrl, opts = {}) {
     cpPath = opts.checkpointPath;
   }
 
+  // Lift state to shared object for SIGINT checkpoint save (Task 4)
+  _watchState._active = true;
+  _watchState.seedUrl = seedUrl;
+  _watchState.cpPath = cpPath;
+  _watchState.checkpoint = !!checkpoint;
+  _watchState.checkpointInterval = checkpointInterval;
+  _watchState.maxDepth = maxDepth;
+  _watchState.maxPages = maxPages;
+  _watchState.pagesFetched = 0;
+
   if (cpPath) {
     const restored = loadCheckpoint(cpPath);
     if (restored) {
@@ -442,6 +500,12 @@ export async function* crawl(seedUrl, opts = {}) {
   visited.add(norm(seedUrl));
 
   while (frontier.length > 0 && pagesFetched < maxPages) {
+    // Lift state to shared object for SIGINT checkpoint save (Task 4)
+    _watchState.frontier = frontier;
+    _watchState.visited = visited;
+    _watchState.results = results;
+    _watchState.pagesFetched = pagesFetched;
+
     // why: safety ceiling — prevents unbounded memory growth from dedup set on link-heavy sites
     if (visited.size > 50000) {
       log('[crawl] dedup ceiling reached (50K unique URLs), stopping discovery');
@@ -637,4 +701,10 @@ export async function* crawl(seedUrl, opts = {}) {
     );
     log(`[checkpoint] final save at page ${pagesFetched} — frontier=${frontier.length}`);
   }
+
+  // Clear shared state — crawl is no longer active
+  _watchState._active = false;
+  _watchState.frontier = null;
+  _watchState.visited = null;
+  _watchState.results = null;
 }
