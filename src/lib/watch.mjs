@@ -88,7 +88,7 @@ async function saveHash(url, hash, content) {
  */
 export async function watchUrl(url, opts = {}) {
   const { format = 'markdown', selector, timeout } = opts;
-  const content = await scrapeUrl(url, 'auto', format, {
+  const { content } = await scrapeUrl(url, 'auto', format, {
     selector,
     _jar: new Map(),
     skipThrottle: true,

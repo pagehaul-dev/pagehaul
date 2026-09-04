@@ -36,6 +36,9 @@ export {
 } from './errors.mjs'; // Public API — 16 of 28 error codes; rest are internal
 export { VERSION } from './version.mjs';
 export { bulkScrape } from './bulk.mjs';
+export { watchUrl } from './watch.mjs';
+export { connectCdp } from './cdp.mjs';
+export { resolveViaDoH } from './doh.mjs';
 
 // why: scrapeUrl is the shared orchestration function used by MCP and HTTP — re-export for library consumers
 // who want the full scrape pipeline without starting a server.

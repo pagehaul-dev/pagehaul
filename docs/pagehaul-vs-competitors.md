@@ -10,7 +10,7 @@
 | **License** | MIT | AGPL-3.0 | Apache-2.0 | AGPL-3.0 | BSD-3 |
 | **Language** | Node.js | TypeScript/Python | Python | TypeScript | Python |
 | **Runtime deps** | 8 | 76 | 34 | ~10 | ~20 |
-| **MCP Server** | ✅ 4 tools (stdio) | ✅ 26 tools (SSE/HTTP) | ❌ | ✅ 8 tools (stdio) | ❌ |
+| **MCP Server** | ✅ 6 tools (stdio) | ✅ 26 tools (SSE/HTTP) | ❌ | ✅ 8 tools (stdio) | ❌ |
 | **SSRF Protection** | ✅ Full (DNS+IP+redirect) | ❌ | ❌ | ✅ Full | ❌ |
 | **4-tier Escalation** | ✅ HTTP→browser, quality-gated | ❌ (per-request) | ❌ | ❌ | ❌ |
 | **Idle RAM** | ~70-120MB | 200MB+ / cloud | 200MB+ | ~6MB | 200MB+ |

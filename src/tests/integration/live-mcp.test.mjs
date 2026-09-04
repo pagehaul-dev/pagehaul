@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// Task 5: MCP entry point tests — all 4 tools, concurrency, prompt injection.
+// Task 5: MCP entry point tests — all 6 tools, concurrency, prompt injection.
 // Spawns real MCP child processes over stdio (no mocking).
 // Gated behind PAGEHAUL_LIVE=1 — requires network access and spawns processes.
 

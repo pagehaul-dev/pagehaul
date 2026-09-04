@@ -1,6 +1,6 @@
 # API Reference — pagehaul
 
-Import from `pagehaul` for programmatic use (12 export statements (33 named symbols)):
+Import from `pagehaul` for programmatic use (15 export statements (36 named symbols)):
 
 ```js
 import {
@@ -12,6 +12,7 @@ import {
   fetchAndExtract,
   extractStructured,
   parseExtractSpec,
+  llmExtract,
   validateUrl,
   redactUrl,
   stripUrlCredentials,
@@ -20,9 +21,14 @@ import {
   fetchSitemap,
   detectWaf,
   getRetryCount,
+  bulkScrape,
+  watchUrl,
+  connectCdp,
+  resolveViaDoH,
   VERSION,
   PagehaulError,
   SSRF_BLOCKED,
+  BULK_LIMIT,
 } from "pagehaul";
 ```
 
@@ -221,6 +227,7 @@ try {
 | `MEMORY_LIMIT` | Memory budget exceeded | DOM too large, RSS limit hit |
 | `EXTRACTION_FAILED` | Structured extraction failed | CSS selector mismatch, invalid spec |
 | `PATH_TRAVERSAL` | File path outside safe boundary | Attempted write outside cwd/homedir |
+| `BULK_LIMIT` | Too many URLs in bulk request | Max 5 URLs per bulk call |
 
 **Internal codes** (thrown by pagehaul but not exported — check `e.code` string comparison):
 

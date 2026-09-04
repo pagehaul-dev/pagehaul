@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 /**
- * MCP happy-path tool tests — all 4 tools with valid inputs.
+ * MCP happy-path tool tests — all 6 tools with valid inputs.
  * Separate file because mock.module() must run before import,
  * and this file's mocks conflict with the error-path tests in mcp.test.mjs.
  */

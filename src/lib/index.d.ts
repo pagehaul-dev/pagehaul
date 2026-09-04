@@ -314,6 +314,59 @@ export function bulkScrape(
   opts?: BulkScrapeOpts,
 ): Promise<BulkScrapeResult>;
 
+// ─── WATCH ──────────────────────────────────────────────────────────────────
+
+export interface WatchOpts {
+  /** Output format (default: 'markdown') */
+  format?: Format;
+  /** CSS selector to scope content */
+  selector?: string;
+  /** Request timeout in ms */
+  timeout?: number;
+}
+
+export interface WatchResult {
+  changed: boolean;
+  hash: string;
+  previousHash: string | null;
+  timestamp: string;
+  diff?: Array<{ type: 'added' | 'removed' | 'context'; line: string }>;
+}
+
+/**
+ * Single-shot content change detection. Scrapes a URL, compares hash
+ * against previous check, optionally returns a line diff.
+ */
+export function watchUrl(url: string, opts?: WatchOpts): Promise<WatchResult>;
+
+// ─── CDP ────────────────────────────────────────────────────────────────────
+
+export interface CdpOpts {
+  /** Browser context options (viewport, cookies, etc.) */
+  browserContextOptions?: Record<string, unknown>;
+  /** Per-request cookie jar */
+  _jar?: Map<string, string>;
+}
+
+/**
+ * Connect to a running browser via Chrome DevTools Protocol.
+ * Returns a browser instance managed by Playwright.
+ * CDP connections are localhost-only (SSRF enforced).
+ */
+export function connectCdp(
+  endpoint: string,
+  opts?: CdpOpts,
+): Promise<{ browser: unknown; context: unknown }>;
+
+// ─── DNS OVER HTTPS ─────────────────────────────────────────────────────────
+
+/**
+ * Resolve a hostname via DNS-over-HTTPS (Cloudflare).
+ * Returns an array of resolved IP addresses.
+ * Opt-in only: requires PAGEHAUL_DNS_OVER_HTTPS=1.
+ */
+export function resolveViaDoH(hostname: string): Promise<string[]>;
+
 // ─── ERRORS ─────────────────────────────────────────────────────────────────
 
 export class PagehaulError extends Error {
