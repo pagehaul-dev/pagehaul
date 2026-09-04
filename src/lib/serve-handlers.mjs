@@ -345,10 +345,16 @@ export async function handleExtract(req, res) {
   try {
     // SEC: wall-clock deadline — /extract has no natural timeout ceiling.
     const EXTRACT_DEADLINE_MS = 60_000;
+    if (query['llm-extract'] === 'true') {
+      createLogger({ module: 'serve' }).warn(
+        `LLM extraction requested — adds latency and cost (url: ${redactUrl(url)})`,
+      );
+    }
     const result = await Promise.race([
       fetchAndExtract(url, extractSpec, {
         timeout: Math.min(Number(query.timeout) || 15000, 60000),
         _jar: new Map(),
+        llmExtract: query['llm-extract'] === 'true',
       }),
       new Promise((_, reject) =>
         setTimeout(
