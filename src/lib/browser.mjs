@@ -2,6 +2,8 @@
 // ─── BROWSER MODULE ─────────────────────────────────────────────────────────
 // Tier 2: Chromium + stealth, memory-optimized (~200MB RAM)
 // Tier 3: Chromium full, networkidle wait (~350MB RAM)
+// ponytail: 1075 lines, above 800 ceiling — split when warm pool / circuit
+// breaker / admission control have distinct feature demand
 
 import { createRequire } from 'node:module';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
