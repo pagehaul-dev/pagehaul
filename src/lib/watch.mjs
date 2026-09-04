@@ -132,11 +132,15 @@ export async function watchLoop(url, opts = {}) {
   const timer = setInterval(check, interval);
   // ponytail: keep alive — timer is unref'd implicitly by SIGINT handler
   await new Promise((resolve) => {
-    process.on('SIGINT', () => {
-      clearInterval(timer);
-      logError('[watch] stopped');
-      resolve();
-    });
+    process.on(
+      'SIGINT',
+      () => {
+        clearInterval(timer);
+        logError('[watch] stopped');
+        resolve();
+      },
+      { once: true },
+    );
   });
 }
 
