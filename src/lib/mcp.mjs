@@ -449,7 +449,19 @@ const _mcpError = (action, redacted, err) => {
 };
 
 async function _ssrfGuard(url, id) {
-  if (await validateUrl(url)) return null;
+  try {
+    if (await validateUrl(url)) return null;
+  } catch (err) {
+    if (err?.code === 'DNS_LOOKUP_FAILED') {
+      return rpcResult(id, {
+        content: [
+          { type: 'text', text: `DNS_LOOKUP_FAILED: DNS resolution failed — ${redactUrl(url)}` },
+        ],
+        isError: true,
+      });
+    }
+    throw err;
+  }
   return rpcResult(id, {
     content: [
       { type: 'text', text: `SSRF_BLOCKED: URL blocked by SSRF protection — ${redactUrl(url)}` },
