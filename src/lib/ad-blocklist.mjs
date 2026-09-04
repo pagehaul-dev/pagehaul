@@ -23,7 +23,7 @@ async function _loadDomains() {
   return _domains;
 }
 
-export const AD_TRACKER_DOMAINS = {
+const AD_TRACKER_DOMAINS = {
   get size() {
     return _domains ? _domains.size : 0;
   },
