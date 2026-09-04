@@ -1,5 +1,33 @@
 version: 2
 
-# Renovate is the primary dependency updater (renovate.json).
-# Dependabot disabled — running both creates duplicate PRs and conflicting lockfile edits.
-# If migrating away from Renovate, re-enable this file and delete renovate.json.
+updates:
+  - package-ecosystem: "npm"
+    directory: "/src"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "dependencies"
+    commit-message:
+      prefix: "chore(deps):"
+    groups:
+      production:
+        patterns: ["*"]
+        dependency-type: "production"
+      development:
+        patterns: ["*"]
+        dependency-type: "development"
+    open-pull-requests-limit: 10
+
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+      day: "monday"
+    labels:
+      - "ci"
+    commit-message:
+      prefix: "chore(ci):"
+    groups:
+      all-actions:
+        patterns: ["*"]
