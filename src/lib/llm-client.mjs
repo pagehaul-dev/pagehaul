@@ -82,7 +82,15 @@ async function _parseSseStream(body) {
  * @param {Object} [opts.schema] - JSON Schema for structured output
  * @returns {Promise<{ text: string, usage: Object }>}
  */
-export async function callLlm({ endpoint, apiKey, model, prompt, html, schema }) {
+export async function callLlm({
+  endpoint,
+  apiKey,
+  model,
+  prompt,
+  html,
+  schema,
+  _fetch = globalThis.fetch,
+}) {
   if (!apiKey) {
     throw new PagehaulError(EXTRACTION_FAILED, 'LLM extraction requires PAGEHAUL_LLM_KEY env var', {
       suggestion: 'Set PAGEHAUL_LLM_KEY to your API key',
@@ -115,7 +123,7 @@ export async function callLlm({ endpoint, apiKey, model, prompt, html, schema })
   let lastError;
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
     try {
-      const res = await fetch(endpoint, {
+      const res = await _fetch(endpoint, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
