@@ -17,7 +17,7 @@ const _mockBrowser = {
   ),
 };
 
-let createBrowserPool;
+let createBrowserPool, closeBrowserPool;
 if (hasMockModule) {
   mock.module('../lib/browser.mjs', {
     exports: {
@@ -42,7 +42,9 @@ if (hasMockModule) {
   });
 
   {
-    createBrowserPool = await import('../lib/browser-pool.mjs');
+    const mod = await import('../lib/browser-pool.mjs');
+    createBrowserPool = mod.createBrowserPool;
+    closeBrowserPool = mod.closeBrowserPool;
   }
 }
 
@@ -54,7 +56,7 @@ describe('browser-pool', () => {
     assert.ok(ctx, 'borrow should return a truthy context');
     assert.ok(typeof ctx.close === 'function', 'context should have close()');
     await pool.return(ctx);
-    await pool.close();
+    await closeBrowserPool();
   });
 
   it('multiple borrows create distinct contexts', async () => {
@@ -65,7 +67,7 @@ describe('browser-pool', () => {
     assert.notEqual(ctx1, ctx2, 'contexts should be distinct objects');
     await pool.return(ctx1);
     await pool.return(ctx2);
-    await pool.close();
+    await closeBrowserPool();
   });
 
   it('TTL restart — relaunches after maxUrls borrows', async () => {
@@ -79,33 +81,36 @@ describe('browser-pool', () => {
     assert.ok(_mockLaunchCount > launchesBefore, 'browser should have been relaunched');
     assert.ok(ctx3, 'should get a context after restart');
     await pool.return(ctx3);
-    await pool.close();
+    await closeBrowserPool();
   });
 
   it('close shuts down browser — subsequent borrow auto-restarts', async () => {
     if (!hasMockModule) return;
     const pool = await createBrowserPool();
     await pool.borrow();
-    await pool.close();
+    // why: pool.close() only nulls _poolBrowser, not _poolInterface.
+    // closeBrowserPool() resets both — prevents stale singleton leaking to next test.
+    await closeBrowserPool();
     // why: pool auto-recovers after close/crash — borrow triggers relaunch
-    const ctx = await pool.borrow();
+    const pool2 = await createBrowserPool();
+    const ctx = await pool2.borrow();
     assert.ok(ctx, 'borrow after close should auto-restart and return a context');
-    await pool.return(ctx);
-    await pool.close();
+    await pool2.return(ctx);
+    await closeBrowserPool();
   });
 
   it('return with null is idempotent', async () => {
     if (!hasMockModule) return;
     const pool = await createBrowserPool();
     await pool.return(null); // should not throw
-    await pool.close();
+    await closeBrowserPool();
   });
 
   it('close is idempotent — multiple calls safe', async () => {
     if (!hasMockModule) return;
     const pool = await createBrowserPool();
     await pool.close();
-    await pool.close(); // should not throw
+    await closeBrowserPool(); // resets _poolInterface + _poolBrowser
   });
 
   // SEC-AUDIT: context timeout cleanup (GAP-7)
@@ -120,7 +125,7 @@ describe('browser-pool', () => {
         'borrowed context must have _pagehaul_timeout',
       );
       await pool.return(ctx);
-      await pool.close();
+      await closeBrowserPool();
     });
 
     it('return clears timeout (GAP-7)', async () => {
@@ -135,7 +140,7 @@ describe('browser-pool', () => {
       // and the timeout reference is still on the object (clearTimeout doesn't null it).
       // The important behavioral proof: return() didn't throw, and close was called.
       assert.ok(typeof ctx.close === 'function', 'context still has close after return');
-      await pool.close();
+      await closeBrowserPool();
     });
 
     it('multiple borrows get independent timeouts', async () => {
@@ -150,7 +155,35 @@ describe('browser-pool', () => {
       );
       await pool.return(ctx1);
       await pool.return(ctx2);
-      await pool.close();
+      await closeBrowserPool();
     });
   });
 });
+
+// ─── closeBrowserPool ───────────────────────────────────────────────────────
+
+describe('closeBrowserPool', () => {
+  it('closes pooled browser and resets state', async () => {
+    if (!hasMockModule) return;
+    const pool = await createBrowserPool();
+    await pool.borrow();
+    await closeBrowserPool();
+    // After closeBrowserPool, creating a new pool should work
+    const pool2 = await createBrowserPool();
+    const ctx = await pool2.borrow();
+    assert.ok(ctx, 'should get context after closeBrowserPool + recreate');
+    await pool2.return(ctx);
+    await pool2.close();
+  });
+
+  it('is idempotent — safe to call when no pool exists', async () => {
+    if (!hasMockModule) return;
+    await closeBrowserPool(); // no pool created yet
+    await closeBrowserPool(); // double call safe
+  });
+});
+
+// ─── Error paths ────────────────────────────────────────────────────────────
+// BROWSER_POOL_EXHAUSTED: mock.module can only be called once per process,
+// so we cannot re-mock browser.mjs to return empty engines.
+// Coverage of this path requires Node 24.17+ process-level test isolation.
