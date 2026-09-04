@@ -435,3 +435,176 @@ describe('resolveTier', () => {
     assert.equal(idx, 0);
   });
 });
+
+// ─── CF Turnstile retry (lines 139-176) ────────────────────────────────────
+
+describe('autoEscalate CF Turnstile retry', () => {
+  it('retries once on Cloudflare Turnstile CAPTCHA then returns html', async () => {
+    if (!hasMockModule) return;
+    reset();
+    let qualityCall = 0;
+    assessContentQuality.mock.mockImplementation(() => {
+      qualityCall++;
+      if (qualityCall === 1)
+        return {
+          qualityPassed: false,
+          hasRealContent: false,
+          captchaDetected: true,
+          captchaType: 'Cloudflare Turnstile',
+          contentScore: 5,
+        };
+      // retry call: also fails quality
+      return {
+        qualityPassed: false,
+        hasRealContent: false,
+        captchaDetected: true,
+        captchaType: 'Cloudflare Turnstile',
+        contentScore: 5,
+      };
+    });
+    // Mock withRetry to skip the 5s sleep by returning immediately
+    _withRetry.mock.mockImplementation((fn) => fn());
+    const html = await autoEscalate('https://example.com');
+    assert.ok(html.includes('Good content'), 'should return html even after CF retry fails');
+  });
+
+  it('CF retry succeeds on second attempt', async () => {
+    if (!hasMockModule) return;
+    reset();
+    let qualityCall = 0;
+    assessContentQuality.mock.mockImplementation(() => {
+      qualityCall++;
+      if (qualityCall === 1)
+        return {
+          qualityPassed: false,
+          hasRealContent: false,
+          captchaDetected: true,
+          captchaType: 'Cloudflare Turnstile',
+          contentScore: 5,
+        };
+      // retry call: passes quality
+      return { qualityPassed: true, hasRealContent: true, contentScore: 80 };
+    });
+    _withRetry.mock.mockImplementation((fn) => fn());
+    const html = await autoEscalate('https://example.com');
+    assert.ok(html.includes('Good content'));
+  });
+});
+
+// ─── HTTP 403/429 jump to browser tier (lines 184-197) ─────────────────────
+
+describe('autoEscalate HTTP 403/429 escalation', () => {
+  it('jumps to browser tier on HTTP 403', async () => {
+    if (!hasMockModule) return;
+    reset();
+    fetchUltraLight.mock.mockImplementation(() => {
+      throw new Error('HTTP 403 Forbidden');
+    });
+    fetchLight.mock.mockImplementation(() => {
+      throw new Error('HTTP 403 Forbidden');
+    });
+    assessContentQuality.mock.mockImplementation(() => ({
+      qualityPassed: true,
+      hasRealContent: true,
+    }));
+    const html = await autoEscalate('https://example.com');
+    assert.ok(html.includes('Good content'));
+    assert.equal(launchBrowser.mock.callCount(), 1, 'should jump to browser tier');
+  });
+
+  it('jumps to browser tier on HTTP 429', async () => {
+    if (!hasMockModule) return;
+    reset();
+    fetchUltraLight.mock.mockImplementation(() => {
+      throw new Error('HTTP 429 Too Many Requests');
+    });
+    fetchLight.mock.mockImplementation(() => {
+      throw new Error('HTTP 429 Too Many Requests');
+    });
+    assessContentQuality.mock.mockImplementation(() => ({
+      qualityPassed: true,
+      hasRealContent: true,
+    }));
+    const html = await autoEscalate('https://example.com');
+    assert.ok(html.includes('Good content'));
+    assert.equal(launchBrowser.mock.callCount(), 1);
+  });
+});
+
+// ─── Memory gate graceful degradation (lines 91-100) ───────────────────────
+
+describe('autoEscalate memory pressure degradation', () => {
+  it('returns degraded HTTP result when browser blocked and HTTP content exists', async () => {
+    if (!hasMockModule) return;
+    reset();
+    fetchUltraLight.mock.mockImplementation(() => '<html><body>degraded</body></html>');
+    fetchLight.mock.mockImplementation(() => '<html><body>degraded</body></html>');
+    canAdmitBrowser.mock.mockImplementation(() => false);
+    assessContentQuality.mock.mockImplementation(() => ({
+      qualityPassed: false,
+      hasRealContent: false,
+      contentScore: 5,
+    }));
+    const html = await autoEscalate('https://example.com');
+    assert.ok(html.includes('degraded'), 'should return degraded HTTP result');
+  });
+});
+
+// ─── _raceWithBalanced (lines 211-278) ─────────────────────────────────────
+
+describe('autoEscalate speculative tier racing', () => {
+  it('light wins race when it returns quickly with good content', async () => {
+    if (!hasMockModule) return;
+    reset();
+    // Mock _withRetry to resolve the light fetch immediately
+    _withRetry.mock.mockImplementation((fn) => fn());
+    // Light tier returns good content
+    fetchLight.mock.mockImplementation(() => '<html><body>light won</body></html>');
+    assessContentQuality.mock.mockImplementation(() => ({
+      qualityPassed: true,
+      hasRealContent: true,
+      contentScore: 80,
+    }));
+    detectWaf.mock.mockImplementation(() => null);
+    const html = await autoEscalate('https://example.com');
+    assert.ok(html.includes('light won'), 'light should win the race');
+  });
+
+  it('balanced wins race when light returns WAF/SPA content', async () => {
+    if (!hasMockModule) return;
+    reset();
+    // _withRetry: light returns WAF content, balanced returns good content
+    let retryCall = 0;
+    _withRetry.mock.mockImplementation((fn, tier) => {
+      retryCall++;
+      if (tier === 'light') return fn();
+      return fn();
+    });
+    fetchLight.mock.mockImplementation(() => '<html><body>WAF page</body></html>');
+    launchBrowser.mock.mockImplementation(() => '<html><body>balanced rendered</body></html>');
+    let qualityCall = 0;
+    assessContentQuality.mock.mockImplementation(() => {
+      qualityCall++;
+      if (qualityCall <= 1) {
+        // ultralight fails
+        return {
+          qualityPassed: false,
+          hasRealContent: false,
+          captchaDetected: false,
+          contentScore: 5,
+        };
+      }
+      // light (in race) — WAF detected, yields to balanced
+      return {
+        qualityPassed: false,
+        hasRealContent: false,
+        captchaDetected: false,
+        likelySPA: false,
+        contentScore: 5,
+      };
+    });
+    detectWaf.mock.mockImplementation(() => ({ detected: true, vendor: 'Cloudflare' }));
+    const html = await autoEscalate('https://example.com');
+    assert.ok(html.includes('balanced rendered'), 'balanced should win the race');
+  });
+});
