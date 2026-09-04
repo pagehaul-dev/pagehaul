@@ -120,10 +120,13 @@ Extract structured data from a URL using CSS selectors.
 | `url` | string | *required* | URL to extract data from |
 | `spec` | string | *required* | Extraction spec in `field=selector\|attr` format, comma-separated |
 | `preset` | string | — | Named preset: `"article"`, `"product"`, or `"metadata"`. Overrides `spec` if provided |
+| `llmExtract` | boolean | `false` | Enable LLM extraction fallback when CSS selectors match nothing (requires `PAGEHAUL_LLM_KEY`) |
 
 **Example spec:** `"title=h1|text,price=.price|text,link=a|href"`
 
-**Output:** Object with `fields` (keyed by field name, each with `value`, `selector`, `offset`) and `meta` (url, fieldCount).
+**LLM spec:** `"title=h1|text,summary=body|llm:summarize in 2 sentences"` — `|llm:` attrs forward descriptions to JSON Schema for higher accuracy.
+
+**Output:** Object with `fields` (keyed by field name, each with `value`, `selector`, `offset`, and optional `llm: true`) and `meta` (url, fieldCount).
 
 ### `map`
 

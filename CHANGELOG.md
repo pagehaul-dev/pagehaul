@@ -10,6 +10,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **LLM-based extraction** — Multi-provider LLM extraction via `PAGEHAUL_LLM_KEY` env var. OpenAI-compatible (default) and Anthropic (non-streaming v1) providers, selected via `PAGEHAUL_LLM_PROVIDER`. `|llm:<prompt>` syntax in extract spec for natural-language field extraction with schema descriptions forwarded to JSON Schema for higher accuracy. `--llm-extract` CLI flag and `llmExtract=true` HTTP query param. `--llm-model` to override model. `_fetch` injection seam for testable HTTP calls.
+- **SSRF on LLM endpoints** — `assertUrlSafe` validates outbound LLM API URLs before fetch, preventing SSRF via crafted `PAGEHAUL_LLM_URL`. Placed outside try/catch per fail-closed pattern.
+- **TypeScript declarations** — `llm?: boolean` on `ExtractedField`, `llmExtract?: boolean` on `fetchAndExtract` opts, `llmExtract()` function export.
+
 ### Security
 - **ANSI terminal-injection hardening** — `_ANSI_REGEX` in `format.mjs` now strips all sequence types: CSI (`ESC [`), OSC (`ESC ]`), DCS (`ESC P`), APC (`ESC _`), PM (`ESC ^`), and SS2/SS3 (`ESC N/O`). OSC/DCS/APC can inject terminal links and hyperlinks, not just CSI. (VULN-1 remediation)
 - **DEL/C1 control character stripping** — `_stripControlChars` extended to remove DEL (`\x7f`) and C1 control range (`\x80-\x9f`), closing terminal-control injection gaps beyond the base C0 range. (VULN-2 remediation)

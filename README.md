@@ -104,7 +104,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **Stealth fingerprints**          | Canvas noise, WebGL randomization, AudioContext noise, navigator spoofing via `addInitScript`.                                                 |
 | 🆕 **Speculative tier racing**       | Races HTTP and headless browser in parallel when HTTP is slow (>2s) — returns whichever finishes first.                                        |
 | 🆕 **TLS fingerprint rotation**      | Rotates 5 Chrome JA3/TLS fingerprints per request via impit — prevents bot detection beyond User-Agent spoofing.                               |
-| 🆕 **LLM extraction**                | `                                                                                                                                              | llm:prompt`and` | json:schema` in extract specs. CSS→LLM fallback chain. Works with OpenAI, Anthropic, Ollama. No new deps. |
+| 🆕 **LLM extraction**                | `\|llm:prompt` and `\|json:schema` in extract specs. CSS→LLM fallback chain. Works with OpenAI, Anthropic, Ollama. No new deps. SSRF-validated outbound endpoints. |
 | 🆕 **Stealth enhancements**          | `navigator.webdriver` removal, randomized plugins, `chrome.runtime` spoofing, `Permissions.query` override, `navigator.languages` consistency. |
 | 🆕 **LLM token budgeting**           | `SCRAPER_MAX_TOKENS` env var truncates output to an exact token count — guaranteed context-window-safe.                                        |
 | 🆕 **JSON with CSV tables**          | JSON output auto-converts HTML tables to CSV, includes full link graph, metadata, and formula-injection neutralization.                        |
@@ -177,6 +177,7 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 | **XHR capture**          | ✅ `--capture-xhr`                                                                               | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **UA rotation**          | ✅ Fingerprint-matched                                                                           | ❌                                 | ❌                                                | ❌                                               | N/A                                  |
 | **Stealth fingerprints** | ✅ Canvas/WebGL/AudioContext                                                                     | ✅                                 | ❌                                                | ❌                                               | N/A                                  |
+| **LLM extraction**       | ✅ CSS→LLM fallback, OpenAI + Anthropic                                                          | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 
 **When to use pagehaul:** Self-hosted web scraper for AI agents, privacy-sensitive data, resource-constrained environments ($5 VPS, Android/Termux), web scraping without API key or Docker. SSRF protection and auto-escalation without cloud dependency. Open-source (MIT), no vendor lock-in. Best choice when you need clean, LLM-ready output from any URL.
 
@@ -327,6 +328,8 @@ pagehaul session-list                              # List session directories
 | `--solve-cf`          | Solve Cloudflare Turnstile challenges (browser tiers)                |
 | `--capture-xhr`       | Capture XHR/fetch responses during browser scraping                  |
 | `--check-robots`      | Opt-in to robots.txt compliance (crawl and map)                      |
+| `--llm-extract`       | Enable LLM extraction for extract specs (requires `PAGEHAUL_LLM_KEY`) |
+| `--llm-model=<model>` | Override LLM model (default: `gpt-4o-mini`)                          |
 
 Full options: `pagehaul --help` | See [CONFIGURATION.md](docs/CONFIGURATION.md) for config file options.
 
