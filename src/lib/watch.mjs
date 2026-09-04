@@ -1,0 +1,144 @@
+// SPDX-License-Identifier: MIT
+// why: monitor/watch mode — hash-based content change detection with optional diff
+// Consumed by: CLI watch subcommand, MCP watch tool, HTTP /watch endpoint
+
+import { createHash } from 'node:crypto';
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { homedir } from 'node:os';
+import { scrapeUrl } from './scrape.mjs';
+import { redactUrl } from './ssrf.mjs';
+import { normalizeTimeout } from './constants.mjs';
+import { logError } from './cli-utils.mjs';
+
+const WATCH_HASH_DIR = join(homedir(), '.pagehaul', 'watch');
+const WATCH_INTERVAL_DEFAULT = 300_000; // 5 minutes
+const MAX_HASH_ENTRIES = 500; // prevent unbounded disk growth
+
+/**
+ * Compute a simple line diff between two strings.
+ * Returns an array of { type: 'added'|'removed'|'context', line } objects.
+ * Ponytail: naive O(n*m) diff — sufficient for content monitoring, not a merge tool.
+ */
+function computeDiff(oldContent, newContent) {
+  // why: strip trailing newline — split('\n') adds phantom empty string
+  const oldLines = oldContent.replace(/\n$/, '').split('\n');
+  const newLines = newContent.replace(/\n$/, '').split('\n');
+  const diffs = [];
+  const maxLen = Math.max(oldLines.length, newLines.length);
+
+  // Simple line-by-line comparison (not Myers — good enough for change detection)
+  for (let i = 0; i < maxLen; i++) {
+    if (i >= oldLines.length) {
+      diffs.push({ type: 'added', line: newLines[i] });
+    } else if (i >= newLines.length) {
+      diffs.push({ type: 'removed', line: oldLines[i] });
+    } else if (oldLines[i] !== newLines[i]) {
+      diffs.push({ type: 'removed', line: oldLines[i] });
+      diffs.push({ type: 'added', line: newLines[i] });
+    }
+  }
+  return diffs;
+}
+
+/**
+ * Path to the hash file for a given URL.
+ * @param {string} url
+ * @returns {string}
+ */
+function _hashFilePath(url) {
+  const key = createHash('sha256').update(url).digest('hex');
+  return join(WATCH_HASH_DIR, `${key}.json`);
+}
+
+/**
+ * Load previous hash and content for a URL.
+ * @param {string} url
+ * @returns {Promise<{hash: string, content: string} | null>}
+ */
+async function loadPreviousHash(url) {
+  try {
+    const raw = await readFile(_hashFilePath(url), 'utf-8');
+    return JSON.parse(raw);
+  } catch {
+    return null; // first check or corrupted file
+  }
+}
+
+/**
+ * Save hash and content for a URL.
+ * @param {string} url
+ * @param {string} hash
+ * @param {string} content
+ */
+async function saveHash(url, hash, content) {
+  await mkdir(WATCH_HASH_DIR, { recursive: true });
+  await writeFile(_hashFilePath(url), JSON.stringify({ hash, content }), 'utf-8');
+}
+
+/**
+ * Single-shot check: scrape a URL, compare hash, return result.
+ * MCP tool calls this once per invocation — no loop.
+ * @param {string} url
+ * @param {object} [opts]
+ * @param {string} [opts.format] - Output format (default: markdown)
+ * @param {string} [opts.selector] - CSS selector to scope content
+ * @param {number} [opts.timeout] - Request timeout in ms
+ * @returns {Promise<{changed: boolean, hash: string, previousHash: string|null, timestamp: string, diff?: Array}>}
+ */
+export async function watchUrl(url, opts = {}) {
+  const { format = 'markdown', selector, timeout } = opts;
+  const content = await scrapeUrl(url, 'auto', format, {
+    selector,
+    _jar: new Map(),
+    skipThrottle: true,
+    timeout: normalizeTimeout(timeout),
+  });
+  const hash = createHash('sha256').update(content).digest('hex');
+  const previous = await loadPreviousHash(url);
+  const result = {
+    changed: previous !== null && previous.hash !== hash,
+    hash,
+    previousHash: previous?.hash ?? null,
+    timestamp: new Date().toISOString(),
+  };
+  if (result.changed && previous?.content) {
+    result.diff = computeDiff(previous.content, content);
+  }
+  await saveHash(url, hash, content);
+  return result;
+}
+
+/**
+ * CLI watch loop — polls at interval until SIGINT.
+ * @param {string} url
+ * @param {object} opts - { interval, format, selector, timeout }
+ */
+export async function watchLoop(url, opts = {}) {
+  const { interval = WATCH_INTERVAL_DEFAULT, format, selector, timeout } = opts;
+  logError(`[watch] monitoring ${redactUrl(url)} every ${interval / 1000}s (Ctrl+C to stop)`);
+  const check = async () => {
+    try {
+      const result = await watchUrl(url, { format, selector, timeout });
+      const status = result.changed ? 'CHANGED' : 'unchanged';
+      logError(`[watch] ${result.timestamp} — ${status} (${result.hash.slice(0, 8)})`);
+      if (result.changed) {
+        console.log(JSON.stringify(result, null, 2));
+      }
+    } catch (err) {
+      logError(`[watch] error: ${err.message}`);
+    }
+  };
+  await check();
+  const timer = setInterval(check, interval);
+  // ponytail: keep alive — timer is unref'd implicitly by SIGINT handler
+  await new Promise((resolve) => {
+    process.on('SIGINT', () => {
+      clearInterval(timer);
+      logError('[watch] stopped');
+      resolve();
+    });
+  });
+}
+
+export { WATCH_HASH_DIR, WATCH_INTERVAL_DEFAULT, computeDiff };
