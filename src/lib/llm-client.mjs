@@ -4,7 +4,7 @@
 // Env vars: PAGEHAUL_LLM_URL, PAGEHAUL_LLM_KEY, PAGEHAUL_LLM_MODEL
 // ponytail: ~100 lines. SSE parser + retry + timeout + error sanitization.
 
-import { redactUrl } from './ssrf.mjs';
+import { redactUrl, assertUrlSafe } from './ssrf.mjs';
 import { PagehaulError, EXTRACTION_FAILED } from './errors.mjs';
 
 const DEFAULT_ENDPOINT = 'https://api.openai.com/v1/chat/completions';
@@ -108,6 +108,9 @@ export async function callLlm({ endpoint, apiKey, model, prompt, html, schema })
 
   // Log every LLM call for audit trail (data exfiltration detection)
   process.stderr.write(`[llm-extract] POST ${redactUrl(endpoint)} model=${model}\n`);
+
+  // SSRF: validate endpoint before any fetch attempts
+  await assertUrlSafe(endpoint);
 
   let lastError;
   for (let attempt = 0; attempt < MAX_RETRIES; attempt++) {
