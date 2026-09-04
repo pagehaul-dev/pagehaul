@@ -73,6 +73,7 @@ All environment variables recognized by pagehaul:
 | `PAGEHAUL_SSRF_BYPASS` | — | For development/testing only. Disables SSRF validation. Never use in production. |
 | `PAGEHAUL_AD_BLOCK_DISABLE` | — | Set to `1` to disable the 16k domain ad-blocklist. |
 | `PAGEHAUL_CACHE_DISABLE` | — | Set to `1` to disable the disk cache. Useful for multi-user servers where cached content from one user could leak to another. |
+| `PAGEHAUL_DNS_OVER_HTTPS` | — | Set to `1` to enable DNS-over-HTTPS resolution via Cloudflare (1.1.1.1). All resolved addresses pass through SSRF validation. |
 | `CHROMIUM_PATH` | auto | Override auto-detected Chromium/Chrome binary path |
 | `PUPPETEER_EXECUTABLE_PATH` | — | Alternative Chromium path (Puppeteer compat) |
 | `SCRAPER_MAX_TOKENS` | — | Truncate output at ~N tokens (~4 chars/token) |

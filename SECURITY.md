@@ -81,7 +81,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
   - `--disable-webrtc` — **always enabled by default** to prevent WebRTC ICE candidate IP leaks (MED-2). Internal IP addresses are never exposed to remote pages.
 - No extensions loaded
 - No persistent profile (fresh every launch)
-- **WebSocket SSRF interception**: `page.routeWebSocket()` unconditionally blocks all WebSocket connections in browser tiers — pagehaul is an HTTP scraper, not a WebSocket client, and MCP runs over stdio only. No legitimate WebSocket usage exists.
+- **CDP connection trust boundary**: When `--cdp-url` connects to an existing Chrome/Chromium instance, pagehaul trusts the remote browser for page navigation but does NOT relax SSRF protections — `validateUrl` still runs on every URL before route interceptor entry. The operator must ensure the remote browser is on a trusted network. CDP connections over untrusted networks expose the browser's full DevTools Protocol (screenshot, evaluate JS, read cookies) — this is inherent to CDP, not a pagehaul-specific risk. pagehaul does not send any credentials or session data over the CDP connection.
 - **Browser scheme whitelist**: `extractFromContext` blocks non-HTTP schemes (`file://`, `data:`, `blob:`, `javascript:`) via fast string prefix check before SSRF validation — pagehaul is an HTTP-only scraper; non-HTTP schemes are never legitimate
 - **validateUrl replaces validateFinalUrl**: All 4 browser-tier SSRF checks use `validateUrl` (checkProtocol: true) instead of `validateFinalUrl` (checkProtocol: false) — blocks `file://` URLs that bypass IP-based SSRF checks
 - **Post-solve SSRF re-validation**: After Cloudflare Turnstile solve (30s window), `page.url()` is re-validated via `validateUrl` — page may have navigated during the solve window to an internal URL
@@ -230,6 +230,12 @@ Pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 
 ### DNS Cache Window
 - **5-second cache window**: DNS results are cached for 5 seconds to balance security (fast rebinding detection) against performance (avoiding repeated lookups). This is a documented trade-off — shorter windows increase security but degrade crawl performance.
+
+### DNS-over-HTTPS (DoH) Isolation
+- **DoH bypasses local DNS**: When `PAGEHAUL_DNS_OVER_HTTPS=1`, all DNS resolution goes through Cloudflare's 1.1.1.1 DoH endpoint. This prevents local DNS manipulation (e.g., by a compromised router or malicious local DNS server) from bypassing SSRF protections via DNS rebinding.
+- **All DoH-resolved IPs pass through SSRF validation**: `resolveViaDoH()` returns resolved IPs to `validateUrl()` which applies the same CIDR blocking and private-IP checks as standard DNS. DoH does not weaken SSRF — it strengthens it by removing the local DNS resolver as an attack surface.
+- **Fallback behavior**: If the DoH endpoint is unreachable, resolution falls back to standard DNS with a logged warning. The fallback does NOT bypass SSRF validation — it only changes the resolver used.
+- **Privacy trade-off**: DoH queries go to Cloudflare instead of the local resolver. This shifts DNS query visibility from the local network to Cloudflare. Operators who need DNS query privacy should weigh this against the local DNS manipulation threat.
 
 ## 🌐 LAN / TLS Access via Reverse Proxy
 

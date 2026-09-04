@@ -1,6 +1,6 @@
 # MCP Server — pagehaul
 
-pagehaul includes a built-in [Model Context Protocol](https://modelcontextprotocol.io) server that exposes 4 tools for AI agents over stdio (JSON-RPC 2.0).
+pagehaul includes a built-in [Model Context Protocol](https://modelcontextprotocol.io) server that exposes 6 tools for AI agents over stdio (JSON-RPC 2.0).
 
 ## Setup
 
@@ -138,6 +138,32 @@ Discover URLs from a domain's sitemap.xml.
 
 **Output:** Array of validated URLs (SSRF-checked).
 
+### `watch`
+
+Monitor a URL for content changes. Single-shot check — returns change detection with hash-based diff.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `url` | string | *required* | URL to monitor |
+| `interval` | number | `300000` | Poll interval in ms (for CLI/HTTP loop, not MCP) |
+| `selector` | string | — | CSS selector to scope content |
+
+**Output:** `{ changed: boolean, hash: string, previousHash: string|null, diff?: string, timestamp: string }`
+
+### `bulk_scrape`
+
+Scrape multiple URLs in a single call. Returns per-URL results with success/error status.
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `urls` | array | *required* | URLs to scrape (max 5) |
+| `tier` | string | `"auto"` | `auto`, `ultralight`, `light`, `balanced`, `heavy` |
+| `format` | string | `"markdown"` | `markdown`, `html`, `json` |
+
+**Output:** `{ results: Array<{url, ok, content?, error?}>, meta: { total, succeeded, failed } }`
+
+**Limits:** Max 5 URLs per call. Sequential processing with 2-slot semaphore to prevent memory exhaustion. 120s total deadline.
+
 ## Security
 
 - All URLs pass through SSRF protection before any network call
@@ -174,7 +200,7 @@ The framing delimiters use a random nonce in both markers (`[BEGIN-{nonce}]` / `
 echo '{"jsonrpc":"2.0","method":"tools/list","id":1}' | pagehaul-mcp
 ```
 
-This should return a JSON-RPC response listing the 4 tools (`scrape`, `crawl`, `extract`, `map`).
+This should return a JSON-RPC response listing the 6 tools (`scrape`, `crawl`, `extract`, `map`, `watch`, `bulk_scrape`).
 
 **Common issues:**
 
