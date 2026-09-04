@@ -4,7 +4,7 @@
 
 ## 🔧 Prerequisites
 
-- **Node.js >= 20.11.0** (LTS; `mock.module()` tests are gated via `test-runner.mjs` — automatically enabled on Node 24.17+)
+- **Node.js >= 22.12.0** (maintenance LTS; `mock.module()` tests are gated via `test-runner.mjs` — automatically enabled on Node 24.17+)
 - **npm** (comes with Node)
 - **Chromium or Firefox** (for browser tier testing — `pagehaul` auto-detects installed browsers)
 - **Git**
@@ -361,7 +361,7 @@ gh workflow run release.yml -f confirm=release
 
 ### What CI Already Covers (Not Duplicated in Gate)
 
-The CI workflow runs on every push to main and covers: full test suite (Node 20/22/24 × Ubuntu/macOS/Windows), ESLint, Prettier, npm audit, Docker build + Trivy CVE scan, CodeQL SAST, Gitleaks secret scan, shell script lint, and dependency review. The release gate adds release-specific checks only.
+The CI workflow runs on every push to main and covers: full test suite (Node 22/24 × Ubuntu/macOS/Windows), ESLint, Prettier, npm audit, Docker build + Trivy CVE scan, CodeQL SAST, Gitleaks secret scan, shell script lint, and dependency review. The release gate adds release-specific checks only.
 
 ### Manual Steps (Still Required)
 

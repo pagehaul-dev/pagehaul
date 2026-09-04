@@ -8,7 +8,7 @@ Lightweight web scraper CLI built for AI agents and servers, with 4-tier auto-es
 
 | Layer | Tech |
 |-------|------|
-| Runtime | Node.js >=20.11.0 (ES modules, `.mjs`, engine enforcement) |
+| Runtime | Node.js >=22.12.0 (ES modules, `.mjs`, engine enforcement) |
 | HTTP | impit (TLS fingerprint impersonation, replaces got-scraping), native fetch |
 | Browser | patchright-core (Playwright fork with built-in Chromium stealth) |
 | HTML | happy-dom (DOMPurify + Readability DOM backend, replaces jsdom), cheerio (cleanup), @mozilla/readability (article extraction) |
@@ -83,7 +83,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (6 tools: scrape, craw
 | `src/lib/bulk.mjs` | Bulk scrape: bulkScrape processes multiple URLs sequentially with 2-slot semaphore, per-URL cookie isolation (_jar: new Map()), 120s total deadline, MAX_BULK_URLS=5. Throttled (skipThrottle: false) |
 | `src/lib/doh.mjs` | DNS-over-HTTPS: resolveViaDoH resolves via Cloudflare DoH endpoint. Opt-in (PAGEHAUL_DNS_OVER_HTTPS=1). Pre-resolves DoH endpoint IP via system DNS. Populates DNS_CACHE. Used by ssrf.mjs DNS resolution |
 | `src/.npmrc` | npm config hardening: ignore-scripts=true, save-exact=true, provenance=true — supply chain security |
-| `src/package.json` | Package manifest: 8 runtime deps, `sideEffects: false` for tree-shaking, `exports` field with `.` conditional export (types + default), `files` array includes CHANGELOG.md/SECURITY.md/QUICKSTART.md, `funding` (GitHub sponsors), 14 keywords (incl firecrawl-alternative, crawl4ai-alternative, ssrf, ssrf-protection, secure, self-hosted), 13 test scripts (test:fast, test:regression, test:adversarial, test:integration, test:performance, test:edge-cases, test:e2e, test:reliability, test:security, test:compat, test:count, test:ci, test:fast), engine enforcement (node >=20.11.0), prepare script sets git core.hooksPath .githooks. patchright-core 1.61.1 replaces playwright-core |
+| `src/package.json` | Package manifest: 8 runtime deps, `sideEffects: false` for tree-shaking, `exports` field with `.` conditional export (types + default), `files` array includes CHANGELOG.md/SECURITY.md/QUICKSTART.md, `funding` (GitHub sponsors), 14 keywords (incl firecrawl-alternative, crawl4ai-alternative, ssrf, ssrf-protection, secure, self-hosted), 13 test scripts (test:fast, test:regression, test:adversarial, test:integration, test:performance, test:edge-cases, test:e2e, test:reliability, test:security, test:compat, test:count, test:ci, test:fast), engine enforcement (node >=22.12.0), prepare script sets git core.hooksPath .githooks. patchright-core 1.61.1 replaces playwright-core |
 | `src/SECURITY.md` | Security policy for the `src/` package — mirrors root SECURITY.md with version 0.1.x, disclosure contacts (pagehaul-dev), threat model (SSRF/DoS/auth), mitigations (input sanitization, HTML sanitization, browser security, npm dependency pinning, server hardening), LAN/TLS reverse proxy patterns, known limitations |
 | `.dockerignore` | Docker build context exclusions — keeps context lean by excluding node_modules, .cache, .git, .github, .claude, vault, Dockerfile*, docker-compose* |
 | `Dockerfile.full` | Full multi-stage Dockerfile (~450MB final): all 4 tiers with Chromium, multi-arch (linux/amd64+arm64), ARG NODE_VERSION, OCI labels (6 fields), STOPSIGNAL SIGTERM, non-root pagehaul user, HEALTHCHECK, EXPOSE 7717 |
