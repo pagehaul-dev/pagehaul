@@ -27,16 +27,30 @@ let extractFromContext,
   _checkCircuitBreaker,
   _recordBrowserFailure,
   _recordBrowserSuccess,
-  launchScrape;
+  launchScrape,
+  _trackBrowser,
+  _untrackBrowser,
+  canAdmitBrowser,
+  getAbortSignal,
+  closeWarmPool,
+  triggerShutdown,
+  _wrapBrowserError;
 if (hasMockModule) {
   mock.module('../lib/ssrf.mjs', {
-    exports: { validateUrl, validateFinalUrl, redactUrl, stripUrlCredentials },
+    exports: {
+      validateUrl,
+      validateFinalUrl,
+      redactUrl,
+      stripUrlCredentials,
+      validatePath: (p) => p,
+    },
   });
   mock.module('../lib/ua.mjs', {
     exports: {
       randomUA: () => 'test-ua',
       DEFAULT_USER_AGENT:
         'Mozilla/5.0 (Linux; Android 14; Redmi 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+      matchUAVersion: () => null,
     },
   });
   mock.module('../lib/detect.mjs', { exports: { selectBrowser: () => null } });
@@ -51,6 +65,13 @@ if (hasMockModule) {
   _recordBrowserFailure = browserMod._recordBrowserFailure;
   _recordBrowserSuccess = browserMod._recordBrowserSuccess;
   launchScrape = browserMod.launchScrape;
+  _trackBrowser = browserMod._trackBrowser;
+  _untrackBrowser = browserMod._untrackBrowser;
+  canAdmitBrowser = browserMod.canAdmitBrowser;
+  getAbortSignal = browserMod.getAbortSignal;
+  closeWarmPool = browserMod.closeWarmPool;
+  triggerShutdown = browserMod.triggerShutdown;
+  _wrapBrowserError = browserMod._wrapBrowserError;
 }
 
 /** Build a mock Playwright page that captures registered routes */
@@ -559,5 +580,131 @@ describe('launchScrape', () => {
     } finally {
       chromium.launch = origLaunch;
     }
+  });
+});
+
+// ─── _trackBrowser / _untrackBrowser ────────────────────────────────────────
+
+describe('_trackBrowser / _untrackBrowser', () => {
+  it('tracks and untracks a mock browser', () => {
+    if (!hasMockModule) return;
+    const mockBrowser = { version: () => '120.0.0', close: mock.fn() };
+    _trackBrowser(mockBrowser);
+    _untrackBrowser(mockBrowser);
+  });
+
+  it('handles version() throwing gracefully', () => {
+    if (!hasMockModule) return;
+    const mockBrowser = {
+      version: () => {
+        throw new Error('not supported');
+      },
+      close: mock.fn(),
+    };
+    _trackBrowser(mockBrowser);
+    _untrackBrowser(mockBrowser);
+  });
+});
+
+// ─── canAdmitBrowser ────────────────────────────────────────────────────────
+
+describe('canAdmitBrowser', () => {
+  it('returns true when memory is low (normal state)', () => {
+    if (!hasMockModule) return;
+    const orig = process.memoryUsage;
+    process.memoryUsage = () => ({ rss: 100 * 1024 * 1024 });
+    try {
+      assert.equal(canAdmitBrowser(2765), true);
+    } finally {
+      process.memoryUsage = orig;
+    }
+  });
+
+  it('returns true in pressure state, false in critical', () => {
+    if (!hasMockModule) return;
+    const orig = process.memoryUsage;
+    process.memoryUsage = () => ({ rss: 2489 * 1024 * 1024 });
+    try {
+      assert.equal(canAdmitBrowser(2765), true, 'pressure state still admits');
+      process.memoryUsage = () => ({ rss: 2628 * 1024 * 1024 });
+      assert.equal(canAdmitBrowser(2765), false, 'critical state blocks');
+    } finally {
+      process.memoryUsage = orig;
+    }
+  });
+
+  it('recovers from critical when memory drops', () => {
+    if (!hasMockModule) return;
+    const orig = process.memoryUsage;
+    process.memoryUsage = () => ({ rss: 2628 * 1024 * 1024 });
+    canAdmitBrowser(2765);
+    process.memoryUsage = () => ({ rss: 200 * 1024 * 1024 });
+    assert.equal(canAdmitBrowser(2765), true, 'should recover');
+    process.memoryUsage = orig;
+  });
+});
+
+// ─── getAbortSignal ─────────────────────────────────────────────────────────
+
+describe('getAbortSignal', () => {
+  it('returns an AbortSignal', () => {
+    if (!hasMockModule) return;
+    const sig = getAbortSignal();
+    assert.ok(sig instanceof AbortSignal, 'should be AbortSignal');
+  });
+});
+
+// ─── closeWarmPool ──────────────────────────────────────────────────────────
+
+describe('closeWarmPool', () => {
+  it('closes all warm pool browsers', async () => {
+    if (!hasMockModule) return;
+    triggerShutdown(() => {});
+    await closeWarmPool();
+  });
+});
+
+// ─── triggerShutdown ────────────────────────────────────────────────────────
+
+describe('triggerShutdown', () => {
+  it('aborts the global abort signal', () => {
+    if (!hasMockModule) return;
+    triggerShutdown(() => {});
+    assert.equal(getAbortSignal().aborted, true, 'signal should be aborted');
+  });
+});
+
+// ─── _wrapBrowserError ──────────────────────────────────────────────────────
+
+describe('_wrapBrowserError', () => {
+  it('maps timeout errors to BROWSER_TIMEOUT', () => {
+    if (!hasMockModule) return;
+    const err = _wrapBrowserError(new Error('Navigation timeout exceeded'));
+    assert.equal(err.code, 'BROWSER_TIMEOUT');
+  });
+
+  it('maps crash errors to BROWSER_CRASH', () => {
+    if (!hasMockModule) return;
+    const err = _wrapBrowserError(new Error('Target closed'));
+    assert.equal(err.code, 'BROWSER_CRASH');
+  });
+
+  it('maps launch errors to BROWSER_UNAVAILABLE', () => {
+    if (!hasMockModule) return;
+    const err = _wrapBrowserError(new Error('Failed to launch browser'));
+    assert.equal(err.code, 'BROWSER_UNAVAILABLE');
+  });
+
+  it('maps null browser errors to BROWSER_UNAVAILABLE', () => {
+    if (!hasMockModule) return;
+    const err = _wrapBrowserError(new Error('null is not an object'));
+    assert.equal(err.code, 'BROWSER_UNAVAILABLE');
+  });
+
+  it('returns original error for unrecognized messages', () => {
+    if (!hasMockModule) return;
+    const orig = new Error('something weird');
+    const result = _wrapBrowserError(orig);
+    assert.equal(result, orig, 'should return same error instance');
   });
 });
