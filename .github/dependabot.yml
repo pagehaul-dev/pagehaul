@@ -1,24 +1,5 @@
 version: 2
 
-updates:
-  - package-ecosystem: "npm"
-    directory: "/src"
-    schedule:
-      interval: "weekly"
-    reviewers:
-      - "pagehaul-dev"
-    labels:
-      - "dependencies"
-    commit-message:
-      prefix: "chore(deps):"
-
-  - package-ecosystem: "github-actions"
-    directory: "/"
-    schedule:
-      interval: "weekly"
-    reviewers:
-      - "pagehaul-dev"
-    labels:
-      - "ci"
-    commit-message:
-      prefix: "chore(ci):"
+# Renovate is the primary dependency updater (renovate.json).
+# Dependabot disabled — running both creates duplicate PRs and conflicting lockfile edits.
+# If migrating away from Renovate, re-enable this file and delete renovate.json.

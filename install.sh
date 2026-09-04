@@ -297,6 +297,19 @@ if [ "$IS_TERMUX" -eq 1 ]; then
     pkg install -y nodejs 2>&1 | tail -3
     echo "  Skipped Chromium (lite profile — HTTP-only tiers)"
   fi
+
+  # Verify Node.js meets minimum version requirement (>=22.12.0)
+  if command -v node &> /dev/null; then
+    NODE_VERSION=$(node --version | sed 's/^v//')
+    NODE_MAJOR=$(echo "$NODE_VERSION" | cut -d. -f1)
+    NODE_MINOR=$(echo "$NODE_VERSION" | cut -d. -f2)
+    if [ "$NODE_MAJOR" -lt 22 ] || { [ "$NODE_MAJOR" -eq 22 ] && [ "$NODE_MINOR" -lt 12 ]; }; then
+      echo -e "${RED}  ERROR: Node.js $NODE_VERSION detected. pagehaul requires Node.js >=22.12.0${NC}"
+      echo "  Please upgrade: https://nodejs.org/"
+      exit 1
+    fi
+    echo "  Node.js $NODE_VERSION ✓ (minimum: 22.12.0)"
+  fi
 else
   # Non-Termux installation
   if ! command -v node &> /dev/null; then
@@ -329,6 +342,19 @@ else
     fi
   else
     echo "  Node.js: $(node --version) already installed"
+  fi
+
+  # Verify Node.js meets minimum version requirement (>=22.12.0)
+  if command -v node &> /dev/null; then
+    NODE_VERSION=$(node --version | sed 's/^v//')
+    NODE_MAJOR=$(echo "$NODE_VERSION" | cut -d. -f1)
+    NODE_MINOR=$(echo "$NODE_VERSION" | cut -d. -f2)
+    if [ "$NODE_MAJOR" -lt 22 ] || { [ "$NODE_MAJOR" -eq 22 ] && [ "$NODE_MINOR" -lt 12 ]; }; then
+      echo -e "${RED}  ERROR: Node.js $NODE_VERSION detected. pagehaul requires Node.js >=22.12.0${NC}"
+      echo "  Please upgrade: https://nodejs.org/"
+      exit 1
+    fi
+    echo "  Node.js $NODE_VERSION ✓ (minimum: 22.12.0)"
   fi
 
   # Browser installation (full profile only, when no existing browser found)
