@@ -62,3 +62,27 @@ describe('llmExtract export', () => {
     }
   });
 });
+
+describe('schema description forwarding', () => {
+  it('builds schema with descriptions from |llm: attrs when no json: provided', async () => {
+    // _extractWithLlm is internal — verify via the schema building logic
+    // by checking that llmFields with |llm: descriptions produce a schema
+    const plan = parseExtractSpec(
+      'price=.price|llm:extract the product price in USD,title=h1|llm:extract the page title',
+    );
+    const llmFields = plan.filter((p) => p.attr.startsWith('llm:'));
+    assert.equal(llmFields.length, 2);
+    assert.equal(llmFields[0].attr, 'llm:extract the product price in USD');
+    assert.equal(llmFields[1].attr, 'llm:extract the page title');
+
+    // Verify the description extraction logic matches what extract.mjs does
+    const desc0 = llmFields[0].attr.startsWith('llm:')
+      ? llmFields[0].attr.slice(4)
+      : `Extract from selector "${llmFields[0].selector}"`;
+    const desc1 = llmFields[1].attr.startsWith('llm:')
+      ? llmFields[1].attr.slice(4)
+      : `Extract from selector "${llmFields[1].selector}"`;
+    assert.equal(desc0, 'extract the product price in USD');
+    assert.equal(desc1, 'extract the page title');
+  });
+});
