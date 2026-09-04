@@ -499,7 +499,7 @@ async function runCrawl(merged) {
       const { html: _html, ...output } = result; // eslint-disable-line no-unused-vars
       // why: apply formatOutput when --format is explicitly set (not default)
       // Preserves raw `html` field for backward compat; adds `content` field with formatted output.
-      if (merged.format && merged.format !== 'html') {
+      if (merged.format && merged.format !== 'html' && merged.format !== 'jsonl') {
         output.content = await formatOutput(result.html, result.url, merged.format, {
           selector: merged.selector,
           showMetadata: merged.metadata,
