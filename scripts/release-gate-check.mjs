@@ -25,9 +25,24 @@ function check(name, fn) {
 // --- 1. Version sync ---
 check("Version sync (package.json ↔ CHANGELOG)", () => {
   const pkg = JSON.parse(readFileSync(join(SRC, "package.json"), "utf8"));
-  const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
+  // release-please writes to src/CHANGELOG.md (relative to package dir)
+  const changelog = readFileSync(join(SRC, "CHANGELOG.md"), "utf8");
   if (!changelog.includes(pkg.version)) {
     throw new Error(`Version ${pkg.version} not found in CHANGELOG.md`);
+  }
+  return true;
+});
+
+// --- 1b. VERSION constant sync ---
+check("VERSION constant sync (package.json ↔ version.mjs)", () => {
+  const pkg = JSON.parse(readFileSync(join(SRC, "package.json"), "utf8"));
+  const versionSrc = readFileSync(join(SRC, "lib", "version.mjs"), "utf8");
+  const match = versionSrc.match(/VERSION\s*=\s*['"]([^'"]+)['"]/);
+  if (!match) throw new Error("Could not parse VERSION from version.mjs");
+  if (match[1] !== pkg.version) {
+    throw new Error(
+      `version.mjs VERSION "${match[1]}" ≠ package.json version "${pkg.version}"`,
+    );
   }
   return true;
 });
@@ -69,7 +84,8 @@ check("License audit (no GPL/AGPL deps)", () => {
 check("Lockfile integrity", () => {
   const lockfile = join(SRC, "package-lock.json");
   if (!existsSync(lockfile)) throw new Error("package-lock.json missing");
-  const output = execSync("npm ls --json 2>&1", { cwd: SRC, encoding: "utf8" });
+  execSync("npm ls --json 2>&1", { cwd: SRC, encoding: "utf8" });
+
   // npm ls returns exit 0 when all deps resolve
   return true;
 });
@@ -116,7 +132,8 @@ check("Security tests (subset)", () => {
 
 // --- 7. CHANGELOG entry ---
 check("CHANGELOG has version entry", () => {
-  const changelog = readFileSync(join(ROOT, "CHANGELOG.md"), "utf8");
+  // release-please writes to src/CHANGELOG.md (relative to package dir)
+  const changelog = readFileSync(join(SRC, "CHANGELOG.md"), "utf8");
   const pkg = JSON.parse(readFileSync(join(SRC, "package.json"), "utf8"));
   // Look for ## [version] or ## version pattern
   const pattern = new RegExp(

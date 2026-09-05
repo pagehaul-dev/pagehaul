@@ -99,10 +99,6 @@ describe('index.d.ts completeness', () => {
     );
   });
 
-  it('declares llmExtract with schema option', () => {
-    assert.ok(dts.includes('schema?: Record<string, unknown>'), 'llmExtract missing schema option');
-  });
-
   it('declares all 15+1 public error codes', () => {
     const errorCodes = [
       'SSRF_BLOCKED',

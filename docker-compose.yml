@@ -36,13 +36,11 @@ services:
       - PAGEHAUL_HOST=0.0.0.0
       # why: TMPDIR routes Chromium temp files to tmpfs (bounded, ram-backed).
       - TMPDIR=/tmp/pagehaul
-      # why: Allow root to run session sweep inside container (running as root in Docker).
-      - PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT=1
     volumes:
       # why: tmpfs ceilings — prevents unbounded disk growth in container.
       # 128MB sessions (~10-20 Chromium profiles), 256MB temp (screenshots, downloads).
       - type: tmpfs
-        target: /root/.pagehaul/sessions
+        target: /home/pagehaul/.pagehaul/sessions
         tmpfs:
           size: 128M
           mode: 0700

@@ -199,18 +199,6 @@ export function parseExtractSpec(
   spec: string,
 ): Array<{ field: string; selector: string; attr: string }>;
 
-/**
- * Extract data from HTML using an LLM prompt.
- * @param html - Raw HTML content
- * @param prompt - Natural language extraction prompt
- * @param opts - Optional URL for attribution and JSON Schema for structured output
- */
-export function llmExtract(
-  html: string,
-  prompt: string,
-  opts?: { url?: string; schema?: Record<string, unknown> },
-): Promise<ExtractResult>;
-
 // ─── FORMAT ─────────────────────────────────────────────────────────────────
 
 export interface FormatOpts {
