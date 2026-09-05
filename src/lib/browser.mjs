@@ -391,6 +391,9 @@ const CHROMIUM_BASE_FLAGS = [
   // SEC: --disable-component-update prevents Chromium from writing to system /tmp behind our back.
   // On SIGKILL, Chrome's component updater destructor doesn't run → orphaned files accumulate.
   '--disable-component-update',
+  // SEC-AUDIT (BROWSER-16): Service Workers intercept at application layer before
+  // Playwright's context.route() — disabling eliminates the SW route-interception bypass
+  '--disable-service-worker',
   // Scrapling-style stealth flags — anti-automation-detection hardening
   '--disable-blink-features=AutomationControlled',
   '--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4',
