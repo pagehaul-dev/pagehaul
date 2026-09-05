@@ -3,7 +3,7 @@
 // Consumed by: CLI watch subcommand, MCP watch tool, HTTP /watch endpoint
 
 import { createHash } from 'node:crypto';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { scrapeUrl } from './scrape.mjs';
@@ -72,7 +72,9 @@ async function loadPreviousHash(url) {
  */
 async function saveHash(url, hash, content) {
   await mkdir(WATCH_HASH_DIR, { recursive: true });
-  await writeFile(_hashFilePath(url), JSON.stringify({ hash, content }), 'utf-8');
+  const tmp = _hashFilePath(url) + '.tmp';
+  await writeFile(tmp, JSON.stringify({ hash, content }), 'utf-8');
+  await rename(tmp, _hashFilePath(url));
 }
 
 /**
@@ -131,17 +133,16 @@ export async function watchLoop(url, opts = {}) {
   };
   await check();
   const timer = setInterval(check, interval);
-  // ponytail: keep alive — timer is unref'd implicitly by SIGINT handler
+  // ponytail: keep alive — timer cleaned up on any termination signal
   await new Promise((resolve) => {
-    process.on(
-      'SIGINT',
-      () => {
-        clearInterval(timer);
-        logError('[watch] stopped');
-        resolve();
-      },
-      { once: true },
-    );
+    const cleanup = () => {
+      clearInterval(timer);
+      logError('[watch] stopped');
+      resolve();
+    };
+    process.on('SIGINT', cleanup, { once: true });
+    process.on('SIGTERM', cleanup, { once: true });
+    process.on('SIGHUP', cleanup, { once: true });
   });
 }
 

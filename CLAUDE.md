@@ -134,6 +134,13 @@ pagehaul session-list                              # List session directories
 - **DoH is opt-in only**: `PAGEHAUL_DNS_OVER_HTTPS=1` enables DNS-over-HTTPS. Resolves ALL addresses via DoH, passes through `isBlocked()`, populates `DNS_CACHE`. DoH endpoint IP is pre-resolved via system DNS (public IPs, safe to pin). Do NOT make DoH the default.
 - **Pause/resume uses `_watchState` shared object**: `crawl.mjs` lifts crawl state (`frontier`, `visited`, `results`) to a shared mutable object. SIGINT handler in `scrape.mjs` calls `saveActiveCheckpoint()` which reads `_watchState` and saves via `saveCheckpoint()`. Generator clears `_watchState._active` on completion.
 - **Bulk scrape: sequential, not parallel**: `bulkScrape` in `bulk.mjs` processes URLs sequentially with a 2-slot semaphore. Per-URL `_jar: new Map()` for cookie isolation. `skipThrottle: false` (crawl-like, must throttle). MAX_BULK_URLS = 5, MAX_BULK_TIMEOUT_MS = 120,000. `sem.withLock()` resolves to a release function, not `withLock` callback.
+- **Watch interval validation**: `scrape.mjs` clamps `--interval` to `Math.max(Number(interval) || WATCH_INTERVAL_DEFAULT, 1000)`. Without this, `--interval=abc` (NaN), `--interval=0`, or bare `--interval` (true→1ms) creates a tight scrape loop launching Chromium on every tick. `WATCH_INTERVAL_DEFAULT` is 300,000ms (5 min).
+- **Timeout forwarding through scrapeUrl**: `scrapeUrl` in `scrape.mjs` destructures and forwards `timeout` into `fetchOpts`. Without this, `--timeout` on watch/bulk paths was silently dropped — hung targets kept each poll alive indefinitely.
+- **Watch tier/proxy forwarding**: `watchLoop` → `watchUrl` → `scrapeUrl` forwards `tier` and `proxy`. Watch previously hardcoded `tier: 'auto'` with no proxy path — users on proxied networks got silently wrong behavior.
+- **CDP browser cleanup on SSRF route failure**: `connectCdp` in `cdp.mjs` wraps `_setupSsrfRoute` in try/catch and calls `browser.close()` before rethrowing. Without this, a failed route setup orphaned the CDP connection — not tracked by warm pool, so circuit breaker couldn't recover it.
+- **--cdp-endpoint wiring**: `cli-handlers.mjs` `buildScrapeOpts` passes `cdpEndpoint` to `runScrape`. When set, bypasses the normal tier system and connects via `connectCdp` → `extractFromContext` → `cdp.close()`. Previously the flag was advertised but completely dead.
+- **Watch signal handling**: `watchLoop` in `watch.mjs` listens for SIGINT, SIGTERM, and SIGHUP. Without this, SIGTERM/SIGHUP left the setInterval running until the 10s force-exit timer.
+- **Atomic hash writes in watch**: `saveHash` in `watch.mjs` writes to a `.tmp` file then renames. Prevents interleaved/corrupted reads from concurrent watch processes on the same URL.
 
 ## Environment Variables
 

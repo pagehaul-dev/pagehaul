@@ -23,18 +23,6 @@ async function _loadDomains() {
   return _domains;
 }
 
-const AD_TRACKER_DOMAINS = {
-  get size() {
-    return _domains ? _domains.size : 0;
-  },
-  has(d) {
-    return _domains ? _domains.has(d) : false;
-  },
-  [Symbol.iterator]() {
-    return _domains ? _domains[Symbol.iterator]() : [][Symbol.iterator]();
-  },
-};
-
 /** @param {string} hostname */
 export async function isTrackerDomain(hostname) {
   if (_disabled) return false;
