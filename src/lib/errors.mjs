@@ -23,6 +23,7 @@ export const ROBOTS_BODY_TOO_LARGE = 'ROBOTS_BODY_TOO_LARGE';
 export const PROXY_UNKNOWN_STRATEGY = 'PROXY_UNKNOWN_STRATEGY';
 export const BROWSER_NOT_FOUND = 'BROWSER_NOT_FOUND';
 export const CRAWL_TIER_HINT_FAILED = 'CRAWL_TIER_HINT_FAILED';
+export const NOT_FOUND = 'NOT_FOUND';
 export const SESSION_INVALID_NAME = 'SESSION_INVALID_NAME';
 export const SESSION_SWEEP_DISABLED = 'SESSION_SWEEP_DISABLED';
 export const SESSION_SWEEP_ROOT = 'SESSION_SWEEP_ROOT';
@@ -52,7 +53,7 @@ function defaultSuggestion(code) {
     WAF_BLOCKED: 'Use a different tier or proxy',
     MEMORY_LIMIT: 'Reduce page complexity or crawl size',
     EXTRACTION_FAILED: 'Check the --extract spec format and selectors',
-    PATH_TRAVERSAL: 'Use a path within the current or home directory',
+    PATH_TRAVERSAL: 'Use a path within the current, home, or temp directory',
     MISSING_FIELD: 'Provide the required parameter',
     FORMAT_INVALID: 'Use one of: markdown, html, json, citation',
     DNS_LOOKUP_FAILED: 'Check the URL spelling and network connectivity',
@@ -66,6 +67,7 @@ function defaultSuggestion(code) {
     BROWSER_NOT_FOUND:
       'Install Chromium: npx patchright install chromium. Use --tier=light for no-browser mode',
     CRAWL_TIER_HINT_FAILED: 'Tier hint fetch failed — using default tier. Check network connection',
+    NOT_FOUND: 'The URL does not exist or returns 404',
     SESSION_INVALID_NAME: 'Session names must be alphanumeric, hyphens, and underscores only',
     SESSION_SWEEP_DISABLED:
       'Session sweep is disabled. Use the pagehaul session-sweep command instead',

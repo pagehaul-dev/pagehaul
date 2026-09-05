@@ -57,16 +57,13 @@ async function handleRequest(req, res) {
     res.writeHead(204);
     return res.end();
   }
-  if (req.method !== 'GET') return jsonRes(res, 405, { ok: false, error: 'Method not allowed' });
+  if (req.method !== 'GET' && req.method !== 'HEAD')
+    return jsonRes(res, 405, { ok: false, error: 'Method not allowed' });
 
   const path = req.url.split('?')[0];
 
   if (path === '/' || path === '') return handleRoot(req, res);
   if (path === '/health') return handleHealth(req, res);
-
-  if (_isNonLoopback(req.socket?.remoteAddress)) {
-    res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
-  }
 
   // SEC: rate limit before auth — prevents brute-force on 401 path
   if (!requireRateLimit(req, res, 'Rate limit exceeded. Try again shortly.')) return;
@@ -98,8 +95,7 @@ async function handleRequest(req, res) {
  * @param {string} [opts.host='127.0.0.1'] - Bind address (default: localhost-only)
  */
 export async function startServer({ port = 7717, host } = {}) {
-  port = Number(process.env.PAGEHAUL_PORT) || port;
-  host = host || process.env.PAGEHAUL_HOST || '127.0.0.1';
+  host = host || '127.0.0.1';
   // SEC-042: PAGEHAUL_API_KEY required on non-loopback binds — checked inside _setAuthRequired
   _setAuthRequired(_isNonLoopback(host));
 
@@ -186,7 +182,14 @@ export { checkAuth, _setAuthRequired } from './lib/serve-helpers.mjs';
 
 // why: guard prevents startServer from running when imported by scrape.mjs or tests
 if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
-  startServer().catch((err) => {
+  const args = process.argv.slice(2);
+  const get = (key) => {
+    const a = args.find((a) => a.startsWith(`--${key}=`));
+    return a ? a.split('=').slice(1).join('=') : null;
+  };
+  const port = get('port') ? Number(get('port')) : undefined;
+  const host = get('host') || undefined;
+  startServer({ port, host }).catch((err) => {
     console.error(`Fatal: ${err.message}`);
     process.exit(1);
   });

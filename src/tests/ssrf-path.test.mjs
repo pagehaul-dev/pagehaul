@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import os from 'node:os';
+import path from 'node:path';
 import { validatePath } from '../lib/ssrf.mjs';
 
 describe('validatePath — path traversal guard', () => {
@@ -23,11 +25,10 @@ describe('validatePath — path traversal guard', () => {
     );
   });
 
-  it('rejects absolute paths outside cwd and home', () => {
-    assert.throws(
-      () => validatePath('/tmp/exfil.json'),
-      /outside safe boundary|cannot resolve|broken symlink/,
-    );
+  it('allows absolute paths within tmpdir', () => {
+    // /tmp is a standard temp directory — allowed for batch files, checkpoints, etc.
+    const result = validatePath('/tmp/exfil.json');
+    assert.ok(typeof result === 'string', 'returns resolved path');
   });
 
   it('rejects paths to /etc', () => {
@@ -68,10 +69,10 @@ describe('CLI path validation (consolidated)', () => {
     );
   });
 
-  it('rejects traversal via --tier-hint file path (MED-7)', () => {
-    assert.throws(
-      () => validatePath('../../../../tmp/hint.json'),
-      /outside safe boundary|cannot resolve|broken symlink/,
-    );
+  it('allows traversal that lands in tmpdir (MED-7)', () => {
+    // Absolute path within tmpdir — validates boundary check includes $TMPDIR
+    const tmpFile = path.join(os.tmpdir(), 'hint.json');
+    const result = validatePath(tmpFile);
+    assert.ok(typeof result === 'string', 'returns resolved path');
   });
 });

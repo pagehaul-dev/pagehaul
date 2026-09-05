@@ -29,6 +29,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Security docs updated** — SECURITY.md and root documentation shadows updated to reflect the hardened ANSI/control-character mitigation surface.
 
 ### Fixed
+- **`--cdp-endpoint` wiring** — Wired the `--cdp-endpoint` CLI flag through `buildScrapeOpts` → `runScrape` into the CDP bypass branch. Connects `connectCdp` → `extractFromContext` → `cdp.close()` so the flag is no longer dead.
+- **Watch interval validation** — `--interval=abc` no longer causes a ~1ms tight loop. CLI now clamps with `Number.isFinite(rawInterval) && rawInterval >= 1000` guard, falling back to the 5-minute default.
+- **CDP SSRF route cleanup** — `connectCdp` wraps SSRF route setup in try/catch; on failure, calls `browser.close()` before rethrowing so a partial browser doesn't leak.
+- **Watch signal handling** — `watchLoop` now handles `SIGTERM` and `SIGHUP` in addition to `SIGINT` for clean shutdown in containers and background processes.
+- **Watch atomic hash writes** — `saveHash` writes to a `.tmp` file then renames, preventing corruption from crashes mid-write.
+- **Bulk scrape error messages** — `bulkScrape` catch block forwards `err.message` instead of a generic fallback, giving MCP callers the actual failure reason.
+- **TypeScript declarations** — Fixed `connectCdp` return type to include `browser`, `contexts`, `isConnected`, `close`. Fixed `resolveViaDoH` return type to `Promise<string[] | null>`.
+- **Ad-blocklist dead code** — Removed unused `AD_TRACKER_DOMAINS` object (16k-entry inline map) that was superseded by the lazy JSON import. ~500KB less module weight.
 - **TDZ (temporal dead zone) bug** — Resolved a flagged temporal-dead-zone issue surfaced by the pre-ship audit; variable initialization ordering corrected.
 - **Config proxy warning** — `scrape.config.json` now emits a warning when a proxy is configured via config file, aligning behavior with the proxy-via-API-only rule (never `--proxy-server` CLI for Firefox).
 - **MCP exit code handling** — MCP server now sets the correct `exitCode` on shutdown paths.

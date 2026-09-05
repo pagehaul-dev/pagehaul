@@ -103,6 +103,7 @@ const KNOWN_FLAGS = new Set([
   'path',
   'interval',
   'cdp-endpoint',
+  'preset',
 ]);
 
 function parseArgs(args) {
@@ -411,6 +412,7 @@ export const SUBCOMMAND_FLAGS = {
     'proxy',
     'browser',
     'extract',
+    'preset',
     'selector',
     'screenshot',
     'llm-extract',

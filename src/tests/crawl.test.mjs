@@ -173,7 +173,7 @@ describe('crawl BFS engine', () => {
     assert.deepEqual(result.links, []);
   });
 
-  it('survives autoEscalate failure gracefully (skips URL, continues BFS)', async () => {
+  it('throws when seed fails all retries (no silent empty result)', async () => {
     let callCount = 0;
     const failingEscalate = async (url) => {
       callCount++;
@@ -185,12 +185,11 @@ describe('crawl BFS engine', () => {
       maxPages: 3,
       delay: 1,
     });
-    const results = [];
-    for await (const r of gen) results.push(r);
-    // page-a failed, so BFS should skip it — but wait, page-a is the seed.
-    // The seed is always fetched (first iteration). If it fails, BFS continues with empty queue.
-    // Actually, the seed IS fetched in the loop, so if it fails, nothing is yielded and BFS ends.
-    assert.equal(results.length, 0, 'Seed fetch failure means no results');
+    await assert.rejects(async () => {
+      for await (const _r of gen) {
+        /* drain generator */
+      }
+    }, /Crawl failed.*0 pages fetched/);
     assert.ok(callCount >= 1, 'Should have attempted at least once');
   });
 

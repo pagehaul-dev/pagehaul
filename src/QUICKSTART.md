@@ -12,21 +12,13 @@ pagehaul needs Node.js (the program that runs pagehaul).
 pkg install nodejs -y
 ```
 
-## Step 2: Download pagehaul
+## Step 2: Install pagehaul
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install.sh | bash
+npm install -g pagehaul
 ```
 
-On Termux, you'll see a menu asking to choose between **full** (all features, needs a browser) and **lite** (HTTP-only, smaller). On Linux/macOS, the installer detects your existing browser automatically.
-
-## Step 3: Activate the command (Termux only)
-
-```bash
-source ~/.bashrc
-```
-
-On Linux/macOS, the `pagehaul` command is available immediately after install.
+On Termux, use `pkg install nodejs -y` first if you haven't already. The `pagehaul` command is available immediately after install.
 
 ## Step 4: Your first scrape
 
