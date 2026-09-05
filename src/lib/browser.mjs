@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 const require = createRequire(import.meta.url);
 import { validateUrl, redactUrl, validatePath } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT, matchUAVersion } from './ua.mjs';
-import { selectBrowser } from './detect.mjs';
+import { selectBrowser, detectBrowsers } from './detect.mjs';
 import { createLogger } from './logger.mjs';
 // why: patchright replaces rebrowser-patches — stealth via Playwright fork, not monkey-patching
 import { MAX_BODY_SIZE } from './constants.mjs';
@@ -162,42 +162,10 @@ function recordBrowserSuccess(engineName) {
 // Content errors like DOM size exceeded, SSRF block, or 'Response too large' indicate the page
 // loaded but isn't usable — not that the browser engine is broken.
 const _INFRA_ERROR_PATTERNS =
-  /timeout|crashed|OOM|AbortError|Navigation timeout|target closed|Session closed|GPU process launch failed|error_code=1002/i;
+  /timeout|crashed|OOM|AbortError|Navigation timeout|target closed|Session closed/i;
 function _isInfrastructureError(err) {
   return _INFRA_ERROR_PATTERNS.test(err?.message || '');
 }
-
-// ─── GPU Probe (one-time, cached) ────────────────────────────────────────────
-// ponytail: headless: "shell" uses the standalone headless shell binary (~50-100MB less
-// RAM than full Chromium). But it crashes on servers without GPU. Probe once at startup:
-// spawn chromium --headless=new --no-sandbox --dump-dom about:blank with 5s timeout.
-// If probe passes → "shell" (saves RAM). If fails → true (full Chromium, survives GPU-less).
-let _gpuProbeResult = null; // null = not probed, true = GPU available, false = GPU absent
-let _gpuProbePromise = null; // dedup concurrent probes
-
-async function _probeGpu(chromiumPath) {
-  if (_gpuProbeResult !== null) return _gpuProbeResult;
-  if (_gpuProbePromise) return _gpuProbePromise;
-  _gpuProbePromise = (async () => {
-    const { execFileSync } = await import('node:child_process');
-    try {
-      execFileSync(
-        chromiumPath,
-        ['--headless=new', '--no-sandbox', '--disable-gpu', '--dump-dom', 'about:blank'],
-        { timeout: 5000, stdio: 'pipe' },
-      );
-      _gpuProbeResult = true;
-    } catch {
-      _gpuProbeResult = false;
-    }
-    _gpuProbePromise = null;
-    return _gpuProbeResult;
-  })();
-  return _gpuProbePromise;
-}
-
-/** @returns {Promise<boolean>} true if headless: "shell" is safe, false if full headless needed */
-export { _probeGpu as _probeGpuForTest };
 
 // test-only exports — underscore prefix matches _trackBrowser convention
 export {
@@ -512,11 +480,20 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
   // today, but this is undocumented patchright behavior that could break in future versions.
   const firefoxFlags = chromiumFlags.filter((f) => !CHROMIUM_ONLY.has(f.split('=')[0]));
 
+  // ponytail: resolve Firefox path independently — browser.path is Chromium when detected browser is Chromium.
+  // Fallback uses this to avoid launching Chromium as "Firefox".
+  const firefoxPath = (() => {
+    if (isFirefox) return browser?.path; // already Firefox — use detected path
+    const allDetected = detectBrowsers();
+    const ff = allDetected.find((b) => b.engine === 'firefox');
+    return ff?.path || null;
+  })();
+
   // ponytail: shared Firefox launcher — deduplicates primary + fallback paths
   const launchFirefox = async () => {
     const { firefox } = require('patchright-core');
     return firefox.launch({
-      executablePath: browser.path,
+      executablePath: isFirefox ? browser.path : firefoxPath,
       headless: true,
       proxy: proxyOption,
       args: firefoxFlags,
@@ -528,6 +505,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
   const launchFirefoxPersistent = async (userDataDir) => {
     const { firefox } = require('patchright-core');
     return firefox.launchPersistentContext(userDataDir, {
+      executablePath: isFirefox ? browser.path : firefoxPath,
       headless: true,
       proxy: proxyOption,
       args: firefoxFlags,
@@ -546,25 +524,22 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
     engines.push({
       name: 'playwright',
       launch: async () => {
-        const gpuOk = await _probeGpu(chromiumPath);
         const { chromium } = require('patchright-core');
         return chromium.launch({
           executablePath: chromiumPath,
-          headless: gpuOk ? 'shell' : true,
+          headless: true,
           proxy: proxyOption,
           args: chromiumFlags,
           env: env || undefined,
         });
       },
       launchPersistentContext: async (userDataDir) => {
-        const gpuOk = await _probeGpu(chromiumPath);
         const { chromium } = require('patchright-core');
         return chromium.launchPersistentContext(userDataDir, {
-          headless: gpuOk ? 'shell' : true,
+          headless: true,
           proxy: proxyOption,
           args: chromiumFlags,
           env: env || undefined,
-          serviceWorkers: 'block', // SEC: prevent SW route-interception bypass — context.route() is below SW layer
         });
       },
     });
@@ -575,8 +550,8 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
   // Proxy uses Playwright API (not CLI flag) so it works for both engines.
   // Firefox ignores Chromium-specific flags gracefully (degradation, not breakage).
   // When isFirefox=true, the existing entries above already use Firefox — no extra fallback needed.
-  // Guard: only add fallback when a browser was actually detected — avoids TypeError on null path.
-  if (!isFirefox && browser?.path) {
+  // Guard: only add fallback when Firefox is actually installed — avoids launching Chromium as "Firefox".
+  if (!isFirefox && firefoxPath) {
     engines.push({
       name: 'playwright-firefox-fallback',
       launch: launchFirefox,

@@ -344,11 +344,7 @@ describe('_buildBrowserEngines', () => {
       assert.equal(mockLaunch.mock.callCount(), 1);
       const opts = mockLaunch.mock.calls[0].arguments[0];
       assert.ok(opts.args.includes('--disable-gpu'));
-      // ponytail: headless depends on GPU probe result — "shell" if GPU available, true otherwise
-      assert.ok(
-        opts.headless === 'shell' || opts.headless === true,
-        'headless should be "shell" or true',
-      );
+      assert.equal(opts.headless, true, 'headless should be true');
     } finally {
       origChromium.launch = savedLaunch;
     }
