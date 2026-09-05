@@ -29,6 +29,8 @@ This scraper runs CLI commands on your Linux, macOS, or Android/Termux device. T
 2. **Remote code execution via WebSocket** — (N/A, no WebSocket)
 3. **Data exfiltration via scraped content being sent to malicious servers** — (scraper fetches URLs you provide; only your input dictates destinations)
 4. **Chromium browser process escaping sandbox** — Chromium runs in headless mode with sandbox disabled (`--no-sandbox` due to Termux constraints). This is a known limitation.
+5. **Supply chain compromise via HTTP smuggling** — Attacker-controlled pages served during scraping can exploit HTTP response smuggling in undici <7.29.1. **Mitigated** by upgrading to undici@7.29.1 (Sep 2026).
+6. **DOMPurify VM escape via happy-dom backend** — happy-dom <20.14.0 has RCE CVEs via VM context escape. **Mitigated** by upgrading to happy-dom@20.14.0 (Sep 2026). DOMPurify remains the primary sanitizer.
 
 ### HTTP Server Mode Threats
 
@@ -79,9 +81,11 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
   - `--disable-popup-blocking`
   - `--mute-audio` (prevents audio-based exploits)
   - `--disable-webrtc` — **always enabled by default** to prevent WebRTC ICE candidate IP leaks (MED-2). Internal IP addresses are never exposed to remote pages.
+  - `--disable-service-worker` — **always enabled by default** (Sep 2026). Service Workers intercept at application layer before Playwright's `context.route()`, bypassing the SSRF interceptor in session mode. Disabling eliminates this entire class of bypass.
 - No extensions loaded
 - No persistent profile (fresh every launch)
 - **CDP connection trust boundary**: When `--cdp-url` connects to an existing Chrome/Chromium instance, pagehaul trusts the remote browser for page navigation but does NOT relax SSRF protections — `validateUrl` still runs on every URL before route interceptor entry. The operator must ensure the remote browser is on a trusted network. CDP connections over untrusted networks expose the browser's full DevTools Protocol (screenshot, evaluate JS, read cookies) — this is inherent to CDP, not a pagehaul-specific risk. pagehaul does not send any credentials or session data over the CDP connection.
+- **CDP endpoint validation**: `connectCdp` validates the endpoint URL with both a `ws://` prefix check and a full `new URL()` parse. Rejects endpoints containing userinfo (`parsed.username` or `parsed.password`) — prevents `ws://localhost:9222@evil.com:9223` bypass where the attacker uses `@` to embed a different host while passing the prefix check.
 - **Browser scheme whitelist**: `extractFromContext` blocks non-HTTP schemes (`file://`, `data:`, `blob:`, `javascript:`) via fast string prefix check before SSRF validation — pagehaul is an HTTP-only scraper; non-HTTP schemes are never legitimate
 - **validateUrl replaces validateFinalUrl**: All 4 browser-tier SSRF checks use `validateUrl` (checkProtocol: true) instead of `validateFinalUrl` (checkProtocol: false) — blocks `file://` URLs that bypass IP-based SSRF checks
 - **Post-solve SSRF re-validation**: After Cloudflare Turnstile solve (30s window), `page.url()` is re-validated via `validateUrl` — page may have navigated during the solve window to an internal URL
@@ -142,7 +146,7 @@ Sessions are isolated by session ID. However, if two requests share a session ID
 ### Version Pinning Strategy
 
 Dependencies use two pinning levels based on execution risk:
-- **Exact-pin** (no caret/tilde): `impit` (0.14.3) — exec'd at runtime, supply-chain compromise = full process RCE. `patchright-core` (1.61.1) — Playwright fork with built-in stealth, exact-pinned to prevent silent behavioral changes. `happy-dom` (20.11.1) — pinned for DOMPurify compatibility stability (migration from jsdom).
+- **Exact-pin** (no caret/tilde): `impit` (0.14.3) — exec'd at runtime, supply-chain compromise = full process RCE. `patchright-core` (1.61.1) — Playwright fork with built-in stealth, exact-pinned to prevent silent behavioral changes. `happy-dom` (20.14.0) — pinned for DOMPurify compatibility stability (migration from jsdom). Upgraded from 20.11.1 (Sep 2026) to fix 2 RCE CVEs (VM context escape, code injection).
 - **Caret-pin** (`^`): packages whose code is imported as a library — `cheerio`, `dompurify`, `@mozilla/readability`, `turndown`. These run in-memory with no system exec. Caret allows patch updates within semver range.
 
 This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surface; caret-pinning what you import allows security patches without manual intervention.
@@ -205,6 +209,7 @@ Pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 ### MCP Content Framing
 - **Prompt injection defense**: All MCP tool responses are wrapped with `[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]` / `--END-PAGEHAUL-{UUID}--` nonce delimiters. The nonce (random UUID per response) prevents malicious page content from injecting fake end-delimiters to escape the untrusted-data boundary
 - **JSON field truncation**: Title capped at 500 chars, description at 1000 chars in MCP responses to prevent oversized payloads
+- **Hostile JSON-RPC defense**: Non-object messages (null, arrays, strings) after `JSON.parse` are rejected with `-32600 Invalid Request` (JSON-RPC 2.0 spec). `Object.hasOwn` is used for tool dispatch to prevent `__proto__`/`constructor` prototype pollution via tool names. `handleRequest` is wrapped in try/catch — unhandled exceptions return `-32603 Internal error` instead of crashing the server. All error responses include `msg?.id ?? null` per JSON-RPC 2.0 spec.
 - **Agent system prompt requirement**: MCP consumers MUST configure their LLM agent to treat pagehaul output as untrusted data, not instructions. The content framing is defense-in-depth; it labels data correctly but cannot prevent an LLM from following embedded instructions in scraped content. See STRIDE analysis for details
 
 ### Output Sanitization
@@ -215,6 +220,7 @@ Pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 - **CLI error control char sanitization**: `formatCliError()` in `cli-utils.mjs` and `sanitizeForLog()` in `logger.mjs` both strip ANSI escape sequences (comprehensive: CSI/OSC/DCS/APC/PM/SS2/SS3), control characters (`\x00-\x1f`), DEL (`\x7f`), and C1 controls (`\x80-\x9f`) from error messages — prevents terminal injection via adversarial upstream servers
 - **JSON link array cap**: `formatJson` caps extracted links at 5,000 entries (returns early from `$('a[href]').each`) — prevents unbounded memory allocation on pages with 50K+ anchor tags
 - **Single-cheerio DOM optimization**: `cleanHtmlFrom$`, `extractMetadataFrom$`, `formatJson`, and `formatMarkdown` share a single `cheerio.load()` call via the `$` parameter instead of each calling `cheerio.load()` independently — 5x memory reduction on large pages (one DOM tree vs. 4-5 separate trees)
+- **XHR body sanitization**: `--capture-xhr --format=json` strips control chars (`\x00-\x08`, `\x0b-\x0c`, `\x0e-\x1f`, `\x7f-\x9f`) and ANSI escape sequences (CSI/OSC/DCS/APC/PM/SS2/SS3) from each XHR response body before re-insertion into JSON output. Without this, page-controlled XHR content could reintroduce characters that `formatOutput` had sanitized.
 
 ### Browser SSRF & mXSS
 - **Context-level SSRF routing**: `_setupSsrfRoute` uses `context.route()` (not `page.route()`) to cover all pages including popups spawned via `window.open()` or `target=_blank` links. WebSocket blocking uses `context.on('page')` listener since `context.routeWebSocket()` is not available in Playwright API.
@@ -279,7 +285,7 @@ scrape.local {
 ## 🚧 Known Limitations (Will Not Fix)
 
 1. **Browser runs without sandbox on Termux** — this is an Android/Termux limitation with Chromium. Firefox via playwright does not have this issue. Do not run this scraper on untrusted or shared devices.
-2. **npm dependencies** — we rely on third-party packages. Each has its own attack surface.
+2. **npm dependencies** — we rely on third-party packages. Each has its own attack surface. Supply chain upgrades (Sep 2026): undici 7.19.0 → 7.29.1 (16 HIGH CVEs fixed), happy-dom 20.11.1 → 20.14.0 (2 RCE CVEs fixed).
 3. **No WebView sandboxing** — the scraper is CLI-based, not a sandboxed app. On Termux, Chromium runs with `--no-sandbox` due to Android's lack of user namespace support.
 4. **DNS rebinding TOCTOU (time-of-check-time-of-use)** — DNS resolution validates the target IP at time T, but the TCP connection is established at time T+δ. The DNS cache TTL is 5 seconds (`DNS_CACHE_TTL` in `ssrf.mjs`), meaning a malicious DNS record could point to a safe IP during validation, then switch to an internal IP before the connection is established. Mitigation: the 5-second TTL minimizes the window. No perfect fix exists without DNS-over-HTTPS or connection-time revalidation (both require DNS pipeline refactoring). This is documented, not patched — a fix is tracked in the competitive roadmap.
 5. **Crawl memory without checkpointing** — Without `--checkpoint`, the BFS queue (up to 60K entries) and visited set (up to 50K entries) accumulate in memory for the entire crawl lifetime. Browser-tier admission uses `canAdmitBrowser()` with 90%/95% RSS hysteresis (pressure at 90%, critical at 95%, recover at 85%) — queues are sized independently. For large crawls on memory-constrained devices (<1GB free), enable `--checkpoint` to flush results periodically
