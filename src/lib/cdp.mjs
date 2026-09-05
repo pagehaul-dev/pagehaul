@@ -22,11 +22,27 @@ const _cdpLog = createLogger({ module: 'cdp' });
  * @returns {Promise<{browser, contexts: Function, isConnected: Function, close: Function}>}
  */
 export async function connectCdp(endpoint, _opts = {}) {
-  // SEC: localhost-only — remote CDP endpoints are a security boundary (out of scope)
+  // SEC-AUDIT (BROWSER-20): parse URL properly — rejects userinfo (ws://localhost:9222@evil.com:9223)
+  // which bypasses the prior startsWith prefix check
   if (!endpoint.startsWith('ws://localhost:') && !endpoint.startsWith('ws://127.0.0.1:')) {
     throw new PagehaulError(
       SSRF_BLOCKED,
-      `CDP endpoint must be localhost (got: ${redactUrl(endpoint)})`,
+      `CDP endpoint must be a ws://localhost URL (got: ${redactUrl(endpoint)})`,
+    );
+  }
+  let parsed;
+  try {
+    parsed = new URL(endpoint);
+  } catch {
+    throw new PagehaulError(
+      SSRF_BLOCKED,
+      `CDP endpoint must be a valid URL (got: ${redactUrl(endpoint)})`,
+    );
+  }
+  if (parsed.username || parsed.password) {
+    throw new PagehaulError(
+      SSRF_BLOCKED,
+      `CDP endpoint must not contain userinfo (got: ${redactUrl(endpoint)})`,
     );
   }
 
