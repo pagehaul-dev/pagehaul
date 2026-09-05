@@ -18,6 +18,7 @@ import { randomUUID } from 'node:crypto';
 import { scrapeUrl } from './scrape.mjs';
 import { VERSION } from './version.mjs';
 import { validateUrl, redactUrl } from './ssrf.mjs';
+import { sanitizeForLog } from './logger.mjs';
 import { PagehaulError } from './errors.mjs';
 import { loadConfig } from './config.mjs';
 
@@ -380,7 +381,9 @@ async function handleRequest(msg) {
   // why: tool execution — the core entry point
   if (method === 'tools/call') {
     const { name, arguments: args } = params || {};
-    const handler = TOOL_HANDLERS[name];
+    // SEC-AUDIT (FUZZ-3/MCP-1): Object.hasOwn prevents __proto__/constructor/toString
+    // from resolving to inherited Object.prototype methods (which are truthy but not handlers)
+    const handler = Object.hasOwn(TOOL_HANDLERS, name) ? TOOL_HANDLERS[name] : undefined;
     if (!handler) {
       return rpcError(id, -32602, `Unknown tool`);
     }
@@ -441,7 +444,9 @@ const _redact = (url) => {
 };
 
 const _mcpError = (action, redacted, err) => {
-  console.error(`[mcp] ${action} failed (url: ${redacted}): ${err.message}`);
+  // SEC-AUDIT (CLI-4/MCP-5): sanitize err.message — attacker-controlled HTTP status
+  // reason-phrase can embed ANSI/OSC sequences that bypass the logger
+  console.error(`[mcp] ${action} failed (url: ${redacted}): ${sanitizeForLog(err.message)}`);
   const code = err instanceof PagehaulError ? err.code : undefined;
   const codePrefix = code ? `${code}: ` : '';
   const safeMsg = `${codePrefix}Error: ${action} failed — ${redacted}`;
@@ -723,10 +728,23 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
         continue;
       }
 
-      // why: notifications have no id — don't send a response
-      const response = await handleRequest(msg);
-      if (response !== null) {
-        process.stdout.write(response + '\n');
+      // SEC-AUDIT (FUZZ-3/MCP-1): reject non-object messages — null, arrays, primitives
+      // kill the server via unhandled TypeError in handleRequest's blind destructure
+      if (msg === null || typeof msg !== 'object' || Array.isArray(msg)) {
+        process.stdout.write(rpcError(null, -32600, 'Invalid Request') + '\n');
+        continue;
+      }
+
+      // SEC-AUDIT (FUZZ-3/MCP-1): wrap handler dispatch in try/catch —
+      // any bug in a handler must never take the readline loop down
+      try {
+        const response = await handleRequest(msg);
+        if (response !== null) {
+          process.stdout.write(response + '\n');
+        }
+      } catch (err) {
+        console.error('[mcp] request handler error:', err?.message || err);
+        process.stdout.write(rpcError(msg?.id ?? null, -32603, 'Internal error') + '\n');
       }
     }
     // readline closes when stdin ends — trigger graceful shutdown
