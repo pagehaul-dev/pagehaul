@@ -443,6 +443,26 @@ if (matched.length === 0) {
 
 **Tests:** 61/61 format tests pass. Both single-match (`h1`, `article`) and multi-match (`p`) selectors validated.
 
+### Bug 2: http-e2e test server always started on default port (17/17 tests failing)
+
+**Severity:** LOW — test infrastructure only, no production impact
+**File:** `src/tests/integration/http-e2e.test.mjs`, line 19
+**Root cause:** `serve.mjs` reads `--port=` from CLI args only, not `PAGEHAUL_PORT` env var. The test passed the port via `env: { PAGEHAUL_PORT: '19878' }` — server always started on default 7717, all tests got ECONNREFUSED.
+
+**Fix:** Changed `spawn` to pass `--port=${PORT}` and `--host=127.0.0.1` as CLI args:
+```js
+// Before
+server = spawn('node', [`${srcDir}serve.mjs`], {
+  env: { ...process.env, PAGEHAUL_PORT: String(PORT), PAGEHAUL_HOST: '127.0.0.1' },
+});
+// After
+server = spawn('node', [`${srcDir}serve.mjs`, `--port=${PORT}`, '--host=127.0.0.1'], {
+  cwd: srcDir, stdio: 'pipe',
+});
+```
+
+**Tests:** 17/17 http-e2e tests pass on re-run.
+
 ---
 
 ## Appendix: Raw Test Commands Used
