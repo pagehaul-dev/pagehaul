@@ -18,6 +18,7 @@ import {
   SSRF_BLOCKED,
   BROWSER_NOT_FOUND,
   CRAWL_TIER_HINT_FAILED,
+  FETCH_FAILED,
 } from './errors.mjs';
 
 // ponytail: native Set — O(1) lookup, proportional memory, iterable for checkpoint
@@ -450,6 +451,7 @@ export async function* crawl(seedUrl, opts = {}) {
   const visited = new Set();
   const frontier = [{ url: seedUrl, depth: 0, retries: 0, score: 1 }];
   let pagesFetched = 0;
+  let fetchFailures = 0;
   /** @type {object[]} */
   const results = [];
   const MAX_URL_RETRIES = 2; // ponytail: per-URL reclaim cap — prevents infinite retry loops
@@ -570,6 +572,7 @@ export async function* crawl(seedUrl, opts = {}) {
         limiter.recordResult(url, Date.now() - _fetchStart);
       }
     } catch (err) {
+      fetchFailures++;
       if (limiter?.recordResult) {
         limiter.recordResult(url, Date.now() - _fetchStart, err);
       }
@@ -707,4 +710,13 @@ export async function* crawl(seedUrl, opts = {}) {
   _watchState.frontier = null;
   _watchState.visited = null;
   _watchState.results = null;
+
+  // Signal failure when zero pages were fetched despite errors — prevents
+  // silent exit code 0 with empty output that confuses agent consumers.
+  if (pagesFetched === 0 && fetchFailures > 0) {
+    throw new PagehaulError(
+      FETCH_FAILED,
+      `Crawl failed — 0 pages fetched after ${fetchFailures} error(s) (seed: ${redactUrl(seedUrl)})`,
+    );
+  }
 }

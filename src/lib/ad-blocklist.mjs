@@ -23,7 +23,7 @@ async function _loadDomains() {
   return _domains;
 }
 
-/** @param {string} hostname */
+/** @param {string} hostname @returns {Promise<boolean>} */
 export async function isTrackerDomain(hostname) {
   if (_disabled) return false;
   const set = await _loadDomains();

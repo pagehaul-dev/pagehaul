@@ -447,12 +447,16 @@ export function validatePath(filePath) {
 
   const cwd = process.cwd() + path.sep;
   const home = os.homedir() + path.sep;
-  if (
-    !real.startsWith(cwd) &&
-    real !== cwd.slice(0, -1) &&
-    !real.startsWith(home) &&
-    real !== home.slice(0, -1)
-  ) {
+  const tmp = os.tmpdir() + path.sep;
+  const inCwd = real.startsWith(cwd) || real === cwd.slice(0, -1);
+  const inHome = real.startsWith(home) || real === home.slice(0, -1);
+  // Allow tmpdir unless TMPDIR=/ (would open every path) or overlaps cwd/home
+  const inTmp =
+    tmp !== '/' &&
+    tmp !== cwd &&
+    tmp !== home &&
+    (real.startsWith(tmp) || real === tmp.slice(0, -1));
+  if (!inCwd && !inHome && !inTmp) {
     throw new PagehaulError(PATH_TRAVERSAL, 'Path outside safe boundary');
   }
   return real;

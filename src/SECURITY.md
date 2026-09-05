@@ -46,7 +46,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - URL validation: must start with `http://` or `https://`
 - No `eval()` or dynamic code execution from URL parameters
 - `--out` path is relative to working directory (no absolute path overwrite without explicit intent)
-- **Path traversal prevention**: All file-reading CLI flags (`--batch`, `--proxy-list`, `--checkpoint-path`, `--tier-hint`) pass through `validatePath()` which resolves symlinks and rejects escape from `cwd/` or `~/` (MED-7)
+- **Path traversal prevention**: All file-reading CLI flags (`--batch`, `--proxy-list`, `--checkpoint-path`, `--tier-hint`) pass through `validatePath()` which resolves symlinks and rejects escape from `cwd/`, `~/`, or `$TMPDIR/` (MED-7)
 - **Checkpoint symlink TOCTOU**: `saveCheckpoint` uses `fs.openSync('wx')` to atomically create the temp file — fails if the path is a symlink, preventing TOCTOU attacks where an attacker replaces the temp path with a symlink between creation and write
 - **Tier hint atomic write**: `handleCrawl` writes tier hint temp files with `flag: 'wx'` (exclusive create) — fails if the path already exists, closing the symlink-race window on `/tmp`
 - **Config file validation**: Tier/tierCap validated against allowlist (`ultralight/light/balanced/heavy`), proxy URLs validated via `new URL()`, concurrency validated as integer 1-32, browser path must be absolute — invalid values silently fall back to defaults (GAP-6)
