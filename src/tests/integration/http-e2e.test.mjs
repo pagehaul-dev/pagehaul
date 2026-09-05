@@ -16,10 +16,9 @@ let server;
 
 before(async () => {
   const srcDir = new URL('../../', import.meta.url).pathname;
-  server = spawn('node', [`${srcDir}serve.mjs`], {
+  server = spawn('node', [`${srcDir}serve.mjs`, `--port=${PORT}`, '--host=127.0.0.1'], {
     cwd: srcDir,
     stdio: 'pipe',
-    env: { ...process.env, PAGEHAUL_PORT: String(PORT), PAGEHAUL_HOST: '127.0.0.1' },
   });
   // Wait for server to be ready — same pattern as server-security.test.mjs
   await new Promise((resolve) => {
