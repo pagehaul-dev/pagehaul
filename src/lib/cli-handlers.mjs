@@ -6,6 +6,7 @@
 
 import * as fs from 'node:fs';
 import { validateUrl, redactUrl, validatePath, assertUrlSafe } from './ssrf.mjs';
+import { sanitizeForLog } from './logger.mjs';
 // ponytail: old tier/format-keyed cache removed — caching moved to extract.mjs (URL-only key)
 import { rateLimit, withRetry } from './retry.mjs';
 import { TIER_ORDER, normalizeTimeout } from './constants.mjs';
@@ -178,7 +179,10 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
       parsed.xhr = xhrResults.map((r) => ({
         url: r.url,
         status: r.status,
-        body: r.body.slice(0, 10_000),
+        // SEC-AUDIT (CLI-5): strip control chars + ANSI from XHR bodies before re-insertion —
+        // without this, page-controlled bodies reintroduce bidi/C1/DEL/ANSI after formatOutput sanitized them
+        // ponytail: reuse sanitizeForLog (logger.mjs) — strips control chars + all ANSI sequences, not just CSI
+        body: sanitizeForLog(r.body.slice(0, 10_000)),
       }));
       output = JSON.stringify(parsed, null, 2);
     } catch {
