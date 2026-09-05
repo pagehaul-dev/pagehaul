@@ -643,8 +643,13 @@ function _buildMarkdown({ article, $, html, url, metadata, showMetadata }) {
         .replace(/`/g, '\\`') // escape backticks
         .replace(/[()[\]]/g, '\\$&'); // escape brackets
     };
-    const body = _stripControlChars(htmlToMarkdown(cleanHtmlFrom$({ html: article.content })));
+    let body = _stripControlChars(htmlToMarkdown(cleanHtmlFrom$({ html: article.content })));
     const header = `# ${_sanitizeMd(article.title || '')}\n\n`;
+    // ponytail: strip leading H1 from body if it duplicates the title header
+    if (article.title) {
+      const titleLine = `# ${_sanitizeMd(article.title)}`;
+      if (body.startsWith(titleLine)) body = body.slice(titleLine.length).replace(/^\n+/, '');
+    }
     const meta = article.byline ? `*By ${_sanitizeMd(article.byline)}*\n\n` : '';
     markdown += header + meta + body;
   } else {

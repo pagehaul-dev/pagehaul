@@ -380,6 +380,7 @@ export const CRAWL_ABORTED: string;
 export const FETCH_FAILED: string;
 export const UPSTREAM_ERROR: string;
 export const WAF_BLOCKED: string;
+export const NOT_FOUND: string;
 export const MEMORY_LIMIT: string;
 export const EXTRACTION_FAILED: string;
 export const PATH_TRAVERSAL: string;

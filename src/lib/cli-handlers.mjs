@@ -454,7 +454,8 @@ async function runExtract(merged) {
 
   log(`[extract] fetching ${redactUrl(merged.url)}`);
   const startTime = Date.now();
-  const result = await fetchAndExtract(merged.url, merged.extract, {
+  const spec = merged.preset || merged.extract;
+  const result = await fetchAndExtract(merged.url, spec, {
     timeout: normalizeTimeout(merged.timeout),
     llmExtract: merged['llm-extract'] || merged['llm-fallback'] || false,
   });
@@ -490,7 +491,7 @@ async function runCrawl(merged) {
   );
 
   // Checkpoint options
-  const checkpoint = !!merged.checkpoint;
+  const checkpoint = !!merged.checkpoint || !!merged['checkpoint-path'];
   let checkpointPath = merged['checkpoint-path'] || null;
   // SEC-AUDIT: validate checkpoint-path against traversal (MED-7)
   if (checkpointPath) checkpointPath = validatePath(checkpointPath);

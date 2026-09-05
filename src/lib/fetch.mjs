@@ -10,7 +10,14 @@ import { Impit } from 'impit';
 import { validateUrl, validateFinalUrl, validateRedirectUrl, redactUrl } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT, matchUAVersion } from './ua.mjs';
 import { MAX_HOPS, MAX_BODY_SIZE } from './constants.mjs';
-import { PagehaulError, SSRF_BLOCKED, FETCH_FAILED, UPSTREAM_ERROR } from './errors.mjs';
+import {
+  PagehaulError,
+  SSRF_BLOCKED,
+  FETCH_FAILED,
+  UPSTREAM_ERROR,
+  WAF_BLOCKED,
+  NOT_FOUND,
+} from './errors.mjs';
 
 // ponytail: impit client LRU — reuse clients keyed by {browser+proxy} to preserve
 // TLS connection pooling and cookie continuity across requests (Crawlee pattern).
@@ -171,6 +178,12 @@ export async function followRedirects(startUrl, fetchFn) {
 
     if (!response.ok) {
       const _meta = { status: response.status, statusText: response.statusText };
+      if (response.status === 403) {
+        throw new PagehaulError(WAF_BLOCKED, `HTTP 403: ${response.statusText}`, { meta: _meta });
+      }
+      if (response.status === 404) {
+        throw new PagehaulError(NOT_FOUND, `HTTP 404: ${response.statusText}`, { meta: _meta });
+      }
       if (response.status >= 500) {
         throw new PagehaulError(UPSTREAM_ERROR, `HTTP ${response.status}: ${response.statusText}`, {
           meta: _meta,
