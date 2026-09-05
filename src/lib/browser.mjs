@@ -530,6 +530,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
           proxy: proxyOption,
           args: chromiumFlags,
           env: env || undefined,
+          serviceWorkers: 'block', // SEC: prevent SW route-interception bypass — context.route() is below SW layer
         });
       },
     });
@@ -956,7 +957,7 @@ async function launchScrape(url, _opts) {
         }
         // why: incognito context isolates cookies/localStorage between scrapes —
         // prevents state leakage in batch mode.
-        context = await browser.newContext();
+        context = await browser.newContext({ serviceWorkers: 'block' });
       }
 
       const extractResult = await extractFromContext(context, url, {
