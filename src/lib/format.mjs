@@ -374,7 +374,9 @@ function extractMetadataFrom$({ $ }) {
   let _jsonLdWarnCount = 0;
   $('script[type="application/ld+json"]').each((_, el) => {
     try {
-      jsonLd.push(JSON.parse($(el).html()));
+      // SEC-AUDIT (FUZZ-4): guard non-object parse results — null JSON-LD crashes buildFrontMatter
+      const v = JSON.parse($(el).html());
+      if (v !== null && typeof v === 'object') jsonLd.push(v);
     } catch (e) {
       if (++_jsonLdWarnCount <= 3) console.warn('[format] JSON-LD parse error:', e.message);
     }
