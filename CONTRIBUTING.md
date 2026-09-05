@@ -344,13 +344,13 @@ version bumps and CHANGELOG updates.
 When a release-please PR merges to main, an automated gate runs before publishing:
 
 1. **Version sync** — package.json version matches CHANGELOG heading
-2. **Package contents** — no test/vault/internal files leak to npm
-3. **License compatibility** — no GPL/AGPL/SSPL in production deps
-4. **Dependency signatures** — all deps verified against npm registry
-5. **Dangerous patterns** — no eval/Function/vm/child_process in source
-6. **CHANGELOG entry** — well-formed with subsections (Added/Changed/Fixed/...)
-7. **Security-critical tests** — SSRF, XSS, DOMPurify, hardening suite
-8. **Benchmark regression** — <20% degradation vs baseline
+2. **VERSION constant sync** — `version.mjs` VERSION matches package.json version
+3. **Package contents** — `npm pack --dry-run` succeeds (no test/vault/internal files leak)
+4. **License compatibility** — no GPL/AGPL in production deps
+5. **Lockfile integrity** — all deps resolve via `npm ls`
+6. **Dangerous patterns** — no eval/Function/vm/child_process in source
+7. **Security tests** — SSRF, supply chain, hardening suite pass
+8. **CHANGELOG entry** — entry exists for current version
 
 **If the gate fails:** nothing is published. Fix on `main` and wait for the next
 release-please PR, or re-run the workflow:
