@@ -1,6 +1,6 @@
 # Test Matrix & Procedures — pagehaul
 
-<a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/Tests-~1180-blue?style=flat" alt="Test count"></a>
+<a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/Tests-~1391-blue?style=flat" alt="Test count"></a>
 <a href="https://codecov.io/gh/pagehaul-dev/pagehaul"><img src="https://img.shields.io/badge/Coverage-80%25%2B-brightgreen?style=flat" alt="Coverage target"></a>
 
 This document defines the complete testing framework. Every new version **must** pass all tests before release.
@@ -330,6 +330,24 @@ cd src && node --test tests/integration-scrape.test.mjs --test-name-pattern="fil
 ```
 **Expected:** 4 test cases pass — valid write within cwd, rejection of `/etc/passwd` traversal, deep `../` escaping homedir, absolute path outside cwd. All verify `validatePath()` throws before any write occurs.
 
+### ST-06: MCP hostile JSON-RPC defense (automated, Round 3)
+```bash
+cd src && node --test tests/mcp.test.mjs --test-name-pattern="hostile|malformed|invalid"
+```
+**Expected:** Non-object messages (null, arrays, strings) after `JSON.parse` return `-32600 Invalid Request`. `__proto__` tool name returns `-32602 Method not found`. Unhandled exceptions in handler return `-32603 Internal error` without crashing the server. All error responses include `id ?? null`.
+
+### ST-07: CDP endpoint validation (automated, Round 3)
+```bash
+cd src && node --test tests/cdp.test.mjs --test-name-pattern="userinfo|URL parse"
+```
+**Expected:** `ws://localhost:9222@evil.com:9223` is rejected with `SSRF_BLOCKED`. `http://localhost:9222` is rejected with `CDP_ENDPOINT`. Valid `ws://localhost:9222` passes. URL parse catches userinfo that prefix check missed.
+
+### ST-08: Null JSON-LD guard (automated, Round 3)
+```bash
+cd src && node --test tests/format.test.mjs --test-name-pattern="json-ld|null"
+```
+**Expected:** `<script type="application/ld+json">null</script>` does not crash `extractMetadataFrom$`. Returns `type: "unknown"` for null JSON-LD. Valid JSON-LD objects still extracted normally.
+
 ---
 
 ## 📱 Cross-Device Tests
@@ -462,7 +480,7 @@ kill %1
 - [ ] All ER tests pass (manual where applicable)
 - [ ] At least one CQ test passes with real-world content
 - [ ] PT-01 and PT-02 show acceptable memory usage
-- [ ] ST-01 through ST-03 pass
+- [ ] ST-01 through ST-08 pass
 - [ ] Tested on at least 2 different Android devices
 - [ ] Browser version > 120 confirmed (Chromium or Firefox)
 - [ ] `npm install` from scratch works
