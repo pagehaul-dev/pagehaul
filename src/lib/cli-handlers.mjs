@@ -111,7 +111,28 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
   const xhrResults = opts.captureXhr ? [] : undefined;
 
   try {
-    if (tier === 'auto') {
+    // CDP endpoint bypass — connect to external browser, scrape, and return
+    if (opts.cdpEndpoint) {
+      const { connectCdp } = await import('./cdp.mjs');
+      const { extractFromContext } = await import('./browser.mjs');
+      const cdp = await connectCdp(opts.cdpEndpoint, { canvasNoise: opts.canvasNoise });
+      try {
+        const contexts = cdp.contexts();
+        const context = contexts[0] || (await cdp.browser.newContext());
+        const result = await extractFromContext(context, url, {
+          waitUntil: opts.waitUntil,
+          timeout: opts.timeout,
+          customHeaders: opts.customHeaders,
+          screenshot: opts.screenshot,
+          noRotateUA: opts.noRotateUA,
+          canvasNoise: opts.canvasNoise,
+          captureXhr: opts.captureXhr,
+        });
+        html = result.html;
+      } finally {
+        await cdp.close();
+      }
+    } else if (tier === 'auto') {
       html = await autoEscalate(
         url,
         {
@@ -553,6 +574,7 @@ function buildScrapeOpts(
     canvasNoise: merged['canvas-noise'],
     googleSearch: merged['google-search'],
     solveCf: merged['solve-cf'],
+    cdpEndpoint: merged['cdp-endpoint'],
   };
 }
 
