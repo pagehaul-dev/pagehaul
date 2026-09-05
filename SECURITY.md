@@ -153,11 +153,11 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 
 ### Dependency Supply Chain
 
-- **`npm ci` in CI and install script**: Both `.github/workflows/ci.yml` and `install.sh` use `npm ci` (not `npm install`) to install from the lockfile, preventing silent dependency resolution changes.
+- **`npm ci` in CI**: `.github/workflows/ci.yml` uses `npm ci` (not `npm install`) to install from the lockfile, preventing silent dependency resolution changes.
 - **`npm audit` in CI**: Every push runs `npm audit --audit-level=moderate` to catch known vulnerabilities in all dependencies.
-- **Installer integrity**: `install-verified.sh` uses git commit pinning — it verifies the remote HEAD matches a pinned commit hash before downloading, and fetches `install.sh` and `install.sh.sha256` from that exact commit via `raw.githubusercontent.com`. `install.sh.sha256` provides an additional SHA-256 checksum layer.
+- **npm integrity**: Published package uses npm's built-in `integrity: sha512-...` verification. Enable `--provenance` on publish for Sigstore-backed supply chain attestation.
 - **Single-maintainer dependency monitoring**: `impit` is maintained by a single developer. This is monitored via `npm audit` and checked during dependency update cycles.
-- **Manual update workflow**: To update a dependency, run `npm update <pkg>`, then update the pinned commit in `install-verified.sh`, and regenerate the installer checksum: `sha256sum install.sh > install.sh.sha256`. All updates are reviewed before merge.
+- **Manual update workflow**: To update a dependency, run `npm update <pkg>` and review the diff. All updates are reviewed before merge.
 
 ### Data Handling
 - No telemetry, no analytics, no data collection
@@ -230,7 +230,7 @@ Pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 
 ### Supply Chain
 - **Container image pinning**: Base images pinned to SHA256 digests (not mutable tags)
-- **Install verification**: `install-verified.sh` requires pinned commit hash — no unverified fallback downloads
+- **Package distribution**: Published exclusively via npm — integrity verified via npm registry checksums and `npm audit signatures`. Enable `--provenance` on publish for Sigstore attestation.
 - **SLSA provenance**: Release workflow uses `npm publish --provenance` with `id-token: write` permission — generates Sigstore-signed build provenance attestations for every published package. Consumers can verify the package was built by the pagehaul CI pipeline
 - **Package signature verification**: Release workflow runs `npm audit signatures` before publish — verifies all dependency signatures match the npm registry, catching compromised or tampered packages in the dependency tree
 

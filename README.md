@@ -4,13 +4,13 @@
   <img src="assets/cover/pagehaul-readme-cover.png" alt="pagehaul — lightweight web scraper CLI" width="600" loading="lazy">
 </p>
 
-**8 dependencies. 2.7GB. 1,180 tests. One scraper.**
+**8 dependencies. 2.7GB. 1,397 tests. One scraper.**
 
 Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys, no Docker. pagehaul is a lightweight web scraping CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
 
 **Zero cloud. Zero Docker. Zero API keys. SSRF-safe by default.** The self-hosted web scraper that runs on the machine you already own.
 
-**[Install (curl)](#-install)** · **[See how it compares →](#how-does-pagehaul-compare--self-hosted-firecrawl--crawl4ai-alternative)**
+**[Install](#-install)** · **[See how it compares →](#how-does-pagehaul-compare--self-hosted-firecrawl--crawl4ai-alternative)**
 
 **4-tier auto-escalation · Built-in SSRF protection · Built-in MCP server**
 
@@ -29,27 +29,36 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys, no Docker
   <a href="https://github.com/pagehaul-dev/pagehaul/issues"><img src="https://img.shields.io/github/issues/pagehaul-dev/pagehaul?style=flat" alt="Issues"></a>
 </p>
 
-**[Install](#-install)** · **[Quick Start](#quick-start)** · **[Features](#-features)** · **[Why pagehaul?](#why-pagehaul)** · **[Comparison](#how-does-pagehaul-compare--self-hosted-firecrawl--crawl4ai-alternative)** · **[How Auto-Tier Works](#-how-auto-tier-works)** · **[For AI Agents](#-web-scraper-for-ai-agents)** · **[Security](#-security--ssrf-protection)** · **[FAQ](#-faq)**
+**[Install](#-install)** · **[Quick Start](#quick-start)** · **[Features](#-features)** · **[Why pagehaul?](#why-pagehaul)** · **[Comparison](#how-does-pagehaul-compare--self-hosted-firecrawl--crawl4ai-alternative)** · **[How Auto-Tier Works](#-how-auto-tier-works)** · **[For AI Agents](#-web-scraper-for-ai-agents)** · **[Security](#-security--ssrf-protection)** · **[FAQ](#-faq)** · **[Sponsors](#-sponsors)**
+
+> **Special Sponsor:** [<img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Zquare Design">](https://instagram.com/zquare.design) — [cover images & branding](#-sponsors)
 
 ---
 
 ## 📦 Install
 
+**[Node.js](https://nodejs.org) ≥ 22.12.0 required**
+
 ```bash
-curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install-verified.sh | bash
+# Run directly — zero install
+npx -y pagehaul scrape https://example.com
+
+# Or install globally
+npm install -g pagehaul
 ```
 
-This script verifies the remote HEAD matches a pinned commit before downloading ([read it first](https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install-verified.sh)).
+**MCP server** — add to your Claude Code or Cursor config:
 
-**From source** (requires [Node.js](https://nodejs.org) ≥ 22.12.0):
+```json
+{ "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+```
+
+**From source** (contributors):
 
 ```bash
 git clone https://github.com/pagehaul-dev/pagehaul.git
 cd pagehaul/src && npm install && npm link
-# Now `pagehaul` is on your PATH
 ```
-
-> **npm:** `npm install -g pagehaul`
 
 ---
 
@@ -89,7 +98,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **Cross-platform**                   | Linux, macOS, Android/Termux (2.7GB RAM minimum).                                                                                              |
 | **Session persistence**              | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction, error-score retirement.                                             |
 | 🆕 **Shell completions**             | Bash, Zsh, Fish tab completion via `pagehaul completion`.                                                                                      |
-| 🆕 **Structured error codes**        | `SSRF_BLOCKED`, `BROWSER_POOL_EXHAUSTED`, `SESSION_IN_USE` — 28 machine-readable codes for AI agent retry logic.                               |
+| 🆕 **Structured error codes**        | `SSRF_BLOCKED`, `BROWSER_POOL_EXHAUSTED`, `SESSION_IN_USE` — 33 machine-readable codes for AI agent retry logic.                               |
 | 🆕 **WAF detection**                 | Detects Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5 BIG-IP, Sucuri, Barracuda. Informational, no false-positive escalation. |
 | 🆕 **Quality scoring**               | Content quality score 0–100, SPA detection, login wall detection, CAPTCHA/Turnstile detection.                                                 |
 | 🆕 **Doctor diagnostics**            | `pagehaul doctor` — checks Chromium, dependencies, environment health.                                                                         |
@@ -117,7 +126,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **DNS-over-HTTPS**                | `PAGEHAUL_DNS_OVER_HTTPS=1` — resolves via Cloudflare DoH to prevent DNS manipulation attacks.                                                |
 | 🆕 **Bulk scrape**                   | `bulk_scrape` MCP tool and `--batch` CLI flag — scrape up to 5 URLs with sequential processing and per-URL error isolation.                   |
 | 🆕 **Pause/resume**                  | SIGINT saves checkpoint; `--checkpoint` resumes from saved state. Works across CLI restarts.                                                   |
-| 🆕 **Expanded TypeScript types**     | Standalone `.d.ts` declarations for all 32 exported symbols including crawl, extract, format, and MCP modules.                               |
+| 🆕 **Expanded TypeScript types**     | Standalone `.d.ts` declarations for all 57 exported symbols including crawl, extract, format, and MCP modules.                               |
 
 ---
 
@@ -282,7 +291,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 | **Runtime dependencies** | 8                                                                       |
 | **Idle RAM**             | ~70-120MB                                                               |
 | **Minimum RAM**          | 2.7GB (including OS)                                                    |
-| **Tests**                | ~1,180                                                                  |
+| **Tests**                | ~1,397                                                                  |
 | **Token savings**        | 58-71% vs raw HTML, median ~65% (citation + Readability + ad-blocklist) |
 | **License**              | MIT                                                                     |
 
@@ -378,7 +387,7 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
 | [QUICKSTART.md](QUICKSTART.md)                                     | ⚡ First scrape in 30 seconds                                    |
 | [docs/ADVANCED-USAGE.md](docs/ADVANCED-USAGE.md)                   | 🔬 Advanced usage and configuration patterns                     |
-| [docs/API.md](docs/API.md)                                         | 📖 Programmatic API reference (32 symbols, 10 export statements) |
+| [docs/API.md](docs/API.md)                                         | 📖 Programmatic API reference (57 symbols, 10 export statements) |
 | [docs/CONFIGURATION.md](docs/CONFIGURATION.md)                     | ⚙️ Config file options and precedence                            |
 | [docs/PROXY.md](docs/PROXY.md)                                     | 🌐 Proxy setup and rotation                                      |
 | [docs/BROWSERS.md](docs/BROWSERS.md)                               | 🖥️ Browser detection and selection                               |
@@ -445,19 +454,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architec
 
 ---
 
-## 📄 License
+## 🙏 Sponsors
 
-MIT — see [LICENSE](LICENSE) for full terms.
-
-This tool fetches URLs you provide. Users are responsible for complying with website terms and applicable laws.
-
----
-
-**Enjoying pagehaul? [Give it a star ⭐](https://github.com/pagehaul-dev/pagehaul)** — one click, it's free, and it's how a solo project stays alive.
-
----
-
-<!-- SPONSORS:BEGIN -->
+### Special Sponsor
 
 <p align="center">
   <a href="https://instagram.com/zquare.design">
@@ -469,14 +468,26 @@ This tool fetches URLs you provide. Users are responsible for complying with web
 
 <p align="center">
   <em>Sponsored by <a href="https://instagram.com/zquare.design">Zquare Design</a>
-  <a href="https://instagram.com/zquare.design"><img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Instagram @zquare.design"></a> · <a href="SPONSORS.md">See all sponsors</a></em>
+  <a href="https://instagram.com/zquare.design"><img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Instagram @zquare.design"></a></em>
 </p>
 
-<!-- SPONSORS:END -->
+### Sponsors
+
+<!-- Future regular sponsors: logo grid goes here -->
 
 <p align="center">
   <em>Want your logo here? <a href="https://github.com/sponsors/pagehaul-dev">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
 </p>
+
+## 📄 License
+
+MIT — see [LICENSE](LICENSE) for full terms.
+
+This tool fetches URLs you provide. Users are responsible for complying with website terms and applicable laws.
+
+---
+
+**Enjoying pagehaul? [Give it a star ⭐](https://github.com/pagehaul-dev/pagehaul)** — one click, it's free, and it's how a solo project stays alive.
 
 ---
 
