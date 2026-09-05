@@ -1,6 +1,6 @@
 # Test Matrix & Procedures — pagehaul
 
-<a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/Tests-~1180-blue?style=flat" alt="Test count"></a>
+<a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/Tests-~1391-blue?style=flat" alt="Test count"></a>
 <a href="https://codecov.io/gh/pagehaul-dev/pagehaul"><img src="https://img.shields.io/badge/Coverage-80%25%2B-brightgreen?style=flat" alt="Coverage target"></a>
 
 This document defines the complete testing framework. Every new version **must** pass all tests before release.
@@ -462,7 +462,7 @@ kill %1
 - [ ] All ER tests pass (manual where applicable)
 - [ ] At least one CQ test passes with real-world content
 - [ ] PT-01 and PT-02 show acceptable memory usage
-- [ ] ST-01 through ST-03 pass
+- [ ] ST-01 through ST-05 pass
 - [ ] Tested on at least 2 different Android devices
 - [ ] Browser version > 120 confirmed (Chromium or Firefox)
 - [ ] `npm install` from scratch works
