@@ -120,7 +120,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
         const contexts = cdp.contexts();
         const context = contexts[0] || (await cdp.browser.newContext());
         const result = await extractFromContext(context, url, {
-          waitUntil: opts.waitUntil,
+          waitUntil: opts.waitUntil ?? undefined,
           timeout: opts.timeout,
           customHeaders: opts.customHeaders,
           screenshot: opts.screenshot,
@@ -137,7 +137,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
         url,
         {
           timeout: opts.timeout,
-          waitUntil: opts.waitUntil,
+          waitUntil: opts.waitUntil ?? undefined,
           proxy,
           customHeaders: opts.customHeaders,
           screenshot: opts.screenshot,
