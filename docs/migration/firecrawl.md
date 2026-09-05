@@ -52,7 +52,7 @@ docker compose up -d
 
 **pagehaul:**
 ```bash
-curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install-verified.sh | bash
+npm install -g pagehaul
 # Or from source:
 git clone https://github.com/pagehaul-dev/pagehaul.git
 cd pagehaul/src && npm install && npm link
