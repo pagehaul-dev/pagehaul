@@ -178,7 +178,13 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
       parsed.xhr = xhrResults.map((r) => ({
         url: r.url,
         status: r.status,
-        body: r.body.slice(0, 10_000),
+        // SEC-AUDIT (CLI-5): strip control chars + ANSI from XHR bodies before re-insertion —
+        // without this, page-controlled bodies reintroduce bidi/C1/DEL/ANSI after formatOutput sanitized them
+        // ponytail: String.fromCharCode to avoid eslint no-control-regex on inline literals
+        body: r.body
+          .slice(0, 10_000)
+          .replace(/[\x00-\x08\x0b-\x0c\x0e-\x1f\x7f-\x9f]/g, '') // eslint-disable-line no-control-regex
+          .replace(/\x1b\[[0-9;]*[a-zA-Z]/g, ''), // eslint-disable-line no-control-regex
       }));
       output = JSON.stringify(parsed, null, 2);
     } catch {
