@@ -72,8 +72,8 @@ export async function bulkScrape(urls, opts = {}) {
         timeout: Math.min(remaining, opts.timeout || 15_000),
       });
       results.push({ url: entry.url, ok: true, content: result.content });
-    } catch {
-      results.push({ url: entry.url, ok: false, error: 'Scrape failed' });
+    } catch (err) {
+      results.push({ url: entry.url, ok: false, error: err?.message || 'Scrape failed' });
     }
   }
 
