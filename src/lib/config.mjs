@@ -7,7 +7,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import dns from 'node:dns';
-import { TIER_ORDER } from './constants.mjs';
+import { TIER_ORDER, VALID_TIERS } from './constants.mjs';
 import { isBlocked } from './ssrf.mjs';
 
 // ponytail: export DEFAULTS — required by config subcommand handler in scrape.mjs
@@ -47,7 +47,7 @@ export function loadConfig(startDir = process.cwd()) {
         ['__proto__', 'constructor', 'prototype'].includes(k) ? undefined : v,
       );
       // SEC-AUDIT: validate config values against allowed ranges (GAP-6)
-      if (parsed.tier && !TIER_ORDER.includes(parsed.tier)) {
+      if (parsed.tier && !VALID_TIERS.includes(parsed.tier)) {
         console.warn(`[config] WARNING: invalid tier '${parsed.tier}' in config — ignoring`);
         delete parsed.tier; // fall back to default
       }

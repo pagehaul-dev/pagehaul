@@ -162,10 +162,42 @@ function recordBrowserSuccess(engineName) {
 // Content errors like DOM size exceeded, SSRF block, or 'Response too large' indicate the page
 // loaded but isn't usable — not that the browser engine is broken.
 const _INFRA_ERROR_PATTERNS =
-  /timeout|crashed|OOM|AbortError|Navigation timeout|target closed|Session closed/i;
+  /timeout|crashed|OOM|AbortError|Navigation timeout|target closed|Session closed|GPU process launch failed|error_code=1002/i;
 function _isInfrastructureError(err) {
   return _INFRA_ERROR_PATTERNS.test(err?.message || '');
 }
+
+// ─── GPU Probe (one-time, cached) ────────────────────────────────────────────
+// ponytail: headless: "shell" uses the standalone headless shell binary (~50-100MB less
+// RAM than full Chromium). But it crashes on servers without GPU. Probe once at startup:
+// spawn chromium --headless=new --no-sandbox --dump-dom about:blank with 5s timeout.
+// If probe passes → "shell" (saves RAM). If fails → true (full Chromium, survives GPU-less).
+let _gpuProbeResult = null; // null = not probed, true = GPU available, false = GPU absent
+let _gpuProbePromise = null; // dedup concurrent probes
+
+async function _probeGpu(chromiumPath) {
+  if (_gpuProbeResult !== null) return _gpuProbeResult;
+  if (_gpuProbePromise) return _gpuProbePromise;
+  _gpuProbePromise = (async () => {
+    const { execFileSync } = await import('node:child_process');
+    try {
+      execFileSync(
+        chromiumPath,
+        ['--headless=new', '--no-sandbox', '--disable-gpu', '--dump-dom', 'about:blank'],
+        { timeout: 5000, stdio: 'pipe' },
+      );
+      _gpuProbeResult = true;
+    } catch {
+      _gpuProbeResult = false;
+    }
+    _gpuProbePromise = null;
+    return _gpuProbeResult;
+  })();
+  return _gpuProbePromise;
+}
+
+/** @returns {Promise<boolean>} true if headless: "shell" is safe, false if full headless needed */
+export { _probeGpu as _probeGpuForTest };
 
 // test-only exports — underscore prefix matches _trackBrowser convention
 export {
@@ -514,19 +546,21 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
     engines.push({
       name: 'playwright',
       launch: async () => {
+        const gpuOk = await _probeGpu(chromiumPath);
         const { chromium } = require('patchright-core');
         return chromium.launch({
           executablePath: chromiumPath,
-          headless: true,
+          headless: gpuOk ? 'shell' : true,
           proxy: proxyOption,
           args: chromiumFlags,
           env: env || undefined,
         });
       },
       launchPersistentContext: async (userDataDir) => {
+        const gpuOk = await _probeGpu(chromiumPath);
         const { chromium } = require('patchright-core');
         return chromium.launchPersistentContext(userDataDir, {
-          headless: true,
+          headless: gpuOk ? 'shell' : true,
           proxy: proxyOption,
           args: chromiumFlags,
           env: env || undefined,

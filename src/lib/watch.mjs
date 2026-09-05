@@ -3,7 +3,7 @@
 // Consumed by: CLI watch subcommand, MCP watch tool, HTTP /watch endpoint
 
 import { createHash } from 'node:crypto';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { scrapeUrl } from './scrape.mjs';
@@ -72,7 +72,9 @@ async function loadPreviousHash(url) {
  */
 async function saveHash(url, hash, content) {
   await mkdir(WATCH_HASH_DIR, { recursive: true });
-  await writeFile(_hashFilePath(url), JSON.stringify({ hash, content }), 'utf-8');
+  const tmp = _hashFilePath(url) + '.tmp';
+  await writeFile(tmp, JSON.stringify({ hash, content }), 'utf-8');
+  await rename(tmp, _hashFilePath(url));
 }
 
 /**
@@ -86,9 +88,10 @@ async function saveHash(url, hash, content) {
  * @returns {Promise<{changed: boolean, hash: string, previousHash: string|null, timestamp: string, diff?: Array}>}
  */
 export async function watchUrl(url, opts = {}) {
-  const { format = 'markdown', selector, timeout } = opts;
-  const { content } = await scrapeUrl(url, 'auto', format, {
+  const { format = 'markdown', selector, timeout, tier = 'auto', proxy } = opts;
+  const { content } = await scrapeUrl(url, tier, format, {
     selector,
+    proxy,
     _jar: new Map(),
     skipThrottle: true,
     timeout: normalizeTimeout(timeout),
@@ -114,11 +117,11 @@ export async function watchUrl(url, opts = {}) {
  * @param {object} opts - { interval, format, selector, timeout }
  */
 export async function watchLoop(url, opts = {}) {
-  const { interval = WATCH_INTERVAL_DEFAULT, format, selector, timeout } = opts;
+  const { interval = WATCH_INTERVAL_DEFAULT, format, selector, timeout, tier, proxy } = opts;
   logError(`[watch] monitoring ${redactUrl(url)} every ${interval / 1000}s (Ctrl+C to stop)`);
   const check = async () => {
     try {
-      const result = await watchUrl(url, { format, selector, timeout });
+      const result = await watchUrl(url, { format, selector, timeout, tier, proxy });
       const status = result.changed ? 'CHANGED' : 'unchanged';
       logError(`[watch] ${result.timestamp} — ${status} (${result.hash.slice(0, 8)})`);
       if (result.changed) {
@@ -130,17 +133,16 @@ export async function watchLoop(url, opts = {}) {
   };
   await check();
   const timer = setInterval(check, interval);
-  // ponytail: keep alive — timer is unref'd implicitly by SIGINT handler
+  // ponytail: keep alive — timer cleaned up on any termination signal
   await new Promise((resolve) => {
-    process.on(
-      'SIGINT',
-      () => {
-        clearInterval(timer);
-        logError('[watch] stopped');
-        resolve();
-      },
-      { once: true },
-    );
+    const cleanup = () => {
+      clearInterval(timer);
+      logError('[watch] stopped');
+      resolve();
+    };
+    process.on('SIGINT', cleanup, { once: true });
+    process.on('SIGTERM', cleanup, { once: true });
+    process.on('SIGHUP', cleanup, { once: true });
   });
 }
 

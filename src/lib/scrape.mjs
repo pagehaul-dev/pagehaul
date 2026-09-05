@@ -34,7 +34,7 @@ async function scrapeUrl(
   url,
   tier,
   format,
-  { selector, proxy, captureXhr, _jar, skipThrottle } = {},
+  { selector, proxy, captureXhr, _jar, skipThrottle, timeout } = {},
 ) {
   const _startMs = Date.now();
   // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
@@ -62,7 +62,7 @@ async function scrapeUrl(
   let html;
   // ponytail: XHR accumulator — populated by extractFromContext when captureXhr is set
   const xhrResults = captureXhr ? [] : undefined;
-  const fetchOpts = { proxy: proxyUrl, captureXhr, xhrResults, _jar, skipThrottle };
+  const fetchOpts = { proxy: proxyUrl, captureXhr, xhrResults, _jar, skipThrottle, timeout };
   if (tier === 'auto') {
     html = await autoEscalate(url, fetchOpts);
   } else {

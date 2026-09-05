@@ -26,25 +26,15 @@ MCP Server · Auto-escalation · SSRF protection · 8 deps · MIT license
 ## Install
 
 ```bash
+npm install -g pagehaul
+```
+
+Or from source (contributors):
+
+```bash
 git clone https://github.com/pagehaul-dev/pagehaul.git
-cd pagehaul/src
-npm install
+cd pagehaul/src && npm install && npm link
 ```
-
-Or use the one-line installer (with SHA-256 integrity check):
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install-verified.sh | bash
-```
-
-<details>
-<summary>Manual install (without integrity check)</summary>
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install.sh | bash
-```
-
-</details>
 
 Then:
 ```bash
@@ -237,13 +227,9 @@ Fits on a 2.7GB RAM VPS ($5/mo on most providers). The MCP server + HTTP API let
 # Install F-Droid Termux (canonical distribution)
 # Then run:
 pkg update -y && pkg install -y nodejs
-curl -fsSL https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/install.sh | bash
-
-# HTTP-only tiers (ultralight/light) use ~100-120MB RAM — best for phones
-# Full tiers need Chromium: pkg install -y x11-repo chromium
+npm install -g pagehaul
 
 # Start scraping
-source ~/.bashrc
 pagehaul scrape https://example.com
 ```
 
@@ -336,7 +322,6 @@ See [GitHub Projects](https://github.com/pagehaul-dev/pagehaul/projects) for cur
 
 ```
 pagehaul/
-├── install.sh                  # One-line installer (interactive profile + browser selection)
 ├── src/
 │   ├── scrape.mjs              # Entry point: CLI, dispatch, auto-scrape, batch
 │   ├── serve.mjs               # HTTP server mode (pagehaul serve)

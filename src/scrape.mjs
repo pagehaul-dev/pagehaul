@@ -293,11 +293,16 @@ async function main() {
       return _DISPATCH.runServer(merged);
 
     case 'watch': {
-      const { watchLoop } = await import('./lib/watch.mjs');
+      const { watchLoop, WATCH_INTERVAL_DEFAULT } = await import('./lib/watch.mjs');
+      const rawInterval = merged.interval ? Number(merged.interval) : undefined;
+      const interval =
+        Number.isFinite(rawInterval) && rawInterval >= 1000 ? rawInterval : WATCH_INTERVAL_DEFAULT;
       await watchLoop(merged.url, {
-        interval: merged.interval ? Number(merged.interval) : undefined,
+        interval,
         format: merged.format || 'markdown',
         selector: merged.selector,
+        tier: merged.tier,
+        proxy: merged.proxy,
         timeout: merged.timeout,
       });
       await closeWarmPool();
