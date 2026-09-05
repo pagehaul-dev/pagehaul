@@ -344,7 +344,12 @@ export interface CdpOpts {
 export function connectCdp(
   endpoint: string,
   opts?: CdpOpts,
-): Promise<{ browser: unknown; context: unknown }>;
+): Promise<{
+  browser: unknown;
+  contexts: () => unknown[];
+  isConnected: () => boolean;
+  close: () => Promise<void>;
+}>;
 
 // ─── DNS OVER HTTPS ─────────────────────────────────────────────────────────
 
@@ -353,7 +358,7 @@ export function connectCdp(
  * Returns an array of resolved IP addresses.
  * Opt-in only: requires PAGEHAUL_DNS_OVER_HTTPS=1.
  */
-export function resolveViaDoH(hostname: string): Promise<string[]>;
+export function resolveViaDoH(hostname: string): Promise<string[] | null>;
 
 // ─── ERRORS ─────────────────────────────────────────────────────────────────
 

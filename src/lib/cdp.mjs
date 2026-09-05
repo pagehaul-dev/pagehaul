@@ -60,10 +60,20 @@ export async function connectCdp(endpoint, _opts = {}) {
   _cdpLog.info(`connected to CDP endpoint: ${redactUrl(endpoint)}`);
 
   // SEC: apply SSRF route to all existing contexts
-  const { default: browserModule } = await import('./browser.mjs');
-  const contexts = browser.contexts();
-  for (const ctx of contexts) {
-    await browserModule._setupSsrfRoute(ctx);
+  try {
+    const { default: browserModule } = await import('./browser.mjs');
+    const contexts = browser.contexts();
+    for (const ctx of contexts) {
+      await browserModule._setupSsrfRoute(ctx);
+    }
+  } catch (routeErr) {
+    // cleanup orphaned CDP connection before rethrowing
+    try {
+      await browser.close();
+    } catch {
+      /* best-effort */
+    }
+    throw routeErr;
   }
 
   return {
