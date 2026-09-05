@@ -773,8 +773,16 @@ export async function formatOutput(html, url, format, { selector, showMetadata, 
     if (selector.length > 200)
       throw new PagehaulError(FORMAT_INVALID, 'CSS selector too long (max 200 chars)');
     const $ = getCheerio().load(html);
-    const scoped = $(selector).html();
-    if (scoped) html = `<div>${scoped}</div>`;
+    const matched = $(selector);
+    if (matched.length === 0) {
+      console.warn(`[selector] no elements matched "${selector}" — processing full HTML`);
+    } else {
+      // ponytail: .html() returns only first match — .map() concatenates all
+      html = `<div>${matched
+        .map((_, el) => $(el).html())
+        .get()
+        .join('')}</div>`;
+    }
     // ponytail: no-match re-parses same HTML — skip reuse optimization
     // (rare case, negligible cost vs code complexity)
   }
