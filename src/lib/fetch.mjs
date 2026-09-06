@@ -17,6 +17,7 @@ import {
   UPSTREAM_ERROR,
   WAF_BLOCKED,
   NOT_FOUND,
+  TIMEOUT_ERROR,
 } from './errors.mjs';
 
 // ponytail: impit client LRU — reuse clients keyed by {browser+proxy} to preserve
@@ -414,19 +415,43 @@ async function _fetchLightImpl(url, options = {}) {
     return undefined; // let undici use its default resolver (validated hostname)
   };
 
-  const response = await followRedirects(url, async (u) => {
-    // why: close previous dispatcher to release connection pool before reassigning.
-    // ProxyAgent handles its own DNS — only close custom Agent instances.
-    const prev = fetchOpts.dispatcher;
-    if (prev && typeof prev.close === 'function' && !(prev.constructor?.name === 'ProxyAgent')) {
-      prev.close();
+  let response;
+  try {
+    response = await followRedirects(url, async (u) => {
+      // why: close previous dispatcher to release connection pool before reassigning.
+      // ProxyAgent handles its own DNS — only close custom Agent instances.
+      const prev = fetchOpts.dispatcher;
+      if (prev && typeof prev.close === 'function' && !(prev.constructor?.name === 'ProxyAgent')) {
+        prev.close();
+      }
+      fetchOpts.dispatcher = await _buildDispatcher(u);
+      return fetch(u, fetchOpts);
+    });
+  } catch (err) {
+    if (err?.name === 'AbortError' || err?.code === 'ABORT_ERR') {
+      const timeout = Number(options.timeout) || 15000;
+      throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
+        cause: err,
+      });
     }
-    fetchOpts.dispatcher = await _buildDispatcher(u);
-    return fetch(u, fetchOpts);
-  });
+    throw err;
+  }
   // ponytail: parse Set-Cookie for cookie jar persistence across requests
   setCookies(hostname, response.headers.getSetCookie?.() || null, jar);
-  const text = await _readBodyWithLimit(response);
+  // SEC-AUDIT: body read inside try so AbortError from slow targets is also wrapped as TIMEOUT_ERROR.
+  // Without this, a server that sends headers quickly then trickles body would leak a raw AbortError.
+  let text;
+  try {
+    text = await _readBodyWithLimit(response);
+  } catch (err) {
+    if (err?.name === 'AbortError' || err?.code === 'ABORT_ERR') {
+      const timeout = Number(options.timeout) || 15000;
+      throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
+        cause: err,
+      });
+    }
+    throw err;
+  }
   // ponytail: \x00 prefixes — native content types skip Readability+Turndown pipeline.
   // text/plain (llms.txt) passes through untouched (turndown corrupts underscores in URLs).
   // application/json gets fenced as a code block, not parsed as HTML.
