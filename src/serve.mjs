@@ -4,6 +4,10 @@
 // and serve-handlers.mjs (route handlers). Kept under 200 lines.
 // Usage: node src/serve.mjs [--port=7717] or scrape serve [--port=7717]
 
+import dns from 'node:dns';
+// IPv4-first DNS: undici (native fetch) breaks on dual-stack hosts without IPv6.
+dns.setDefaultResultOrder('ipv4first');
+
 import { execFileSync } from 'node:child_process';
 import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';

@@ -62,6 +62,10 @@ import {
  * @returns {Promise<string>} Formatted output
  */
 async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
+  // Normalize scheme-less URLs: 'httpbin.org/html' → 'http://httpbin.org/html'.
+  // Same regex as scrapeUrl — startsWith('http') falsely matched 'httpbin.org/html'
+  // before, sending a bare hostname into assertUrlSafe/new URL() (CRITICAL-1).
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = `http://${url}`;
   if (!url || !url.startsWith('http')) {
     throw new PagehaulError(INVALID_URL, 'Provide a valid URL (http:// or https://)');
   }

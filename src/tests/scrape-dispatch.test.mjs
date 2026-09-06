@@ -177,6 +177,15 @@ describe('runScrape', () => {
     await assert.rejects(() => runScrape('ftp://example.com', 'light', 'markdown'), /valid URL/);
   });
 
+  it('normalizes scheme-less bare hostnames to http:// before fetch', async () => {
+    if (!hasMockModule) return;
+    _resetAll();
+    const result = await runScrape('httpbin.org/html', 'ultralight', 'markdown');
+    assert.ok(result.includes('ultralight'));
+    // TIER_FETCH receives the normalized URL, not the bare hostname (CRITICAL-1)
+    assert.equal(_mockFetchUltra.mock.calls[0].arguments[0], 'http://httpbin.org/html');
+  });
+
   it('rejects SSRF-blocked URL', async () => {
     if (!hasMockModule) return;
     _resetAll();

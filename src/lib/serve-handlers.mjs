@@ -89,7 +89,9 @@ export async function parseScrapeQuery(query) {
     );
 
   const selector = query.selector || undefined;
-  return { url, tier, format, selector };
+  // why: same cap as /extract — scrapeUrl chains tier timeouts, so bound user input here.
+  const timeout = Math.min(Number(query.timeout) || 15000, 60000);
+  return { url, tier, format, selector, timeout };
 }
 
 // ─── IN-FLIGHT DEDUP ──────────────────────────────────────────────────────
@@ -246,6 +248,7 @@ export async function handleScrape(req, res) {
       // to prevent cross-user cookie leakage in multi-user server mode.
       inflightPromise = scrapeUrl(params.url, params.tier, params.format, {
         selector: params.selector,
+        timeout: params.timeout,
         _jar: new Map(),
         skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
       })
