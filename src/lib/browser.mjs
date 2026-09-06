@@ -890,7 +890,9 @@ function wrapBrowserError(err) {
   if (/timeout|Navigation timeout/i.test(msg)) {
     return new PagehaulError(BROWSER_TIMEOUT, err.message, { cause: err });
   }
-  if (/crashed|target closed|Session closed/i.test(msg)) {
+  if (
+    /crashed|has been closed|Target (?:page|context)|Session closed|OOM|ERR_TIMED_OUT/i.test(msg)
+  ) {
     return new PagehaulError(BROWSER_CRASH, err.message, { cause: err });
   }
   if (/launch|install|executable|not found|Failed to launch/i.test(msg)) {

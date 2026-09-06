@@ -428,7 +428,7 @@ async function _fetchLightImpl(url, options = {}) {
       return fetch(u, fetchOpts);
     });
   } catch (err) {
-    if (err?.name === 'AbortError' || err?.code === 'ABORT_ERR') {
+    if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
       const timeout = Number(options.timeout) || 15000;
       throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
         cause: err,
@@ -444,7 +444,7 @@ async function _fetchLightImpl(url, options = {}) {
   try {
     text = await _readBodyWithLimit(response);
   } catch (err) {
-    if (err?.name === 'AbortError' || err?.code === 'ABORT_ERR') {
+    if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
       const timeout = Number(options.timeout) || 15000;
       throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
         cause: err,
