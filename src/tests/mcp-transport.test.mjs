@@ -227,6 +227,38 @@ describe('MCP transport — error handling', () => {
     }
   });
 
+  it('B5: null message returns -32600 and process survives', async () => {
+    // SEC-AUDIT (FUZZ-3/MCP-1): JSON.parse("null") → null. The blind
+    // destructure in handleRequest would TypeError on it — a crafted '\nnull\n'
+    // was a working DoS. The loop guard must answer -32600 and keep serving.
+    const s = startServer();
+    try {
+      s.child.stdin.write('null\n');
+      const res = JSON.parse(await s.read());
+      assert.equal(res.error.code, -32600);
+      assert.equal(res.id, null);
+      // process survives — a follow-up request still gets a response
+      s.send({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
+      const next = JSON.parse(await s.read());
+      assert.equal(next.id, 1);
+      assert.ok(next.result.serverInfo);
+    } finally {
+      s.close();
+    }
+  });
+
+  it('B6: string message returns -32600 (non-object)', async () => {
+    const s = startServer();
+    try {
+      s.child.stdin.write('"hello"\n');
+      const res = JSON.parse(await s.read());
+      assert.equal(res.error.code, -32600);
+      assert.equal(res.id, null);
+    } finally {
+      s.close();
+    }
+  });
+
   it('B4: notification produces no stdout output', async () => {
     const s = startServer();
     try {

@@ -186,6 +186,82 @@ describe('MCP tools/call', () => {
   });
 });
 
+// ─── hostile input: prototype guard on tool dispatch ─────────────────────────
+// SEC-AUDIT (FUZZ-3/MCP-1): TOOL_HANDLERS[name] with bracket access would
+// resolve '__proto__'/'constructor' to inherited Object.prototype members
+// (truthy but not handlers) and crash on handler(args, id). Object.hasOwn
+// rejects inherited keys → -32602. Regression tests for the fixed dispatch.
+
+describe('MCP hostile input — tool dispatch prototype guard', () => {
+  it('returns -32602 for __proto__ tool name (no crash)', async () => {
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: '__proto__', arguments: {} },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.error);
+    assert.equal(parsed.error.code, -32602);
+  });
+
+  it('returns -32602 for constructor tool name (no crash)', async () => {
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 2,
+      method: 'tools/call',
+      params: { name: 'constructor', arguments: {} },
+    });
+    const parsed = JSON.parse(res);
+    assert.ok(parsed.error);
+    assert.equal(parsed.error.code, -32602);
+  });
+});
+
+// ─── hostile input: request ID validation ─────────────────────────────────────
+// SEC-AUDIT (FUZZ-3/MCP-1): id must not be echoed verbatim — object/array ids
+// echo non-conforming JSON-RPC (id must be String|Number|null), megabyte string
+// ids bloat the response. safeId coerces both to null and caps strings.
+
+describe('MCP hostile input — request ID validation', () => {
+  it('object id is coerced to null — rpcResult serializes without crash', async () => {
+    const res = await handleRequest({ jsonrpc: '2.0', id: { evil: true }, method: 'initialize' });
+    const parsed = JSON.parse(res);
+    assert.equal(parsed.id, null);
+    assert.ok(parsed.result.serverInfo);
+  });
+
+  it('array id is coerced to null — rpcResult serializes without crash', async () => {
+    const res = await handleRequest({ jsonrpc: '2.0', id: [1, 2, 3], method: 'initialize' });
+    const parsed = JSON.parse(res);
+    assert.equal(parsed.id, null);
+    assert.ok(parsed.result.serverInfo);
+  });
+
+  it('object id on error path coerces to null — rpcError serializes without crash', async () => {
+    const res = await handleRequest({ jsonrpc: '2.0', id: { a: 1 }, method: 'bogus/method' });
+    const parsed = JSON.parse(res);
+    assert.equal(parsed.id, null);
+    assert.equal(parsed.error.code, -32601);
+  });
+
+  it('oversized string id is truncated to 100 chars', async () => {
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 'x'.repeat(1000),
+      method: 'initialize',
+    });
+    const parsed = JSON.parse(res);
+    assert.equal(parsed.id.length, 100);
+  });
+
+  it('finite numeric id is preserved', async () => {
+    const res = await handleRequest({ jsonrpc: '2.0', id: 42, method: 'initialize' });
+    const parsed = JSON.parse(res);
+    assert.equal(parsed.id, 42);
+  });
+});
+
 // ─── notifications ────────────────────────────────────────────────────────────
 
 describe('MCP notifications', () => {
