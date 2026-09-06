@@ -385,6 +385,7 @@ export const MEMORY_LIMIT: string;
 export const EXTRACTION_FAILED: string;
 export const PATH_TRAVERSAL: string;
 export const BULK_LIMIT: string;
+export const TIMEOUT_ERROR: string;
 
 // ─── VERSION ────────────────────────────────────────────────────────────────
 
