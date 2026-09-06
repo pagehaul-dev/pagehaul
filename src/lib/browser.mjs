@@ -166,7 +166,7 @@ function recordBrowserSuccess(engineName) {
 // contains no contiguous 'target closed'), so real crashes never tripped the breaker.
 // isAbort() filters intentional closes (raceSignal.abort + AbortError) before this runs.
 const _INFRA_ERROR_PATTERNS =
-  /timeout|crashed|OOM|AbortError|Navigation timeout|has been closed|Target (?:page|context)|ERR_TIMED_OUT/i;
+  /timeout|crashed|out of memory|AbortError|Navigation timeout|has been closed|Target (?:page|context)|ERR_TIMED_OUT/i;
 function _isInfrastructureError(err) {
   return _INFRA_ERROR_PATTERNS.test(err?.message || '');
 }
@@ -891,7 +891,9 @@ function wrapBrowserError(err) {
     return new PagehaulError(BROWSER_TIMEOUT, err.message, { cause: err });
   }
   if (
-    /crashed|has been closed|Target (?:page|context)|Session closed|OOM|ERR_TIMED_OUT/i.test(msg)
+    /crashed|has been closed|Target (?:page|context)|target closed|Session closed|out of memory|ERR_TIMED_OUT/i.test(
+      msg,
+    )
   ) {
     return new PagehaulError(BROWSER_CRASH, err.message, { cause: err });
   }
