@@ -15,7 +15,7 @@ import { randomUA, DEFAULT_USER_AGENT, matchUAVersion } from './ua.mjs';
 import { selectBrowser, detectBrowsers } from './detect.mjs';
 import { createLogger } from './logger.mjs';
 // why: patchright replaces rebrowser-patches — stealth via Playwright fork, not monkey-patching
-import { MAX_BODY_SIZE } from './constants.mjs';
+import { MAX_BODY_SIZE, BROWSER_LAUNCH_TIMEOUT_MS } from './constants.mjs';
 import {
   PagehaulError,
   SSRF_BLOCKED,
@@ -161,8 +161,12 @@ function recordBrowserSuccess(engineName) {
 // why: distinguish infrastructure failures (trip circuit breaker) from content errors (don't trip).
 // Content errors like DOM size exceeded, SSRF block, or 'Response too large' indicate the page
 // loaded but isn't usable — not that the browser engine is broken.
+// why: must match the ACTUAL Chromium crash message 'Target page, context or browser
+// has been closed' — the old /target closed/ was a substring mismatch (that phrase
+// contains no contiguous 'target closed'), so real crashes never tripped the breaker.
+// isAbort() filters intentional closes (raceSignal.abort + AbortError) before this runs.
 const _INFRA_ERROR_PATTERNS =
-  /timeout|crashed|OOM|AbortError|Navigation timeout|target closed|Session closed/i;
+  /timeout|crashed|OOM|AbortError|Navigation timeout|has been closed|Target (?:page|context)|ERR_TIMED_OUT/i;
 function _isInfrastructureError(err) {
   return _INFRA_ERROR_PATTERNS.test(err?.message || '');
 }
@@ -172,6 +176,7 @@ export {
   checkCircuitBreaker as _checkCircuitBreaker,
   recordBrowserFailure as _recordBrowserFailure,
   recordBrowserSuccess as _recordBrowserSuccess,
+  _isInfrastructureError,
 };
 
 // ─── Warm-Browser Reuse Pool ────────────────────────────────────────────────
@@ -490,6 +495,8 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
   })();
 
   // ponytail: shared Firefox launcher — deduplicates primary + fallback paths
+  // why: explicit BROWSER_LAUNCH_TIMEOUT_MS — a wrong/hung binary must fail fast
+  // so the circuit breaker gets a bounded signal and fallback engines are tried.
   const launchFirefox = async () => {
     const { firefox } = require('patchright-core');
     return firefox.launch({
@@ -498,6 +505,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
       proxy: proxyOption,
       args: firefoxFlags,
       env: env || undefined,
+      timeout: BROWSER_LAUNCH_TIMEOUT_MS,
     });
   };
 
@@ -510,6 +518,7 @@ export function _buildBrowserEngines(launchFlags = [], proxyUrl = null, env = nu
       proxy: proxyOption,
       args: firefoxFlags,
       env: env || undefined,
+      timeout: BROWSER_LAUNCH_TIMEOUT_MS,
     });
   };
 
@@ -701,7 +710,6 @@ async function _cleanupServiceWorkers(page, session) {
  */
 export async function extractFromContext(context, url, opts = {}) {
   const {
-    waitUntil = 'domcontentloaded',
     timeout = 25000,
     blockPatterns = [],
     customHeaders = {},
@@ -713,6 +721,12 @@ export async function extractFromContext(context, url, opts = {}) {
     captureXhr,
     signal,
   } = opts;
+  // why: null-coalesce, NOT destructure default — config.mjs defaults waitUntil to null,
+  // and the auto-escalation path forwards it unguarded. launchBrowser does
+  // { ...config, ...options }, so the caller's null overrides the per-tier default
+  // ('domcontentloaded'/'networkidle'), reaching Playwright as null → raw enum error.
+  // This single choke point covers CLI, HTTP, MCP, and pool callers.
+  const waitUntil = opts.waitUntil ?? 'domcontentloaded';
 
   const page = await context.newPage();
   // ponytail: cooperative cancellation — patchright-core 1.61.1 has no page.goto({ signal }).

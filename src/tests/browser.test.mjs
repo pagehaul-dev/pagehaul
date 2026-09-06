@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: MIT
-import { describe, it, mock } from 'node:test';
+import { describe, it, mock, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 // why: mock validateUrl + validateFinalUrl BEFORE importing browser.mjs — module-level import
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
@@ -19,14 +22,22 @@ const stripUrlCredentials = mock.fn((url) => {
   }
 });
 
+// why: controllable fake detection — selectBrowser returns null (library's auto path),
+// detectBrowsers supplies the fallback candidate list. Tests mutate mockDetectedBrowsers
+// to simulate Firefox present/absent. BROWSER.mjs statically imports BOTH named exports,
+// so the mock MUST provide detectBrowsers or module load fails with a SyntaxError.
+let mockDetectedBrowsers = [
+  { id: 'firefox', name: 'Firefox', engine: 'firefox', path: '/usr/bin/firefox-mock' },
+];
+
 let extractFromContext,
   BALANCED_BLOCK_PATTERNS,
-  HEAVY_BLOCK_PATTERNS,
   _getEffectiveBaseFlags,
   _buildBrowserEngines,
   _checkCircuitBreaker,
   _recordBrowserFailure,
   _recordBrowserSuccess,
+  _isInfrastructureError,
   launchScrape,
   _trackBrowser,
   _untrackBrowser,
@@ -34,8 +45,16 @@ let extractFromContext,
   getAbortSignal,
   closeWarmPool,
   triggerShutdown,
-  _wrapBrowserError;
+  _wrapBrowserError,
+  BROWSER_LAUNCH_TIMEOUT_MS;
 if (hasMockModule) {
+  // why: _setupSsrfRoute's route handler calls isTrackerDomain → lazy
+  // import('./ad-blocklist.json', { with: { type: 'json' } }). Under the mock
+  // loader (--experimental-test-module-mocks) that JSON import deadlocks when
+  // ≥2 mock.module registrations exist (observed on Node 24.16; production
+  // has no mock loader and is unaffected). Pin PAGEHAUL_AD_BLOCK_DISABLE=1 so
+  // the handler short-circuits without touching the JSON module.
+  process.env.PAGEHAUL_AD_BLOCK_DISABLE = '1';
   mock.module('../lib/ssrf.mjs', {
     exports: {
       validateUrl,
@@ -53,17 +72,37 @@ if (hasMockModule) {
       matchUAVersion: () => null,
     },
   });
-  mock.module('../lib/detect.mjs', { exports: { selectBrowser: () => null } });
+  mock.module('../lib/detect.mjs', {
+    exports: {
+      selectBrowser: () => null,
+      detectBrowsers: () => mockDetectedBrowsers,
+    },
+  });
+
+  // why: _buildBrowserEngines only adds the Chromium engine when getChromiumPath()
+  // finds an existing binary (existsSync gate). Create a temp fixture so the engine
+  // list is deterministic on machines/CI without Chromium installed. chromium.launch
+  // is always mocked in these tests — the fixture binary is never actually executed.
+  const _chromeFixtureDir = mkdtempSync(join(tmpdir(), 'pagehaul-test-'));
+  const _chromeFixture = join(_chromeFixtureDir, 'chromium');
+  writeFileSync(_chromeFixture, '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  const _origChromiumPath = process.env.CHROMIUM_PATH;
+  process.env.CHROMIUM_PATH = _chromeFixture;
+  after(() => {
+    if (_origChromiumPath === undefined) delete process.env.CHROMIUM_PATH;
+    else process.env.CHROMIUM_PATH = _origChromiumPath;
+    rmSync(_chromeFixtureDir, { recursive: true, force: true });
+  });
 
   const browserMod = await import('../lib/browser.mjs');
   extractFromContext = browserMod.extractFromContext;
   BALANCED_BLOCK_PATTERNS = browserMod.BALANCED_BLOCK_PATTERNS;
-  HEAVY_BLOCK_PATTERNS = browserMod.HEAVY_BLOCK_PATTERNS;
   _getEffectiveBaseFlags = browserMod._getEffectiveBaseFlags;
   _buildBrowserEngines = browserMod._buildBrowserEngines;
   _checkCircuitBreaker = browserMod._checkCircuitBreaker;
   _recordBrowserFailure = browserMod._recordBrowserFailure;
   _recordBrowserSuccess = browserMod._recordBrowserSuccess;
+  _isInfrastructureError = browserMod._isInfrastructureError;
   launchScrape = browserMod.launchScrape;
   _trackBrowser = browserMod._trackBrowser;
   _untrackBrowser = browserMod._untrackBrowser;
@@ -72,6 +111,7 @@ if (hasMockModule) {
   closeWarmPool = browserMod.closeWarmPool;
   triggerShutdown = browserMod.triggerShutdown;
   _wrapBrowserError = browserMod._wrapBrowserError;
+  BROWSER_LAUNCH_TIMEOUT_MS = (await import('../lib/constants.mjs')).BROWSER_LAUNCH_TIMEOUT_MS;
 }
 
 /** Build a mock Playwright page that captures registered routes */
@@ -89,6 +129,9 @@ function createMockPage() {
     url: mock.fn(() => 'https://example.com'),
     content: mock.fn(async () => '<html><body>ok</body></html>'),
     screenshot: mock.fn(async () => {}),
+    on: mock.fn(async () => {}),
+    close: mock.fn(async () => {}),
+    waitForLoadState: mock.fn(async () => {}),
   };
 }
 
@@ -96,6 +139,19 @@ function createMockPage() {
 function createMockContext(mockPage) {
   return {
     newPage: mock.fn(async () => mockPage),
+    // why: _setupSsrfRoute registers the **/* interceptor on the CONTEXT (covers base
+    // page + popups via window.open). Share into the page's route log so tests can
+    // inspect the registered handlers. Registered after per-page block patterns →
+    // LIFO, meaning it fires first — which is exactly what the SSRF tests assert.
+    route: mock.fn(async (pattern, handler) => {
+      if (Array.isArray(mockPage._routes)) mockPage._routes.push({ pattern, handler });
+    }),
+    // why: _setupSsrfRoute registers context.on('page', ...) to block WebSockets on
+    // popups. Invoke the handler with the mock page so routeWebSocket lands on the
+    // same mock the WebSocket tests inspect.
+    on: mock.fn(async (event, handler) => {
+      if (event === 'page') handler(mockPage);
+    }),
   };
 }
 
@@ -188,6 +244,24 @@ describe('extractFromContext SSRF route interceptor', () => {
         `must not continue ${scheme.split(':')[0]}:`,
       );
     }
+  });
+
+  it('coalesces null waitUntil to domcontentloaded (config.mjs defaults to null)', async () => {
+    if (!hasMockModule) return;
+    const page = createMockPage();
+    const ctx = createMockContext(page);
+
+    // CRITICAL-3: config.mjs defaults waitUntil to null and the auto-escalation path
+    // forwards it unguarded. Previously null reached Playwright → raw enum error.
+    await extractFromContext(ctx, 'https://example.com', { waitUntil: null });
+
+    const gotoOpts = page.goto.mock.calls[0]?.arguments?.[1];
+    assert.ok(gotoOpts, 'page.goto must be called');
+    assert.equal(
+      gotoOpts.waitUntil,
+      'domcontentloaded',
+      'null waitUntil must coalesce to domcontentloaded',
+    );
   });
 });
 
@@ -362,15 +436,19 @@ describe('_buildBrowserEngines', () => {
 
   it('returns empty engines when no browser found (regression: TypeError on null path)', () => {
     if (!hasMockModule) return;
-    // Clear CHROMIUM_PATH so getChromiumPath returns null
+    // Clear CHROMIUM_PATH + firefox detection so getChromiumPath AND the firefox
+    // fallback lookup both come up empty
     const saved = process.env.CHROMIUM_PATH;
+    const savedBrowsers = mockDetectedBrowsers;
     delete process.env.CHROMIUM_PATH;
+    mockDetectedBrowsers = [];
     try {
       const { engines } = _buildBrowserEngines(['--test-flag']);
       assert.equal(engines.length, 0, 'engines should be empty when no browser found');
       // Regression: must NOT throw TypeError: Cannot read properties of null (reading 'path')
     } finally {
       if (saved !== undefined) process.env.CHROMIUM_PATH = saved;
+      mockDetectedBrowsers = savedBrowsers;
     }
   });
 
@@ -408,6 +486,43 @@ describe('_buildBrowserEngines', () => {
     // We can't directly inspect engine args without launching, but the filter is in _buildBrowserEngines
     assert.ok(engines.length >= 1, 'engines should be created');
   });
+
+  it('Firefox fallback uses the detected Firefox binary, not Chromium, with launch timeout', async () => {
+    if (!hasMockModule) return;
+    const { engines } = _buildBrowserEngines(['--disable-gpu']);
+    const fallback = engines.find((e) => e.name === 'playwright-firefox-fallback');
+    assert.ok(fallback, 'Firefox fallback must be present when Firefox is detected');
+
+    const { firefox } = await import('patchright-core');
+    const savedLaunch = firefox.launch;
+    const mockLaunch = mock.fn(async () => ({ close: mock.fn() }));
+    firefox.launch = mockLaunch;
+    try {
+      await fallback.launch();
+      assert.equal(mockLaunch.mock.callCount(), 1);
+      const opts = mockLaunch.mock.calls[0].arguments[0];
+      // CRITICAL-2: the fallback must point at the independently-detected Firefox
+      // binary — reusing browser.path (Chromium) launched Chromium 'as Firefox'.
+      assert.equal(
+        opts.executablePath,
+        '/usr/bin/firefox-mock',
+        'must use the detected Firefox binary path',
+      );
+      assert.ok(
+        opts.executablePath !== process.env.CHROMIUM_PATH,
+        'must not reuse the Chromium binary path',
+      );
+      // CRITICAL-2: launch timeout bounds a hung binary so fallback iteration proceeds
+      assert.equal(
+        opts.timeout,
+        BROWSER_LAUNCH_TIMEOUT_MS,
+        'Firefox launch must carry BROWSER_LAUNCH_TIMEOUT_MS',
+      );
+      assert.equal(opts.headless, true);
+    } finally {
+      firefox.launch = savedLaunch;
+    }
+  });
 });
 
 // ─── Circuit Breaker ─────────────────────────────────────────────────────────
@@ -438,11 +553,36 @@ describe('circuit breaker', () => {
     _recordBrowserSuccess(engine);
     assert.equal(_checkCircuitBreaker(engine), true, 'should be CLOSED after success');
   });
+
+  it('recognizes the real Chromium crash message as an infrastructure failure', () => {
+    if (!hasMockModule) return;
+    // HIGH-11: actual Chromium crash text is 'Target page, context or browser has
+    // been closed'. The old /target closed/ substring never matched → breaker stayed
+    // closed on real crashes. isAbort() filters intentional teardown before this runs.
+    assert.equal(
+      _isInfrastructureError(new Error('Target page, context or browser has been closed')),
+      true,
+      'real Chromium crash must trip infra detection',
+    );
+    assert.equal(_isInfrastructureError(new Error('ERR_TIMED_OUT')), true);
+    assert.equal(_isInfrastructureError(new Error('Target crashed')), true);
+    assert.equal(_isInfrastructureError(new Error('timeout exceeded')), true);
+    // content errors must NOT trip the breaker (page loaded, just not usable)
+    assert.equal(_isInfrastructureError(new Error('DOM exceeds 50MB limit')), false);
+    assert.equal(_isInfrastructureError(new Error('SSRF blocked: redirected to 10.0.0.1')), false);
+  });
 });
 
 // ─── launchScrape Integration ────────────────────────────────────────────────
 
 describe('launchScrape', () => {
+  // why: module-level _warmPool persists across tests in-process — the first
+  // launchScrape success pools its mock browser via _returnToPool, so later tests'
+  // launchScrape hit _getWarmBrowser and skip engine.launch() entirely. Drain the
+  // pool before each test so chromium.launch mocks are actually exercised.
+  beforeEach(async () => {
+    if (hasMockModule) await closeWarmPool();
+  });
   it('passes proxy via API option instead of CLI flag', async () => {
     if (!hasMockModule) return;
     const _mockPage = {
@@ -450,12 +590,17 @@ describe('launchScrape', () => {
       setExtraHTTPHeaders: mock.fn(async () => {}),
       route: mock.fn(async () => {}),
       routeWebSocket: mock.fn(async () => {}),
+      on: mock.fn(async () => {}),
+      close: mock.fn(async () => {}),
+      waitForLoadState: mock.fn(async () => {}),
       goto: mock.fn(async () => {}),
       url: mock.fn(() => 'https://safe.example.com'),
       content: mock.fn(async () => '<html>ok</html>'),
     };
     const _mockCtx = {
       newPage: mock.fn(async () => _mockPage),
+      route: mock.fn(async () => {}),
+      on: mock.fn(async () => {}),
       close: mock.fn(async () => {}),
     };
     const _mockBrowser = {
@@ -498,10 +643,15 @@ describe('launchScrape', () => {
         setExtraHTTPHeaders: mock.fn(async () => {}),
         route: mock.fn(async () => {}),
         routeWebSocket: mock.fn(async () => {}),
+        on: mock.fn(async () => {}),
+        close: mock.fn(async () => {}),
+        waitForLoadState: mock.fn(async () => {}),
         goto: mock.fn(async () => {}),
         url: mock.fn(() => 'https://safe.example.com'),
         content: mock.fn(async () => '<html>ok</html>'),
       })),
+      route: mock.fn(async () => {}),
+      on: mock.fn(async () => {}),
       close: mock.fn(async () => {}),
     };
     const _mockBrowser = {
@@ -526,29 +676,33 @@ describe('launchScrape', () => {
 
   it('skips engines with OPEN circuit breaker', async () => {
     if (!hasMockModule) return;
-    // Trip circuit breaker for 'playwright' engine
-    _recordBrowserFailure('_launch_skip_test');
-    _recordBrowserFailure('_launch_skip_test');
-    _recordBrowserFailure('_launch_skip_test');
-    assert.equal(_checkCircuitBreaker('_launch_skip_test'), false);
-
-    // _buildBrowserEngines returns 'playwright' by default — circuit is OPEN
-    // launchScrape should skip it and not throw (only 1 engine = no fallback)
-    // It will throw because there's no engine to succeed — that's expected
+    // Mock both launches to fail fast — otherwise live mode (Node ≥24.17 with
+    // mock.module) would attempt a real browser launch and hang for seconds.
+    const { chromium, firefox } = await import('patchright-core');
+    const origChromiumLaunch = chromium.launch;
+    const origFirefoxLaunch = firefox.launch;
+    chromium.launch = mock.fn(async () => {
+      throw new Error('Target page, context or browser has been closed');
+    });
+    firefox.launch = mock.fn(async () => {
+      throw new Error('browserType.launch: Timeout');
+    });
     try {
-      await launchScrape('https://safe.example.com', {
-        flags: _getEffectiveBaseFlags(),
-        blockWebrtc: false,
-      });
-      // If we get here, it means the engine was NOT skipped — unexpected
-      assert.fail('should have thrown due to no available engines');
-    } catch {
-      // Expected — circuit breaker blocked the only engine
+      // launchScrape has no engine that can succeed → must throw
+      await assert.rejects(
+        launchScrape('https://safe.example.com', {
+          flags: _getEffectiveBaseFlags(),
+          blockWebrtc: false,
+        }),
+      );
+    } finally {
+      chromium.launch = origChromiumLaunch;
+      firefox.launch = origFirefoxLaunch;
+      _recordBrowserSuccess('_launch_skip_test');
     }
-    _recordBrowserSuccess('_launch_skip_test');
   });
 
-  it('closes browser in finally block after success', async () => {
+  it('returns browser to warm pool on success, not close', async () => {
     if (!hasMockModule) return;
     const _mockCtx = {
       newPage: mock.fn(async () => ({
@@ -556,10 +710,15 @@ describe('launchScrape', () => {
         setExtraHTTPHeaders: mock.fn(async () => {}),
         route: mock.fn(async () => {}),
         routeWebSocket: mock.fn(async () => {}),
+        on: mock.fn(async () => {}),
+        close: mock.fn(async () => {}),
+        waitForLoadState: mock.fn(async () => {}),
         goto: mock.fn(async () => {}),
         url: mock.fn(() => 'https://safe.example.com'),
         content: mock.fn(async () => '<html>ok</html>'),
       })),
+      route: mock.fn(async () => {}),
+      on: mock.fn(async () => {}),
       close: mock.fn(async () => {}),
     };
     const _mockBrowser = {
@@ -575,8 +734,11 @@ describe('launchScrape', () => {
         flags: _getEffectiveBaseFlags(),
         blockWebrtc: false,
       });
-      assert.equal(_mockBrowser.close.mock.callCount(), 1, 'browser.close must be called');
-      assert.equal(_mockCtx.close.mock.callCount(), 1, 'context.close must be called');
+      // why: success pools the browser for reuse (warm-pool semantics) — it must NOT
+      // be closed here. Draining the pool afterwards closes it (proves it was held).
+      assert.equal(_mockBrowser.close.mock.callCount(), 0, 'success must pool, not close');
+      await closeWarmPool();
+      assert.equal(_mockBrowser.close.mock.callCount(), 1, 'pooled browser closed on drain');
     } finally {
       chromium.launch = origLaunch;
     }

@@ -6,6 +6,11 @@ export const TIER_ORDER = ['ultralight', 'light', 'balanced', 'heavy'];
 export const VALID_TIERS = [...TIER_ORDER, 'auto'];
 export const VALID_FORMATS = ['markdown', 'html', 'json', 'citation', 'jsonl'];
 
+// why: browser launch timeout — bounds engine.launch() so a hung/broken binary
+// (e.g. wrong executable passed to Firefox) can't stall a scrape for minutes.
+// Matches patchright's default 30s; explicit so fallback engine iteration is bounded.
+export const BROWSER_LAUNCH_TIMEOUT_MS = 30_000;
+
 // ponytail: normalize timeout at entry points — prevents user-supplied string/NaN/Infinity
 // from reaching fetch or browser timeouts. Clamps to 120s max (browser tiers worst case).
 const MAX_TIMEOUT_MS = 120_000;
