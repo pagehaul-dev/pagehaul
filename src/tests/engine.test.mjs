@@ -607,4 +607,50 @@ describe('autoEscalate speculative tier racing', () => {
     const html = await autoEscalate('https://example.com');
     assert.ok(html.includes('balanced rendered'), 'balanced should win the race');
   });
+
+  // CRITICAL-4: light returns null before the 2s race timer fires. Pre-fix,
+  // clearTimeout(timer) cancelled the only code path that resolves
+  // balancedPromise → Promise.all hangs forever. Because nothing keeps the
+  // event loop alive, Node exits 0 with empty output (undetectable data loss).
+  // The guard timer keeps the loop alive so the hang surfaces as a failure.
+  it(
+    'resolves when light yields null before balanced launches (CRITICAL-4)',
+    { timeout: 10000 },
+    async () => {
+      if (!hasMockModule) return;
+      reset();
+      // why: async — real withRetry returns a Promise. A sync (fn) => fn() mock
+      // returns a string that has no .then(), making _raceWithBalanced throw
+      // before the race Promise.all is constructed (silently bypassing the hang).
+      _withRetry.mock.mockImplementation(async (fn) => fn());
+      fetchUltraLight.mock.mockImplementation(() => {
+        throw new Error('fail');
+      });
+      fetchLight.mock.mockImplementation(() => '<html><body>low quality page</body></html>');
+      assessContentQuality.mock.mockImplementation(() => ({
+        qualityPassed: false,
+        hasRealContent: false,
+        captchaDetected: false,
+        loginWall: false,
+        likelySPA: false,
+        contentScore: 5,
+      }));
+      detectWaf.mock.mockImplementation(() => null);
+
+      const guardTimer = {};
+      const hangGuard = new Promise((_, reject) => {
+        guardTimer.id = setTimeout(
+          () => reject(new Error('race timer hang: autoEscalate never resolved')),
+          3000,
+        );
+      });
+      try {
+        await assert.rejects(Promise.race([autoEscalate('https://example.com'), hangGuard]), {
+          message: /All tiers failed/,
+        });
+      } finally {
+        clearTimeout(guardTimer.id);
+      }
+    },
+  );
 });
