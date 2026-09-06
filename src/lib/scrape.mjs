@@ -37,6 +37,8 @@ async function scrapeUrl(
   { selector, proxy, captureXhr, _jar, skipThrottle, timeout } = {},
 ) {
   const _startMs = Date.now();
+  // Normalize scheme-less URLs: 'httpbin.org/html' → 'http://httpbin.org/html'
+  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) url = `http://${url}`;
   // why: SSRF validation at the orchestration layer — both HTTP handler and MCP server
   // route through scrapeUrl, so one check covers all entry points.
   // SEC: validateUrl now throws DNS_LOOKUP_FAILED — catch and rethrow as SSRF_BLOCKED

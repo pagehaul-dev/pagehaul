@@ -14,6 +14,10 @@
  *   { "command": "node", "args": ["src/lib/mcp.mjs"] }
  */
 
+import dns from 'node:dns';
+// IPv4-first DNS: undici (native fetch) breaks on dual-stack hosts without IPv6.
+dns.setDefaultResultOrder('ipv4first');
+
 import { randomUUID } from 'node:crypto';
 import { scrapeUrl } from './scrape.mjs';
 import { VERSION } from './version.mjs';

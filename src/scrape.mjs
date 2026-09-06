@@ -31,6 +31,10 @@
 // CLI entry point. Dispatch lives here — mode handlers in cli-handlers.mjs.
 // Re-exports for backward compat: parseArgs, setVerbosity, TIER_ORDER.
 
+import dns from 'node:dns';
+// IPv4-first DNS: undici (native fetch) breaks on dual-stack hosts without IPv6.
+dns.setDefaultResultOrder('ipv4first');
+
 import { fileURLToPath } from 'node:url';
 import * as fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
@@ -236,8 +240,10 @@ async function main() {
     : null;
   if (rotator) log(`[proxy] loaded ${rotator.count} proxies (${rotator.strategy} strategy)`);
 
-  // why: env var proxy as fallback — CLI --proxy takes precedence over env vars
-  const envProxy = merged.url?.startsWith('http')
+  // why: env var proxy as fallback — CLI --proxy takes precedence over env vars.
+  // ponytail: startsWith('http') matched bare hostnames like 'httpbin.org/html', so
+  // new URL() threw Invalid URL. Use the same scheme regex as scrapeUrl (PR4 fix).
+  const envProxy = /^[a-z][a-z0-9+.-]*:\/\//i.test(merged.url ?? '')
     ? getEnvProxy(new URL(merged.url).hostname)
     : null;
   if (envProxy) log(`[proxy] using env var: ${redactProxy(envProxy)}`);
