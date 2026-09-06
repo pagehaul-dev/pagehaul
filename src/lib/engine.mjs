@@ -268,7 +268,15 @@ async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierS
     }, _RACE_THRESHOLD_MS);
     // cancel timer if light finishes first
     lightPromise.then((r) => {
-      if (r === null && !balancedLaunched) clearTimeout(timer);
+      if (r === null && !balancedLaunched) {
+        clearTimeout(timer);
+        // CRITICAL-4: the timer callback is the only other resolver of
+        // balancedPromise — cancelling it without resolving leaves
+        // Promise.all awaited forever below (Node exits 0, empty output).
+        // Double-resolve is a no-op per Promise spec, so this cannot conflict
+        // with a concurrently firing timer callback.
+        resolve(null);
+      }
     });
   });
 
