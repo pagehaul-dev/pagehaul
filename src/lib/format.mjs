@@ -165,14 +165,17 @@ function _looksLikeSPA(html) {
 export async function extractReadable(html, _url) {
   // Size gate: cap input at 1MB to prevent Readability from consuming excessive memory
   // on adversarial HTML (deeply nested divs, massive tables, etc.)
+  const _TRUNCATION_MARKER = '\n\n[Content truncated at 1MB — full source exceeds limit]';
+  let _truncated = false;
   if (html.length > 1_000_000) {
     html = html.slice(0, 1_000_000);
-    // ponytail: truncate at 1MB — Readability returns partial content, not an error
+    _truncated = true;
   }
   // ponytail: fast path for simple HTML — skip worker thread (~50-100ms) when
   // content is small and looks like a static article (no SPA markers).
   // Readability's sophisticated extraction adds little value on simple pages.
   if (html.length < 50_000 && !_looksLikeSPA(html)) {
+    // ponytail: _truncated is always false here — after slicing to 1MB, length is 1M (> 50K)
     return _cheerioArticle(_preCleanHtml(html));
   }
   // why: _preCleanHtml stays in main thread — cheerio stays here to avoid loading a second
@@ -182,10 +185,19 @@ export async function extractReadable(html, _url) {
     // SEC-AUDIT: dispatch to worker thread — true 10s timeout kills the thread,
     // not just rejects a promise. Event loop stays responsive for concurrent requests.
     const result = await _dispatchWorker(cleaned, _url);
+    if (_truncated && result) {
+      result.textContent = (result.textContent || '') + _TRUNCATION_MARKER;
+      result.content = (result.content || '') + _TRUNCATION_MARKER;
+    }
     return result;
   } catch {
     try {
-      return _cheerioArticle(cleaned);
+      const result = _cheerioArticle(cleaned);
+      if (_truncated && result) {
+        result.textContent = (result.textContent || '') + _TRUNCATION_MARKER;
+        result.content = (result.content || '') + _TRUNCATION_MARKER;
+      }
+      return result;
     } catch {
       return null;
     }

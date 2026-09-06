@@ -32,6 +32,7 @@ export const DNS_LOOKUP_FAILED = 'DNS_LOOKUP_FAILED';
 export const CRAWL_STREAM_ERROR = 'CRAWL_STREAM_ERROR';
 export const CDP_ENDPOINT = 'CDP_ENDPOINT';
 export const BULK_LIMIT = 'BULK_LIMIT';
+export const TIMEOUT_ERROR = 'TIMEOUT_ERROR';
 
 /**
  * Error message template: [CODE] message. Suggestion: action
@@ -76,6 +77,7 @@ function defaultSuggestion(code) {
     CRAWL_STREAM_ERROR: 'Streaming write failed — check output path and disk space',
     CDP_ENDPOINT: 'Check the CDP endpoint URL and ensure the browser is running',
     BULK_LIMIT: 'Reduce the number of URLs (max 5 per bulk call)',
+    TIMEOUT_ERROR: 'Increase --timeout or try a simpler page',
   };
   return map[code];
 }
