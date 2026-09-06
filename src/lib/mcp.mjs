@@ -348,12 +348,25 @@ const TOOLS = [
 
 // ─── JSON-RPC 2.0 helpers ─────────────────────────────────────────────────────
 
+// SEC-AUDIT (FUZZ-3/MCP-1): request ID must not be echoed verbatim — JSON-RPC
+// 2.0 requires String|Number|null. An object/array id echoes non-conforming
+// JSON-RPC (and a BigInt/circular id would crash JSON.stringify), while a
+// megabyte string id bloats the response. Coerce to string/number/null, cap
+// strings at 100 chars. Applied inside rpcResult/rpcError so every response id
+// is sanitized at the choke point, not at each call site.
+function safeId(id) {
+  if (id === null || id === undefined) return null;
+  if (typeof id === 'number' && Number.isFinite(id)) return id;
+  if (typeof id === 'string') return id.slice(0, 100);
+  return null;
+}
+
 function rpcResult(id, result) {
-  return JSON.stringify({ jsonrpc: '2.0', id, result });
+  return JSON.stringify({ jsonrpc: '2.0', id: safeId(id), result });
 }
 
 function rpcError(id, code, message) {
-  return JSON.stringify({ jsonrpc: '2.0', id, error: { code, message } });
+  return JSON.stringify({ jsonrpc: '2.0', id: safeId(id), error: { code, message } });
 }
 
 // ─── Request handler ──────────────────────────────────────────────────────────
