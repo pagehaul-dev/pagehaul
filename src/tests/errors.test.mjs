@@ -116,7 +116,7 @@ describe('PagehaulError', () => {
     [WAF_BLOCKED, 'Use a different tier or proxy'],
     [MEMORY_LIMIT, 'Reduce page complexity or crawl size'],
     [EXTRACTION_FAILED, 'Check the --extract spec format and selectors'],
-    [PATH_TRAVERSAL, 'Use a path within the current or home directory'],
+    [PATH_TRAVERSAL, 'Use a path within the current, home, or temp directory'],
     [MISSING_FIELD, 'Provide the required parameter'],
     [FORMAT_INVALID, 'Use one of: markdown, html, json, citation'],
     [HEADER_INVALID, 'Use valid ASCII header names without CRLF characters'],
