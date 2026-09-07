@@ -1,0 +1,306 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: MIT
+// Campaign v2 live-test harness — spawns pagehaul invocations, measures them,
+// appends atomic JSONL results, assigns verdicts. Reused by phases 0-3.
+//
+// Usage: node tests/live-harness.mjs <phase> <batch-file.mjs|-> (batch file exports
+// { tests: [{ name, cmd (array, may include $BIN placeholder), expect }]
+//   expect: { substrings?: string[], json?: true, noScript?: true, citationFooter?: true,
+//             headings?: true, exitOk?: true (default), exitFail?: true }
+// })
+// Env: PAGEHAUL_BIN (binary under test — installed global path for phases 1-3)
+// Results: tests/live-results/<phase>-<batch>.jsonl (append; truncated final line tolerated by readers)
+
+import { spawn } from "node:child_process";
+import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { resolve, dirname } from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const RESULTS_DIR = resolve(ROOT, "tests/live-results");
+mkdirSync(RESULTS_DIR, { recursive: true });
+
+export const BIN = process.env.PAGEHAUL_BIN || "node";
+const HARD_TIMEOUT_HTTP = 90_000;
+const HARD_TIMEOUT_BROWSER = 180_000;
+
+// ---- verdict helpers -------------------------------------------------------
+
+export function freeRamKb() {
+  try {
+    const meminfo = readFileSync("/proc/meminfo", "utf8");
+    const avail = /^MemAvailable:\s+(\d+) kB/m.exec(meminfo)?.[1];
+    return avail ? Number(avail) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function oomKills() {
+  // spawn without shell — fixed argv, no interpolation (security hook rule).
+  // dmesg may require root; absence of data is not zero kills.
+  return new Promise((resolveP) => {
+    const out = { stdout: "" };
+    const c = spawn("dmesg", ["-T"], { stdio: ["ignore", "pipe", "ignore"] });
+    c.stdout.on("data", (d) => {
+      if (out.stdout.length < 2_000_000) out.stdout += d;
+    });
+    c.on("error", () => resolveP(null));
+    c.on("close", () =>
+      resolveP(
+        (out.stdout.match(/oom-killer|Out of memory|Killed process/gi) || [])
+          .length,
+      ),
+    );
+  });
+}
+
+// ---- runner ----------------------------------------------------------------
+
+/**
+ * Run one invocation. Returns a result record (also appended to JSONL).
+ * verdict: pass | fail-product | fail-site-block | fail-environment | flaky (assigned by caller via rerun)
+ */
+export async function runTest(t, phase, batch) {
+  const bin = process.env.PAGEHAUL_BIN; // undefined → cmd must be a plain array
+  const cmd = bin ? t.cmd.map((a) => (a === "$BIN" ? bin : a)) : t.cmd;
+  const isBrowser =
+    t.tier === "balanced" || t.tier === "heavy" || t.browser === true;
+  const hardMs =
+    t.hardMs || (isBrowser ? HARD_TIMEOUT_BROWSER : HARD_TIMEOUT_HTTP);
+  const t0 = Date.now();
+
+  const rec = {
+    ts: new Date().toISOString(),
+    phase,
+    batch,
+    name: t.name,
+    url: t.url || null,
+    feature: t.feature || "scrape",
+    tier: t.tier || "auto",
+    cmd: cmd.join(" "),
+  };
+
+  if (isBrowser) {
+    rec.freeRamKbBefore = freeRamKb();
+    rec.oomKillsBefore = await oomKills();
+  }
+
+  let r;
+  try {
+    r = await spawnWithTimeout(cmd, hardMs, t);
+  } catch (e) {
+    rec.verdict = "fail-environment";
+    rec.errCode = "HARNESS_SPAWN_ERROR";
+    rec.error = String(e.message || e).slice(0, 300);
+    appendJsonl(phase, batch, rec);
+    return rec;
+  }
+  const ms = Date.now() - t0;
+
+  rec.exit = r.exit;
+  rec.ms = ms;
+  rec.timedOut = r.timedOut;
+  rec.chars = r.stdout.length;
+  rec.freeRamKbAfter = isBrowser ? freeRamKb() : undefined;
+  if (isBrowser) rec.oomKillsAfter = await oomKills();
+
+  rec.verdict = judge(t, {
+    stdout: r.stdout,
+    stderr: r.stderr,
+    exit: r.exit,
+    timedOut: r.timedOut,
+    ms,
+  });
+  if (rec.verdict !== "pass") {
+    rec.errSnippet = (r.stderr || r.stdout).slice(-400);
+  }
+  if (isBrowser) rec.oomKillsAfter = oomKills();
+
+  appendJsonl(phase, batch, rec);
+  return rec;
+}
+
+function spawnWithTimeout(cmd, hardMs, t) {
+  return new Promise((resolveP) => {
+    const child = spawn(cmd[0], cmd.slice(1), {
+      cwd: t.cwd || ROOT,
+      env: { ...process.env, ...(t.env || {}) },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      try {
+        child.kill("SIGKILL");
+      } catch {
+        /* process already gone — timeout still recorded */
+      }
+    }, hardMs);
+    child.stdout.on("data", (d) => {
+      if (stdout.length < 20_000_000) stdout += d;
+    });
+    child.stderr.on("data", (d) => {
+      if (stderr.length < 200_000) stderr += d;
+    });
+    child.on("error", (e) => {
+      clearTimeout(timer);
+      resolveP({ stdout, stderr: stderr + String(e), exit: 127, timedOut });
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      resolveP({ stdout, stderr, exit: code, timedOut });
+    });
+  });
+}
+
+/** Assign a verdict from a single run. Caller re-runs failures once for flaky detection. */
+export function judge(t, { stdout, stderr, exit, timedOut }) {
+  if (timedOut) return "fail-environment"; // hard wrapper fired — could be env hang; rerun decides
+  if (t.expect?.exitFail) {
+    if (exit !== 0) return classifyFailure(t, stderr, stdout, exit);
+    return "fail-product"; // expected a failure, got success (silent failure!)
+  }
+  if (exit !== 0) return classifyFailure(t, stderr, stdout, exit);
+  const e = t.expect || {};
+  for (const s of e.substrings || []) {
+    if (!stdout.includes(s)) return "fail-product";
+  }
+  if (e.json && !isJsonLike(stdout)) return "fail-product";
+  if (e.noScript && /<script[\s>]/i.test(stdout)) return "fail-product";
+  if (e.citationFooter && !/## References/.test(stdout)) return "fail-product";
+  if (e.headings && !/^#{1,6} /m.test(stdout)) return "fail-product";
+  if (e.minChars && stdout.length < e.minChars) return "fail-product";
+  return "pass";
+}
+
+// Site-side blocks are availability findings, not product bugs.
+// Product timeouts are fail-product; harness timeouts are fail-environment.
+function classifyFailure(t, stderr, stdout, _exit) {
+  const out = stderr + "\n" + stdout;
+  if (/\[WAF_BLOCKED\]/.test(out)) return "fail-site-block";
+  if (
+    /\[CAPTCHA|captcha challenge|geo\.captcha-delivery|challenge platform|Just a moment/i.test(
+      out,
+    )
+  )
+    return "fail-site-block";
+  if (
+    /\[DNS_LOOKUP_FAILED\]|\[NETWORK_ERROR\]|ENOTFOUND|ECONNREFUSED|ETIMEDOUT/.test(
+      out,
+    )
+  )
+    return "fail-environment";
+  if (/\[NOT_FOUND\]/.test(out)) return "pass"; // 404 correctly surfaced
+  if (/\[ROBOTS_BLOCKED\]/.test(out)) return "pass"; // robots compliance correctly surfaced
+  if (/\[TIER_EXCEEDED\]|\[TIMEOUT_ERROR\]|\[WAF_BLOCKED\]/.test(out))
+    return "fail-product";
+  return "fail-product";
+}
+
+function isJsonLike(s) {
+  const trimmed = s.trim();
+  if (!trimmed) return false;
+  try {
+    JSON.parse(trimmed);
+    return true;
+  } catch {
+    // allow leading stderr-free non-JSON noise? No — JSON format must be pure JSON.
+    return false;
+  }
+}
+
+// ---- JSONL ------------------------------------------------------------------
+
+function appendJsonl(phase, batch, rec) {
+  const file = resolve(RESULTS_DIR, `${phase}-${batch}.jsonl`);
+  // atomic per line: single appendFileSync of one complete line
+  appendFileSync(file, JSON.stringify(rec) + "\n", { encoding: "utf8" });
+}
+
+export function resultsFile(phase, batch) {
+  return resolve(RESULTS_DIR, `${phase}-${batch}.jsonl`);
+}
+
+/** Read a JSONL tolerating a truncated final line (OOM/kill mid-write). */
+export function readJsonl(file) {
+  let raw;
+  try {
+    raw = readFileSync(file, "utf8");
+  } catch {
+    return [];
+  }
+  const lines = raw.split("\n").filter((l) => l.trim());
+  const out = [];
+  let truncated = 0;
+  for (const line of lines) {
+    try {
+      out.push(JSON.parse(line));
+    } catch {
+      truncated++;
+    }
+  }
+  if (truncated) out.push({ _truncatedLines: truncated });
+  return out;
+}
+
+// ---- per-domain pacing --------------------------------------------------------
+
+const lastHitByDomain = new Map();
+
+export async function pace(url) {
+  if (!url) return;
+  let host;
+  try {
+    host = new URL(url).host;
+  } catch {
+    return;
+  }
+  const last = lastHitByDomain.get(host) || 0;
+  const wait = 2000 + Math.random() * 3000 - (Date.now() - last);
+  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+  lastHitByDomain.set(host, Date.now());
+}
+
+// ---- CLI when run directly -----------------------------------------------------
+
+const isMain =
+  process.argv[1] &&
+  resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+if (isMain) {
+  // Two forms:
+  //   <phase> <batch-file.mjs>            → batch name from filename
+  //   <phase> <batch-name> <batch-file.mjs>→ explicit batch name
+  const [phase, a1, a2] = process.argv.slice(2);
+  const batch = a2 ? a1 : a1 ? basenameNoExt(a1) : null;
+  const batchFile = a2 || a1;
+  if (!phase || !batchFile) {
+    console.error(
+      "usage: node tests/live-harness.mjs <phase> <batch-name> <batch.mjs>",
+    );
+    console.error("  batch module exports { tests: [...] }");
+    process.exit(2);
+  }
+  const tests = (await import(pathToFileURL(resolve(batchFile)).href)).tests;
+  let npass = 0;
+  const counts = {};
+  for (const t of tests) {
+    await pace(t.url);
+    const rec = await runTest(t, phase, batch);
+    counts[rec.verdict] = (counts[rec.verdict] || 0) + 1;
+    if (rec.verdict === "pass") npass++;
+    console.error(
+      `  [${rec.verdict}] ${rec.name} (${rec.ms}ms, exit ${rec.exit})`,
+    );
+  }
+  console.error(
+    `\n${phase}/${batch}: ${npass}/${tests.length} pass; verdicts: ${JSON.stringify(counts)}`,
+  );
+}
+
+function basenameNoExt(p) {
+  const base = p.split("/").pop();
+  return base.replace(/\.\w+$/, "");
+}
