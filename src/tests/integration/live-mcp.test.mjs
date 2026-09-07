@@ -38,7 +38,9 @@ const URLS = {
   'waf-1': 'http://httpbin.org/html',
   'waf-3': 'https://httpbin.org/get',
   'i18n-1': 'http://httpbin.org/html',
-  'edge-1': 'http://httpbin.org/links/5/0',
+  // why: /links/5/0 is all links with no text → quality score=0, all tiers reject.
+  // Use /html (Herman Melville) which has real content for crawl testing.
+  'edge-1': 'http://httpbin.org/html',
   'real-1': 'https://example.com',
 };
 
@@ -59,11 +61,11 @@ function writeResult(r) {
 
 const FRAMING_RE = /\[BEGIN-[a-f0-9-]+\] UNTRUSTED EXTERNAL DATA/;
 
-function startMcp() {
+function startMcp({ env: extraEnv } = {}) {
   const child = spawn('node', [MCP_PATH], {
     stdio: ['pipe', 'pipe', 'pipe'],
     cwd: PROJECT_ROOT,
-    env: { ...process.env, NODE_ENV: undefined },
+    env: { ...process.env, NODE_ENV: undefined, ...extraEnv },
   });
 
   const responses = [];
@@ -128,8 +130,8 @@ async function handshake(s) {
 }
 
 // Full lifecycle: spawn → handshake → tool call → result → kill → return parsed result
-async function mcpToolCall(toolName, toolArgs, { readTimeout = 40000 } = {}) {
-  const s = startMcp();
+async function mcpToolCall(toolName, toolArgs, { readTimeout = 40000, env: extraEnv } = {}) {
+  const s = startMcp({ env: extraEnv });
   const t0 = Date.now();
   try {
     await handshake(s);
@@ -332,20 +334,31 @@ describe('MCP concurrency', () => {
 
 describe('MCP timeout', () => {
   itIfLive(
-    'process killed after 15s timeout (httpbin /delay/30)',
+    'process killed after 15s timeout (local 20s delay server)',
     { timeout: 30_000 },
     async () => {
+      // why: httpbin /delay/30 is unreliable (responds in ~11s). Use a local
+      // mock server that waits 20s — guaranteed to exceed the 15s read window.
+      const DELAY_PORT = 17741 + Math.floor(Math.random() * 100);
+      const DELAY_MS = 20_000;
+      const delayServer = createServer((_req, res) => {
+        setTimeout(() => {
+          res.writeHead(200, { 'Content-Type': 'text/plain' });
+          res.end('delayed response');
+        }, DELAY_MS);
+      });
+      await new Promise((resolve) => delayServer.listen(DELAY_PORT, '127.0.0.1', resolve));
+
       const s = startMcp();
       try {
         await handshake(s);
-        // httpbin.org/delay/30 takes 30s — we kill at 15s
         await s.send({
           jsonrpc: '2.0',
           id: 2,
           method: 'tools/call',
           params: {
             name: 'scrape',
-            arguments: { url: 'http://httpbin.org/delay/30', tier: 'ultralight' },
+            arguments: { url: `http://127.0.0.1:${DELAY_PORT}/slow`, tier: 'ultralight' },
           },
         });
         const t0 = Date.now();
@@ -354,7 +367,7 @@ describe('MCP timeout', () => {
           await s.read(15_000);
           gotResponse = true;
         } catch {
-          /* expected: timeout before httpbin responds */
+          /* expected: timeout before local mock responds */
         }
         const elapsed = Date.now() - t0;
         assert.ok(!gotResponse, 'should not receive response within 15s');
@@ -362,7 +375,7 @@ describe('MCP timeout', () => {
         await new Promise((r) => setTimeout(r, 500));
         writeResult({
           id: randomUUID(),
-          url: 'http://httpbin.org/delay/30',
+          url: `http://127.0.0.1:${DELAY_PORT}/slow`,
           category: 'timeout',
           entryPoint: 'mcp',
           tier: 'ultralight',
@@ -378,6 +391,7 @@ describe('MCP timeout', () => {
         });
       } finally {
         s.kill();
+        delayServer.close();
         await new Promise((r) => setTimeout(r, 200));
       }
     },
@@ -452,11 +466,15 @@ describe('MCP prompt injection defense', () => {
 
       server.listen(PORT, '127.0.0.1', async () => {
         try {
-          const result = await mcpToolCall('scrape', {
-            url: `http://127.0.0.1:${PORT}/inject`,
-            tier: 'ultralight',
-            format: 'markdown',
-          });
+          const result = await mcpToolCall(
+            'scrape',
+            {
+              url: `http://127.0.0.1:${PORT}/inject`,
+              tier: 'ultralight',
+              format: 'markdown',
+            },
+            { env: { PAGEHAUL_SSRF_BYPASS: '1' } },
+          );
           resolve(result);
         } catch (err) {
           reject(err);
