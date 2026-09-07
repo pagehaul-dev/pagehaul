@@ -109,7 +109,7 @@ pagehaul scrape https://example.com --screenshot
 }
 ```
 
-The MCP server provides 4 tools: `scrape`, `crawl`, `extract`, and `map`.
+The MCP server provides 6 tools: `scrape`, `crawl`, `extract`, `map`, `watch`, and `bulk_scrape`.
 
 **HTTP server** — for custom integrations:
 
@@ -170,7 +170,7 @@ ultralight ──→ light ──→ balanced ──→ heavy
 | **robots.txt** | Opt-in compliance via `--check-robots`, sitemap discovery via `map` subcommand |
 | **Deep crawl** | BFS crawl via `--crawl` — configurable depth, page limit, same-domain scoping |
 | **Structured extraction** | Multi-field CSS extraction via `--extract` — field=selector\|attr format |
-| **MCP server** | Model Context Protocol over stdio — 4 tools: scrape, crawl, extract, map |
+| **MCP server** | Model Context Protocol over stdio — 6 tools: scrape, crawl, extract, map, watch, bulk_scrape |
 | **Token savings** | 58-71% fewer tokens vs raw HTML via citation format + Readability + ad-blocklist |
 | **Shell completions** | Bash, Zsh, Fish tab completion via `pagehaul completion` |
 | **WAF detection** | Detects Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5, Sucuri, Barracuda |
@@ -341,7 +341,7 @@ pagehaul/
 │   │   ├── proxy.mjs           # Proxy list loading + round-robin rotation
 │   │   ├── crawl.mjs           # BFS deep crawl engine
 │   │   ├── extract.mjs         # Structured CSS extraction
-│   │   └── mcp.mjs             # MCP server (stdio, 4 tools)
+│   │   └── mcp.mjs             # MCP server (stdio, 6 tools)
 │   └── package.json
 ├── LICENSE                     # MIT
 ├── README.md                   # Project README

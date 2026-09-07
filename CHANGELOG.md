@@ -59,7 +59,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 - **4-tier auto-escalation** — ultralight (impit TLS fingerprint HTTP) → light (native fetch) → balanced (Chromium + patchright stealth) → heavy (Chromium full). Auto mode escalates only when quality gate fails
-- **MCP server** — Model Context Protocol over stdio with 4 tools: `scrape`, `crawl`, `extract`, `map`. Native integration for Claude, Cline, Codex, Windsurf
+- **MCP server** — Model Context Protocol over stdio with 6 tools: `scrape`, `crawl`, `extract`, `map`. Native integration for Claude, Cline, Codex, Windsurf
 - **HTTP server** — `pagehaul serve` starts localhost API on port 7717 with `/scrape`, `/crawl`, `/extract`, `/map`, `/health` endpoints
 - **Programmatic API** — `lib/index.mjs` exports `scrapeUrl()`, `crawl()` (generator), `extractStructured()` for library use
 - **Structured JSON logging** — `createLogger({module})` factory in `lib/logger.mjs`. Opt-in JSON via `JSON_LOG=true`
@@ -115,7 +115,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Opt-in periodic server sweep via `PAGEHAUL_SESSION_SWEEP_ENABLE=1`
 - Docker tmpfs ceilings for sessions (128MB) and temp (256MB)
 - **lazy-deps.mjs** — Shared lazy loaders for cheerio and DOMPurify (deduplicated from format/extract/crawl/quality)
-- **errors.mjs** — 11 new structured error codes: `BROWSER_POOL_EXHAUSTED`, `BROWSER_POOL_RESTART_FAILED`, `BROWSER_POOL_CRASHED`, `ROBOTS_BODY_TOO_LARGE`, `PROXY_UNKNOWN_STRATEGY`, `BROWSER_NOT_FOUND`, `CRAWL_TIER_HINT_FAILED`, `SESSION_INVALID_NAME`, `SESSION_SWEEP_DISABLED`, `SESSION_SWEEP_ROOT`, `SESSION_IN_USE` (17 → 28 total)
+- **errors.mjs** — 11 new structured error codes: `BROWSER_POOL_EXHAUSTED`, `BROWSER_POOL_RESTART_FAILED`, `BROWSER_POOL_CRASHED`, `ROBOTS_BODY_TOO_LARGE`, `PROXY_UNKNOWN_STRATEGY`, `BROWSER_NOT_FOUND`, `CRAWL_TIER_HINT_FAILED`, `SESSION_INVALID_NAME`, `SESSION_SWEEP_DISABLED`, `SESSION_SWEEP_ROOT`, `SESSION_IN_USE` (17 → 34 total)
 
 ### Changed
 - **extract.mjs** — `_SIMILARITY_THRESHOLD` bumped 0.35 → 0.4 (eliminates false-positive on zero-class-overlap elements)
