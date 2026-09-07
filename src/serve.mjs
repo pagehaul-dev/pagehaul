@@ -191,8 +191,12 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
     const a = args.find((a) => a.startsWith(`--${key}=`));
     return a ? a.split('=').slice(1).join('=') : null;
   };
-  const port = get('port') ? Number(get('port')) : undefined;
-  const host = get('host') || undefined;
+  const port = get('port')
+    ? Number(get('port'))
+    : process.env.PAGEHAUL_PORT
+      ? Number(process.env.PAGEHAUL_PORT)
+      : undefined;
+  const host = get('host') || process.env.PAGEHAUL_HOST || undefined;
   startServer({ port, host }).catch((err) => {
     console.error(`Fatal: ${err.message}`);
     process.exit(1);

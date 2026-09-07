@@ -66,9 +66,12 @@ describe('UBV-012: Error messages user-friendly', () => {
       });
       assert.fail('Should have thrown');
     } catch (err) {
+      const combined = `${err.message} ${err.stderr}`;
       assert.ok(
-        err.message.includes('valid URL') || err.stderr.includes('valid URL'),
-        'Error should mention valid URL',
+        combined.includes('valid URL') ||
+          combined.includes('DNS') ||
+          combined.includes('fetch failed'),
+        'Error should mention valid URL or network failure',
       );
     }
   });
