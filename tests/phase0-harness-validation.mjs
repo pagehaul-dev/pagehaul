@@ -1,0 +1,156 @@
+// SPDX-License-Identifier: MIT
+// Harness self-validation batch — known inputs from mock-realworld.mjs.
+// If the harness misjudges ANY of these, the whole campaign's data is suspect.
+// Run: node tests/live-harness.mjs phase0 harness-validation tests/phase0-harness-validation.mjs
+const ENV = { NODE_ENV: "", PAGEHAUL_SSRF_BYPASS: "1" }; // localhost mock requires SSRF bypass (dev/test only)
+
+export const tests = [
+  {
+    name: "mock /static markdown — golden page",
+    feature: "scrape",
+    url: "http://127.0.0.1:18932/static",
+    cmd: [
+      "node",
+      "src/scrape.mjs",
+      "scrape",
+      "http://127.0.0.1:18932/static",
+      "--tier=ultralight",
+    ],
+    env: ENV,
+    expect: {
+      substrings: ["The Golden Test Page", "Section One"],
+      headings: true,
+      minChars: 200,
+    },
+  },
+  {
+    name: "mock /static json — parses + content",
+    feature: "scrape",
+    url: "http://127.0.0.1:18932/static",
+    cmd: [
+      "node",
+      "src/scrape.mjs",
+      "scrape",
+      "http://127.0.0.1:18932/static",
+      "--tier=ultralight",
+      "--format=json",
+    ],
+    env: ENV,
+    expect: { json: true, substrings: ["The Golden Test Page"] },
+  },
+  {
+    name: "mock /static citation — references footer",
+    feature: "scrape",
+    url: "http://127.0.0.1:18932/static",
+    cmd: [
+      "node",
+      "src/scrape.mjs",
+      "scrape",
+      "http://127.0.0.1:18932/static",
+      "--tier=ultralight",
+      "--format=citation",
+    ],
+    env: ENV,
+    expect: { citationFooter: true },
+  },
+  {
+    name: "mock /static html — zero <script>",
+    feature: "scrape",
+    url: "http://127.0.0.1:18932/static",
+    cmd: [
+      "node",
+      "src/scrape.mjs",
+      "scrape",
+      "http://127.0.0.1:18932/static",
+      "--tier=ultralight",
+      "--format=html",
+    ],
+    env: ENV,
+    expect: { noScript: true },
+  },
+  {
+    name: "mock /static selector=h1 — returns heading only",
+    feature: "selector",
+    url: "http://127.0.0.1:18932/static",
+    cmd: [
+      "node",
+      "src/scrape.mjs",
+      "scrape",
+      "http://127.0.0.1:18932/static",
+      "--tier=ultralight",
+      "--selector=h1",
+    ],
+    env: ENV,
+    expect: { substrings: ["The Golden Test Page"] },
+  },
+  {
+    name: "mock 404 — NOT_FOUND surfaced, nonzero exit",
+    feature: "scrape",
+    url: "http://127.0.0.1:18932/nope",
+    cmd: [
+      "node",
+      "src/scrape.mjs",
+      "scrape",
+      "http://127.0.0.1:18932/nope",
+      "--tier=ultralight",
+    ],
+    env: ENV,
+    expect: { exitFail: true },
+  },
+  {
+    name: "mock /waf 403 — error surfaced",
+    feature: "scrape",
+    url: "http://127.0.0.1:18932/waf",
+    cmd: [
+      "node",
+      "src/scrape.mjs",
+      "scrape",
+      "http://127.0.0.1:18932/waf",
+      "--tier=ultralight",
+    ],
+    env: ENV,
+    expect: { exitFail: true },
+  },
+  {
+    name: "mock /error/500 — server error surfaced",
+    feature: "scrape",
+    url: "http://127.0.0.1:18932/error/500",
+    cmd: [
+      "node",
+      "src/scrape.mjs",
+      "scrape",
+      "http://127.0.0.1:18932/error/500",
+      "--tier=ultralight",
+    ],
+    env: ENV,
+    expect: { exitFail: true },
+  },
+  {
+    name: "mock /captcha — captcha page NOT emitted as success",
+    feature: "scrape",
+    url: "http://127.0.0.1:18932/captcha",
+    cmd: [
+      "node",
+      "src/scrape.mjs",
+      "scrape",
+      "http://127.0.0.1:18932/captcha",
+      "--tier=ultralight",
+    ],
+    env: ENV,
+    expect: { exitFail: true },
+  },
+  {
+    name: "mock /login-wall — should NOT be emitted as clean success (finding either way, recorded)",
+    feature: "scrape",
+    url: "http://127.0.0.1:18932/login-wall",
+    cmd: [
+      "node",
+      "src/scrape.mjs",
+      "scrape",
+      "http://127.0.0.1:18932/login-wall",
+      "--tier=ultralight",
+    ],
+    env: ENV,
+    expect: { minChars: 1 }, // informational: does login-wall content get flagged?
+  },
+];
