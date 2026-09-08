@@ -63,7 +63,18 @@ export function oomKills() {
  */
 export async function runTest(t, phase, batch) {
   const bin = process.env.PAGEHAUL_BIN; // undefined → cmd must be a plain array
-  const cmd = bin ? t.cmd.map((a) => (a === "$BIN" ? bin : a)) : t.cmd;
+  // Substitute $BIN both as whole-argv elements AND inside bash -c strings.
+  // Long bash scripts embed $BIN inline ($BIN-mcp, "$BIN serve") — plain
+  // element replacement misses those and bash runs an empty command.
+  const cmd = bin
+    ? t.cmd.map((a) =>
+        a === "$BIN"
+          ? bin
+          : typeof a === "string"
+            ? a.replaceAll("$BIN", bin).replaceAll("$BIN-mcp", `${bin}-mcp`)
+            : a,
+      )
+    : t.cmd;
   const isBrowser =
     t.tier === "balanced" || t.tier === "heavy" || t.browser === true;
   const hardMs =
