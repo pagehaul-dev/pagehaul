@@ -118,3 +118,53 @@ The grand council (4 voices, independent) converged on this synthesis without ex
 **Next phases (user-approved):** Phase 5 — 7 specialists review this report (2 rounds, conflict resolution); Phase 6 — final council runs resilient-execution Steps 0-5 → hash-locked plan; Phase 7 — validation council (zero CRITICAL/HIGH required).
 
 **v1 is preserved unchanged as the baseline.**
+
+---
+
+## Appendix A — Phase 5: 7-specialist review + final adjudication (2026-09-08)
+
+Seven anti-anchored specialists reviewed this report (each received only the report). Round 1: security researcher, reliability architect, OSS maintenance. Round 2: AI-agent consumer, DX, competitive researcher, product prioritization. Two ordering conflicts arose; both were adjudicated directly by the product-prioritization specialist (positions preserved verbatim in the session ledger).
+
+### Specialist verdicts
+
+| # | Specialist | Key verdict |
+|---|---|---|
+| SP-1 | Security researcher | DNS-rebinding TOCTOU = **ADVISORY-WORTHY + RELEASE-BLOCKER** — the only true vulnerability in the campaign (now **F13**). Attack chain: crawl link-harvest URL passes validation on public IP → fetcher re-resolves → 127.0.0.1/169.254.254 content returned as exit-0 "content" (F2 launders it) = SSRF exfil + prompt-injection in one hop. F2/F9/F10 = NORMAL-BUG disclosure-wise. §5's "SSRF proven" overstated: proven only on direct-scrape, never crawl link-harvest, never without bypass. |
+| SP-2 | Reliability architect | "Browser stability PROVEN" = OVERSTATED (sequential on 3.8GB; on 2.7GB target the margin is 0.3-0.7GB and one concurrent Chromium erases it; canAdmitBrowser hysteresis never exercised — the concurrency test TIMED OUT). F11a = UNDERSTATED, should be CRITICAL (violates "No feature is worth OOM"). Day-one incident after outcome gate ships: concurrent WAF-site clients all escalate → admission checks race RSS reads → kernel OOM killer takes the $5 box. |
+| SP-3 | OSS maintenance | Publish gates: **F2 BLOCK, F9 BLOCK, F10 BLOCK** (F4+F5 ship-with-caveats). Structural mandate: point live-harness at the **installed artifact** (npm pack → temp prefix → invoke every bin: CLI help/version + offline mock scrape asserting content + MCP initialize handshake + container smoke) as CI + pre-publish gate, plus a 15%-of-baseline fidelity floor. Versioning: unpublished = no breaking-minor ceremony; "no version in which the lie existed may ever reach the registry." Docs: delete the 4 false README claims same day; restore each only with its fix + regression test. |
+| SP-4 | AI-agent consumer | **REJECT tomorrow.** Trustworthy success signal is the non-negotiable. Downstream, ranked: (1) silent corpus poisoning — no repair signal, QA oracle passes it too; (2) false-authoritative citations — `## References` wraps garbage in legitimacy ("a crash costs one retry; a false success costs the answer"); (3) unmodelable MCP no-op — zero error surface = unbounded agent debugging loop. Error-code contract untrustworthy (two independent FATAL→exit-0 paths = systemic). Token estimates matter less by an order of magnitude. |
+| SP-5 | DX | F4 bites minute 0-2 (first command ever; "Permission denied" = chmod rabbit hole). F10 = worst first-session moment (bites after install purchased trust; no stderr to read, agent gets nothing; user blames own MCP config). F3 docs story not defensible (curl/wget convention = seconds; only defensible contract = parse-time reject <100ms naming the unit). Metric: **time-to-first-success-scrape** = install → exit 0 AND ≥15% site-baseline content. |
+| SP-6 | Competitive | F2 = disqualifier **for the claimed market** (library-tier tools get away with it; agent-native tools can't — exit codes ARE the product). Firecrawl returns structured errors because silent garbage costs them refunds [knowledge]. Genuinely differentiating: published-and-held 2.7GB budget; auto HTTP→stealth escalation chain (self-hosted, free); SSRF gating in a library-class tool (Crawl4AI/Scrapling ship none [knowledge]). Wedge = privacy + flat cost + agent-native contracts — currently destroyed by F2+F10. Roadmap = survival minimum (Firecrawl ships weekly+); §4.6 regression process is the one differentiator. |
+| SP-7 | Product prioritization | Final adjudicator — see below. |
+
+### Final severity consolidation (SP-7)
+
+| Finding | Severity | Rationale |
+|---|---|---|
+| F2 (+F1) | CRITICAL | 14/14 content failures silent, exit 0 — agent-facing contract lies at every entry point |
+| F10 | CRITICAL | Flagship MCP persona 0/8, silent no-op for every installed user; ~3-line fix |
+| **F13 DNS-rebind** | **CRITICAL** | Defeats the #1 hard rule (SSRF) via a first-class feature (crawl link-harvest); metadata exfil; F2's fix does not close it |
+| F11a | HIGH | `--tier` ignored, 46× unwanted Chromium; bounded by the admission gate |
+| F11b | HIGH | Seed-only crawl exits 0; folded into the outcome-gate diff |
+| F3 | HIGH | timeout footgun; exit-0 half closed by outcome gate, unit half remains |
+| F9 | HIGH | RFC 9309 violation — the tool's social license; publish-blocking |
+| F5 / F4 / F8 | MEDIUM | install friction (no security impact) / misleading error / feature gap |
+
+### Conflict adjudications (positions preserved verbatim in the session ledger)
+
+- **Conflict A — IP pinning position (SP-1 vs council):** researcher wins inclusion, loses the slot. F13 joins the publish gate — "a published crawler with crawl-harvest rebinding is a credential-theft appliance" — but sequenced after the outcome gate: (a) unpublished + F2 already blocks publish → no ordering changes exposure; (b) 14/14 measured failures today vs zero exercised rebinding attacks; (c) outcome gate = converged, four-expert-validated design; pinning = novel connect-path work of unknown size. Known impact schedules ahead of unknown effort.
+- **Conflict B — 2.7GB gate position (SP-2 vs council):** split verdict. The hysteresis gate is accepted **before** the outcome gate (slot 2), now with a concrete new fix item — **serialize the `canAdmitBrowser` check-then-act race** — plus the emulated-2.7GB concurrent WAF-site load test. F11a's promotion to slot 2 is rejected: its 46× launches are bounded by the same admission gate; it is efficiency/correctness, not publish-blocking.
+
+### Definitive fix sequence (Phase 6 implements this)
+
+1. **F10 realpathSync guard** (~3 lines, pattern at scrape.mjs:384-391) **+ npm-pack/installed-bin smoke test** — kills the F10/F5/F4 class and restores MCP.
+2. **Admission hardening** — serialize `canAdmitBrowser` (check-then-act race) + emulated-2.7GB concurrent WAF-site load test.
+3. **Outcome gate** (F2/F1/F11b) — score the **converted** output, WAF detector leads with length as confirmation, honest exits at all 3 entry points, partial-crawl envelope. Minor bump + changelog.
+4. **F13 IP pinning** — thread the validated IP to the fetch connection; re-validate each redirect hop.
+5. **F9 robots group scoping** (RFC 9309, ~10 lines) + delete the 4 false README claims the same day; `--check-robots` stays fail-closed until shipped.
+6. **PUBLISH** — gate: F2 + F9 + F10 + F13.
+7. **Flag truth** — F11a tier forwarding (crawl.mjs:566 → cap `effectiveMaxTierIdx`), F3 timeout units + CLI-chokepoint exit-code audit, serve-handler param nits (watch format whitelist, negative timeout).
+8. **F8 sitemap discovery** — wire the already-parsed robots `Sitemap:` directive + `/sitemap.xml` probe.
+9. **Regression guards** — content-fidelity floor (<15% of site baseline = flagged pass), hostile JSON-RPC re-run against the real installed bin (current PASS is vacuous), npx docs correction; pack/bin smoke stays in CI.
+
+**Publish-readiness gate (SP-3 + SP-7): F2 + F9 + F10 + F13 must all land before `npm publish`.**
