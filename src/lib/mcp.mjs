@@ -702,9 +702,23 @@ export { handleRequest, TOOLS, _withTimeout, _frameContent, _truncateJsonFields 
 // event loop hang when imported by tests or other modules.
 
 import { fileURLToPath } from 'node:url';
+import { realpathSync } from 'node:fs';
 import { createInterface } from 'node:readline';
 
-if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
+// why: realpathSync handles npm bin symlinks — argv[1] may differ from import.meta.url
+// pattern proven at scrape.mjs:383-395
+const _selfPath = fileURLToPath(import.meta.url);
+if (
+  process.argv[1] &&
+  (process.argv[1] === _selfPath ||
+    (() => {
+      try {
+        return realpathSync(process.argv[1]) === _selfPath;
+      } catch {
+        return false;
+      }
+    })())
+) {
   // why: graceful shutdown — close browser pool before exit to prevent orphaned Chromium processes
   // why: defined first because readline and signal handlers reference it
   let _shuttingDown = false;
