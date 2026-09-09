@@ -7,6 +7,7 @@
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { autoEscalate, resolveTier, validateTierHint } from './engine.mjs';
 import { canAdmitBrowser } from './browser.mjs';
+import { detectWaf } from './waf.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
@@ -452,6 +453,7 @@ export async function* crawl(seedUrl, opts = {}) {
   const frontier = [{ url: seedUrl, depth: 0, retries: 0, score: 1 }];
   let pagesFetched = 0;
   let fetchFailures = 0;
+  let pagesSkipped = 0;
   /** @type {object[]} */
   const results = [];
   const MAX_URL_RETRIES = 2; // ponytail: per-URL reclaim cap — prevents infinite retry loops
@@ -596,6 +598,8 @@ export async function* crawl(seedUrl, opts = {}) {
     }
 
     pagesFetched++;
+    // Outcome gate: detect WAF challenge pages during crawl
+    if (detectWaf(html)?.detected) pagesSkipped++;
 
     // Memory guard — prevent OOM on 2.7GB devices during large crawls
     // SEC: account for Chromium child processes (~300MB each) invisible to Node RSS
@@ -688,6 +692,9 @@ export async function* crawl(seedUrl, opts = {}) {
   }
 
   // SEC-064: log crawl completion
+  if (pagesSkipped > 0) {
+    log(`[crawl] partial: ${pagesFetched} fetched, ${pagesSkipped} skipped (waf-challenge)`);
+  }
   log(`[crawl] done: ${results.length} pages fetched, ${visited.size} URLs visited`);
 
   // H6: save final checkpoint — ensures short crawls (< checkpointInterval) produce a file

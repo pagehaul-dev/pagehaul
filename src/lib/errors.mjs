@@ -33,6 +33,8 @@ export const CRAWL_STREAM_ERROR = 'CRAWL_STREAM_ERROR';
 export const CDP_ENDPOINT = 'CDP_ENDPOINT';
 export const BULK_LIMIT = 'BULK_LIMIT';
 export const TIMEOUT_ERROR = 'TIMEOUT_ERROR';
+export const CONTENT_BLOCKED = 'CONTENT_BLOCKED';
+export const CONTENT_TOO_SHORT = 'CONTENT_TOO_SHORT';
 
 /**
  * Error message template: [CODE] message. Suggestion: action
@@ -78,6 +80,9 @@ function defaultSuggestion(code) {
     CDP_ENDPOINT: 'Check the CDP endpoint URL and ensure the browser is running',
     BULK_LIMIT: 'Reduce the number of URLs (max 5 per bulk call)',
     TIMEOUT_ERROR: 'Increase --timeout or try a simpler page',
+    CONTENT_BLOCKED: 'Site served a challenge/login page — try --tier=balanced or a different URL',
+    CONTENT_TOO_SHORT:
+      'Converted output is nearly empty — the page may require JS rendering (--tier=balanced)',
   };
   return map[code];
 }

@@ -386,6 +386,8 @@ export const EXTRACTION_FAILED: string;
 export const PATH_TRAVERSAL: string;
 export const BULK_LIMIT: string;
 export const TIMEOUT_ERROR: string;
+export const CONTENT_BLOCKED: string;
+export const CONTENT_TOO_SHORT: string;
 
 // ─── VERSION ────────────────────────────────────────────────────────────────
 

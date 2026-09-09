@@ -6,7 +6,8 @@
 // Format: --extract 'title=h1|text,price=.price|text'
 
 import { getCheerio, getDomPurify } from './lazy-deps.mjs';
-import { PagehaulError, EXTRACTION_FAILED } from './errors.mjs';
+import { PagehaulError, EXTRACTION_FAILED, CONTENT_BLOCKED } from './errors.mjs';
+import { detectWaf } from './waf.mjs';
 import { getCached, setCache } from './cache.mjs';
 
 const MAX_FIELDS = 37;
@@ -235,6 +236,11 @@ export async function fetchAndExtract(url, spec, { timeout, llmExtract: llmEnabl
     html = await fetchUltraLight(url, { timeout: timeout || 15000 });
   }
   setCache(url, html);
+  // Outcome gate: detectWaf + short HTML → challenge page, don't extract null fields
+  const waf = detectWaf(html);
+  if (waf?.detected && html.length < 1000) {
+    throw new PagehaulError(CONTENT_BLOCKED, `Outcome gate: waf-challenge (extract)`);
+  }
   if (!llmEnabled) return extractStructured(html, resolved, url);
   return await _extractWithLlm(html, resolved, url);
 }
