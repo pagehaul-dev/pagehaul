@@ -635,10 +635,15 @@ const TOOL_HANDLERS = {
 
   map: async (args, id) => {
     try {
-      const { fetchSitemap } = await import('./robots.mjs');
+      const { fetchSitemap, discoverSitemapUrl } = await import('./robots.mjs');
       const blocked = await _ssrfGuard(args.url, id);
       if (blocked) return blocked;
-      const sitemapUrls = await fetchSitemap(args.url);
+      let sitemapUrls = await fetchSitemap(args.url);
+      // F8: if no URLs found, discover sitemap via robots.txt Sitemap: + /sitemap.xml probe
+      if (sitemapUrls.length === 0) {
+        const discovered = await discoverSitemapUrl(args.url);
+        if (discovered && discovered !== args.url) sitemapUrls = await fetchSitemap(discovered);
+      }
       // Security: every URL from the sitemap must be SSRF-validated before inclusion
       const validated = [];
       for (const u of sitemapUrls) {

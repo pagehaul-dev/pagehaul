@@ -282,3 +282,39 @@ export async function fetchSitemap(url) {
     return [];
   }
 }
+
+/**
+ * Discover the sitemap URL for a site given any URL.
+ * @param {string} url - any page URL on the target domain
+ * @returns {Promise<string|null>} discovered sitemap URL, or null if none found
+ * Order: (1) input is already a sitemap (pathname ends .xml) → input
+ *        (2) robots.txt Sitemap: directive → that URL
+ *        (3) {origin}/sitemap.xml probe → that URL if valid XML
+ *        (4) null
+ */
+export async function discoverSitemapUrl(url) {
+  try {
+    if (!(await validateUrl(url))) return null;
+    const parsed = new URL(url);
+    // Step 1: input already IS a sitemap
+    if (parsed.pathname.endsWith('.xml') || parsed.pathname.endsWith('.xml.gz')) return url;
+
+    // Step 2: robots.txt Sitemap: directive
+    const rules = await fetchRobotsTxt(`${parsed.origin}/robots.txt`);
+    if (rules.sitemap) return rules.sitemap;
+
+    // Step 3: probe /sitemap.xml
+    const probe = `${parsed.origin}/sitemap.xml`;
+    if (!(await validateUrl(probe))) return null;
+    const res = await followRedirects(probe, (u) =>
+      fetch(u, { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'pagehaul/1.0' } }),
+    );
+    if (!res.ok) return null;
+    const snippet = (await _readBodyCapped(res, 1024)).slice(0, 256);
+    // Confirm it's XML, not an HTML error page
+    if (/<urlset|<sitemapindex/i.test(snippet)) return probe;
+    return null;
+  } catch {
+    return null;
+  }
+}
