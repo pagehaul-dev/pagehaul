@@ -64,6 +64,8 @@ export async function createBrowserPool(opts = {}) {
   const RESTART_COOLDOWN_MS = 5000; // ponytail: 5s cooldown between restart attempts
 
   // why: launch helper — extracted so borrow() can re-launch after TTL restart
+  // ponytail: bypasses withBrowserAdmission — batch pool is single-flight (mutex),
+  // so there is no concurrent admission check to serialize against.
   async function _launchBrowser() {
     for (const engine of engines) {
       try {

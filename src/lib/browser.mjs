@@ -23,6 +23,7 @@ import {
   BROWSER_CRASH,
   BROWSER_UNAVAILABLE,
   MEMORY_LIMIT,
+  TIER_EXCEEDED,
 } from './errors.mjs';
 
 const _browserLog = createLogger({ module: 'browser' });
@@ -89,6 +90,29 @@ const _MEM_RECOVERY_RATIO = 0.85; // ≤85% RSS → resume admitting
 
 let _memoryState = 'normal'; // normal | pressure | critical
 
+// ─── Admission Serialization ─────────────────────────────────────────────
+// why: check-then-act race — 2-3 concurrent scrapes can each pass canAdmitBrowser()
+// before any launch completes, exceeding the RSS budget. The reservation counter
+// (_pendingLaunches) is incremented INSIDE the lock so every subsequent check sees it.
+let _admissionLock = Promise.resolve();
+let _pendingLaunches = 0;
+
+/**
+ * Serialize the admission CHECK only — NOT the launch itself.
+ * Holding the lock across a 1-3s Chromium launch globally serializes all scrapes.
+ * The reservation is what makes check-then-act atomic: _pendingLaunches is
+ * incremented while the lock is held, so every subsequent check sees it.
+ * @param {Function} fn synchronous check+reserve (no awaits)
+ */
+export async function withBrowserAdmission(fn) {
+  const run = _admissionLock.then(fn);
+  _admissionLock = run.then(
+    () => {},
+    () => {},
+  );
+  return run;
+}
+
 /**
  * Check if a new browser-tier job can be admitted.
  * Uses hysteresis: enter pressure at 90%, recover at 85%.
@@ -98,7 +122,8 @@ let _memoryState = 'normal'; // normal | pressure | critical
 export function canAdmitBrowser(totalMB = 2765) {
   // ponytail: count Chromium children — process.memoryUsage().rss excludes child processes.
   // ×300MB matches crawl.mjs:464 estimate and is conservative (heavy tier ≈350MB).
-  const rssMB = process.memoryUsage().rss / 1024 / 1024 + _activeBrowsers.size * 300;
+  const rssMB =
+    process.memoryUsage().rss / 1024 / 1024 + (_activeBrowsers.size + _pendingLaunches) * 300;
   const ratio = rssMB / totalMB;
   if (_memoryState === 'normal') {
     if (ratio >= _MEM_PRESSURE_RATIO) {
@@ -177,6 +202,7 @@ export {
   recordBrowserFailure as _recordBrowserFailure,
   recordBrowserSuccess as _recordBrowserSuccess,
   _isInfrastructureError,
+  _pendingLaunches,
 };
 
 // ─── Warm-Browser Reuse Pool ────────────────────────────────────────────────
@@ -979,8 +1005,19 @@ async function launchScrape(url, _opts) {
             `${engine.name} reusing warm browser (page ${warmEntry.pageCount}/${_WARM_MAX_PAGES})`,
           );
         } else {
-          browser = await engine.launch();
-          _trackBrowser(browser);
+          // Serialize admission CHECK+RESERVE — launch itself stays outside the lock
+          // to avoid globally serializing all scrapes on a 1-3s Chromium launch.
+          await withBrowserAdmission(() => {
+            if (!canAdmitBrowser())
+              throw new PagehaulError(TIER_EXCEEDED, 'Memory pressure — cannot admit browser');
+            _pendingLaunches++;
+          });
+          try {
+            browser = await engine.launch();
+            _trackBrowser(browser);
+          } finally {
+            _pendingLaunches--;
+          }
         }
         // why: incognito context isolates cookies/localStorage between scrapes —
         // prevents state leakage in batch mode.
