@@ -9,7 +9,7 @@ import { autoEscalate, resolveTier, validateTierHint } from './engine.mjs';
 import { canAdmitBrowser } from './browser.mjs';
 import { detectWaf } from './waf.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
-import { TIER_ORDER } from './constants.mjs';
+import { TIER_ORDER, normalizeTimeout } from './constants.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
 import { createLogger } from './logger.mjs';
@@ -21,6 +21,7 @@ import {
   BROWSER_NOT_FOUND,
   CRAWL_TIER_HINT_FAILED,
   FETCH_FAILED,
+  INVALID_TIER,
 } from './errors.mjs';
 
 // ponytail: native Set — O(1) lookup, proportional memory, iterable for checkpoint
@@ -352,6 +353,8 @@ function _saveCheckpointState(
  * @param {boolean} [opts.checkpoint=false] - Enable checkpoint saves during crawl
  * @param {string} [opts.checkpointPath] - Explicit checkpoint file path
  * @param {number} [opts.checkpointInterval=10] - Save checkpoint every N pages
+ * @param {string} [opts.tier] - Tier cap for all pages (validated, fail-closed)
+ * @param {number} [opts.timeout] - Per-page fetch timeout ms (100ms floor, 120s max)
  * @returns {AsyncGenerator<{url: string, html: string, depth: number, links: string[]}>}
  */
 export async function* crawl(seedUrl, opts = {}) {
@@ -368,6 +371,7 @@ export async function* crawl(seedUrl, opts = {}) {
     tierHint: tierHintRaw,
     tierHintFile,
     tier,
+    timeout: timeoutRaw, // normalized below — crawl doesn't route through scrapeUrl
     throttle: throttleDelay,
     maxConcurrent = 3,
     maxMemoryMB,
@@ -378,6 +382,10 @@ export async function* crawl(seedUrl, opts = {}) {
 
   // SEC-066: informational warning when robots.txt checking is disabled
   if (!checkRobots) log('[crawl] robots.txt checking disabled — respect target site policies');
+
+  // why: normalize once here — crawl fetches don't route through scrapeUrl's
+  // chokepoint, and entry points previously dropped --timeout for crawl entirely.
+  const timeout = timeoutRaw === undefined ? undefined : normalizeTimeout(timeoutRaw);
 
   // Create per-domain rate limiter if throttle is enabled
   const limiter = throttleDelay
@@ -444,7 +452,15 @@ export async function* crawl(seedUrl, opts = {}) {
   }
 
   // Apply user tier cap — Math.min ensures user cap is never raised above their tier
+  // Fail-closed on unknown tier: resolveTier-style unknown-name→0 defaulting here
+  // would silently *escalate* the crawl to heavy, the opposite of the user's intent.
   const userTierIdx = tier && tier !== 'auto' ? TIER_ORDER.indexOf(tier) : -1;
+  if (tier && tier !== 'auto' && userTierIdx < 0) {
+    throw new PagehaulError(
+      INVALID_TIER,
+      `invalid tier '${tier}' — use: ${TIER_ORDER.join(', ')}, auto`,
+    );
+  }
   if (userTierIdx >= 0) effectiveMaxTierIdx = Math.min(effectiveMaxTierIdx, userTierIdx);
 
   const seedHost = new URL(seedUrl).hostname;
@@ -573,7 +589,7 @@ export async function* crawl(seedUrl, opts = {}) {
     try {
       html = await _autoEscalate(
         url,
-        { skipThrottle: true, _jar },
+        { skipThrottle: true, _jar, timeout },
         { log, maxTierIdx: effectiveMaxTier },
       );
       if (limiter?.recordResult) {
@@ -604,8 +620,16 @@ export async function* crawl(seedUrl, opts = {}) {
     }
 
     pagesFetched++;
-    // Outcome gate: detect WAF challenge pages during crawl
-    if (detectWaf(html)?.detected) pagesSkipped++;
+    // Outcome gate: detect WAF challenge pages during crawl.
+    // SEC-AUDIT: actually skip — previously the counter incremented but the
+    // challenged page was still yielded AND its links polluted the frontier,
+    // so the "partial: N skipped" log under-reported and consumers received
+    // challenge HTML as if it were real content.
+    if (detectWaf(html)?.detected) {
+      pagesSkipped++;
+      log(`[crawl] WAF challenge page — skipping result/links: ${redactUrl(url)}`);
+      continue;
+    }
 
     // Memory guard — prevent OOM on 2.7GB devices during large crawls
     // SEC: account for Chromium child processes (~300MB each) invisible to Node RSS
