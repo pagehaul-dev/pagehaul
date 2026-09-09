@@ -65,6 +65,11 @@ const TOOLS = [
           description:
             'CSS selector to scope extraction to a specific element (e.g., "article", ".main-content").',
         },
+        timeout: {
+          type: 'number',
+          default: 15000,
+          description: 'Per-request timeout in ms (100ms floor, 120s max)',
+        },
       },
       required: ['url'],
     },
@@ -151,6 +156,16 @@ const TOOLS = [
           type: 'number',
           default: 3,
           description: 'Max parallel crawl requests across domains (capped at 10)',
+        },
+        tier: {
+          type: 'string',
+          enum: ['ultralight', 'light', 'balanced', 'heavy'],
+          description: 'Tier cap for all crawl pages (default: uncapped)',
+        },
+        timeout: {
+          type: 'number',
+          default: 15000,
+          description: 'Per-page fetch timeout in ms (100ms floor, 120s max)',
         },
       },
       required: ['url'],
@@ -504,6 +519,7 @@ const TOOL_HANDLERS = {
         format,
         {
           selector: args.selector,
+          timeout: args.timeout, // floor+clamp applied at scrapeUrl chokepoint
           _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
           skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
         },
@@ -571,6 +587,8 @@ const TOOL_HANDLERS = {
         checkRobots: checkRobots ?? false,
         checkpoint: args.checkpoint ?? false,
         tierHint,
+        tier: args.tier, // capped inside crawl() with Math.min; validated fail-closed
+        timeout: args.timeout, // floor+clamp inside crawl() via normalizeTimeout
         throttle,
         maxConcurrent,
         _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server

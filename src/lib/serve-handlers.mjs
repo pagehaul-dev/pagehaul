@@ -4,7 +4,7 @@
 
 import { randomUUID } from 'node:crypto';
 import { validateUrl, redactUrl, ssrfBlockedError } from './ssrf.mjs';
-import { VALID_TIERS, VALID_FORMATS } from './constants.mjs';
+import { VALID_TIERS, VALID_FORMATS, normalizeTimeout } from './constants.mjs';
 import {
   PagehaulError,
   INVALID_URL,
@@ -89,8 +89,9 @@ export async function parseScrapeQuery(query) {
     );
 
   const selector = query.selector || undefined;
-  // why: same cap as /extract — scrapeUrl chains tier timeouts, so bound user input here.
-  const timeout = Math.min(Number(query.timeout) || 15000, 60000);
+  // why: normalizeTimeout applies the shared 100ms floor + 120s clamp — the old
+  // Math.min bypassed the floor, so ?timeout=10 hit AbortSignal.timeout(10).
+  const timeout = normalizeTimeout(query.timeout, 15_000);
   return { url, tier, format, selector, timeout };
 }
 
@@ -423,6 +424,20 @@ export async function handleCrawl(req, res) {
   const { normalizeCrawlParams } = await import('./crawl.mjs');
   const { depth, maxPages, delay, throttle, maxConcurrent, checkRobots } =
     normalizeCrawlParams(query);
+  // Entry-point symmetry: ?tier= now caps the crawl at every entry point
+  // (CLI passed it since F11a; HTTP/MCP silently ignored it before).
+  let tier;
+  if (query.tier) {
+    const t = query.tier.toLowerCase();
+    if (!VALID_TIERS.includes(t)) {
+      return jsonRes(res, 400, {
+        ok: false,
+        error: `invalid tier '${query.tier}' — use: ${VALID_TIERS.join(', ')}`,
+        code: 'INVALID_TIER',
+      });
+    }
+    tier = t;
+  }
 
   let crawlRelease;
   try {
@@ -467,6 +482,8 @@ export async function handleCrawl(req, res) {
       delay,
       checkpoint,
       tierHintFile,
+      tier,
+      timeout: query.timeout, // floor+clamp inside crawl() via normalizeTimeout
       throttle,
       maxConcurrent,
       checkRobots,
