@@ -35,20 +35,6 @@ User-agent: *
 Disallow: /search
 Allow: /info`;
 
-// pagehaul-specific group wins over *
-const PAGEHAUL_SPECIFIC = `User-agent: pagehaul
-Allow: /docs/*
-Disallow: /admin
-
-User-agent: *
-Disallow: /docs/*
-Allow: /admin`;
-
-// No pagehaul group — falls back to *
-const WILDCARD_ONLY = `User-agent: *
-Disallow: /groups
-Allow: /public`;
-
 // Rules before any User-agent line → implicit * group
 const IMPLICIT_STAR = `Disallow: /secret
 User-agent: Googlebot
