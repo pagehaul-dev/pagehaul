@@ -48,6 +48,27 @@ async function _readBodyCapped(res, maxBytes = 2_000_000) {
 }
 
 /**
+ * Read at most `maxBytes` of a response body, then cancel the stream.
+ * Unlike _readBodyCapped this never throws on oversize — it truncates.
+ * why: the /sitemap.xml probe only needs a prefix to confirm XML shape;
+ * real sitemaps exceed 1KB, so a hard cap would kill step 3 of discovery.
+ */
+async function _readSnippet(res, maxBytes = 256) {
+  const reader = res.body?.getReader?.();
+  if (!reader) return (await res.text()).slice(0, maxBytes); // test mocks
+  const chunks = [];
+  let total = 0;
+  while (total < maxBytes) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.length;
+  }
+  reader.cancel();
+  return new TextDecoder().decode(Buffer.concat(chunks)).slice(0, maxBytes);
+}
+
+/**
  * Fetch and parse robots.txt for a given URL.
  * Caches results by domain so batch mode doesn't re-fetch.
  * @param {string} baseUrl - Full URL of any page on the domain
@@ -82,6 +103,7 @@ export async function fetchRobotsTxt(baseUrl) {
     const lines = text.split('\n').map((l) => l.trim());
     const groups = []; // [{ agents: string[], allow: string[], disallow: string[] }]
     let currentGroup = { agents: [], allow: [], disallow: [] };
+    let seenAgent = false; // RFC 9309: rules before the first User-agent line are ignored
     let sitemap = null;
 
     for (const line of lines) {
@@ -97,10 +119,14 @@ export async function fetchRobotsTxt(baseUrl) {
           currentGroup = { agents: [], allow: [], disallow: [] };
         }
         currentGroup.agents.push(value.toLowerCase());
+        seenAgent = true;
       } else if (d === 'disallow' && value) {
-        currentGroup.disallow.push(value);
+        // RFC 9309 §2.2.2: rules before the first User-agent line are ignored.
+        // Promoting them to an implicit `*` group shadows a later real `*`
+        // group (groups.find() returns the first match) — a robots bypass.
+        if (seenAgent) currentGroup.disallow.push(value);
       } else if (d === 'allow' && value) {
-        currentGroup.allow.push(value);
+        if (seenAgent) currentGroup.allow.push(value);
       } else if (d === 'sitemap' && value) {
         sitemap = value;
       }
@@ -108,18 +134,9 @@ export async function fetchRobotsTxt(baseUrl) {
     if (currentGroup.allow.length || currentGroup.disallow.length) {
       groups.push(currentGroup);
     }
-    // If no groups at all (empty robots.txt), add an implicit * group
+    // If no groups at all (empty robots.txt or only pre-UA rules), add an implicit * group
     if (groups.length === 0) {
       groups.push({ agents: ['*'], allow: [], disallow: [] });
-    }
-    // Rules before any User-agent line that have no preceding UA get an implicit * agent
-    if (
-      groups.length > 0 &&
-      groups[0].agents.length === 0 &&
-      groups[0].allow.length === 0 &&
-      groups[0].disallow.length > 0
-    ) {
-      groups[0].agents = ['*'];
     }
 
     // Compat: flat disallow/allow from * group only
@@ -306,11 +323,20 @@ export async function discoverSitemapUrl(url) {
     // Step 3: probe /sitemap.xml
     const probe = `${parsed.origin}/sitemap.xml`;
     if (!(await validateUrl(probe))) return null;
+    // SECURITY: redirect:'manual' (like fetchRobotsTxt/fetchSitemap) — native
+    // auto-follow skips per-hop validateRedirectUrl, letting a 302 escape SSRF.
     const res = await followRedirects(probe, (u) =>
-      fetch(u, { signal: AbortSignal.timeout(10000), headers: { 'User-Agent': 'pagehaul/1.0' } }),
+      fetch(u, {
+        signal: AbortSignal.timeout(10000),
+        headers: { 'User-Agent': 'pagehaul/1.0' },
+        redirect: 'manual',
+      }),
     );
     if (!res.ok) return null;
-    const snippet = (await _readBodyCapped(res, 1024)).slice(0, 256);
+    // Snippet reader: read only the first 256 bytes then cancel — real
+    // sitemaps exceed 1KB, and _readBodyCapped(1024) would throw
+    // ROBOTS_BODY_TOO_LARGE instead of truncating (step 3 = dead code).
+    const snippet = await _readSnippet(res, 256);
     // Confirm it's XML, not an HTML error page
     if (/<urlset|<sitemapindex/i.test(snippet)) return probe;
     return null;
