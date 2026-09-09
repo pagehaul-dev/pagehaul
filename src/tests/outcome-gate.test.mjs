@@ -139,4 +139,94 @@ management and integration with CI/CD pipelines.
       'Selector-exempted content should pass even on browser tier',
     );
   });
+
+  // ─── Format awareness (council F2b): gate the payload, not the wrapper ───
+
+  it('json envelope no longer masks too-short browser-tier output', () => {
+    // Envelope metadata alone is >50 chars; the content field is empty.
+    const envelope = JSON.stringify({
+      url: 'https://example.com/article',
+      title: 'Just a moment...',
+      content: '',
+      textLength: 0,
+    });
+    const result = assessFinalOutput(envelope, { tier: 'balanced', format: 'json' });
+    assert.strictEqual(
+      result.ok,
+      false,
+      'Rule 4 must score the content field, not the envelope — empty content must not pass',
+    );
+  });
+
+  it('json format passes when the content field is substantial', () => {
+    const envelope = JSON.stringify({
+      url: 'https://example.com/article',
+      content: 'Real content here. '.repeat(40),
+      textLength: 960,
+    });
+    const result = assessFinalOutput(envelope, { tier: 'balanced', format: 'json' });
+    assert.strictEqual(result.ok, true);
+  });
+
+  it('html format: challenge markup with no real text is caught', () => {
+    // Tags stripped → payload is whitespace; a browser tier must flag it.
+    const challengeHtml =
+      '<html><head><title>Just a moment...</title></head><body><div class="cf-challenge"></div><script>var x=1;</script></body></html>';
+    const result = assessFinalOutput(challengeHtml, { tier: 'heavy', format: 'html' });
+    assert.strictEqual(result.ok, false, 'html challenge must not pass via tag-length padding');
+  });
+
+  it('html format passes real article markup', () => {
+    const html = `<html><body><article><p>${'Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. '.repeat(3)}</p><p>${'Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat. Duis aute irure dolor in reprehenderit in voluptate. '.repeat(3)}</p></article></body></html>`;
+    const result = assessFinalOutput(html, { tier: 'heavy', format: 'html' });
+    assert.strictEqual(result.ok, true);
+  });
+});
+
+// ─── CLI exit-code contract ──────────────────────────────────────────────────
+// Council finding: every existing gate test called assessFinalOutput as a pure
+// function — deleting the throw sites kept the suite green. This test exercises
+// the real CLI chokepoint: challenge HTML served by a local server must produce
+// a nonzero exit code with the CONTENT_BLOCKED code on stderr.
+describe('outcome gate — CLI exit code', () => {
+  it('exits nonzero with [CONTENT_BLOCKED] on challenge page', async () => {
+    const { createServer } = await import('node:http');
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const execFileAsync = promisify(execFile);
+
+    const challengeHtml = `<!DOCTYPE html><html><head><title>Just a moment...</title></head>
+<body><div><noscript>Enable JavaScript and cookies to continue. cf-challenge</noscript>
+Please stand by, while we are checking your browser. Verification required.</div></body></html>`;
+    const server = createServer((_req, res) => {
+      res.writeHead(200, { 'Content-Type': 'text/html' });
+      res.end(challengeHtml);
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = server.address().port;
+    const url = `http://127.0.0.1:${port}/challenge`;
+
+    try {
+      const cli = new URL('../scrape.mjs', import.meta.url).pathname;
+      // tier=light keeps this off the browser path; WAF text + structural poverty
+      // fires Rule 1 regardless of tier.
+      // SSRF_BYPASS: test-scoped (NODE_ENV unset) — the gate must still fire
+      // on localhost mock servers, exactly like integration-engine.test.mjs.
+      await execFileAsync(process.execPath, [cli, 'scrape', url, '--tier=light'], {
+        timeout: 15000,
+        env: { ...process.env, PAGEHAUL_SSRF_BYPASS: '1' },
+      });
+      assert.fail('expected CLI to exit nonzero on challenge page');
+    } catch (err) {
+      assert.notStrictEqual(err.code, 'ERR_CHILD_PROCESS_EXIT', 'unreachable');
+      assert.notStrictEqual(err.code, 0, 'CLI must not exit 0 on challenge content');
+      assert.ok(
+        (err.stderr || '').includes('CONTENT_BLOCKED') ||
+          (err.stderr || '').includes('waf-challenge'),
+        `stderr should carry the gate code — got: ${err.stderr}`,
+      );
+    } finally {
+      server.close();
+    }
+  });
 });
