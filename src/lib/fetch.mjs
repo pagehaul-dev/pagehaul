@@ -74,6 +74,37 @@ try {
   /* undici unavailable — proxy support disabled */
 }
 
+// ponytail: ProxyAgent LRU — same pattern as _impitClients. A per-request
+// ProxyAgent was never closed (finally-block exempts it), leaking one
+// connection pool per request across long crawl/server lifetimes. Reuse
+// keyed by proxy URL instead; MAX 5 distinct proxies covers rotation sets.
+const _proxyAgents = new Map(); // proxyUrl → { agent, lastUsed }
+const PROXY_AGENT_MAX = 5;
+function _getProxyAgent(proxyUrl) {
+  const cached = _proxyAgents.get(proxyUrl);
+  if (cached) {
+    cached.lastUsed = Date.now();
+    return cached.agent;
+  }
+  if (_proxyAgents.size >= PROXY_AGENT_MAX) {
+    let oldestKey = null,
+      oldestTime = Infinity;
+    for (const [k, v] of _proxyAgents) {
+      if (v.lastUsed < oldestTime) {
+        oldestTime = v.lastUsed;
+        oldestKey = k;
+      }
+    }
+    if (oldestKey) {
+      _proxyAgents.get(oldestKey).agent.close();
+      _proxyAgents.delete(oldestKey);
+    }
+  }
+  const agent = new ProxyAgent(proxyUrl);
+  _proxyAgents.set(proxyUrl, { agent, lastUsed: Date.now() });
+  return agent;
+}
+
 // ─── Proxy Fallback Wrapper ──────────────────────────────────────────────────
 // why: deduplicated — both fetchUltraLight and fetchLight retry without proxy on failure.
 // SSRF protection runs before fetch functions, so direct connection is safe.
@@ -402,7 +433,7 @@ async function _fetchLightImpl(url, options = {}) {
     signal: AbortSignal.timeout(Number(options.timeout) || 15000),
     redirect: 'manual',
   };
-  if (options.proxy && ProxyAgent) fetchOpts.dispatcher = new ProxyAgent(options.proxy);
+  if (options.proxy && ProxyAgent) fetchOpts.dispatcher = _getProxyAgent(options.proxy);
 
   // SEC: DNS rebinding mitigation — resolveAndPin validates AND pins the IP,
   // closing the TOCTOU window where undici re-resolves independently.
