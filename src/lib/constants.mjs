@@ -12,10 +12,12 @@ export const VALID_FORMATS = ['markdown', 'html', 'json', 'citation', 'jsonl'];
 export const BROWSER_LAUNCH_TIMEOUT_MS = 30_000;
 
 // ponytail: normalize timeout at entry points — prevents user-supplied string/NaN/Infinity
-// from reaching fetch or browser timeouts. Clamps to 120s max (browser tiers worst case).
+// from reaching fetch or browser timeouts. Floor 100ms (avoids F3 FATAL on --timeout=10);
+// clamps to 120s max (browser tiers worst case).
 const MAX_TIMEOUT_MS = 120_000;
+export const MIN_TIMEOUT_MS = 100;
 export function normalizeTimeout(v, fallback = 15_000) {
   const n = Number(v);
   if (!Number.isFinite(n) || n <= 0) return fallback;
-  return Math.min(n, MAX_TIMEOUT_MS);
+  return Math.max(MIN_TIMEOUT_MS, Math.min(n, MAX_TIMEOUT_MS));
 }

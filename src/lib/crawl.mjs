@@ -9,6 +9,7 @@ import { autoEscalate, resolveTier, validateTierHint } from './engine.mjs';
 import { canAdmitBrowser } from './browser.mjs';
 import { detectWaf } from './waf.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
+import { TIER_ORDER } from './constants.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
 import { createLogger } from './logger.mjs';
@@ -366,6 +367,7 @@ export async function* crawl(seedUrl, opts = {}) {
     checkpointInterval = 10,
     tierHint: tierHintRaw,
     tierHintFile,
+    tier,
     throttle: throttleDelay,
     maxConcurrent = 3,
     maxMemoryMB,
@@ -440,6 +442,10 @@ export async function* crawl(seedUrl, opts = {}) {
     effectiveMaxTierIdx = 1;
     log('[crawl] No browser found — limiting to HTTP tiers (ultralight/light)');
   }
+
+  // Apply user tier cap — Math.min ensures user cap is never raised above their tier
+  const userTierIdx = tier && tier !== 'auto' ? TIER_ORDER.indexOf(tier) : -1;
+  if (userTierIdx >= 0) effectiveMaxTierIdx = Math.min(effectiveMaxTierIdx, userTierIdx);
 
   const seedHost = new URL(seedUrl).hostname;
   const seedPath = new URL(seedUrl).pathname;

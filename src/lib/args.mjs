@@ -179,7 +179,7 @@ function parseArgs(args) {
 function printSubcommandHelp(subcommand) {
   const fetchSection = `${color.bold('Fetch:')}
   ${color.cyan('--tier=<tier>')}       ultralight|light|balanced|heavy|auto ${color.dim('(default: auto)')}
-  ${color.cyan('--timeout=<ms>')}      Request timeout ${color.dim('(default: 15000)')}
+  ${color.cyan('--timeout=<ms>')}      Request timeout ${color.dim('(min: 100, default: 15000)')}
   ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
   ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}`;
   const stealthSection = `${color.bold('Stealth:')}

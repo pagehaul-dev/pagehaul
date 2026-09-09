@@ -541,6 +541,7 @@ async function runCrawl(merged) {
       checkpointInterval,
       // SEC-AUDIT: validate tier-hint path against traversal (MED-7)
       tierHintFile: merged['tier-hint'] ? validatePath(merged['tier-hint']) : null,
+      tier: merged.tier || 'auto',
       throttle,
       maxConcurrent,
     })) {
