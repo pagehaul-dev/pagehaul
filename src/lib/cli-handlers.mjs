@@ -200,7 +200,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
   });
 
   // Outcome gate: challenge pages that survive conversion are caught here
-  const gate = assessFinalOutput(output, { tier, selector: opts.selector });
+  const gate = assessFinalOutput(output, { tier, selector: opts.selector, format });
   if (!gate.ok) {
     const code = gate.reason === 'too-short' ? CONTENT_TOO_SHORT : CONTENT_BLOCKED;
     throw new PagehaulError(code, `Outcome gate: ${gate.reason}`);
@@ -354,7 +354,7 @@ async function runBatch(
                   selector,
                   showMetadata,
                 });
-                const poolGate = assessFinalOutput(poolOutput, { tier, selector });
+                const poolGate = assessFinalOutput(poolOutput, { tier, selector, format });
                 if (!poolGate.ok) {
                   const code =
                     poolGate.reason === 'too-short' ? CONTENT_TOO_SHORT : CONTENT_BLOCKED;
