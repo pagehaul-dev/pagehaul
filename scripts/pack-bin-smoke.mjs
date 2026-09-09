@@ -33,6 +33,7 @@ const assert = (cond, msg) => {
 };
 
 let tmpDir;
+let packedTarball; // cleanup target — npm pack drops the .tgz into src/, gitignored but accumulating
 try {
   // 1. Read declared bin count from package.json (not hardcoded)
   const pkg = JSON.parse(readFileSync(join(SRC, "package.json"), "utf8"));
@@ -47,6 +48,7 @@ try {
     .trim()
     .split("\n")
     .pop();
+  packedTarball = tarball;
   console.log(`bin-smoke: packed ${tarball}`);
 
   // 3. Install into temp prefix
@@ -104,4 +106,7 @@ try {
   process.exit(1);
 } finally {
   if (tmpDir) rmSync(tmpDir, { recursive: true, force: true });
+  // why: npm pack leaves the tarball in src/ — gitignored (invisible), but it
+  // accumulates across runs/version bumps. Remove what this run created.
+  if (packedTarball) rmSync(join(SRC, packedTarball), { force: true });
 }

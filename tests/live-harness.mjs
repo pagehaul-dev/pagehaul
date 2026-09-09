@@ -194,10 +194,8 @@ export function judge(t, { stdout, stderr, exit, timedOut }) {
 // Product timeouts are fail-product; harness timeouts are fail-environment.
 function classifyFailure(t, stderr, stdout, _exit) {
   const out = stderr + "\n" + stdout;
-  // Fidelity floor gate — must run BEFORE any pass-returning path
   const e = t.expect || {};
-  if (e.fidelityFloor && stdout.length < 0.15 * e.fidelityFloor.baselineChars)
-    return "pass-degraded";
+  void e; // fidelity floor deliberately NOT evaluated here — see judge()
   if (/\[WAF_BLOCKED\]/.test(out)) return "fail-site-block";
   if (
     /\[CAPTCHA|captcha challenge|geo\.captcha-delivery|challenge platform|Just a moment/i.test(
