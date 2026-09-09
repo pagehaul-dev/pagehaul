@@ -7,7 +7,8 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
-import { validateUrl, validateFinalUrl, validateRedirectUrl, redactUrl } from './ssrf.mjs';
+import { validateFinalUrl, validateRedirectUrl, redactUrl, resolveAndPin } from './ssrf.mjs';
+import { Agent } from 'undici';
 import { randomUA, DEFAULT_USER_AGENT, matchUAVersion } from './ua.mjs';
 import { MAX_HOPS, MAX_BODY_SIZE } from './constants.mjs';
 import {
@@ -403,16 +404,25 @@ async function _fetchLightImpl(url, options = {}) {
   };
   if (options.proxy && ProxyAgent) fetchOpts.dispatcher = new ProxyAgent(options.proxy);
 
-  // SEC: DNS rebinding mitigation — validateUrl resolves + blocks bad hosts before connect.
-  // NOTE: validateUrl checked the resolved IP, but undici resolves independently here.
-  // DNS rebinding could serve a different IP at connect time. The 5s DNS cache in ssrf.mjs
-  // narrows but doesn't close this window. Accepted limitation for self-hosted deployments.
-  // Only applies to non-proxy requests (ProxyAgent handles its own DNS).
+  // SEC: DNS rebinding mitigation — resolveAndPin validates AND pins the IP,
+  // closing the TOCTOU window where undici re-resolves independently.
+  // Proxy path: ProxyAgent handles its own DNS — pinning applies to direct-connect only.
+  // ponytail: impit path (tier 0) has no custom-resolver API — residual rebinding window
+  // accepted (removing impit = perf regression; pinning everything = dropping tier 0).
   const _buildDispatcher = async (u) => {
     if (fetchOpts.dispatcher instanceof ProxyAgent) return fetchOpts.dispatcher;
-    // SEC: validate + populate DNS cache before undici resolves — fail-closed on blocked hosts.
-    await validateUrl(u).catch(() => {});
-    return undefined; // let undici use its default resolver (validated hostname)
+    const pin = await resolveAndPin(u);
+    if (!pin.ok) throw new PagehaulError(SSRF_BLOCKED, `URL blocked by SSRF — ${redactUrl(u)}`);
+    if (!pin.ip) return undefined; // bypass → no pin → default dispatcher
+    const ip = pin.ip;
+    const family = pin.family;
+    return new Agent({
+      connect: {
+        lookup: (hostname, opts, cb) => {
+          cb(null, [{ address: ip, family }]);
+        },
+      },
+    });
   };
 
   let response;
@@ -435,6 +445,13 @@ async function _fetchLightImpl(url, options = {}) {
       });
     }
     throw err;
+  } finally {
+    // SECURITY: close pinned Agent — undici Agent holds keep-alive sockets;
+    // per-fetch Agents without close() leak fds across long crawl/server lifetime.
+    const d = fetchOpts.dispatcher;
+    if (d && typeof d.close === 'function' && !(d.constructor?.name === 'ProxyAgent')) {
+      d.close();
+    }
   }
   // ponytail: parse Set-Cookie for cookie jar persistence across requests
   setCookies(hostname, response.headers.getSetCookie?.() || null, jar);
