@@ -282,6 +282,21 @@ scrape.local {
 - Rate limiting and request filtering before hitting the scraper
 - No changes to pagehaul configuration required
 
+### DNS-Rebinding Pinning: Scope and Residual Unpinned Surface
+
+IP pinning (validate-and-pin via undici custom `Agent` lookup) covers the **undici/light tier only** — every request made by `_fetchLightImpl`. The remaining fetch paths are documented, accepted residuals:
+
+| Path | Status | Note |
+|------|--------|------|
+| undici light tier (`_fetchLightImpl`) | **Pinned** | `resolveAndPin` + custom Agent `lookup` consume the validated IP |
+| `impit` tier-0 fetches | Unpinned | impit v0.14.3 has no custom-resolver API; post-fetch `validateFinalUrl` is defense-in-depth only (fires after connect) |
+| Browser-tier Chromium DNS | Unpinned | Mitigated in-flight by `context.route()` re-validation; Chromium resolves DNS per-context |
+| robots.txt / sitemap.xml fetchers (`robots.mjs`) | Unpinned | `redirect: 'manual'` + per-hop `validateRedirectUrl` on every hop, but connections are not IP-pinned |
+| Proxy path | Unpinned by design | ProxyAgent handles DNS at the proxy — pinning the direct IP would bypass the proxy |
+| XHR capture | Rides browser path | Covered by the Chromium mitigation |
+
+Publish does not require closing these; it requires that this table stays accurate. See `docs/PUBLISH-GATE-V2.md` (F13).
+
 ## 🚧 Known Limitations (Will Not Fix)
 
 1. **Browser runs without sandbox on Termux** — this is an Android/Termux limitation with Chromium. Firefox via playwright does not have this issue. Do not run this scraper on untrusted or shared devices.
@@ -289,7 +304,7 @@ scrape.local {
 3. **No WebView sandboxing** — the scraper is CLI-based, not a sandboxed app. On Termux, Chromium runs with `--no-sandbox` due to Android's lack of user namespace support.
 4. **DNS rebinding TOCTOU (time-of-check-time-of-use)** — DNS resolution validates the target IP at time T, but the TCP connection is established at time T+δ. The DNS cache TTL is 5 seconds (`DNS_CACHE_TTL` in `ssrf.mjs`), meaning a malicious DNS record could point to a safe IP during validation, then switch to an internal IP before the connection is established. Mitigation: the 5-second TTL minimizes the window. No perfect fix exists without DNS-over-HTTPS or connection-time revalidation (both require DNS pipeline refactoring). This is documented, not patched — a fix is tracked in the competitive roadmap.
 5. **Crawl memory without checkpointing** — Without `--checkpoint`, the BFS queue (up to 60K entries) and visited set (up to 50K entries) accumulate in memory for the entire crawl lifetime. Browser-tier admission uses `canAdmitBrowser()` with 90%/95% RSS hysteresis (pressure at 90%, critical at 95%, recover at 85%) — queues are sized independently. For large crawls on memory-constrained devices (<1GB free), enable `--checkpoint` to flush results periodically
-6. **DNS rebinding in impit tier (Tier 0)** — The impit library performs its own DNS resolution internally, bypassing the DNS rebinding mitigation used by Tier 1 (native fetch). Between `validateUrl()` and impit's actual TCP connection, an attacker-controlled DNS server can switch the hostname's A record from a public IP to `127.0.0.1`. Mitigation: (1) browser tiers (2/3) have the Playwright SSRF interceptor as a second validation layer, (2) Tier 1 validates DNS via `validateUrl` before connecting — the custom undici Agent connect override was removed for undici 7.x compatibility, so Tier 1 relies on standard Agent DNS resolution after SSRF validation. Practical risk is LOW — requires attacker-controlled DNS + impit tier selected + target has exploitable localhost service.
+6. **DNS rebinding in impit tier (Tier 0)** — The impit library performs its own DNS resolution internally, bypassing the DNS rebinding mitigation used by Tier 1 (undici). Between `validateUrl()` and impit's actual TCP connection, an attacker-controlled DNS server can switch the hostname's A record from a public IP to `127.0.0.1`. Mitigation: (1) browser tiers (2/3) have the Playwright SSRF interceptor as a second validation layer, (2) Tier 1 pins the validated IP into the undici Agent's custom `lookup` (`resolveAndPin`, F13) so the connection consumes the same IP that was validated. Practical risk is LOW — requires attacker-controlled DNS + impit tier selected + target has exploitable localhost service. Full residual-unpinned surface is enumerated in the table above.
 7. **No wall-clock deadline on /scrape and /extract** (Group B audit) — `/crawl` has a 100s deadline, but `/scrape` and `/extract` chain worst-case tier timeouts without a hard cap. Two concurrent attacker requests can hold both semaphore slots for extended periods. Fix tracked internally.
 8. **~~_sanitizeFragment lacks DOMPurify~~** — **RESOLVED**. `_sanitizeFragment` now uses cheerio as primary sanitizer with DOMPurify as defense-in-depth (corruption guard for happy-dom backend). Applied to all `|html` extraction fields in `extractStructured`.
 9. **~~Sitemap stdout unsanitized~~** — **RESOLVED**. `pagehaul map` now strips comprehensive ANSI sequences (CSI/OSC/DCS/APC/PM/SS2/SS3) and control chars (`\x00-\x1f`, `\x7f-\x9f`) from sitemap URLs before stdout write.
