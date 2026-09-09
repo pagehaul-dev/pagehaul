@@ -6,7 +6,7 @@
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { getEnvProxy } from './proxy.mjs';
 import { TIER_FETCH, autoEscalate, getRetryCount, assessFinalOutput } from './engine.mjs';
-import { VALID_FORMATS } from './constants.mjs';
+import { VALID_FORMATS, normalizeTimeout } from './constants.mjs';
 import { withRetry } from './retry.mjs';
 import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
@@ -66,7 +66,18 @@ async function scrapeUrl(
   let html;
   // ponytail: XHR accumulator — populated by extractFromContext when captureXhr is set
   const xhrResults = captureXhr ? [] : undefined;
-  const fetchOpts = { proxy: proxyUrl, captureXhr, xhrResults, _jar, skipThrottle, timeout };
+  // why: normalize at the shared chokepoint — all 3 entry points route through
+  // scrapeUrl, so the 100ms floor/120s clamp applies even where callers skip it
+  // (MCP had no timeout param at all before this). Idempotent for the already-
+  // normalized CLI/HTTP values. undefined stays undefined → per-tier defaults.
+  const fetchOpts = {
+    proxy: proxyUrl,
+    captureXhr,
+    xhrResults,
+    _jar,
+    skipThrottle,
+    timeout: timeout === undefined ? undefined : normalizeTimeout(timeout),
+  };
   if (tier === 'auto') {
     html = await autoEscalate(url, fetchOpts);
   } else {
@@ -83,7 +94,7 @@ async function scrapeUrl(
     scrapeMeta: { tier, waf: waf.detected, elapsed: _elapsed },
   });
   // Outcome gate: challenge pages that survive conversion are caught here
-  const gate = assessFinalOutput(content, { tier, selector });
+  const gate = assessFinalOutput(content, { tier, selector, format: validFormat });
   if (!gate.ok) {
     const code = gate.reason === 'too-short' ? CONTENT_TOO_SHORT : CONTENT_BLOCKED;
     throw new PagehaulError(code, `Outcome gate: ${gate.reason}`);
