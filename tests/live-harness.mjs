@@ -184,6 +184,9 @@ export function judge(t, { stdout, stderr, exit, timedOut }) {
   if (e.citationFooter && !/## References/.test(stdout)) return "fail-product";
   if (e.headings && !/^#{1,6} /m.test(stdout)) return "fail-product";
   if (e.minChars && stdout.length < e.minChars) return "fail-product";
+  // Fidelity floor — catches stub-pass (e.g. amazon 578 chars vs 34.5K baseline)
+  if (e.fidelityFloor && stdout.length < 0.15 * e.fidelityFloor.baselineChars)
+    return "pass-degraded";
   return "pass";
 }
 
@@ -191,6 +194,10 @@ export function judge(t, { stdout, stderr, exit, timedOut }) {
 // Product timeouts are fail-product; harness timeouts are fail-environment.
 function classifyFailure(t, stderr, stdout, _exit) {
   const out = stderr + "\n" + stdout;
+  // Fidelity floor gate — must run BEFORE any pass-returning path
+  const e = t.expect || {};
+  if (e.fidelityFloor && stdout.length < 0.15 * e.fidelityFloor.baselineChars)
+    return "pass-degraded";
   if (/\[WAF_BLOCKED\]/.test(out)) return "fail-site-block";
   if (
     /\[CAPTCHA|captcha challenge|geo\.captcha-delivery|challenge platform|Just a moment/i.test(

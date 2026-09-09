@@ -32,9 +32,11 @@ const MUST = {
 
 const tests = [];
 for (const [url, sub] of Object.entries(MUST)) {
-  tests.push(
-    S(`${url} auto`, url, "auto", [], { headings: true, minChars: 50 }),
-  );
+  const autoExpect = { headings: true, minChars: 50 };
+  // Fidelity floor — amazon stub-passed at 578 chars vs 34.5K baseline (motivating case for T9)
+  if (url.includes("amazon.com"))
+    autoExpect.fidelityFloor = { baselineChars: 34500 };
+  tests.push(S(`${url} auto`, url, "auto", [], autoExpect));
   // ultralight/light: content assertion; balanced/heavy: assert OR graceful site-block
   tests.push(
     S(`${url} ultralight`, url, "ultralight", [], {
