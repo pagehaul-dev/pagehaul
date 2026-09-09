@@ -304,6 +304,47 @@ export async function validateUrl(url, { checkProtocol = true } = {}) {
 }
 
 /**
+ * Validate AND pin: resolve ONCE via resolveAndCheck (reuses DNS_CACHE +
+ * in-flight dedup), run addresses through isBlocked(), return the first
+ * validated address for IP pinning. Closes DNS-rebinding TOCTOU on the
+ * undici path — the fetcher re-resolves independently; pinning forces
+ * the validated IP.
+ *
+ * BYPASS: mirrors validateUrl's PAGEHAUL_SSRF_BYPASS short-circuit FIRST
+ * — resolveAndCheck blocks 127.0.0.1 regardless, so without the mirror
+ * every mock-based test (bypass=1, NODE_ENV unset) dies SSRF_BLOCKED.
+ * Env check is OUTSIDE try/catch (ssrf.mjs gotcha: inside a try/catch
+ * the production-env throw is swallowed by the fail-closed catch).
+ * @param {string} url
+ * @returns {Promise<{ok: boolean, ip?: string, family?: 4|6, reason?: string}>}
+ */
+export async function resolveAndPin(url) {
+  if (process.env.PAGEHAUL_SSRF_BYPASS === '1') {
+    const env = process.env.NODE_ENV;
+    if (env === 'production' || (env && env !== 'development' && env !== 'test')) {
+      throw new Error(
+        `pagehaul: SSRF bypass is not allowed in "${env}" environment. Remove PAGEHAUL_SSRF_BYPASS or set NODE_ENV=development`,
+      );
+    }
+    return { ok: true, pin: null }; // no pin → default dispatcher
+  }
+
+  try {
+    if (url.includes('\0') || url.includes('%00')) return { ok: false, reason: 'NUL byte in URL' };
+    const parsed = new URL(url);
+    const hostname = parsed.hostname;
+    if (/^(localhost|0)$/i.test(hostname)) return { ok: false, reason: 'localhost' };
+    const addrs = await resolveAndCheck(hostname);
+    if (!addrs || addrs.length === 0) return { ok: false, reason: 'blocked or DNS failure' };
+    const ip = addrs[0];
+    return { ok: true, ip, family: net.isIP(ip) || 4 };
+  } catch (err) {
+    if (err?.code === 'DNS_LOOKUP_FAILED') throw err;
+    return { ok: false, reason: err?.message || 'validation failed' };
+  }
+}
+
+/**
  * Validate URL against SSRF rules. Throws PagehaulError on block.
  * @param {string} url - URL to validate (must be string)
  * @returns {Promise<void>} Resolves if safe, throws SSRF_BLOCKED if blocked
