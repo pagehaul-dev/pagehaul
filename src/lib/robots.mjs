@@ -80,8 +80,8 @@ export async function fetchRobotsTxt(baseUrl) {
 
     const text = await _readBodyCapped(res, 2_000_000);
     const lines = text.split('\n').map((l) => l.trim());
-    const disallow = [];
-    const allow = [];
+    const groups = []; // [{ agents: string[], allow: string[], disallow: string[] }]
+    let currentGroup = { agents: [], allow: [], disallow: [] };
     let sitemap = null;
 
     for (const line of lines) {
@@ -89,12 +89,45 @@ export async function fetchRobotsTxt(baseUrl) {
       const [directive, ...rest] = line.split(':');
       const value = rest.join(':').trim();
       const d = directive.trim().toLowerCase();
-      if (d === 'disallow' && value) disallow.push(value);
-      if (d === 'allow' && value) allow.push(value);
-      if (d === 'sitemap' && value) sitemap = value;
+      if (d === 'user-agent' && value) {
+        // RFC 9309 §2.2.2: consecutive User-agent lines form one group.
+        // If current group already has rules, push it before starting a new one.
+        if (currentGroup.allow.length || currentGroup.disallow.length) {
+          groups.push(currentGroup);
+          currentGroup = { agents: [], allow: [], disallow: [] };
+        }
+        currentGroup.agents.push(value.toLowerCase());
+      } else if (d === 'disallow' && value) {
+        currentGroup.disallow.push(value);
+      } else if (d === 'allow' && value) {
+        currentGroup.allow.push(value);
+      } else if (d === 'sitemap' && value) {
+        sitemap = value;
+      }
+    }
+    if (currentGroup.allow.length || currentGroup.disallow.length) {
+      groups.push(currentGroup);
+    }
+    // If no groups at all (empty robots.txt), add an implicit * group
+    if (groups.length === 0) {
+      groups.push({ agents: ['*'], allow: [], disallow: [] });
+    }
+    // Rules before any User-agent line that have no preceding UA get an implicit * agent
+    if (
+      groups.length > 0 &&
+      groups[0].agents.length === 0 &&
+      groups[0].allow.length === 0 &&
+      groups[0].disallow.length > 0
+    ) {
+      groups[0].agents = ['*'];
     }
 
-    const result = { disallow, allow, sitemap };
+    // Compat: flat disallow/allow from * group only
+    const starGroup = groups.find((g) => g.agents.includes('*')) || { allow: [], disallow: [] };
+    const disallow = [...starGroup.disallow];
+    const allow = [...starGroup.allow];
+
+    const result = { groups, disallow, allow, sitemap };
     _robotsCache.set(domain, { rules: result, expiresAt: Date.now() + ROBOTS_CACHE_TTL });
     // why: cap cache size — prevents unbounded growth in long-running HTTP/MCP servers
     if (_robotsCache.size > MAX_ROBOTS_CACHE) {
@@ -174,19 +207,35 @@ export function isAllowed(url, rules) {
     return true;
   }
 
+  // Group-scoped evaluation (RFC 9309 §2.2.2):
+  // Select the applicable group — pagehaul-specific group wins over *,
+  // otherwise fall back to * group. Longest-prefix-wins within selected group.
+  let evalAllow, evalDisallow;
+  if (rules.groups && rules.groups.length > 0) {
+    const phGroup = rules.groups.find((g) => g.agents.includes('pagehaul'));
+    const starGroup = rules.groups.find((g) => g.agents.includes('*'));
+    const selected = phGroup || starGroup;
+    if (!selected) return true;
+    evalAllow = selected.allow;
+    evalDisallow = selected.disallow;
+  } else {
+    evalAllow = rules.allow;
+    evalDisallow = rules.disallow;
+  }
+
   // why: RFC 9309 — longest matching prefix wins across both allow and disallow.
   // Use pattern length as the "specificity" metric — longer patterns are more specific.
   let bestLen = -1;
   let bestType = null; // 'allow' or 'disallow'
 
-  for (const rule of rules.allow) {
+  for (const rule of evalAllow) {
     const re = _patternToRegex(rule);
     if (re.test(path) && rule.length > bestLen) {
       bestLen = rule.length;
       bestType = 'allow';
     }
   }
-  for (const rule of rules.disallow) {
+  for (const rule of evalDisallow) {
     const re = _patternToRegex(rule);
     if (re.test(path) && rule.length > bestLen) {
       bestLen = rule.length;
