@@ -434,7 +434,7 @@ async function runServer(merged) {
  * @param {Object} merged - Merged config+CLI args
  */
 async function runSitemap(merged) {
-  const { fetchSitemap } = await import('./robots.mjs');
+  const { fetchSitemap, discoverSitemapUrl } = await import('./robots.mjs');
   const sitemapUrl = typeof merged.sitemap === 'string' ? merged.sitemap : merged.url;
   // Security: validate sitemap URL before fetching — prevents SSRF via --sitemap
   if (!(await validateUrl(sitemapUrl))) {
@@ -443,7 +443,12 @@ async function runSitemap(merged) {
       `Sitemap URL blocked by SSRF protection — ${redactUrl(sitemapUrl)}`,
     );
   }
-  const urls = await fetchSitemap(sitemapUrl);
+  let urls = await fetchSitemap(sitemapUrl);
+  // F8: if no URLs found, discover sitemap via robots.txt Sitemap: + /sitemap.xml probe
+  if (urls.length === 0) {
+    const discovered = await discoverSitemapUrl(sitemapUrl);
+    if (discovered && discovered !== sitemapUrl) urls = await fetchSitemap(discovered);
+  }
   if (urls.length === 0) {
     console.error(`[sitemap] no URLs found in ${redactUrl(sitemapUrl)}`);
     process.exit(1);

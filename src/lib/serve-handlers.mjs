@@ -378,7 +378,13 @@ export async function handleMap(req, res) {
   if (await requireValidUrl(url, res)) return;
 
   try {
-    const rawUrls = await fetchSitemap(url);
+    let rawUrls = await fetchSitemap(url);
+    // F8: if no URLs found, discover sitemap via robots.txt Sitemap: + /sitemap.xml probe
+    if (rawUrls.length === 0) {
+      const { discoverSitemapUrl } = await import('./robots.mjs');
+      const discovered = await discoverSitemapUrl(url);
+      if (discovered && discovered !== url) rawUrls = await fetchSitemap(discovered);
+    }
     const urls = [];
     for (const u of rawUrls) {
       // SEC: skip URLs with DNS failures instead of crashing the entire sitemap
