@@ -7,6 +7,9 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockServer } from '../helpers/mock-server.mjs';
 
+// SEC-AUDIT: bypass SSRF validation for 127.0.0.1 mock server URLs (same as integration-engine).
+process.env.PAGEHAUL_SSRF_BYPASS = '1';
+
 const { fetchUltraLight, fetchLight } = await import('../../lib/fetch.mjs');
 
 let mock;

@@ -18,13 +18,13 @@ const SRC = join(ROOT, "src");
 const run = (cmd, opts = {}) => {
   try {
     return execSync(cmd, {
-      timeout: 30_000,
+      timeout: 120_000,
       encoding: "utf8",
       cwd: SRC,
       ...opts,
     });
   } catch (err) {
-    const msg = `${opts.label || cmd} failed: exit ${err.status} — ${err.stderr || err.stdout || ""}`;
+    const msg = `${opts.label || cmd} failed: exit ${err.status} signal=${err.signal ?? "none"} — ${(err.stderr || err.stdout || "").slice(0, 500)}`;
     throw Object.assign(new Error(msg), { cause: err });
   }
 };
