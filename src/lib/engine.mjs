@@ -332,6 +332,28 @@ function _isStructurallyPoor(output) {
 }
 
 /**
+ * Extract the human-meaningful payload the gate should score.
+ * why: --format=json wraps content in an envelope that is ALWAYS >50 chars of
+ * keys/URL metadata, so Rule 4 and the poverty check never fired for identical
+ * content that fails as markdown — exit code depended on format.
+ * - json: the `content` field (markdown inside the envelope)
+ * - html: tag-stripped text (challenge HTML has no real paragraphs)
+ * - markdown/citation/jsonl: the output as-is
+ */
+function _gatePayload(output, format) {
+  if (format === 'json') {
+    try {
+      const parsed = JSON.parse(output);
+      return typeof parsed?.content === 'string' ? parsed.content : output;
+    } catch {
+      return output;
+    }
+  }
+  if (format === 'html') return output.replace(/<[^>]*>/g, ' ');
+  return output;
+}
+
+/**
  * Score converted output for content quality gates.
  * Runs AFTER formatOutput — the output is markdown/html/json, not raw HTML.
  * Every marker rule requires structural corroboration to avoid false-positives
@@ -341,8 +363,11 @@ function _isStructurallyPoor(output) {
  * @returns {{ok: boolean, reason: 'waf-challenge'|'captcha'|'login-wall'|'too-short'|null}}
  */
 export function assessFinalOutput(output, opts = {}) {
-  const { tier, selector } = opts;
-  const poor = _isStructurallyPoor(output);
+  const { tier, selector, format } = opts;
+  // why: gate the human-meaningful payload, not the format wrapper —
+  // a JSON envelope is always >50 chars regardless of content
+  const payload = _gatePayload(output, format);
+  const poor = _isStructurallyPoor(payload);
   // Selector exemption: a .price selector legitimately yields 8 chars
   const lengthGate = !selector && poor;
 
@@ -373,9 +398,9 @@ export function assessFinalOutput(output, opts = {}) {
     return { ok: false, reason: 'login-wall' };
   }
 
-  // Rule 4: browser tier + converted length < 50 → too-short
+  // Rule 4: browser tier + payload length < 50 → too-short
   // Length NEVER fires alone — HTTP tiers are exempt (detector-leads rule)
-  if ((tier === 'balanced' || tier === 'heavy') && output.length < 50 && !selector) {
+  if ((tier === 'balanced' || tier === 'heavy') && payload.length < 50 && !selector) {
     return { ok: false, reason: 'too-short' };
   }
 
