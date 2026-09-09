@@ -5,7 +5,7 @@
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { getEnvProxy } from './proxy.mjs';
-import { TIER_FETCH, autoEscalate, getRetryCount } from './engine.mjs';
+import { TIER_FETCH, autoEscalate, getRetryCount, assessFinalOutput } from './engine.mjs';
 import { VALID_FORMATS } from './constants.mjs';
 import { withRetry } from './retry.mjs';
 import { formatOutput } from './format.mjs';
@@ -16,6 +16,8 @@ import {
   INVALID_TIER,
   FORMAT_INVALID,
   DNS_LOOKUP_FAILED,
+  CONTENT_BLOCKED,
+  CONTENT_TOO_SHORT,
 } from './errors.mjs';
 
 /**
@@ -76,11 +78,18 @@ async function scrapeUrl(
   // WAF detection: body-only (fetch functions return HTML, not headers)
   const waf = detectWaf(html);
   const _elapsed = Date.now() - _startMs;
+  const content = await formatOutput(html, url, validFormat, {
+    selector,
+    scrapeMeta: { tier, waf: waf.detected, elapsed: _elapsed },
+  });
+  // Outcome gate: challenge pages that survive conversion are caught here
+  const gate = assessFinalOutput(content, { tier, selector });
+  if (!gate.ok) {
+    const code = gate.reason === 'too-short' ? CONTENT_TOO_SHORT : CONTENT_BLOCKED;
+    throw new PagehaulError(code, `Outcome gate: ${gate.reason}`);
+  }
   const result = {
-    content: await formatOutput(html, url, validFormat, {
-      selector,
-      scrapeMeta: { tier, waf: waf.detected, elapsed: _elapsed },
-    }),
+    content,
     tier,
     waf,
     format: validFormat,

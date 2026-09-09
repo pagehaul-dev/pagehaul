@@ -193,3 +193,5 @@ export function assessContentQuality(html) {
       contentScore >= 40 && !loginWall && !hasEmptyBody && !captcha.detected && !softBlock.detected,
   };
 }
+
+export { detectSoftBlock };

@@ -4,7 +4,7 @@
 // auto-escalation loop. Extracting here avoids duplicating ~60 lines.
 
 import { fetchUltraLight, fetchLight } from './fetch.mjs';
-import { assessContentQuality } from './quality.mjs';
+import { assessContentQuality, detectSoftBlock } from './quality.mjs';
 import { detectWaf } from './waf.mjs';
 import { withRetry } from './retry.mjs';
 import { redactUrl } from './ssrf.mjs';
@@ -312,4 +312,72 @@ export function resolveTier(url, tierHint = {}) {
     /* invalid URL — allow all tiers */
   }
   return 3;
+}
+
+// ─── Outcome Gate ────────────────────────────────────────────────────────────
+// why: campaign failure mode — engine.mjs:121 scores pre-conversion HTML; a 6KB
+// Cloudflare challenge scores 94-100 while the user gets 20 chars of markdown + exit 0.
+// This gate runs AFTER formatOutput on the CONVERTED output, so challenge pages
+// that survive conversion are caught. Structural corroboration prevents false-positives
+// on pages ABOUT WAFs (e.g. en.wikipedia.org/wiki/Cloudflare).
+
+/** Structural poverty: short output with no paragraphs. */
+function _isStructurallyPoor(output) {
+  if (output.length >= 1000) return false;
+  // Check for at least one real paragraph (line >80 chars with sentence-like content)
+  const lines = output.split('\n').filter((l) => l.trim().length > 0);
+  if (lines.length < 3) return true;
+  const hasLongLine = lines.some((l) => l.length > 80 && /[.!?]\s/.test(l));
+  return !hasLongLine;
+}
+
+/**
+ * Score converted output for content quality gates.
+ * Runs AFTER formatOutput — the output is markdown/html/json, not raw HTML.
+ * Every marker rule requires structural corroboration to avoid false-positives
+ * on pages that QUOTE challenge text (e.g. Wikipedia articles about Cloudflare).
+ * @param {string} output - final converted output
+ * @param {{format?: string, tier?: string, selector?: string}} opts
+ * @returns {{ok: boolean, reason: 'waf-challenge'|'captcha'|'login-wall'|'too-short'|null}}
+ */
+export function assessFinalOutput(output, opts = {}) {
+  const { tier, selector } = opts;
+  const poor = _isStructurallyPoor(output);
+  // Selector exemption: a .price selector legitimately yields 8 chars
+  const lengthGate = !selector && poor;
+
+  // Rule 1: detectWaf (from waf.mjs) fires + structural poverty → challenge page
+  // Bare detectWaf hits are NOT sufficient — long articles about WAFs quote challenge text
+  const wafResult = detectWaf(output);
+  if (wafResult?.detected && lengthGate) {
+    return { ok: false, reason: 'waf-challenge' };
+  }
+
+  // Rule 2: detectSoftBlock markers + structural poverty → challenge page
+  const softBlock = detectSoftBlock(output);
+  if (softBlock.detected && lengthGate) {
+    return { ok: false, reason: 'waf-challenge' };
+  }
+
+  // Rule 3: captcha/login-wall markers + structural poverty
+  const lower = output.toLowerCase();
+  if (/captcha|recaptcha|verify\s*you\s*are\s*a?\s*human/i.test(lower) && lengthGate) {
+    return { ok: false, reason: 'captcha' };
+  }
+  if (
+    /sign\s*in\s*to\s*(continue|view|access|read)|log\s*in\s*to\s*(continue|view|access|read)/i.test(
+      lower,
+    ) &&
+    lengthGate
+  ) {
+    return { ok: false, reason: 'login-wall' };
+  }
+
+  // Rule 4: browser tier + converted length < 50 → too-short
+  // Length NEVER fires alone — HTTP tiers are exempt (detector-leads rule)
+  if ((tier === 'balanced' || tier === 'heavy') && output.length < 50 && !selector) {
+    return { ok: false, reason: 'too-short' };
+  }
+
+  return { ok: true, reason: null };
 }

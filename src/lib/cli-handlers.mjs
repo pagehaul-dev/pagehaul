@@ -10,7 +10,7 @@ import { sanitizeForLog } from './logger.mjs';
 // ponytail: old tier/format-keyed cache removed — caching moved to extract.mjs (URL-only key)
 import { rateLimit, withRetry } from './retry.mjs';
 import { TIER_ORDER, normalizeTimeout } from './constants.mjs';
-import { TIER_FETCH, autoEscalate, getRetryCount } from './engine.mjs';
+import { TIER_FETCH, autoEscalate, getRetryCount, assessFinalOutput } from './engine.mjs';
 import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
 import { redactProxy } from './proxy.mjs';
@@ -25,6 +25,8 @@ import {
   SSRF_BLOCKED,
   CRAWL_ABORTED,
   MISSING_FIELD,
+  CONTENT_BLOCKED,
+  CONTENT_TOO_SHORT,
 } from './errors.mjs';
 
 // ─── SCRAPE ──────────────────────────────────────────────────────────────────
@@ -197,6 +199,13 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     showMetadata: opts.showMetadata,
   });
 
+  // Outcome gate: challenge pages that survive conversion are caught here
+  const gate = assessFinalOutput(output, { tier, selector: opts.selector });
+  if (!gate.ok) {
+    const code = gate.reason === 'too-short' ? CONTENT_TOO_SHORT : CONTENT_BLOCKED;
+    throw new PagehaulError(code, `Outcome gate: ${gate.reason}`);
+  }
+
   // ponytail: XHR results — only for json format, truncated to 10KB per response body
   if (xhrResults && xhrResults.length > 0 && format === 'json') {
     try {
@@ -341,7 +350,17 @@ async function runBatch(
                   screenshot,
                   noRotateUA,
                 });
-                return await formatOutput(content, url, format, { selector, showMetadata });
+                const poolOutput = await formatOutput(content, url, format, {
+                  selector,
+                  showMetadata,
+                });
+                const poolGate = assessFinalOutput(poolOutput, { tier, selector });
+                if (!poolGate.ok) {
+                  const code =
+                    poolGate.reason === 'too-short' ? CONTENT_TOO_SHORT : CONTENT_BLOCKED;
+                  throw new PagehaulError(code, `Outcome gate: ${poolGate.reason}`);
+                }
+                return poolOutput;
               } finally {
                 await pool.return(ctx);
               }
