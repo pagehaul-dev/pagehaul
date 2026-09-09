@@ -47,7 +47,7 @@ curl "http://localhost:7717/scrape?url=https://example.com"
 
 ```bash
 # CLI usage inside container
-docker run --rm pagehaul:lite scrape https://example.com --format=markdown
+docker run --rm pagehaul:lite node src/scrape.mjs scrape https://example.com --format=markdown
 
 # Bind to all interfaces (use reverse proxy for TLS)
 docker run --rm -p 7717:7717 pagehaul:lite node src/serve.mjs --host=0.0.0.0

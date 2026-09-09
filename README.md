@@ -89,6 +89,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Scrape any page with one command** | Auto-detects the lightest tier that works. Most pages resolve at plain HTTP — no browser needed.                                               |
 | **8 runtime dependencies**           | Minimal footprint. Installs in seconds, no Docker required.                                                                                    |
+| **Built-in MCP server**              | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map`, `watch`, `bulk_scrape` tools. One config line for AI agents. (Verified by `scripts/pack-bin-smoke.mjs`) |
 | **SSRF protection**                  | [DNS + IP classification](SECURITY.md), per-hop redirect validation, private IP blocking, NUL byte defense.                                    |
 | **Built-in web crawler**             | Best-first crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume.                                                  |
 | **Structured extraction**            | Multi-field CSS selectors via `--extract`. field=selector\|attr format.                                                                        |
@@ -99,10 +100,11 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **Shell completions**             | Bash, Zsh, Fish tab completion via `pagehaul completion`.                                                                                      |
 | 🆕 **Structured error codes**        | `SSRF_BLOCKED`, `BROWSER_POOL_EXHAUSTED`, `SESSION_IN_USE` — 34 machine-readable codes for AI agent retry logic.                               |
 | 🆕 **WAF detection**                 | Detects Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5 BIG-IP, Sucuri, Barracuda. Informational, no false-positive escalation. |
+| 🆕 **Quality scoring**               | Content quality score 0–100, SPA detection, login wall detection, CAPTCHA/Turnstile detection. (Verified by `src/tests/quality.test.mjs`)      |
 | 🆕 **Doctor diagnostics**            | `pagehaul doctor` — checks Chromium, dependencies, environment health.                                                                         |
 | 🆕 **Ad-blocklist**                  | 16k domains (Peter Lowe + Dan Pollock). O(depth) suffix matching. Disable: `PAGEHAUL_AD_BLOCK_DISABLE=1`.                                      |
 | 🆕 **Turnstile solving**             | `--solve-cf` — automatically solves Cloudflare Turnstile challenges on browser-tier pages.                                                     |
-| 🆕 **Robots.txt compliance**         | Opt-in via `--check-robots`. Sitemap discovery via `map` subcommand.                                                                           |
+| 🆕 **Robots.txt compliance**         | Opt-in via `--check-robots`. Sitemap discovery via `map` subcommand. Rules applied per RFC 9309 group semantics (`tests/regression/robots-groups.test.mjs`). |
 | 🆕 **HTTP caching**                  | Conditional revalidation via ETag and Last-Modified headers. Reduces bandwidth and respects server cache policies.                             |
 | 🆕 **Rate limiting**                 | Built-in retry with adaptive backoff. Configurable per-host delays for crawl politeness.                                                       |
 | 🆕 **Prometheus metrics**            | `GET /metrics` on HTTP server — scrape targets, tier escalations, errors, latency histograms.                                                  |
@@ -170,6 +172,7 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 | **Runtime deps**         | 8                                                                                                | 76                                 | 34                                                | 6                                                | 0 (binary)                           |
 | **Idle RAM**             | ~70-120MB                                                                                        | Cloud / GBs                        | 300MB+                                            | ~200MB+                                          | ~6MB                                 |
 | **License**              | MIT                                                                                              | AGPL-3.0                           | Apache-2.0                                        | BSD-3                                            | AGPL-3.0                             |
+| **Built-in MCP**         | ✅ [stdio](https://modelcontextprotocol.io)                                                      | ✅ SSE/HTTP                        | Manual server code                                | Add-on                                           | ✅ 6 tools                           |
 | **SSRF protection**      | ✅ Full                                                                                          | ❌                                 | ❌                                                | ❌                                               | ✅ Full                              |
 | **Built-in crawl**       | ✅ Best-first + priority scoring                                                                 | ✅                                 | ✅                                                | ❌ (manual)                                      | ✅                                   |
 | **Output formats**       | Markdown, HTML, JSON, Citation                                                                   | Markdown, HTML                     | Markdown, HTML                                    | Raw HTML, text, dict                             | Markdown, HTML                       |
@@ -264,6 +267,7 @@ Or from source (for development):
 | `scrape`       | Fetch a URL, return Markdown/HTML/JSON             | `url`, `tier`, `format`, `selector`                   |
 | `crawl`        | Best-first crawl from a seed URL (JSONL output)    | `url`, `depth`, `maxPages`, `delay`, `tier`, `format` |
 | `extract`      | Extract structured data via CSS selectors          | `url`, `extract` (field=selector\|attr)               |
+| `map`          | Discover URLs from sitemap.xml (robots Sitemap: + /sitemap.xml probe) | `url`                                |
 | `watch`        | Single-shot content change detection               | `url`, `selector`                                     |
 | `bulk_scrape`  | Scrape multiple URLs (max 5, sequential)           | `urls`, `tier`, `format`                              |
 
