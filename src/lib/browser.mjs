@@ -202,8 +202,17 @@ export {
   recordBrowserFailure as _recordBrowserFailure,
   recordBrowserSuccess as _recordBrowserSuccess,
   _isInfrastructureError,
-  _pendingLaunches,
 };
+
+// why: live-binding accessors — `export { _pendingLaunches }` snapshots the
+// primitive at import time, so tests (and anything else) mutating their local
+// copy never touched module state. Getter/setter keeps the counter real.
+export function _getPendingLaunches() {
+  return _pendingLaunches;
+}
+export function _setPendingLaunches(n) {
+  _pendingLaunches = n;
+}
 
 // ─── Warm-Browser Reuse Pool ────────────────────────────────────────────────
 // Source: Browserless keep-until grace timers, Crawlee browser retirement.

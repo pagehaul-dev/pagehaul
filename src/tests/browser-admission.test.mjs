@@ -10,7 +10,7 @@ import { join } from 'node:path';
 
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 
-let withBrowserAdmission, _pendingLaunches, canAdmitBrowser;
+let withBrowserAdmission, _getPendingLaunches, _setPendingLaunches, canAdmitBrowser;
 if (hasMockModule) {
   process.env.PAGEHAUL_AD_BLOCK_DISABLE = '1';
 
@@ -52,7 +52,11 @@ if (hasMockModule) {
 
   const mod = await import('../lib/browser.mjs');
   withBrowserAdmission = mod.withBrowserAdmission;
-  _pendingLaunches = mod._pendingLaunches;
+  // why: live-binding accessors, NOT the exported primitive — `export { _pendingLaunches }`
+  // snapshots a number at import time, so mutations never reached module state and
+  // every assertion in the old suite passed against a dead local copy (vacuous).
+  _getPendingLaunches = mod._getPendingLaunches;
+  _setPendingLaunches = mod._setPendingLaunches;
   canAdmitBrowser = mod.canAdmitBrowser;
 }
 
@@ -61,9 +65,7 @@ describe(
   { skip: !hasMockModule && 'requires --experimental-test-module-mocks' },
   () => {
     beforeEach(() => {
-      // Reset counter to 0 before each test
-      // _pendingLaunches is live-bound; drain any leftover reservations
-      while (_pendingLaunches > 0) _pendingLaunches--;
+      _setPendingLaunches(0);
     });
 
     it('fn bodies run serially — no interleaving', async () => {
@@ -80,9 +82,9 @@ describe(
       // Launch 5 concurrent admissions — each reserves then "launches" slowly
       const promises = Array.from({ length: 5 }, (_, i) =>
         withBrowserAdmission(async () => {
-          _pendingLaunches++;
+          _setPendingLaunches(_getPendingLaunches() + 1);
           await slow(`t${i}`, 20)();
-          _pendingLaunches--;
+          _setPendingLaunches(_getPendingLaunches() - 1);
         }),
       );
 
@@ -101,85 +103,124 @@ describe(
     });
 
     it('reservation is visible to every subsequent check', async () => {
+      // Real-contract note: the lock serializes ENTIRE fn bodies, so a queued fn
+      // never observes a prior fn's in-flight reservation (it's decremented
+      // before the lock releases). What CAN be asserted: (a) p1 sees its own
+      // reservation reflected in module state, (b) the counter is 0 once the
+      // lock passes to p2. The old `pending=1`-inside-p2 assertion only passed
+      // because the vacuous suite mutated a dead local copy.
       const visibilityLog = [];
 
       const p1 = withBrowserAdmission(async () => {
-        _pendingLaunches++;
-        visibilityLog.push(`after-reserve-1: pending=${_pendingLaunches}`);
+        _setPendingLaunches(_getPendingLaunches() + 1);
+        visibilityLog.push(`after-reserve-1: pending=${_getPendingLaunches()}`);
         // Hold the reservation for a bit
         await new Promise((r) => setTimeout(r, 30));
-        _pendingLaunches--;
+        _setPendingLaunches(_getPendingLaunches() - 1);
       });
 
       // Small delay to ensure p1 has entered the lock and reserved
       await new Promise((r) => setTimeout(r, 5));
+      assert.strictEqual(
+        _getPendingLaunches(),
+        1,
+        'reservation must be visible in module state while p1 holds the lock',
+      );
 
       const p2 = withBrowserAdmission(async () => {
-        visibilityLog.push(`inside-2: pending=${_pendingLaunches}`);
-        _pendingLaunches++;
-        await new Promise((r) => setTimeout(r, 10));
-        _pendingLaunches--;
+        visibilityLog.push(`inside-2: pending=${_getPendingLaunches()}`);
       });
 
       await Promise.all([p1, p2]);
 
-      // p2 should have seen p1's reservation
       const inside2 = visibilityLog.find((l) => l.startsWith('inside-2'));
       assert.ok(inside2, 'p2 entry logged');
-      assert.ok(inside2.includes('pending=1'), `p2 should see pending≥1 but got: ${inside2}`);
+      assert.ok(
+        inside2.includes('pending=0'),
+        `p2 must enter after p1 fully cleared its reservation — got: ${inside2}`,
+      );
     });
 
     it('_pendingLaunches returns to 0 after all reservations clear', async () => {
       const launches = Array.from({ length: 10 }, () =>
         withBrowserAdmission(async () => {
-          _pendingLaunches++;
+          _setPendingLaunches(_getPendingLaunches() + 1);
           // Simulate variable-length launch
           await new Promise((r) => setTimeout(r, Math.random() * 20 + 5));
-          _pendingLaunches--;
+          _setPendingLaunches(_getPendingLaunches() - 1);
         }),
       );
 
       await Promise.all(launches);
-      assert.strictEqual(_pendingLaunches, 0, 'all reservations cleared');
+      assert.strictEqual(_getPendingLaunches(), 0, 'all reservations cleared');
     });
 
     it('rejected fn does not leave stale reservation', async () => {
       const boom = new Error('launch failed');
 
+      // why: decrement in finally — mirrors browser.mjs's real launch path
+      // (line ~1019: _pendingLaunches-- in finally). Without it the simulated
+      // reservation leaks; the old suite couldn't see this because it mutated
+      // a dead local copy.
       const p1 = withBrowserAdmission(async () => {
-        _pendingLaunches++;
-        throw boom;
+        _setPendingLaunches(_getPendingLaunches() + 1);
+        try {
+          throw boom;
+        } finally {
+          _setPendingLaunches(_getPendingLaunches() - 1);
+        }
       }).catch(() => {}); // swallow — we test counter, not propagation
 
       const p2 = withBrowserAdmission(async () => {
         // This should still run after p1's lock releases
-        _pendingLaunches++;
-        await new Promise((r) => setTimeout(r, 5));
-        _pendingLaunches--;
+        _setPendingLaunches(_getPendingLaunches() + 1);
+        try {
+          await new Promise((r) => setTimeout(r, 5));
+        } finally {
+          _setPendingLaunches(_getPendingLaunches() - 1);
+        }
       });
 
       await Promise.all([p1, p2]);
-      assert.strictEqual(_pendingLaunches, 0, 'counter clean after error');
+      assert.strictEqual(_getPendingLaunches(), 0, 'counter clean after error');
     });
 
-    it('canAdmitBrowser reflects pending launches in RSS estimate', async () => {
-      // Reserve a slot — canAdmitBrowser should account for it
-      const p = withBrowserAdmission(async () => {
-        _pendingLaunches++;
-        // Hold while we check canAdmitBrowser
-        await new Promise((r) => setTimeout(r, 50));
-        _pendingLaunches--;
-      });
+    it('reservation flips canAdmitBrowser under memory pressure (non-vacuous)', async () => {
+      // THE reservation assertion: pending launches feed the RSS estimate
+      // (browser.mjs: _pendingLaunches × 300MB), which drives the pressure→critical
+      // state machine. A small totalMB makes the ratio deterministic regardless
+      // of the host's actual RSS. Deleting the reservation logic in browser.mjs
+      // keeps every old test green — this one is what fails.
+      // 300MB estimate ÷ 350MB total ≈ 86%+RSS → pressure; second call ≥95% → critical.
+      const totalMB = 350;
+      let release;
+      const p = withBrowserAdmission(
+        () =>
+          new Promise((resolve) => {
+            _setPendingLaunches(1); // 300MB estimate over 350MB budget
+            release = resolve;
+          }),
+      );
+      await new Promise((r) => setTimeout(r, 10));
 
-      // Small delay to let p enter the lock
-      await new Promise((r) => setTimeout(r, 5));
-
-      // canAdmitBrowser should see the reservation via _pendingLaunches
-      // (we just verify it doesn't throw — the RSS math includes _pendingLaunches)
-      const result = canAdmitBrowser(2765);
-      assert.strictEqual(typeof result, 'boolean', 'canAdmitBrowser returns boolean');
-
-      await p;
+      try {
+        assert.notStrictEqual(canAdmitBrowser(totalMB), undefined, 'sanity: returns boolean');
+        // First check at ≥90% enters 'pressure'; a following check at ≥95% becomes
+        // 'critical' and blocks. Both states derive from the reservation counter.
+        canAdmitBrowser(totalMB); // pressure entry (may still admit)
+        assert.strictEqual(
+          canAdmitBrowser(totalMB),
+          false,
+          'reservation counted in RSS estimate must block admission',
+        );
+      } finally {
+        release();
+        await p;
+      }
+      _setPendingLaunches(0);
+      // why: recover hysteresis for later tests — _memoryState is module-global;
+      // a huge totalMB drives the ratio ≤85% → back to 'normal'
+      canAdmitBrowser(1_000_000);
     });
   },
 );
