@@ -172,7 +172,7 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 | **Runtime deps**         | 8                                                                                                | 76                                 | 34                                                | 6                                                | 0 (binary)                           |
 | **Idle RAM**             | ~70-120MB                                                                                        | Cloud / GBs                        | 300MB+                                            | ~200MB+                                          | ~6MB                                 |
 | **License**              | MIT                                                                                              | AGPL-3.0                           | Apache-2.0                                        | BSD-3                                            | AGPL-3.0                             |
-| **Built-in MCP**         | ✅ [stdio](https://modelcontextprotocol.io)                                                      | ✅ SSE/HTTP                        | Manual server code                                | Add-on                                           | ✅ 6 tools                           |
+| **Built-in MCP**         | ✅ [stdio](https://modelcontextprotocol.io), 6 tools — verified against the installed bin (`tests/phase3-mcp-regression.mjs`, `scripts/pack-bin-smoke.mjs`) | ✅ SSE/HTTP                        | Manual server code                                | Add-on                                           | ✅ 6 tools                           |
 | **SSRF protection**      | ✅ Full                                                                                          | ❌                                 | ❌                                                | ❌                                               | ✅ Full                              |
 | **Built-in crawl**       | ✅ Best-first + priority scoring                                                                 | ✅                                 | ✅                                                | ❌ (manual)                                      | ✅                                   |
 | **Output formats**       | Markdown, HTML, JSON, Citation                                                                   | Markdown, HTML                     | Markdown, HTML                                    | Raw HTML, text, dict                             | Markdown, HTML                       |
@@ -267,7 +267,7 @@ Or from source (for development):
 | `scrape`       | Fetch a URL, return Markdown/HTML/JSON             | `url`, `tier`, `format`, `selector`                   |
 | `crawl`        | Best-first crawl from a seed URL (JSONL output)    | `url`, `depth`, `maxPages`, `delay`, `tier`, `format` |
 | `extract`      | Extract structured data via CSS selectors          | `url`, `extract` (field=selector\|attr)               |
-| `map`          | Discover URLs from sitemap.xml (robots Sitemap: + /sitemap.xml probe) | `url`                                |
+| `map`          | Discover URLs from sitemap.xml (robots `Sitemap:` + `/sitemap.xml` probe, per RFC 9309) | `url`                                |
 | `watch`        | Single-shot content change detection               | `url`, `selector`                                     |
 | `bulk_scrape`  | Scrape multiple URLs (max 5, sequential)           | `urls`, `tier`, `format`                              |
 
