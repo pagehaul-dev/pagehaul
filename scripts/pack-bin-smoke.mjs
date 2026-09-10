@@ -52,9 +52,12 @@ try {
   console.log(`bin-smoke: packed ${tarball}`);
 
   // 3. Install into temp prefix
+  // why: --prefer-offline/--no-audit/--no-fund — a cold registry can exceed the
+  // 120s execSync timeout on metadata+audit round-trips alone (observed campaign
+  // v3); these flags cut the network surface to the tarball's own deps.
   tmpDir = mkdtempSync(join(tmpdir(), "ph-smoke-"));
   run(
-    `npm i --prefix "${tmpDir}" --ignore-scripts --no-save "${join(SRC, tarball)}"`,
+    `npm i --prefix "${tmpDir}" --ignore-scripts --no-save --prefer-offline --no-audit --no-fund "${join(SRC, tarball)}"`,
     { label: "npm install tarball" },
   );
 
