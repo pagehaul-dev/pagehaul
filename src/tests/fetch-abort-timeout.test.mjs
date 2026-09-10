@@ -1,150 +1,96 @@
 // SPDX-License-Identifier: MIT
-// Tests that AbortError/TimeoutError from fetch is wrapped as PagehaulError(TIMEOUT_ERROR).
-// AbortSignal.timeout() in Node produces a DOMException with name="TimeoutError" (code=23),
-// not a standard AbortError. Tests cover both real shapes.
-import { describe, it } from 'node:test';
+// Family pin: every HTTP fetch impl wraps abort/timeout as PagehaulError(TIMEOUT_ERROR).
+// why sibling-parametrized: v3 campaign finding V1 — the light tier's wrap existed but
+// the ultralight/impit sibling never got it, because the pin test only called fetchLight.
+// A fix touching one fetch impl must pin ALL fetch impls or the family silently drifts.
+// Mock-free: a route that never responds exercises the REAL timeout error shape each
+// tier throws (undici DOMException for light, impit TimeoutError for ultralight) —
+// mock.module is unavailable on Node <24.17, so impit can't be stubbed portably.
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { createMockServer } from './helpers/mock-server.mjs';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const srcDir = path.join(__dirname, '..');
+// SEC-AUDIT: bypass SSRF validation for 127.0.0.1 mock server URLs (same as fetch-edge).
+process.env.PAGEHAUL_SSRF_BYPASS = '1';
 
-describe('fetchLight — AbortError/TimeoutError → TIMEOUT_ERROR wrapping', () => {
-  it('wraps TimeoutError (real AbortSignal.timeout shape) as PagehaulError', async () => {
-    const script = `
-const _realFetch = globalThis.fetch;
-globalThis.fetch = async () => {
-  const err = new DOMException('The operation timed out', 'TimeoutError');
-  throw err;
-};
+const { fetchLight, fetchUltraLight } = await import('../lib/fetch.mjs');
 
-const { fetchLight } = await import('./lib/fetch.mjs');
-try {
-  await fetchLight('https://httpbin.org/delay/999', { timeout: 1 });
-  process.stderr.write('NO_THROW\\n');
-  process.exit(1);
-} catch (err) {
-  if (err.code === 'TIMEOUT_ERROR' && err.name === 'PagehaulError') {
-    process.stdout.write('OK:' + err.fullMessage);
-  } else {
-    process.stderr.write('WRONG_ERROR:' + err.code + ':' + err.name + ':' + err.message + '\\n');
-    process.exit(1);
-  }
-} finally {
-  globalThis.fetch = _realFetch;
-}
-`;
-    const result = execFileSync('node', ['--input-type=module', '-e', script], {
-      cwd: srcDir,
-      env: { ...process.env, PAGEHAUL_SSRF_BYPASS: '1' },
-      timeout: 15000,
-    });
-    const output = result.toString();
-    assert.ok(output.startsWith('OK:'), `expected OK: output, got: ${output}`);
-    assert.ok(
-      output.includes('TIMEOUT_ERROR'),
-      `expected TIMEOUT_ERROR in message, got: ${output}`,
-    );
-    assert.ok(output.includes('timed out'), `expected "timed out" in message, got: ${output}`);
+let mock;
+
+before(async () => {
+  mock = await createMockServer({
+    routes: {
+      // Never responds — the socket stays open until the tier's timeout fires.
+      // why: a route that closes would race the timeout; a hang guarantees
+      // the abort path is what throws.
+      '/hang': () => {},
+      // Headers sent, body never arrives — pins the mid-body read wrap (trickle).
+      '/hang-body': (req, res) => {
+        res.writeHead(200, { 'content-type': 'text/html' });
+        // no res.end() — body reader awaits forever until timeout
+      },
+    },
   });
+});
 
-  it('wraps legacy AbortError name as PagehaulError', async () => {
-    const script = `
-const _realFetch = globalThis.fetch;
-globalThis.fetch = async () => {
-  const err = new Error('The operation was aborted');
-  err.name = 'AbortError';
-  throw err;
-};
+after(() => {
+  mock?.close();
+});
 
-const { fetchLight } = await import('./lib/fetch.mjs');
-try {
-  await fetchLight('https://httpbin.org/delay/999', { timeout: 1 });
-  process.stderr.write('NO_THROW\\n');
-  process.exit(1);
-} catch (err) {
-  if (err.code === 'TIMEOUT_ERROR' && err.name === 'PagehaulError') {
-    process.stdout.write('OK');
-  } else {
-    process.stderr.write('WRONG_ERROR:' + err.code + ':' + err.name + '\\n');
-    process.exit(1);
-  }
-} finally {
-  globalThis.fetch = _realFetch;
-}
-`;
-    const result = execFileSync('node', ['--input-type=module', '-e', script], {
-      cwd: srcDir,
-      env: { ...process.env, PAGEHAUL_SSRF_BYPASS: '1' },
-      timeout: 15000,
+describe('family: every fetch impl wraps abort/timeout as TIMEOUT_ERROR', () => {
+  // why loop over impls: this is the whole point — the light tier passing while
+  // ultralight leaks raw "Request timeout (N ms) exceeded" is exactly the V1 residue.
+  for (const impl of [
+    ['fetchLight', fetchLight],
+    ['fetchUltraLight', fetchUltraLight],
+  ]) {
+    const [name, fn] = impl;
+
+    it(`${name}: hang during connect → PagehaulError TIMEOUT_ERROR`, async () => {
+      await assert.rejects(
+        () => fn(mock.url + '/hang', { timeout: 300 }),
+        (err) => {
+          assert.equal(err.code, 'TIMEOUT_ERROR', `got name=${err.name} msg=${err.message}`);
+          assert.equal(err.name, 'PagehaulError');
+          assert.match(err.message, /timed out/i);
+          return true;
+        },
+      );
     });
-    assert.ok(result.toString().startsWith('OK'), `expected OK output, got: ${result.toString()}`);
-  });
 
-  it('wraps ABORT_ERR code (undici variant) as PagehaulError', async () => {
-    const script = `
-const _realFetch = globalThis.fetch;
-globalThis.fetch = async () => {
-  const err = new Error('fetch aborted');
-  err.code = 'ABORT_ERR';
-  throw err;
-};
-
-const { fetchLight } = await import('./lib/fetch.mjs');
-try {
-  await fetchLight('https://httpbin.org/delay/999', { timeout: 1 });
-  process.stderr.write('NO_THROW\\n');
-  process.exit(1);
-} catch (err) {
-  if (err.code === 'TIMEOUT_ERROR' && err.name === 'PagehaulError') {
-    process.stdout.write('OK');
-  } else {
-    process.stderr.write('WRONG_ERROR:' + err.code + ':' + err.name + '\\n');
-    process.exit(1);
-  }
-} finally {
-  globalThis.fetch = _realFetch;
-}
-`;
-    const result = execFileSync('node', ['--input-type=module', '-e', script], {
-      cwd: srcDir,
-      env: { ...process.env, PAGEHAUL_SSRF_BYPASS: '1' },
-      timeout: 15000,
+    it(`${name}: hang during body read → PagehaulError TIMEOUT_ERROR`, async () => {
+      await assert.rejects(
+        () => fn(mock.url + '/hang-body', { timeout: 300 }),
+        (err) => {
+          assert.equal(err.code, 'TIMEOUT_ERROR', `got name=${err.name} msg=${err.message}`);
+          assert.equal(err.name, 'PagehaulError');
+          return true;
+        },
+      );
     });
-    assert.ok(result.toString().startsWith('OK'), `expected OK output, got: ${result.toString()}`);
-  });
 
-  it('non-AbortError is NOT wrapped — rethrown as-is', async () => {
-    const script = `
-const _realFetch = globalThis.fetch;
-globalThis.fetch = async () => {
-  throw new Error('network down');
-};
-
-const { fetchLight } = await import('./lib/fetch.mjs');
-try {
-  await fetchLight('https://httpbin.org/get', { timeout: 5000 });
-  process.stderr.write('NO_THROW\\n');
-  process.exit(1);
-} catch (err) {
-  if (err.code === 'TIMEOUT_ERROR') {
-    process.stderr.write('WRONGLY_WRAPPED\\n');
-    process.exit(1);
-  }
-  process.stdout.write('OK:' + err.message);
-} finally {
-  globalThis.fetch = _realFetch;
-}
-`;
-    const result = execFileSync('node', ['--input-type=module', '-e', script], {
-      cwd: srcDir,
-      env: { ...process.env, PAGEHAUL_SSRF_BYPASS: '1' },
-      timeout: 15000,
+    it(`${name}: non-timeout network error is NOT wrapped as TIMEOUT_ERROR`, async () => {
+      // A server that accepts then instantly destroys the socket throws a
+      // connection-reset error — that must NOT be misclassified as a timeout.
+      const { createServer } = await import('node:net');
+      const evil = createServer((sock) => sock.destroy());
+      await new Promise((r) => evil.listen(0, '127.0.0.1', r));
+      const evilPort = evil.address().port;
+      try {
+        await assert.rejects(
+          () => fn(`http://127.0.0.1:${evilPort}/`, { timeout: 5000 }),
+          (err) => {
+            assert.notEqual(
+              err.code,
+              'TIMEOUT_ERROR',
+              'reset must not be misclassified as timeout',
+            );
+            return true;
+          },
+        );
+      } finally {
+        await new Promise((r) => evil.close(() => r()));
+      }
     });
-    const output = result.toString();
-    assert.ok(output.startsWith('OK:'), `expected OK: output, got: ${output}`);
-    assert.ok(output.includes('network down'), `expected original error message, got: ${output}`);
-  });
+  }
 });

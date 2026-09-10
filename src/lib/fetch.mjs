@@ -272,7 +272,21 @@ async function _fetchUltraLightImpl(url, options = {}) {
   // upstream adds DNS pinning or custom lookup support. See SECURITY.md § DNS Rebinding.
   const impit = _getImpitClient(opts);
 
-  const response = await followRedirects(url, (u) => impit.fetch(u));
+  // why V1: wrap impit's abort/timeout in TIMEOUT_ERROR — the light tier wraps
+  // its fetches; without this, tier 0 leaks impit's raw "Request timeout (N ms)
+  // exceeded" past the [CODE] message. Suggestion: contract AI agents parse.
+  let response;
+  try {
+    response = await followRedirects(url, (u) => impit.fetch(u));
+  } catch (err) {
+    if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
+      const timeout = Number(options.timeout) || 20000;
+      throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
+        cause: err,
+      });
+    }
+    throw err;
+  }
   // SEC: post-fetch DNS rebinding check — defense-in-depth. impit resolves DNS
   // independently (no custom resolver API), so a TOCTOU gap remains between
   // initial validateUrl and impit.connect(). This catches the final URL.
@@ -290,8 +304,20 @@ async function _fetchUltraLightImpl(url, options = {}) {
     }
     throw err;
   }
-  const body = await _readBodyWithLimit(response);
-  return body;
+  // why V1 (cont): body read inside try — same trickle-body rationale as the
+  // light tier's wrap; impit timeouts can fire mid-body too.
+  try {
+    const body = await _readBodyWithLimit(response);
+    return body;
+  } catch (err) {
+    if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
+      const timeout = Number(options.timeout) || 20000;
+      throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
+        cause: err,
+      });
+    }
+    throw err;
+  }
 }
 
 // ─── Client Hints (Tier 1 only) ─────────────────────────────────────────────
