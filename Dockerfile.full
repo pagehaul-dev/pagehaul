@@ -60,6 +60,11 @@ ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pagehaul/browsers
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
 RUN node node_modules/.bin/patchright-core install chromium
+# why V6: belt-and-braces — give launch a stable literal path to the installed binary
+# even if cache-scan detection ever regresses. ENV can't glob, so pin the symlink RUN
+# creates (the glob expands in /bin/sh — one chromium-<revision> dir exists post-install).
+RUN ln -sf /opt/pagehaul/browsers/chromium-*/chrome-linux64/chrome /usr/local/bin/pagehaul-chromium
+ENV CHROMIUM_PATH=/usr/local/bin/pagehaul-chromium
 
 COPY --from=builder /app/ ./src/
 
