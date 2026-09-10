@@ -40,10 +40,14 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys, no Docker
 **[Node.js](https://nodejs.org) ≥ 22.12.0 required**
 
 ```bash
+# Run directly — zero install
+npx -y pagehaul scrape https://example.com
+
+# Or install globally
 npm install -g pagehaul
 ```
 
-> **Pre-release:** the first npm release is pending — if that install 404s, install from source: `git clone https://github.com/pagehaul-dev/pagehaul.git && cd pagehaul/src && npm install && npm link`
+> **Pre-release:** the first npm release is pending — if either command 404s, install from source: `git clone https://github.com/pagehaul-dev/pagehaul.git && cd pagehaul/src && npm install && npm link`
 
 **MCP server** — add to your Claude Code or Cursor config:
 
