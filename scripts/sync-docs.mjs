@@ -58,6 +58,18 @@ const mode = process.argv[2] || "sync";
 const showDiff = mode === "--diff";
 const checkOnly = mode === "--check" || showDiff;
 
+// why: public clones have no .vault/ — there is nothing to sync or check.
+// Exiting 1 here bricked every commit on a clone (pre-commit hook) and
+// failed npm test (docs-drift canary). Absence is a clean no-op, not drift.
+if (checkOnly && !existsSync(resolve(ROOT, ".vault"))) {
+  process.stdout.write("no vault — nothing to check\n");
+  process.exit(0);
+}
+if (!existsSync(resolve(ROOT, ".vault"))) {
+  process.stderr.write("no .vault/ — nothing to sync (public clone?)\n");
+  process.exit(0);
+}
+
 let drifted = false;
 
 for (const [vaultKey, rootFile] of Object.entries(SYNC_MAP)) {
