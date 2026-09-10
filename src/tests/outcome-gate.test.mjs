@@ -114,6 +114,27 @@ management and integration with CI/CD pipelines.
     assert.strictEqual(result.ok, true, 'HTTP tier should not fire too-short on length alone');
   });
 
+  // ─── V3 family pin: every tier value that can reach the gate ────────────────
+  // why sibling-parametrized: v3 campaign finding V3 — zero existing cases passed
+  // tier:'auto', so the literal `tier === 'balanced' || tier === 'heavy'` check
+  // exempted auto-escalated browser scrapes from the length gate. A fix touching
+  // one tier's gating must pin ALL tier values or the family silently drifts.
+  describe('Rule 4 family: short payload is gated for every browser-resident tier', () => {
+    for (const tier of ['balanced', 'heavy', 'auto']) {
+      it(`too-short fires for tier='${tier}'`, () => {
+        const result = assessFinalOutput('Hi', { tier });
+        assert.strictEqual(result.ok, false, `tier='${tier}' must gate short output`);
+        assert.strictEqual(result.reason, 'too-short');
+      });
+    }
+    for (const tier of ['ultralight', 'light']) {
+      it(`too-short does NOT fire for tier='${tier}' (detector-leads rule)`, () => {
+        const result = assessFinalOutput('Hi', { tier });
+        assert.strictEqual(result.ok, true, `HTTP tier '${tier}' is length-exempt`);
+      });
+    }
+  });
+
   it('detects captcha markers with structural poverty', () => {
     const captcha =
       'Please complete the captcha to verify you are human. CAPTCHA verification required.';
