@@ -85,9 +85,15 @@ const DISPLAY_NAMES = {
 const VERSION_TIMEOUT = 2000;
 
 // ─── Patchright cache detection ────────────────────────────────────────────────
-// patchright downloads browsers to ~/.cache/ms-playwright/<browser>-<revision>/
+// patchright downloads browsers to the Playwright browsers path, defaulting to
+// ~/.cache/ms-playwright/<browser>-<revision>/. PLAYWRIGHT_BROWSERS_PATH overrides
+// the default (Dockerfile.full sets /opt/pagehaul/browsers) — without honoring it,
+// detection misses every browser installed in a container.
 // headless: "shell" requires chromium_headless_shell binary specifically
-const _PATCHRIGHT_CACHE_DIR = join(homedir(), '.cache', 'ms-playwright');
+// why V6: lazy getter — env must be readable at detection time, and tests need to
+// vary it between calls without re-importing the module.
+const _PATCHRIGHT_CACHE_DIR = () =>
+  process.env.PLAYWRIGHT_BROWSERS_PATH || join(homedir(), '.cache', 'ms-playwright');
 const _PATCHRIGHT_BROWSERS = [
   {
     dirPattern: /^chromium_headless_shell-(\d+)$/,
@@ -237,14 +243,15 @@ export function detectBrowsers() {
   // Alphabetical readdir order means chromium-XXXX sorts before chromium_headless_shell-XXXX,
   // so a single pass would always pick the heavier full binary — two passes fix this.
   try {
-    const cacheEntries = fs.readdirSync(_PATCHRIGHT_CACHE_DIR);
+    const cacheDir = _PATCHRIGHT_CACHE_DIR();
+    const cacheEntries = fs.readdirSync(cacheDir);
     const matched = new Set(); // track matched entries to skip in pass 2
     // Pass 1: headless_shell (preferred — lighter RAM footprint)
     for (const entry of cacheEntries) {
       const cfg = _PATCHRIGHT_BROWSERS[0]; // chromium_headless_shell
       if (!cfg.dirPattern.test(entry)) continue;
       if (seen.has(cfg.id)) continue;
-      const binPath = join(_PATCHRIGHT_CACHE_DIR, entry, cfg.binaryRel);
+      const binPath = join(cacheDir, entry, cfg.binaryRel);
       if (!fs.existsSync(binPath)) continue;
       const version = probeVersion(binPath);
       results.push({
@@ -266,7 +273,7 @@ export function detectBrowsers() {
         const cfg = _PATCHRIGHT_BROWSERS[i];
         if (!cfg.dirPattern.test(entry)) continue;
         if (seen.has(cfg.id)) break;
-        const binPath = join(_PATCHRIGHT_CACHE_DIR, entry, cfg.binaryRel);
+        const binPath = join(cacheDir, entry, cfg.binaryRel);
         if (!fs.existsSync(binPath)) continue;
         const version = probeVersion(binPath);
         results.push({
