@@ -409,5 +409,15 @@ export function assessFinalOutput(output, opts = {}) {
     return { ok: false, reason: 'too-short' };
   }
 
+  // Rule 5: NO-PROSE output is never content at ANY tier (V2b — imdb rows).
+  // imdb serves plain fetch a 202 with an empty body: 0 raw chars convert to
+  // '# \n\n' and escaped at explicit HTTP tiers via the detector-leads
+  // exemption. Heading markers stripped + whitespace collapsed → zero means
+  // the page has no prose AT ALL (only a title survived). A 2-char 'OK' status
+  // page still passes — there are words, just few.
+  if (!selector && payload.replace(/^#+\s*/gm, '').replace(/\s+/g, '').length === 0) {
+    return { ok: false, reason: 'too-short' };
+  }
+
   return { ok: true, reason: null };
 }

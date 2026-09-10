@@ -61,6 +61,16 @@ const _SOFT_BLOCK_PATTERNS = [
   /enable\s+javascript\s+and\s+cookies/i,
   /ddos\s+protection/i,
   /bot\s+management/i,
+  // why V2: modern challenge vocabulary (v3 campaign — 9 of 16 fail-product rows).
+  // Each entry is a verified marker from a recorded live failure:
+  // fixtures/challenges/ — pin tests replay these exact shapes.
+  /prove\s+your\s+humanity/i, // reddit interstitial (892 chars, exit 0)
+  /blocked\s+by\s+network\s+security/i, // old.reddit block page (353 chars, exit 0)
+  /awsWafCookieDomainList/i, // AWS WAF JS challenge stub (imdb)
+  /gokuProps/i, // AWS WAF challenge payload (imdb) — AWS's internal framework name
+  /challenge-container/i, // AWS WAF challenge DOM root (imdb)
+  /you've\s+been\s+blocked/i, // generic block-notice copy (old.reddit family)
+  /complete\s+the\s+challenge\s+below/i, // challenge-page CTA copy family
 ];
 
 /**
