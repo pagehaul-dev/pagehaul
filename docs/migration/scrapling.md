@@ -35,7 +35,7 @@
 | `url_filter` parameter | `--crawl-depth`, same-domain scoping | Less flexible than scrapling's URL filtering |
 | `block_images`/`block_ads` | Readability strips ads + 16k-domain blocklist (`ad-blocklist.mjs`) | pagehaul strips ads at extraction level; no network-level image blocking |
 | `prompt_injection_protection` | `--format=markdown` | pagehaul's Readability strips scripts/ads by design |
-| Cloudflare bypass (Turnstile) | `--tier=heavy` + impit | pagehaul's browser tier handles some WAFs; no Turnstile solver |
+| Cloudflare bypass (Turnstile) | `--tier=heavy` + impit | pagehaul's browser tier + `--solve-cf` handles Cloudflare challenges |
 | Pause/resume | `--crawl-depth` with checkpoint | pagehaul supports `--checkpoint` for periodic crawl state saves, but not per-URL pause/resume like scrapling's Spider framework |
 | `--allowed-host` SSRF | Full SSRF (`ssrf.mjs`) | pagehaul blocks private IPs, cloud metadata, DNS rebinding |
 
@@ -171,7 +171,7 @@ pagehaul scrape https://protected.example.com --tier=heavy
 Be honest — scrapling has unique, high-value features:
 
 1. **Adaptive element tracking** — scrapling's killer feature. CSS selectors that survive site redesigns via SQLite fingerprint matching. pagehaul's fixed selectors break on redesign. This is the #1 maintenance burden for production scrapers, and scrapling solves it.
-2. **Cloudflare Turnstile solver** — Built-in bypass for Cloudflare's challenge page. pagehaul's browser tier can handle some Cloudflare sites, but has no Turnstile-specific solver.
+2. **Cloudflare Turnstile solver** — Built-in bypass for Cloudflare's challenge page. pagehaul's browser tier can handle some Cloudflare sites, but has a Turnstile solver (`--solve-cf`, `turnstile.mjs`) — scrapling's is more battle-tested.
 3. **TLS fingerprint impersonation** — curl_cffi impersonates real browser TLS fingerprints at the C level. pagehaul's impit (Rust) does similar HTTP-level impersonation, but scrapling's is more battle-tested.
 4. **Auto ad-blocking** — scrapling blocks ~3,500 domains at network level. pagehaul has a 16k-domain blocklist (`ad-blocklist.mjs`) and Readability strips ads at extraction level — different approach, broader coverage.
 5. **Spider framework** — scrapling's Spider class handles distributed crawling with pause/resume. pagehaul's crawl mode is single-process, supports `--checkpoint` for crawl state saves.

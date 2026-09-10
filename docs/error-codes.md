@@ -21,7 +21,10 @@
 | `EXTRACTION_FAILED` | No | Check the --extract spec format and selectors |
 | `PATH_TRAVERSAL` | No | Use a path within the current or home directory |
 | `MISSING_FIELD` | No | Provide the required parameter |
-| `FORMAT_INVALID` | No | Use one of: markdown, html, json, citation |
+| `FORMAT_INVALID` | No | Use one of: markdown, html, json, citation, jsonl |
+| `TIMEOUT_ERROR` | Yes | Increase --timeout or try a simpler page |
+| `CONTENT_BLOCKED` | Yes | Site served a challenge/login page — try --tier=balanced or a different URL |
+| `CONTENT_TOO_SHORT` | No | Converted output is nearly empty — the page may require JS rendering (--tier=balanced) |
 | `HEADER_INVALID` | No | Use valid ASCII header names without CRLF characters |
 | `DNS_LOOKUP_FAILED` | Yes | Check the URL spelling and network connectivity |
 | `BROWSER_POOL_EXHAUSTED` | Yes | Install Chromium: `npx patchright install chromium` |
@@ -71,8 +74,8 @@
 ## Retry Strategy for AI Agents
 
 1. **Check `code` first** — not all errors are retriable
-2. **`isRetriable: true`** → safe to retry with same or different tier
-3. **`isRetriable: false`** → fix input before retrying (bad URL, bad tier, bad spec)
+2. **Transient codes** (`NETWORK_ERROR`, `DNS_LOOKUP_FAILED`, `TIMEOUT_ERROR`, `BROWSER_TIMEOUT`, `BROWSER_CRASH`) → safe to retry with the same or a different tier
+3. **Input-error codes** (`INVALID_URL`, `INVALID_TIER`, `INVALID_FORMAT`, `INVALID_SPEC`, `SSRF_BLOCKED`) → fix the input before retrying
 4. **`BROWSER_TIMEOUT`/`BROWSER_CRASH`** → retry with HTTP tier (ultralight/light)
 5. **`WAF_BLOCKED`** → try a higher tier or different proxy
 6. **`TIER_EXCEEDED`** → all tiers failed, page may be inaccessible

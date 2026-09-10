@@ -88,8 +88,9 @@ Fetch a URL and return its content as Markdown, HTML, or JSON. Handles anti-bot 
 |-----------|------|---------|-------------|
 | `url` | string | *required* | URL to scrape (`http://` or `https://`) |
 | `tier` | string | `"auto"` | `auto`, `ultralight`, `light`, `balanced`, `heavy` |
-| `format` | string | `"markdown"` | `markdown`, `html`, `json` |
+| `format` | string | `"markdown"` | `markdown`, `html`, `json`, `citation`, `jsonl` |
 | `selector` | string | — | CSS selector to scope extraction (e.g., `"article"`, `".main-content"`) |
+| `timeout` | number | `15000` | Per-request timeout in ms (100ms floor, 120s max) |
 
 **Output:** Content in the requested format, wrapped in framing delimiters to prevent prompt injection.
 
@@ -108,6 +109,8 @@ Best-first crawl starting from a seed URL. Returns pages with depth and discover
 | `tierHint` | object | — | Domain→tier mapping (e.g., `{"example.com":"balanced"}`) |
 | `throttle` | number | `0` | Per-domain delay between requests (ms) |
 | `maxConcurrent` | number | `3` | Max parallel requests across domains (capped at 10) |
+| `tier` | string | — | Tier cap for all crawl pages: `ultralight`, `light`, `balanced`, `heavy` (default uncapped; invalid names throw `INVALID_TIER`) |
+| `timeout` | number | `15000` | Per-page fetch timeout in ms (100ms floor, 120s max) |
 
 **Output:** Array of page objects with `url`, `depth`, and `links` fields.
 
@@ -118,9 +121,9 @@ Extract structured data from a URL using CSS selectors.
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `url` | string | *required* | URL to extract data from |
-| `spec` | string | *required* | Extraction spec in `field=selector\|attr` format, comma-separated |
+| `spec` | string | *required* | Extraction spec in `field=selector\|attr` format, comma-separated (`spec`, `preset`, or `llmPrompt` — one required) |
 | `preset` | string | — | Named preset: `"article"`, `"product"`, or `"metadata"`. Overrides `spec` if provided |
-| `llmExtract` | boolean | `false` | Enable LLM extraction fallback when CSS selectors match nothing (requires `PAGEHAUL_LLM_KEY`) |
+| `llmPrompt` | string | — | Natural-language extraction prompt (requires `PAGEHAUL_LLM_KEY`). When provided, extracts via LLM instead of CSS selectors |
 
 **Example spec:** `"title=h1|text,price=.price|text,link=a|href"`
 
@@ -145,7 +148,7 @@ Monitor a URL for content changes. Single-shot check — returns change detectio
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
 | `url` | string | *required* | URL to monitor |
-| `interval` | number | `300000` | Poll interval in ms (for CLI/HTTP loop, not MCP) |
+| `format` | string | `"markdown"` | Content format for hashing: `markdown`, `html`, `json` |
 | `selector` | string | — | CSS selector to scope content |
 
 **Output:** `{ changed: boolean, hash: string, previousHash: string|null, diff?: string, timestamp: string }`

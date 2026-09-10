@@ -19,7 +19,7 @@ mkdir -p ~/.scrape && cp scrape.config.json.example ~/.scrape/config.json
 | `proxy`       | `null`       | Proxy URL: `http://host:port` or `socks5://host:port`            |
 | `concurrency` | `1`          | Max parallel scrapes in batch mode                               |
 | `tierCap`     | `null`       | Maximum tier for auto mode (e.g., `"balanced"` skips heavy)      |
-| `noCache`     | `false`      | Disable disk cache                                               |
+| `noCache`     | `false`      | Disable in-memory cache                                               |
 | `noRateLimit` | `false`      | Disable rate limiting between scrapes                            |
 | `verbose`     | `false`      | Verbose output                                                   |
 | `quiet`       | `false`      | Suppress non-error output                                        |
@@ -72,7 +72,7 @@ All environment variables recognized by pagehaul:
 | `PAGEHAUL_COOKIE_JAR_ENABLE` | `1` | Set to `0` to disable the light-tier cookie jar (recommended for multi-user servers) |
 | `PAGEHAUL_SSRF_BYPASS` | — | For development/testing only. Disables SSRF validation. Never use in production. |
 | `PAGEHAUL_AD_BLOCK_DISABLE` | — | Set to `1` to disable the 16k domain ad-blocklist. |
-| `PAGEHAUL_CACHE_DISABLE` | — | Set to `1` to disable the disk cache. Useful for multi-user servers where cached content from one user could leak to another. |
+| `PAGEHAUL_CACHE_DISABLE` | — | Set to `1` to disable the in-memory cache. Useful for multi-user servers where cached content from one user could leak to another. |
 | `PAGEHAUL_DNS_OVER_HTTPS` | — | Set to `1` to enable DNS-over-HTTPS resolution via Cloudflare (1.1.1.1). All resolved addresses pass through SSRF validation. |
 | `CHROMIUM_PATH` | auto | Override auto-detected Chromium/Chrome binary path |
 | `PUPPETEER_EXECUTABLE_PATH` | — | Alternative Chromium path (Puppeteer compat) |

@@ -57,14 +57,14 @@ Crawl4AI requires a separate pip install for MCP. pagehaul's MCP is built-in:
 {
   "mcpServers": {
     "pagehaul": {
-      "command": "pagehaul",
-      "args": ["serve"]
+      "command": "pagehaul-mcp",
+      "args": []
     }
   }
 }
 ```
 
-Four tools available: `scrape`, `crawl`, `extract`, `map`. All over stdio, zero config.
+Six tools available: `scrape`, `crawl`, `extract`, `map`, `watch`, `bulk_scrape`. All over stdio, zero config.
 
 ### LLM Extraction
 

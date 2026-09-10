@@ -39,10 +39,12 @@ Or from a local install:
 
 | Tool | What it does | Key parameters |
 |------|-------------|----------------|
-| `scrape` | Fetch URL → Markdown/HTML/JSON | `url`, `tier`, `format`, `selector` |
-| `crawl` | BFS crawl from seed URL | `url`, `maxDepth`, `maxPages`, `delay`, `checkRobots`, `checkpoint`, `tierHint`, `throttle`, `maxConcurrent` |
-| `extract` | CSS selector extraction → JSON | `url`, `spec` |
+| `scrape` | Fetch URL → Markdown/HTML/JSON/citation | `url`, `tier`, `format`, `selector`, `timeout` |
+| `crawl` | Best-first crawl from seed URL | `url`, `maxDepth`, `maxPages`, `delay`, `checkRobots`, `checkpoint`, `tierHint`, `throttle`, `maxConcurrent`, `tier`, `timeout` |
+| `extract` | CSS selector extraction → JSON | `url`, `spec`, `preset`, `llmPrompt` |
 | `map` | Get sitemap URLs | `url` |
+| `watch` | Single-shot change detection with hash diff | `url`, `selector`, `format` |
+| `bulk_scrape` | Scrape up to 5 URLs sequentially | `urls`, `tier`, `format` |
 
 ### Crawl tool parameters
 
@@ -56,7 +58,9 @@ Or from a local install:
 | `checkpoint` | boolean | false | Enable checkpoint saves (resume on restart) |
 | `tierHint` | object | — | Domain→tier mapping, e.g. `{"example.com":"balanced","*":"ultralight"}` |
 | `throttle` | number | 0 | Per-domain delay between crawl requests in ms |
-| `maxConcurrent` | number | 3 | Max parallel crawl requests across domains (capped at 10) |
+| `maxConcurrent` | number | 3 |
+| `tier` | string | — | Tier cap for all pages (default uncapped) |
+| `timeout` | number | 15000 | Per-page fetch timeout in ms (100ms floor, 120s max) | Max parallel crawl requests across domains (capped at 10) |
 
 ## Step 2: Use it
 

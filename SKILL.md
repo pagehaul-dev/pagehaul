@@ -7,7 +7,7 @@ description: >
   change monitoring, and bulk scraping.
   Triggers on: scrape, crawl, extract, map, watch, bulk, fetch url, read website,
   parse page, get content, crawl site, sitemap, web data, parse html, monitor.
-version: 0.2.0
+version: 0.1.0
 tags: [scraping, web, extraction, crawl, mcp, local, ssrf-protected, watch, bulk]
 platforms: [CLAUDE_CODE, CURSOR, CODEX_CLI]
 permissions: [network]
@@ -44,15 +44,16 @@ All output is SSRF-protected (internal/private IPs blocked) and framed as untrus
 Scrape a single URL. Returns Markdown (default), HTML, or JSON.
 
 ```
-scrape(url, tier?, format?, selector?)
+scrape(url, tier?, format?, selector?, timeout?)
 ```
 
 | Param | Values | Default | Notes |
 |-------|--------|---------|-------|
 | `url` | string | *required* | http:// or https:// |
 | `tier` | `auto` · `ultralight` · `light` · `balanced` · `heavy` | `auto` | `auto` escalates on quality failure |
-| `format` | `markdown` · `html` · `json` | `markdown` | |
+| `format` | `markdown` · `html` · `json` · `citation` · `jsonl` | `markdown` | |
 | `selector` | CSS selector | — | Scope to one element, e.g. `"article"`, `".price"` |
+| `timeout` | number (ms) | `15000` | Per-request timeout (100ms floor, 120s max) |
 
 **Output:** `content` (framed text), `_meta: { tier, format, waf }`.
 
@@ -88,9 +89,9 @@ extract(url, spec | preset)
 | `url` | string | *required* | |
 | `spec` | `field=selector\|attr` comma-separated | — | e.g. `"title=h1\|text,price=.price\|text"` |
 | `preset` | `article` · `product` · `metadata` | — | Overrides `spec` if provided |
-| `llmExtract` | `true` · `false` | `false` | Enable LLM fallback when CSS matches nothing (requires `PAGEHAUL_LLM_KEY`) |
+| `llmPrompt` | string | — | Natural-language extraction prompt (requires `PAGEHAUL_LLM_KEY`); replaces spec entirely |
 
-**At least one of `spec` or `preset` is required.** If neither is provided, the tool returns an error.
+**At least one of `spec`, `preset`, or `llmPrompt` is required.** If none is provided, the tool returns an error.
 
 **Spec format:** `fieldName=cssSelector|attribute`. Use `text` as attribute for inner text. Comma-separate multiple fields. For LLM extraction, use `|llm:<prompt>` instead of `|attr` — e.g. `"summary=body|llm:summarize in 2 sentences"`. LLM prompts are forwarded as JSON Schema descriptions for higher accuracy.
 
@@ -114,7 +115,7 @@ extract(url, spec | preset)
 Crawl multiple pages starting from a seed URL. Returns JSON array of `{url, depth, links}`.
 
 ```
-crawl(url, maxDepth?, maxPages?, delay?, checkRobots?, throttle?, maxConcurrent?, tierHint?, checkpoint?)
+crawl(url, maxDepth?, maxPages?, delay?, checkRobots?, throttle?, maxConcurrent?, tierHint?, checkpoint?, tier?, timeout?)
 ```
 
 | Param | Default | Notes |
@@ -128,6 +129,8 @@ crawl(url, maxDepth?, maxPages?, delay?, checkRobots?, throttle?, maxConcurrent?
 | `maxConcurrent` | `3` | Parallel requests across domains (max: 10) |
 | `tierHint` | — | `{"example.com":"balanced","*":"ultralight"}` per-domain tier override |
 | `checkpoint` | `false` | Save progress for resume on restart |
+| `tier` | `ultralight` · `light` · `balanced` · `heavy` | — | Tier cap for ALL pages (fail-closed on invalid names; default uncapped) |
+| `timeout` | number (ms) | `15000` | Per-page fetch timeout (100ms floor, 120s max) |
 
 **Output:** Array of `{url, depth, links}` — max 50 results or 10MB, whichever hits first.
 
@@ -167,13 +170,14 @@ map(url)
 Single-shot content change detection. Fetches a URL, hashes the content, and compares against a previous hash. Returns whether the content changed and an optional diff.
 
 ```
-watch(url, selector?)
+watch(url, selector?, format?)
 ```
 
 | Param | Values | Default | Notes |
 |-------|--------|---------|-------|
 | `url` | string | *required* | URL to monitor |
 | `selector` | CSS selector | — | Scope to one element for targeted change detection |
+| `format` | `markdown` · `html` · `json` | `markdown` | Content format for hashing |
 
 **Output:** `{ changed: boolean, hash: string, previousHash: string|null, diff?: string, timestamp: string }`
 

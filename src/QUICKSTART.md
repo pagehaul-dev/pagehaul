@@ -14,13 +14,16 @@ pkg install nodejs -y
 
 ## Step 2: Install pagehaul
 
+pagehaul is not yet published to npm. Install from the repository:
+
 ```bash
-npm install -g pagehaul
+git clone <repository-url> pagehaul
+cd pagehaul/src && npm install && npm link
 ```
 
-On Termux, use `pkg install nodejs -y` first if you haven't already. The `pagehaul` command is available immediately after install.
+On Termux, use `pkg install nodejs -y` first if you haven't already. The `pagehaul` command is available immediately after `npm link`.
 
-## Step 4: Your first scrape
+## Step 3: Your first scrape
 
 Type this. You'll get the page content as clean text, right in your terminal:
 

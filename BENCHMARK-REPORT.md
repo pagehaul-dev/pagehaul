@@ -288,7 +288,7 @@ pagehaul's 2.4× latency gap vs scrapling is partly inherent (Node.js fetch vs c
 | C8 | "balanced 8-15s" | ⚠️ UNVERIFIED | No Chromium in test env |
 | C9 | "heavy 15-45s" | ⚠️ UNVERIFIED | No Chromium in test env |
 | C10 | "8 runtime dependencies" | ✅ PASS | Verified in package.json |
-| C11 | "~1,180 tests" | ✅ PASS | ~1,180 it() calls |
+| C11 | "~1,180 tests" | ✅ PASS (snapshot) | ~1,180 it() calls at benchmark time (2026-08) — suite has since grown to ~1,400 |
 
 ---
 
@@ -299,7 +299,6 @@ pagehaul's 2.4× latency gap vs scrapling is partly inherent (Node.js fetch vs c
 | Tool | Purpose |
 |------|---------|
 | `benchmark/harness.mjs` | Node.js measurement: child-process isolation, wait4/rss, n=7 MAD |
-| `benchmark/harness.py` | Python measurement: os.wait4 for peak RSS |
 | `benchmark/run-pagehaul.mjs` | pagehaul tier×URL matrix runner |
 | `benchmark/run-competitor-phase1.mjs` | scrapling Fetcher + edge cases runner |
 | `benchmark/run-competitor-phase23.mjs` | scrapling crawl (manual BFS) + formats runner |
