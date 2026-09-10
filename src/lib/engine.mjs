@@ -400,7 +400,12 @@ export function assessFinalOutput(output, opts = {}) {
 
   // Rule 4: browser tier + payload length < 50 → too-short
   // Length NEVER fires alone — HTTP tiers are exempt (detector-leads rule)
-  if ((tier === 'balanced' || tier === 'heavy') && payload.length < 50 && !selector) {
+  // why V3: 'auto' must be gated as browser-strict — autoEscalate may have
+  // escalated to balanced/heavy and returned a near-empty browser render, which
+  // the literal tier check exempted (reuters/etsy: 12-15 chars, exit 0).
+  const resolvedTier =
+    tier === 'balanced' || tier === 'heavy' || tier === 'auto' ? 'browser' : 'http';
+  if (resolvedTier === 'browser' && payload.length < 50 && !selector) {
     return { ok: false, reason: 'too-short' };
   }
 
