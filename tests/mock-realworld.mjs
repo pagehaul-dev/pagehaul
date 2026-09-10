@@ -93,6 +93,26 @@ function respond(res, status, contentType, body) {
 
 const ROUTES = {
   "/static": (req, res) => respond(res, 200, "text/html", GOLDEN_HTML),
+  // why: deterministic robots oracle — google/facebook robots.txt fetch fails on
+  // this WSL2 box (Node fetch ETIMEDOUT), so --check-robots enforcement can
+  // only be verified against a fixture we control. Disallows /static.
+  "/robots.txt": (req, res) =>
+    respond(res, 200, "text/plain", "User-agent: *\nDisallow: /static\n"),
+  // why: deterministic sitemap oracle — external sitemap fetches ride the raw
+  // Node fetch path (robots.mjs) which fails on this WSL2 box (V4 finding), so
+  // map/MCP-map tests need a fixture we control.
+  "/sitemap.xml": (req, res) =>
+    respond(
+      res,
+      200,
+      "application/xml",
+      `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+<url><loc>http://127.0.0.1:18932/static</loc></url>
+<url><loc>http://127.0.0.1:18932/about</loc></url>
+<url><loc>http://127.0.0.1:18932/docs</loc></url>
+</urlset>`,
+    ),
   // Phase 3: small valid pages reachable from GOLDEN_HTML links so crawls/checkpoints
   // have real internal targets (about/docs/relative-link would otherwise all 404).
   "/about": (req, res) =>

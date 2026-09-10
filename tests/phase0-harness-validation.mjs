@@ -151,7 +151,10 @@ export const tests = [
       "--tier=ultralight",
     ],
     env: ENV,
-    expect: { minChars: 1 }, // informational: does login-wall content get flagged?
+    // why: v2 oracle (minChars:1) contradicted the test's own name — it demanded
+    // login-wall content be EMITTED. The product correctly outcome-gates it:
+    // [CONTENT_BLOCKED] + exit 1 (verified phase0 v3 run). Oracle now asserts that.
+    expect: { exitFail: true, codes: ["CONTENT_BLOCKED"] },
   },
   {
     // why (council v3): --timeout=50 must clamp to the 100ms floor and fire

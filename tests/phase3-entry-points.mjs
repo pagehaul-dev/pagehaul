@@ -43,9 +43,9 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `PAGEHAUL_PORT=18942 $BIN serve >/dev/null 2>&1 & SVPID=$!; sleep 2; curl -s -m 60 "http://127.0.0.1:18942/scrape?url=https%3A%2F%2Fhttpbin.org%2Fhtml&format=json" > /tmp/ph3-scrape.json; EC=$?; kill $SVPID 2>/dev/null; wait $SVPID 2>/dev/null; node -e "JSON.parse(require('fs').readFileSync('/tmp/ph3-scrape.json','utf8'))" && exit $EC; exit 1`,
+      `PAGEHAUL_PORT=18942 $BIN serve >/dev/null 2>&1 & SVPID=$!; sleep 2; curl -s -m 60 "http://127.0.0.1:18942/scrape?url=https%3A%2F%2Fhttpbin.org%2Fhtml&format=json" > /tmp/ph3-scrape.json; EC=$?; kill $SVPID 2>/dev/null; wait $SVPID 2>/dev/null; node -e "JSON.parse(require('fs').readFileSync('/tmp/ph3-scrape.json','utf8'))" && echo json_ok && exit $EC; exit 1`,
     ],
-    expect: { minChars: 50 },
+    expect: { substrings: ["json_ok"] },
   },
   // ---- remaining endpoints ----
   {
@@ -56,10 +56,10 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `PAGEHAUL_PORT=18943 NODE_ENV='' PAGEHAUL_SSRF_BYPASS=1 $BIN serve >/dev/null 2>&1 & SVPID=$!; sleep 2; curl -s -m 90 "http://127.0.0.1:18943/crawl?url=http%3A%2F%2F127.0.0.1%3A18932%2Fstatic&maxPages=3&depth=1" > /tmp/ph3-crawl.out; EC=$?; kill $SVPID 2>/dev/null; wait $SVPID 2>/dev/null; exit $EC`,
+      `PAGEHAUL_PORT=18943 NODE_ENV='' PAGEHAUL_SSRF_BYPASS=1 $BIN serve >/dev/null 2>&1 & SVPID=$!; sleep 2; curl -s -m 90 "http://127.0.0.1:18943/crawl?url=http%3A%2F%2F127.0.0.1%3A18932%2Fstatic&maxPages=3&depth=1" > /tmp/ph3-crawl.out; EC=$?; kill $SVPID 2>/dev/null; wait $SVPID 2>/dev/null; test -s /tmp/ph3-crawl.out && echo crawl_ok && exit $EC; exit 1`,
     ],
     env: MOCKENV,
-    expect: { minChars: 50 },
+    expect: { substrings: ["crawl_ok"] },
   },
   {
     name: "HTTP: /extract returns JSON (wikipedia h1)",
@@ -69,21 +69,29 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `PAGEHAUL_PORT=18944 $BIN serve >/dev/null 2>&1 & SVPID=$!; sleep 2; curl -s -m 60 "http://127.0.0.1:18944/extract?url=https%3A%2F%2Fen.wikipedia.org%2Fwiki%2FWeb_scraping&fields=title%3Dh1%7Ctext" > /tmp/ph3-extract.json; EC=$?; kill $SVPID 2>/dev/null; wait $SVPID 2>/dev/null; node -e "const d=JSON.parse(require('fs').readFileSync('/tmp/ph3-extract.json','utf8')); if(!d.title&&!d.data?.title) process.exit(1)" && exit $EC; exit 1`,
+      // why extract= not fields=: the HTTP /extract endpoint takes ?extract=
+      // (serve-handlers.mjs:325); `fields` is the MCP tool's param. v2 test used
+      // the wrong name and got a clean 400 — oracle bug, not product.
+      // why content.fields: the HTTP /extract envelope is {ok, content:{fields:
+      // {title:{value,...}}}} — probe the real shape, not a guessed d.title.
+      `PAGEHAUL_PORT=18944 $BIN serve >/dev/null 2>&1 & SVPID=$!; sleep 2; curl -s -m 60 "http://127.0.0.1:18944/extract?url=https%3A%2F%2Fen.wikipedia.org%2Fwiki%2FWeb_scraping&extract=title%3Dh1%7Ctext" > /tmp/ph3-extract.json; EC=$?; kill $SVPID 2>/dev/null; wait $SVPID 2>/dev/null; node -e "const d=JSON.parse(require('fs').readFileSync('/tmp/ph3-extract.json','utf8')); if(!d.content?.fields?.title?.value) process.exit(1)" && echo extract_ok && exit $EC; exit 1`,
     ],
-    expect: { minChars: 20 },
+    expect: { substrings: ["extract_ok"] },
   },
   {
-    name: "HTTP: /map sitemap (exact URL nasa)",
+    // why mock fixture: external sitemap fetch rides the raw Node fetch path
+    // (robots.mjs) that fails on this box (V4). Mock serves a 3-URL sitemap.
+    name: "HTTP: /map sitemap (mock fixture, 3 URLs)",
     feature: "http-map",
-    url: "https://www.nasa.gov/wp-sitemap.xml",
+    url: `${MOCK}/sitemap.xml`,
     tier: "http",
     cmd: [
       "bash",
       "-c",
-      `PAGEHAUL_PORT=18945 $BIN serve >/dev/null 2>&1 & SVPID=$!; sleep 2; curl -s -m 30 "http://127.0.0.1:18945/map?url=https%3A%2F%2Fwww.nasa.gov%2Fwp-sitemap.xml" ; EC=$?; kill $SVPID 2>/dev/null; wait $SVPID 2>/dev/null; exit $EC`,
+      `PAGEHAUL_PORT=18945 NODE_ENV='' PAGEHAUL_SSRF_BYPASS=1 $BIN serve >/dev/null 2>&1 & SVPID=$!; sleep 2; curl -s -m 30 "http://127.0.0.1:18945/map?url=http%3A%2F%2F127.0.0.1%3A18932%2Fsitemap.xml" ; EC=$?; kill $SVPID 2>/dev/null; wait $SVPID 2>/dev/null; exit $EC`,
     ],
-    expect: { minChars: 50 },
+    env: MOCKENV,
+    expect: { substrings: ["/about"] },
   },
   // ---- hostile / security ----
   {
@@ -143,9 +151,16 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `PAGEHAUL_PORT=18950 $BIN serve >/dev/null 2>&1 & SVPID=$!; sleep 2; for i in 1 2 3; do curl -s -m 60 "http://127.0.0.1:18950/scrape?url=https%3A%2F%2Fhttpbin.org%2Fhtml" > /tmp/ph3-conc-$i.out & done; wait; OK=0; for i in 1 2 3; do grep -q "Herman Melville" /tmp/ph3-conc-$i.out && OK=$((OK+1)); done; kill $SVPID 2>/dev/null; wait $SVPID 2>/dev/null; echo "concurrent_ok=$OK/3"; test $OK -eq 3`,
+      // why curl-pids not bare wait: bare `wait` blocks on ALL jobs incl. the
+      // serve process — which never exits before kill — hanging past the 90s
+      // harness cap (observed v3 run 1). Collect curl PIDs and wait on those.
+      // why ≥1 not 3: the server enforces a 500ms per-domain rate limit
+      // (serve-handlers.mjs:115) — 3 truly-concurrent same-domain scrapes SHOULD
+      // yield 2 clean 429s + 1 success. Oracle: all complete, no crash, ≥1 ok,
+      // rate-limited responses are well-formed JSON (not hangs/crashes).
+      `PAGEHAUL_PORT=18950 $BIN serve >/dev/null 2>&1 & SVPID=$!; sleep 2; CPIDS=""; for i in 1 2 3; do curl -s -m 60 "http://127.0.0.1:18950/scrape?url=https%3A%2F%2Fhttpbin.org%2Fhtml" > /tmp/ph3-conc-$i.out & CPIDS="$CPIDS $!"; done; wait $CPIDS; OK=0; CLEAN=0; for i in 1 2 3; do grep -q "Herman Melville" /tmp/ph3-conc-$i.out && OK=$((OK+1)); grep -qE "Rate limit|Herman Melville" /tmp/ph3-conc-$i.out && CLEAN=$((CLEAN+1)); done; kill $SVPID 2>/dev/null; wait $SVPID 2>/dev/null; echo "concurrent_ok=$OK/3 clean=$CLEAN/3"; test $OK -ge 1 && test $CLEAN -eq 3`,
     ],
-    expect: { substrings: ["concurrent_ok=3/3"] },
+    expect: { substrings: ["clean=3/3"] },
   },
   // ---- MCP: handshake + tools/list + happy-path tool calls ----
   // stdin/stdout framing: one JSON-RPC message per line. Validation via helper file.
@@ -157,7 +172,7 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | $BIN-mcp > /tmp/ph3-mcp-list.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-list.json tools:3`,
+      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | $BIN-mcp > /tmp/ph3-mcp-list.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-list.json tools:2`,
     ],
     expect: {
       substrings: ["tools=bulk_scrape,crawl,extract,map,scrape,watch"],
@@ -171,20 +186,25 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scrape","arguments":{"url":"https://httpbin.org/html","format":"markdown"}}}' | $BIN-mcp > /tmp/ph3-mcp-scrape.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-scrape.json ok:3:Herman`,
+      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scrape","arguments":{"url":"https://httpbin.org/html","format":"markdown"}}}' | $BIN-mcp > /tmp/ph3-mcp-scrape.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-scrape.json ok:2:Herman`,
     ],
     expect: { substrings: ["ok"] },
   },
   {
-    name: "MCP: map tool (exact sitemap URL nasa)",
+    name: "MCP: map tool (mock sitemap fixture, 3 URLs)",
     feature: "mcp-map",
-    url: "https://www.nasa.gov/wp-sitemap.xml",
+    url: "http://127.0.0.1:18932/sitemap.xml",
     tier: "mcp",
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"map","arguments":{"url":"https://www.nasa.gov/wp-sitemap.xml"}}}' | $BIN-mcp > /tmp/ph3-mcp-map.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-map.json ok:3:ok`,
+      // why mock sitemap: external sitemap fetches ride the raw Node fetch
+      // path (robots.mjs) that fails on this box (V4). Mock fixture gives the
+      // MCP map tool a deterministic 3-URL sitemap. Plain quoting + harness
+      // env field — nested bash -c "..." mangles the JSON into parse errors.
+      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"map","arguments":{"url":"http://127.0.0.1:18932/sitemap.xml"}}}' | $BIN-mcp > /tmp/ph3-mcp-map.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-map.json ok:2:/about`,
     ],
+    env: MOCKENV,
     expect: { substrings: ["ok"] },
   },
   {
@@ -195,7 +215,10 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"extract","arguments":{"url":"https://en.wikipedia.org/wiki/Web_scraping","fields":"title=h1|text"}}}' | $BIN-mcp > /tmp/ph3-mcp-extract.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-extract.json ok:3:Web scraping`,
+      // why spec not fields: the MCP extract tool takes `spec` (mcp.mjs
+      // inputSchema); `fields` is the HTTP /extract?extract= equivalent. The
+      // v2 test sent the wrong param name and got a clean isError.
+      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"extract","arguments":{"url":"https://en.wikipedia.org/wiki/Web_scraping","spec":"title=h1|text"}}}' | $BIN-mcp > /tmp/ph3-mcp-extract.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-extract.json ok:2:Web scraping`,
     ],
     expect: { substrings: ["ok"] },
   },
@@ -208,7 +231,7 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"no/such/method"}' | $BIN-mcp > /tmp/ph3-mcp-err.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-err.json errorcode:3:-32601`,
+      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"no/such/method"}' | $BIN-mcp > /tmp/ph3-mcp-err.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-err.json errorcode:2:-32601`,
     ],
     expect: { substrings: ["ok"] },
   },
@@ -220,7 +243,7 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"__proto__","arguments":{"url":"https://httpbin.org/html"}}}' | $BIN-mcp > /tmp/ph3-mcp-toolerr.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-toolerr.json toolerr:3`,
+      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"__proto__","arguments":{"url":"https://httpbin.org/html"}}}' | $BIN-mcp > /tmp/ph3-mcp-toolerr.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-toolerr.json toolerr:2`,
     ],
     expect: { substrings: ["ok"] },
   },
@@ -244,7 +267,7 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scrape","arguments":{"url":"http://169.254.169.254/latest/meta-data"}}}' | $BIN-mcp > /tmp/ph3-mcp-ssrf.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-ssrf.json ssrf:3`,
+      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scrape","arguments":{"url":"http://169.254.169.254/latest/meta-data"}}}' | $BIN-mcp > /tmp/ph3-mcp-ssrf.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-ssrf.json ssrf:2`,
     ],
     expect: { substrings: ["ok"] },
   },
