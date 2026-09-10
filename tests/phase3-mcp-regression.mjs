@@ -2,10 +2,10 @@
 // Hostile MCP regression — re-runs the 4 security/MCP tests against the installed bin.
 // Derived from phase3-entry-points.mjs; dedicated batch because live-harness has no filter.
 // why named `tests` export: live-harness.mjs:313 imports `.tests` — a default
-// export makes `tests is not iterable`. $BIN/$BIN_MCP substitution: harness
-// replaces whole array elements and inline `$BIN` strings; the resolved
-// absolute mcp-check path keeps the check runnable from any cwd.
-const BIN_MCP = "$BIN-mcp";
+// export makes `tests is not iterable`. $BIN substitution: the harness
+// replaces inline `$BIN` strings in cmd elements; `$BIN-mcp` resolves the
+// companion MCP bin. The relative mcp-check path keeps the check runnable
+// from the repo root the harness spawns from.
 
 export const tests = [
   {
