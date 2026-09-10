@@ -15,7 +15,7 @@ Email pagehaul@protonmail.com with details. Do NOT post exploitable PoCs publicl
 
 - **Response time**: We aim to acknowledge reports within 48 hours (best effort — single-maintainer project)
 - **Disclosure policy**: We follow a coordinated 90-day disclosure policy
-- **Incident response**: See `docs/incident-checklist.md` for an incident response checklist
+- **Incident response**: See `docs/INCIDENT-CHECKLIST.md` for an incident response checklist
 
 ---
 

@@ -7,7 +7,7 @@
 > designed for that: clear decision points, concrete commands, and honest timelines
 > that account for sleep.
 >
-> **Supersedes:** `docs/incident-checklist.md` (quick-reference card — keep it
+> **Supersedes:** `docs/INCIDENT-CHECKLIST.md` (quick-reference card — keep it
 > printed, but follow this document for procedures).
 >
 > **Related:** [SECURITY.md](SECURITY.md) (threat model, reporting, mitigations)

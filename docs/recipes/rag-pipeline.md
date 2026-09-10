@@ -80,5 +80,5 @@ pagehaul scrape https://docs.example.com/guide --format=json --metadata
 
 ## Learn more
 
-- [05-mcp-server.md](05-mcp-server.md) — MCP setup for agent-driven crawling
+- [mcp-server.md](mcp-server.md) — MCP setup for agent-driven crawling
 - [docs/CONFIGURATION.md](../CONFIGURATION.md) — crawl and format options

@@ -216,4 +216,4 @@ pagehaul scrape --batch=urls.txt
 ## Related
 
 - [pagehaul: Self-Hosted Firecrawl Alternative](./firecrawl-alternative.md)
-- [pagehaul Comparison Table](../README.md#comparison)
+- [pagehaul Comparison Table](../../README.md#how-does-pagehaul-compare--self-hosted-firecrawl--crawl4ai-alternative)

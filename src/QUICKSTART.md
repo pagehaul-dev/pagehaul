@@ -1,6 +1,6 @@
 # Quick Start — pagehaul
 
-10 steps from zero to your first scrape. Works on Linux, macOS, and Android/Termux.
+9 steps from zero to your first scrape. Works on Linux, macOS, and Android/Termux.
 
 ## Step 1: Install the runtime
 
@@ -14,14 +14,13 @@ pkg install nodejs -y
 
 ## Step 2: Install pagehaul
 
-pagehaul is not yet published to npm. Install from the repository:
-
 ```bash
-git clone <repository-url> pagehaul
-cd pagehaul/src && npm install && npm link
+npm install -g pagehaul
 ```
 
-On Termux, use `pkg install nodejs -y` first if you haven't already. The `pagehaul` command is available immediately after `npm link`.
+> **Pre-release:** the first npm release is pending — if that install 404s, install from source: `git clone <repository-url> pagehaul && cd pagehaul/src && npm install && npm link`
+
+On Termux, use `pkg install nodejs -y` first if you haven't already.
 
 ## Step 3: Your first scrape
 
@@ -48,7 +47,7 @@ domain in literature without prior coordination or asking for permission.
 
 That's it. You just scraped a website from your phone.
 
-## Step 5: Save the result to a file
+## Step 4: Save the result to a file
 
 Add `--out=page.md` to save the output to a file instead of printing it:
 
@@ -58,7 +57,7 @@ pagehaul scrape https://example.com --out=page.md
 
 You'll see a message like `[saved to: page.md]`.
 
-## Step 6: Read the file you saved
+## Step 5: Read the file you saved
 
 Open the file you just created:
 
@@ -66,9 +65,9 @@ Open the file you just created:
 cat page.md
 ```
 
-You'll see the same content as Step 4, now stored in a file you can share or import into your AI agent.
+You'll see the same content as Step 3, now stored in a file you can share or import into your AI agent.
 
-## Step 7: Try a real website
+## Step 6: Try a real website
 
 Let's scrape a site with actual content:
 
@@ -78,7 +77,7 @@ pagehaul scrape https://news.ycombinator.com
 
 You'll see the front page of Hacker News as clean Markdown — titles, links, everything your LLM needs.
 
-## Step 8: Get JSON instead of Markdown
+## Step 7: Get JSON instead of Markdown
 
 Some AI tools prefer structured JSON. Add `--format=json`:
 
@@ -101,7 +100,7 @@ You'll see:
 }
 ```
 
-## Step 9: Start the HTTP server
+## Step 8: Start the HTTP server
 
 For AI agents that talk over HTTP instead of the terminal. This starts a local server:
 
@@ -120,7 +119,7 @@ pagehaul server listening on http://localhost:7717
 
 Leave this terminal open. Open a second terminal tab for the next step.
 
-## Step 10: Call the server from another terminal
+## Step 9: Call the server from another terminal
 
 In your second terminal, run:
 

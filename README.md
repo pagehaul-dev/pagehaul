@@ -40,12 +40,10 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys, no Docker
 **[Node.js](https://nodejs.org) ≥ 22.12.0 required**
 
 ```bash
-# Run directly — zero install
-npx -y pagehaul scrape https://example.com
-
-# Or install globally
 npm install -g pagehaul
 ```
+
+> **Pre-release:** the first npm release is pending — if that install 404s, install from source: `git clone https://github.com/pagehaul-dev/pagehaul.git && cd pagehaul/src && npm install && npm link`
 
 **MCP server** — add to your Claude Code or Cursor config:
 
@@ -164,7 +162,7 @@ Built as a self-hosted web scraper for AI agents, privacy-sensitive scraping, an
 
 _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https://github.com/unclecode/crawl4ai) alternative. Last verified: August 2026. Sources: GitHub repos, npm, pyproject.toml, head-to-head benchmark audit._
 
-**→ [pagehaul vs Firecrawl: Self-Hosted Firecrawl Alternative](docs/firecrawl-alternative.md) · [pagehaul vs Crawl4AI: 8 Dependencies vs 34](docs/crawl4ai-alternative.md)**
+**→ [pagehaul vs Firecrawl: Self-Hosted Firecrawl Alternative](docs/comparisons/firecrawl-alternative.md) · [pagehaul vs Crawl4AI: 8 Dependencies vs 34](docs/comparisons/crawl4ai-alternative.md)**
 
 |                          | pagehaul                                                                                         | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | [scrapling](https://github.com/omaro2/scrapling) | [fastCRW](https://github.com/us/crw) |
 | ------------------------ | ------------------------------------------------------------------------------------------------ | ---------------------------------- | ------------------------------------------------- | ------------------------------------------------ | ------------------------------------ |
@@ -398,16 +396,16 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 | [SECURITY.md](SECURITY.md)                                         | 🛡️ Threat model and mitigations                                  |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)                           | 🤝 Community standards                                           |
 | [COMPATIBILITY.md](COMPATIBILITY.md)                               | 🔄 Backward compatibility policy                                 |
-| [docs/MIGRATION.md](docs/MIGRATION.md)                             | 📝 v1.0 migration guide                                          |
+| [docs/UPGRADING.md](docs/UPGRADING.md)                             | 📝 v1.0 migration guide                                          |
 | [docs/migration/README.md](docs/migration/README.md)               | 🔄 Migration guides from competing tools                         |
 | [docs/recipes/README.md](docs/recipes/README.md)                   | 🍳 Usage recipe gallery (10 examples)                            |
-| [docs/error-codes.md](docs/error-codes.md)                         | 🔢 Error code reference                                          |
-| [docs/incident-checklist.md](docs/incident-checklist.md)           | 🚨 Incident response checklist                                   |
+| [docs/ERROR-CODES.md](docs/ERROR-CODES.md)                         | 🔢 Error code reference                                          |
+| [docs/INCIDENT-CHECKLIST.md](docs/INCIDENT-CHECKLIST.md)           | 🚨 Incident response checklist                                   |
 | [SKILL.md](SKILL.md)                                               | 🤖 MCP agent onboarding guide                                    |
 | [TESTING.md](TESTING.md)                                           | 🏗️ Test matrix and procedures                                    |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)                       | 📐 Architecture overview and module map                          |
 | [docs/FAQ.md](docs/FAQ.md)                                         | ❓ Frequently asked questions                                    |
-| [docs/pagehaul-vs-competitors.md](docs/pagehaul-vs-competitors.md) | 🏁 Competitor comparison and positioning                         |
+| [docs/comparisons/pagehaul-vs-competitors.md](docs/comparisons/pagehaul-vs-competitors.md) | 🏁 Competitor comparison and positioning                         |
 | [docs/CROSS-DEVICE.md](docs/CROSS-DEVICE.md)                       | 📱 Android/Termux and multi-device setup                         |
 
 ---
