@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // docs-drift canary — prevents the 5 observed regression failure modes:
 //   1. stale test-count claims in authority docs (~1,305 vs real ~1,400)
-//   2. vault docs referencing src/lib files that were deleted/renamed
+//   2. vault docs referencing src/lib files or .vault/plans|reports files
+//      that were deleted/renamed/archived
 //   3. root shadows edited directly then clobbered by sync-docs
 //   4. TODO.md "Updated:" header going stale (fresh agents trust its age)
 //   5. doc claims contradicting code (agents then "fix" working code)
@@ -96,6 +97,29 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
       missing,
       [],
       `vault refs to deleted/renamed modules:\n${missing.join('\n')}`,
+    );
+  });
+
+  it('vault docs reference .vault/plans|reports paths that exist on disk', () => {
+    // why: during the 2026-09-10 purge, archived plans left 2 dangling refs in
+    // vault CLAUDE.md and one deleted plan left 1 in TODO.md — none caught by
+    // the src/lib check below. File moves must fail the gate, not rot silently.
+    const missing = [];
+    for (const docName of ['CLAUDE.md', 'AGENTS.md', 'TODO.md', 'CHECKLIST.md']) {
+      const doc = join(VAULT, docName);
+      if (!existsSync(doc)) continue;
+      const text = readFileSync(doc, 'utf8');
+      // matches `.vault/plans/foo.md`, .vault/reports/... — trailing `/` (bare
+      // "archive/" pointers) and "X/" (tree paths) are exempt, they're not files.
+      for (const m of text.matchAll(/(\.vault\/(?:plans|reports)\/[^\s`)]+\.md)/g)) {
+        const rel = m[1].replace(/['".,;:]$/, '');
+        if (!existsSync(join(REPO_ROOT, rel))) missing.push(`${docName}: ${rel} not found`);
+      }
+    }
+    assert.deepStrictEqual(
+      missing,
+      [],
+      `vault refs to moved/deleted files:\n${missing.join('\n')}`,
     );
   });
 
