@@ -193,4 +193,4 @@ const result = await fetch(
 ## Related
 
 - [pagehaul vs Crawl4AI: Node.js vs Python](./crawl4ai-alternative.md)
-- [pagehaul Comparison Table](../README.md#comparison)
+- [pagehaul Comparison Table](../../README.md#how-does-pagehaul-compare--self-hosted-firecrawl--crawl4ai-alternative)

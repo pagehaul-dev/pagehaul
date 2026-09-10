@@ -1,18 +1,21 @@
 // SPDX-License-Identifier: MIT
-// docs-drift canary — prevents the 5 observed regression failure modes:
+// docs-drift canary — prevents the 6 observed regression failure modes:
 //   1. stale test-count claims in authority docs (~1,305 vs real ~1,400)
 //   2. vault docs referencing src/lib files or .vault/plans|reports files
 //      that were deleted/renamed/archived
 //   3. root shadows edited directly then clobbered by sync-docs
 //   4. TODO.md "Updated:" header going stale (fresh agents trust its age)
 //   5. doc claims contradicting code (agents then "fix" working code)
+//   6. tracked docs linking to tracked files that don't exist (broken
+//      relative links after renames/moves — found twice in comparisons/
+//      during the 2026-09-10 docs hygiene pass)
 // All checks are LIVE-DERIVED: the test recomputes truth from disk every run.
 // A snapshot number here would rot exactly like the docs it guards.
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
-import { join, dirname, relative } from 'node:path';
+import { join, dirname, relative, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
@@ -156,6 +159,48 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
     assert.ok(
       ageDays <= 45,
       `TODO.md header stale: ${m[1]} (${Math.round(ageDays)}d old) — refresh the header and verify unchecked items are still open`,
+    );
+  });
+
+  it('tracked docs have no broken relative links (runs on clones too)', () => {
+    // why: this guards PUBLIC docs — it must pass on a fresh clone, so it is
+    // plain `it`, not vaultIt. Two broken `../README.md#comparison` links
+    // survived in comparisons/ for weeks because nothing checked link targets.
+    // Anchors (#foo) are NOT validated — GitHub regenerates them from
+    // headings and only the file existence is statically checkable here.
+    const docDirs = ['', 'docs', 'docs/recipes', 'docs/migration', 'docs/comparisons'];
+    const broken = [];
+    for (const dir of docDirs) {
+      const dirPath = join(REPO_ROOT, dir);
+      for (const entry of readdirSync(dirPath, { withFileTypes: true })) {
+        if (!entry.name.endsWith('.md')) continue;
+        const doc = join(dirPath, entry.name);
+        // Strip fenced code blocks, then inline-code spans: documented
+        // examples like `[text](url)` and template placeholders inside
+        // ``` blocks are prose, not links. Fences first — the inline-span
+        // regex alone can pair a fence's backticks across a whole block
+        // and swallow real links outside it.
+        const text = readFileSync(doc, 'utf8')
+          .replace(/```[\s\S]*?```/g, '')
+          .replace(/`[^`]*`/g, '');
+        // [text](target) — relative links only; http(s)://, mailto:, and
+        // bare-anchor links are out of scope. Strip anchors before checking.
+        for (const m of text.matchAll(/\]\(([^)]+)\)/g)) {
+          const raw = m[1].trim();
+          if (/^(?:[a-z]+:)?\/\/|^mailto:|^#/.test(raw)) continue;
+          const target = raw.split('#')[0];
+          if (!target) continue; // bare anchor, covered by the # case above
+          const resolved = resolve(dirname(doc), target);
+          if (!existsSync(resolved)) {
+            broken.push(`${relative(REPO_ROOT, doc)}: ${raw} not found`);
+          }
+        }
+      }
+    }
+    assert.deepStrictEqual(
+      broken,
+      [],
+      `broken relative links in tracked docs:\n${broken.join('\n')}`,
     );
   });
 });

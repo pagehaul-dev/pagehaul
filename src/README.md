@@ -19,7 +19,7 @@ MCP Server · Auto-escalation · SSRF protection · 8 deps · MIT license
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="pagehaul License: MIT"></a>
 </p>
 
-> **⚠️ v0.1.0 — First npm release.** pagehaul is actively developed and API-stable. Install via `npm install -g pagehaul` or from source. Contributions and bug reports welcome.
+> **⚠️ v0.1.0 — pre-release.** pagehaul is actively developed and API-stable. Contributions and bug reports welcome.
 
 ---
 
@@ -29,12 +29,7 @@ MCP Server · Auto-escalation · SSRF protection · 8 deps · MIT license
 npm install -g pagehaul
 ```
 
-Or from source (contributors):
-
-```bash
-git clone https://github.com/pagehaul-dev/pagehaul.git
-cd pagehaul/src && npm install && npm link
-```
+> **Pre-release:** the first npm release is pending — if that install 404s, install from source: `git clone https://github.com/pagehaul-dev/pagehaul.git && cd pagehaul/src && npm install && npm link`
 
 Then:
 ```bash
@@ -54,8 +49,6 @@ More information... [https://www.iana.org/domains/example](https://www.iana.org/
 ```
 
 </details>
-
-> **npm:** `npm install -g pagehaul` — available in v0.1.0.
 
 **New here?** See the [QUICKSTART.md](https://github.com/pagehaul-dev/pagehaul/blob/main/QUICKSTART.md) — your first scrape in 30 seconds.
 
@@ -217,7 +210,7 @@ pagehaul runs on anything with Node.js — a $5 VPS, your laptop, or an Android 
 **On Linux VPS:**
 ```bash
 git clone https://github.com/pagehaul-dev/pagehaul.git
-cd pagehaul/src && npm install
+cd pagehaul/src && npm install && npm link
 pagehaul serve
 ```
 Fits on a 2.7GB RAM VPS ($5/mo on most providers). The MCP server + HTTP API let AI agents fetch any page.
@@ -226,8 +219,9 @@ Fits on a 2.7GB RAM VPS ($5/mo on most providers). The MCP server + HTTP API let
 ```bash
 # Install F-Droid Termux (canonical distribution)
 # Then run:
-pkg update -y && pkg install -y nodejs
-npm install -g pagehaul
+pkg update -y && pkg install -y nodejs git
+git clone https://github.com/pagehaul-dev/pagehaul.git
+cd pagehaul/src && npm install && npm link
 
 # Start scraping
 pagehaul scrape https://example.com

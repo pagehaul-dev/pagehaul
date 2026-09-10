@@ -17,7 +17,7 @@ Email pagehaul@protonmail.com with details. Do NOT post exploitable PoCs publicl
 
 - **Response time**: We aim to acknowledge reports within 48 hours (best effort — single-maintainer project)
 - **Disclosure policy**: We follow a coordinated 90-day disclosure policy
-- **Incident response**: See `docs/incident-checklist.md` for an incident response checklist
+- **Incident response**: See `docs/INCIDENT-CHECKLIST.md` for an incident response checklist
 
 ---
 
@@ -295,7 +295,7 @@ IP pinning (validate-and-pin via undici custom `Agent` lookup) covers the **undi
 | Proxy path | Unpinned by design | ProxyAgent handles DNS at the proxy — pinning the direct IP would bypass the proxy |
 | XHR capture | Rides browser path | Covered by the Chromium mitigation |
 
-Publish does not require closing these; it requires that this table stays accurate. See `docs/PUBLISH-GATE-V2.md` (F13).
+Publish does not require closing these; it requires that this table stays accurate. See the 2026-09-09 publish-gate record in the vault (F13).
 
 ## 🚧 Known Limitations (Will Not Fix)
 
