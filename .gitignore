@@ -45,7 +45,6 @@ src/.githooks/
 
 # ── Private workspace workflow (local only, never commit to public repo) ──────
 .vault/
-scripts/init-workspace.mjs
 .claude/hooks/block-vault-placement.sh
 .claude/hooks/block-bash-vault-placement.sh
 .claude/auto-memory/

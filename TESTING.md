@@ -1,6 +1,6 @@
 # Test Matrix & Procedures — pagehaul
 
-<a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/Tests-~1380-blue?style=flat" alt="Test count"></a>
+<a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://img.shields.io/badge/Tests-~1400-blue?style=flat" alt="Test count"></a>
 <a href="https://codecov.io/gh/pagehaul-dev/pagehaul"><img src="https://img.shields.io/badge/Coverage-80%25%2B-brightgreen?style=flat" alt="Coverage target"></a>
 
 This document defines the complete testing framework. Every new version **must** pass all tests before release.
@@ -153,7 +153,7 @@ pagehaul scrape https://httpbin.org/headers --tier=ultralight --format=json --he
 ```bash
 pagehaul scrape https://httpbin.org/user-agent --tier=ultralight --format=json 2>/dev/null | python3 -c "import sys,json; print(json.load(sys.stdin)['content'])"
 ```
-**Expected:** User-Agent string changes between calls. One of the 40 embedded real UAs.
+**Expected:** User-Agent string changes between calls. One of the 33 embedded real UAs.
 
 ### TF-20: Proxy list rotation
 ```bash
