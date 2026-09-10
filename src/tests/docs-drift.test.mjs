@@ -9,7 +9,7 @@
 // All checks are LIVE-DERIVED: the test recomputes truth from disk every run.
 // A snapshot number here would rot exactly like the docs it guards.
 
-import { describe, it, before } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
@@ -20,6 +20,17 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..', '..');
 const TESTS_DIR = join(REPO_ROOT, 'src', 'tests');
 const VAULT = join(REPO_ROOT, '.vault');
+
+// why: public clones have no .vault/ — every check below guards the
+// maintainer's private vault docs and means nothing there. Skipping loudly
+// (stderr + explicit skip count) keeps `npm test` green for forks/CI while
+// making the absence visible — a silent skip would go quiet exactly when
+// the vault it guards dies on the maintainer's own machine.
+const hasVault = existsSync(join(VAULT, 'CLAUDE.md'));
+const vaultIt = hasVault ? it : it.skip;
+if (!hasVault) {
+  process.stderr.write('docs-drift: .vault/ absent — 5 vault checks SKIPPED (public clone)\n');
+}
 
 // Live-derived: count it() calls recursively across all test dirs the
 // runner's npm-test glob covers (tests/*.mjs + regression/adversarial/
@@ -47,12 +58,10 @@ const COUNT_DOCS = [
 
 let liveIts = 0;
 
-before(() => {
-  liveIts = countItCalls();
-});
+if (hasVault) liveIts = countItCalls();
 
 describe('docs-drift canary: counts live-derived, never snapshot', () => {
-  it('authority docs claim a test count within 10% of live count', () => {
+  vaultIt('authority docs claim a test count within 10% of live count', () => {
     assert.ok(liveIts > 500, `live it() count implausible: ${liveIts}`);
     const drift = [];
     for (const doc of COUNT_DOCS) {
@@ -79,7 +88,7 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
     );
   });
 
-  it('vault docs reference src/lib modules that exist on disk', () => {
+  vaultIt('vault docs reference src/lib modules that exist on disk', () => {
     const libDir = join(REPO_ROOT, 'src', 'lib');
     const libModules = new Set(readdirSync(libDir).filter((f) => f.endsWith('.mjs')));
     const missing = [];
@@ -100,7 +109,7 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
     );
   });
 
-  it('vault docs reference .vault/plans|reports paths that exist on disk', () => {
+  vaultIt('vault docs reference .vault/plans|reports paths that exist on disk', () => {
     // why: during the 2026-09-10 purge, archived plans left 2 dangling refs in
     // vault CLAUDE.md and one deleted plan left 1 in TODO.md — none caught by
     // the src/lib check below. File moves must fail the gate, not rot silently.
@@ -123,7 +132,7 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
     );
   });
 
-  it('root shadows are in sync with vault (sync-docs --check)', () => {
+  vaultIt('root shadows are in sync with vault (sync-docs --check)', () => {
     // why: root CLAUDE.md/AGENTS.md edits get silently clobbered by the next
     // sync — this fails the gate BEFORE a clobbered edit can mislead anyone.
     const out = execFileSync('node', ['scripts/sync-docs.mjs', '--check'], {
@@ -134,10 +143,13 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
     assert.ok(!/DRIFT/i.test(out), `shadow drift detected:\n${out}`);
   });
 
-  it('TODO.md "Updated" header is fresh (under 45 days)', () => {
+  vaultIt('TODO.md "Updated" header is fresh (under 45 days)', () => {
     // why: a TODO stamped 3 months old reads as authority to a fresh agent
     // and gets work redone that already shipped.
     const todo = join(VAULT, 'TODO.md');
+    if (!existsSync(todo)) {
+      assert.fail('.vault/TODO.md missing — vault present but gutted?');
+    }
     const m = readFileSync(todo, 'utf8').match(/Updated[^\d]*([\d-]+)/);
     assert.ok(m, 'TODO.md has no "Updated: YYYY-MM-DD" header');
     const ageDays = (Date.now() - new Date(m[1]).getTime()) / 86400000;

@@ -63,6 +63,7 @@ src/scrape.config.json
 
 # Test artifacts
 .test-checkpoint-tmp/
+src/tests/.clone-sim-tmp/
 
 # Benchmark
 benchmark/.venv/
