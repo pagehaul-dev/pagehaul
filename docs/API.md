@@ -1,6 +1,6 @@
 # API Reference — pagehaul
 
-Import from `pagehaul` for programmatic use (15 export statements (36 named symbols)):
+Import from `pagehaul` for programmatic use (14 export statements (37 named symbols)):
 
 ```js
 import {
@@ -35,7 +35,7 @@ import {
 ## scrapeUrl
 
 ```js
-const result = await scrapeUrl(url, tier, format, { selector?, proxy?, captureXhr? })
+const result = await scrapeUrl(url, tier, format, { selector?, proxy?, captureXhr?, timeout? })
 ```
 
 Scrape a single URL through the tier engine. Returns an object with formatted content and metadata.
@@ -44,10 +44,11 @@ Scrape a single URL through the tier engine. Returns an object with formatted co
 | ------------ | ---------- | ----------------------------------------------------- |
 | `url`        | `string`   | Target URL                                            |
 | `tier`       | `string`   | `ultralight`, `light`, `balanced`, `heavy`, or `auto` |
-| `format`     | `string`   | `markdown`, `html`, `json`, or `citation`             |
+| `format`     | `string`   | `markdown`, `html`, `json`, `citation`, or `jsonl`             |
 | `selector`   | `string`   | Optional CSS selector for JSON extraction             |
 | `proxy`      | `string`   | Optional proxy URL override                           |
 | `captureXhr` | `boolean`  | Capture XHR/fetch responses during browser scrape     |
+| `timeout`    | `number`   | Per-request timeout in ms (100ms floor, 120s max)  |
 
 **Returns:** `{ content: string, tier: string, waf: object, format: string, contentLength: number, elapsed: number, xhr?: object[] }`
 
@@ -76,6 +77,8 @@ Best-first crawl starting from `seedUrl` using a priority-scored frontier (keywo
 | `opts.throttle`          | `number`   | `0`      | Per-domain delay between requests (ms)   |
 | `opts.maxConcurrent`     | `number`   | `3`      | Max concurrent page fetches              |
 | `opts.maxMemoryMB`       | `number`   | —        | Memory limit for the crawl               |
+| `opts.tier`              | `string`   | —        | Tier cap for all pages (fail-closed on invalid names) |
+| `opts.timeout`           | `number`   | —        | Per-page fetch timeout (100ms floor, 120s max) |
 
 ## autoEscalate
 
@@ -263,7 +266,7 @@ See [TROUBLESHOOTING.md](TROUBLESHOOTING.md) for detailed resolution steps.
 
 ## MCP Tool Output Formats
 
-All MCP tool responses are framed with `[BEGIN-{uuid}] UNTRUSTED EXTERNAL DATA` / `[END-{uuid}]` delimiters to help LLM agents distinguish tool output from scraped content. Each response uses a random UUID nonce in both delimiters to prevent malicious page content from injecting fake delimiters.
+All MCP tool responses are framed with `[BEGIN-{uuid}] UNTRUSTED EXTERNAL DATA` / `--END-{uuid}--` delimiters to help LLM agents distinguish tool output from scraped content. Each response uses a random UUID nonce in both delimiters to prevent malicious page content from injecting fake delimiters.
 
 ### `scrape` output
 

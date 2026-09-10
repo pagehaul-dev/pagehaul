@@ -38,7 +38,7 @@ pagehaul map https://example.com/sitemap.xml
 
 ### `--block-webrtc` → removed (always enabled)
 
-WebRTC blocking is now always enabled. The flag was a no-op since v0.2.
+WebRTC blocking is always enabled. The flag never existed — any tooling passing it should drop it.
 
 ```bash
 # Before (0.x)
@@ -58,7 +58,7 @@ None planned for 1.0. See CHANGELOG.md for updates.
 
 ## Environment Variables
 
-All environment variables remain valid. See [COMPATIBILITY.md](../COMPATIBILITY.md) for the full list.
+All environment variables remain valid. See [CONFIGURATION.md](./CONFIGURATION.md) for the full list.
 
 ## MCP Protocol
 

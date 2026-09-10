@@ -26,7 +26,7 @@ pagehaul scrape https://example.com
 pagehaul serve --port=8080
 
 # Or use the built-in MCP server for AI agents
-pagehaul serve  # MCP over stdio — zero config
+pagehaul-mcp  # MCP over stdio — zero config
 ```
 
 Your data stays on your machine. No API keys to manage, no rate limits to hit, no credits to buy.

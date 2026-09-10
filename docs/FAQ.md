@@ -113,7 +113,7 @@ We pin specific versions and audit dependencies before releases. See SECURITY.md
 No. Zero telemetry. Zero analytics. Zero data collection. The only network traffic is the URLs you explicitly provide.
 
 ### Can other apps access my scraped data?
-The cache is stored in `~/scrape/.cache/` — readable by any app on your device (standard Termux file permissions). If you're concerned, clear the cache after use: `rm -rf ~/scrape/.cache`.
+There is no disk cache — the cache is a per-process in-memory Map (5-minute TTL, HTTP tiers only). Scraped data never touches disk and vanishes when the process exits.
 
 ## HTTP Server
 

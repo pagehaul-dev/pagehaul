@@ -21,9 +21,10 @@ node src/serve.mjs                    # Direct invocation
 | GET | `/health` | — | Health check (`{"ok":true}`) |
 | GET | `/scrape` | `url` (required) | Scrape a URL |
 | GET | `/scrape` | `url`, `tier` | Specify tier: auto, ultralight, light, balanced, heavy |
-| GET | `/scrape` | `url`, `format` | Output format: markdown, html, json |
+| GET | `/scrape` | `url`, `format` | Output format: markdown, html, json, citation, jsonl |
 | GET | `/scrape` | `url`, `selector` | CSS selector to scope extraction |
-| GET | `/crawl` | `url` (required), `depth`, `maxPages`, `delay`, `tier`, `format` | Best-first crawl from seed URL (JSONL output) |
+| GET | `/scrape` | `url`, `timeout` | Per-request timeout in ms (100ms floor, 120s max) |
+| GET | `/crawl` | `url` (required), `depth`, `maxPages`, `delay`, `tier`, `format`, `timeout` | Best-first crawl from seed URL (JSONL output) |
 | GET | `/extract` | `url` (required), `extract` | Extract structured data via CSS selectors |
 | GET | `/map` | `url` (required) | Discover URLs from sitemap.xml |
 
@@ -117,19 +118,11 @@ Disable cache for a single scrape:
 pagehaul scrape https://example.com --no-cache
 ```
 
-Clear entire cache:
-```bash
-rm -rf ~/scrape/.cache
-```
-
-Change cache TTL (requires source edit in `src/lib/cache.mjs`):
-```javascript
-const DEFAULT_TTL_MS = 30 * 60 * 1000; // 30 minutes instead of 5
-```
+The cache is in-memory (per-process Map, 5-minute TTL) — there is no disk cache to clear. Restart the server or set `PAGEHAUL_CACHE_DISABLE=1` to disable it entirely.
 
 ## Custom User Agents
 
-UA rotation is built-in — 40 real browser UAs are randomly selected per request. To disable rotation:
+UA rotation is built-in — 33 real browser UAs are randomly selected per request. To disable rotation:
 ```bash
 pagehaul scrape https://example.com --no-rotate-ua
 ```
@@ -213,19 +206,19 @@ The MCP server provides 6 tools: `scrape`, `crawl`, `extract`, `map`, `watch`, a
 ### Hermes Agent
 ```bash
 # In Hermes, use terminal() to call the scraper
-terminal("~/scrape/scrape.sh https://example.com --tier=auto --format=markdown", timeout=60)
+terminal("pagehaul https://example.com --tier=auto --format=markdown", timeout=60)
 ```
 
 ### Claude Code
 ```bash
 # Claude Code on Android via Termux
-claude -p "Scrape https://example.com and summarize the content" --tool "terminal('~/scrape/scrape.sh https://example.com --tier=auto --format=markdown', timeout=60)"
+claude -p "Scrape https://example.com and summarize the content" --tool "terminal('pagehaul https://example.com --tier=auto --format=markdown', timeout=60)"
 ```
 
 ### Custom Script
 ```bash
 #!/bin/bash
 # scrape-and-summarize.sh
-CONTENT=$(~/scrape/scrape.sh "$1" --tier=auto --format=markdown 2>/dev/null)
+CONTENT=$(pagehaul "$1" --tier=auto --format=markdown 2>/dev/null)
 echo "$CONTENT" | head -100  # First 100 lines
 ```
