@@ -171,7 +171,17 @@ function spawnWithTimeout(cmd, hardMs, t) {
 export function judge(t, { stdout, stderr, exit, timedOut }) {
   if (timedOut) return "fail-environment"; // hard wrapper fired — could be env hang; rerun decides
   if (t.expect?.exitFail) {
-    if (exit !== 0) return classifyFailure(t, stderr, stdout, exit);
+    if (exit !== 0) {
+      // why (council v3): expected-code matching — any clean [CODE] must NOT
+      // pass an exitFail test. The F2 regression class is "wrong code emitted";
+      // a vacuous "clean error = pass" rule would rubber-stamp it.
+      if (t.expect.codes) {
+        const out = stderr + "\n" + stdout;
+        const hit = t.expect.codes.some((c) => out.includes(`[${c}]`));
+        return hit ? "pass" : "fail-product";
+      }
+      return classifyFailure(t, stderr, stdout, exit);
+    }
     return "fail-product"; // expected a failure, got success (silent failure!)
   }
   if (exit !== 0) return classifyFailure(t, stderr, stdout, exit);
@@ -210,7 +220,8 @@ function classifyFailure(t, stderr, stdout, _exit) {
   )
     return "fail-environment";
   if (/\[NOT_FOUND\]/.test(out)) return "pass"; // 404 correctly surfaced
-  if (/\[ROBOTS_BLOCKED\]/.test(out)) return "pass"; // robots compliance correctly surfaced
+  if (/\[ROBOTS_BLOCKED\]|\[CRAWL_ABORTED\]/.test(out)) return "pass"; // robots compliance correctly surfaced — CRAWL_ABORTED is the
+  // real code cli-handlers.mjs:88 emits; ROBOTS_BLOCKED was a phantom contract
   if (/\[TIER_EXCEEDED\]|\[TIMEOUT_ERROR\]|\[WAF_BLOCKED\]/.test(out))
     return "fail-product";
   return "fail-product";
