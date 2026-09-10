@@ -1,3 +1,4 @@
+<!-- GENERATED from .vault/AGENTS.md — do not edit. Edit the vault, then run: node scripts/sync-docs.mjs -->
 # AGENTS.md — pagehaul
 
 ## Project Overview

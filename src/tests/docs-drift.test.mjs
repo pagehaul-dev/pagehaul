@@ -1,0 +1,125 @@
+// SPDX-License-Identifier: MIT
+// docs-drift canary — prevents the 5 observed regression failure modes:
+//   1. stale test-count claims in authority docs (~1,305 vs real ~1,400)
+//   2. vault docs referencing src/lib files that were deleted/renamed
+//   3. root shadows edited directly then clobbered by sync-docs
+//   4. TODO.md "Updated:" header going stale (fresh agents trust its age)
+//   5. doc claims contradicting code (agents then "fix" working code)
+// All checks are LIVE-DERIVED: the test recomputes truth from disk every run.
+// A snapshot number here would rot exactly like the docs it guards.
+
+import { describe, it, before } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, existsSync } from 'node:fs';
+import { join, dirname, relative } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = join(__dirname, '..', '..');
+const TESTS_DIR = join(REPO_ROOT, 'src', 'tests');
+const VAULT = join(REPO_ROOT, '.vault');
+
+// Live-derived: count it() calls recursively across all test dirs the
+// runner's npm-test glob covers (tests/*.mjs + regression/adversarial/
+// security/integration/performance/edge-cases/e2e/reliability).
+function countItCalls(dir = TESTS_DIR, total = 0) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = join(dir, entry.name);
+    if (entry.isDirectory()) total = countItCalls(full, total);
+    else if (entry.name.endsWith('.mjs')) {
+      const src = readFileSync(full, 'utf8');
+      total += (src.match(/^\s*it\(/gm) || []).length;
+    }
+  }
+  return total;
+}
+
+// Authority docs that carry test-count claims. Vault is the source of truth
+// (gitignored); TESTING.md is the tracked public face.
+const COUNT_DOCS = [
+  join(VAULT, 'CLAUDE.md'),
+  join(VAULT, 'AGENTS.md'),
+  join(VAULT, 'TODO.md'),
+  join(REPO_ROOT, 'TESTING.md'),
+];
+
+let liveIts = 0;
+
+before(() => {
+  liveIts = countItCalls();
+});
+
+describe('docs-drift canary: counts live-derived, never snapshot', () => {
+  it('authority docs claim a test count within 10% of live count', () => {
+    assert.ok(liveIts > 500, `live it() count implausible: ${liveIts}`);
+    const drift = [];
+    for (const doc of COUNT_DOCS) {
+      if (!existsSync(doc)) continue;
+      const text = readFileSync(doc, 'utf8');
+      // ~1,305 it() calls / 1,404 tests / badge ~1400 — count claims tied to
+      // the test suite. Negative lookbehind keeps "$3,120/mo savings" out.
+      const claims = [
+        ...text.matchAll(/(?<!\$)~?([0-9]{1,2},?[0-9]{3})\s*(?:it\(\)\s*calls?|tests?\b|-blue)/g),
+      ].map((m) => Number(m[1].replace(',', '')));
+      for (const claim of claims) {
+        const ratio = Math.abs(claim - liveIts) / liveIts;
+        if (ratio > 0.1) {
+          drift.push(
+            `${relative(REPO_ROOT, doc)}: claims ${claim}, live ${liveIts} (${Math.round(ratio * 100)}% off)`,
+          );
+        }
+      }
+    }
+    assert.deepStrictEqual(
+      drift,
+      [],
+      `stale test-count claims (live count: ${liveIts}):\n${drift.join('\n')}`,
+    );
+  });
+
+  it('vault docs reference src/lib modules that exist on disk', () => {
+    const libDir = join(REPO_ROOT, 'src', 'lib');
+    const libModules = new Set(readdirSync(libDir).filter((f) => f.endsWith('.mjs')));
+    const missing = [];
+    for (const docName of ['CLAUDE.md', 'AGENTS.md', 'TODO.md', 'CHECKLIST.md']) {
+      const doc = join(VAULT, docName);
+      if (!existsSync(doc)) continue;
+      const text = readFileSync(doc, 'utf8');
+      // matches `lib/foo.mjs`, lib/ssrf.mjs, `src/lib/bar.mjs` — but not archive/
+      // banners or paths inside .vault/plans/archive history notes.
+      for (const m of text.matchAll(/`?(?:src\/)?lib\/([a-z0-9-]+\.mjs)`?/g)) {
+        if (!libModules.has(m[1])) missing.push(`${docName}: lib/${m[1]} not found`);
+      }
+    }
+    assert.deepStrictEqual(
+      missing,
+      [],
+      `vault refs to deleted/renamed modules:\n${missing.join('\n')}`,
+    );
+  });
+
+  it('root shadows are in sync with vault (sync-docs --check)', () => {
+    // why: root CLAUDE.md/AGENTS.md edits get silently clobbered by the next
+    // sync — this fails the gate BEFORE a clobbered edit can mislead anyone.
+    const out = execFileSync('node', ['scripts/sync-docs.mjs', '--check'], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    }).toString();
+    assert.ok(!/DRIFT/i.test(out), `shadow drift detected:\n${out}`);
+  });
+
+  it('TODO.md "Updated" header is fresh (under 45 days)', () => {
+    // why: a TODO stamped 3 months old reads as authority to a fresh agent
+    // and gets work redone that already shipped.
+    const todo = join(VAULT, 'TODO.md');
+    const m = readFileSync(todo, 'utf8').match(/Updated[^\d]*([\d-]+)/);
+    assert.ok(m, 'TODO.md has no "Updated: YYYY-MM-DD" header');
+    const ageDays = (Date.now() - new Date(m[1]).getTime()) / 86400000;
+    assert.ok(
+      ageDays <= 45,
+      `TODO.md header stale: ${m[1]} (${Math.round(ageDays)}d old) — refresh the header and verify unchecked items are still open`,
+    );
+  });
+});
