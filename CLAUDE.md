@@ -1,3 +1,4 @@
+<!-- GENERATED from .vault/CLAUDE.md — do not edit. Edit the vault, then run: node scripts/sync-docs.mjs -->
 # CLAUDE.md — pagehaul
 
 ## Identity
@@ -29,6 +30,23 @@ format.mjs → readability-worker.mjs (worker thread, 10s timeout)
 - **SPDX headers**: Every new source file MUST include `// SPDX-License-Identifier: MIT` as its first line. All existing source files already have this header.
 - **Publish guard**: Before any `git add .` or `git commit`, run `node scripts/detect-private.mjs --staged` to verify no private content is staged. The pre-commit hook runs this automatically, but verify manually before force-adding (`git add -f`) anything.
 
+
+## Trust Tiers & Anti-Regression Rules (MANDATORY)
+
+Observed failure modes this section prevents: stale TODO → redone work; stale report → re-fixing fixed bugs; doc-contradicts-code → agent deletes working code (near-miss: undici DNS pin deleted on a doc's word).
+
+**Trust tiers — what is authority, what is evidence:**
+1. **Code + passing tests** — the only authority. When any doc disagrees with code, code wins. Flag the contradiction; never act on the doc alone.
+2. **Live verification (`rg`, `node`, `npm test`)** — how claims are checked before being trusted. A 30-second grep beats a 30-minute regression hunt.
+3. **`.vault/CLAUDE.md` + `.vault/AGENTS.md`** (this file pair) — config authority, kept live-derived where numbered.
+4. **Dated reports/plans in `.vault/reports/`, `.vault/plans/`** — evidence of what was true on their date. Never authority. `.vault/*/archive/` contents are history — read for context, never as requirements.
+5. **TODO.md** — a queue of candidates, not a backlog of truth. Every unchecked item must be verified not-already-done (`rg` the codebase) before starting.
+
+**Rules that bind every session:**
+- **Verify before act**: before fixing/deleting anything a doc claims, `rg` for callers/existence first. Never delete "dead" code on a doc claim alone.
+- **Pin-test convention**: every bug fix or gotcha lands with a behavioral pin test (import the real module, assert the behavior, `// why:` comment explaining the regression it prevents). Pattern: `src/tests/dns-order.test.mjs`. A fix without a pin test is half-landed — the next refactor re-breaks it silently.
+- **Counts are live-derived**: test counts in docs are derived from the suite at write time. `src/tests/docs-drift.test.mjs` (the canary) enforces the ±10% band, vault→root shadow sync, path existence, and TODO freshness at every `npm test` — when it fails RED, update the docs (after verifying the code), don't loosen the band.
+- **Root CLAUDE.md/AGENTS.md are generated** — edits there get clobbered by the next `node scripts/sync-docs.mjs`. Always edit `.vault/`, then sync.
 
 ## Git Workflow (MANDATORY)
 
