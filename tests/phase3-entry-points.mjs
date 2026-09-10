@@ -157,7 +157,7 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | $BIN-mcp > /tmp/ph3-mcp-list.json 2>/dev/null; node /tmp/ph3-mcp-check.mjs /tmp/ph3-mcp-list.json`,
+      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' | $BIN-mcp > /tmp/ph3-mcp-list.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-list.json tools:3`,
     ],
     expect: {
       substrings: ["tools=bulk_scrape,crawl,extract,map,scrape,watch"],
@@ -171,7 +171,7 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scrape","arguments":{"url":"https://httpbin.org/html","format":"markdown"}}}' | $BIN-mcp > /tmp/ph3-mcp-scrape.json 2>/dev/null; node /tmp/ph3-mcp-check.mjs /tmp/ph3-mcp-scrape.json`,
+      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scrape","arguments":{"url":"https://httpbin.org/html","format":"markdown"}}}' | $BIN-mcp > /tmp/ph3-mcp-scrape.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-scrape.json ok:3:Herman`,
     ],
     expect: { substrings: ["ok"] },
   },
@@ -183,7 +183,7 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"map","arguments":{"url":"https://www.nasa.gov/wp-sitemap.xml"}}}' | $BIN-mcp > /tmp/ph3-mcp-map.json 2>/dev/null; node /tmp/ph3-mcp-check.mjs /tmp/ph3-mcp-map.json`,
+      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"map","arguments":{"url":"https://www.nasa.gov/wp-sitemap.xml"}}}' | $BIN-mcp > /tmp/ph3-mcp-map.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-map.json ok:3:ok`,
     ],
     expect: { substrings: ["ok"] },
   },
@@ -195,7 +195,7 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"extract","arguments":{"url":"https://en.wikipedia.org/wiki/Web_scraping","fields":"title=h1|text"}}}' | $BIN-mcp > /tmp/ph3-mcp-extract.json 2>/dev/null; node /tmp/ph3-mcp-check.mjs /tmp/ph3-mcp-extract.json`,
+      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"extract","arguments":{"url":"https://en.wikipedia.org/wiki/Web_scraping","fields":"title=h1|text"}}}' | $BIN-mcp > /tmp/ph3-mcp-extract.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-extract.json ok:3:Web scraping`,
     ],
     expect: { substrings: ["ok"] },
   },
@@ -208,7 +208,7 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"no/such/method"}' | $BIN-mcp > /tmp/ph3-mcp-err.json 2>/dev/null; node /tmp/ph3-mcp-check.mjs /tmp/ph3-mcp-err.json errorcode:2:-32601`,
+      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"no/such/method"}' | $BIN-mcp > /tmp/ph3-mcp-err.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-err.json errorcode:3:-32601`,
     ],
     expect: { substrings: ["ok"] },
   },
@@ -220,7 +220,7 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"__proto__","arguments":{"url":"https://httpbin.org/html"}}}' | $BIN-mcp > /tmp/ph3-mcp-toolerr.json 2>/dev/null; node /tmp/ph3-mcp-check.mjs /tmp/ph3-mcp-toolerr.json toolerr:2`,
+      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"__proto__","arguments":{"url":"https://httpbin.org/html"}}}' | $BIN-mcp > /tmp/ph3-mcp-toolerr.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-toolerr.json toolerr:3`,
     ],
     expect: { substrings: ["ok"] },
   },
@@ -232,7 +232,7 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '[1,2,3]' '"just a string"' 'null' '{"jsonrpc":"2.0"}' '{"jsonrpc":"2.0","id":{"evil":"object"},"method":"tools/list"}' | $BIN-mcp > /tmp/ph3-mcp-hostile.json 2>/dev/null; node /tmp/ph3-mcp-check.mjs /tmp/ph3-mcp-hostile.json hostile`,
+      `printf '%s\n' '[1,2,3]' '"just a string"' 'null' '{"jsonrpc":"2.0"}' '{"jsonrpc":"2.0","id":{"evil":"object"},"method":"tools/list"}' | $BIN-mcp > /tmp/ph3-mcp-hostile.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-hostile.json hostile`,
     ],
     expect: { substrings: ["ok"] },
   },
@@ -244,7 +244,7 @@ export const tests = [
     cmd: [
       "bash",
       "-c",
-      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scrape","arguments":{"url":"http://169.254.169.254/latest/meta-data"}}}' | $BIN-mcp > /tmp/ph3-mcp-ssrf.json 2>/dev/null; node /tmp/ph3-mcp-check.mjs /tmp/ph3-mcp-ssrf.json ssrf:2`,
+      `printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"scrape","arguments":{"url":"http://169.254.169.254/latest/meta-data"}}}' | $BIN-mcp > /tmp/ph3-mcp-ssrf.json 2>/dev/null; node tests/mcp-check.mjs /tmp/ph3-mcp-ssrf.json ssrf:3`,
     ],
     expect: { substrings: ["ok"] },
   },

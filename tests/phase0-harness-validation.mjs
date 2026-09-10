@@ -95,7 +95,7 @@ export const tests = [
       "--tier=ultralight",
     ],
     env: ENV,
-    expect: { exitFail: true },
+    expect: { exitFail: true, codes: ["NOT_FOUND"] },
   },
   {
     name: "mock /waf 403 — error surfaced",
@@ -109,7 +109,7 @@ export const tests = [
       "--tier=ultralight",
     ],
     env: ENV,
-    expect: { exitFail: true },
+    expect: { exitFail: true, codes: ["WAF_BLOCKED"] },
   },
   {
     name: "mock /error/500 — server error surfaced",
@@ -123,7 +123,7 @@ export const tests = [
       "--tier=ultralight",
     ],
     env: ENV,
-    expect: { exitFail: true },
+    expect: { exitFail: true, codes: ["UPSTREAM_ERROR"] },
   },
   {
     name: "mock /captcha — captcha page NOT emitted as success",
@@ -137,7 +137,7 @@ export const tests = [
       "--tier=ultralight",
     ],
     env: ENV,
-    expect: { exitFail: true },
+    expect: { exitFail: true, codes: ["CONTENT_BLOCKED"] },
   },
   {
     name: "mock /login-wall — should NOT be emitted as clean success (finding either way, recorded)",
@@ -152,5 +152,27 @@ export const tests = [
     ],
     env: ENV,
     expect: { minChars: 1 }, // informational: does login-wall content get flagged?
+  },
+  {
+    // why (council v3): --timeout=50 must clamp to the 100ms floor and fire
+    // [TIMEOUT_ERROR] against a 300ms-delayed route — pairing the slow route
+    // distinguishes "floor applied" from "timeout ignored". The floor's exact
+    // clamping math stays pinned by the unit suite (constants normalizeTimeout).
+    // tier=light deliberately: the ultralight (impit) path fires the floor but
+    // surfaces a raw "Request timeout (100 ms) exceeded" with NO [TIMEOUT_ERROR]
+    // code — campaign v3 finding V1, recorded in the report; fixed post-campaign.
+    name: "mock /concurrent?delay=300 + --timeout=50 → [TIMEOUT_ERROR] (F3 wiring)",
+    feature: "scrape",
+    url: "http://127.0.0.1:18932/concurrent?delay=300",
+    cmd: [
+      "node",
+      "src/scrape.mjs",
+      "scrape",
+      "http://127.0.0.1:18932/concurrent?delay=300",
+      "--tier=light",
+      "--timeout=50",
+    ],
+    env: ENV,
+    expect: { exitFail: true, codes: ["TIMEOUT_ERROR"] },
   },
 ];

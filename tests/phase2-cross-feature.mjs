@@ -163,10 +163,10 @@ export const tests = [
       "$BIN",
       "scrape",
       "https://www.google.com",
-      "--robots",
+      "--check-robots",
       "--tier=light",
     ],
-    expect: { exitFail: true }, // google robots.txt disallows / — block expected
+    expect: { exitFail: true, codes: ["CRAWL_ABORTED"] }, // google robots.txt disallows / — honest refusal expected
   },
   // ---- google-search referer (v1: no effect; 1 confirmation) ----
   {
