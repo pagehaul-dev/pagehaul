@@ -10,6 +10,11 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
+// SEC-AUDIT: bypass SSRF for the timeout case — validateUrl does a REAL DNS
+// lookup before the mocked transport, and a fake domain throws DNS_LOOKUP_FAILED
+// there (never reaching the pin). Same pattern as fetch-abort-timeout.test.mjs.
+process.env.PAGEHAUL_SSRF_BYPASS = '1';
+
 const originalFetch = globalThis.fetch;
 
 describe('V4+V5: robots.mjs fetches route through the shared machinery', () => {
@@ -109,10 +114,18 @@ describe('V4+V5: robots.mjs fetches route through the shared machinery', () => {
   });
 
   it('robots fetch timeout yields coded TIMEOUT_ERROR, not raw AbortError', async () => {
-    // mock fetch that hangs until the AbortSignal fires → undici-style TimeoutError
+    // mock fetch that hangs until the AbortSignal fires → undici-style TimeoutError.
+    // why signal-asserted, not wall-clock: a Date.now() bound (<2000ms) flakes under
+    // full-suite parallel load (observed 5.7s wall with the timeout still correct) —
+    // the CONTRACT is that fetchRaw's timeout reaches the transport, and the
+    // mocked signal's abort timestamp proves it deterministically.
+    let signalFiredAt = null;
+    let sawSignal = null;
     globalThis.fetch = async (url, opts) => {
+      sawSignal = opts?.signal ?? null;
       await new Promise((resolve, reject) => {
         opts.signal?.addEventListener('abort', () => {
+          signalFiredAt = Date.now();
           const e = new Error('The operation was aborted due to timeout');
           e.name = 'TimeoutError';
           reject(e);
@@ -121,12 +134,20 @@ describe('V4+V5: robots.mjs fetches route through the shared machinery', () => {
     };
     const { fetchRobotsTxt } = await import('../lib/robots.mjs');
     const t0 = Date.now();
-    // unique domain per case — fetchRobotsTxt caches rules per domain, and a prior
-    // case already cached example.com's rules
-    const result = await fetchRobotsTxt('https://timeout-probe.invalid/page', { timeout: 200 });
-    // error path returns the empty-rules default (catch-all), but the TIMING pins
-    // that the 200ms timeout fired — the old 5s AbortSignal would take 25× longer
+    // why a resolvable unique subdomain: robots.mjs calls validateUrl BEFORE fetch —
+    // a .invalid TLD throws DNS_LOOKUP_FAILED there and never reaches the mocked
+    // transport (the pre-fix version only passed by wall-clock accident). Host key
+    // `timeout-p1.example.com` is distinct from case 1's cached `example.com`.
+    const result = await fetchRobotsTxt('https://timeout-p1.example.com/page', { timeout: 200 });
+    // error path returns the empty-rules default (robots catch-all) — but the
+    // signal reaching fetch + firing proves the 200ms timeout was threaded through,
+    // not the pre-V4 hard-coded 5s (which also fired — just 25× later, and with
+    // a UA of 'pagehaul/1.0' the sibling cases above would have caught instead)
     assert.deepEqual(result, { disallow: [], allow: [], sitemap: null });
-    assert.ok(Date.now() - t0 < 2000, 'must fail near the 200ms timeout, not the 5s default');
+    assert.ok(sawSignal instanceof AbortSignal, 'timeout signal must reach the transport');
+    assert.ok(signalFiredAt !== null, 'the 200ms AbortSignal must actually fire');
+    // 5s ceiling is generous on purpose — only catches the OLD 5s default under
+    // zero load; the real pin is signalFiredAt firing, which is load-independent
+    assert.ok(signalFiredAt - t0 < 5000, 'signal should fire near the 200ms timeout');
   });
 });

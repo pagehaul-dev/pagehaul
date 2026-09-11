@@ -67,10 +67,12 @@ export async function fetchRobotsTxt(baseUrl, options = {}) {
     // machinery — raw fetch() ignored options.proxy entirely (proxy users got
     // direct-connect robots.txt from their real IP). Non-2xx → coded throw →
     // the catch below returns the empty-rules default, same as the old !res.ok.
+    // why options.timeout first: hard-coding 5000 here silently overrode the
+    // caller's timeout (watch/bulk thread theirs) — found by the taxonomy pin.
     const text = await fetchRaw(robotsUrl, {
       proxy: options?.proxy,
-      timeout: 5000,
-      maxBytes: 2_000_000,
+      timeout: options?.timeout || 5000,
+      maxBytes: options?.maxBytes || 2_000_000,
     });
     const lines = text.split('\n').map((l) => l.trim());
     const groups = []; // [{ agents: string[], allow: string[], disallow: string[] }]
@@ -249,7 +251,13 @@ export async function fetchSitemap(url, options = {}) {
     if (!(await validateUrl(url))) return [];
     // why V4+V5: fetchRaw shares the tier proxy/redirect/timeout machinery —
     // raw fetch() meant --proxy users' sitemap requests bypassed the proxy.
-    const text = await fetchRaw(url, { ...options, timeout: 10_000, maxBytes: 2_000_000 });
+    // why || not spread: options.timeout was force-overridden to 10s before —
+    // same caller-timeout bug as fetchRobotsTxt.
+    const text = await fetchRaw(url, {
+      ...options,
+      timeout: options?.timeout || 10_000,
+      maxBytes: options?.maxBytes || 2_000_000,
+    });
     const urls = [];
     // Extract <loc> tags — works for both sitemap and sitemap index
     const locRegex = /<loc>(.*?)<\/loc>/g;
