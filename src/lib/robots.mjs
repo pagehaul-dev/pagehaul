@@ -4,8 +4,7 @@
 // Uses native fetch() — no dependencies.
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
-import { followRedirects } from './fetch.mjs';
-import { PagehaulError, ROBOTS_BODY_TOO_LARGE } from './errors.mjs';
+import { fetchRaw, followRedirects, buildProxyFetchOpts } from './fetch.mjs';
 
 // ─── DOMAIN CACHE ─────────────────────────────────────────────────────────────
 // why: batch mode scrapes many URLs per domain — fetching robots.txt once per domain
@@ -16,40 +15,13 @@ const _robotsCache = new Map();
 const MAX_ROBOTS_CACHE = 200;
 const ROBOTS_CACHE_TTL = 3600_000; // 1 hour — matches DNS cache TTL in ssrf.mjs
 
-// why: streaming body read with size cap — res.text() buffers entire body before returning,
-// so a 200MB response OOMs before any post-download size check can fire.
-async function _readBodyCapped(res, maxBytes = 2_000_000) {
-  const contentLength = Number(res.headers.get('content-length') || 0);
-  if (contentLength > maxBytes) {
-    res.body?.cancel?.();
-    throw new PagehaulError(
-      ROBOTS_BODY_TOO_LARGE,
-      `Response too large: ${contentLength} bytes (max ${maxBytes})`,
-    );
-  }
-  const reader = res.body?.getReader?.();
-  if (!reader) return await res.text(); // fallback for non-ReadableStream (test mocks)
-  const chunks = [];
-  let totalBytes = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    totalBytes += value.length;
-    if (totalBytes > maxBytes) {
-      reader.cancel();
-      throw new PagehaulError(
-        ROBOTS_BODY_TOO_LARGE,
-        `Response body exceeded ${maxBytes} bytes during read`,
-      );
-    }
-    chunks.push(value);
-  }
-  return new TextDecoder().decode(Buffer.concat(chunks));
-}
+// why: the 2MB body cap moved INTO fetchRaw (content-length precheck + streaming
+// reader) when robots/sitemap fetches were routed through the shared machinery —
+// the old local _readBodyCapped duplicated it and is deleted.
 
 /**
  * Read at most `maxBytes` of a response body, then cancel the stream.
- * Unlike _readBodyCapped this never throws on oversize — it truncates.
+ * Never throws on oversize — it truncates.
  * why: the /sitemap.xml probe only needs a prefix to confirm XML shape;
  * real sitemaps exceed 1KB, so a hard cap would kill step 3 of discovery.
  */
@@ -72,9 +44,10 @@ async function _readSnippet(res, maxBytes = 256) {
  * Fetch and parse robots.txt for a given URL.
  * Caches results by domain so batch mode doesn't re-fetch.
  * @param {string} baseUrl - Full URL of any page on the domain
+ * @param {Object} [options] - { proxy } — forwarded to fetchRaw (CLI --proxy)
  * @returns {Promise<Object>} { disallow: string[], allow: string[], sitemap: string|null }
  */
-export async function fetchRobotsTxt(baseUrl) {
+export async function fetchRobotsTxt(baseUrl, options = {}) {
   try {
     const url = new URL(baseUrl);
     const domain = url.host;
@@ -90,16 +63,15 @@ export async function fetchRobotsTxt(baseUrl) {
     }
     const robotsUrl = `${url.protocol}//${domain}/robots.txt`;
     if (!(await validateUrl(robotsUrl))) return { disallow: [], allow: [], sitemap: null };
-    const res = await followRedirects(robotsUrl, (u) =>
-      fetch(u, {
-        signal: AbortSignal.timeout(5000),
-        headers: { 'User-Agent': 'pagehaul/1.0' },
-        redirect: 'manual',
-      }),
-    );
-    if (!res.ok) return { disallow: [], allow: [], sitemap: null };
-
-    const text = await _readBodyCapped(res, 2_000_000);
+    // why V4+V5: fetchRaw routes through the shared proxy/redirect/timeout
+    // machinery — raw fetch() ignored options.proxy entirely (proxy users got
+    // direct-connect robots.txt from their real IP). Non-2xx → coded throw →
+    // the catch below returns the empty-rules default, same as the old !res.ok.
+    const text = await fetchRaw(robotsUrl, {
+      proxy: options?.proxy,
+      timeout: 5000,
+      maxBytes: 2_000_000,
+    });
     const lines = text.split('\n').map((l) => l.trim());
     const groups = []; // [{ agents: string[], allow: string[], disallow: string[] }]
     let currentGroup = { agents: [], allow: [], disallow: [] };
@@ -272,20 +244,12 @@ export function isAllowed(url, rules) {
  * @param {string} url - URL of the sitemap.xml (or any page to auto-detect)
  * @returns {Promise<string[]>} Array of URLs found in sitemap
  */
-export async function fetchSitemap(url) {
+export async function fetchSitemap(url, options = {}) {
   try {
     if (!(await validateUrl(url))) return [];
-    // Try to fetch as sitemap directly
-    const res = await followRedirects(url, (u) =>
-      fetch(u, {
-        signal: AbortSignal.timeout(10000),
-        headers: { 'User-Agent': 'pagehaul/1.0' },
-        redirect: 'manual',
-      }),
-    );
-    if (!res.ok) return [];
-
-    const text = await _readBodyCapped(res, 2_000_000);
+    // why V4+V5: fetchRaw shares the tier proxy/redirect/timeout machinery —
+    // raw fetch() meant --proxy users' sitemap requests bypassed the proxy.
+    const text = await fetchRaw(url, { ...options, timeout: 10_000, maxBytes: 2_000_000 });
     const urls = [];
     // Extract <loc> tags — works for both sitemap and sitemap index
     const locRegex = /<loc>(.*?)<\/loc>/g;
@@ -309,7 +273,7 @@ export async function fetchSitemap(url) {
  *        (3) {origin}/sitemap.xml probe → that URL if valid XML
  *        (4) null
  */
-export async function discoverSitemapUrl(url) {
+export async function discoverSitemapUrl(url, options = {}) {
   try {
     if (!(await validateUrl(url))) return null;
     const parsed = new URL(url);
@@ -317,21 +281,17 @@ export async function discoverSitemapUrl(url) {
     if (parsed.pathname.endsWith('.xml') || parsed.pathname.endsWith('.xml.gz')) return url;
 
     // Step 2: robots.txt Sitemap: directive
-    const rules = await fetchRobotsTxt(`${parsed.origin}/robots.txt`);
+    const rules = await fetchRobotsTxt(`${parsed.origin}/robots.txt`, options);
     if (rules.sitemap) return rules.sitemap;
 
     // Step 3: probe /sitemap.xml
     const probe = `${parsed.origin}/sitemap.xml`;
     if (!(await validateUrl(probe))) return null;
-    // SECURITY: redirect:'manual' (like fetchRobotsTxt/fetchSitemap) — native
-    // auto-follow skips per-hop validateRedirectUrl, letting a 302 escape SSRF.
-    const res = await followRedirects(probe, (u) =>
-      fetch(u, {
-        signal: AbortSignal.timeout(10000),
-        headers: { 'User-Agent': 'pagehaul/1.0' },
-        redirect: 'manual',
-      }),
-    );
+    // SECURITY: redirect:'manual' — native auto-follow skips per-hop
+    // validateRedirectUrl, letting a 302 escape SSRF.
+    // why V4+V5: buildProxyFetchOpts attaches the LRU'd ProxyAgent when
+    // options.proxy is set — the probe respects --proxy like every other fetch.
+    const res = await followRedirects(probe, (u) => fetch(u, buildProxyFetchOpts(options.proxy)));
     if (!res.ok) return null;
     // Snippet reader: read only the first 256 bytes then cancel — real
     // sitemaps exceed 1KB, and _readBodyCapped(1024) would throw
