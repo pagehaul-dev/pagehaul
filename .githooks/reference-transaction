@@ -1,0 +1,38 @@
+#!/bin/sh
+# reference-transaction — block deletion of protected branches (main/master)
+#
+# WHY: `git branch -d main` is legal when main is not checked out — the v3
+# cleanup incident (2026-09-11) deleted main via a buggy grep inside an
+# approved xargs batch. Commits and pushes to main are already hook-guarded;
+# this closes the third surface (deletion). Every deletion path converges
+# here: branch -d/-D, update-ref -d, worktree ops, xargs children.
+#
+# SEMANTICS (git docs, verified empirically on 2.43): exit status is only
+# honored in the "prepared" state — a nonzero exit there aborts the whole
+# transaction ("ref updates aborted by hook"). Other states: exit 0 fast.
+# Gotcha that bit the first version: git invokes the hook MULTIPLE times
+# per transaction (prepared, then committed/aborted) — guard logic must
+# fire on prepared only, and the block message prints once.
+#
+# DESIGN: fail-open — any hook error path exits 0 so a bug can never wedge
+# normal ops. Escape hatch for the rare legit delete (in CONTRIBUTING):
+#   git -c core.hooksPath=/dev/null branch -D main
+
+case "$1" in
+  committed|aborted) exit 0 ;;
+esac
+
+while read old new ref; do
+  case "$ref" in
+    refs/heads/main|refs/heads/master)
+      case "$new" in
+        0000000000000000000000000000000000000000)
+          echo "BLOCKED: refusing to delete protected branch $ref" >&2
+          echo "  This is the load-bearing trunk. If deletion is truly" >&2
+          echo "  intended, ask the maintainer — do not route around this guard." >&2
+          exit 1 ;;
+      esac ;;
+  esac
+done
+
+exit 0

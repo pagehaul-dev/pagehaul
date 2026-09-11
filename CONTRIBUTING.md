@@ -383,6 +383,15 @@ the repo is public):
 - **Automatically delete head branches**: Settings → General → Pull Requests.
   Prevents the merged-branch accumulation that reads as project neglect.
 
+### Git Hooks (Fresh Clones)
+
+All guards live in `.githooks/` (commit-blocking, push-blocking, and
+main-deletion-blocking via `reference-transaction`). They are inert until
+`core.hooksPath` is pinned — `npm install` does this via the `prepare` script.
+After cloning, run `npm install` (in `src/`) before any git operations that
+matter. Maintainer-only escape hatch for a deliberate protected-branch delete:
+`git -c core.hooksPath=/dev/null branch -D <branch>`.
+
 ## 💻 IDE Setup
 
 ### VS Code (Recommended)
