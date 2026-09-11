@@ -372,6 +372,17 @@ Before the release-please PR is merged:
 - Check that SECURITY.md supported versions table is updated
 - Smoke test on at least one non-CI platform (e.g., Android/Termux)
 
+### GitHub Settings — Flip On at First Publish
+
+Two repo settings are part of the release checklist (they cannot be enabled before
+the repo is public):
+
+- **Branch protection on `main`**: require PR before merge, block force-push.
+  Server-side enforcement is the only kind external contributors can't skip —
+  local hooks don't run on forks.
+- **Automatically delete head branches**: Settings → General → Pull Requests.
+  Prevents the merged-branch accumulation that reads as project neglect.
+
 ## 💻 IDE Setup
 
 ### VS Code (Recommended)
