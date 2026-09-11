@@ -15,6 +15,7 @@ import { withRetry } from './retry.mjs';
 import {
   PagehaulError,
   SSRF_BLOCKED,
+  DNS_LOOKUP_FAILED,
   FETCH_FAILED,
   UPSTREAM_ERROR,
   WAF_BLOCKED,
@@ -337,6 +338,17 @@ async function _fetchUltraLightImpl(url, options = {}) {
         cause: err,
       });
     }
+    // why impit TimedOut: impit's Rust body decode surfaces timeout as a plain
+    // Error embedding "reqwest::Error { kind: Body, source: TimedOut }" —
+    // none of the standard names above match, so it leaked raw past V1's wrap
+    // (found by the taxonomy family pin with a FLUSHED partial body, which the
+    // old unflushed /hang-body route never reached).
+    if (/source: TimedOut/.test(err?.message || '')) {
+      const timeout = Number(options.timeout) || 20000;
+      throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
+        cause: err,
+      });
+    }
     throw err;
   }
 }
@@ -600,6 +612,17 @@ export async function fetchRaw(url, options = {}) {
           cause: err,
         });
       }
+      // why DNS wrap: undici surfaces fetch-time DNS failure as bare TypeError
+      // with cause.code=ENOTFOUND. validateUrl normally codes DNS first
+      // (SSRF_BLOCKED) — this covers the bypass/TOCTOU window where the URL
+      // validated but resolution failed at fetch time. DNS_LOOKUP_FAILED (not
+      // TIMEOUT_ERROR) keeps the taxonomy honest; its default suggestion already
+      // matches this case, so no override.
+      if (err?.cause?.code === 'ENOTFOUND' || err?.cause?.code === 'EAI_AGAIN') {
+        throw new PagehaulError(DNS_LOOKUP_FAILED, `DNS lookup failed — ${new URL(url).hostname}`, {
+          cause: err,
+        });
+      }
       throw err;
     }
     // why NOT fetchLight's _readBodyWithLimit: robots/sitemap bodies are metadata,
@@ -617,15 +640,27 @@ export async function fetchRaw(url, options = {}) {
     if (!reader) return await response.text(); // non-ReadableStream (test mocks)
     const chunks = [];
     let totalBytes = 0;
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      totalBytes += value.length;
-      if (totalBytes > maxBytes) {
-        reader.cancel();
-        throw new PagehaulError(FETCH_FAILED, `Response body exceeded ${maxBytes}B during read`);
+    // why body read inside the SAME wrap: a server that flushes headers + a
+    // partial chunk then stalls fires the abort mid-reader — the connect-phase
+    // try/catch above doesn't cover it (found by the taxonomy pin, V1 residue).
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.length;
+        if (totalBytes > maxBytes) {
+          reader.cancel();
+          throw new PagehaulError(FETCH_FAILED, `Response body exceeded ${maxBytes}B during read`);
+        }
+        chunks.push(value);
       }
-      chunks.push(value);
+    } catch (err) {
+      if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
+        throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
+          cause: err,
+        });
+      }
+      throw err;
     }
     return new TextDecoder().decode(Buffer.concat(chunks));
   };
