@@ -55,8 +55,13 @@ Agents MUST follow these rules for all git operations. No exceptions.
 
 ### Branching
 - **NEVER commit to `main` directly.** Always create a feature branch first.
-- Branch naming: `git checkout -b <type>/<short-description>`
-- Valid prefixes: `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`, `perf/`, `test/`, `ci/`
+- Branch naming: `git checkout -b <type>/<slug>`
+- Valid prefixes (closed list): `feat/`, `fix/`, `refactor/`, `docs/`, `chore/`, `perf/`, `test/`, `ci/` — `test/`, never `testing/`
+- Slug rules: outcome-oriented kebab-case describing the change's result (`fix/dns-rebinding-pin`, `feat/proxy-support`), not phases/metas (`feat/phase2-worldclass-oss`, `fix/audit-remediation` — vague slugs are legal under any scheme; discipline is the rule)
+- Issue number appends when one exists (`fix/123-dns-pin`); never mandatory — pre-issue work must never be blocked on a format
+- Multi-commit campaigns allowed: `test/real-world-v3-campaign` shape (scope name carries the info)
+- **No branch-name lint, ever** — not in the pre-commit hook, not in CI. Verified against 11 flagship OSS repos (2026-09-11 research): zero enforce or document contributor branch names; a hard name-block trains `--no-verify` habit which silently disables the load-bearing main-commit guard. Conventional commits carry the discipline; branch names are scaffolding deleted at merge.
+- **Delete the branch after merge** — locally always; on GitHub, enable auto-delete head branches at publish (see CONTRIBUTING publish checklist)
 - Example: `git checkout -b feat/proxy-support` or `fix/ssrf-ipv6-bypass`
 - **Pre-commit hook enforces this** — commits to `main`/`master` are blocked by `.githooks/pre-commit` via `git symbolic-ref`
 
