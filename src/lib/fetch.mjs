@@ -11,6 +11,7 @@ import { validateFinalUrl, validateRedirectUrl, redactUrl, resolveAndPin } from 
 import { Agent } from 'undici';
 import { randomUA, DEFAULT_USER_AGENT, matchUAVersion } from './ua.mjs';
 import { MAX_HOPS, MAX_BODY_SIZE } from './constants.mjs';
+import { withRetry } from './retry.mjs';
 import {
   PagehaulError,
   SSRF_BLOCKED,
@@ -249,6 +250,26 @@ export async function followRedirects(startUrl, fetchFn) {
     return response;
   }
   throw new PagehaulError(FETCH_FAILED, `Too many redirects (>${MAX_HOPS})`);
+}
+
+/**
+ * Build fetch options for a raw (non-HTML) GET through the shared proxy LRU.
+ * why V4+V5: robots/sitemap fetches previously used bare fetch() — --proxy
+ * users' metadata requests bypassed the proxy entirely. One builder here
+ * means the LRU'd ProxyAgent (never per-request, which leaks pools) is the
+ * only path for every non-tier fetch.
+ * @param {string|undefined} proxy - proxy URL or undefined for direct
+ * @param {number} [timeout=10000] - abort timeout in ms
+ * @returns {Object} fetch options ({ signal, headers, redirect, dispatcher? })
+ */
+export function buildProxyFetchOpts(proxy, timeout = 10_000) {
+  const fetchOpts = {
+    signal: AbortSignal.timeout(timeout),
+    headers: { 'User-Agent': DEFAULT_USER_AGENT },
+    redirect: 'manual',
+  };
+  if (proxy && ProxyAgent) fetchOpts.dispatcher = _getProxyAgent(proxy);
+  return fetchOpts;
 }
 
 // ─── Tier 0: UltraLight ─────────────────────────────────────────────────────
@@ -540,4 +561,73 @@ async function _fetchLightImpl(url, options = {}) {
     return '\x00JS:' + text;
   }
   return text;
+}
+
+// ─── Shared raw fetch (non-HTML resources) ────────────────────────────────────
+
+/**
+ * Fetch a non-HTML resource (robots.txt, sitemap.xml) through the same
+ * proxy/redirect/timeout machinery as the scrape tiers — WITHOUT the HTML
+ * processing fetchLight applies (Readability prefixes, cookie jar, UA rotation,
+ * throttling are all wrong for one-shot metadata fetches).
+ * why V4+V5: robots.mjs used raw fetch() — proxy users got silently ignored
+ * (ProxyAgent LRU never attached), no retry, and no coded errors. Reusing the
+ * tier machinery here means a proxy config fix lands in one place.
+ * @param {string} url - URL to fetch (SSRF-validated by followRedirects per hop)
+ * @param {Object} [options] - { proxy, timeout (ms, default 10000), maxBytes (default 2MB), retries (default 2) }
+ * @returns {Promise<string>} raw body text — NEVER passed through Readability
+ * @throws {PagehaulError} coded errors on timeout/blocked/oversize (TIMEOUT_ERROR,
+ *   SSRF_BLOCKED, ROBOTS_BODY_TOO_LARGE via maxBytes, FETCH_FAILED)
+ */
+export async function fetchRaw(url, options = {}) {
+  const timeout = Number(options.timeout) || 10_000;
+  const maxBytes = Number(options.maxBytes) || 2_000_000;
+  // why retries=0 default: metadata probes (robots/sitemap) previously used bare
+  // fetch() — single-shot. Retrying a 404 robots.txt or a redirect loop 2× adds
+  // latency without value and breaks single-shot call-count contracts in tests.
+  const retries = Number.isFinite(Number(options.retries)) ? Number(options.retries) : 0;
+  // why timeout wrap: same contract as the tiers — AI agents parse [TIMEOUT_ERROR]
+  // programmatically; raw AbortError from slow robots.txt targets breaks the
+  // [CODE] message. Suggestion: contract.
+  const _oneAttempt = async () => {
+    const fetchOpts = buildProxyFetchOpts(options.proxy, timeout);
+    let response;
+    try {
+      response = await followRedirects(url, (u) => fetch(u, fetchOpts));
+    } catch (err) {
+      if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
+        throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
+          cause: err,
+        });
+      }
+      throw err;
+    }
+    // why NOT fetchLight's _readBodyWithLimit: robots/sitemap bodies are metadata,
+    // not page content — the caller's cap (2MB robots cap, 256B probe snippet)
+    // is the security boundary. Streaming reader caps mid-read, before buffering.
+    const contentLength = Number(response.headers.get('content-length') || 0);
+    if (contentLength > maxBytes) {
+      response.body?.cancel?.();
+      throw new PagehaulError(
+        FETCH_FAILED,
+        `Response too large: ${contentLength}B (max ${maxBytes}B)`,
+      );
+    }
+    const reader = response.body?.getReader?.();
+    if (!reader) return await response.text(); // non-ReadableStream (test mocks)
+    const chunks = [];
+    let totalBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      totalBytes += value.length;
+      if (totalBytes > maxBytes) {
+        reader.cancel();
+        throw new PagehaulError(FETCH_FAILED, `Response body exceeded ${maxBytes}B during read`);
+      }
+      chunks.push(value);
+    }
+    return new TextDecoder().decode(Buffer.concat(chunks));
+  };
+  return withRetry(_oneAttempt, 'light', retries);
 }

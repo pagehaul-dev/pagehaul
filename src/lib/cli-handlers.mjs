@@ -83,7 +83,9 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
   // why: --check-robots fetches robots.txt and skips disallowed URLs
   if (opts.checkRobots) {
     const { fetchRobotsTxt, isAllowed } = await import('./robots.mjs');
-    const rules = await fetchRobotsTxt(url);
+    // why V4+V5: forward --proxy so the robots fetch uses the same network path
+    // as the scrape itself — without it, proxy users' robots requests leak their real IP.
+    const rules = await fetchRobotsTxt(url, { proxy });
     if (!isAllowed(url, rules)) {
       throw new PagehaulError(CRAWL_ABORTED, `Blocked by robots.txt — ${redactUrl(url)}`);
     }
@@ -443,11 +445,18 @@ async function runSitemap(merged) {
       `Sitemap URL blocked by SSRF protection — ${redactUrl(sitemapUrl)}`,
     );
   }
-  let urls = await fetchSitemap(sitemapUrl);
+  // why V4+V5: resolve the same proxy chain as runScrape — --proxy / env proxy
+  // must apply to sitemap+robots fetches too, or they leak the real IP.
+  const { getEnvProxy } = await import('./proxy.mjs');
+  const envProxy = /^[a-z][a-z0-9+.-]*:\/\//i.test(sitemapUrl ?? '')
+    ? getEnvProxy(new URL(sitemapUrl).hostname)
+    : null;
+  const opts = { proxy: merged.proxy || envProxy || undefined };
+  let urls = await fetchSitemap(sitemapUrl, opts);
   // F8: if no URLs found, discover sitemap via robots.txt Sitemap: + /sitemap.xml probe
   if (urls.length === 0) {
-    const discovered = await discoverSitemapUrl(sitemapUrl);
-    if (discovered && discovered !== sitemapUrl) urls = await fetchSitemap(discovered);
+    const discovered = await discoverSitemapUrl(sitemapUrl, opts);
+    if (discovered && discovered !== sitemapUrl) urls = await fetchSitemap(discovered, opts);
   }
   if (urls.length === 0) {
     console.error(`[sitemap] no URLs found in ${redactUrl(sitemapUrl)}`);
