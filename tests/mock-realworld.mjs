@@ -143,6 +143,31 @@ const ROUTES = {
       "application/json",
       JSON.stringify({ key: "value", list: [1, 2, 3] }),
     ),
+  // why: XHR-capture oracle — inline fetch the harness asserts was captured
+  // in --capture-xhr JSON output. Same-origin relative fetch, SSRF-safe.
+  // why: golden body, not a stub — the outcome gate (Rule 4/5, browser tier)
+  // refuses prose-poor pages, so a bare h1+script fixture can never yield a
+  // successful scrape to assert capture against.
+  "/xhr": (req, res) =>
+    respond(
+      res,
+      200,
+      "text/html",
+      GOLDEN_HTML.replace(
+        "</body>",
+        '<script>fetch("/api/data").then(r=>r.text())</script></body>',
+      ),
+    ),
+  // why: explicit content-length — xhr-capture.mjs fail-closes (skips) on
+  // chunked responses, and respond() emits chunked by default.
+  "/api/data": (req, res) => {
+    const body = JSON.stringify({ fixture: "xhr-capture-ok" });
+    res.writeHead(200, {
+      "content-type": "application/json",
+      "content-length": Buffer.byteLength(body),
+    });
+    res.end(body);
+  },
   // Campaign v2: watch-mode target — body changes every request (timestamp),
   // so two watch polls must produce different content hashes.
   "/time": (req, res) =>
