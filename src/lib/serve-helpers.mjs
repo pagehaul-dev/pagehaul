@@ -76,8 +76,14 @@ function parseQuery(urlStr) {
 
 // ─── RATE LIMITING (sliding window, per-IP) ────────────────────────────────
 // why: prevents a single client from OOMing the device with rapid scrape requests.
+// PAGEHAUL_RATE_MAX knob: the 09-12 soak proved hardcoded 30 starves legitimate
+// multi-client HTTP deployments (76/112 throttled). Range [1,10000]; anything
+// invalid/absent falls back to 30 — a typo must never disable rate limiting.
 const RATE_WINDOW = 60_000;
-const RATE_MAX = 30;
+const RATE_MAX = (() => {
+  const v = Number(process.env.PAGEHAUL_RATE_MAX);
+  return Number.isInteger(v) && v >= 1 && v <= 10_000 ? v : 30;
+})();
 const _ipHits = new Map();
 const RATE_MAP_MAX = 1000;
 let _sweepCounter = 0;
