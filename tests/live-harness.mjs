@@ -291,6 +291,67 @@ export async function pace(url) {
   lastHitByDomain.set(host, Date.now());
 }
 
+// ---- runtime guards (council v4: RSS gate, kill-switch, domain circuits) ----
+
+const KILLSWITCH_DOMAINS = 4;
+const KILLSWITCH_WINDOW_MS = 30 * 60_000;
+const DOMAIN_CIRCUIT_BLOCKS = 3;
+const RSS_MIN_KB = 1_000_000; // 1GB MemAvailable before any browser row
+
+export function newGuardState() {
+  return {
+    siteBlocks: [], // {host, ts}
+    domainBlocks: new Map(), // host -> count
+    deadDomains: new Set(),
+    killed: false,
+  };
+}
+
+export function noteSiteBlock(state, url, now = Date.now()) {
+  let host;
+  try {
+    host = new URL(url).host;
+  } catch {
+    return { tripped: false, domainDead: false };
+  }
+  state.siteBlocks = state.siteBlocks.filter(
+    (h) => now - h.ts < KILLSWITCH_WINDOW_MS,
+  );
+  state.siteBlocks.push({ host, ts: now });
+  const count = (state.domainBlocks.get(host) || 0) + 1;
+  state.domainBlocks.set(host, count);
+  const domainDead = count >= DOMAIN_CIRCUIT_BLOCKS;
+  if (domainDead) state.deadDomains.add(host);
+  const distinct = new Set(state.siteBlocks.map((h) => h.host));
+  if (distinct.size >= KILLSWITCH_DOMAINS) state.killed = true;
+  return { tripped: state.killed, domainDead };
+}
+
+export async function waitForRam(minKb, maxWaitMs = 120_000) {
+  const t0 = Date.now();
+  while (Date.now() - t0 < maxWaitMs) {
+    const avail = freeRamKb();
+    if (avail !== null && avail >= minKb) return true;
+    await new Promise((r) => setTimeout(r, 5_000));
+  }
+  const avail = freeRamKb();
+  return avail !== null && avail >= minKb;
+}
+
+export function recordSkip(t, phase, batch, reason) {
+  appendJsonl(phase, batch, {
+    ts: new Date().toISOString(),
+    phase,
+    batch,
+    name: t.name,
+    url: t.url || null,
+    feature: t.feature || "scrape",
+    tier: t.tier || "auto",
+    cmd: "skipped",
+    verdict: `skipped-${reason}`,
+  });
+}
+
 // ---- CLI when run directly -----------------------------------------------------
 
 const isMain =
@@ -303,6 +364,33 @@ if (isMain) {
   const [phase, a1, a2] = process.argv.slice(2);
   const batch = a2 ? a1 : a1 ? basenameNoExt(a1) : null;
   const batchFile = a2 || a1;
+  if (phase === "selftest") {
+    const s = newGuardState();
+    const now = 1_000_000;
+    // 3 blocks on one domain → domain dead, no kill-switch
+    for (let i = 0; i < 3; i++) {
+      const r = noteSiteBlock(s, "https://a.example.com/x", now);
+      if (i === 2 && !r.domainDead)
+        throw new Error("FAIL: 3rd block must kill domain");
+    }
+    if (s.deadDomains.size !== 1 || s.killed)
+      throw new Error("FAIL: single domain must not trip kill-switch");
+    // 4 distinct domains within window → kill-switch
+    noteSiteBlock(s, "https://b.example.com/x", now);
+    noteSiteBlock(s, "https://c.example.com/x", now);
+    const r4 = noteSiteBlock(s, "https://d.example.com/x", now);
+    if (!r4.tripped || !s.killed)
+      throw new Error("FAIL: 4 distinct domains in window must trip");
+    // window expiry: blocks older than 30 min don't count
+    const s2 = newGuardState();
+    noteSiteBlock(s2, "https://a.example.com/x", 0);
+    noteSiteBlock(s2, "https://b.example.com/x", 0);
+    noteSiteBlock(s2, "https://c.example.com/x", 0);
+    const rOld = noteSiteBlock(s2, "https://d.example.com/x", 31 * 60_000);
+    if (rOld.tripped) throw new Error("FAIL: expired blocks must not count");
+    console.log("selftest OK");
+    process.exit(0);
+  }
   if (!phase || !batchFile) {
     console.error(
       "usage: node tests/live-harness.mjs <phase> <batch-name> <batch.mjs>",
@@ -313,13 +401,69 @@ if (isMain) {
   const tests = (await import(pathToFileURL(resolve(batchFile)).href)).tests;
   let npass = 0;
   const counts = {};
+  const guard = newGuardState();
   for (const t of tests) {
+    if (guard.killed) {
+      recordSkip(t, phase, batch, "killswitch");
+      console.error(`  [skipped-killswitch] ${t.name}`);
+      continue;
+    }
+    if (t.url) {
+      try {
+        if (guard.deadDomains.has(new URL(t.url).host)) {
+          recordSkip(t, phase, batch, "circuit");
+          console.error(`  [skipped-circuit] ${t.name}`);
+          continue;
+        }
+      } catch {
+        /* unparseable URL — runTest/classify will surface it */
+      }
+    }
+    const isBrowserRow =
+      t.tier === "balanced" || t.tier === "heavy" || t.browser === true;
+    if (isBrowserRow && !(await waitForRam(RSS_MIN_KB))) {
+      recordSkip(t, phase, batch, "lowram");
+      console.error(
+        `  [skipped-lowram] ${t.name} (MemAvailable < 1GB after 120s wait)`,
+      );
+      continue;
+    }
     await pace(t.url);
     const rec = await runTest(t, phase, batch);
+    if (rec.verdict === "fail-site-block" && t.url) {
+      const g = noteSiteBlock(guard, t.url);
+      if (g.tripped)
+        console.error(
+          `KILLSWITCH: ≥${KILLSWITCH_DOMAINS} distinct domains site-blocked within 30min — pausing batch`,
+        );
+    }
+    // One rerun for product/env failures — NEVER for site-blocks (correct
+    // behavior, not flake). Rerun skipped if the domain already carries ≥2
+    // blocks (council: a rerun must not trip the breaker it is measured by).
+    let rerunBlocks = 0;
+    if (t.url) {
+      try {
+        rerunBlocks = guard.domainBlocks.get(new URL(t.url).host) || 0;
+      } catch {
+        /* ignore */
+      }
+    }
+    if (
+      (rec.verdict === "fail-product" || rec.verdict === "fail-environment") &&
+      rerunBlocks < 2
+    ) {
+      await pace(t.url);
+      const rec2 = await runTest(
+        { ...t, name: `${t.name} [rerun]` },
+        phase,
+        batch,
+      );
+      if (rec2.verdict === "pass") rec.verdict = "flaky";
+    }
     counts[rec.verdict] = (counts[rec.verdict] || 0) + 1;
     if (rec.verdict === "pass") npass++;
     console.error(
-      `  [${rec.verdict}] ${rec.name} (${rec.ms}ms, exit ${rec.exit})`,
+      `  [${rec.verdict}] ${t.name} (${rec.ms}ms, exit ${rec.exit})`,
     );
   }
   console.error(
