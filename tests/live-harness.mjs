@@ -458,7 +458,17 @@ if (isMain) {
         phase,
         batch,
       );
-      if (rec2.verdict === "pass") rec.verdict = "flaky";
+      // Row shape on rerun-pass: original fail row + `[rerun]` pass row (both
+      // appended by runTest) + this flaky-upgrade row (rerunResolved: true) —
+      // summary readers count the upgrade row for final classifications.
+      if (rec2.verdict === "pass") {
+        rec.verdict = "flaky";
+        appendJsonl(phase, batch, {
+          ...rec,
+          verdict: "flaky",
+          rerunResolved: true, // flaky upgrade row: original fail row + [rerun] pass row above are the evidence
+        });
+      }
     }
     counts[rec.verdict] = (counts[rec.verdict] || 0) + 1;
     if (rec.verdict === "pass") npass++;
