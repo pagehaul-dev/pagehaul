@@ -614,6 +614,7 @@ function buildScrapeOpts(
     googleSearch: merged['google-search'],
     solveCf: merged['solve-cf'],
     cdpEndpoint: merged['cdp-endpoint'],
+    captureXhr: merged['capture-xhr'],
   };
 }
 
