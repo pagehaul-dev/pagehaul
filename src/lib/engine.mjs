@@ -8,7 +8,7 @@ import { assessContentQuality, detectSoftBlock } from './quality.mjs';
 import { detectWaf } from './waf.mjs';
 import { withRetry } from './retry.mjs';
 import { redactUrl } from './ssrf.mjs';
-import { PagehaulError, INVALID_TIER, TIER_EXCEEDED } from './errors.mjs';
+import { PagehaulError, CONTENT_BLOCKED, INVALID_TIER, TIER_EXCEEDED } from './errors.mjs';
 import { TIER_ORDER } from './constants.mjs';
 
 // ponytail: lazy-import browser.mjs — avoids loading patchright-core on HTTP tiers
@@ -129,8 +129,14 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
           continue;
         }
       }
-      // why: lower bar for balanced — browser already rendered, hasRealContent (500+ chars) suffices
-      if (quality.qualityPassed || (tier === 'balanced' && quality.hasRealContent)) {
+      // why: lower bar for balanced — browser already rendered, hasRealContent (500+ chars) suffices.
+      // why V2r: hasRealContent is raw length — a browser-tier challenge page passes it; the
+      // captchaDetected guard keeps the invariant (a captchaDetected result is never emitted
+      // as content) and lets the challenge fall through to the CAPTCHA branch's refusal.
+      if (
+        quality.qualityPassed ||
+        (tier === 'balanced' && quality.hasRealContent && !quality.captchaDetected)
+      ) {
         log(
           `[auto] ${tier} OK — ${html.length} chars, score ${quality.contentScore}, ${elapsed}ms`,
         );
@@ -159,8 +165,16 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
             // ponytail: retry failure is non-fatal — fall through to escalation
           }
         }
-        log(`[auto] CAPTCHA detected (${quality.captchaType}), skipping escalation`);
-        return html;
+        // why V2r: a captchaDetected tier result is NEVER emitted as final content. The branch
+        // already decided not to spend a browser launch ("skipping escalation") — the honest
+        // completion of that decision is refusal, not returning the challenge page as content
+        // (2026-09-12 campaign: reddit 200+challenge → 892-char markdown / 1908-char json
+        // envelope at exit 0). Applies to HTTP and browser tiers alike.
+        log(`[auto] CAPTCHA detected (${quality.captchaType}) on ${tier} — refusing`);
+        throw new PagehaulError(
+          CONTENT_BLOCKED,
+          `captcha challenge (${quality.captchaType}) on ${tier} tier — refusing instead of returning the challenge page as content`,
+        );
       }
       // why: SPA detected by HTTP tier — next HTTP tier can't render it either,
       // skip to first browser tier (balanced) to avoid a wasted roundtrip.
@@ -181,6 +195,11 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
         `[auto] ${tier} ${reason}, score ${quality.contentScore}, ${elapsed}ms${isLast ? '' : ', escalating...'}`,
       );
     } catch (err) {
+      // why V2r: a captcha refusal is a verdict, not a tier failure — the CAPTCHA
+      // branch already decided escalation is pointless. Rethrow so the caller sees
+      // [CONTENT_BLOCKED] instead of the refusal being masked by TIER_EXCEEDED
+      // ("all tiers failed" would itself be a dishonest code for "challenge served").
+      if (err?.code === CONTENT_BLOCKED) throw err;
       const elapsed = Date.now() - tierStart;
       tierErrors.push({ tier, message: err.message, elapsed });
       // SEC-C1: WAF 403/429 — skip directly to browser tier. HTTP tiers will also get 403'd.
@@ -253,7 +272,11 @@ async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierS
         );
         const elapsed = Date.now() - tierStart;
         const quality = assessContentQuality(html);
-        if (quality.qualityPassed || quality.hasRealContent) {
+        // why V2r: captchaDetected race result never wins — qualityPassed already suppresses
+        // on captcha (quality.mjs), but hasRealContent is raw length and a browser-tier
+        // challenge page passes it. Losing the race falls through to sequential escalation,
+        // where the CAPTCHA branch refuses honestly.
+        if (quality.qualityPassed || (quality.hasRealContent && !quality.captchaDetected)) {
           log(
             `[auto] balanced won race — ${html.length} chars, score ${quality.contentScore}, ${elapsed}ms`,
           );
