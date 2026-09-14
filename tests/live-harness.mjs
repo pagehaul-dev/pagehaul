@@ -12,7 +12,7 @@
 // Results: tests/live-results/<phase>-<batch>.jsonl (append; truncated final line tolerated by readers)
 
 import { spawn } from "node:child_process";
-import { appendFileSync, mkdirSync, readFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { resolve, dirname } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -389,6 +389,49 @@ if (isMain) {
     const rOld = noteSiteBlock(s2, "https://d.example.com/x", 31 * 60_000);
     if (rOld.tripped) throw new Error("FAIL: expired blocks must not count");
     console.log("selftest OK");
+    process.exit(0);
+  }
+  if (phase === "summary") {
+    // Digest of every campaign-v4 JSONL for consolidation intake.
+    // Tally semantics follow the rerun contract above: a rerun sequence
+    // appends the original fail row, a "<name> [rerun]" row, and (when the
+    // rerun passes) a `flaky` upgrade row carrying the ORIGINAL name — that
+    // upgrade row is the final classification. Group by base name (strip the
+    // " [rerun]" suffix) per file and keep the LAST occurrence; raw row
+    // counts would double-count every rerun sequence.
+    // File filter: batch names carry "-v4" (battery-c-v4, v4-parity, …) so
+    // the file always CONTAINS "-v4" — but only some end in exactly
+    // "-v4.jsonl". endsWith would miss phase1-battery-*-v4.jsonl and every
+    // phase2/3/4 file.
+    const files = readdirSync(RESULTS_DIR).filter(
+      (f) => f.endsWith(".jsonl") && f.includes("-v4"),
+    );
+    const byName = new Map();
+    for (const f of files) {
+      for (const rec of readJsonl(resolve(RESULTS_DIR, f))) {
+        if (!rec?.verdict || rec._truncatedLines) continue;
+        const base = String(rec.name || "").replace(/ \[rerun\]$/, "");
+        byName.set(`${f} :: ${base}`, rec);
+      }
+    }
+    const counts = {};
+    const fails = [];
+    const skips = [];
+    for (const [key, rec] of byName) {
+      counts[rec.verdict] = (counts[rec.verdict] || 0) + 1;
+      if (rec.verdict === "fail-product")
+        fails.push(
+          `${key} :: ${(rec.errSnippet || "").slice(0, 160).replace(/\n/g, " ")}`,
+        );
+      if (String(rec.verdict).startsWith("skipped-"))
+        skips.push(`${rec.verdict} :: ${key}`);
+    }
+    console.log(`files: ${files.length}`);
+    console.log(JSON.stringify(counts, null, 2));
+    console.log(`\nFAIL-PRODUCT (${fails.length}):`);
+    console.log(fails.join("\n"));
+    console.log(`\nSKIPPED (${skips.length}):`);
+    console.log(skips.join("\n"));
     process.exit(0);
   }
   if (!phase || !batchFile) {
