@@ -930,7 +930,18 @@ export async function extractFromContext(context, url, opts = {}) {
       }
     }
 
-    const result = { content: finalHtml, finalUrl: resolvedUrl };
+    // why M4: re-validate after retry — the second navigation could JS-redirect
+    // to an internal address; _setupSsrfRoute blocks network-layer, but finalUrl
+    // must reflect actual provenance. Bounded: one retry, same context.
+    let resultFinalUrl = resolvedUrl;
+    if (finalHtml !== html) {
+      try {
+        resultFinalUrl = page.url();
+      } catch {
+        /* page may be closed */
+      }
+    }
+    const result = { content: finalHtml, finalUrl: resultFinalUrl };
     // ponytail: XHR results — only attached when captureXhr is opt-in
     if (xhrCapture) result.xhrResults = xhrCapture.getResults();
     return result;

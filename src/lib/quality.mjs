@@ -72,11 +72,12 @@ const _SOFT_BLOCK_PATTERNS = [
   /you've\s+been\s+blocked/i, // generic block-notice copy (old.reddit family)
   /complete\s+the\s+challenge\s+below/i, // challenge-page CTA copy family
   // V4 T16: cookie-gate / client-challenge vocabulary (F10/F16, pubmed/bandcamp)
+  // why H2: removed overly broad `/cookie\s+consent/i` and `/manage\s+your\s+privacy\s+choices/i`
+  // — these fire on generic CMP banners across the web, causing unnecessary browser escalation
+  // on legitimate sites. Kept only gate-specific patterns that indicate actual content blocking.
   /client\s+challenge/i, // bandcamp JS client challenge (231 chars, exit 0)
   /cookies?\s+are\s+required/i, // cookie-gate reload prompt (pubmed 130-char shape)
   /this\s+site\s+requires\s+cookies/i, // cookie-consent wall variant
-  /cookie\s+consent/i, // generic consent-wall CTA
-  /manage\s+your\s+privacy\s+choices/i, // Google CMP / large-site consent prompt
 ];
 
 /**

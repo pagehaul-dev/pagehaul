@@ -458,7 +458,9 @@ export function assessFinalOutput(output, opts = {}) {
     }
   }
   const visible = _visibleText(output);
-  if (visible.length >= 30 && />\s*[^<\s][^<]{29,}<\/[a-z]/i.test(visible)) {
+  // why H1: test raw `output`, not `visible` — _visibleText strips all tags,
+  // so the tag-structure regex can never match stripped text (dead-code before this fix).
+  if (visible.length >= 30 && /<[^>]*>\s*[^<\s][^<]{29,}<\/[a-z]/i.test(output)) {
     return { ok: true, reason: null };
   }
 

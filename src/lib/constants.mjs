@@ -25,4 +25,8 @@ export function normalizeTimeout(v, fallback = 15_000) {
 // why F26: selector length capped (200 chars) but values weren't — a youtube
 // 2-field extract returned 1.5MB when the selector matched a container.
 // Default 1MB aligned with format.mjs's 1MB content gate (legit article fields).
-export const MAX_EXTRACT_VALUE_BYTES = Number(process.env.PAGEHAUL_EXTRACT_VALUE_MAX) || 1_048_576;
+// why M5: clamp env override to [1KB, 10MB] — prevents negative (corruption),
+// zero/NaN (silent fallback), or gigabyte values (OOM via 37 fields × 1GB).
+const _raw = Number(process.env.PAGEHAUL_EXTRACT_VALUE_MAX);
+export const MAX_EXTRACT_VALUE_BYTES =
+  Number.isInteger(_raw) && _raw >= 1024 && _raw <= 10_485_760 ? _raw : 1_048_576;
