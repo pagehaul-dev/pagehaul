@@ -16,6 +16,7 @@ import { selectBrowser, detectBrowsers } from './detect.mjs';
 import { createLogger } from './logger.mjs';
 // why: patchright replaces rebrowser-patches — stealth via Playwright fork, not monkey-patching
 import { MAX_BODY_SIZE, BROWSER_LAUNCH_TIMEOUT_MS } from './constants.mjs';
+import { detectSoftBlock } from './quality.mjs';
 import {
   PagehaulError,
   SSRF_BLOCKED,
@@ -900,7 +901,22 @@ export async function extractFromContext(context, url, opts = {}) {
       if (r) return r;
     }
 
-    const result = { content: html, finalUrl: resolvedUrl };
+    // F16: bounded cookie-gate retry — some pages (pubmed) serve a 130-char
+    // set-cookie-and-reload gate on first load; domcontentloaded fires before
+    // the reload completes. ONE re-navigate in the same context lets the
+    // browser honour the set-cookie header and fetch the real page.
+    let finalHtml = html;
+    if (detectSoftBlock(html).detected) {
+      await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {});
+      try {
+        await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
+        finalHtml = await page.content();
+      } catch {
+        /* best-effort — return first-load content on re-navigate failure */
+      }
+    }
+
+    const result = { content: finalHtml, finalUrl: resolvedUrl };
     // ponytail: XHR results — only attached when captureXhr is opt-in
     if (xhrCapture) result.xhrResults = xhrCapture.getResults();
     return result;

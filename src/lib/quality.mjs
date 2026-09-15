@@ -71,6 +71,12 @@ const _SOFT_BLOCK_PATTERNS = [
   /challenge-container/i, // AWS WAF challenge DOM root (imdb)
   /you've\s+been\s+blocked/i, // generic block-notice copy (old.reddit family)
   /complete\s+the\s+challenge\s+below/i, // challenge-page CTA copy family
+  // V4 T16: cookie-gate / client-challenge vocabulary (F10/F16, pubmed/bandcamp)
+  /client\s+challenge/i, // bandcamp JS client challenge (231 chars, exit 0)
+  /cookies?\s+are\s+required/i, // cookie-gate reload prompt (pubmed 130-char shape)
+  /this\s+site\s+requires\s+cookies/i, // cookie-consent wall variant
+  /cookie\s+consent/i, // generic consent-wall CTA
+  /manage\s+your\s+privacy\s+choices/i, // Google CMP / large-site consent prompt
 ];
 
 /**

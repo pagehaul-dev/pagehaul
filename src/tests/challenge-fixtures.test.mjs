@@ -26,6 +26,9 @@ const FIXTURES = [
   { file: 'imdb-aws-waf.html', shape: 'AWS WAF JS challenge stub' },
   { file: 'old-reddit-network-security.html', shape: 'old.reddit network-security block page' },
   { file: 'reddit-prove-humanity.html', shape: 'reddit "Prove your humanity" interstitial' },
+  // V4 T16: cookie-gate / client-challenge vocabulary (F10/F16, pubmed/bandcamp)
+  { file: 'cookie-gate.html', shape: 'cookie-gate "Cookies are required" page' },
+  { file: 'client-challenge.html', shape: 'bandcamp-style "Client Challenge" interstitial' },
 ];
 
 // Every tier value that can reach the gate. See outcome-gate.test.mjs for the
@@ -102,7 +105,10 @@ describe('V2: expanded vocabulary does not false-positive on real content', () =
 When sites deploy AWS WAF, visitors may see a "challenge-container" element
 or a gokuProps script before the real page loads. Reddit shows "Prove your
 humanity" to suspicious clients, and old Reddit sometimes says you've been
-blocked by network security.
+blocked by network security. Bandcamp uses a "Client Challenge" interstitial
+while PubMed requires cookies are required to view certain pages. Some sites
+present a cookie consent form, and Google's CMP asks users to manage your
+privacy choices before continuing.
 
 ## How operators respond
 
