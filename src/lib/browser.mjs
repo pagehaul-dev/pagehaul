@@ -237,7 +237,7 @@ setInterval(() => {
   }
 }, 15_000).unref();
 
-function _getWarmBrowser(engineName) {
+async function _getWarmBrowser(engineName) {
   const entry = _warmPool.get(engineName);
   if (!entry) return null;
   if (Date.now() - entry.createdAt > _WARM_POOL_TTL_MS) {
@@ -253,6 +253,20 @@ function _getWarmBrowser(engineName) {
   entry.pageCount++;
   // ponytail: take-ownership — remove from pool so concurrent callers don't get the same browser
   _warmPool.delete(engineName);
+  // F31: liveness probe — newContext() exercises the live pipe; catches dead AND zombie
+  // states (tmpdir vanish: process alive, profile gone — isConnected may lie).
+  // why newContext not contexts: contexts() returns [] on dead browsers without throwing;
+  // newContext() actually communicates with the process and fails on dead/zombie browsers.
+  let _probeCtx;
+  try {
+    _probeCtx = await entry.browser.newContext();
+  } catch {
+    await forceKillChromium(entry.browser).catch(() => {});
+    _untrackBrowser(entry.browser);
+    return null; // fall through to fresh launch
+  }
+  // why: close probe context — it was only a health check, not real work
+  await _probeCtx.close().catch(() => {});
   return { browser: entry.browser, pageCount: entry.pageCount };
 }
 
@@ -1023,7 +1037,7 @@ async function launchScrape(url, _opts) {
         context = await engine.launchPersistentContext(userDataDir);
       } else {
         // ponytail: warm-browser reuse — gate on existing hysteresis system (pressure at 90%, critical at 95%)
-        const warmEntry = canAdmitBrowser() ? _getWarmBrowser(engine.name) : null;
+        const warmEntry = canAdmitBrowser() ? await _getWarmBrowser(engine.name) : null;
         if (warmEntry) {
           browser = warmEntry.browser;
           _browserLog.info(
