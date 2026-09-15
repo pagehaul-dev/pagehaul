@@ -17,6 +17,18 @@ async function _loadBrowser() {
   return _browserMod || (_browserMod = await import('./browser.mjs'));
 }
 
+// F15/F6/F30: visible-text extraction — strip <script>/<style> + tags for
+// acceptance decisions. Avoids FPs from script-interior config blobs and
+// gives a fair length check on what the user actually sees.
+function _visibleText(html) {
+  return html
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 export const TIER_FETCH = {
   ultralight: fetchUltraLight,
   light: fetchLight,
@@ -133,12 +145,16 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
       // why V2r: hasRealContent is raw length — a browser-tier challenge page passes it; the
       // captchaDetected guard keeps the invariant (a captchaDetected result is never emitted
       // as content) and lets the challenge fall through to the CAPTCHA branch's refusal.
+      // F6/F19: balanced-tier acceptance uses visible text length, not raw HTML
+      // length — a 1995-char WAF interstitial or 4167-char JS shell passes raw
+      // length but has no visible prose.
+      const visibleLen = _visibleText(html).length;
       if (
         quality.qualityPassed ||
-        (tier === 'balanced' && quality.hasRealContent && !quality.captchaDetected)
+        (tier === 'balanced' && visibleLen >= 500 && !quality.captchaDetected)
       ) {
         log(
-          `[auto] ${tier} OK — ${html.length} chars, score ${quality.contentScore}, ${elapsed}ms`,
+          `[auto] ${tier} OK — ${html.length} chars (visible: ${visibleLen}), score ${quality.contentScore}, ${elapsed}ms`,
         );
         return html;
       }
@@ -165,24 +181,22 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
             // ponytail: retry failure is non-fatal — fall through to escalation
           }
         }
-        // why V2r: a captchaDetected tier result is NEVER emitted as final content. The branch
-        // already decided not to spend a browser launch ("skipping escalation") — the honest
-        // completion of that decision is refusal, not returning the challenge page as content
-        // (2026-09-12 campaign: reddit 200+challenge → 892-char markdown / 1908-char json
-        // envelope at exit 0). Applies to HTTP and browser tiers alike.
-        log(`[auto] CAPTCHA detected (${quality.captchaType}) on ${tier} — refusing`);
-        // M1: override default suggestion when already on browser tier —
-        // "try --tier=balanced" is dishonest on balanced/heavy
-        const isBrowserTier = tier === 'balanced' || tier === 'heavy';
-        throw new PagehaulError(
-          CONTENT_BLOCKED,
-          `captcha challenge (${quality.captchaType}) on ${tier} tier — refusing instead of returning the challenge page as content`,
-          {
-            suggestion: isBrowserTier
-              ? 'already on browser tier — the site is blocking this client; retry later, use a proxy, or try a different URL'
-              : undefined,
-          },
-        );
+        // why V2r: a captchaDetected tier result is NEVER emitted as final content.
+        // HTTP tiers: continue the walk so the tier engine can try browser rendering,
+        // which may pass the challenge (F5: youtube auto got 0 chars, no launch).
+        // Browser tiers: refuse — V2r invariant (never emit challenge as content).
+        if (tier === 'balanced' || tier === 'heavy') {
+          log(`[auto] CAPTCHA detected (${quality.captchaType}) on ${tier} — refusing`);
+          throw new PagehaulError(
+            CONTENT_BLOCKED,
+            `captcha challenge (${quality.captchaType}) on ${tier} tier — refusing instead of returning the challenge page as content`,
+            {
+              suggestion:
+                'already on browser tier — the site is blocking this client; retry later, use a proxy, or try a different URL',
+            },
+          );
+        }
+        log(`[auto] CAPTCHA detected (${quality.captchaType}) on ${tier} — continuing walk`);
       }
       // why: SPA detected by HTTP tier — next HTTP tier can't render it either,
       // skip to first browser tier (balanced) to avoid a wasted roundtrip.
@@ -427,6 +441,25 @@ export function assessFinalOutput(output, opts = {}) {
     lengthGate
   ) {
     return { ok: false, reason: 'login-wall' };
+  }
+
+  // F30: small-valid pages — accept without browser escalation.
+  // JSON: parseable envelope with string content field = valid at any size.
+  // HTML: DOM-structured visible text (≥1 element wrapping ≥30 chars of real text) = valid.
+  // Both paths run AFTER marker rules (markers refuse at any size, P14 preserved).
+  // why 30-char floor: short status messages ("Checking connection...") and JSON envelope
+  // fragments can match loose DOM-structure regexes — the floor distinguishes real content.
+  if (format === 'json') {
+    try {
+      const parsed = JSON.parse(output);
+      if (typeof parsed?.content === 'string') return { ok: true, reason: null };
+    } catch {
+      /* fall through — malformed JSON hits size gates below */
+    }
+  }
+  const visible = _visibleText(output);
+  if (visible.length >= 30 && />\s*[^<\s][^<]{29,}<\/[a-z]/i.test(visible)) {
+    return { ok: true, reason: null };
   }
 
   // Rule 4: browser tier + payload length < 50 → too-short

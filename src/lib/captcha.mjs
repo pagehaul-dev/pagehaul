@@ -29,16 +29,32 @@ const PATTERNS = [
   },
 ];
 
+// Strip <script> and <style> interiors to avoid false positives from
+// config blobs, module names, and inline code (F15: MediaWiki wgConfirmEdit).
+// Preserve src attribute URLs so external captcha framework detection
+// (reCAPTCHA api.js, hCaptcha CDN) still works through the visible layer.
+function _stripScripts(html) {
+  return html
+    .replace(
+      /<script\b[^>]*\bsrc=["']([^"']*)["'][^>]*>[\s\S]*?<\/script>/gi,
+      (match, src) => ` ${src} `,
+    )
+    .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+    .replace(/<style[\s\S]*?<\/style>/gi, ' ');
+}
+
 /**
  * Detect CAPTCHA or bot-challenge pages in HTML content.
- * Checks raw HTML (including script tags) for known CAPTCHA frameworks and keywords.
+ * Checks VISIBLE text (scripts/styles stripped) for known CAPTCHA frameworks
+ * and keywords — avoids false positives from script-interior module names.
  * @param {string} html - Raw HTML to check
  * @returns {{ detected: boolean, type: string|null }} Detection result
  */
 export function detectCaptcha(html) {
   if (!html || typeof html !== 'string') return { detected: false, type: null };
+  const visible = _stripScripts(html);
   for (const pattern of PATTERNS) {
-    if (pattern.test(html)) return { detected: true, type: pattern.name };
+    if (pattern.test(visible)) return { detected: true, type: pattern.name };
   }
   return { detected: false, type: null };
 }
