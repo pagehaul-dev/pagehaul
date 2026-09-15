@@ -171,9 +171,17 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
         // (2026-09-12 campaign: reddit 200+challenge → 892-char markdown / 1908-char json
         // envelope at exit 0). Applies to HTTP and browser tiers alike.
         log(`[auto] CAPTCHA detected (${quality.captchaType}) on ${tier} — refusing`);
+        // M1: override default suggestion when already on browser tier —
+        // "try --tier=balanced" is dishonest on balanced/heavy
+        const isBrowserTier = tier === 'balanced' || tier === 'heavy';
         throw new PagehaulError(
           CONTENT_BLOCKED,
           `captcha challenge (${quality.captchaType}) on ${tier} tier — refusing instead of returning the challenge page as content`,
+          {
+            suggestion: isBrowserTier
+              ? 'already on browser tier — the site is blocking this client; retry later, use a proxy, or try a different URL'
+              : undefined,
+          },
         );
       }
       // why: SPA detected by HTTP tier — next HTTP tier can't render it either,
