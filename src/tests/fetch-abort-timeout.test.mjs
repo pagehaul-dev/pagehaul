@@ -42,6 +42,12 @@ before(async () => {
         res.write('partial-chunk'); // forces flush; reader now stalls mid-stream
         // no res.end()
       },
+      // F8 §10 pin: stream > maxBytes with NO content-length — the mid-read
+      // oversize PagehaulError must pass through the body-read catch UNwrapped.
+      '/oversize-stream': (req, res) => {
+        res.writeHead(200, { 'content-type': 'text/plain' }); // no content-length
+        res.end('x'.repeat(2048));
+      },
     },
   });
 });
@@ -83,9 +89,11 @@ describe('family: every fetch impl wraps abort/timeout as TIMEOUT_ERROR', () => 
       );
     });
 
-    it(`${name}: non-timeout network error is NOT wrapped as TIMEOUT_ERROR`, async () => {
+    it(`${name}: non-timeout network error is NOT wrapped as TIMEOUT_ERROR (F8: coded FETCH_FAILED)`, async () => {
       // A server that accepts then instantly destroys the socket throws a
-      // connection-reset error — that must NOT be misclassified as a timeout.
+      // connection-reset error — that must NOT be misclassified as a timeout,
+      // and since F8 it must not leak RAW either: every transport failure
+      // codes as FETCH_FAILED with a classified-code message prefix.
       const { createServer } = await import('node:net');
       const evil = createServer((sock) => sock.destroy());
       await new Promise((r) => evil.listen(0, '127.0.0.1', r));
@@ -99,6 +107,12 @@ describe('family: every fetch impl wraps abort/timeout as TIMEOUT_ERROR', () => 
               'TIMEOUT_ERROR',
               'reset must not be misclassified as timeout',
             );
+            // why F8 tighteners: pre-F8 this exact route leaked a raw
+            // TypeError/Error with no [CODE] — bestbuy's uncoded hyper_util
+            // dump shape (F8). Now: coded + prefixed, on EVERY sibling impl.
+            assert.equal(err.name, 'PagehaulError', 'must not leak raw');
+            assert.equal(err.code, 'FETCH_FAILED');
+            assert.match(err.message, /^[A-Z][A-Z_]*: /, 'classified-code prefix required');
             return true;
           },
         );
@@ -246,6 +260,115 @@ describe('family: _normalizeTransportError classifies every transport shape (F22
       (err) => {
         assert.equal(err.name, 'RangeError');
         assert.equal(calls, 1, 'must NOT retry without proxy');
+        return true;
+      },
+    );
+  });
+
+  it('gate F22 interplay: T4-wrapped FETCH_FAILED(ECONNREFUSED) still fires proxy-less retry', async () => {
+    // The tier wraps transport failures as PagehaulError(FETCH_FAILED, 'ECONNREFUSED: …')
+    // — the gate must still classify that WRAPPED shape as transport (the errno lives
+    // in the message/cause chain) so the F22 fallback fires. This is the full chain:
+    // dead proxy → undici cause-coded → tier wrap → gate retry.
+    const { PagehaulError, FETCH_FAILED } = await import('../lib/errors.mjs');
+    const causeErr = new Error('connect ECONNREFUSED 127.0.0.1:18932');
+    causeErr.code = 'ECONNREFUSED';
+    const undiciShape = new TypeError('fetch failed');
+    undiciShape.cause = causeErr;
+    const wrapped = new PagehaulError(FETCH_FAILED, `ECONNREFUSED: ${causeErr.message}`, {
+      cause: undiciShape,
+    });
+    const calls = [];
+    const impl = async (_url, opts) => {
+      calls.push(opts.proxy);
+      if (opts.proxy) throw wrapped;
+      return 'ok-direct';
+    };
+    const out = await _withProxyFallback(impl, 'http://example.com', {
+      proxy: 'http://127.0.0.1:18932',
+    });
+    assert.equal(out, 'ok-direct');
+    assert.deepEqual(calls, ['http://127.0.0.1:18932', undefined]);
+  });
+});
+
+// ─── F8: all-shapes transport wrap — coded FETCH_FAILED, non-transport rethrow ──
+// why family loop: the wraps were timeout-shapes-only before F8 — bestbuy's
+// ultralight emitted a ~400-char uncoded hyper_util dump with no [CODE],
+// breaking the [CODE] message. Suggestion: contract AI agents parse. Every
+// transport shape below is probed-verified (recorded F22 texts + live undici/
+// impit shapes on this box) — if a transport error arrives that classifies
+// null, these pins go RED and the classifier patterns get extended.
+describe('family: every transport failure codes as FETCH_FAILED — never raw (F8)', () => {
+  // dead port: bind-close an ephemeral listener → connect ECONNREFUSED. This is
+  // the RECORDED F22 dead-proxy shape (high port). NOT port 9 — that's undici's
+  // well-known-port policy block ("bad port", pinned separately below).
+  let deadPort;
+  before(async () => {
+    const { createServer } = await import('node:net');
+    const tmp = createServer();
+    await new Promise((r) => tmp.listen(0, '127.0.0.1', r));
+    deadPort = tmp.address().port;
+    await new Promise((r) => tmp.close(() => r()));
+  });
+
+  for (const impl of [
+    ['fetchUltraLight', fetchUltraLight],
+    ['fetchLight', fetchLight],
+    ['fetchRaw', fetchRaw],
+  ]) {
+    const [name, fn] = impl;
+
+    it(`${name}: connection refused (dead port) → FETCH_FAILED 'ECONNREFUSED: …'`, async () => {
+      await assert.rejects(
+        () => fn(`http://127.0.0.1:${deadPort}/`, { timeout: 2000, skipThrottle: true }),
+        (err) => {
+          assert.equal(err.name, 'PagehaulError', `got ${err.name}: ${err.message}`);
+          assert.equal(err.code, 'FETCH_FAILED');
+          assert.match(err.message, /^ECONNREFUSED: /);
+          return true;
+        },
+      );
+    });
+  }
+
+  it('fetchLight: undici well-known-port refusal → FETCH_FAILED "TRANSPORT: bad port"', async () => {
+    // port 9 is in undici's bad-port blocklist — refused client-side with a bare
+    // `Error: bad port` at cause, no code anywhere. Found live by the F8 probe.
+    await assert.rejects(
+      () => fetchLight('http://127.0.0.1:9/', { timeout: 2000, skipThrottle: true }),
+      (err) => {
+        assert.equal(err.name, 'PagehaulError');
+        assert.equal(err.code, 'FETCH_FAILED');
+        assert.equal(err.message, 'TRANSPORT: bad port');
+        return true;
+      },
+    );
+  });
+
+  it('fetchRaw: undici well-known-port refusal → FETCH_FAILED "TRANSPORT: bad port"', async () => {
+    await assert.rejects(
+      () => fetchRaw('http://127.0.0.1:9/robots.txt', { timeout: 2000 }),
+      (err) => {
+        assert.equal(err.name, 'PagehaulError');
+        assert.equal(err.code, 'FETCH_FAILED');
+        assert.equal(err.message, 'TRANSPORT: bad port');
+        return true;
+      },
+    );
+  });
+
+  it('fetchRaw §10: oversize PagehaulError passes through the wrap UNCHANGED (no double-wrap)', async () => {
+    // The mid-read oversize throw is already a coded PagehaulError — the body-read
+    // catch runs it through the classifier helper, which must return non-transport
+    // (PagehaulError codes never classify as transport) and rethrow it UNwrapped.
+    // If the helper over-classified, the message would gain a 'CODE: ' prefix.
+    await assert.rejects(
+      () => fetchRaw(mock.url + '/oversize-stream', { timeout: 2000, maxBytes: 10 }),
+      (err) => {
+        assert.equal(err.name, 'PagehaulError');
+        assert.equal(err.code, 'FETCH_FAILED');
+        assert.equal(err.message, 'Response body exceeded 10B during read');
         return true;
       },
     );
