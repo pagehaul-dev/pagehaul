@@ -5,6 +5,7 @@
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { fetchRaw, followRedirects, buildProxyFetchOpts } from './fetch.mjs';
+import { PagehaulError, WAF_BLOCKED } from './errors.mjs';
 
 // ─── DOMAIN CACHE ─────────────────────────────────────────────────────────────
 // why: batch mode scrapes many URLs per domain — fetching robots.txt once per domain
@@ -125,7 +126,9 @@ export async function fetchRobotsTxt(baseUrl, options = {}) {
       _robotsCache.delete(_robotsCache.keys().next().value);
     }
     return result;
-  } catch {
+  } catch (err) {
+    // F24: blocked robots must surface — only non-coded failures get the permissive default
+    if (err instanceof PagehaulError && err.code === WAF_BLOCKED) throw err;
     // ponytail: log fetch failure — silent failure makes robots.txt debugging impossible
     console.warn('[robots] fetch failed for', redactUrl(baseUrl));
     return { disallow: [], allow: [], sitemap: null };
@@ -266,7 +269,9 @@ export async function fetchSitemap(url, options = {}) {
       urls.push(match[1].trim());
     }
     return urls;
-  } catch {
+  } catch (err) {
+    // F24: blocked sitemap must surface — only non-coded failures return empty
+    if (err instanceof PagehaulError && err.code === WAF_BLOCKED) throw err;
     console.warn('[robots] sitemap fetch failed:', redactUrl(url));
     return [];
   }
