@@ -475,6 +475,7 @@ export async function* crawl(seedUrl, opts = {}) {
   const frontier = [{ url: seedUrl, depth: 0, retries: 0, score: 1 }];
   let pagesFetched = 0;
   let fetchFailures = 0;
+  let lastError = null;
   let pagesSkipped = 0;
   /** @type {object[]} */
   const results = [];
@@ -608,6 +609,7 @@ export async function* crawl(seedUrl, opts = {}) {
           `[crawl] fetch failed: ${redactUrl(url)} — reclaiming (retry ${retries + 1}/${MAX_URL_RETRIES})`,
         );
       } else {
+        lastError = err;
         log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message} (retries exhausted)`);
       }
       continue;
@@ -748,12 +750,37 @@ export async function* crawl(seedUrl, opts = {}) {
   _watchState.visited = null;
   _watchState.results = null;
 
-  // Signal failure when zero pages were fetched despite errors — prevents
-  // silent exit code 0 with empty output that confuses agent consumers.
+  // F25: preserve inner error codes — engine refusals (WAF_BLOCKED, CONTENT_BLOCKED)
+  // were re-wrapped as FETCH_FAILED "Check network connectivity" which lies about
+  // blocked sites. Also save checkpoint on throw path so resume position isn't lost.
   if (pagesFetched === 0 && fetchFailures > 0) {
-    throw new PagehaulError(
-      FETCH_FAILED,
-      `Crawl failed — 0 pages fetched after ${fetchFailures} error(s) (seed: ${redactUrl(seedUrl)})`,
-    );
+    // best-effort checkpoint save on throw — bounded by existing caps
+    if (checkpoint && cpPath) {
+      try {
+        _saveCheckpointState(
+          cpPath,
+          frontier,
+          visited,
+          results,
+          seedUrl,
+          maxDepth,
+          maxPages,
+          pagesFetched,
+        );
+      } catch {
+        /* best-effort */
+      }
+    }
+    const inner = lastError instanceof PagehaulError ? lastError : null;
+    throw inner
+      ? new PagehaulError(
+          inner.code,
+          `Crawl failed — 0 pages fetched after ${fetchFailures} error(s): ${inner.message} (seed: ${redactUrl(seedUrl)})`,
+          { cause: lastError },
+        )
+      : new PagehaulError(
+          FETCH_FAILED,
+          `Crawl failed — 0 pages fetched after ${fetchFailures} error(s) (seed: ${redactUrl(seedUrl)})`,
+        );
   }
 }
