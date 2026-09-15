@@ -727,7 +727,7 @@ export async function* crawl(seedUrl, opts = {}) {
   if (pagesSkipped > 0) {
     log(`[crawl] partial: ${pagesFetched} fetched, ${pagesSkipped} skipped (waf-challenge)`);
   }
-  log(`[crawl] done: ${results.length} pages fetched, ${visited.size} URLs visited`);
+  log(`[crawl] done: ${pagesFetched} pages fetched, ${visited.size} URLs visited`);
 
   // H6: save final checkpoint — ensures short crawls (< checkpointInterval) produce a file
   if (checkpoint && cpPath && results.length > 0) {
