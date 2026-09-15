@@ -111,15 +111,62 @@ function _getProxyAgent(proxyUrl) {
 // why: deduplicated — both fetchUltraLight and fetchLight retry without proxy on failure.
 // SSRF protection runs before fetch functions, so direct connection is safe.
 
-// SEC-047: only retry without proxy for connection-level errors (not HTTP 4xx/5xx)
-const _PROXY_RETRY_ERRORS = new Set(['ECONNREFUSED', 'ETIMEDOUT', 'ENOTFOUND', 'ECONNRESET']);
+// why: dead proxies arrive uncoded (impit Rust Error) or cause-coded (undici
+// TypeError) — the old err.code-only gate matched neither shape, so the documented
+// fallback never fired on either HTTP tier (F22, v4 campaign). One shared classifier
+// is the chokepoint every catch site consumes (family rule — Task 4 extends it).
+// Recorded shapes (tests/live-results/phase2-v4-batteries.jsonl):
+//   impit:  Error with no .code — "Failed to connect to the server. Reason: hyper_util::
+//           client::legacy::Error( Connect, ConnectError( "tcp connect error", 127.0.0.1:9,
+//           Os { code: 111, kind: ConnectionRefused, message: \"Connection refused\", } ), )"
+//   undici: bare TypeError "fetch failed" with the real errno at err.cause.code
+// PagehaulError codes (FETCH_FAILED on non-2xx, TIMEOUT_ERROR, DNS_LOOKUP_FAILED) are
+// deliberately NOT transport — a non-2xx through a proxy must never trigger a
+// proxy-less retry (SEC-047: double-fetch + real-IP exposure on HTTP errors).
+const _TRANSPORT_ERRNO_RE = /\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND)\b/;
+const _TRANSPORT_TEXT_RE =
+  /source: TimedOut|error sending request|connect timeout|Failed to connect to the server|tcp connect error|hyper_util/i;
+// Rust Os kinds embedded in impit dumps → Node errno names
+const _RUST_KIND_ERRNOS = {
+  ConnectionRefused: 'ECONNREFUSED',
+  TimedOut: 'ETIMEDOUT',
+  ConnectionReset: 'ECONNRESET',
+  ConnectionAborted: 'ECONNABORTED',
+  HostUnreachable: 'EHOSTUNREACH',
+  NetworkUnreachable: 'ENETUNREACH',
+};
 
-// SEC-047: exported for testing
+/** Classify an error as transport-level or not. Returns { code, message } —
+ *  code is null for non-transport errors (caller rethrows as-is, never masks). */
+export function _normalizeTransportError(err) {
+  if (!err || typeof err !== 'object') return { code: null, message: String(err) };
+  const message = err.message ?? String(err);
+  const direct = err.code ?? err.cause?.code;
+  if (typeof direct === 'string') {
+    if (_TRANSPORT_ERRNO_RE.test(direct)) return { code: direct, message };
+    // undici's own family (UND_ERR_CONNECT_TIMEOUT, UND_ERR_SOCKET, …) is transport by definition
+    if (direct.startsWith('UND_ERR_')) return { code: direct, message };
+  }
+  const errnoMatch = message.match(_TRANSPORT_ERRNO_RE);
+  if (errnoMatch) return { code: errnoMatch[0], message };
+  // impit reqwest body-decode timeout embeds no standard name (V1 precedent)
+  if (/source: TimedOut/.test(message)) return { code: 'ETIMEDOUT', message };
+  const kindMatch = message.match(/kind: (\w+)/);
+  if (kindMatch && _RUST_KIND_ERRNOS[kindMatch[1]]) {
+    return { code: _RUST_KIND_ERRNOS[kindMatch[1]], message };
+  }
+  // Recorded impit transport dumps match none of the errno/kind shapes — stable label
+  if (_TRANSPORT_TEXT_RE.test(message)) return { code: 'TRANSPORT', message };
+  return { code: null, message };
+}
+
+// SEC-047: only retry without proxy for connection-level errors (not HTTP 4xx/5xx) —
+// the classifier enforces that: PagehaulError status codes classify as non-transport.
 export async function _withProxyFallback(impl, url, options) {
   try {
     return await impl(url, options);
   } catch (err) {
-    if (options.proxy && _PROXY_RETRY_ERRORS.has(err.code)) {
+    if (options.proxy && _normalizeTransportError(err).code !== null) {
       // PRIVACY: on proxy failure, retries without proxy — target sees real IP.
       // This is an ACCEPTED trade-off: proxy failure = target ban risk anyway.
       // To prevent fallback entirely, do not pass proxy to this function.
