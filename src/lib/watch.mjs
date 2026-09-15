@@ -11,7 +11,9 @@ import { redactUrl } from './ssrf.mjs';
 import { normalizeTimeout } from './constants.mjs';
 import { logError } from './cli-utils.mjs';
 
-const WATCH_HASH_DIR = join(homedir(), '.pagehaul', 'watch');
+// M3: lazy accessor — honors PAGEHAUL_WATCH_HASH_DIR env var (was dead, v4 campaign)
+const WATCH_HASH_DIR_DEFAULT = join(homedir(), '.pagehaul', 'watch');
+const watchHashDir = () => process.env.PAGEHAUL_WATCH_HASH_DIR || WATCH_HASH_DIR_DEFAULT;
 const WATCH_INTERVAL_DEFAULT = 300_000; // 5 minutes
 
 /**
@@ -47,7 +49,7 @@ function computeDiff(oldContent, newContent) {
  */
 function _hashFilePath(url) {
   const key = createHash('sha256').update(url).digest('hex');
-  return join(WATCH_HASH_DIR, `${key}.json`);
+  return join(watchHashDir(), `${key}.json`);
 }
 
 /**
@@ -71,7 +73,7 @@ async function loadPreviousHash(url) {
  * @param {string} content
  */
 async function saveHash(url, hash, content) {
-  await mkdir(WATCH_HASH_DIR, { recursive: true });
+  await mkdir(watchHashDir(), { recursive: true });
   const tmp = _hashFilePath(url) + '.tmp';
   await writeFile(tmp, JSON.stringify({ hash, content }), 'utf-8');
   await rename(tmp, _hashFilePath(url));
@@ -146,4 +148,4 @@ export async function watchLoop(url, opts = {}) {
   });
 }
 
-export { WATCH_HASH_DIR, WATCH_INTERVAL_DEFAULT, computeDiff };
+export { watchHashDir as WATCH_HASH_DIR, WATCH_INTERVAL_DEFAULT, computeDiff, saveHash };
