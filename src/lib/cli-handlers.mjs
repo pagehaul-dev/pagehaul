@@ -209,7 +209,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
   }
 
   // ponytail: XHR results — only for json format, truncated to 10KB per response body
-  if (xhrResults && xhrResults.length > 0 && format === 'json') {
+  if (opts.captureXhr && format === 'json') {
     try {
       const parsed = JSON.parse(output);
       parsed.xhr = xhrResults.map((r) => ({
