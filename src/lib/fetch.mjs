@@ -147,6 +147,11 @@ export function _normalizeTransportError(err) {
     // undici's own family (UND_ERR_CONNECT_TIMEOUT, UND_ERR_SOCKET, …) is transport by definition
     if (direct.startsWith('UND_ERR_')) return { code: direct, message };
   }
+  // why M1: coded PagehaulErrors (WAF_BLOCKED, NOT_FOUND, etc.) have their own .code
+  // that the direct branch above already resolved as non-transport — the code doesn't
+  // match _TRANSPORT_ERRNO_RE, so it returns { code: null } before reaching here.
+  // The message scan below must NOT be skipped for T4-wrapped FETCH_FAILED errors
+  // (which carry the real errno in their message) — see F22 test.
   // why cause scan: undici's envelope message is the info-free "fetch failed" —
   // the transport signature ("bad port", "connect ECONNREFUSED …") can live one
   // cause deep with no .code anywhere (v4 probe: port-9 "bad port"). Also lets the

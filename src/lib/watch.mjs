@@ -148,4 +148,14 @@ export async function watchLoop(url, opts = {}) {
   });
 }
 
-export { watchHashDir as WATCH_HASH_DIR, WATCH_INTERVAL_DEFAULT, computeDiff, saveHash };
+// why M2: export both the lazy function and a string snapshot for backward compat.
+// External consumers that joined paths onto WATCH_HASH_DIR need a string, not a function.
+// The function is the source of truth; the string is resolved at import time.
+const WATCH_HASH_DIR_VALUE = watchHashDir();
+export {
+  WATCH_HASH_DIR_VALUE as WATCH_HASH_DIR,
+  watchHashDir,
+  WATCH_INTERVAL_DEFAULT,
+  computeDiff,
+  saveHash,
+};

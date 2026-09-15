@@ -7,13 +7,8 @@
 // (F26, v4 campaign).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { extractStructured } from '../lib/extract.mjs';
 import { MAX_EXTRACT_VALUE_BYTES } from '../lib/constants.mjs';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 // why: a <div class="container"> with enough repeated text to exceed 1MB
 function makeHugeHtml(targetBytes) {
