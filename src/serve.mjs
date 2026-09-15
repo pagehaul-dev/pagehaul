@@ -16,6 +16,7 @@ import { createLogger } from './lib/logger.mjs';
 import {
   checkAuth,
   requireRateLimit,
+  RATE_MAX,
   _isNonLoopback,
   jsonRes,
   addCors,
@@ -70,7 +71,14 @@ async function handleRequest(req, res) {
   if (path === '/health') return handleHealth(req, res);
 
   // SEC: rate limit before auth — prevents brute-force on 401 path
-  if (!requireRateLimit(req, res, 'Rate limit exceeded. Try again shortly.')) return;
+  if (
+    !requireRateLimit(
+      req,
+      res,
+      `Rate limit exceeded — ${RATE_MAX} requests/minute. Try again shortly.`,
+    )
+  )
+    return;
 
   if (!checkAuth(req)) {
     return jsonRes(res, 401, { ok: false, error: 'Missing or invalid Authorization header' });

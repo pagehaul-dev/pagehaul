@@ -87,7 +87,8 @@ describe('rate limiter: single count per request (F27)', () => {
 
     const r3 = await fetch(url);
     assert.equal(r3.status, 429, `third request should be 429, got ${r3.status}`);
-    await r3.text();
+    const body3 = await r3.json();
+    assert.match(body3.error, /2 requests\/minute/, '429 body should name the effective limit');
   });
 
   it('/health also counts against the same limit — not exempt', async () => {
