@@ -707,8 +707,12 @@ const TOOL_HANDLERS = {
         format: args.format || config.format || 'markdown',
         selector: args.selector,
       });
+      // M2: all-fail batches set isError so MCP clients see the failure —
+      // partial success stays success-with-meta (§10 ruling)
+      const allFailed = result.meta.failed === result.meta.total && result.meta.total > 0;
       return rpcResult(id, {
         content: [{ type: 'text', text: _frameContent(JSON.stringify(result)) }],
+        ...(allFailed ? { isError: true } : {}),
       });
     } catch (err) {
       return rpcResult(id, _mcpError('bulk_scrape', 'bulk', err));
