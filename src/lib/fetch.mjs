@@ -284,11 +284,31 @@ export async function followRedirects(startUrl, fetchFn) {
 
     if (!response.ok) {
       const _meta = { status: response.status, statusText: response.statusText };
+      if (response.status === 401) {
+        throw new PagehaulError(
+          FETCH_FAILED,
+          `HTTP 401: authentication required (${redactUrl(currentUrl)})`,
+          {
+            meta: _meta,
+            suggestion: 'the target requires login credentials — this is not a network problem',
+          },
+        );
+      }
       if (response.status === 403) {
         throw new PagehaulError(WAF_BLOCKED, `HTTP 403: ${response.statusText}`, { meta: _meta });
       }
       if (response.status === 404) {
         throw new PagehaulError(NOT_FOUND, `HTTP 404: ${response.statusText}`, { meta: _meta });
+      }
+      if (response.status === 429) {
+        throw new PagehaulError(
+          FETCH_FAILED,
+          `HTTP 429: rate-limited by target (${redactUrl(currentUrl)})`,
+          {
+            meta: _meta,
+            suggestion: 'target rate-limited — retry later or reduce request rate',
+          },
+        );
       }
       if (response.status >= 500) {
         throw new PagehaulError(UPSTREAM_ERROR, `HTTP ${response.status}: ${response.statusText}`, {
