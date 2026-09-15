@@ -452,11 +452,27 @@ async function runSitemap(merged) {
     ? getEnvProxy(new URL(sitemapUrl).hostname)
     : null;
   const opts = { proxy: merged.proxy || envProxy || undefined };
-  let urls = await fetchSitemap(sitemapUrl, opts);
+  let urls;
+  try {
+    urls = await fetchSitemap(sitemapUrl, opts);
+  } catch (err) {
+    // F24: propagate coded errors (WAF_BLOCKED, DNS_LOOKUP_FAILED) — blocked ≠ absent
+    if (err?.fullMessage) console.error(err.fullMessage);
+    else console.error(`[sitemap] fetch failed: ${err?.message ?? err}`);
+    process.exit(1);
+  }
   // F8: if no URLs found, discover sitemap via robots.txt Sitemap: + /sitemap.xml probe
   if (urls.length === 0) {
     const discovered = await discoverSitemapUrl(sitemapUrl, opts);
-    if (discovered && discovered !== sitemapUrl) urls = await fetchSitemap(discovered, opts);
+    if (discovered && discovered !== sitemapUrl) {
+      try {
+        urls = await fetchSitemap(discovered, opts);
+      } catch (err) {
+        if (err?.fullMessage) console.error(err.fullMessage);
+        else console.error(`[sitemap] fetch failed: ${err?.message ?? err}`);
+        process.exit(1);
+      }
+    }
   }
   if (urls.length === 0) {
     console.error(`[sitemap] no URLs found in ${redactUrl(sitemapUrl)}`);

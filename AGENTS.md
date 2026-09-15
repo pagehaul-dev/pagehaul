@@ -123,7 +123,7 @@ docker build -f Dockerfile.full -t pagehaul/scrape:full .  # Build full image
 ## Testing
 
 ```bash
-cd src && npm test    # Run all tests (ESLint + Prettier + ~1,300 it() calls: unit, regression, adversarial, security, performance, edge-cases, reliability; PAGEHAUL_E2E=1 adds +6 E2E)
+cd src && npm test    # Run all tests (ESLint + Prettier + ~1,500 it() calls: unit, regression, adversarial, security, performance, edge-cases, reliability; PAGEHAUL_E2E=1 adds +6 E2E)
 cd src && npm run test:fast    # Fast subset: unit tests only (excludes integration, regression, adversarial, E2E smoke)
 cd src && npm run test:regression    # Issue-traced regression tests (20 tests)
 cd src && npm run test:adversarial    # Hostile input tests (107 tests)
