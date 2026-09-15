@@ -8,6 +8,7 @@
 import { getCheerio, getDomPurify } from './lazy-deps.mjs';
 import { PagehaulError, EXTRACTION_FAILED, CONTENT_BLOCKED } from './errors.mjs';
 import { detectWaf } from './waf.mjs';
+import { MAX_EXTRACT_VALUE_BYTES } from './constants.mjs';
 import { getCached, setCache } from './cache.mjs';
 
 const MAX_FIELDS = 37;
@@ -374,7 +375,12 @@ export function extractStructured(html, spec, url) {
     const outer = $.html(el);
     const offset = html.indexOf(outer);
 
-    fields[field] = { value, selector, offset };
+    // why F26: cap field values to prevent container-matched selectors from exploding output
+    const capped =
+      typeof value === 'string' && value.length > MAX_EXTRACT_VALUE_BYTES
+        ? value.slice(0, MAX_EXTRACT_VALUE_BYTES) + ' [truncated]'
+        : value;
+    fields[field] = { value: capped, selector, offset };
   }
 
   return {
@@ -432,7 +438,12 @@ async function _extractWithLlm(html, spec, url) {
     }
     const outer = $.html(el);
     const offset = html.indexOf(outer);
-    fields[field] = { value, selector, offset };
+    // why F26: cap field values to prevent container-matched selectors from exploding output
+    const capped =
+      typeof value === 'string' && value.length > MAX_EXTRACT_VALUE_BYTES
+        ? value.slice(0, MAX_EXTRACT_VALUE_BYTES) + ' [truncated]'
+        : value;
+    fields[field] = { value: capped, selector, offset };
   }
 
   // LLM extraction — batch all LLM fields into a single call

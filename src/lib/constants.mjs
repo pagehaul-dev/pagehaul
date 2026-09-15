@@ -21,3 +21,8 @@ export function normalizeTimeout(v, fallback = 15_000) {
   if (!Number.isFinite(n) || n <= 0) return fallback;
   return Math.max(MIN_TIMEOUT_MS, Math.min(n, MAX_TIMEOUT_MS));
 }
+
+// why F26: selector length capped (200 chars) but values weren't — a youtube
+// 2-field extract returned 1.5MB when the selector matched a container.
+// Default 1MB aligned with format.mjs's 1MB content gate (legit article fields).
+export const MAX_EXTRACT_VALUE_BYTES = Number(process.env.PAGEHAUL_EXTRACT_VALUE_MAX) || 1_048_576;
