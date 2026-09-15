@@ -125,7 +125,7 @@ function _getProxyAgent(proxyUrl) {
 // proxy-less retry (SEC-047: double-fetch + real-IP exposure on HTTP errors).
 const _TRANSPORT_ERRNO_RE = /\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND)\b/;
 const _TRANSPORT_TEXT_RE =
-  /source: TimedOut|error sending request|connect timeout|Failed to connect to the server|tcp connect error|hyper_util/i;
+  /source: TimedOut|error sending request|connect timeout|Failed to connect to the server|tcp connect error|hyper_util|bad port/i;
 // Rust Os kinds embedded in impit dumps → Node errno names
 const _RUST_KIND_ERRNOS = {
   ConnectionRefused: 'ECONNREFUSED',
@@ -147,17 +147,41 @@ export function _normalizeTransportError(err) {
     // undici's own family (UND_ERR_CONNECT_TIMEOUT, UND_ERR_SOCKET, …) is transport by definition
     if (direct.startsWith('UND_ERR_')) return { code: direct, message };
   }
-  const errnoMatch = message.match(_TRANSPORT_ERRNO_RE);
+  // why cause scan: undici's envelope message is the info-free "fetch failed" —
+  // the transport signature ("bad port", "connect ECONNREFUSED …") can live one
+  // cause deep with no .code anywhere (v4 probe: port-9 "bad port"). Also lets the
+  // proxy gate classify T4-wrapped FETCH_FAILEDs (message carries the errno) so
+  // the F22 fallback fires; HTTP-status messages carry no transport signature,
+  // so 403/404 PagehaulErrors stay non-transport (SEC-047 holds).
+  const msgText = `${message} ${err.cause?.message ?? ''}`;
+  const errnoMatch = msgText.match(_TRANSPORT_ERRNO_RE);
   if (errnoMatch) return { code: errnoMatch[0], message };
   // impit reqwest body-decode timeout embeds no standard name (V1 precedent)
-  if (/source: TimedOut/.test(message)) return { code: 'ETIMEDOUT', message };
-  const kindMatch = message.match(/kind: (\w+)/);
+  if (/source: TimedOut/.test(msgText)) return { code: 'ETIMEDOUT', message };
+  const kindMatch = msgText.match(/kind: (\w+)/);
   if (kindMatch && _RUST_KIND_ERRNOS[kindMatch[1]]) {
     return { code: _RUST_KIND_ERRNOS[kindMatch[1]], message };
   }
   // Recorded impit transport dumps match none of the errno/kind shapes — stable label
-  if (_TRANSPORT_TEXT_RE.test(message)) return { code: 'TRANSPORT', message };
+  if (_TRANSPORT_TEXT_RE.test(msgText)) return { code: 'TRANSPORT', message };
   return { code: null, message };
+}
+
+/** why F8: wrap a transport-classified error as coded FETCH_FAILED — or null when
+ *  the error is non-transport (our-code bugs rethrow unmasked, §10 ruling: a
+ *  TypeError from OUR code must never surface as FETCH_FAILED). Callers do
+ *  `throw _wrapTransportError(err) ?? err;`. Specific wraps (TIMEOUT_ERROR,
+ *  DNS_LOOKUP_FAILED, SSRF_BLOCKED) run FIRST at each site — this is the last branch. */
+function _wrapTransportError(err) {
+  const { code } = _normalizeTransportError(err);
+  if (code === null) return null;
+  // why cause message: undici's envelope message is the info-free "fetch failed" —
+  // the real diagnostic ("connect ECONNREFUSED …", "bad port", "other side closed")
+  // lives one cause deep. impit errors carry the full Rust dump in .message and
+  // have no cause, so they are unaffected by the ?? fallback.
+  return new PagehaulError(FETCH_FAILED, `${code}: ${err.cause?.message ?? err.message}`, {
+    cause: err,
+  });
 }
 
 // SEC-047: only retry without proxy for connection-level errors (not HTTP 4xx/5xx) —
@@ -354,7 +378,10 @@ async function _fetchUltraLightImpl(url, options = {}) {
         cause: err,
       });
     }
-    throw err;
+    // why F8: non-timeout transport failures previously leaked RAW (bestbuy's
+    // ~400-char uncoded hyper_util dump — no [CODE] prefix), breaking the
+    // [CODE] message. Suggestion: contract AI agents parse.
+    throw _wrapTransportError(err) ?? err;
   }
   // SEC: post-fetch DNS rebinding check — defense-in-depth. impit resolves DNS
   // independently (no custom resolver API), so a TOCTOU gap remains between
@@ -396,7 +423,7 @@ async function _fetchUltraLightImpl(url, options = {}) {
         cause: err,
       });
     }
-    throw err;
+    throw _wrapTransportError(err) ?? err; // why F8: coded, never raw (same as connect)
   }
 }
 
@@ -581,7 +608,7 @@ async function _fetchLightImpl(url, options = {}) {
         cause: err,
       });
     }
-    throw err;
+    throw _wrapTransportError(err) ?? err; // why F8: coded, never raw (same as body read)
   } finally {
     // SECURITY: close pinned Agent — undici Agent holds keep-alive sockets;
     // per-fetch Agents without close() leak fds across long crawl/server lifetime.
@@ -604,7 +631,7 @@ async function _fetchLightImpl(url, options = {}) {
         cause: err,
       });
     }
-    throw err;
+    throw _wrapTransportError(err) ?? err; // why F8: coded, never raw (same as connect)
   }
   // ponytail: \x00 prefixes — native content types skip Readability+Turndown pipeline.
   // text/plain (llms.txt) passes through untouched (turndown corrupts underscores in URLs).
@@ -670,7 +697,7 @@ export async function fetchRaw(url, options = {}) {
           cause: err,
         });
       }
-      throw err;
+      throw _wrapTransportError(err) ?? err; // why F8: coded, never raw (same as body read)
     }
     // why NOT fetchLight's _readBodyWithLimit: robots/sitemap bodies are metadata,
     // not page content — the caller's cap (2MB robots cap, 256B probe snippet)
@@ -707,7 +734,10 @@ export async function fetchRaw(url, options = {}) {
           cause: err,
         });
       }
-      throw err;
+      // why F8: the mid-read PagehaulError(oversize) above must pass through
+      // UNWRAPPED — it classifies non-transport (PagehaulError codes), so the
+      // helper rethrows it untouched instead of double-wrapping.
+      throw _wrapTransportError(err) ?? err;
     }
     return new TextDecoder().decode(Buffer.concat(chunks));
   };
