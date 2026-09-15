@@ -202,8 +202,6 @@ async function handleHealthDeep(_req, res) {
 }
 
 export async function handleScrape(req, res) {
-  if (!requireRateLimit(req, res, 'Rate limit exceeded. Try again shortly.')) return;
-
   let releaseScrape;
   try {
     releaseScrape = await acquire();
@@ -316,8 +314,6 @@ export async function handleScrape(req, res) {
 }
 
 export async function handleExtract(req, res) {
-  if (!requireRateLimit(req, res, 'Rate limit exceeded — 30 requests/minute')) return;
-
   const query = parseQuery(req.url);
 
   const url = query.url;
@@ -370,8 +366,6 @@ export async function handleExtract(req, res) {
 }
 
 export async function handleMap(req, res) {
-  if (!requireRateLimit(req, res, 'Rate limit exceeded — 30 requests/minute')) return;
-
   const query = parseQuery(req.url);
   const url = query.url;
   if (!url) return jsonRes(res, 400, { ok: false, error: 'url parameter required' });
@@ -413,8 +407,6 @@ const crawlSemaphore = createSemaphore(
 );
 
 export async function handleCrawl(req, res) {
-  if (!requireRateLimit(req, res, 'Rate limit exceeded. Try again shortly.')) return;
-
   const query = parseQuery(req.url);
   const url = query.url;
   if (!url) return jsonRes(res, 400, { ok: false, error: 'url parameter required' });
