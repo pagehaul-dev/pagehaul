@@ -1,0 +1,15 @@
+<!-- Synthesized huge-container page — F26 youtube-class shape.
+     Selector matches a container element with >1MB of text content.
+     why: selector length was capped (200 chars) but values weren't — a youtube
+     2-field extract returned 1,530,291 chars when the selector matched a container. -->
+<!DOCTYPE html>
+<html lang="en">
+<head><title>Huge Container Page</title></head>
+<body>
+  <h1 class="title">Article Title That Should Pass Uncapped</h1>
+  <div class="container">
+    <!-- why: repeat enough text to exceed 1MB when extracted as a field value -->
+    <p>Lorem ipsum dolor sit amet, consectetur adipiscing elit. Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua. Ut enim ad minim veniam, quis nostrud exercitation ullamco laboris nisi ut aliquip ex ea commodo consequat.</p>
+  </div>
+</body>
+</html>
