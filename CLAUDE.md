@@ -90,7 +90,7 @@ Agents MUST follow these rules for all git operations. No exceptions.
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + ~1,500 it() calls across 116 test files (add PAGEHAUL_E2E=1 for +6 E2E)
+cd src && npm test                    # Lint + format + ~1,472 it() calls across 104 test files (add PAGEHAUL_E2E=1 for +6 E2E)
 cd src && npx eslint lib/ serve.mjs scrape.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -193,17 +193,37 @@ pagehaul session-list                              # List session directories
 - **Wall-clock pins flake under full-suite load**: `Date.now() < N` assertions in parallel test runs fail under load (observed 5.7s wall for a 200ms timeout while the behavior was correct). Pin the CONTRACT (AbortSignal reached the transport, abort listener fired) not the duration. Wall-clock is acceptable only with ≥25× margin AND only as a secondary assert.
 - **Suite-run variance is environmental (known)**: full-suite runs on this box (Node 24.16.0, WSL2) vary 1422–1455 tests and 0–5 failures between runs — parallel `node --test` child contention. Different flaky test each time (browser crashes under memory contention, race-conditions wall-clock jitter `-806ms`, mcp-transport child-process 3s timeouts). NOT a regression signal: check WHICH test failed and whether it's a wall-clock/child-process test before chasing. serve.test.mjs's `import('../serve.mjs')` sits inside `if (hasMockModule)` — on this box it never loads serve.mjs or lib code, so lib diffs cannot affect it (its 70 tests are vacuous-but-registered).
 
+### Campaign v4 Remediation Landed (2026-09-15, branch fix/real-world-v4-remediation)
+
+- **Acceptance-layer redesign (T15, 893f873)**: `assessFinalOutput` in `engine.mjs` now runs on the **visible converted payload** (post-Readability/cheerio), not raw HTML. This eliminates MediaWiki script-interior false positives (F15), accepts small-valid pages without escalation (F30), and completes the CAPTCHA walk in auto mode instead of short-circuiting at HTTP tier (F5). The gate uses `_gatePayload` which scores JSON `content` field, HTML tag-stripped text, or raw text depending on format — exit code is format-stable. Rule 5 added: payload with headers/whitespace but zero prose chars → refuse at EVERY tier.
+- **Cookie-gate vocabulary + bounded retry (T16, 95be610)**: `_SOFT_BLOCK_PATTERNS` in `quality.mjs` includes cookie-gate markers (`cookies are required`, `enable cookies`). Browser tier gets ONE bounded retry: wait ≤3s or networkidle, then re-navigate. Crawl per-page path gets the same bounded retry. The retry is cost-bounded — no second attempt.
+- **Warm-pool liveness probe (T17, 25ab2bc)**: `_getWarmBrowser` in `browser.mjs` calls `browser.contexts()` before handout — a dead or zombie browser fails this call and is relaunched instead of handed to a scrape that would crash. Prevents F31: warm reuse after tmpdir vanish crashed the next scrape non-retryably.
+- **Transport classifier (T3, b01d479)**: `_classifyTransportError` in `fetch.mjs` classifies ALL transport failure shapes — impit Rust errors (no `.code`, code in `.cause.code`), undici TypeErrors, AbortError, TimeoutError. The proxy-fallback gate (`_withProxyFallback`) consumes this classifier. Without it, dead-proxy errors leaked raw because neither `.code` nor `.cause.code` matched the old gate.
+- **Rate-limiter single-count (T6, 03cc854)**: All four per-handler guards in `serve-handlers.mjs` deleted. The global guard at `serve.mjs:73` is the single chokepoint. Without this, effective limit was RATE_MAX/2 because every request burned two slots (global + handler).
+
 ### Campaign v4 — real-world discovery (2026-09-13/14, branch test/real-world-v4-campaign)
 
-46 sites / 461 unique final verdicts: 262 pass · 65 fail-product · 89 fail-site-block · 42 guard-skip. Report: `.vault/reports/2026-09-12-real-world-test-results-v4.md` · evidence ledger: `.vault/reports/2026-09-12-real-world-v4-findings-ledger.md` · locked remediation: `.vault/plans/2026-09-12-real-world-v4-fix-sequence.md` (19 tasks / 8 phases, validated APPROVED + Amendment 1 — USER-GATED, not yet executed). **26 product defects are OPEN** — until remediation lands, these campaign-verified defects stand:
-
-- **Auto mode (the default) refuses real content on MediaWiki-class sites** (F15, critical): quality check runs on RAW HTML and the "captcha" marker substring fires on `wgConfirmEdit*` config blobs → wikipedia/wiktionary/dw.com/guardian auto rows refused 10–235K-char pages that explicit tiers delivered same-minute. Workaround: explicit `--tier`. Fix: T15.
-- **Proxy fallback contract silently dead** (F22, critical): dead-proxy errors carry no `.code` (impit embeds it in Rust text, undici in `.cause.code`), so `_withProxyFallback`'s gate never matches — light retried 3× through a dead proxy, raw errors leak. Fix: T3.
-- **CDP crashes on the SSRF-route line with ≥1 existing context** (F23, critical): `import('./browser.mjs')` has no default export (cdp.mjs:64) — pre-existing contexts get no SSRF route. Fix: T1.
-- **Challenge-shaped exit-0 persists through new wall shapes** (F10/F16): bandcamp client-challenge and pubmed cookie-gate (incl. an empty-but-valid metadata envelope masking failure). Fix: T16.
-- **Rate limiter double-counts content routes** (F27): effective limit = RATE_MAX/2 on /scrape /crawl /extract /map. Fix: T6.
-- Fixed live during the campaign, suite-pinned: F1 capture-xhr dead flag (c407b0a, family pin over all 3 sibling flags), F2 challenge-as-content (1664306, re-verified 982bfa6; held on walmart/newegg first contact — rail P13).
-- Docs closed by the campaign: M5 (HTTP /watch is single-shot — gotcha corrected above), M6 (MCP content framing — gotcha above), `PAGEHAUL_RATE_MAX` env row added above.
+46 sites / 461 unique final verdicts: 262 pass · 65 fail-product · 89 fail-site-block · 42 guard-skip. Report: `.vault/reports/2026-09-12-real-world-test-results-v4.md` · evidence ledger: `.vault/reports/2026-09-12-real-world-v4-findings-ledger.md` · locked remediation: `.vault/plans/2026-09-12-real-world-v4-fix-sequence.md` (19 tasks / 8 phases, validated APPROVED + Amendment 1 — USER-GATED, not yet executed). **26 product defects were identified in v4 — 25 fixed, 1 OPEN** (T19 pending owner gate):
+  - **Fixed (T1):** F23 — CDP SSRF route import (7b0bd7c)
+  - **Fixed (T2):** F17 — DOMPurify hierarchical base URL (e47c8ee)
+  - **Fixed (T3):** F22 — proxy-fallback transport classifier (b01d479)
+  - **Fixed (T4):** F8 — all-shapes transport wrap (3b7ec48)
+  - **Fixed (T5):** F7 — honest error suggestions for 401/403/404/429 (d1e552f)
+  - **Fixed (T6):** F27 — rate-limiter single-count, global guard only (03cc854)
+  - **Fixed (T7):** F24 — robots/sitemap WAF_BLOCKED propagation (4d08515)
+  - **Fixed (T8):** F25 — crawl error codes + checkpoint on throw (6e0b9f3)
+  - **Fixed (T9):** F28 — dynamic rate-limit text at global guard (4164b90)
+  - **Fixed (T10):** F21 — xhr:[] emitted on zero capture (e338817)
+  - **Fixed (T11):** M1 — tier-aware refusal suggestions (bb45fe2)
+  - **Fixed (T12):** M2 — bulk_scrape all-fail sets isError (5b42065)
+  - **Fixed (T13):** M3 — watch honors PAGEHAUL_WATCH_HASH_DIR (02de1dd)
+  - **Fixed (T14):** M4 — crawl done-log counts fetched pages (7b637de)
+  - **Fixed (T15):** F15/F19/F5/F6/F30/F18 — acceptance-layer redesign: visible-text detection, small-valid gate, CAPTCHA walk (893f873)
+  - **Fixed (T16):** F10/F16 — cookie-gate vocabulary + bounded browser-tier retry (95be610)
+  - **Fixed (T17):** F31 — warm-pool liveness probe (25ab2bc)
+  - **Fixed (T18):** F26 — extract field value cap at 1MB (161c155)
+  - **Fixed (review):** dead HTML path, overbroad cookie vocab, proxy-fallback guard, watch export, SSRF re-validation, env knob clamping (cc0cba1)
+  - **OPEN:** T19 — link-grid fidelity fallback (F9, owner-gated)
 
 ## Environment Variables
 
