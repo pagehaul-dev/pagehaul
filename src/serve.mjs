@@ -34,7 +34,7 @@ import {
 } from './lib/serve-handlers.mjs';
 import { handleMetricsResponse } from './lib/metrics.mjs';
 import { sweepSessions, SESSION_SWEEP_INTERVAL_MS } from './lib/session.mjs';
-import { saveDomainIntel, loadDomainIntel } from './lib/self-heal.mjs';
+import { saveDomainIntel, loadDomainIntel } from './lib/domain-intel.mjs';
 
 const log = createLogger({ module: 'serve' });
 

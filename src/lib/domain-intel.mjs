@@ -29,26 +29,12 @@ const EMA_ALPHA = 0.3;
  *   workingProfile: string | null,
  *   backoffExponent: number,
  *   lastSeen: number,
- *   failureTypes: Map<string, number>,
  * }} DomainState
  */
 
 const _store = new Map();
 const _lru = [];
 let _lastSweep = Date.now();
-
-function _extractDomain(url) {
-  try {
-    const { hostname } = new URL(url);
-    const normalized = hostname
-      .replace(/\.$/, '')
-      .replace(/^www\./, '')
-      .toLowerCase();
-    return normalized.length > 0 && normalized.length <= 253 ? normalized : null;
-  } catch {
-    return null;
-  }
-}
 
 function _touchLru(domain) {
   const idx = _lru.indexOf(domain);
@@ -89,7 +75,6 @@ function _createDomainState(domain) {
     workingProfile: null,
     backoffExponent: 0,
     lastSeen: Date.now(),
-    failureTypes: new Map(),
   };
 }
 
@@ -138,10 +123,6 @@ export function recordOutcome(domain, signal, { tier, success, latencyMs, penali
 
   if (success) state.tierWins.set(tier, (state.tierWins.get(tier) ?? 0) + 1);
 
-  if (!success && penalize && signal?.type) {
-    state.failureTypes.set(signal.type, (state.failureTypes.get(signal.type) ?? 0) + 1);
-  }
-
   if (!success && penalize) {
     state.backoffExponent = Math.min(state.backoffExponent + 1, 5);
   } else if (success && penalize) {
@@ -163,6 +144,18 @@ function _recalcWorkingTier(state) {
     state.workingTierSetAt = null;
   }
   const recent = state.outcomes.slice(-RING_BUFFER_SIZE);
+
+  // H5: if working tier has zero wins in the recent window, clear it immediately
+  // — avoids forcing unnecessary browser launches when the domain has shifted.
+  if (state.workingTier) {
+    const winsAtWorking = recent.filter((o) => o.tier === state.workingTier && o.success).length;
+    if (winsAtWorking === 0 && recent.length >= CONSECUTIVE_WINS_THRESHOLD) {
+      state.workingTier = null;
+      state.workingTierSetAt = null;
+    }
+  }
+
+  // cheapest qualifying tier wins — avoids unnecessary escalation
   const tiers = ['ultralight', 'light', 'balanced', 'heavy'];
   for (const tier of tiers) {
     const tierRecent = recent.filter((o) => o.tier === tier);
@@ -174,13 +167,6 @@ function _recalcWorkingTier(state) {
         state.workingTierSetAt = now;
       }
       return;
-    }
-  }
-  if (state.workingTier) {
-    const successesAtOther = recent.filter((o) => o.success && o.tier !== state.workingTier);
-    if (successesAtOther.length >= 5) {
-      state.workingTier = null;
-      state.workingTierSetAt = null;
     }
   }
 }
@@ -195,7 +181,6 @@ export function saveDomainIntel(customPath) {
     data.domains.push({
       ...state,
       tierWins: Object.fromEntries(state.tierWins),
-      failureTypes: Object.fromEntries(state.failureTypes),
     });
   }
   const json = JSON.stringify(data);
@@ -222,7 +207,6 @@ export function loadDomainIntel(customPath) {
       const state = {
         ...entry,
         tierWins: new Map(Object.entries(entry.tierWins ?? {})),
-        failureTypes: new Map(Object.entries(entry.failureTypes ?? {})),
         outcomes: Array.isArray(entry.outcomes) ? entry.outcomes.slice(-RING_BUFFER_SIZE) : [],
       };
       if (!state.domain || typeof state.domain !== 'string') continue;

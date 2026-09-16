@@ -184,8 +184,6 @@ export function assessContentQuality(html) {
   const loginWall = detectLoginWall(html);
   const captcha = detectCaptcha(html);
   const cookieBanner = detectCookieBanner(html);
-  // PARALLEL PATH (Phase 5a): classifyContent replaces detectSoftBlock in 5b
-  // const classified = classifyContent(html);
   const softBlock = detectSoftBlock(html);
   const contentScore = hasRealContent ? scoreContent(html) : 0;
 

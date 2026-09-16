@@ -10,7 +10,7 @@ import { withRetry } from './retry.mjs';
 import { redactUrl } from './ssrf.mjs';
 import { PagehaulError, CONTENT_BLOCKED, INVALID_TIER, TIER_EXCEEDED } from './errors.mjs';
 import { TIER_ORDER } from './constants.mjs';
-import { getStrategy, recordScrapeResult, recordFetchOutcome } from './self-heal.mjs';
+import { getStrategy, recordScrapeResult, recordFetchOutcome } from './strategy-advisor.mjs';
 
 // ponytail: lazy-import browser.mjs — avoids loading patchright-core on HTTP tiers
 let _browserMod = null;
@@ -201,8 +201,8 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
         );
         try {
           recordScrapeResult(url, { tier, success: true, latencyMs: elapsed });
-        } catch {
-          /* fire-and-forget — store failure must not affect tier walk */
+        } catch (e) {
+          log?.(`[self-heal] record failed: ${e.message}`);
         }
         return html;
       }
@@ -273,11 +273,7 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
       const elapsed = Date.now() - tierStart;
       tierErrors.push({ tier, message: err.message, elapsed });
       try {
-        const signal = recordFetchOutcome(
-          err,
-          { url, tier },
-          { latencyMs: Date.now() - tierStart },
-        );
+        const signal = recordFetchOutcome(err, { url, tier }, { latencyMs: elapsed });
         // Tier-skip intelligence: waf-block/rate-limit/content-block → jump to browser tier.
         // why: classifyError's typed result instead of the isHttpBlock regex below —
         // more comprehensive (covers Rust-transport shapes, 401/404 honesty codes stay
@@ -292,20 +288,8 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
             continue; // -1 because loop will increment
           }
         }
-      } catch {
-        /* fire-and-forget — advisor/store failure must not affect tier walk */
-      }
-      // SEC-C1: WAF 403/429 — skip directly to browser tier. HTTP tiers will also get 403'd.
-      // PARALLEL PATH (Phase 5a): signal.type from classifyError above replaces isHttpBlock.
-      // Task 10 (Phase 5c) removes this regex.
-      const isHttpBlock = /HTTP (403|429)/i.test(err.message);
-      if (isHttpBlock && tier !== 'balanced' && tier !== 'heavy') {
-        const browserIdx = tiers.findIndex((t) => t === 'balanced');
-        if (browserIdx > idx) {
-          log(`[auto] ${tier} HTTP block (${err.message}), jumping to browser tier, ${elapsed}ms`);
-          idx = browserIdx - 1; // -1 because loop will increment
-          continue;
-        }
+      } catch (e) {
+        log?.(`[self-heal] record failed: ${e.message}`);
       }
       log(`[auto] ${tier} failed (${err.message}), ${elapsed}ms${isLast ? '' : ', escalating...'}`);
     }
@@ -348,8 +332,8 @@ async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierS
         ac.abort(); // cancel balanced
         try {
           recordScrapeResult(url, { tier: 'light', success: true, latencyMs: elapsed });
-        } catch {
-          /* fire-and-forget — store failure must not affect tier walk */
+        } catch (e) {
+          log?.(`[self-heal] record failed: ${e.message}`);
         }
         return html;
       }
@@ -387,14 +371,27 @@ async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierS
           ac.abort(); // cancel light
           try {
             recordScrapeResult(url, { tier: 'balanced', success: true, latencyMs: elapsed });
-          } catch {
-            /* fire-and-forget — store failure must not affect tier walk */
+          } catch (e) {
+            log?.(`[self-heal] record failed: ${e.message}`);
           }
           resolve(html);
         } else {
           resolve(null);
         }
-      } catch {
+      } catch (err) {
+        // why R1: domain-intel must learn balanced-tier failures — without this
+        // the advisor biases toward browser tiers on repeat requests.
+        try {
+          recordFetchOutcome(
+            err,
+            { url, tier: 'balanced' },
+            {
+              latencyMs: Date.now() - tierStart,
+            },
+          );
+        } catch (e) {
+          log?.(`[self-heal] record failed: ${e.message}`);
+        }
         resolve(null);
       }
     }, _RACE_THRESHOLD_MS);
@@ -511,8 +508,6 @@ export function assessFinalOutput(output, opts = {}) {
   }
 
   // Rule 2: detectSoftBlock markers + structural poverty → challenge page
-  // PARALLEL PATH (Phase 5a): classifyContent replaces detectSoftBlock in 5b
-  // const classified = classifyContent(output);
   const softBlock = detectSoftBlock(output);
   if (softBlock.detected && lengthGate) {
     return { ok: false, reason: 'waf-challenge' };

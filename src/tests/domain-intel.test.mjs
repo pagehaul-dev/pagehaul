@@ -61,17 +61,6 @@ describe('domain-intel', () => {
       { tier: 'balanced', success: false, latencyMs: 0, penalize: false },
     );
     assert.equal(getDomainIntel(domain).backoffExponent, 0);
-    assert.equal(getDomainIntel(domain).failureTypes.size, 0);
-  });
-
-  it('records failure types in histogram', () => {
-    const domain = 'failing.com';
-    recordOutcome(domain, { type: 'waf-block' }, { tier: 'light', success: false, latencyMs: 100 });
-    recordOutcome(domain, { type: 'waf-block' }, { tier: 'light', success: false, latencyMs: 100 });
-    recordOutcome(domain, { type: 'timeout' }, { tier: 'light', success: false, latencyMs: 100 });
-    const state = getDomainIntel(domain);
-    assert.equal(state.failureTypes.get('waf-block'), 2);
-    assert.equal(state.failureTypes.get('timeout'), 1);
   });
 
   it('round-trips through save/load', () => {
