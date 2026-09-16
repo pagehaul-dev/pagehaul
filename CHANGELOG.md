@@ -44,6 +44,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **SPDX header fixes** — Missing/inconsistent SPDX headers corrected in the audit pass.
 - **Test fixes** — Audit-flagged test issues resolved (docs, tests).
 - **Docs fixes** — Audit-flagged documentation issues resolved.
+- **CDP SSRF route import** — `connectCdp` now uses named import `{ _setupSsrfRoute }` from `browser.mjs` instead of destructuring a non-existent default export. SSRF route now applies to all contexts, including pre-existing ones. (F23, 7b0bd7c)
+- **DOMPurify hierarchical base URL** — Sanitizer Window uses hierarchical base URL, preventing `ERR_INVALID_URL` on relative `href` attributes during HTML sanitization. (F17, e47c8ee)
+- **Proxy-fallback transport classifier** — Shared `_classifyTransportError` in `fetch.mjs` classifies all transport failure shapes (impit Rust errors without `.code`, undici TypeErrors with `.cause.code`, AbortError, TimeoutError). Proxy fallback now fires correctly on dead proxies instead of leaking raw errors. (F22, b01d479)
+- **All-shapes transport wrap** — Every transport failure is now wrapped as a coded `PagehaulError` with an honest suggestion. Non-transport errors (HTTP 4xx/5xx) are rethrown without wrapping. (F8, 3b7ec48)
+- **Honest error suggestions** — HTTP 401/403/404/429 errors now suggest "check credentials", "check URL exists", or "try again later" instead of the generic "check network". (F7, d1e552f)
+- **Rate limiter single-count** — Removed all four per-handler guards in `serve-handlers.mjs`. The global guard in `serve.mjs` is now the single chokepoint, so effective limit matches `PAGEHAUL_RATE_MAX` instead of being halved. (F27, 03cc854)
+- **Robots/sitemap WAF_BLOCKED propagation** — `fetchRaw` in `fetch.mjs` now surfaces `WAF_BLOCKED` errors from robots.txt and sitemap fetches instead of swallowing them into silent empty-rules defaults. (F24, 4d08515)
+- **Crawl error codes + checkpoint on throw** — `crawl.mjs` preserves inner error codes on abort and saves checkpoint on the throw path, preventing data loss on interrupted crawls. (F25, 6e0b9f3)
+- **Dynamic rate-limit text** — The 429 response body now names the effective limit (`RATE_MAX` interpolated) instead of hardcoding "30 requests/minute". (F28, 4164b90)
+- **XHR empty capture** — `--capture-xhr` now emits `xhr: []` when capture yields zero results, making it distinguishable from the flag being ignored. (F21, e338817)
+- **Tier-aware refusal suggestions** — Error suggestions now reflect the current tier ("try `--tier=browser`" instead of "try `--tier=balanced`" while already on balanced). (M1, bb45fe2)
+- **Bulk scrape all-fail isError** — `bulk_scrape` MCP tool now sets `isError: true` when all URLs in a batch fail, so MCP clients see the failure. (M2, 5b42065)
+- **Watch hash dir env var** — `watch.mjs` honors `PAGEHAUL_WATCH_HASH_DIR` env var via lazy accessor instead of a dead hardcoded constant. (M3, 02de1dd)
+- **Crawl done-log page count** — Done-log now counts actually fetched pages instead of relying on a checkpoint-gated accumulator that lied. (M4, 7b637de)
+- **Warm-pool liveness probe** — `_getWarmBrowser` calls `browser.contexts()` before handout to detect dead or zombie browsers and relaunch instead of crashing the next scrape. (F31, 25ab2bc)
+- **Extract field value cap** — Field values from CSS extraction are now capped at 1MB with `[truncated]` marker, preventing container-matched selectors from exploding output. (F26, 161c155)
+- **Review findings remediation** — Dead HTML code path removed, overbroad cookie vocabulary narrowed, proxy-fallback guard tightened, watch export fixed, SSRF re-validation added, env knob clamping applied. (cc0cba1)
 
 ### Campaign v2 fixes (September 2026)
 > **Breaking:** Exit codes now reflect content failure — challenge/WAF-blocked pages exit non-zero. Previously challenge pages exited 0, masking silent failures from AI agent retry logic.
@@ -72,6 +89,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 - **Session-identity cleanup** — Removed the stale session-identity logic in favor of the canonical session management in `session.mjs`.
 - **`scrapeUrl` JSDoc** — Documented the `scrapeUrl` signature/behavior to match the actual implementation.
+- **Acceptance-layer redesign** — `assessFinalOutput` in `engine.mjs` now runs on the visible converted payload (post-Readability/cheerio), not raw HTML. Fixes MediaWiki script-interior false positives (F15), accepts small-valid pages without escalation (F30), and completes the CAPTCHA walk in auto mode instead of short-circuiting at HTTP tier (F5). Added Rule 5: zero-prose payloads refuse at every tier. (T15, 893f873)
+- **Cookie-gate challenge vocabulary** — `_SOFT_BLOCK_PATTERNS` in `quality.mjs` expanded with cookie-gate markers (`cookies are required`, `enable cookies`). Browser tier gets one bounded retry (≤3s wait or networkidle, one re-navigate) for cookie-gate and client-challenge pages. Crawl per-page path gets the same bounded retry. (T16, 95be610)
 
 ### Chore
 - **Vault sync system** — Added a one-way vault-to-root doc generation pipeline (`scripts/sync-docs.mjs` + `scripts/detect-private.mjs` workflow) so root doc shadows are generated from the authoritative `.vault/` sources.
