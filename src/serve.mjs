@@ -133,11 +133,13 @@ export async function startServer({ port = 7717, host } = {}) {
       const { triggerShutdown } = await import('./lib/browser.mjs');
       await closeBrowserPool();
       triggerShutdown();
-      // Save domain intelligence before exit
-      try {
-        saveDomainIntel();
-      } catch {
-        /* non-fatal */
+      // Save domain intelligence before exit (only if persistence enabled)
+      if (process.env.PAGEHAUL_DOMAIN_INTEL_PERSIST === '1') {
+        try {
+          saveDomainIntel();
+        } catch {
+          /* non-fatal */
+        }
       }
     } catch {
       /* ponytail: pool may not be initialized */

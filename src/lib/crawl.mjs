@@ -12,7 +12,7 @@ import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import { TIER_ORDER, normalizeTimeout } from './constants.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
-import { getStrategy, recordScrapeResult, recordFetchOutcome } from './self-heal.mjs';
+import { getStrategy } from './self-heal.mjs';
 import { createLogger } from './logger.mjs';
 import { readFileSync } from 'node:fs';
 import { getCheerio } from './lazy-deps.mjs';
@@ -613,29 +613,17 @@ export async function* crawl(seedUrl, opts = {}) {
       if (limiter?.recordResult) {
         limiter.recordResult(url, Date.now() - _fetchStart);
       }
-      try {
-        recordScrapeResult(url, {
-          tier: TIER_ORDER[Math.min(effectiveMaxTier, TIER_ORDER.length - 1)],
-          success: true,
-          latencyMs: Date.now() - _fetchStart,
-        });
-      } catch {
-        /* fire-and-forget */
-      }
+      // why: do NOT recordScrapeResult here — autoEscalate already records
+      // outcomes internally. Double-recording inflates failure counts and
+      // makes backoff exponent increment 2× faster. See F1 in final review.
     } catch (err) {
       fetchFailures++;
       if (limiter?.recordResult) {
         limiter.recordResult(url, Date.now() - _fetchStart, err);
       }
-      try {
-        recordFetchOutcome(
-          err,
-          { url, tier: TIER_ORDER[Math.min(effectiveMaxTier, TIER_ORDER.length - 1)] },
-          { latencyMs: Date.now() - _fetchStart },
-        );
-      } catch {
-        /* fire-and-forget */
-      }
+      // why: do NOT recordFetchOutcome here — autoEscalate already records
+      // outcomes internally. Double-recording inflates failure counts.
+      // See F1 in final review.
       // ponytail: reclaim — push back into queue with incremented retry count
       // Source: Crawlee ThrottlingRequestManager. 429-held retries don't count against maxRetries.
       if (retries < MAX_URL_RETRIES) {
