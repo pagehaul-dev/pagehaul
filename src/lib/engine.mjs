@@ -296,6 +296,8 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
         /* fire-and-forget — advisor/store failure must not affect tier walk */
       }
       // SEC-C1: WAF 403/429 — skip directly to browser tier. HTTP tiers will also get 403'd.
+      // PARALLEL PATH (Phase 5a): signal.type from classifyError above replaces isHttpBlock.
+      // Task 10 (Phase 5c) removes this regex.
       const isHttpBlock = /HTTP (403|429)/i.test(err.message);
       if (isHttpBlock && tier !== 'balanced' && tier !== 'heavy') {
         const browserIdx = tiers.findIndex((t) => t === 'balanced');
@@ -509,6 +511,8 @@ export function assessFinalOutput(output, opts = {}) {
   }
 
   // Rule 2: detectSoftBlock markers + structural poverty → challenge page
+  // PARALLEL PATH (Phase 5a): classifyContent replaces detectSoftBlock in 5b
+  // const classified = classifyContent(output);
   const softBlock = detectSoftBlock(output);
   if (softBlock.detected && lengthGate) {
     return { ok: false, reason: 'waf-challenge' };
