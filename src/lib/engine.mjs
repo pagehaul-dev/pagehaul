@@ -10,6 +10,7 @@ import { withRetry } from './retry.mjs';
 import { redactUrl } from './ssrf.mjs';
 import { PagehaulError, CONTENT_BLOCKED, INVALID_TIER, TIER_EXCEEDED } from './errors.mjs';
 import { TIER_ORDER } from './constants.mjs';
+import { getStrategy, recordScrapeResult, recordFetchOutcome } from './self-heal.mjs';
 
 // ponytail: lazy-import browser.mjs — avoids loading patchright-core on HTTP tiers
 let _browserMod = null;
@@ -93,7 +94,41 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
   let cfRetried = false; // ponytail: one-shot CF retry — prevents infinite loop
   let bestHttpHtml = null; // track best HTTP-tier result for graceful degradation
 
-  for (let idx = 0; idx < tiers.length; idx++) {
+  // ─── Strategy Advisor ───────────────────────────────────────────────────
+  // why: domain-intel learns the working tier per domain — skip HTTP tiers the
+  // advisor already knows will fail. Fire-and-forget: advisor/store failures
+  // must never affect the tier walk, so every call is try/caught.
+  let advisorResult;
+  try {
+    // why: _browserMod?. — _loadBrowser() is async (returns a Promise), so the
+    // plan's `() => _loadBrowser().canAdmitBrowser()` lambda throws TypeError
+    // (Promise has no such method) whenever a browser working-tier exists,
+    // forcing a cold start and defeating tier-start learning. The cached-module
+    // read is sync-safe: not-yet-loaded → admit (the loop's own memory gate
+    // still skips browser tiers under pressure), loaded → real reading.
+    advisorResult = getStrategy(url, {
+      maxTierIdx,
+      canAdmitBrowser: () => _browserMod?.canAdmitBrowser?.() ?? true,
+    });
+  } catch {
+    advisorResult = {
+      startTierIdx: 0,
+      delayMs: 0,
+      profile: null,
+      reasoning: 'advisor error — cold start',
+    };
+  }
+  // why Math.max(0, …): getStrategy clamps the top (min(rawIdx, maxTierIdx))
+  // but not the bottom — maxTierIdx=-1 yields startIdx=-1, which would ENTER
+  // the loop body with tier=undefined instead of throwing TIER_EXCEEDED.
+  const startIdx = Math.max(0, advisorResult.startTierIdx);
+  // Apply strategy delay
+  if (advisorResult.delayMs > 0) {
+    log(`[auto] strategy delay ${advisorResult.delayMs}ms — ${advisorResult.reasoning}`);
+    await new Promise((r) => setTimeout(r, advisorResult.delayMs));
+  }
+
+  for (let idx = startIdx; idx < tiers.length; idx++) {
     const tier = tiers[idx];
     const isLast = idx === tiers.length - 1;
     const tierStart = Date.now();
@@ -118,7 +153,15 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
       // When light tier is slow (>2s), start balanced speculatively in parallel.
       // First success wins. Prevents 5s+ latency on SPA sites that light can't render.
       if (tier === 'light' && idx + 1 < tiers.length && tiers[idx + 1] === 'balanced') {
-        const html = await _raceWithBalanced(url, options, fetchFn, retries, log, tierStart);
+        const html = await _raceWithBalanced(
+          url,
+          options,
+          fetchFn,
+          retries,
+          log,
+          tierStart,
+          maxTierIdx,
+        );
         if (html) return html;
         // racing failed — fall through to sequential escalation
         continue;
@@ -156,6 +199,11 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
         log(
           `[auto] ${tier} OK — ${html.length} chars (visible: ${visibleLen}), score ${quality.contentScore}, ${elapsed}ms`,
         );
+        try {
+          recordScrapeResult(url, { tier, success: true, latencyMs: elapsed });
+        } catch {
+          /* fire-and-forget — store failure must not affect tier walk */
+        }
         return html;
       }
       // why: CAPTCHA detected — Cloudflare sometimes serves challenge first, real page on retry
@@ -224,6 +272,29 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
       if (err?.code === CONTENT_BLOCKED) throw err;
       const elapsed = Date.now() - tierStart;
       tierErrors.push({ tier, message: err.message, elapsed });
+      try {
+        const signal = recordFetchOutcome(
+          err,
+          { url, tier },
+          { latencyMs: Date.now() - tierStart },
+        );
+        // Tier-skip intelligence: waf-block/rate-limit/content-block → jump to browser tier.
+        // why: classifyError's typed result instead of the isHttpBlock regex below —
+        // more comprehensive (covers Rust-transport shapes, 401/404 honesty codes stay
+        // sequential). The isHttpBlock check stays as backstop until Task 10 removes it.
+        if (signal && ['waf-block', 'rate-limit', 'content-block'].includes(signal.type)) {
+          const browserIdx = tiers.findIndex((t) => t === 'balanced');
+          if (browserIdx > idx) {
+            log(
+              `[auto] ${tier} ${signal.type} (${err.message}), jumping to browser tier, ${elapsed}ms`,
+            );
+            idx = browserIdx - 1;
+            continue; // -1 because loop will increment
+          }
+        }
+      } catch {
+        /* fire-and-forget — advisor/store failure must not affect tier walk */
+      }
       // SEC-C1: WAF 403/429 — skip directly to browser tier. HTTP tiers will also get 403'd.
       const isHttpBlock = /HTTP (403|429)/i.test(err.message);
       if (isHttpBlock && tier !== 'balanced' && tier !== 'heavy') {
@@ -249,7 +320,11 @@ const _RACE_THRESHOLD_MS = 2000; // after this, start balanced speculatively
  * Race light-tier HTTP against balanced-tier browser. First good result wins.
  * @returns {string|null} HTML if race succeeded, null if both failed
  */
-async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierStart) {
+async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierStart, maxTierIdx) {
+  // Gate: skip race if browser tier excluded by user config.
+  // why: without this the race launches balanced Chromium even when the user
+  // capped maxTierIdx to an HTTP tier (flag ignored + 200MB wasted).
+  if ((maxTierIdx ?? TIER_ORDER.length - 1) < 2) return null;
   // AbortController cancels the loser
   const ac = new AbortController();
   const raceOptions = { ...options, signal: ac.signal };
@@ -269,6 +344,11 @@ async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierS
           `[auto] light won race — ${html.length} chars, score ${quality.contentScore}, ${elapsed}ms`,
         );
         ac.abort(); // cancel balanced
+        try {
+          recordScrapeResult(url, { tier: 'light', success: true, latencyMs: elapsed });
+        } catch {
+          /* fire-and-forget — store failure must not affect tier walk */
+        }
         return html;
       }
       log(`[auto] light raced ${elapsed}ms — score ${quality.contentScore}, yielding to balanced`);
@@ -303,6 +383,11 @@ async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierS
             `[auto] balanced won race — ${html.length} chars, score ${quality.contentScore}, ${elapsed}ms`,
           );
           ac.abort(); // cancel light
+          try {
+            recordScrapeResult(url, { tier: 'balanced', success: true, latencyMs: elapsed });
+          } catch {
+            /* fire-and-forget — store failure must not affect tier walk */
+          }
           resolve(html);
         } else {
           resolve(null);
