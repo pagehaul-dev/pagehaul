@@ -12,7 +12,7 @@ import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import { TIER_ORDER, normalizeTimeout } from './constants.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
-import { getStrategy } from './self-heal.mjs';
+import { getStrategy } from './strategy-advisor.mjs';
 import { createLogger } from './logger.mjs';
 import { readFileSync } from 'node:fs';
 import { getCheerio } from './lazy-deps.mjs';

@@ -6,22 +6,10 @@
 import { TIER_ORDER } from './constants.mjs';
 import { getDomainIntel, recordOutcome } from './domain-intel.mjs';
 import { classifyError } from './failure-classifier.mjs';
+import { extractDomain } from './url-utils.mjs';
 
 const BACKOFF_DELAYS = [0, 500, 1000, 2000, 3000, 3000];
 const SINGLE_SCRAPE_DELAY_CAP_MS = 3_000;
-
-function _extractDomain(url) {
-  try {
-    const { hostname } = new URL(url);
-    const normalized = hostname
-      .replace(/\.$/, '')
-      .replace(/^www\./, '')
-      .toLowerCase();
-    return normalized.length > 0 && normalized.length <= 253 ? normalized : null;
-  } catch {
-    return null;
-  }
-}
 
 function _computeStartTier(state) {
   if (!state) return 0;
@@ -38,7 +26,7 @@ function _computeStartTier(state) {
  * @returns {{ startTierIdx: number, delayMs: number, profile: string|null, reasoning: string }}
  */
 export function getStrategy(url, opts = {}) {
-  const domain = _extractDomain(url);
+  const domain = extractDomain(url);
   if (!domain) {
     return { startTierIdx: 0, delayMs: 0, profile: null, reasoning: 'malformed URL — cold start' };
   }
@@ -47,22 +35,23 @@ export function getStrategy(url, opts = {}) {
   const maxTierIdx = opts.maxTierIdx ?? TIER_ORDER.length - 1;
   let startTierIdx = Math.min(rawIdx, maxTierIdx);
 
+  // M8: compute delay before the memory-pressure gate so backoff still applies
+  const delayMs = state
+    ? Math.min(BACKOFF_DELAYS[state.backoffExponent] ?? 0, SINGLE_SCRAPE_DELAY_CAP_MS)
+    : 0;
+
   if (state?.workingTier && (state.workingTier === 'balanced' || state.workingTier === 'heavy')) {
     const canAdmit = opts.canAdmitBrowser?.() ?? true;
     if (!canAdmit) {
       startTierIdx = Math.min(1, maxTierIdx);
       return {
         startTierIdx,
-        delayMs: 0,
+        delayMs,
         profile: state?.workingProfile ?? null,
         reasoning: `working tier ${state.workingTier} blocked by memory pressure — degrading to HTTP`,
       };
     }
   }
-
-  const delayMs = state
-    ? Math.min(BACKOFF_DELAYS[state.backoffExponent] ?? 0, SINGLE_SCRAPE_DELAY_CAP_MS)
-    : 0;
 
   const reasoning = state?.workingTier
     ? `working tier ${state.workingTier} (${state.tierWins.get(state.workingTier) ?? 0} wins)`
@@ -77,10 +66,10 @@ export function getStrategy(url, opts = {}) {
  * @param {{ tier: string, success: boolean, latencyMs: number, failureType?: string, httpStatus?: number, penalize?: boolean }} result
  */
 export function recordScrapeResult(url, result) {
-  const domain = _extractDomain(url);
+  const domain = extractDomain(url);
   if (!domain) return;
   const signal = {
-    type: result.failureType ?? (result.success ? 'unknown' : 'unknown'),
+    type: result.failureType,
     httpStatus: result.httpStatus,
   };
   recordOutcome(domain, signal, {
@@ -100,7 +89,7 @@ export function recordScrapeResult(url, result) {
  */
 export function recordFetchOutcome(err, context, meta) {
   const signal = classifyError(err, { httpStatus: meta?.httpStatus });
-  const domain = _extractDomain(context?.url ?? '');
+  const domain = extractDomain(context?.url ?? '');
   if (domain && context?.tier) {
     recordOutcome(domain, signal, {
       tier: context.tier,

@@ -23,8 +23,6 @@ import {
   TIMEOUT_ERROR,
 } from './errors.mjs';
 
-// import { classifyError } from './self-heal.mjs';  // Phase 5a — uncomment in 5b
-
 // ponytail: impit client LRU — reuse clients keyed by {browser+proxy} to preserve
 // TLS connection pooling and cookie continuity across requests (Crawlee pattern).
 const _impitClients = new Map(); // key → { client, lastUsed }
@@ -180,8 +178,6 @@ export function _normalizeTransportError(err) {
  *  `throw _wrapTransportError(err) ?? err;`. Specific wraps (TIMEOUT_ERROR,
  *  DNS_LOOKUP_FAILED, SSRF_BLOCKED) run FIRST at each site — this is the last branch. */
 function _wrapTransportError(err) {
-  // PARALLEL PATH (Phase 5a): classifyError replaces _normalizeTransportError in 5b
-  // const classified = classifyError(err, { httpStatus });
   const { code } = _normalizeTransportError(err);
   if (code === null) return null;
   // why cause message: undici's envelope message is the info-free "fetch failed" —
@@ -199,8 +195,6 @@ export async function _withProxyFallback(impl, url, options) {
   try {
     return await impl(url, options);
   } catch (err) {
-    // PARALLEL PATH (Phase 5a): classifyError replaces _normalizeTransportError in 5b
-    // const classified = classifyError(err, { httpStatus });
     if (options.proxy && _normalizeTransportError(err).code !== null) {
       // PRIVACY: on proxy failure, retries without proxy — target sees real IP.
       // This is an ACCEPTED trade-off: proxy failure = target ban risk anyway.
