@@ -107,7 +107,7 @@ refactor: rename _yv to _escapeYamlValue
 ### Running Tests
 
 ```bash
-cd src && npm test                    # Full test suite (~1,380 it() calls)
+cd src && npm test                    # Full test suite (~1,472 it() calls)
 cd src && npm run test:compat         # Backward compat tests (66 cases)
 cd src && npx eslint lib/ serve.mjs scrape.mjs  # Lint
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore  # Format check
@@ -271,30 +271,30 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | Module                     | Purpose                                                             |
 | -------------------------- | ------------------------------------------------------------------- |
 | `src/scrape.mjs`           | Entry point: subcommand dispatch (~447 lines)                       |
-| `src/serve.mjs`            | HTTP server: /scrape, /crawl, /extract, /map, /health (~204 lines)  |
-| `src/lib/cli-handlers.mjs` | CLI command implementations (~602 lines)                             |
+| `src/serve.mjs`            | HTTP server: /scrape, /crawl, /extract, /map, /health (~212 lines)  |
+| `src/lib/cli-handlers.mjs` | CLI command implementations (~653 lines)                             |
 | `src/lib/admin-commands.mjs`| Admin subcommands: doctor, config, completion, init (~231 lines)   |
 | `src/lib/cli-utils.mjs`    | CLI utility functions (~73 lines)                                   |
 | `src/lib/args.mjs`         | CLI argument parsing, help text (~436 lines)                        |
-| `src/lib/engine.mjs`       | Shared tier engine: autoEscalate, TIER_ORDER (~315 lines)           |
-| `src/lib/fetch.mjs`        | HTTP tiers + browser re-exports (~469 lines)                        |
-| `src/lib/browser.mjs`      | Browser tiers via patchright-core (~1,108 lines)                    |
+| `src/lib/engine.mjs`       | Shared tier engine: autoEscalate, TIER_ORDER (~489 lines)           |
+| `src/lib/fetch.mjs`        | HTTP tiers + browser re-exports (~770 lines)                        |
+| `src/lib/browser.mjs`      | Browser tiers via patchright-core (~1,195 lines)                    |
 | `src/lib/browser-pool.mjs` | Browser instance pooling for batch mode (~204 lines)                |
 | `src/lib/scrape.mjs`       | Shared scrape orchestration: scrapeUrl (~94 lines)                  |
 | `src/lib/ssrf.mjs`         | SSRF protection: validateUrl, redactUrl, DNS cache (~497 lines)     |
 | `src/lib/format.mjs`       | Output: Readability + turndown + DOMPurify (~838 lines)             |
-| `src/lib/crawl.mjs`        | BFS crawl engine: async generator, checkpoint (~722 lines)          |
-| `src/lib/extract.mjs`      | Structured CSS extraction (~544 lines)                              |
-| `src/lib/mcp.mjs`          | MCP server: JSON-RPC 2.0 over stdio, 6 tools (~784 lines)          |
+| `src/lib/crawl.mjs`        | BFS crawl engine: async generator, checkpoint (~786 lines)          |
+| `src/lib/extract.mjs`      | Structured CSS extraction (~561 lines)                              |
+| `src/lib/mcp.mjs`          | MCP server: JSON-RPC 2.0 over stdio, 6 tools (~825 lines)          |
 | `src/lib/errors.mjs`       | `PagehaulError` class with 34 structured error codes (~110 lines)    |
-| `src/lib/quality.mjs`      | Content quality scoring and login wall detection (~195 lines)       |
+| `src/lib/quality.mjs`      | Content quality scoring and login wall detection (~214 lines)       |
 | `src/lib/cache.mjs`        | Disk cache with LRU eviction (~146 lines)                           |
 | `src/lib/retry.mjs`        | Error classification and retry logic (~266 lines)                   |
 | `src/lib/detect.mjs`       | Browser auto-detection (~361 lines)                                 |
 | `src/lib/config.mjs`       | Config file loading: loadConfig, DEFAULTS (~106 lines)              |
 | `src/lib/doctor.mjs`       | Environment diagnostics (~138 lines)                                |
 | `src/lib/completions.mjs`  | Shell completion generators: bash, zsh, fish (~132 lines)           |
-| `src/lib/robots.mjs`       | robots.txt compliance and sitemap parsing (~235 lines)              |
+| `src/lib/robots.mjs`       | robots.txt compliance and sitemap parsing (~319 lines)              |
 | `src/lib/ua.mjs`           | User-Agent rotation: 40 real browser UAs (~96 lines)                |
 | `src/lib/proxy.mjs`        | Proxy rotation: loadProxyList, createRotator (~258 lines)           |
 | `src/lib/waf.mjs`          | WAF detection: 9 vendors (~91 lines)                                |
@@ -308,6 +308,12 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | `src/lib/stealth.mjs`      | Browser stealth: canvas noise, WebGL randomization, fingerprint spoofing |
 | `src/lib/xhr-capture.mjs`  | XHR/fetch response capture during browser scraping (~50 cap, 1MB limit) |
 | `src/lib/ad-blocklist.mjs` | Ad/tracker blocking: 16k domains, O(depth) suffix matching          |
+| `src/lib/bulk.mjs`          | Bulk scrape: sequential processing, 2-slot semaphore (~84 lines)                        |
+| `src/lib/cdp.mjs`           | CDP connection: localhost-only, SSRF route, endpoint validation (~85 lines)              |
+| `src/lib/doh.mjs`           | DNS-over-HTTPS resolution via Cloudflare/Google (~64 lines)                              |
+| `src/lib/lazy-deps.mjs`     | Lazy dependency loading for optional heavy modules (~26 lines)                           |
+| `src/lib/llm-client.mjs`    | LLM extraction client: OpenAI/Anthropic providers, SSRF-validated (~238 lines)           |
+| `src/lib/watch.mjs`         | Watch mode: content change detection, hash-based diff, signal handling (~161 lines)      |
 | `src/lib/readability-worker.mjs` | Worker thread for Readability extraction (10s timeout) |
 | `src/lib/version.mjs`      | VERSION constant (~2 lines)                                         |
 | `src/lib/index.mjs`        | Public API re-exports (~45 lines)                                   |

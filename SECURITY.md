@@ -95,6 +95,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - **`--browser` flag**: Explicitly selects browser: `auto|chromium|chrome|firefox|edge`. Default: auto (detect best available). Can also set via `PAGEHAUL_BROWSER` env var.
 - **Browser pool context timeout**: Borrowed contexts auto-close after 120s if not returned, preventing memory exhaustion from leaked contexts on consumer crash (GAP-7)
 - **Chromium version staleness**: pagehaul logs the detected Chromium version at first launch (stderr only, to avoid corrupting CLI JSON/MCP JSON-RPC output). Operators should periodically verify Chromium version with `chromium --version` and update patchright-core if >90 days old — older versions may have known CVEs.
+- **Warm-pool liveness probe**: `_getWarmBrowser` in `browser.mjs` calls `browser.contexts()` before handing out a pooled browser. Dead or zombie browsers (e.g., after tmpdir cleanup) fail this call and are relaunched instead of being passed to a scrape that would crash. Prevents silent crash cascades from stale warm-pool entries. (Sep 2026, F31)
 
 ### Session Trust Boundaries
 
@@ -221,6 +222,7 @@ Pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 - **JSON link array cap**: `formatJson` caps extracted links at 5,000 entries (returns early from `$('a[href]').each`) — prevents unbounded memory allocation on pages with 50K+ anchor tags
 - **Single-cheerio DOM optimization**: `cleanHtmlFrom$`, `extractMetadataFrom$`, `formatJson`, and `formatMarkdown` share a single `cheerio.load()` call via the `$` parameter instead of each calling `cheerio.load()` independently — 5x memory reduction on large pages (one DOM tree vs. 4-5 separate trees)
 - **XHR body sanitization**: `--capture-xhr --format=json` strips control chars (`\x00-\x08`, `\x0b-\x0c`, `\x0e-\x1f`, `\x7f-\x9f`) and ANSI escape sequences (CSI/OSC/DCS/APC/PM/SS2/SS3) from each XHR response body before re-insertion into JSON output. Without this, page-controlled XHR content could reintroduce characters that `formatOutput` had sanitized.
+- **Challenge page refusal**: `assessFinalOutput` in `engine.mjs` refuses challenge/WAF-blocked pages at every tier instead of returning them as content. The acceptance layer now runs on the visible converted payload (post-Readability/cheerio), not raw HTML — eliminates script-interior false positives (MediaWiki `wgConfirmEdit` config blobs). Rule 5: payloads with headers/whitespace but zero prose characters are refused at every tier. Cookie-gate and client-challenge pages trigger a single bounded browser-tier retry (≤3s wait) before refusal. (Sep 2026, T15/T16)
 
 ### Browser SSRF & mXSS
 - **Context-level SSRF routing**: `_setupSsrfRoute` uses `context.route()` (not `page.route()`) to cover all pages including popups spawned via `window.open()` or `target=_blank` links. WebSocket blocking uses `context.on('page')` listener since `context.routeWebSocket()` is not available in Playwright API.
