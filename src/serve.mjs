@@ -34,6 +34,7 @@ import {
 } from './lib/serve-handlers.mjs';
 import { handleMetricsResponse } from './lib/metrics.mjs';
 import { sweepSessions, SESSION_SWEEP_INTERVAL_MS } from './lib/session.mjs';
+import { saveDomainIntel, loadDomainIntel } from './lib/self-heal.mjs';
 
 const log = createLogger({ module: 'serve' });
 
@@ -132,6 +133,12 @@ export async function startServer({ port = 7717, host } = {}) {
       const { triggerShutdown } = await import('./lib/browser.mjs');
       await closeBrowserPool();
       triggerShutdown();
+      // Save domain intelligence before exit
+      try {
+        saveDomainIntel();
+      } catch {
+        /* non-fatal */
+      }
     } catch {
       /* ponytail: pool may not be initialized */
     }
@@ -183,6 +190,26 @@ export async function startServer({ port = 7717, host } = {}) {
           }
         }, SESSION_SWEEP_INTERVAL_MS);
         timer.unref();
+      }
+      // Load domain intelligence if persistence is enabled
+      if (process.env.PAGEHAUL_DOMAIN_INTEL_PERSIST === '1') {
+        try {
+          loadDomainIntel();
+          log.info('Domain intelligence persistence enabled — loaded from disk');
+        } catch {
+          log.warn('Domain intelligence load failed — starting fresh');
+        }
+      }
+      // Periodic domain-intel save (if persistence enabled)
+      if (process.env.PAGEHAUL_DOMAIN_INTEL_PERSIST === '1') {
+        const persistTimer = setInterval(() => {
+          try {
+            saveDomainIntel();
+          } catch {
+            /* non-fatal */
+          }
+        }, 60_000);
+        persistTimer.unref(); // don't keep event loop alive
       }
       resolve(server);
     });
