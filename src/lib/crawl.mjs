@@ -12,6 +12,7 @@ import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import { TIER_ORDER, normalizeTimeout } from './constants.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
+import { getStrategy, recordScrapeResult, recordFetchOutcome } from './self-heal.mjs';
 import { createLogger } from './logger.mjs';
 import { readFileSync } from 'node:fs';
 import { getCheerio } from './lazy-deps.mjs';
@@ -568,6 +569,22 @@ export async function* crawl(seedUrl, opts = {}) {
       }
     }
 
+    // Strategy-based backoff: defer URLs from domains with high backoff
+    // why: retries guard — the fetch-failure MAX_URL_RETRIES check below never
+    // runs for deferred URLs (they `continue` before fetching), so without this
+    // cap a persistently-hot domain re-inserts forever and the while loop livelocks.
+    // Exhausted URLs fall through to fetch and terminate via the existing guard.
+    try {
+      const strat = getStrategy(url, { maxTierIdx: effectiveMaxTierIdx, canAdmitBrowser });
+      if (strat.delayMs > 1000 && (retries || 0) < MAX_URL_RETRIES) {
+        // Re-insert with adjusted score (deferred, not dropped)
+        _heapPush(frontier, { url, depth, score: score * 0.5, retries: (retries || 0) + 1 });
+        continue;
+      }
+    } catch {
+      /* advisor error — proceed normally */
+    }
+
     // Fetch the page via autoEscalate (routes through all tiers up to maxTierIdx)
     const requestedTierIdx = resolveTier(url, tierHint);
     const maxTierIdx = Math.min(requestedTierIdx, effectiveMaxTierIdx);
@@ -596,10 +613,28 @@ export async function* crawl(seedUrl, opts = {}) {
       if (limiter?.recordResult) {
         limiter.recordResult(url, Date.now() - _fetchStart);
       }
+      try {
+        recordScrapeResult(url, {
+          tier: TIER_ORDER[Math.min(effectiveMaxTier, TIER_ORDER.length - 1)],
+          success: true,
+          latencyMs: Date.now() - _fetchStart,
+        });
+      } catch {
+        /* fire-and-forget */
+      }
     } catch (err) {
       fetchFailures++;
       if (limiter?.recordResult) {
         limiter.recordResult(url, Date.now() - _fetchStart, err);
+      }
+      try {
+        recordFetchOutcome(
+          err,
+          { url, tier: TIER_ORDER[Math.min(effectiveMaxTier, TIER_ORDER.length - 1)] },
+          { latencyMs: Date.now() - _fetchStart },
+        );
+      } catch {
+        /* fire-and-forget */
       }
       // ponytail: reclaim — push back into queue with incremented retry count
       // Source: Crawlee ThrottlingRequestManager. 429-held retries don't count against maxRetries.
