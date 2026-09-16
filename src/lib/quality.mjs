@@ -211,4 +211,4 @@ export function assessContentQuality(html) {
   };
 }
 
-export { detectSoftBlock };
+export { detectSoftBlock, _SOFT_BLOCK_PATTERNS };
