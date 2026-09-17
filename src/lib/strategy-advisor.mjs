@@ -36,6 +36,9 @@ export function getStrategy(url, opts = {}) {
   let startTierIdx = Math.min(rawIdx, maxTierIdx);
 
   // M8: compute delay before the memory-pressure gate so backoff still applies
+  // even when browser tiers are blocked by memory pressure and we degrade to HTTP.
+  // Without this, a domain with accumulated backoff would skip its penalty delay
+  // during memory-pressure degradation, potentially hammering the server.
   const delayMs = state
     ? Math.min(BACKOFF_DELAYS[state.backoffExponent] ?? 0, SINGLE_SCRAPE_DELAY_CAP_MS)
     : 0;

@@ -147,6 +147,10 @@ function _recalcWorkingTier(state) {
 
   // H5: if working tier has zero wins in the recent window, clear it immediately
   // — avoids forcing unnecessary browser launches when the domain has shifted.
+  // The `recent.length >= CONSECUTIVE_WINS_THRESHOLD` check ensures we have enough
+  // samples (at least 3 outcomes) to make a confident decision. Without this,
+  // a single failed attempt at a newly-learned working tier would clear it
+  // prematurely, defeating the learning purpose.
   if (state.workingTier) {
     const winsAtWorking = recent.filter((o) => o.tier === state.workingTier && o.success).length;
     if (winsAtWorking === 0 && recent.length >= CONSECUTIVE_WINS_THRESHOLD) {
