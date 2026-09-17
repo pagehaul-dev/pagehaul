@@ -185,12 +185,10 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
         }
       }
       // why: lower bar for balanced — browser already rendered, hasRealContent (500+ chars) suffices.
-      // why V2r: hasRealContent is raw length — a browser-tier challenge page passes it; the
-      // captchaDetected guard keeps the invariant (a captchaDetected result is never emitted
-      // as content) and lets the challenge fall through to the CAPTCHA branch's refusal.
-      // F6/F19: balanced-tier acceptance uses visible text length, not raw HTML
-      // length — a 1995-char WAF interstitial or 4167-char JS shell passes raw
-      // length but has no visible prose.
+      // why V2r: hasRealContent is raw length — a browser-tier challenge page passes it;
+      // the captchaDetected guard keeps the invariant (captchas never emitted as content).
+      // F6/F19: balanced uses visible text length, not raw HTML — a 1995-char WAF
+      // interstitial or 4167-char JS shell passes raw length but has no visible prose.
       const visibleLen = _visibleText(html).length;
       if (
         quality.qualityPassed ||
@@ -202,6 +200,8 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
         try {
           recordScrapeResult(url, { tier, success: true, latencyMs: elapsed });
         } catch (e) {
+          // M4: fire-and-forget logging — advisor/store failures must never affect
+          // the tier walk, but silent failures made debugging impossible. Log and continue.
           log?.(`[self-heal] record failed: ${e.message}`);
         }
         return html;
@@ -230,9 +230,8 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
           }
         }
         // why V2r: a captchaDetected tier result is NEVER emitted as final content.
-        // HTTP tiers: continue the walk so the tier engine can try browser rendering,
-        // which may pass the challenge (F5: youtube auto got 0 chars, no launch).
-        // Browser tiers: refuse — V2r invariant (never emit challenge as content).
+        // HTTP tiers: continue walk — browser may pass the challenge.
+        // Browser tiers: refuse — invariant (never emit challenge as content).
         if (tier === 'balanced' || tier === 'heavy') {
           log(`[auto] CAPTCHA detected (${quality.captchaType}) on ${tier} — refusing`);
           throw new PagehaulError(
@@ -333,6 +332,8 @@ async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierS
         try {
           recordScrapeResult(url, { tier: 'light', success: true, latencyMs: elapsed });
         } catch (e) {
+          // M4: fire-and-forget logging — advisor/store failures must never affect
+          // the tier walk, but silent failures made debugging impossible. Log and continue.
           log?.(`[self-heal] record failed: ${e.message}`);
         }
         return html;
@@ -390,6 +391,8 @@ async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierS
             },
           );
         } catch (e) {
+          // M4: fire-and-forget logging — advisor/store failures must never affect
+          // the tier walk, but silent failures made debugging impossible. Log and continue.
           log?.(`[self-heal] record failed: ${e.message}`);
         }
         resolve(null);
