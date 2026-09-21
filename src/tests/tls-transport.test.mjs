@@ -14,7 +14,8 @@ process.env.PAGEHAUL_SSRF_BYPASS = '1';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { TRANSPORTS, TLS_PROFILES, getBestTransport } from '../lib/tls-fingerprint.mjs';
+import { TRANSPORTS, getBestTransport, initTransports } from '../lib/transport.mjs';
+import { TLS_PROFILES } from '../lib/tls-fingerprint.mjs';
 
 describe('tls-fingerprint transports — family-parametrized pin test', () => {
   let base;
@@ -98,9 +99,9 @@ describe('tls-fingerprint transports — family-parametrized pin test', () => {
       }
     });
 
-    it('getBestTransport prefers impit for impit-backed profiles', () => {
-      assert.equal(getBestTransport('chrome124').name, 'impit');
-      assert.equal(getBestTransport().name, 'impit'); // default chrome131 → impit
+    it('getBestTransport prefers impit for impit-backed profiles', async () => {
+      assert.equal((await getBestTransport('chrome124')).name, 'impit');
+      assert.equal((await getBestTransport()).name, 'impit'); // default chrome131 → impit
     });
   });
 });

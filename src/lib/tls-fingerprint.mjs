@@ -1,34 +1,10 @@
 // SPDX-License-Identifier: MIT
 // ─── TLS FINGERPRINT REGISTRY ──────────────────────────────────────────────────
 // Centralized TLS fingerprint profiles for HTTP-tier impersonation.
-// Provides profile coherence validation and a Transport abstraction for
-// pluggable backends (impit, undici, curl-cffi, tls-client).
-//
-// Profiles are keyed by canonical name. Each profile specifies:
-// - impitProfile: nearest impit browser version (fallback when unsupported)
-// - userAgent: matching User-Agent string for header coherence
-// - secChUa: Sec-CH-UA header value for Client Hints coherence
-//
-// NOTE: impit 0.14.3 Browser enum (live-verified via Object.getOwnPropertyNames):
-// Chrome: 100, 101, 104, 107, 110, 116, 124, 125, 131, 136, 142
-// Firefox: 128, 133, 135, 144
-// iOS: 18 only. No desktop Safari, no Edge support.
-// Unavailable profiles fall back to the nearest supported impit version
-// (safari17/18 → ios18, edge120/124 → chrome116/124, firefox120 → firefox128).
-// Edge's fallback stays realistic (real Edge has Chrome-family TLS); desktop
-// Safari gets iOS TLS — an accepted fallback, noted here for operators.
+// Provides profile coherence validation and header building.
+// Transport implementations moved to transport.mjs.
 
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url); // ESM shim — bare require() is undefined (probe below)
-import {
-  _getImpitClient,
-  _getProxyAgent,
-  _wrapTransportError,
-  _readBodyWithLimit,
-  followRedirects,
-} from './fetch.mjs';
-import { assertUrlSafe, validateHeader } from './ssrf.mjs';
-import { PagehaulError, TIMEOUT_ERROR } from './errors.mjs';
+import { validateHeader } from './ssrf.mjs';
 
 /** @typedef {{
  *   impitProfile: string|null,
@@ -89,8 +65,29 @@ export const TLS_PROFILES = {
     family: 'firefox',
     version: 128,
   },
+  firefox133: {
+    impitProfile: 'firefox133',
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:133.0) Gecko/20100101 Firefox/133.0',
+    secChUa: '',
+    family: 'firefox',
+    version: 133,
+  },
+  firefox135: {
+    impitProfile: 'firefox135',
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:135.0) Gecko/20100101 Firefox/135.0',
+    secChUa: '',
+    family: 'firefox',
+    version: 135,
+  },
+  firefox144: {
+    impitProfile: 'firefox144',
+    userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:144.0) Gecko/20100101 Firefox/144.0',
+    secChUa: '',
+    family: 'firefox',
+    version: 144,
+  },
 
-  // Safari/iOS family — impit only supports ios18 (maps to Safari 18)
+  // Safari/iOS family — impit has iOS only; desktop Safari falls back to iOS
   safari17: {
     impitProfile: 'ios18',
     userAgent:
@@ -309,302 +306,10 @@ export function getRandomTlsProfile(families) {
   return TLS_PROFILES[key];
 }
 
-// ─── TRANSPORT INTERFACE ───────────────────────────────────────────────────────
-// Abstract transport layer for pluggable HTTP backends. All implementations
-// share one executor (_runTransport): SSRF entry validation via ssrf.mjs,
-// per-hop redirect chain via fetch.mjs followRedirects (SSRF + PagehaulError
-// taxonomy), coded TIMEOUT_ERROR wrap, body-size cap. A backend only supplies
-// the per-hop fetch — one fix to the shared machinery lands in every transport
-// (prevents the sibling-drift class V1/V4 keep re-fixing).
-
-/**
- * @interface Transport
- * @property {string} name - Transport identifier
- * @property {string[]} supportedProfiles - Profile keys this transport serves
- *   (impit's list includes fallback-mapped profiles — nearest impit version)
- * @property {(url: string, options?: TransportOptions) => Promise<TransportResponse>} fetch
- * @property {() => Promise<void>} [close]
- */
-
-/** @typedef {{
- *   method?: string,
- *   headers?: Record<string, string>,
- *   body?: string|Uint8Array,
- *   timeout?: number,
- *   followRedirects?: boolean,
- *   proxy?: string,
- *   tlsProfile?: string,
- *   signal?: AbortSignal,
- * }} TransportOptions */
-
-/** @typedef {{
- *   status: number,
- *   statusText: string,
- *   headers: Record<string, string>,
- *   body: string,
- *   url: string,
- *   redirected: boolean,
- * }} TransportResponse */
-
-const _isTimeoutErr = (err) =>
-  err?.name === 'AbortError' ||
-  err?.name === 'TimeoutError' ||
-  err?.code === 'ABORT_ERR' ||
-  /source: TimedOut/.test(err?.message || '');
-
-/**
- * Shared transport executor: SSRF entry validation, per-hop redirect chain
- * (followRedirects adds SSRF + error taxonomy), TIMEOUT_ERROR wrap covering
- * connect AND mid-body stalls, body-size cap via _readBodyWithLimit.
- * @param {string} url
- * @param {TransportOptions} options
- * @param {(hopUrl: string) => Promise<Object>} oneHopFn - one HTTP hop, Response-like
- * @param {number} [defaultTimeout=20000] - ms, used when options.timeout absent
- * @returns {Promise<TransportResponse>}
- */
-async function _runTransport(url, options, oneHopFn, defaultTimeout = 20000) {
-  // SSRF: entry validation — throws SSRF_BLOCKED / DNS_LOOKUP_FAILED (fail-closed)
-  await assertUrlSafe(url);
-  const timeout = Number(options.timeout) || defaultTimeout;
-  try {
-    const response = await followRedirects(url, oneHopFn);
-    const responseHeaders = {};
-    for (const [k, v] of response.headers.entries()) responseHeaders[k] = v;
-    // body read inside the SAME wrap — mid-body stalls fire the abort here
-    // (flushed-partial-body hazard: an unflushed route never reaches this path)
-    const body = await _readBodyWithLimit(response);
-    return {
-      status: response.status,
-      statusText: response.statusText || '',
-      headers: responseHeaders,
-      body,
-      url: response.url || url,
-      redirected: response.url ? response.url !== url : false,
-    };
-  } catch (err) {
-    if (_isTimeoutErr(err)) {
-      throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
-        cause: err,
-      });
-    }
-    // why F8: coded, never raw — same contract as the fetch tiers
-    // (fetch-abort-timeout.test.mjs pins the tiers; tls-transport pins these)
-    throw _wrapTransportError(err) ?? err;
-  }
-}
-
-// ─── IMPIT TRANSPORT ───────────────────────────────────────────────────────────
-// impit for TLS fingerprint impersonation (Chrome/Firefox/iOS). Clients are
-// LRU'd via fetch.mjs _getImpitClient (TLS connection pooling). Hops driven
-// per-hop through followRedirects (impit constructed with followRedirects:false).
-
-export const ImpitTransport = {
-  name: 'impit',
-  supportedProfiles: TLS_PROFILE_KEYS.filter((k) => TLS_PROFILES[k].impitProfile),
-
-  /**
-   * @param {string} url
-   * @param {TransportOptions} options
-   * @returns {Promise<TransportResponse>}
-   */
-  async fetch(url, options = {}) {
-    const profileKey = options.tlsProfile || DEFAULT_TLS_PROFILE;
-    const profile = getTlsProfile(profileKey);
-    if (!profile.impitProfile) {
-      throw new Error(`Profile ${profileKey} not supported by impit`);
-    }
-    const headers = buildCoherentHeaders(profileKey, options.headers);
-    const timeout = Number(options.timeout) || 20000;
-    const client = _getImpitClient({
-      browser: profile.impitProfile,
-      timeout,
-      followRedirects: false, // per-hop SSRF + taxonomy via followRedirects()
-      ...(options.proxy ? { proxyUrl: options.proxy } : {}),
-    });
-    return _runTransport(url, options, (u) =>
-      client.fetch(u, {
-        method: options.method || 'GET',
-        headers,
-        body: options.body,
-        signal: options.signal,
-      }),
-    );
-  },
-
-  async close() {
-    // impit clients are managed by the LRU in fetch.mjs
-  },
-};
-
-// ─── UNDICI TRANSPORT ──────────────────────────────────────────────────────────
-// Node's native fetch backend. NO TLS fingerprint impersonation — coherent
-// headers only. Proxy via fetch.mjs _getProxyAgent LRU (never per-request —
-// a per-request ProxyAgent leaks one connection pool per request).
-
-export const UndiciTransport = {
-  name: 'undici',
-  supportedProfiles: TLS_PROFILE_KEYS,
-
-  /**
-   * @param {string} url
-   * @param {TransportOptions} options
-   * @returns {Promise<TransportResponse>}
-   */
-  async fetch(url, options = {}) {
-    const profileKey = options.tlsProfile || DEFAULT_TLS_PROFILE;
-    const headers = buildCoherentHeaders(profileKey, options.headers);
-    const timeout = Number(options.timeout) || 20000;
-    const fetchOpts = {
-      method: options.method || 'GET',
-      headers,
-      body: options.body,
-      redirect: 'manual', // per-hop SSRF + taxonomy via followRedirects()
-      signal: options.signal
-        ? AbortSignal.any([options.signal, AbortSignal.timeout(timeout)])
-        : AbortSignal.timeout(timeout),
-    };
-    if (options.proxy) fetchOpts.dispatcher = _getProxyAgent(options.proxy);
-    return _runTransport(url, options, (u) => fetch(u, fetchOpts));
-  },
-
-  async close() {
-    // ProxyAgents are managed by the LRU in fetch.mjs
-  },
-};
-
-/**
- * Adapt a plain { status, url, headers, body } response (subprocess/SDK shape)
- * to the Response-like surface followRedirects + _readBodyWithLimit need.
- * Handles Map/Headers/plain-object headers.
- * Shared by tls-client transport (survived curl-cffi removal).
- */
-function _adaptRawResponse(raw, hopUrl) {
-  const entries =
-    typeof raw.headers?.entries === 'function'
-      ? [...raw.headers.entries()]
-      : Object.entries(raw.headers || {});
-  const headers = {};
-  for (const [k, v] of entries) headers[String(k).toLowerCase()] = v;
-  return {
-    status: raw.status,
-    ok: raw.status >= 200 && raw.status < 300,
-    url: raw.url || hopUrl,
-    headers: {
-      get: (k) => headers[k.toLowerCase()] ?? null,
-      *entries() {
-        yield* Object.entries(headers);
-      },
-    },
-    text: async () => raw.body ?? '',
-  };
-}
-
-// ─── TLS-CLIENT TRANSPORT ──────────────────────────────────────────────────────
-// @bogdanfinn/tls-client for raw TLS fingerprint control. OPTIONAL — not a
-// runtime dependency; fails loud when absent. API unverified against an
-// installed copy (not installable in this environment) — fails loud rather
-// than misbehaving if the upstream API differs.
-
-let _TlsClient = null;
-try {
-  _TlsClient = require('@bogdanfinn/tls-client');
-} catch {
-  /* optional transport — @bogdanfinn/tls-client not installed */
-}
-
-export const TlsClientTransport = {
-  name: 'tls-client',
-  supportedProfiles: [
-    'chrome124',
-    'chrome131',
-    'chrome136',
-    'chrome142',
-    'firefox120',
-    'firefox128',
-    'safari17',
-    'safari18',
-    'ios17',
-    'ios18',
-    'edge120',
-    'edge124',
-  ],
-
-  /**
-   * @param {string} url
-   * @param {TransportOptions} options
-   * @returns {Promise<TransportResponse>}
-   */
-  async fetch(url, options = {}) {
-    if (!_TlsClient) {
-      throw new Error('tls-client transport unavailable: @bogdanfinn/tls-client is not installed');
-    }
-    const profileKey = options.tlsProfile || DEFAULT_TLS_PROFILE;
-    const headers = buildCoherentHeaders(profileKey, options.headers);
-    const timeout = Number(options.timeout) || 30000;
-    const client = _TlsClient.createClient({
-      clientProfile: profileKey,
-      followRedirects: false, // per-hop SSRF + taxonomy via followRedirects()
-      timeoutSeconds: Math.ceil(timeout / 1000),
-    });
-    if (options.proxy) client.setProxy(options.proxy);
-    return _runTransport(
-      url,
-      options,
-      async (u) => {
-        const raw = await client.request({
-          url: u,
-          method: options.method || 'GET',
-          headers,
-          body: options.body,
-          signal: options.signal,
-        });
-        return _adaptRawResponse(raw, u);
-      },
-      30000,
-    );
-  },
-
-  async close() {
-    // tls-client manages its own connections
-  },
-};
-
-/** All available transports. */
-export const TRANSPORTS = {
-  impit: ImpitTransport,
-  undici: UndiciTransport,
-  'tls-client': TlsClientTransport,
-};
-
-/**
- * Get a transport by name.
- * @param {string} name
- * @returns {Transport}
- */
-export function getTransport(name) {
-  const transport = TRANSPORTS[name];
-  if (!transport) throw new Error(`Unknown transport: ${name}`);
-  return transport;
-}
-
-/**
- * Get the best available transport for a profile.
- * Prefers impit (true TLS fingerprint); undici falls back to coherent headers only.
- * @param {string} profileKey
- * @returns {Transport}
- */
-export function getBestTransport(profileKey) {
-  const profile = getTlsProfile(profileKey);
-  if (profile.impitProfile) return ImpitTransport;
-  return UndiciTransport;
-}
-
-/**
- * Check if a profile is natively supported by impit (true TLS fingerprint).
- * @param {string} profileKey
- * @returns {boolean}
- */
-export function hasNativeTlsFingerprint(profileKey) {
-  const profile = getTlsProfile(profileKey);
-  return !!profile.impitProfile;
-}
+// Re-export transport utilities from transport.mjs for backward compatibility
+export {
+  getTransport,
+  getBestTransport,
+  hasNativeTlsFingerprint,
+  _adaptRawResponse,
+} from './transport.mjs';
