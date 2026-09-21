@@ -42,16 +42,19 @@ describe('HTML truncation prevents OOM', () => {
 // ─── WebTransport Disabled ───────────────────────────────────────────────────
 
 describe('WebTransport disabled in Chromium flags', () => {
-  it('browser.mjs disables WebTransport (structural verification)', () => {
-    const browserSrc = readFileSync(new URL('../../lib/browser.mjs', import.meta.url), 'utf8');
+  it('browser-launch.mjs disables WebTransport (structural verification)', () => {
+    const browserSrc = readFileSync(
+      new URL('../../lib/browser-launch.mjs', import.meta.url),
+      'utf8',
+    );
     assert.ok(
       browserSrc.includes('WebTransport'),
-      'browser.mjs must contain WebTransport flag to disable it',
+      'browser-launch.mjs must contain WebTransport flag to disable it',
     );
     // Verify it's a disable flag (--disable-WebTransport or similar)
     assert.ok(
       browserSrc.includes('--disable-WebTransport') || browserSrc.includes('WebTransport'),
-      'browser.mjs must disable WebTransport to prevent SSRF bypass',
+      'browser-launch.mjs must disable WebTransport to prevent SSRF bypass',
     );
   });
 });

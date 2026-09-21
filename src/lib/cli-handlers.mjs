@@ -123,7 +123,10 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     if (opts.cdpEndpoint) {
       const { connectCdp } = await import('./cdp.mjs');
       const { extractFromContext } = await import('./browser.mjs');
-      const cdp = await connectCdp(opts.cdpEndpoint, { canvasNoise: opts.canvasNoise });
+      const cdp = await connectCdp(opts.cdpEndpoint, {
+        canvasNoise: opts.canvasNoise,
+        caFile: opts.cdpCaFile,
+      });
       try {
         const contexts = cdp.contexts();
         const context = contexts[0] || (await cdp.browser.newContext());
@@ -630,6 +633,7 @@ function buildScrapeOpts(
     googleSearch: merged['google-search'],
     solveCf: merged['solve-cf'],
     cdpEndpoint: merged['cdp-endpoint'],
+    cdpCaFile: merged['cdp-ca-file'],
     captureXhr: merged['capture-xhr'],
   };
 }
