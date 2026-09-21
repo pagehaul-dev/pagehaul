@@ -7,7 +7,6 @@
  */
 
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import harness from "./harness.mjs";
 const { measureRun, benchRun, writeResult, RESULTS_DIR } = harness;
 
