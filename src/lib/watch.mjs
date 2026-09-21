@@ -87,16 +87,18 @@ async function saveHash(url, hash, content) {
  * @param {string} [opts.format] - Output format (default: markdown)
  * @param {string} [opts.selector] - CSS selector to scope content
  * @param {number} [opts.timeout] - Request timeout in ms
+ * @param {string} [opts.tenantId] - Tenant ID for multi-tenant domain intelligence
  * @returns {Promise<{changed: boolean, hash: string, previousHash: string|null, timestamp: string, diff?: Array}>}
  */
 export async function watchUrl(url, opts = {}) {
-  const { format = 'markdown', selector, timeout, tier = 'auto', proxy } = opts;
+  const { format = 'markdown', selector, timeout, tier = 'auto', proxy, tenantId } = opts;
   const { content } = await scrapeUrl(url, tier, format, {
     selector,
     proxy,
     _jar: new Map(),
     skipThrottle: true,
     timeout: normalizeTimeout(timeout),
+    tenantId,
   });
   const hash = createHash('sha256').update(content).digest('hex');
   const previous = await loadPreviousHash(url);

@@ -26,6 +26,7 @@ import {
   parseQuery,
   requireRateLimit,
   createSemaphore,
+  resolveTenantId,
 } from './serve-helpers.mjs';
 
 // ─── SSRF GUARD ──────────────────────────────────────────────────────────
@@ -233,8 +234,11 @@ export async function handleScrape(req, res) {
       });
     }
 
+    // Resolve tenantId for domain intelligence
+    const tenantId = resolveTenantId(req);
+
     // why: in-flight dedup — if an identical scrape is already running, wait for it
-    const dedupKey = `${normalizeUrl(params.url)}|${params.tier}|${params.format}|${params.selector || ''}`;
+    const dedupKey = `${normalizeUrl(params.url)}|${params.tier}|${params.format}|${params.selector || ''}|${tenantId}`;
     let inflightPromise = _inflight.get(dedupKey);
     if (!inflightPromise) {
       // ponytail: 150s TTL — above server 120s requestTimeout, prevents stale entries
@@ -250,6 +254,7 @@ export async function handleScrape(req, res) {
         timeout: params.timeout,
         _jar: new Map(),
         skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
+        tenantId,
       })
         .then(({ content, tier, waf, format, contentLength, elapsed }) => {
           return { content, tier, waf, format, contentLength, elapsed };
@@ -323,6 +328,8 @@ export async function handleExtract(req, res) {
 
   if (await requireValidUrl(url, res)) return;
 
+  const tenantId = resolveTenantId(req);
+
   let releaseExtract;
   try {
     releaseExtract = await acquire();
@@ -346,6 +353,7 @@ export async function handleExtract(req, res) {
         timeout: Math.min(Number(query.timeout) || 15000, 60000),
         _jar: new Map(),
         llmExtract: query['llm-extract'] === 'true',
+        tenantId,
       }),
       new Promise((_, reject) =>
         setTimeout(
@@ -412,6 +420,8 @@ export async function handleCrawl(req, res) {
   if (!url) return jsonRes(res, 400, { ok: false, error: 'url parameter required' });
 
   if (await requireValidUrl(url, res)) return;
+
+  const tenantId = resolveTenantId(req);
 
   const { normalizeCrawlParams } = await import('./crawl.mjs');
   const { depth, maxPages, delay, throttle, maxConcurrent, checkRobots } =
@@ -480,6 +490,7 @@ export async function handleCrawl(req, res) {
       maxConcurrent,
       checkRobots,
       _jar: new Map(),
+      tenantId,
     })) {
       if (Date.now() > deadline) {
         res.write(JSON.stringify({ $error: 'Crawl timeout — partial results returned' }) + '\n');
@@ -533,11 +544,13 @@ export async function handleWatch(req, res, reqUrl) {
     });
   }
   if (await requireValidUrl(url, res)) return;
+  const tenantId = resolveTenantId(req);
   try {
     const { watchUrl } = await import('./watch.mjs');
     const result = await watchUrl(url, {
       format: query.format || 'markdown',
       selector: query.selector,
+      tenantId,
     });
     return jsonRes(res, 200, { ok: true, ...result });
   } catch (err) {
