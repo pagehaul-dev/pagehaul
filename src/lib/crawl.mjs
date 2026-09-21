@@ -6,13 +6,13 @@
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { autoEscalate, resolveTier, validateTierHint } from './engine.mjs';
+import { getStrategy } from './strategy-advisor.mjs';
 import { canAdmitBrowser } from './browser.mjs';
 import { detectWaf } from './waf.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import { TIER_ORDER, normalizeTimeout } from './constants.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
-import { getStrategy } from './strategy-advisor.mjs';
 import { createLogger } from './logger.mjs';
 import { readFileSync } from 'node:fs';
 import { getCheerio } from './lazy-deps.mjs';
@@ -379,6 +379,7 @@ export async function* crawl(seedUrl, opts = {}) {
     _jar,
     // ponytail: test injection override — callers don't set this
     _autoEscalate = autoEscalate,
+    tenantId = 'default',
   } = opts;
 
   // SEC-066: informational warning when robots.txt checking is disabled
@@ -575,7 +576,11 @@ export async function* crawl(seedUrl, opts = {}) {
     // cap a persistently-hot domain re-inserts forever and the while loop livelocks.
     // Exhausted URLs fall through to fetch and terminate via the existing guard.
     try {
-      const strat = getStrategy(url, { maxTierIdx: effectiveMaxTierIdx, canAdmitBrowser });
+      const strat = getStrategy(url, {
+        maxTierIdx: effectiveMaxTierIdx,
+        canAdmitBrowser,
+        tenantId,
+      });
       if (strat.delayMs > 1000 && (retries || 0) < MAX_URL_RETRIES) {
         // Re-insert with adjusted score (deferred, not dropped)
         _heapPush(frontier, { url, depth, score: score * 0.5, retries: (retries || 0) + 1 });
@@ -608,7 +613,7 @@ export async function* crawl(seedUrl, opts = {}) {
       html = await _autoEscalate(
         url,
         { skipThrottle: true, _jar, timeout },
-        { log, maxTierIdx: effectiveMaxTier },
+        { log, maxTierIdx: effectiveMaxTier, tenantId },
       );
       if (limiter?.recordResult) {
         limiter.recordResult(url, Date.now() - _fetchStart);

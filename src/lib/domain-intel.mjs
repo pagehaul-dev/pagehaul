@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // ─── PER-DOMAIN INTELLIGENCE STORE ──────────────────────────────────────────
-// LRU-capped Map of domain → DomainState. In-process only by default.
-// Optional file-backed persistence for server mode.
+// LRU-capped Map of tenantId → Map<domain → DomainState>. In-process only by default.
+// Optional file-backed persistence for server mode. Multi-tenant isolation via tenantId.
 
 import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -17,6 +17,7 @@ const SWEEP_INTERVAL_MS = 300 * 1_000;
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const CONSECUTIVE_WINS_THRESHOLD = 3;
 const EMA_ALPHA = 0.3;
+const DEFAULT_TENANT = 'default';
 
 /**
  * @typedef {{
@@ -32,34 +33,70 @@ const EMA_ALPHA = 0.3;
  * }} DomainState
  */
 
-const _store = new Map();
-const _lru = [];
-let _lastSweep = Date.now();
+const _store = new Map(); // Map<tenantId, Map<domain, DomainState>>
 
-function _touchLru(domain) {
-  const idx = _lru.indexOf(domain);
-  if (idx !== -1) _lru.splice(idx, 1);
-  _lru.push(domain);
+function _getTenantStore(tenantId) {
+  let tenantStore = _store.get(tenantId);
+  if (!tenantStore) {
+    tenantStore = new Map();
+    _store.set(tenantId, tenantStore);
+  }
+  return tenantStore;
 }
 
-function _evictIfNeeded() {
-  while (_store.size > MAX_DOMAINS) {
-    const oldest = _lru.shift();
+function _getLru(tenantId) {
+  const tenantStore = _getTenantStore(tenantId);
+  let lru = tenantStore._lru;
+  if (!lru) {
+    lru = [];
+    tenantStore._lru = lru;
+  }
+  return lru;
+}
+
+function _getLastSweep(tenantId) {
+  const tenantStore = _getTenantStore(tenantId);
+  if (!tenantStore._lastSweep) tenantStore._lastSweep = Date.now();
+  return tenantStore._lastSweep;
+}
+
+function _setLastSweep(tenantId, value) {
+  const tenantStore = _getTenantStore(tenantId);
+  tenantStore._lastSweep = value;
+}
+
+function _touchLru(tenantId, domain) {
+  const lru = _getLru(tenantId);
+  const idx = lru.indexOf(domain);
+  if (idx !== -1) lru.splice(idx, 1);
+  lru.push(domain);
+}
+
+function _evictIfNeeded(tenantId) {
+  const tenantStore = _getTenantStore(tenantId);
+  const lru = _getLru(tenantId);
+  while (tenantStore.size > MAX_DOMAINS) {
+    const oldest = lru.shift();
     if (oldest === undefined) break;
-    _store.delete(oldest);
+    tenantStore.delete(oldest);
   }
 }
 
-function _sweepExpired(now) {
-  if (now - _lastSweep < SWEEP_INTERVAL_MS) return;
-  _lastSweep = now;
-  for (const [domain, state] of _store) {
+function _sweepExpired(tenantId, now) {
+  const tenantStore = _getTenantStore(tenantId);
+  const lru = _getLru(tenantId);
+  const lastSweep = _getLastSweep(tenantId);
+  if (now - lastSweep < SWEEP_INTERVAL_MS) return;
+  _setLastSweep(tenantId, now);
+  for (const [domain, state] of tenantStore) {
+    // skip internal keys (_lru, _lastSweep)
+    if (domain === '_lru' || domain === '_lastSweep') continue;
     const hasWorking = state.workingTier !== null;
     const ttl = hasWorking ? TTL_POSITIVE_MS : TTL_NEGATIVE_MS;
     if (now - state.lastSeen > ttl) {
-      _store.delete(domain);
-      const idx = _lru.indexOf(domain);
-      if (idx !== -1) _lru.splice(idx, 1);
+      tenantStore.delete(domain);
+      const idx = lru.indexOf(domain);
+      if (idx !== -1) lru.splice(idx, 1);
     }
   }
 }
@@ -78,31 +115,46 @@ function _createDomainState(domain) {
   };
 }
 
-export function getDomainIntel(domain) {
-  return _store.get(domain);
+export function getDomainIntel(domain, tenantId = DEFAULT_TENANT) {
+  const tenantStore = _getTenantStore(tenantId);
+  return tenantStore.get(domain);
 }
 
-export function clearDomainIntel() {
-  _store.clear();
-  _lru.length = 0;
-  _lastSweep = Date.now();
+export function clearDomainIntel(tenantId = DEFAULT_TENANT) {
+  const tenantStore = _getTenantStore(tenantId);
+  tenantStore.clear();
+  _getLru(tenantId).length = 0;
+  _setLastSweep(tenantId, Date.now());
 }
 
-export function domainIntelSize() {
-  return _store.size;
+export function domainIntelSize(tenantId = DEFAULT_TENANT) {
+  const tenantStore = _getTenantStore(tenantId);
+  // exclude internal keys
+  let count = 0;
+  for (const key of tenantStore.keys()) {
+    if (key !== '_lru' && key !== '_lastSweep') count++;
+  }
+  return count;
 }
 
-export function recordOutcome(domain, signal, { tier, success, latencyMs, penalize = true }) {
+export function recordOutcome(
+  domain,
+  signal,
+  { tier, success, latencyMs, penalize = true },
+  tenantId = DEFAULT_TENANT,
+) {
   if (!domain) return;
-  _sweepExpired(Date.now());
+  _sweepExpired(tenantId, Date.now());
 
-  let state = _store.get(domain);
+  const tenantStore = _getTenantStore(tenantId);
+
+  let state = tenantStore.get(domain);
   if (!state) {
     state = _createDomainState(domain);
-    _store.set(domain, state);
-    _evictIfNeeded();
+    tenantStore.set(domain, state);
+    _evictIfNeeded(tenantId);
   }
-  _touchLru(domain);
+  _touchLru(tenantId, domain);
 
   state.outcomes.push({
     ts: Date.now(),
@@ -179,13 +231,20 @@ const DEFAULT_PERSIST_PATH = join(homedir(), '.pagehaul', 'domain-intel.json');
 
 export function saveDomainIntel(customPath) {
   const path = customPath || DEFAULT_PERSIST_PATH;
-  const data = { v: 1, domains: [] };
-  for (const [, state] of _store) {
-    if (state.outcomes.length <= 1 && !state.workingTier) continue;
-    data.domains.push({
-      ...state,
-      tierWins: Object.fromEntries(state.tierWins),
-    });
+  // Multi-tenant format: { v: 1, tenants: { tenantId: { domains: [...] } } }
+  const data = { v: 1, tenants: {} };
+  for (const [tenantId, tenantStore] of _store) {
+    const tenantData = { domains: [] };
+    for (const [domain, state] of tenantStore) {
+      // skip internal keys
+      if (domain === '_lru' || domain === '_lastSweep') continue;
+      if (state.outcomes.length <= 1 && !state.workingTier) continue;
+      tenantData.domains.push({
+        ...state,
+        tierWins: Object.fromEntries(state.tierWins),
+      });
+    }
+    data.tenants[tenantId] = tenantData;
   }
   const json = JSON.stringify(data);
   if (Buffer.byteLength(json, 'utf8') > MAX_FILE_SIZE) return;
@@ -205,19 +264,47 @@ export function loadDomainIntel(customPath) {
     const raw = readFileSync(path, 'utf8');
     if (Buffer.byteLength(raw, 'utf8') > MAX_FILE_SIZE) return;
     const data = JSON.parse(raw);
-    if (data.v !== 1 || !Array.isArray(data.domains)) return;
-    clearDomainIntel();
-    for (const entry of data.domains) {
-      const state = {
-        ...entry,
-        tierWins: new Map(Object.entries(entry.tierWins ?? {})),
-        outcomes: Array.isArray(entry.outcomes) ? entry.outcomes.slice(-RING_BUFFER_SIZE) : [],
-      };
-      if (!state.domain || typeof state.domain !== 'string') continue;
-      _store.set(state.domain, state);
-      _lru.push(state.domain);
+    if (data.v !== 1) return;
+
+    clearDomainIntel(); // clears all tenants
+
+    // New multi-tenant format: { v: 1, tenants: { tenantId: { domains: [...] } } }
+    if (data.tenants && typeof data.tenants === 'object') {
+      for (const [tenantId, tenantData] of Object.entries(data.tenants)) {
+        if (!tenantData.domains || !Array.isArray(tenantData.domains)) continue;
+        const tenantStore = _getTenantStore(tenantId);
+        const lru = _getLru(tenantId);
+        for (const entry of tenantData.domains) {
+          const state = {
+            ...entry,
+            tierWins: new Map(Object.entries(entry.tierWins ?? {})),
+            outcomes: Array.isArray(entry.outcomes) ? entry.outcomes.slice(-RING_BUFFER_SIZE) : [],
+          };
+          if (!state.domain || typeof state.domain !== 'string') continue;
+          tenantStore.set(state.domain, state);
+          lru.push(state.domain);
+        }
+        _evictIfNeeded(tenantId);
+      }
+      return;
     }
-    _evictIfNeeded();
+
+    // Legacy single-tenant format: { v: 1, domains: [...] } — migrate to default tenant
+    if (Array.isArray(data.domains)) {
+      const tenantStore = _getTenantStore(DEFAULT_TENANT);
+      const lru = _getLru(DEFAULT_TENANT);
+      for (const entry of data.domains) {
+        const state = {
+          ...entry,
+          tierWins: new Map(Object.entries(entry.tierWins ?? {})),
+          outcomes: Array.isArray(entry.outcomes) ? entry.outcomes.slice(-RING_BUFFER_SIZE) : [],
+        };
+        if (!state.domain || typeof state.domain !== 'string') continue;
+        tenantStore.set(state.domain, state);
+        lru.push(state.domain);
+      }
+      _evictIfNeeded(DEFAULT_TENANT);
+    }
   } catch {
     /* Non-fatal: persistence is best-effort */
   }

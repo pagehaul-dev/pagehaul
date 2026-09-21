@@ -22,15 +22,16 @@ function _computeStartTier(state) {
 
 /**
  * @param {string} url
- * @param {{ maxTierIdx?: number, canAdmitBrowser?: () => boolean }} [opts]
+ * @param {{ maxTierIdx?: number, canAdmitBrowser?: () => boolean, tenantId?: string }} [opts]
  * @returns {{ startTierIdx: number, delayMs: number, profile: string|null, reasoning: string }}
  */
 export function getStrategy(url, opts = {}) {
   const domain = extractDomain(url);
+  const tenantId = opts.tenantId || 'default';
   if (!domain) {
     return { startTierIdx: 0, delayMs: 0, profile: null, reasoning: 'malformed URL — cold start' };
   }
-  const state = getDomainIntel(domain);
+  const state = getDomainIntel(domain, tenantId);
   const rawIdx = _computeStartTier(state);
   const maxTierIdx = opts.maxTierIdx ?? TIER_ORDER.length - 1;
   let startTierIdx = Math.min(rawIdx, maxTierIdx);
@@ -66,40 +67,52 @@ export function getStrategy(url, opts = {}) {
 /**
  * Record outcome after every tier attempt.
  * @param {string} url
- * @param {{ tier: string, success: boolean, latencyMs: number, failureType?: string, httpStatus?: number, penalize?: boolean }} result
+ * @param {{ tier: string, success: boolean, latencyMs: number, failureType?: string, httpStatus?: number, penalize?: boolean, tenantId?: string }} result
  */
 export function recordScrapeResult(url, result) {
   const domain = extractDomain(url);
+  const tenantId = result.tenantId || 'default';
   if (!domain) return;
   const signal = {
     type: result.failureType,
     httpStatus: result.httpStatus,
   };
-  recordOutcome(domain, signal, {
-    tier: result.tier,
-    success: result.success,
-    latencyMs: result.latencyMs,
-    penalize: result.penalize ?? true,
-  });
+  recordOutcome(
+    domain,
+    signal,
+    {
+      tier: result.tier,
+      success: result.success,
+      latencyMs: result.latencyMs,
+      penalize: result.penalize ?? true,
+    },
+    tenantId,
+  );
 }
 
 /**
  * Classify + record in one call.
  * @param {Error} err
- * @param {{ url?: string, tier?: string }} context
+ * @param {{ url?: string, tier?: string, tenantId?: string }} context
  * @param {{ [key: string]: unknown }} meta
  * @returns {{ type: string, retryable: boolean, raw: string, status?: number }}
  */
 export function recordFetchOutcome(err, context, meta) {
   const signal = classifyError(err, { httpStatus: meta?.httpStatus });
   const domain = extractDomain(context?.url ?? '');
+  const tenantId = context?.tenantId || 'default';
   if (domain && context?.tier) {
-    recordOutcome(domain, signal, {
-      tier: context.tier,
-      success: false,
-      latencyMs: meta?.latencyMs ?? 0,
-      penalize: meta?.penalize ?? true,
-    });
+    recordOutcome(
+      domain,
+      signal,
+      {
+        tier: context.tier,
+        success: false,
+        latencyMs: meta?.latencyMs ?? 0,
+        penalize: meta?.penalize ?? true,
+      },
+      tenantId,
+    );
   }
   return signal;
 }

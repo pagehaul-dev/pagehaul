@@ -194,6 +194,32 @@ function createSemaphore(max, timeout, label) {
   };
 }
 
+/**
+ * Resolve tenant ID from request for multi-tenant domain intelligence.
+ * Defaults to 'default' for backward compatibility (single-tenant behavior).
+ * Tenant is derived ONLY from verified authentication context (API key)
+ * or IP-based fallback — no unauthenticated header overrides to prevent IDOR.
+ * @param {object} req - HTTP request object
+ * @returns {string} tenantId
+ */
+function resolveTenantId(req) {
+  // If auth is required, derive tenant from API key (simple hash for isolation)
+  const auth = req.headers.authorization || '';
+  if (auth.startsWith('Bearer ')) {
+    const key = auth.slice(7);
+    // Simple deterministic hash for tenant isolation
+    let hash = 0;
+    for (let i = 0; i < key.length; i++) hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0;
+    return `key-${Math.abs(hash).toString(36)}`;
+  }
+  // Fallback: IP-based tenant (loopback gets 'default')
+  const ip = req.socket?.remoteAddress || 'unknown';
+  if (ip === '127.0.0.1' || ip === '::1' || ip === 'localhost') {
+    return 'default';
+  }
+  return `ip-${ip.replace(/[^a-z0-9.-]/gi, '_')}`;
+}
+
 // ─── EXPORTS ───────────────────────────────────────────────────────────────
 
 export {
@@ -208,6 +234,7 @@ export {
   RATE_MAX,
   normalizeIp,
   createSemaphore,
+  resolveTenantId,
 };
 
 // test-only: allows toggling auth requirement without starting a real server

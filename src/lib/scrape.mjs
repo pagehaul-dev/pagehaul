@@ -36,7 +36,7 @@ async function scrapeUrl(
   url,
   tier,
   format,
-  { selector, proxy, captureXhr, _jar, skipThrottle, timeout } = {},
+  { selector, proxy, captureXhr, _jar, skipThrottle, timeout, tenantId } = {},
 ) {
   const _startMs = Date.now();
   // Normalize scheme-less URLs: 'httpbin.org/html' → 'http://httpbin.org/html'
@@ -79,7 +79,7 @@ async function scrapeUrl(
     timeout: timeout === undefined ? undefined : normalizeTimeout(timeout),
   };
   if (tier === 'auto') {
-    html = await autoEscalate(url, fetchOpts);
+    html = await autoEscalate(url, fetchOpts, { tenantId });
   } else {
     const fetchFn = TIER_FETCH[tier];
     if (!fetchFn) throw new PagehaulError(INVALID_TIER, `Unknown tier: ${tier}`);
