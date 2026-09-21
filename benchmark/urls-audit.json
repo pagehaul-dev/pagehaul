@@ -41,7 +41,7 @@
   },
   {
     "index": 4,
-    "url": "http://127.0.0.1:36195/spa",
+    "url": "http://127.0.0.1:38117/spa",
     "description": "SPA/JS-heavy — content injected via <script>, impit/fetch can't see it",
     "network_type": "mock",
     "mock_endpoint": "/spa",
@@ -69,7 +69,7 @@
   },
   {
     "index": 7,
-    "url": "http://127.0.0.1:36195/edge/large-fetch",
+    "url": "http://127.0.0.1:38117/edge/large-fetch",
     "description": ">50MB body — triggers MAX_BODY_SIZE fetch cap",
     "network_type": "mock",
     "mock_endpoint": "/edge/large-fetch",
@@ -84,7 +84,7 @@
   },
   {
     "index": 9,
-    "url": "http://127.0.0.1:36195/spa",
+    "url": "http://127.0.0.1:38117/spa",
     "description": "Ad-heavy mock — JS-rendered content + nav/sidebar bloat",
     "network_type": "mock",
     "mock_endpoint": "/spa",

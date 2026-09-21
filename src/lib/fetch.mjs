@@ -27,7 +27,7 @@ import {
 // TLS connection pooling and cookie continuity across requests (Crawlee pattern).
 const _impitClients = new Map(); // key → { client, lastUsed }
 const IMPIT_CLIENT_MAX = 10;
-const _getImpitClient = (opts) => {
+export const _getImpitClient = (opts) => {
   const key = `${opts.browser}:${opts.proxyUrl || ''}`;
   const cached = _impitClients.get(key);
   if (cached) {
@@ -82,7 +82,7 @@ try {
 // keyed by proxy URL instead; MAX 5 distinct proxies covers rotation sets.
 const _proxyAgents = new Map(); // proxyUrl → { agent, lastUsed }
 const PROXY_AGENT_MAX = 5;
-function _getProxyAgent(proxyUrl) {
+export function _getProxyAgent(proxyUrl) {
   const cached = _proxyAgents.get(proxyUrl);
   if (cached) {
     cached.lastUsed = Date.now();
@@ -177,7 +177,7 @@ export function _normalizeTransportError(err) {
  *  TypeError from OUR code must never surface as FETCH_FAILED). Callers do
  *  `throw _wrapTransportError(err) ?? err;`. Specific wraps (TIMEOUT_ERROR,
  *  DNS_LOOKUP_FAILED, SSRF_BLOCKED) run FIRST at each site — this is the last branch. */
-function _wrapTransportError(err) {
+export function _wrapTransportError(err) {
   const { code } = _normalizeTransportError(err);
   if (code === null) return null;
   // why cause message: undici's envelope message is the info-free "fetch failed" —
@@ -227,7 +227,7 @@ function assertNotBinary(response) {
 
 // ponytail: shared streaming body read — enforces size limit on actual bytes, not Content-Length.
 // Used by both fetchUltraLight (impit) and fetchLight (native fetch).
-async function _readBodyWithLimit(response) {
+export async function _readBodyWithLimit(response) {
   const cl = parseInt(response.headers.get('content-length') || '0', 10);
   if (cl > MAX_BODY_SIZE) throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
   assertNotBinary(response);
@@ -397,6 +397,13 @@ async function _fetchUltraLightImpl(url, options = {}) {
   try {
     response = await followRedirects(url, (u) => impit.fetch(u));
   } catch (err) {
+    // why: impit may throw TimeoutError for connection resets (not just timeouts).
+    // Check transport classifier FIRST — if it's a transport error (ECONNRESET, etc.),
+    // wrap as FETCH_FAILED, not TIMEOUT_ERROR.
+    const transportInfo = _normalizeTransportError(err);
+    if (transportInfo.code !== null) {
+      throw _wrapTransportError(err);
+    }
     if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
       const timeout = Number(options.timeout) || 20000;
       throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {

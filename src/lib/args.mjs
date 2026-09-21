@@ -103,6 +103,7 @@ const KNOWN_FLAGS = new Set([
   'path',
   'interval',
   'cdp-endpoint',
+  'cdp-ca-file',
   'preset',
 ]);
 
@@ -382,6 +383,7 @@ export const SUBCOMMAND_FLAGS = {
     'quiet',
     'wait-until',
     'cdp-endpoint',
+    'cdp-ca-file',
   ],
   crawl: [
     'tier',

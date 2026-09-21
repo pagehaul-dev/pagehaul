@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: MIT
-// ─── BROWSER POOL ─────────────────────────────────────────────────────────────
-// Reuses one Chromium instance with incognito contexts for batch scraping.
-// Extracted from browser.mjs — one-directional dependency (pool → browser).
+// ─── Browser Pools ──────────────────────────────────────────────────────────────
+// Two pools:
+//  1. Warm Pool (new) — reuses browsers across sequential scrapes, ~30s TTL, liveness probe
+//  2. Legacy Batch Pool — single Chromium with incognito contexts for batch mode (--batch)
+//     Kept for backward compatibility with cli-handlers.mjs batch path.
 
+import { forceKillChromium } from './browser-lifecycle.mjs';
 import {
   getAbortSignal,
   _getEffectiveBaseFlags,
@@ -18,7 +21,97 @@ import {
   BROWSER_POOL_CRASHED,
 } from './errors.mjs';
 
-// ─── Browser Pool ─────────────────────────────────────────────────────────────
+// ─── WARM POOL (new) ────────────────────────────────────────────────────────────
+
+const _WARM_POOL_TTL_MS = 30_000; // 30s idle before eviction
+const _WARM_MAX_PAGES = 50; // retire after this many pages
+
+/** @type {Map<string, {browser: import('playwright-core').Browser, createdAt: number, pageCount: number}>} */
+const _warmPool = new Map();
+
+// Proactive sweep: 15s interval force-kills stale entries
+setInterval(() => {
+  const now = Date.now();
+  for (const [name, entry] of _warmPool) {
+    if (now - entry.createdAt > _WARM_POOL_TTL_MS) {
+      _warmPool.delete(name);
+      forceKillChromium(entry.browser).catch(() => {});
+    }
+  }
+}, 15_000).unref();
+
+/**
+ * Get a warm browser from the pool (with liveness probe).
+ * @param {string} engineName
+ * @returns {Promise<{browser: import('playwright-core').Browser, pageCount: number}|null>}
+ */
+export async function getWarmBrowser(engineName) {
+  const entry = _warmPool.get(engineName);
+  if (!entry) return null;
+  if (Date.now() - entry.createdAt > _WARM_POOL_TTL_MS) {
+    _warmPool.delete(engineName);
+    forceKillChromium(entry.browser).catch(() => {});
+    return null;
+  }
+  if (entry.pageCount >= _WARM_MAX_PAGES) {
+    _warmPool.delete(engineName);
+    forceKillChromium(entry.browser).catch(() => {});
+    return null;
+  }
+  entry.pageCount++;
+  // Take ownership: remove from pool so concurrent callers don't get the same browser
+  _warmPool.delete(engineName);
+  // Liveness probe: newContext() exercises the live pipe; catches dead AND zombie states
+  let probeCtx;
+  try {
+    probeCtx = await entry.browser.newContext();
+  } catch {
+    await forceKillChromium(entry.browser).catch(() => {});
+    return null; // fall through to fresh launch
+  }
+  await probeCtx.close().catch(() => {});
+  return { browser: entry.browser, pageCount: entry.pageCount };
+}
+
+/**
+ * Return a browser to the warm pool.
+ * @param {string} engineName
+ * @param {import('playwright-core').Browser} browser
+ */
+export function returnToPool(engineName, browser) {
+  const existing = _warmPool.get(engineName);
+  if (existing) {
+    // Retire old — don't stack two browsers for same engine
+    forceKillChromium(existing.browser).catch(() => {});
+  }
+  _warmPool.set(engineName, { browser, createdAt: Date.now(), pageCount: 0 });
+}
+
+/**
+ * Close all warm-pool browsers and clear the pool.
+ * Called on CLI exit to prevent orphaned Chromium from keeping Node alive.
+ */
+export async function closeWarmPool() {
+  const entries = [..._warmPool.values()];
+  _warmPool.clear();
+  await Promise.allSettled(
+    entries.map(async (e) => {
+      await forceKillChromium(e.browser).catch(() => {});
+    }),
+  );
+}
+
+/** Test-only: get pool size */
+export function _getPoolSize() {
+  return _warmPool.size;
+}
+
+/** Test-only: clear pool */
+export function _clearPool() {
+  _warmPool.clear();
+}
+
+// ─── LEGACY BATCH POOL (for --batch mode) ──────────────────────────────────────
 
 let _poolBrowser = null;
 let _poolInterface = null;
@@ -129,78 +222,54 @@ export async function createBrowserPool(opts = {}) {
               );
             }
             _lastRestartAttempt = Date.now();
-            _urlCount = 0;
             if (!(await _launchBrowser())) {
               throw new PagehaulError(
-                BROWSER_POOL_CRASHED,
-                'Browser pool crashed and failed to restart',
+                BROWSER_POOL_RESTART_FAILED,
+                'Browser pool failed to restart after crash',
               );
             }
           }
         });
-        if (!_poolBrowser)
-          throw new PagehaulError(
-            BROWSER_POOL_CRASHED,
-            'Browser pool crashed and failed to restart',
-          );
       }
-      // ponytail: counter inside mutex-protected path — prevents TOCTOU between
-      // count check and context creation if borrows overlap at TTL boundary
-      await mutex.run(async () => {
-        _urlCount++;
-      });
-      const ctx = await _poolBrowser.newContext();
-      // SEC-AUDIT: track borrowed contexts for cleanup (GAP-7)
-      const timeout = setTimeout(() => {
-        ctx.close().catch(() => {});
-      }, 120_000); // 2-minute safety net
-      // Attach timeout to context for cleanup on return
-      ctx._pagehaul_timeout = timeout;
-      return ctx;
+      _urlCount++;
+      const context = await _poolBrowser.newContext({ serviceWorkers: 'block' });
+      return context;
     },
-    /** Return (close) a borrowed context. Idempotent, safe to call with null. */
-    return: async (ctx) => {
-      if (ctx) {
-        // SEC-AUDIT: clear cleanup timeout on proper return (GAP-7)
-        if (ctx._pagehaul_timeout) clearTimeout(ctx._pagehaul_timeout);
+
+    /** Return context (closes it). Browser stays alive. */
+    return: async (context) => {
+      try {
+        await context.close();
+      } catch {
+        /* intentionally empty: cleanup error non-fatal */
+      }
+    },
+
+    /** Close the pool browser and clear interface. */
+    close: async () => {
+      if (_poolBrowser) {
+        _untrackBrowser(_poolBrowser);
         try {
-          await ctx.close();
+          await _poolBrowser.close();
         } catch {
           /* intentionally empty: cleanup error non-fatal */
         }
+        _poolBrowser = null;
       }
-    },
-    /** Close the shared browser instance. Idempotent. ponytail: mutex prevents borrow() race during close. */
-    close: async () => {
-      await mutex.run(async () => {
-        if (_poolBrowser) {
-          _untrackBrowser(_poolBrowser);
-          try {
-            await _poolBrowser.close();
-          } catch {
-            /* intentionally empty: cleanup error non-fatal */
-          }
-          _poolBrowser = null;
-        }
-      });
+      _poolInterface = null;
     },
   };
+
   return _poolInterface;
 }
 
 /**
- * Close all pooled browsers. Integrates with existing signal handler.
- * Idempotent — safe to call multiple times.
+ * Close the legacy batch pool (separate from warm pool).
+ * This is the old browser-pool.mjs pool used for batch scraping.
+ * Kept for backward compatibility with scrape.mjs shutdown.
  */
 export async function closeBrowserPool() {
-  if (_poolBrowser) {
-    _untrackBrowser(_poolBrowser);
-    try {
-      await _poolBrowser.close();
-    } catch {
-      /* intentionally empty: cleanup error non-fatal */
-    }
-    _poolBrowser = null;
+  if (_poolInterface) {
+    await _poolInterface.close();
   }
-  _poolInterface = null;
 }

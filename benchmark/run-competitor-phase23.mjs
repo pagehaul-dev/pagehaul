@@ -7,13 +7,11 @@
  */
 
 import { readFileSync } from "node:fs";
-import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import harness from "./harness.mjs";
 const { measureRun, benchRun, writeResult, RESULTS_DIR } = harness;
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const VENV_PYTHON = resolve(__dirname, ".venv/bin/python3");
+const VENV_PYTHON = "/tmp/scrapling-env-new/bin/python";
 
 // ─── Phase 2: Crawl (manual BFS via Competitor C) ─────────────────────────────
 
@@ -40,7 +38,7 @@ async function runCrawl() {
     const code = `
 import json, sys
 from urllib.parse import urljoin, urlparse
-from competitor import Fetcher
+from scrapling import Fetcher
 
 f = Fetcher(auto_match=False)
 visited = set()
@@ -137,7 +135,7 @@ async function runFormats() {
   for (const u of urls) {
     for (const fmt of formats) {
       const code = fmt.code.replace("{url}", u.url);
-      const fullCode = `import json\nfrom competitor import Fetcher\nf = Fetcher(auto_match=False)\n${code}`;
+      const fullCode = `import json\nfrom scrapling import Fetcher\nf = Fetcher(auto_match=False)\n${code}`;
       console.log(`  URL${u.idx} format=${fmt.name} ...`);
       const result = await benchRun(VENV_PYTHON, ["-c", fullCode], {
         iterations: 5,

@@ -25,6 +25,7 @@ format.mjs → readability-worker.mjs (worker thread, 10s timeout)
 - **Server bind**: Default 127.0.0.1. Never 0.0.0.0 without `--host`.
 - **Memory**: 2.7GB RAM budget. No feature is worth OOM.
 - **Deps**: No new npm dependencies without justification.
+- **Pure npm package**: the shipped product must never require Python or any non-Node runtime. Optional pure-npm transports that fail loud when absent are fine. Benchmark-side competitor tooling (scrapling venv) is dev-only, never shipped.
 - **Secrets**: No secrets in code — env vars only. Proxy credentials never in logs.
 - **URL redaction**: All URLs in logs and error messages MUST use `redactUrl` from `src/lib/ssrf.mjs`. Never log raw URLs — they may contain API keys, tokens, or PII in query strings or userinfo.
 - **SPDX headers**: Every new source file MUST include `// SPDX-License-Identifier: MIT` as its first line. All existing source files already have this header.
@@ -169,6 +170,10 @@ pagehaul session-list                              # List session directories
 - **Watch tier/proxy forwarding**: `watchLoop` → `watchUrl` → `scrapeUrl` forwards `tier` and `proxy`. Watch previously hardcoded `tier: 'auto'` with no proxy path — users on proxied networks got silently wrong behavior.
 - **CDP browser cleanup on SSRF route failure**: `connectCdp` in `cdp.mjs` wraps `_setupSsrfRoute` in try/catch and calls `browser.close()` before rethrowing. Without this, a failed route setup orphaned the CDP connection — not tracked by warm pool, so circuit breaker couldn't recover it.
 - **--cdp-endpoint wiring**: `cli-handlers.mjs` `buildScrapeOpts` passes `cdpEndpoint` to `runScrape`. When set, bypasses the normal tier system and connects via `connectCdp` → `extractFromContext` → `cdp.close()`. Previously the flag was advertised but completely dead.
+- **CAPTCHA token service uses POST bodies (Phase 0.2)**: 2captcha-style requests are POST form-encoded (`in.php` submit, `res.php` poll) — the API key travels in the body, never the query string (proxies and TLS terminators log the URL line). Without `PAGEHAUL_CAPTCHA_KEY`, every solver returns `{success:false, reason}` naming the env var — solvers never silently skip. Pin: `src/tests/captcha-solver.test.mjs` asserts key in body + never in query.
+- **CDP SSRF route covers future contexts (Phase 0.3)**: `connectCdp` awaits `_setupSsrfRoute` on every existing context AND registers `browser.on('context', ...)` for contexts created after connect (runScrape's fallback `newContext()`). The handler is fire-and-forget — never `close()` an externally-owned browser from it. The explicit awaited loop is still required: existing contexts' 'context' events fired during `connectOverCDP` init, so the handler never sees them.
+- **CDP connects are circuit-breaker-tracked (Phase 0.3)**: `connectCdp` registers under engine key `'cdp'`, reusing browser.mjs's `_checkCircuitBreaker`/`_recordBrowserFailure`/`_recordBrowserSuccess` exports — 3 dead-endpoint connects → OPEN, 60s cooldown, guided error on the 4th. The breaker tracks CONNECT attempts only; a route-setup failure after a successful connect doesn't trip it (the endpoint is healthy). Test files with multiple failed-connect tests need a top-level `afterEach` breaker wipe or test order leaves the breaker OPEN for later tests.
+- **--cdp-ca-file is a guided error, not a runtime option (Phase 0.3)**: patchright's `connectOverCDP` accepts no CA option, and Node's TLS root store is boot-time-only — setting `NODE_EXTRA_CA_CERTS` at runtime is a verified no-op (rootCertificates stayed 145). The flag throws `CDP_ENDPOINT` pointing at `NODE_EXTRA_CA_CERTS=<file>` before launch instead of silently ignoring. `wss://localhost` endpoints ARE allowed (TLS-terminated CDP behind publicly-trusted certs).
 - **Watch signal handling**: `watchLoop` in `watch.mjs` listens for SIGINT, SIGTERM, and SIGHUP. Without this, SIGTERM/SIGHUP left the setInterval running until the 10s force-exit timer.
 - **Atomic hash writes in watch**: `saveHash` in `watch.mjs` writes to a `.tmp` file then renames. Prevents interleaved/corrupted reads from concurrent watch processes on the same URL.
 - **Engine race timer hang**: `autoEscalate` in `engine.mjs` must `clearTimeout(timer)` on EVERY exit path (success, error, and the fallback-returns-best-result path). Missing the fallback path leaves a timer that keeps the event loop alive indefinitely. PR1 fix.
@@ -253,6 +258,8 @@ All configuration via `process.env`. Never hardcode secrets. See `.env.example` 
 | `PAGEHAUL_LLM_KEY` | — | API key for LLM extraction (env var only) |
 | `PAGEHAUL_LLM_MODEL` | — | Model override for LLM extraction |
 | `PAGEHAUL_LLM_URL` | — | Custom LLM API endpoint URL |
+| `PAGEHAUL_CAPTCHA_KEY` | — | API key for 2captcha-compatible CAPTCHA token service (no key → solvers report honestly, never silently skip) |
+| `PAGEHAUL_CAPTCHA_URL` | `https://2captcha.com` | Base URL of a 2captcha-compatible token service |
 | `PAGEHAUL_SESSION_TTL_HOURS` | `24` | Session TTL in hours (0 = disable age-based sweep) |
 | `PAGEHAUL_SESSION_MAX` | `10` | Max sessions before LRU eviction |
 | `PAGEHAUL_SESSION_SWEEP_ENABLE` | `0` | Enable periodic server sweep |
