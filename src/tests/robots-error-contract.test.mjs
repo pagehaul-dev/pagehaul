@@ -9,6 +9,8 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 
 // SEC-AUDIT: bypass SSRF validation for 127.0.0.1 mock server URLs.
+// NODE_ENV must be set to allow the bypass in non-production environments.
+process.env.NODE_ENV = 'test';
 process.env.PAGEHAUL_SSRF_BYPASS = '1';
 
 const { fetchSitemap } = await import('../lib/robots.mjs');

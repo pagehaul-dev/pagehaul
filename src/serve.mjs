@@ -136,7 +136,8 @@ export async function startServer({ port = 7717, host } = {}) {
       // Save domain intelligence before exit (only if persistence enabled)
       if (process.env.PAGEHAUL_DOMAIN_INTEL_PERSIST === '1') {
         try {
-          saveDomainIntel();
+          const tenantId = process.env.PAGEHAUL_TENANT_ID || 'default';
+          saveDomainIntel({ tenantId });
         } catch {
           /* non-fatal */
         }
@@ -196,17 +197,23 @@ export async function startServer({ port = 7717, host } = {}) {
       // Load domain intelligence if persistence is enabled
       if (process.env.PAGEHAUL_DOMAIN_INTEL_PERSIST === '1') {
         try {
-          loadDomainIntel();
-          log.info('Domain intelligence persistence enabled — loaded from disk');
+          // Single-tenant server: use default tenant for now
+          // Multi-tenant: extract from API key / IP / auth header per-request
+          const tenantId = process.env.PAGEHAUL_TENANT_ID || 'default';
+          loadDomainIntel({ tenantId });
+          log.info(
+            `Domain intelligence persistence enabled — loaded from disk (tenant: ${tenantId})`,
+          );
         } catch {
           log.warn('Domain intelligence load failed — starting fresh');
         }
       }
       // Periodic domain-intel save (if persistence enabled)
       if (process.env.PAGEHAUL_DOMAIN_INTEL_PERSIST === '1') {
+        const tenantId = process.env.PAGEHAUL_TENANT_ID || 'default';
         const persistTimer = setInterval(() => {
           try {
-            saveDomainIntel();
+            saveDomainIntel({ tenantId });
           } catch {
             /* non-fatal */
           }

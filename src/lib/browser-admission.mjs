@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: MIT
+// ─── Browser State & Admission Control ────────────────────────────────────────
+// Memory-adaptive admission with hysteresis (90%/95%/85%), active browser tracking, abort signal
+
+/** @type {'normal' | 'pressure' | 'critical'} */
+let _memoryState = 'normal';
+
+const _MEM_PRESSURE_RATIO = 0.9; // ≥90% RSS → stop admitting
+const _MEM_CRITICAL_RATIO = 0.95; // ≥95% RSS → critical
+const _MEM_RECOVERY_RATIO = 0.85; // ≤85% RSS → resume admitting
+
+let _admissionLock = Promise.resolve();
+let _pendingLaunches = 0;
+
+// ─── Active Browser Tracking & Shutdown ──────────────────────────────────────
+const _activeBrowsers = new Set();
+const _abortCtrl = new AbortController();
+
+// Lazy import to avoid circular dependency with browser-lifecycle.mjs
+let _forceKillChromium = null;
+async function _getForceKillChromium() {
+  if (!_forceKillChromium) {
+    const mod = await import('./browser-lifecycle.mjs');
+    _forceKillChromium = mod.forceKillChromium;
+  }
+  return _forceKillChromium;
+}
+
+/** @returns {AbortSignal} Current abort signal — checked by launchScrape */
+export function getAbortSignal() {
+  return _abortCtrl.signal;
+}
+
+export function _trackBrowser(b) {
+  _activeBrowsers.add(b);
+}
+
+export function _untrackBrowser(b) {
+  _activeBrowsers.delete(b);
+}
+
+/**
+ * Trigger shutdown: abort in-flight requests, force-close active browsers.
+ * Call this from the CLI signal handler instead of process.exit().
+ * @param {Function} [logFn] - Logger for shutdown messages
+ */
+export async function triggerShutdown(logFn = (msg) => console.error(msg)) {
+  if (!_abortCtrl.signal.aborted) {
+    _abortCtrl.abort();
+  }
+  if (_activeBrowsers.size > 0) {
+    logFn(`[pagehaul] closing ${_activeBrowsers.size} active browser(s)...`);
+    const forceKillChromium = await _getForceKillChromium();
+    for (const b of _activeBrowsers) {
+      forceKillChromium(b).catch(() => {});
+    }
+    _activeBrowsers.clear();
+  }
+}
+
+/**
+ * Serialize the admission CHECK only — NOT the launch itself.
+ * The reservation counter (_pendingLaunches) is incremented INSIDE the lock
+ * so every subsequent check sees it.
+ * @param {Function} fn - synchronous check+reserve (no awaits)
+ */
+export async function withBrowserAdmission(fn) {
+  const run = _admissionLock.then(fn);
+  _admissionLock = run.then(
+    () => {},
+    () => {},
+  );
+  return run;
+}
+
+/**
+ * Check if a new browser-tier job can be admitted.
+ * Uses hysteresis: enter pressure at 90%, recover at 85%.
+ * @param {number} [totalMB=2765] - Total device RAM in MB (default: 2.7GB)
+ * @param {Object} [state] - External state for testing (activeBrowsers, pendingLaunches)
+ * @returns {boolean} true if admission is allowed
+ */
+export function canAdmitBrowser(totalMB = 2765, state = {}) {
+  const activeBrowsers = state.activeBrowsers ?? 0;
+  const pendingLaunches = state.pendingLaunches ?? _pendingLaunches;
+  // Chromium children ~300MB each (conservative, heavy tier ≈350MB)
+  const rssMB = process.memoryUsage().rss / 1024 / 1024 + (activeBrowsers + pendingLaunches) * 300;
+  const ratio = rssMB / totalMB;
+
+  if (_memoryState === 'normal') {
+    if (ratio >= _MEM_PRESSURE_RATIO) {
+      _memoryState = 'pressure';
+    }
+  } else if (_memoryState === 'pressure') {
+    if (ratio >= _MEM_CRITICAL_RATIO) _memoryState = 'critical';
+    else if (ratio <= _MEM_RECOVERY_RATIO) _memoryState = 'normal';
+  } else if (_memoryState === 'critical') {
+    if (ratio <= _MEM_RECOVERY_RATIO) _memoryState = 'normal';
+  }
+  return _memoryState !== 'critical';
+}
+
+export function _getMemoryState() {
+  return _memoryState;
+}
+
+export function _setMemoryState(s) {
+  _memoryState = s;
+}
+
+// Live-binding accessors for testability
+export function _getPendingLaunches() {
+  return _pendingLaunches;
+}
+
+export function _setPendingLaunches(n) {
+  _pendingLaunches = n;
+}
+
+export function _incrementPendingLaunches() {
+  _pendingLaunches++;
+}
+
+export function _decrementPendingLaunches() {
+  _pendingLaunches--;
+}

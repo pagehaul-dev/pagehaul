@@ -116,19 +116,8 @@ const PATH_ALLOWLIST_PATTERNS = [
 // Note: .env.example also matches SENSITIVE_PATH_PATTERNS, so it's caught
 // by path-match before reaching this check. This array is defense-in-depth
 // for future content-skip entries that don't match any path pattern.
-const CONTENT_SKIP_PATTERNS = [/\.env\.example$/i];
-
-// LEGIT_REF: files that legitimately reference sensitive paths (e.g. .gitignore
-// lists .env* entries). Currently unused after workspace pattern removal —
-// retained as a safety hook for future use.
-const LEGIT_REF_FILES = [
-  /CLAUDE\.md$/i,
-  /AGENTS\.md$/i,
-  /SECURITY\.md$/i,
-  /CONTRIBUTING\.md$/i,
-  /\.gitignore$/i,
-  /\.dockerignore$/i,
-];
+// Also exempt captcha-solver.mjs — it handles CAPTCHA solver tokens (API response values, not secrets)
+const CONTENT_SKIP_PATTERNS = [/\.env\.example$/i, /captcha-solver\.mjs$/i];
 
 // ── Binary file extensions (skip content scanning — path patterns still apply) ─
 

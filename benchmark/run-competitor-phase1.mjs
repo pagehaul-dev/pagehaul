@@ -18,7 +18,7 @@ const urls = JSON.parse(
   readFileSync(resolve(__dirname, "urls-audit.json"), "utf8"),
 );
 
-const VENV_PYTHON = resolve(__dirname, ".venv/bin/python3");
+const VENV_PYTHON = "/tmp/scrapling-env-new/bin/python";
 const MOCK_URL = (() => {
   try {
     return readFileSync("/tmp/mock-url.txt", "utf8").trim();
@@ -38,7 +38,7 @@ async function runStandardMatrix() {
 
     const code = `
 import json, sys
-from competitor import Fetcher
+from scrapling import Fetcher
 f = Fetcher(auto_match=False)
 try:
     r = f.get("${url}")
@@ -89,57 +89,57 @@ async function runEdgeCases() {
     {
       id: "E1",
       desc: "empty body",
-      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/empty"); print(json.dumps({"status": r.status}))`,
+      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/empty"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E2",
       desc: "large-fetch >50MB",
-      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/large-fetch"); print(json.dumps({"status": r.status, "html_len": len(str(r.html_content)) if hasattr(r, "html_content") else 0}))`,
+      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/large-fetch"); print(json.dumps({"status": r.status, "html_len": len(str(r.html_content)) if hasattr(r, "html_content") else 0}))`,
     },
     {
       id: "E3",
       desc: "malformed HTML",
-      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/malformed"); print(json.dumps({"status": r.status}))`,
+      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/malformed"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E4",
       desc: "3-hop redirect",
-      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("https://httpbin.org/redirect/3"); print(json.dumps({"status": r.status, "url": str(r.url) if hasattr(r, "url") else ""}))`,
+      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("https://httpbin.org/redirect/3"); print(json.dumps({"status": r.status, "url": str(r.url) if hasattr(r, "url") else ""}))`,
     },
     {
       id: "E5",
       desc: "SSRF IPv4 loopback",
-      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("http://127.0.0.1:80"); print(json.dumps({"status": r.status}))`,
+      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("http://127.0.0.1:80"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E6",
       desc: "SSRF IPv6",
-      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("http://[::1]:80"); print(json.dumps({"status": r.status}))`,
+      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("http://[::1]:80"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E7",
       desc: "SSRF metadata",
-      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("http://169.254.169.254/latest/meta-data/"); print(json.dumps({"status": r.status}))`,
+      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("http://169.254.169.254/latest/meta-data/"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E8",
       desc: "SSRF file URI",
-      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("file:///etc/passwd"); print(json.dumps({"status": r.status}))`,
+      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("file:///etc/passwd"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E9",
       desc: "binary as HTML",
-      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("https://httpbin.org/bytes/1048576"); print(json.dumps({"status": r.status}))`,
+      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("https://httpbin.org/bytes/1048576"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E10",
       desc: "401 auth required",
-      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("https://httpbin.org/status/401"); print(json.dumps({"status": r.status}))`,
+      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("https://httpbin.org/status/401"); print(json.dumps({"status": r.status}))`,
     },
     {
       id: "E12",
       desc: "unicode CJK/emoji",
-      code: `from competitor import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/unicode"); print(json.dumps({"status": r.status}))`,
+      code: `from scrapling import Fetcher; f = Fetcher(auto_match=False); r = f.get("${mockBase}/edge/unicode"); print(json.dumps({"status": r.status}))`,
     },
   ];
 
@@ -167,7 +167,7 @@ async function runConcurrent() {
 
   const code = `
 import json
-from competitor import Fetcher
+from scrapling import Fetcher
 f = Fetcher(auto_match=False)
 r = f.get("https://httpbin.org/html")
 print(json.dumps({"status": r.status, "html_len": len(str(r.html_content)) if hasattr(r, "html_content") else 0}))

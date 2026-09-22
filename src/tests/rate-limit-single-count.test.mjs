@@ -60,6 +60,7 @@ before(async () => {
       PAGEHAUL_HOST: '127.0.0.1',
       PAGEHAUL_PORT: String(servePort),
       PAGEHAUL_SSRF_BYPASS: '1',
+      NODE_ENV: 'test',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });

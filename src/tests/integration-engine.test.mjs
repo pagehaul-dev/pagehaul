@@ -9,6 +9,7 @@ import assert from 'node:assert/strict';
 import { createMockServer } from './helpers/mock-server.mjs';
 
 // Bypass SSRF validation for local mock server (127.0.0.1 is always blocked by default).
+process.env.NODE_ENV = 'test';
 process.env.PAGEHAUL_SSRF_BYPASS = '1';
 
 let server;

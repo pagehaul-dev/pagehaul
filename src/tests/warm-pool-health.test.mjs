@@ -27,7 +27,7 @@ function runHelper(action, port) {
   return exec(process.execPath, [HELPER, action, String(port)], {
     timeout: 60_000,
     encoding: 'utf8',
-    env: { ...process.env, PAGEHAUL_SSRF_BYPASS: '1' },
+    env: { ...process.env, NODE_ENV: 'test', PAGEHAUL_SSRF_BYPASS: '1' },
   });
 }
 

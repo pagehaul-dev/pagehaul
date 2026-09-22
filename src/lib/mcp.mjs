@@ -33,6 +33,9 @@ import { loadConfig } from './config.mjs';
 
 const config = loadConfig();
 
+// Tenant resolution for MCP — derive from session/client identity or use default
+const MCP_TENANT_ID = process.env.PAGEHAUL_TENANT_ID || 'mcp';
+
 const TOOLS = [
   {
     name: 'scrape',
@@ -522,6 +525,7 @@ const TOOL_HANDLERS = {
           timeout: args.timeout, // floor+clamp applied at scrapeUrl chokepoint
           _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
           skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
+          tenantId: MCP_TENANT_ID,
         },
       );
       let output = content;
@@ -592,6 +596,7 @@ const TOOL_HANDLERS = {
         throttle,
         maxConcurrent,
         _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
+        tenantId: MCP_TENANT_ID,
       })) {
         // SEC-044: strip html field from crawl results to reduce memory
         const stripped = { ...page };
@@ -640,6 +645,7 @@ const TOOL_HANDLERS = {
         result = await fetchAndExtract(args.url, spec, {
           llmExtract: hasLlmFields,
           _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
+          tenantId: MCP_TENANT_ID,
         });
       }
 
@@ -690,6 +696,7 @@ const TOOL_HANDLERS = {
       const result = await watchUrl(args.url, {
         format: args.format || 'markdown',
         selector: args.selector,
+        tenantId: MCP_TENANT_ID,
       });
       return rpcResult(id, {
         content: [{ type: 'text', text: _frameContent(JSON.stringify(result)) }],
@@ -706,6 +713,7 @@ const TOOL_HANDLERS = {
         tier: args.tier || config.tier || 'auto',
         format: args.format || config.format || 'markdown',
         selector: args.selector,
+        tenantId: MCP_TENANT_ID,
       });
       // M2: all-fail batches set isError so MCP clients see the failure —
       // partial success stays success-with-meta (§10 ruling)
