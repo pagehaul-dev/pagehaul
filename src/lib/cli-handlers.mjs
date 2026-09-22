@@ -123,7 +123,10 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     if (opts.cdpEndpoint) {
       const { connectCdp } = await import('./cdp.mjs');
       const { extractFromContext } = await import('./browser.mjs');
-      const cdp = await connectCdp(opts.cdpEndpoint, { canvasNoise: opts.canvasNoise });
+      const cdp = await connectCdp(opts.cdpEndpoint, {
+        canvasNoise: opts.canvasNoise,
+        caFile: opts.cdpCaFile,
+      });
       try {
         const contexts = cdp.contexts();
         const context = contexts[0] || (await cdp.browser.newContext());
@@ -159,7 +162,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
           xhrResults,
           skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
         },
-        { log, maxTierIdx: opts.maxTierIdx },
+        { log, maxTierIdx: opts.maxTierIdx, tenantId: opts.tenantId || 'cli' },
       );
     } else {
       const fetch = TIER_FETCH[tier];
@@ -630,7 +633,9 @@ function buildScrapeOpts(
     googleSearch: merged['google-search'],
     solveCf: merged['solve-cf'],
     cdpEndpoint: merged['cdp-endpoint'],
+    cdpCaFile: merged['cdp-ca-file'],
     captureXhr: merged['capture-xhr'],
+    tenantId: merged['tenant-id'] || process.env.PAGEHAUL_TENANT_ID || 'cli',
   };
 }
 

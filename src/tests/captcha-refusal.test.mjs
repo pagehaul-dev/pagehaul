@@ -18,6 +18,7 @@ import { createServer } from 'node:http';
 
 // local loopback target — SSRF validation must be bypassed for it (same
 // pattern as robots-fetch-path.test.mjs; NODE_ENV unset = local dev)
+process.env.NODE_ENV = 'test';
 process.env.PAGEHAUL_SSRF_BYPASS = '1';
 delete process.env.NODE_ENV;
 

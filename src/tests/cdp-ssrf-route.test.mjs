@@ -17,13 +17,17 @@ describe('CDP SSRF route import contract (F23)', () => {
   });
 
   it('cdp.mjs imports _setupSsrfRoute by name, never a nonexistent default', () => {
-    const src = readFileSync(new URL('../lib/cdp.mjs', import.meta.url), 'utf8');
-    assert.ok(
-      src.includes('const { _setupSsrfRoute } = await import'),
-      'cdp.mjs must destructure the named export from browser.mjs',
+    // whitespace-flattened: the destructure wraps lines — pin the shape, not the wrap
+    const flat = readFileSync(new URL('../lib/cdp.mjs', import.meta.url), 'utf8').replace(
+      /\s+/g,
+      ' ',
     );
     assert.ok(
-      !src.includes('default: browserModule'),
+      /\{[^}]*_setupSsrfRoute[^}]*\} = await import\('\.\/browser\.mjs'\)/.test(flat),
+      'cdp.mjs must destructure the named export _setupSsrfRoute from browser.mjs',
+    );
+    assert.ok(
+      !flat.includes('default: browserModule'),
       'cdp.mjs must not destructure a default export browser.mjs does not provide (F23 regression)',
     );
   });
@@ -33,6 +37,21 @@ describe('CDP SSRF route import contract (F23)', () => {
     assert.ok(
       src.includes('await _setupSsrfRoute(ctx);'),
       'route setup must call the imported function directly, not through a module object',
+    );
+  });
+
+  it('cdp.mjs registers the SSRF route on future contexts (Phase 0.3)', () => {
+    // context.route is context-level — the real gap is contexts created AFTER connect
+    // (runScrape's fallback newContext()). Source-inspection is the mock-free surrogate
+    // for the wiring: firing it needs a real CDP browser (mock.module unavailable here).
+    const src = readFileSync(new URL('../lib/cdp.mjs', import.meta.url), 'utf8');
+    assert.ok(
+      src.includes("browser.on('context'"),
+      'cdp.mjs must apply the SSRF route to future contexts via browser.on(context)',
+    );
+    assert.ok(
+      src.includes('_setupSsrfRoute(newCtx)'),
+      'the future-context handler must call _setupSsrfRoute on the new context',
     );
   });
 });

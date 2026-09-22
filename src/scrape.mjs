@@ -39,8 +39,8 @@ import { fileURLToPath } from 'node:url';
 import * as fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { logError, formatCliError } from './lib/cli-utils.mjs';
-import { closeBrowserPool } from './lib/browser-pool.mjs';
-import { triggerShutdown, closeWarmPool } from './lib/browser.mjs';
+import { closeWarmPool, closeBrowserPool } from './lib/browser-pool.mjs';
+import { triggerShutdown } from './lib/browser.mjs';
 
 // Re-exports for backward compat (library consumers and tests)
 export { parseArgs } from './lib/args.mjs';

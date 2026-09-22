@@ -86,9 +86,14 @@ export function getRetryCount(tier) {
  * @param {Object} [opts] - Engine options
  * @param {Function} [opts.log] - Logger function (msg) => void
  * @param {number} [opts.maxTierIdx=3] - Maximum tier index to attempt
+ * @param {string} [opts.tenantId='default'] - Tenant ID for multi-tenant domain intelligence
  * @returns {Promise<string>} Raw HTML from the first successful tier
  */
-export async function autoEscalate(url, options = {}, { log = () => {}, maxTierIdx = 3 } = {}) {
+export async function autoEscalate(
+  url,
+  options = {},
+  { log = () => {}, maxTierIdx = 3, tenantId = 'default' } = {},
+) {
   const tiers = TIER_ORDER.slice(0, maxTierIdx + 1);
   const tierErrors = [];
   let cfRetried = false; // ponytail: one-shot CF retry — prevents infinite loop
@@ -109,6 +114,7 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
     advisorResult = getStrategy(url, {
       maxTierIdx,
       canAdmitBrowser: () => _browserMod?.canAdmitBrowser?.() ?? true,
+      tenantId,
     });
   } catch {
     advisorResult = {
@@ -161,6 +167,7 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
           log,
           tierStart,
           maxTierIdx,
+          tenantId,
         );
         if (html) return html;
         // racing failed — fall through to sequential escalation
@@ -198,7 +205,7 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
           `[auto] ${tier} OK — ${html.length} chars (visible: ${visibleLen}), score ${quality.contentScore}, ${elapsed}ms`,
         );
         try {
-          recordScrapeResult(url, { tier, success: true, latencyMs: elapsed });
+          recordScrapeResult(url, { tier, success: true, latencyMs: elapsed, tenantId });
         } catch (e) {
           // M4: fire-and-forget logging — advisor/store failures must never affect
           // the tier walk, but silent failures made debugging impossible. Log and continue.
@@ -272,7 +279,7 @@ export async function autoEscalate(url, options = {}, { log = () => {}, maxTierI
       const elapsed = Date.now() - tierStart;
       tierErrors.push({ tier, message: err.message, elapsed });
       try {
-        const signal = recordFetchOutcome(err, { url, tier }, { latencyMs: elapsed });
+        const signal = recordFetchOutcome(err, { url, tier, tenantId }, { latencyMs: elapsed });
         // Tier-skip intelligence: waf-block/rate-limit/content-block → jump to browser tier.
         // why: classifyError's typed result instead of the isHttpBlock regex below —
         // more comprehensive (covers Rust-transport shapes, 401/404 honesty codes stay
@@ -305,7 +312,16 @@ const _RACE_THRESHOLD_MS = 2000; // after this, start balanced speculatively
  * Race light-tier HTTP against balanced-tier browser. First good result wins.
  * @returns {string|null} HTML if race succeeded, null if both failed
  */
-async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierStart, maxTierIdx) {
+async function _raceWithBalanced(
+  url,
+  options,
+  lightFetchFn,
+  retries,
+  log,
+  tierStart,
+  maxTierIdx,
+  tenantId,
+) {
   // Gate: skip race if browser tier excluded by user config.
   // why: without this the race launches balanced Chromium even when the user
   // capped maxTierIdx to an HTTP tier (flag ignored + 200MB wasted).
@@ -330,7 +346,7 @@ async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierS
         );
         ac.abort(); // cancel balanced
         try {
-          recordScrapeResult(url, { tier: 'light', success: true, latencyMs: elapsed });
+          recordScrapeResult(url, { tier: 'light', success: true, latencyMs: elapsed, tenantId });
         } catch (e) {
           // M4: fire-and-forget logging — advisor/store failures must never affect
           // the tier walk, but silent failures made debugging impossible. Log and continue.
@@ -371,7 +387,12 @@ async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierS
           );
           ac.abort(); // cancel light
           try {
-            recordScrapeResult(url, { tier: 'balanced', success: true, latencyMs: elapsed });
+            recordScrapeResult(url, {
+              tier: 'balanced',
+              success: true,
+              latencyMs: elapsed,
+              tenantId,
+            });
           } catch (e) {
             log?.(`[self-heal] record failed: ${e.message}`);
           }
@@ -385,7 +406,7 @@ async function _raceWithBalanced(url, options, lightFetchFn, retries, log, tierS
         try {
           recordFetchOutcome(
             err,
-            { url, tier: 'balanced' },
+            { url, tier: 'balanced', tenantId },
             {
               latencyMs: Date.now() - tierStart,
             },

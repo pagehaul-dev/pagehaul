@@ -235,7 +235,7 @@ Please stand by, while we are checking your browser. Verification required.</div
       // on localhost mock servers, exactly like integration-engine.test.mjs.
       await execFileAsync(process.execPath, [cli, 'scrape', url, '--tier=light'], {
         timeout: 15000,
-        env: { ...process.env, PAGEHAUL_SSRF_BYPASS: '1' },
+        env: { ...process.env, NODE_ENV: 'test', PAGEHAUL_SSRF_BYPASS: '1' },
       });
       assert.fail('expected CLI to exit nonzero on challenge page');
     } catch (err) {

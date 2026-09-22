@@ -13,6 +13,8 @@ import assert from 'node:assert/strict';
 // SEC-AUDIT: bypass SSRF for the timeout case — validateUrl does a REAL DNS
 // lookup before the mocked transport, and a fake domain throws DNS_LOOKUP_FAILED
 // there (never reaching the pin). Same pattern as fetch-abort-timeout.test.mjs.
+// NODE_ENV must be set to allow the bypass in non-production environments.
+process.env.NODE_ENV = 'test';
 process.env.PAGEHAUL_SSRF_BYPASS = '1';
 
 const originalFetch = globalThis.fetch;
