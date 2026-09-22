@@ -7,6 +7,7 @@
 // Mock-free except the token-service tests (real http server on 127.0.0.1).
 // PAGEHAUL_SSRF_BYPASS is read at CALL time inside ssrf.mjs — mock URL needs it.
 
+process.env.NODE_ENV = 'test';
 process.env.PAGEHAUL_SSRF_BYPASS = '1';
 
 import { describe, it, before, after } from 'node:test';

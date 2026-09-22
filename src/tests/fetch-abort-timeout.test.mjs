@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { createMockServer } from './helpers/mock-server.mjs';
 
 // SEC-AUDIT: bypass SSRF validation for 127.0.0.1 mock server URLs (same as fetch-edge).
+process.env.NODE_ENV = 'test';
 process.env.PAGEHAUL_SSRF_BYPASS = '1';
 
 const { fetchLight, fetchUltraLight, fetchRaw, _normalizeTransportError, _withProxyFallback } =
