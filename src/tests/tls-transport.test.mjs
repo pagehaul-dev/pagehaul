@@ -8,13 +8,14 @@
 // PAGEHAUL_SSRF_BYPASS is read at CALL time inside ssrf.mjs (not at import),
 // so setting it at module top works — dev/test NODE_ENV unset allowed,
 // blocked in production. Placement matches tests/robots-fetch-path.test.mjs.
-
+// NODE_ENV must be set to allow the bypass in non-production environments.
+process.env.NODE_ENV = 'test';
 process.env.PAGEHAUL_SSRF_BYPASS = '1';
 
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { TRANSPORTS, getBestTransport, initTransports } from '../lib/transport.mjs';
+import { TRANSPORTS, getBestTransport } from '../lib/transport.mjs';
 import { TLS_PROFILES } from '../lib/tls-fingerprint.mjs';
 
 describe('tls-fingerprint transports — family-parametrized pin test', () => {

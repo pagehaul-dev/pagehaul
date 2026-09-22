@@ -169,6 +169,9 @@ export function _normalizeTransportError(err) {
   }
   // Recorded impit transport dumps match none of the errno/kind shapes — stable label
   if (_TRANSPORT_TEXT_RE.test(msgText)) return { code: 'TRANSPORT', message };
+  // RemoteProtocolError: undici/impit connection-level error when peer closes mid-protocol
+  // (e.g., server accepts then destroys socket). Classify as transport so proxy fallback fires.
+  if (err.name === 'RemoteProtocolError') return { code: 'TRANSPORT', message };
   return { code: null, message };
 }
 
