@@ -185,6 +185,7 @@ export function assessContentQuality(html) {
   const captcha = detectCaptcha(html);
   const cookieBanner = detectCookieBanner(html);
   const softBlock = detectSoftBlock(html);
+  const malformed = detectMalformedHTML(html);
   const contentScore = hasRealContent ? scoreContent(html) : 0;
 
   return {
@@ -202,13 +203,80 @@ export function assessContentQuality(html) {
     softBlockDetected: softBlock.detected,
     softBlockReason: softBlock.reason,
     contentScore,
-    likelyBroken: !hasDoctype && !hasHtmlTag && !hasRealContent,
+    likelyBroken: malformed.detected || (!hasDoctype && !hasHtmlTag && !hasRealContent),
     likelySPA: hasSpaPattern || (hasEmptyBody && !hasRealContent),
     // why: cookie banner does NOT auto-escalate — browser won't help (needs JS click).
     // cheerio post-processing in cleanHtml() handles removal.
     qualityPassed:
       contentScore >= 40 && !loginWall && !hasEmptyBody && !captcha.detected && !softBlock.detected,
   };
+}
+
+/**
+ * Detect malformed/broken HTML — excessive unclosed tags, missing doctype/html/body.
+ * Used to mark pages that cheerio parses but are structurally unsound.
+ * @param {string} html - Raw HTML to check
+ * @returns {{ detected: boolean, reason?: string, unclosedRatio?: number }}
+ */
+export function detectMalformedHTML(html) {
+  const lower = html.toLowerCase();
+  // Quick structural checks
+  const hasDoctype = lower.includes('<!doctype');
+  const hasHtmlTag = lower.includes('<html');
+  const hasBodyTag = lower.includes('<body');
+
+  if (!hasDoctype && !hasHtmlTag && !hasBodyTag) {
+    return { detected: true, reason: 'missing doctype, html, and body tags' };
+  }
+
+  // Count unclosed tags — sample common tags that should be paired
+  const tagPairs = [
+    ['<div', '</div>'],
+    ['<span', '</span>'],
+    ['<p>', '</p>'],
+    ['<li', '</li>'],
+    ['<ul', '</ul>'],
+    ['<ol', '</ol>'],
+    ['<table', '</table>'],
+    ['<tr', '</tr>'],
+    ['<td', '</td>'],
+    ['<th', '</th>'],
+    ['<thead', '</thead>'],
+    ['<tbody', '</tbody>'],
+    ['<article', '</article>'],
+    ['<section', '</section>'],
+    ['<header', '</header>'],
+    ['<footer', '</footer>'],
+    ['<nav', '</nav>'],
+    ['<aside', '</aside>'],
+    ['<main', '</main>'],
+    ['<form', '</form>'],
+    ['<label', '</label>'],
+    ['<button', '</button>'],
+    ['<a ', '</a>'],
+  ];
+
+  let totalUnclosed = 0;
+  let totalOpened = 0;
+
+  for (const [openTag, closeTag] of tagPairs) {
+    const openCount = (lower.match(new RegExp(openTag.replace('<', '<'), 'g')) || []).length;
+    const closeCount = (lower.match(new RegExp(closeTag, 'g')) || []).length;
+    totalOpened += openCount;
+    totalUnclosed += Math.max(0, openCount - closeCount);
+  }
+
+  // If >30% of opened tags are unclosed, consider it malformed
+  const unclosedRatio = totalOpened > 0 ? totalUnclosed / totalOpened : 0;
+  if (unclosedRatio > 0.3 && totalOpened > 10) {
+    return {
+      detected: true,
+      reason: `excessive unclosed tags (${Math.round(unclosedRatio * 100)}%)`,
+      unclosedRatio,
+    };
+  }
+
+  return { detected: false };
 }
 
 export { detectSoftBlock, _SOFT_BLOCK_PATTERNS };

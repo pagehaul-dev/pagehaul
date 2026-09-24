@@ -4,7 +4,12 @@
 
 import { randomUUID } from 'node:crypto';
 import { validateUrl, redactUrl, ssrfBlockedError } from './ssrf.mjs';
-import { VALID_TIERS, VALID_FORMATS, normalizeTimeout } from './constants.mjs';
+import {
+  VALID_TIERS,
+  VALID_FORMATS,
+  normalizeTimeout,
+  IMPERSONATE_PROFILES,
+} from './constants.mjs';
 import {
   PagehaulError,
   INVALID_URL,
@@ -90,10 +95,18 @@ export async function parseScrapeQuery(query) {
     );
 
   const selector = query.selector || undefined;
+  // Impersonation profile for TLS fingerprinting (Task 1)
+  const impersonate = query.impersonate || undefined;
+  if (impersonate && !IMPERSONATE_PROFILES[impersonate]) {
+    throw new PagehaulError(
+      INVALID_TIER,
+      `invalid impersonate '${impersonate}' — use: ${Object.keys(IMPERSONATE_PROFILES).join(', ')}`,
+    );
+  }
   // why: normalizeTimeout applies the shared 100ms floor + 120s clamp — the old
   // Math.min bypassed the floor, so ?timeout=10 hit AbortSignal.timeout(10).
   const timeout = normalizeTimeout(query.timeout, 15_000);
-  return { url, tier, format, selector, timeout };
+  return { url, tier, format, selector, timeout, impersonate };
 }
 
 // ─── IN-FLIGHT DEDUP ──────────────────────────────────────────────────────
@@ -238,7 +251,7 @@ export async function handleScrape(req, res) {
     const tenantId = resolveTenantId(req);
 
     // why: in-flight dedup — if an identical scrape is already running, wait for it
-    const dedupKey = `${normalizeUrl(params.url)}|${params.tier}|${params.format}|${params.selector || ''}|${tenantId}`;
+    const dedupKey = `${normalizeUrl(params.url)}|${params.tier}|${params.format}|${params.selector || ''}|${params.impersonate || ''}|${tenantId}`;
     let inflightPromise = _inflight.get(dedupKey);
     if (!inflightPromise) {
       // ponytail: 150s TTL — above server 120s requestTimeout, prevents stale entries
@@ -255,6 +268,7 @@ export async function handleScrape(req, res) {
         _jar: new Map(),
         skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
         tenantId,
+        impersonate: params.impersonate,
       })
         .then(({ content, tier, waf, format, contentLength, elapsed }) => {
           return { content, tier, waf, format, contentLength, elapsed };

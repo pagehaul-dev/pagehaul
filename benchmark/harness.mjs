@@ -54,8 +54,8 @@ export function collectFingerprint() {
   try {
     fp.competitor_version = execFileSync(
       "python3",
-      ["-c", "import importlib.metadata as m; print(m.version('competitor'))"],
-      { encoding: "utf8" },
+      ["-c", "import importlib.metadata as m; print(m.version('scrapling'))"],
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
     ).trim();
   } catch {
     fp.competitor_version = "not installed";
@@ -64,7 +64,7 @@ export function collectFingerprint() {
     fp.curl_cffi_version = execFileSync(
       "python3",
       ["-c", "import importlib.metadata as m; print(m.version('curl-cffi'))"],
-      { encoding: "utf8" },
+      { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] },
     ).trim();
   } catch {
     fp.curl_cffi_version = "not installed";

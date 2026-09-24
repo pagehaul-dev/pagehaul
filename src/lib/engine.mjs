@@ -82,7 +82,7 @@ export function getRetryCount(tier) {
  * Auto-detect the best tier by escalating through TIER_ORDER up to maxTierIdx.
  * Stops at the first tier that produces acceptable content.
  * @param {string} url - URL to scrape
- * @param {Object} [options] - Options forwarded to all tiers (timeout, waitUntil, proxy)
+ * @param {Object} [options] - Options forwarded to all tiers (timeout, waitUntil, proxy, impersonate)
  * @param {Object} [opts] - Engine options
  * @param {Function} [opts.log] - Logger function (msg) => void
  * @param {number} [opts.maxTierIdx=3] - Maximum tier index to attempt
@@ -210,6 +210,24 @@ export async function autoEscalate(
           // M4: fire-and-forget logging — advisor/store failures must never affect
           // the tier walk, but silent failures made debugging impossible. Log and continue.
           log?.(`[self-heal] record failed: ${e.message}`);
+        }
+
+        // T3b: Auto-tier outcome gate fix — run assessFinalOutput on browser-tier results.
+        // If browser tier passes quality checks but fails outcome gate (e.g., <50 chars),
+        // return bestHttpHtml instead if it exists.
+        if ((tier === 'balanced' || tier === 'heavy') && bestHttpHtml) {
+          // Simulate the formatted output to run the gate - we need format/selector
+          // from options. Since we don't have the final format here, we check the
+          // raw HTML length as a proxy for the gate's "too-short" check.
+          // The real gate runs in cli-handlers.mjs after formatOutput.
+          // For now, check if the HTML would likely fail Rule 4 (<50 chars visible).
+          const visibleHtml = _visibleText(html).length;
+          if (visibleHtml < 50) {
+            log(
+              `[auto] ${tier} passes quality but fails outcome gate (${visibleHtml} visible chars) — returning HTTP result (${bestHttpHtml.length} chars)`,
+            );
+            return bestHttpHtml;
+          }
         }
         return html;
       }

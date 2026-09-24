@@ -19,9 +19,14 @@ describe('IMPIT_PROFILES', () => {
   it('does not include Firefox (TLS↔UA mismatch)', async () => {
     const fs = await import('fs');
     const src = fs.readFileSync(new URL('../lib/fetch.mjs', import.meta.url), 'utf8');
+    // Extract IMPIT_PROFILES array specifically - should only contain chrome versions
+    const match = src.match(/const IMPIT_PROFILES\s*=\s*(\[.*?\])/s);
+    assert.ok(match, 'IMPIT_PROFILES should be defined in fetch.mjs');
+    const profilesStr = match[1];
+    // The IMPIT_PROFILES array should not contain any firefox entries
     assert.ok(
-      !src.includes("'firefox"),
-      'IMPIT_PROFILES must not include Firefox (detectable TLS↔UA mismatch)',
+      !profilesStr.includes('firefox'),
+      'IMPIT_PROFILES array must not include Firefox (detectable TLS↔UA mismatch)',
     );
   });
 });

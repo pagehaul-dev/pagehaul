@@ -22,6 +22,32 @@ export function normalizeTimeout(v, fallback = 15_000) {
   return Math.max(MIN_TIMEOUT_MS, Math.min(n, MAX_TIMEOUT_MS));
 }
 
+// HTTP tier timeout defaults — reduced for speed (Task 2)
+// Browser tiers keep 15s/30s.
+export const HTTP_ULTRALIGHT_TIMEOUT_MS = 10_000; // was 20s
+export const HTTP_LIGHT_TIMEOUT_MS = 8_000; // was 15s
+
+// TLS Impersonation profiles for impit (Task 1)
+// impit Browser type: chrome, chrome100-142, firefox, firefox128/133/135/144, okhttp, okhttp3-5, ios18
+// We use Chrome profiles for header/fingerprint coherence (sec-ch-ua matches)
+// safari18 is NOT in impit's Browser type — use ios18 for iOS Safari emulation
+export const IMPERSONATE_PROFILES = {
+  chrome: 'chrome124',
+  chrome116: 'chrome116',
+  chrome124: 'chrome124',
+  chrome131: 'chrome131',
+  chrome136: 'chrome136',
+  chrome142: 'chrome142',
+  firefox: 'firefox128',
+  firefox128: 'firefox128',
+  firefox133: 'firefox133',
+  firefox135: 'firefox135',
+  firefox144: 'firefox144',
+  safari: 'ios18', // impit uses ios18 for Safari emulation
+  ios: 'ios18',
+  auto: 'auto', // detect from UA
+};
+
 // why F26: selector length capped (200 chars) but values weren't — a youtube
 // 2-field extract returned 1.5MB when the selector matched a container.
 // Default 1MB aligned with format.mjs's 1MB content gate (legit article fields).

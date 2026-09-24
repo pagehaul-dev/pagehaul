@@ -105,6 +105,7 @@ const KNOWN_FLAGS = new Set([
   'cdp-endpoint',
   'cdp-ca-file',
   'preset',
+  'impersonate',
 ]);
 
 function parseArgs(args) {
@@ -201,6 +202,8 @@ ${color.bold('Output:')}
   ${color.cyan('--selector=<css>')}    Scope extraction to CSS selector
   ${color.cyan('--screenshot[=dir]')}  Save full-page PNG (Chromium tiers)
 ${stealthSection}
+${color.bold('Impersonation:')}
+  ${color.cyan('--impersonate=<browser>')}  chrome|firefox|safari|ios|auto ${color.dim('(default: none, HTTP tiers only)')}
 ${color.bold('Advanced:')}
   ${color.cyan('--batch=<file>')}      Process URL list (one per line)
   ${color.cyan('--proxy-list=<f>')}    Rotate proxies from file (one per line)
@@ -384,6 +387,7 @@ export const SUBCOMMAND_FLAGS = {
     'wait-until',
     'cdp-endpoint',
     'cdp-ca-file',
+    'impersonate',
   ],
   crawl: [
     'tier',
