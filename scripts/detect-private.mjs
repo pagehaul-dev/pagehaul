@@ -117,7 +117,12 @@ const PATH_ALLOWLIST_PATTERNS = [
 // by path-match before reaching this check. This array is defense-in-depth
 // for future content-skip entries that don't match any path pattern.
 // Also exempt captcha-solver.mjs — it handles CAPTCHA solver tokens (API response values, not secrets)
-const CONTENT_SKIP_PATTERNS = [/\.env\.example$/i, /captcha-solver\.mjs$/i];
+// Also exempt test files that test secret redaction/SSRF behavior (use fake credentials in test URLs)
+const CONTENT_SKIP_PATTERNS = [
+  /\.env\.example$/i,
+  /captcha-solver\.mjs$/i,
+  /\.test\.mjs$/i,
+];
 
 // ── Binary file extensions (skip content scanning — path patterns still apply) ─
 
