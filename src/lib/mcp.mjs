@@ -73,6 +73,27 @@ const TOOLS = [
           default: 15000,
           description: 'Per-request timeout in ms (100ms floor, 120s max)',
         },
+        impersonate: {
+          type: 'string',
+          enum: [
+            'chrome',
+            'chrome116',
+            'chrome124',
+            'chrome131',
+            'chrome136',
+            'chrome142',
+            'firefox',
+            'firefox128',
+            'firefox133',
+            'firefox135',
+            'firefox144',
+            'safari',
+            'ios',
+            'auto',
+          ],
+          description:
+            'TLS impersonation profile for anti-bot evasion (requires impit). Chrome profiles also send matching Client Hints headers.',
+        },
       },
       required: ['url'],
     },
@@ -526,6 +547,7 @@ const TOOL_HANDLERS = {
           _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
           skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
           tenantId: MCP_TENANT_ID,
+          impersonate: args.impersonate,
         },
       );
       let output = content;

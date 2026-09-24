@@ -9,8 +9,14 @@ const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
 import { validateFinalUrl, validateRedirectUrl, redactUrl, resolveAndPin } from './ssrf.mjs';
 import { Agent } from 'undici';
-import { randomUA, DEFAULT_USER_AGENT, matchUAVersion } from './ua.mjs';
-import { MAX_HOPS, MAX_BODY_SIZE } from './constants.mjs';
+import { randomUA, DEFAULT_USER_AGENT, matchUAVersion, UAS } from './ua.mjs';
+import {
+  MAX_HOPS,
+  MAX_BODY_SIZE,
+  HTTP_ULTRALIGHT_TIMEOUT_MS,
+  HTTP_LIGHT_TIMEOUT_MS,
+  IMPERSONATE_PROFILES,
+} from './constants.mjs';
 import { withRetry } from './retry.mjs';
 import {
   PagehaulError,
@@ -25,7 +31,7 @@ import {
 
 // ponytail: impit client LRU — reuse clients keyed by {browser+proxy} to preserve
 // TLS connection pooling and cookie continuity across requests (Crawlee pattern).
-const _impitClients = new Map(); // key → { client, lastUsed }
+export const _impitClients = new Map(); // key → { client, lastUsed } — exported for test verification
 const IMPIT_CLIENT_MAX = 10;
 export const _getImpitClient = (opts) => {
   const key = `${opts.browser}:${opts.proxyUrl || ''}`;
@@ -105,6 +111,22 @@ export function _getProxyAgent(proxyUrl) {
   const agent = new ProxyAgent(proxyUrl);
   _proxyAgents.set(proxyUrl, { agent, lastUsed: Date.now() });
   return agent;
+}
+
+// ponytail: undici Agent for connection reuse (Task 2: HTTP speed optimization).
+// Reuses connections across requests — avoids TCP/TLS handshake overhead.
+// Agent doesn't require an origin like Pool does in undici v7.
+let _undiciAgent = null;
+export function _getUndiciAgent() {
+  if (!_undiciAgent) {
+    const { Agent } = require('undici');
+    _undiciAgent = new Agent({
+      connections: 50, // max concurrent connections
+      keepAliveTimeout: 30_000, // 30s keep-alive
+      keepAliveMaxTimeout: 60_000,
+    });
+  }
+  return _undiciAgent;
 }
 
 // ─── Proxy Fallback Wrapper ──────────────────────────────────────────────────
@@ -213,8 +235,8 @@ export async function _withProxyFallback(impl, url, options) {
 }
 
 // ponytail: shared binary MIME detection — prevents raw binary dump to stdout/terminal
-const BINARY_CT_RE = /^(image|audio|video|font)\//i;
-const BINARY_APP_CT_RE =
+export const BINARY_CT_RE = /^(image|audio|video|font)\//i;
+export const BINARY_APP_CT_RE =
   /^(application\/pdf|application\/octet-stream|application\/zip|application\/gzip)/i;
 
 /** @throws if response Content-Type indicates binary (non-text) content */
@@ -230,6 +252,7 @@ function assertNotBinary(response) {
 
 // ponytail: shared streaming body read — enforces size limit on actual bytes, not Content-Length.
 // Used by both fetchUltraLight (impit) and fetchLight (native fetch).
+// Stream into a chunk array, then decode once after a single Buffer.concat.
 export async function _readBodyWithLimit(response) {
   const cl = parseInt(response.headers.get('content-length') || '0', 10);
   if (cl > MAX_BODY_SIZE) throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
@@ -242,13 +265,13 @@ export async function _readBodyWithLimit(response) {
     for (;;) {
       const { done, value } = await reader.read();
       if (done) break;
-      totalBytes += Buffer.byteLength(value, 'utf8');
+      totalBytes += value.length;
       if (totalBytes > MAX_BODY_SIZE)
         throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
-      chunks.push(decoder.decode(value, { stream: true }));
+      chunks.push(value);
     }
-    chunks.push(decoder.decode());
-    return chunks.join('');
+    // Single concat + decode — avoids incremental decoder overhead and chunk array join
+    return decoder.decode(Buffer.concat(chunks));
   }
   const text = await response.text();
   if (text.length > MAX_BODY_SIZE)
@@ -333,14 +356,14 @@ export async function followRedirects(startUrl, fetchFn) {
       if (response.url && response.url !== startUrl && !(await validateFinalUrl(response.url))) {
         throw new PagehaulError(
           SSRF_BLOCKED,
-          `SSRF blocked: redirected to ${new URL(response.url).hostname}`,
+          `SSRF blocked: redirected to ${redactUrl(response.url)}`,
         );
       }
     } catch (err) {
       if (err?.code === 'DNS_LOOKUP_FAILED') {
         throw new PagehaulError(
           SSRF_BLOCKED,
-          `SSRF blocked: redirect DNS failed — ${new URL(response.url).hostname}`,
+          `SSRF blocked: redirect DNS failed — ${redactUrl(response.url)}`,
           { cause: err },
         );
       }
@@ -381,11 +404,29 @@ export function fetchUltraLight(url, options = {}) {
 
 /** Internal implementation — called with or without proxy for fallback. */
 async function _fetchUltraLightImpl(url, options = {}) {
+  // TLS Impersonation (Task 1): options.impersonate maps to impit profile.
+  // Omit browser when unset to preserve impit's native default for backward compatibility.
+  const timeout = Number(options.timeout) || HTTP_ULTRALIGHT_TIMEOUT_MS;
+  let impersonateProfile;
+  if (options.impersonate) {
+    const mapped = IMPERSONATE_PROFILES[options.impersonate];
+    if (mapped && mapped !== 'auto') {
+      impersonateProfile = mapped;
+    } else if (options.impersonate === 'auto') {
+      impersonateProfile = 'chrome124';
+    } else {
+      // Invalid profile — fall back to default without echoing attacker-controlled input.
+      console.error('[pagehaul] Unknown impersonate profile — using default');
+      impersonateProfile = 'chrome124';
+    }
+  } else if (options.randomizeProfile) {
+    impersonateProfile = _nextImpitProfile();
+  }
   const opts = {
-    browser: options.randomizeProfile ? _nextImpitProfile() : 'chrome124',
-    timeout: Number(options.timeout) || 20000,
+    timeout,
     followRedirects: false,
   };
+  if (impersonateProfile) opts.browser = impersonateProfile;
   // ponytail: pass full credentials to proxy client; redactUrl handles logging
   if (options.proxy) opts.proxyUrl = options.proxy;
   // SEC-AUDIT: DNS rebinding TOCTOU — impit resolves DNS independently.
@@ -408,7 +449,7 @@ async function _fetchUltraLightImpl(url, options = {}) {
       throw _wrapTransportError(err);
     }
     if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
-      const timeout = Number(options.timeout) || 20000;
+      const timeout = Number(options.timeout) || HTTP_ULTRALIGHT_TIMEOUT_MS;
       throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
         cause: err,
       });
@@ -442,7 +483,7 @@ async function _fetchUltraLightImpl(url, options = {}) {
     return body;
   } catch (err) {
     if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
-      const timeout = Number(options.timeout) || 20000;
+      const timeout = Number(options.timeout) || HTTP_ULTRALIGHT_TIMEOUT_MS;
       throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
         cause: err,
       });
@@ -453,7 +494,7 @@ async function _fetchUltraLightImpl(url, options = {}) {
     // (found by the taxonomy family pin with a FLUSHED partial body, which the
     // old unflushed /hang-body route never reached).
     if (/source: TimedOut/.test(err?.message || '')) {
-      const timeout = Number(options.timeout) || 20000;
+      const timeout = Number(options.timeout) || HTTP_ULTRALIGHT_TIMEOUT_MS;
       throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
         cause: err,
       });
@@ -464,7 +505,9 @@ async function _fetchUltraLightImpl(url, options = {}) {
 
 // ─── Client Hints (Tier 1 only) ─────────────────────────────────────────────
 // ponytail: "Not(A:Brand" version must track Chrome — check every 6 months
+// For Firefox/Safari, Client Hints are not standard — we don't send them
 function deriveClientHints(ua) {
+  // Only Chrome/Edge send Client Hints — Firefox and Safari don't use them
   if (!ua.includes('Chrome') || ua.includes('Edg/')) return {};
   const chromeMatch = ua.match(/Chrome\/(\d+)/);
   if (!chromeMatch) return {};
@@ -577,14 +620,44 @@ export function fetchLight(url, options = {}) {
 /** Internal implementation — called with or without proxy for fallback. */
 async function _fetchLightImpl(url, options = {}) {
   const hostname = new URL(url).hostname;
+  // TLS Impersonation (Task 1): for native fetch, apply TLS fingerprint via undici Agent
+  // Note: full TLS impersonation requires Node 22+ with custom TLS context; for now
+  // we apply matching Client Hints headers. impit (Tier 0) provides full fingerprint.
+  // Select UA based on impersonate profile
+  let ua;
+  if (options.impersonate && options.impersonate !== 'auto') {
+    const profile = options.impersonate;
+    // Map impersonate profile to appropriate UA
+    if (profile.startsWith('firefox')) {
+      // Use a Firefox UA for firefox profiles
+      const firefoxUas = [
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0',
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:128.0) Gecko/20100101 Firefox/128.0',
+        'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0',
+      ];
+      ua = firefoxUas[Math.floor(Math.random() * firefoxUas.length)];
+    } else if (profile.startsWith('safari') || profile === 'ios') {
+      // Use Safari UA for safari/ios profiles
+      const safariUas = [
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15',
+        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15',
+      ];
+      ua = safariUas[Math.floor(Math.random() * safariUas.length)];
+    } else {
+      // Default to Chrome UA for chrome profiles - filter to Chrome UAs only
+      const chromeUas = UAS.filter((u) => u.includes('Chrome') && !u.includes('Edg/'));
+      const randomChromeUa = chromeUas[Math.floor(Math.random() * chromeUas.length)];
+      ua = options.noRotateUA ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomChromeUa);
+    }
+  } else {
+    ua = options.noRotateUA ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomUA());
+  }
   // SEC-AUDIT: per-request cookie jar isolation — prevents cross-user leakage in server mode.
   // Server mode: each request gets its own jar via options._jar (set by serve-handlers).
   // CLI mode: options._jar is undefined → falls back to process-global _cookieJar.
   if (!options._jar && COOKIE_JAR_ENABLED) options._jar = _cookieJar;
   const jar = options._jar;
   await throttleRequest(hostname, options?.skipThrottle);
-
-  const ua = options.noRotateUA ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomUA());
   const baseHeaders = {
     'User-Agent': ua,
     Accept: 'text/markdown, text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
@@ -596,10 +669,13 @@ async function _fetchLightImpl(url, options = {}) {
   const storedCookies = getCookies(hostname, jar);
   if (storedCookies) baseHeaders['Cookie'] = storedCookies;
 
+  const timeout = Number(options.timeout) || HTTP_LIGHT_TIMEOUT_MS;
   const fetchOpts = {
     headers: { ...baseHeaders, ...options.customHeaders },
-    signal: AbortSignal.timeout(Number(options.timeout) || 15000),
+    signal: AbortSignal.timeout(timeout),
     redirect: 'manual',
+    // Performance: enable keepalive for connection reuse (Task 2)
+    keepalive: true,
   };
   if (options.proxy && ProxyAgent) fetchOpts.dispatcher = _getProxyAgent(options.proxy);
 
@@ -608,11 +684,15 @@ async function _fetchLightImpl(url, options = {}) {
   // Proxy path: ProxyAgent handles its own DNS — pinning applies to direct-connect only.
   // ponytail: impit path (tier 0) has no custom-resolver API — residual rebinding window
   // accepted (removing impit = perf regression; pinning everything = dropping tier 0).
+  // Performance (Task 2): use shared undici Agent for connection reuse when no proxy.
   const _buildDispatcher = async (u) => {
     if (fetchOpts.dispatcher instanceof ProxyAgent) return fetchOpts.dispatcher;
     const pin = await resolveAndPin(u);
     if (!pin.ok) throw new PagehaulError(SSRF_BLOCKED, `URL blocked by SSRF — ${redactUrl(u)}`);
-    if (!pin.ip) return undefined; // bypass → no pin → default dispatcher
+    if (!pin.ip) {
+      // No pinning needed — use shared agent for connection reuse
+      return _getUndiciAgent();
+    }
     const ip = pin.ip;
     const family = pin.family;
     return new Agent({
@@ -629,8 +709,15 @@ async function _fetchLightImpl(url, options = {}) {
     response = await followRedirects(url, async (u) => {
       // why: close previous dispatcher to release connection pool before reassigning.
       // ProxyAgent handles its own DNS — only close custom Agent instances.
+      // Don't close the shared undici Agent — it's meant to be reused across requests.
       const prev = fetchOpts.dispatcher;
-      if (prev && typeof prev.close === 'function' && !(prev.constructor?.name === 'ProxyAgent')) {
+      const sharedAgent = _getUndiciAgent();
+      if (
+        prev &&
+        typeof prev.close === 'function' &&
+        !(prev.constructor?.name === 'ProxyAgent') &&
+        prev !== sharedAgent
+      ) {
         prev.close();
       }
       fetchOpts.dispatcher = await _buildDispatcher(u);
@@ -638,7 +725,7 @@ async function _fetchLightImpl(url, options = {}) {
     });
   } catch (err) {
     if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
-      const timeout = Number(options.timeout) || 15000;
+      const timeout = Number(options.timeout) || HTTP_LIGHT_TIMEOUT_MS;
       throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
         cause: err,
       });
@@ -647,8 +734,16 @@ async function _fetchLightImpl(url, options = {}) {
   } finally {
     // SECURITY: close pinned Agent — undici Agent holds keep-alive sockets;
     // per-fetch Agents without close() leak fds across long crawl/server lifetime.
+    // BUT: don't close the shared undici Agent (_getUndiciAgent) - it's meant to be reused.
+    // Also don't close if it's the same agent we started with (in case of redirects).
     const d = fetchOpts.dispatcher;
-    if (d && typeof d.close === 'function' && !(d.constructor?.name === 'ProxyAgent')) {
+    const sharedAgent = _getUndiciAgent();
+    if (
+      d &&
+      typeof d.close === 'function' &&
+      !(d.constructor?.name === 'ProxyAgent') &&
+      d !== sharedAgent
+    ) {
       d.close();
     }
   }
@@ -661,7 +756,7 @@ async function _fetchLightImpl(url, options = {}) {
     text = await _readBodyWithLimit(response);
   } catch (err) {
     if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
-      const timeout = Number(options.timeout) || 15000;
+      const timeout = Number(options.timeout) || HTTP_LIGHT_TIMEOUT_MS;
       throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
         cause: err,
       });
@@ -728,7 +823,7 @@ export async function fetchRaw(url, options = {}) {
       // TIMEOUT_ERROR) keeps the taxonomy honest; its default suggestion already
       // matches this case, so no override.
       if (err?.cause?.code === 'ENOTFOUND' || err?.cause?.code === 'EAI_AGAIN') {
-        throw new PagehaulError(DNS_LOOKUP_FAILED, `DNS lookup failed — ${new URL(url).hostname}`, {
+        throw new PagehaulError(DNS_LOOKUP_FAILED, `DNS lookup failed — ${redactUrl(url)}`, {
           cause: err,
         });
       }
