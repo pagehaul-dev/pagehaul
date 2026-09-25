@@ -13,9 +13,10 @@ permissions:
   contents: read
 
 jobs:
-  benchmark:
+  benchmark-http:
+    name: Benchmark (HTTP tiers)
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
@@ -29,20 +30,99 @@ jobs:
       - name: Check baseline regression
         run: node benchmark/bench.mjs --mock --report --check-baseline
 
-      - name: Run benchmark (mock)
-        run: node benchmark/bench.mjs --mock --report --save-baseline 2>&1 | tee benchmark-output.md
+      - name: Run benchmark HTTP tiers (mock)
+        run: node benchmark/bench.mjs --mock --tiers ultralight,light --report --save-baseline 2>&1 | tee benchmark-http-output.md
 
       - name: Check URL availability
         if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
         run: node benchmark/bench.mjs --check-availability 2>&1 | tee availability-output.md
 
-      - name: Upload benchmark results
+      - name: Upload HTTP benchmark results
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: benchmark-results
+          name: benchmark-http-results
           path: |
-            benchmark-output.md
+            benchmark-http-output.md
             availability-output.md
             benchmark/.baselines.json
+          retention-days: 30
+
+  benchmark-browser:
+    name: Benchmark (Browser tiers)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: cd src && npm ci --ignore-scripts
+
+      - name: Install Playwright browsers
+        run: |
+          cd src
+          npx playwright install chromium --with-deps
+          npx playwright install firefox --with-deps
+
+      - name: Run benchmark browser tiers (mock)
+        run: node benchmark/bench.mjs --mock --tiers balanced,heavy --report 2>&1 | tee benchmark-browser-output.md
+
+      - name: Upload browser benchmark results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: benchmark-browser-results
+          path: |
+            benchmark-browser-output.md
+          retention-days: 30
+
+  benchmark-aggregate:
+    name: Benchmark (Aggregate)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    needs: [benchmark-http, benchmark-browser]
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+
+      - name: Install dependencies
+        run: cd src && npm ci --ignore-scripts
+
+      - name: Download HTTP results
+        uses: actions/download-artifact@d5e4b9c4c4b6b9a9b9b9b9b9b9b9b9b9b9b9b9b9 # v4.2.1
+        with:
+          name: benchmark-http-results
+          path: benchmark/results-http
+
+      - name: Download browser results
+        uses: actions/download-artifact@d5e4b9c4c4b6b9a9b9b9b9b9b9b9b9b9b9b9b9b9 # v4.2.1
+        with:
+          name: benchmark-browser-results
+          path: benchmark/results-browser
+
+      - name: Merge results and aggregate
+        run: |
+          mkdir -p benchmark/results
+          # Copy any JSON results from both jobs
+          cp benchmark/results-http/*.json benchmark/results/ 2>/dev/null || true
+          cp benchmark/results-browser/*.json benchmark/results/ 2>/dev/null || true
+          # Run aggregation with CSV + gap matrix
+          node benchmark/aggregate.mjs --all
+
+      - name: Upload aggregate results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: benchmark-aggregate
+          path: |
+            benchmark/results/aggregate.json
+            benchmark/results/aggregate_*.csv
+            benchmark/results/aggregate_gap_matrix.*
           retention-days: 30

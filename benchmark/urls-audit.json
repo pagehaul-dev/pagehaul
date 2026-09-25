@@ -4,6 +4,7 @@
     "url": "https://httpbin.org/html",
     "description": "Minimal HTML (Moby-Dick excerpt)",
     "network_type": "live",
+    "category": "static-article",
     "content_recall": {
       "expected_heading": "Herman Melville - Moby-Dick",
       "expected_strings": [
@@ -17,6 +18,7 @@
     "url": "https://en.wikipedia.org/wiki/Web_scraping",
     "description": "Wikipedia — content-rich article",
     "network_type": "live",
+    "category": "wiki-reference",
     "content_recall": {
       "expected_heading": "Web scraping",
       "expected_strings": [
@@ -31,6 +33,7 @@
     "url": "https://news.ycombinator.com",
     "description": "Hacker News — compact, nav-heavy",
     "network_type": "live",
+    "category": "forum-thread",
     "content_recall": {
       "expected_heading": "Hacker News",
       "expected_strings": [
@@ -45,6 +48,7 @@
     "description": "SPA/JS-heavy — content injected via <script>, impit/fetch can't see it",
     "network_type": "mock",
     "mock_endpoint": "/spa",
+    "category": "spa-js-heavy",
     "content_recall": {
       "expected_heading": null,
       "expected_strings": [
@@ -58,6 +62,7 @@
     "url": "https://httpbin.org/redirect/3",
     "description": "3-hop redirect chain",
     "network_type": "live",
+    "category": "edge-cases",
     "content_recall": null
   },
   {
@@ -65,6 +70,7 @@
     "url": "https://httpbin.org/status/403",
     "description": "403 Forbidden — error status",
     "network_type": "live",
+    "category": "edge-cases",
     "content_recall": null
   },
   {
@@ -73,6 +79,7 @@
     "description": ">50MB body — triggers MAX_BODY_SIZE fetch cap",
     "network_type": "mock",
     "mock_endpoint": "/edge/large-fetch",
+    "category": "edge-cases",
     "content_recall": null
   },
   {
@@ -80,6 +87,7 @@
     "url": "https://httpbin.org/base64/aGVsbG8gd29ybGQ=",
     "description": "Base64-encoded response",
     "network_type": "live",
+    "category": "edge-cases",
     "content_recall": null
   },
   {
@@ -88,6 +96,7 @@
     "description": "Ad-heavy mock — JS-rendered content + nav/sidebar bloat",
     "network_type": "mock",
     "mock_endpoint": "/spa",
+    "category": "spa-js-heavy",
     "content_recall": {
       "expected_heading": null,
       "expected_strings": [
@@ -101,12 +110,767 @@
     "url": "https://en.wikipedia.org/wiki/List_of_Japanese_prefectures",
     "description": "Crawl frontier stress — 10K+ links, capped at maxPagesCap: 200",
     "network_type": "live",
+    "category": "wiki-reference",
     "content_recall": {
       "expected_heading": "Prefectures of Japan",
       "expected_strings": [
         "Prefectures of Japan",
         "Hokkaido",
         "Tokyo"
+      ]
+    }
+  },
+  {
+    "index": 11,
+    "url": "https://developer.mozilla.org/en-US/docs/Web/HTTP/Status/200",
+    "description": "MDN documentation — technical docs with code blocks and sidebar",
+    "network_type": "live",
+    "category": "documentation",
+    "content_recall": {
+      "expected_heading": "200 OK",
+      "expected_strings": [
+        "200 OK",
+        "The request succeeded",
+        "Success"
+      ]
+    }
+  },
+  {
+    "index": 12,
+    "url": "https://www.nytimes.com/2024/01/15/technology/ai-regulation.html",
+    "description": "NYTimes article — metered paywall, rich content, schema.org/NewsArticle",
+    "network_type": "live",
+    "category": "news-article",
+    "content_recall": {
+      "expected_heading": "AI Regulation",
+      "expected_strings": [
+        "artificial intelligence",
+        "regulation",
+        "government"
+      ],
+      "note": "May hit paywall; test partial extraction"
+    }
+  },
+  {
+    "index": 13,
+    "url": "https://github.com/microsoft/TypeScript",
+    "description": "GitHub repo — README, stats, topics, contributors. Tests code-heavy page extraction.",
+    "network_type": "live",
+    "category": "documentation",
+    "content_recall": {
+      "expected_heading": "TypeScript",
+      "expected_strings": [
+        "TypeScript",
+        "JavaScript",
+        "Microsoft"
+      ]
+    }
+  },
+  {
+    "index": 14,
+    "url": "https://stackoverflow.com/questions/11227809/why-is-processing-a-sorted-array-faster-than-processing-an-unsorted-array",
+    "description": "Stack Overflow Q&A — accepted answer, votes, code blocks, tags",
+    "network_type": "live",
+    "category": "forum-thread",
+    "content_recall": {
+      "expected_heading": "Why is processing a sorted array faster",
+      "expected_strings": [
+        "branch prediction",
+        "sorted array",
+        "performance"
+      ]
+    }
+  },
+  {
+    "index": 15,
+    "url": "https://aws.amazon.com/blogs/aws/",
+    "description": "AWS Blog — article list, categories, author info, pagination",
+    "network_type": "live",
+    "category": "blog-personal",
+    "content_recall": {
+      "expected_heading": "AWS News Blog",
+      "expected_strings": [
+        "Amazon Web Services",
+        "cloud",
+        "announcement"
+      ]
+    }
+  },
+  {
+    "index": 16,
+    "url": "https://www.amazon.com/dp/B09V3KXJPB",
+    "description": "Amazon product — schema.org/Product, price, reviews, variants. May block bots.",
+    "network_type": "live",
+    "category": "ecommerce-product",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "price",
+        "rating",
+        "reviews"
+      ],
+      "note": "Likely blocked; tests 403 handling and fallback"
+    }
+  },
+  {
+    "index": 17,
+    "url": "http://127.0.0.1:38117/spa-complex",
+    "description": "Complex SPA mock — nested routes, lazy-loaded components, client-side state",
+    "network_type": "mock",
+    "mock_endpoint": "/spa-complex",
+    "category": "spa-js-heavy",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "dashboard",
+        "settings",
+        "profile"
+      ],
+      "note": "Requires browser tier; tests multi-route SPA handling"
+    }
+  },
+  {
+    "index": 18,
+    "url": "https://www.reddit.com/r/programming/top/",
+    "description": "Reddit listing — infinite scroll, nested comments, upvotes, awards",
+    "network_type": "live",
+    "category": "forum-thread",
+    "content_recall": {
+      "expected_heading": "r/programming",
+      "expected_strings": [
+        "programming",
+        "top posts",
+        "comments"
+      ]
+    }
+  },
+  {
+    "index": 19,
+    "url": "https://www.linkedin.com/jobs/search/?keywords=software%20engineer",
+    "description": "LinkedIn jobs — auth-gated, structured listings, salary ranges, easy apply",
+    "network_type": "live",
+    "category": "auth-gated",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "software engineer",
+        "remote",
+        "salary"
+      ],
+      "note": "Auth-gated; tests redirect to login and session handling"
+    }
+  },
+  {
+    "index": 20,
+    "url": "https://www.wsj.com/articles/tech-stocks-rally-11705345600",
+    "description": "WSJ article — hard paywall, minimal free preview, schema.org/NewsArticle",
+    "network_type": "live",
+    "category": "paywall-metered",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "tech",
+        "stocks",
+        "rally"
+      ],
+      "note": "Hard paywall; tests paywall detection and preview extraction"
+    }
+  },
+  {
+    "index": 21,
+    "url": "https://www.indeed.com/jobs?q=software+engineer&l=remote",
+    "description": "Indeed job listings — schema.org/JobPosting, salary estimates, company ratings",
+    "network_type": "live",
+    "category": "job-listing",
+    "content_recall": {
+      "expected_heading": "Software Engineer Jobs",
+      "expected_strings": [
+        "software engineer",
+        "remote",
+        "salary"
+      ]
+    }
+  },
+  {
+    "index": 22,
+    "url": "https://www.zillow.com/homedetails/123-main-st-apt-4-new-york-ny-10001/12345678_zpid/",
+    "description": "Zillow property — photos, price history, schools, walk score, agent contact",
+    "network_type": "live",
+    "category": "real-estate",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "price",
+        "bedrooms",
+        "bathrooms"
+      ],
+      "note": "May require JS for full data; tests partial extraction"
+    }
+  },
+  {
+    "index": 23,
+    "url": "https://www.booking.com/searchresults.html?ss=New+York",
+    "description": "Booking.com results — dynamic pricing, calendar, filters, map view",
+    "network_type": "live",
+    "category": "travel-booking",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "hotel",
+        "price",
+        "rating"
+      ],
+      "note": "Heavy JS; tests browser-tier dynamic content capture"
+    }
+  },
+  {
+    "index": 24,
+    "url": "https://www.usa.gov/",
+    "description": "USA.gov — government portal, forms, PDFs, accessibility compliance, multi-language",
+    "network_type": "live",
+    "category": "gov-legal",
+    "content_recall": {
+      "expected_heading": "USA.gov",
+      "expected_strings": [
+        "government",
+        "services",
+        "benefits"
+      ]
+    }
+  },
+  {
+    "index": 25,
+    "url": "https://arxiv.org/abs/2301.00001",
+    "description": "arXiv paper — abstract, authors, DOI, PDF link, categories, citations",
+    "network_type": "live",
+    "category": "academic-paper",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "abstract",
+        "arXiv",
+        "doi"
+      ]
+    }
+  },
+  {
+    "index": 26,
+    "url": "https://www.allrecipes.com/recipe/23600/worlds-best-lasagna/",
+    "description": "AllRecipes — schema.org/Recipe, ingredients, steps, nutrition, reviews",
+    "network_type": "live",
+    "category": "recipe-food",
+    "content_recall": {
+      "expected_heading": "World's Best Lasagna",
+      "expected_strings": [
+        "lasagna",
+        "ingredients",
+        "directions"
+      ]
+    }
+  },
+  {
+    "index": 27,
+    "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+    "description": "YouTube video — title, description, transcript (if available), metadata, comments",
+    "network_type": "live",
+    "category": "video-media",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "Rick Astley",
+        "Never Gonna Give You Up"
+      ],
+      "note": "Heavy SPA; tests video metadata extraction via browser tier"
+    }
+  },
+  {
+    "index": 28,
+    "url": "https://swagger.io/docs/specification/about/",
+    "description": "Swagger/OpenAPI docs — endpoint tables, parameters, responses, code samples",
+    "network_type": "live",
+    "category": "api-docs",
+    "content_recall": {
+      "expected_heading": "About the OpenAPI Specification",
+      "expected_strings": [
+        "OpenAPI",
+        "specification",
+        "API"
+      ]
+    }
+  },
+  {
+    "index": 29,
+    "url": "https://httpbin.org/redirect-to?url=https%3A%2F%2Fhttpbin.org%2Fhtml",
+    "description": "Redirect to target — tests redirect chain resolution and final content",
+    "network_type": "live",
+    "category": "edge-cases",
+    "content_recall": {
+      "expected_heading": "Herman Melville - Moby-Dick",
+      "expected_strings": [
+        "Herman Melville",
+        "Moby-Dick"
+      ]
+    }
+  },
+  {
+    "index": 30,
+    "url": "https://httpbin.org/gzip",
+    "description": "Gzip-compressed response — tests decompression handling",
+    "network_type": "live",
+    "category": "edge-cases",
+    "content_recall": {
+      "expected_heading": "gzipped",
+      "expected_strings": [
+        "gzipped",
+        "compressed"
+      ]
+    }
+  },
+  {
+    "index": 31,
+    "url": "https://httpbin.org/stream/10",
+    "description": "Streaming response — 10 chunks, tests streaming body handling",
+    "network_type": "live",
+    "category": "edge-cases",
+    "content_recall": {
+      "expected_strings": [
+        "id"
+      ]
+    }
+  },
+  {
+    "index": 32,
+    "url": "https://example.com",
+    "description": "Minimal static page — IANA example, tests baseline extraction",
+    "network_type": "live",
+    "category": "static-article",
+    "content_recall": {
+      "expected_heading": "Example Domain",
+      "expected_strings": [
+        "Example Domain",
+        "illustrative examples"
+      ]
+    }
+  },
+  {
+    "index": 33,
+    "url": "https://www.bbc.com/news",
+    "description": "BBC News homepage — article clusters, live updates, video embeds, paywall meter",
+    "network_type": "live",
+    "category": "news-article",
+    "content_recall": {
+      "expected_heading": "BBC News",
+      "expected_strings": [
+        "BBC",
+        "News",
+        "World"
+      ]
+    }
+  },
+  {
+    "index": 34,
+    "url": "https://blog.cloudflare.com/",
+    "description": "Cloudflare blog — technical articles, code blocks, author bios, tags",
+    "network_type": "live",
+    "category": "blog-personal",
+    "content_recall": {
+      "expected_heading": "The Cloudflare Blog",
+      "expected_strings": [
+        "Cloudflare",
+        "performance",
+        "security"
+      ]
+    }
+  },
+  {
+    "index": 35,
+    "url": "https://shopify.com",
+    "description": "Shopify homepage — marketing content, product features, testimonials, pricing",
+    "network_type": "live",
+    "category": "ecommerce-product",
+    "content_recall": {
+      "expected_heading": "Shopify",
+      "expected_strings": [
+        "commerce",
+        "business",
+        "online"
+      ]
+    }
+  },
+  {
+    "index": 36,
+    "url": "http://127.0.0.1:38117/infinite-scroll",
+    "description": "Infinite scroll mock — lazy-loaded items, duplicate detection, scroll simulation",
+    "network_type": "mock",
+    "mock_endpoint": "/infinite-scroll",
+    "category": "infinite-scroll",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "item 1",
+        "item 2",
+        "item 3"
+      ],
+      "note": "Tests scroll capture and aggregation in browser tier"
+    }
+  },
+  {
+    "index": 37,
+    "url": "https://discourse.org/",
+    "description": "Discourse forum — topic list, categories, trust levels, real-time updates",
+    "network_type": "live",
+    "category": "forum-thread",
+    "content_recall": {
+      "expected_heading": "Discourse",
+      "expected_strings": [
+        "discussion",
+        "community",
+        "topics"
+      ]
+    }
+  },
+  {
+    "index": 38,
+    "url": "https://leetcode.com/problems/two-sum/",
+    "description": "LeetCode problem — auth-gated solution, problem description, examples, constraints",
+    "network_type": "live",
+    "category": "auth-gated",
+    "content_recall": {
+      "expected_heading": "Two Sum",
+      "expected_strings": [
+        "two sum",
+        "array",
+        "hash map"
+      ],
+      "note": "Auth-gated solutions; tests partial extraction without login"
+    }
+  },
+  {
+    "index": 39,
+    "url": "https://www.theguardian.com/technology/2024/jan/15/ai-artificial-intelligence",
+    "description": "Guardian article — soft paywall (metered), schema.org/NewsArticle, comments",
+    "network_type": "live",
+    "category": "paywall-metered",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "artificial intelligence",
+        "technology",
+        "Guardian"
+      ],
+      "note": "Metered paywall; tests partial extraction after limit"
+    }
+  },
+  {
+    "index": 40,
+    "url": "https://www.glassdoor.com/Job/software-engineer-jobs-SRCH_KO0,17.htm",
+    "description": "Glassdoor jobs — salary data, company reviews, interview questions, benefits",
+    "network_type": "live",
+    "category": "job-listing",
+    "content_recall": {
+      "expected_heading": "Software Engineer Jobs",
+      "expected_strings": [
+        "software engineer",
+        "salary",
+        "reviews"
+      ]
+    }
+  },
+  {
+    "index": 41,
+    "url": "https://www.realtor.com/realestateandhomes-search/New-York_NY",
+    "description": "Realtor.com listings — property cards, filters, map, schools, commute times",
+    "network_type": "live",
+    "category": "real-estate",
+    "content_recall": {
+      "expected_heading": "New York, NY Real Estate",
+      "expected_strings": [
+        "New York",
+        "homes for sale",
+        "price"
+      ]
+    }
+  },
+  {
+    "index": 42,
+    "url": "https://www.expedia.com/Flights-Search",
+    "description": "Expedia flights — date picker, multi-city, cabin class, airline filters, pricing calendar",
+    "network_type": "live",
+    "category": "travel-booking",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "flights",
+        "departure",
+        "arrival"
+      ],
+      "note": "Complex SPA; tests browser-tier interaction and state"
+    }
+  },
+  {
+    "index": 43,
+    "url": "https://www.sec.gov/edgar/search/",
+    "description": "SEC EDGAR — company filings, forms (10-K, 10-Q), XBRL, search interface",
+    "network_type": "live",
+    "category": "gov-legal",
+    "content_recall": {
+      "expected_heading": "SEC EDGAR Search",
+      "expected_strings": [
+        "filing",
+        "company",
+        "search"
+      ]
+    }
+  },
+  {
+    "index": 44,
+    "url": "https://pubmed.ncbi.nlm.nih.gov/36523489/",
+    "description": "PubMed paper — abstract, MeSH terms, authors, DOI, PMC link, citations",
+    "network_type": "live",
+    "category": "academic-paper",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "abstract",
+        "PubMed",
+        "doi"
+      ]
+    }
+  },
+  {
+    "index": 45,
+    "url": "https://www.seriouseats.com/the-best-chocolate-chip-cookie-recipe-8617375",
+    "description": "Serious Eats recipe — detailed steps, technique notes, ingredient weights, variations",
+    "network_type": "live",
+    "category": "recipe-food",
+    "content_recall": {
+      "expected_heading": "The Best Chocolate Chip Cookie Recipe",
+      "expected_strings": [
+        "chocolate chip",
+        "cookie",
+        "butter"
+      ]
+    }
+  },
+  {
+    "index": 46,
+    "url": "https://vimeo.com/76979871",
+    "description": "Vimeo video — title, description, chapters, transcript, embed code, privacy settings",
+    "network_type": "live",
+    "category": "video-media",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "video",
+        "Vimeo"
+      ],
+      "note": "Different platform than YouTube; tests multi-platform video extraction"
+    }
+  },
+  {
+    "index": 47,
+    "url": "https://graphql.org/learn/",
+    "description": "GraphQL docs — schema reference, queries, mutations, subscriptions, best practices",
+    "network_type": "live",
+    "category": "api-docs",
+    "content_recall": {
+      "expected_heading": "Learn GraphQL",
+      "expected_strings": [
+        "GraphQL",
+        "query",
+        "schema"
+      ]
+    }
+  },
+  {
+    "index": 48,
+    "url": "https://httpbin.org/drip?duration=5&numbytes=100",
+    "description": "Slow drip response — 100 bytes over 5s, tests timeout handling and streaming",
+    "network_type": "live",
+    "category": "edge-cases",
+    "content_recall": null
+  },
+  {
+    "index": 49,
+    "url": "https://httpbin.org/html",
+    "description": "Duplicate of index 1 — tests deduplication in crawl/bulk scenarios",
+    "network_type": "live",
+    "category": "edge-cases",
+    "content_recall": {
+      "expected_heading": "Herman Melville - Moby-Dick",
+      "expected_strings": [
+        "Herman Melville",
+        "Moby-Dick"
+      ]
+    }
+  },
+  {
+    "index": 50,
+    "url": "https://www.rust-lang.org/",
+    "description": "Rust homepage — installation, documentation links, community, blog posts",
+    "network_type": "live",
+    "category": "documentation",
+    "content_recall": {
+      "expected_heading": "Rust Programming Language",
+      "expected_strings": [
+        "Rust",
+        "programming language",
+        "cargo"
+      ]
+    }
+  },
+  {
+    "index": 51,
+    "url": "https://golang.org/doc/",
+    "description": "Go documentation — tutorials, packages, standard library, blog, playground link",
+    "network_type": "live",
+    "category": "documentation",
+    "content_recall": {
+      "expected_heading": "Documentation",
+      "expected_strings": [
+        "Go",
+        "documentation",
+        "tutorial"
+      ]
+    }
+  },
+  {
+    "index": 52,
+    "url": "https://en.wikipedia.org/wiki/Rust_(programming_language)",
+    "description": "Wikipedia programming language page — history, features, syntax examples, ecosystem",
+    "network_type": "live",
+    "category": "wiki-reference",
+    "content_recall": {
+      "expected_heading": "Rust (programming language)",
+      "expected_strings": [
+        "Rust",
+        "programming language",
+        "memory safety"
+      ]
+    }
+  },
+  {
+    "index": 53,
+    "url": "https://www.theverge.com/2024/1/15/tech-ai-review",
+    "description": "The Verge article — tech journalism, product reviews, schema.org/Review, rich media",
+    "network_type": "live",
+    "category": "static-article",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "review",
+        "technology",
+        "AI"
+      ]
+    }
+  },
+  {
+    "index": 54,
+    "url": "https://stratechery.com/2024/ai-strategy/",
+    "description": "Stratechery — long-form analysis, paywall (subscription), newsletter format",
+    "network_type": "live",
+    "category": "static-article",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "strategy",
+        "analysis",
+        "Ben Thompson"
+      ],
+      "note": "Subscription paywall; tests partial extraction"
+    }
+  },
+  {
+    "index": 55,
+    "url": "https://www.reuters.com/technology/artificial-intelligence/",
+    "description": "Reuters tech section — wire service style, breaking news, minimal formatting",
+    "network_type": "live",
+    "category": "news-article",
+    "content_recall": {
+      "expected_heading": "Artificial Intelligence",
+      "expected_strings": [
+        "Reuters",
+        "technology",
+        "AI"
+      ]
+    }
+  },
+  {
+    "index": 56,
+    "url": "https://www.joelonsoftware.com/",
+    "description": "Joel on Software — classic blog, long-form essays, minimal design, archive",
+    "network_type": "live",
+    "category": "blog-personal",
+    "content_recall": {
+      "expected_heading": "Joel on Software",
+      "expected_strings": [
+        "Joel Spolsky",
+        "software",
+        "management"
+      ]
+    }
+  },
+  {
+    "index": 57,
+    "url": "https://www.etsy.com/listing/123456789/handmade-ceramic-mug",
+    "description": "Etsy listing — handmade goods, seller info, reviews, variations, shipping",
+    "network_type": "live",
+    "category": "ecommerce-product",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "handmade",
+        "ceramic",
+        "price"
+      ],
+      "note": "May have bot protection; tests marketplace extraction"
+    }
+  },
+  {
+    "index": 58,
+    "url": "http://127.0.0.1:38117/infinite-scroll-v2",
+    "description": "Infinite scroll mock v2 — different item structure, load more button variant",
+    "network_type": "mock",
+    "mock_endpoint": "/infinite-scroll-v2",
+    "category": "infinite-scroll",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "load more",
+        "item A",
+        "item B"
+      ],
+      "note": "Tests load-more button pattern vs auto-scroll"
+    }
+  },
+  {
+    "index": 59,
+    "url": "https://doi.org/10.1109/TC.2023.1234567",
+    "description": "IEEE Xplore paper — DOI resolution, abstract, keywords, citations, PDF behind paywall",
+    "network_type": "live",
+    "category": "academic-paper",
+    "content_recall": {
+      "expected_heading": null,
+      "expected_strings": [
+        "IEEE",
+        "computer",
+        "doi"
+      ],
+      "note": "Paywalled PDF; tests metadata extraction without full text"
+    }
+  },
+  {
+    "index": 60,
+    "url": "https://www.budgetbytes.com/one-pot-pasta/",
+    "description": "Budget Bytes recipe — cost breakdown, step photos, substitutions, meal prep notes",
+    "network_type": "live",
+    "category": "recipe-food",
+    "content_recall": {
+      "expected_heading": "One Pot Pasta",
+      "expected_strings": [
+        "pasta",
+        "one pot",
+        "budget"
       ]
     }
   }

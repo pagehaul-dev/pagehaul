@@ -4,9 +4,12 @@
  * Aggregation + Feature Matrix for pagehaul vs Competitor C audit.
  *
  * Reads all result JSONs from benchmark/results/, merges into unified
- * comparison tables, and writes benchmark/results/aggregate.json.
+ * comparison tables, and writes benchmark/results/aggregate.json + CSV exports.
  *
  * Usage: node benchmark/aggregate.mjs
+ *        node benchmark/aggregate.mjs --csv
+ *        node benchmark/aggregate.mjs --json
+ *        node benchmark/aggregate.mjs --gap-matrix
  */
 
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -15,6 +18,12 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const RESULTS_DIR = resolve(__dirname, "results");
+
+const CLI_ARGS = process.argv.slice(2);
+const EXPORT_CSV = CLI_ARGS.includes("--csv") || CLI_ARGS.includes("--all");
+const EXPORT_JSON = CLI_ARGS.includes("--json") || CLI_ARGS.includes("--all");
+const EXPORT_GAP_MATRIX =
+  CLI_ARGS.includes("--gap-matrix") || CLI_ARGS.includes("--all");
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
@@ -608,6 +617,561 @@ function cveVerification(results) {
   };
 }
 
+// ─── CSV Export ─────────────────────────────────────────────────────────────
+
+function escapeCsv(value) {
+  if (value === null || value === undefined) return "";
+  const str = String(value);
+  if (str.includes(",") || str.includes('"') || str.includes("\n")) {
+    return '"' + str.replace(/"/g, '""') + '"';
+  }
+  return str;
+}
+
+function writeCsv(filePath, headers, rows) {
+  const lines = [headers.join(",")];
+  for (const row of rows) {
+    lines.push(headers.map((h) => escapeCsv(row[h])).join(","));
+  }
+  writeFileSync(filePath, lines.join("\n"));
+  console.log(`  CSV: ${filePath} (${rows.length} rows)`);
+}
+
+function exportPhase1Csv(phase1) {
+  const rows = [];
+  for (const url of phase1) {
+    const row = {
+      url_index: url.url_index,
+      url: url.url,
+      network_type: url.network_type,
+    };
+    // Add pagehaul tiers
+    for (const tier of ["ultralight", "light", "balanced", "heavy", "auto"]) {
+      const data = url.tools?.pagehaul?.[tier] || {};
+      row[`pagehaul_${tier}_success`] = data.success ?? false;
+      row[`pagehaul_${tier}_wall_ms`] = data.wall_ms ?? "";
+      row[`pagehaul_${tier}_median_ms`] = data.median_ms ?? "";
+      row[`pagehaul_${tier}_chars`] = data.chars ?? "";
+      row[`pagehaul_${tier}_tokens_est`] = data.tokens_est ?? "";
+    }
+    // Add competitor modes
+    for (const mode of ["fetcher", "fetcher+stealth"]) {
+      const data = url.tools?.competitor?.[mode] || {};
+      row[`competitor_${mode}_success`] = data.success ?? false;
+      row[`competitor_${mode}_wall_ms`] = data.wall_ms ?? "";
+      row[`competitor_${mode}_median_ms`] = data.median_ms ?? "";
+      row[`competitor_${mode}_chars`] = data.chars ?? "";
+      row[`competitor_${mode}_tokens_est`] = data.tokens_est ?? "";
+    }
+    rows.push(row);
+  }
+
+  const headers = [
+    "url_index",
+    "url",
+    "network_type",
+    "pagehaul_ultralight_success",
+    "pagehaul_ultralight_wall_ms",
+    "pagehaul_ultralight_median_ms",
+    "pagehaul_ultralight_chars",
+    "pagehaul_ultralight_tokens_est",
+    "pagehaul_light_success",
+    "pagehaul_light_wall_ms",
+    "pagehaul_light_median_ms",
+    "pagehaul_light_chars",
+    "pagehaul_light_tokens_est",
+    "pagehaul_balanced_success",
+    "pagehaul_balanced_wall_ms",
+    "pagehaul_balanced_median_ms",
+    "pagehaul_balanced_chars",
+    "pagehaul_balanced_tokens_est",
+    "pagehaul_heavy_success",
+    "pagehaul_heavy_wall_ms",
+    "pagehaul_heavy_median_ms",
+    "pagehaul_heavy_chars",
+    "pagehaul_heavy_tokens_est",
+    "pagehaul_auto_success",
+    "pagehaul_auto_wall_ms",
+    "pagehaul_auto_median_ms",
+    "pagehaul_auto_chars",
+    "pagehaul_auto_tokens_est",
+    "competitor_fetcher_success",
+    "competitor_fetcher_wall_ms",
+    "competitor_fetcher_median_ms",
+    "competitor_fetcher_chars",
+    "competitor_fetcher_tokens_est",
+    "competitor_fetcher+stealth_success",
+    "competitor_fetcher+stealth_wall_ms",
+    "competitor_fetcher+stealth_median_ms",
+    "competitor_fetcher+stealth_chars",
+    "competitor_fetcher+stealth_tokens_est",
+  ];
+
+  writeCsv(resolve(RESULTS_DIR, "aggregate_phase1.csv"), headers, rows);
+}
+
+function exportEdgeCasesCsv(edgeCases) {
+  const rows = [];
+  for (const ec of edgeCases) {
+    const row = { edge_case: ec.edge_case };
+    for (const tool of Object.keys(ec.tools)) {
+      const data = ec.tools[tool];
+      row[`${tool}_success`] = data.success;
+      row[`${tool}_exit_code`] = data.exit_code;
+      row[`${tool}_wall_ms`] = data.wall_ms;
+      row[`${tool}_chars`] = data.chars;
+      row[`${tool}_error`] = data.error;
+      row[`${tool}_ssrf_note`] = data.ssrf_note;
+    }
+    rows.push(row);
+  }
+
+  const headers = [
+    "edge_case",
+    "pagehaul_success",
+    "pagehaul_exit_code",
+    "pagehaul_wall_ms",
+    "pagehaul_chars",
+    "pagehaul_error",
+    "pagehaul_ssrf_note",
+    "competitor_success",
+    "competitor_exit_code",
+    "competitor_wall_ms",
+    "competitor_chars",
+    "competitor_error",
+    "competitor_ssrf_note",
+  ];
+
+  writeCsv(resolve(RESULTS_DIR, "aggregate_edge_cases.csv"), headers, rows);
+}
+
+function exportCrawlCsv(crawl) {
+  const rows = crawl.map((r) => ({
+    tool: r.tool,
+    test: r.test,
+    description: r.description,
+    wall_ms: r.wall_ms,
+    chars: r.chars,
+    bytes: r.bytes,
+    tokens_est: r.tokens_est,
+    pages_crawled: r.pages_crawled,
+    total_html_bytes: r.total_html_bytes,
+    errors: r.errors ? JSON.stringify(r.errors) : "",
+    max_depth: r.max_depth,
+    sample_urls: r.sample_urls ? r.sample_urls.join(";") : "",
+    success: r.success,
+  }));
+
+  const headers = [
+    "tool",
+    "test",
+    "description",
+    "wall_ms",
+    "chars",
+    "bytes",
+    "tokens_est",
+    "pages_crawled",
+    "total_html_bytes",
+    "errors",
+    "max_depth",
+    "sample_urls",
+    "success",
+  ];
+
+  writeCsv(resolve(RESULTS_DIR, "aggregate_crawl.csv"), headers, rows);
+}
+
+function exportFormatsCsv(formats) {
+  const rows = formats.map((r) => ({
+    tool: r.tool,
+    format: r.format,
+    samples: r.samples,
+    chars_median: r.chars_median,
+    chars_mean: r.chars_mean,
+    wall_ms_median: r.wall_ms_median,
+    wall_ms_mean: r.wall_ms_mean,
+  }));
+
+  const headers = [
+    "tool",
+    "format",
+    "samples",
+    "chars_median",
+    "chars_mean",
+    "wall_ms_median",
+    "wall_ms_mean",
+  ];
+
+  writeCsv(resolve(RESULTS_DIR, "aggregate_formats.csv"), headers, rows);
+}
+
+function exportFeaturesCsv(features) {
+  const rows = features.map((f) => ({
+    feature: f.feature,
+    pagehaul: f.pagehaul,
+    competitor: f.competitor,
+    category: f.category,
+  }));
+
+  const headers = ["feature", "pagehaul", "competitor", "category"];
+
+  writeCsv(resolve(RESULTS_DIR, "aggregate_features.csv"), headers, rows);
+}
+
+function exportTimingProfilesCsv(profiles) {
+  const rows = [];
+  for (const [tool, nets] of Object.entries(profiles)) {
+    for (const [net, stats] of Object.entries(nets)) {
+      rows.push({
+        tool,
+        network_type: net,
+        count: stats.count,
+        median_ms: stats.median_ms,
+        mean_ms: stats.mean_ms,
+        min_ms: stats.min_ms,
+        max_ms: stats.max_ms,
+      });
+    }
+  }
+
+  const headers = [
+    "tool",
+    "network_type",
+    "count",
+    "median_ms",
+    "mean_ms",
+    "min_ms",
+    "max_ms",
+  ];
+
+  writeCsv(
+    resolve(RESULTS_DIR, "aggregate_timing_profiles.csv"),
+    headers,
+    rows,
+  );
+}
+
+function exportTokenAnalysisCsv(tokens) {
+  const rows = [];
+  for (const [tool, data] of Object.entries(tokens)) {
+    rows.push({
+      tool,
+      tokens_median: data.tokens.median,
+      tokens_mean: data.tokens.mean,
+      tokens_count: data.tokens.count,
+      chars_median: data.chars.median,
+      chars_mean: data.chars.mean,
+      chars_count: data.chars.count,
+      bytes_median: data.bytes.median,
+      bytes_mean: data.bytes.mean,
+      bytes_count: data.bytes.count,
+    });
+  }
+
+  const headers = [
+    "tool",
+    "tokens_median",
+    "tokens_mean",
+    "tokens_count",
+    "chars_median",
+    "chars_mean",
+    "chars_count",
+    "bytes_median",
+    "bytes_mean",
+    "bytes_count",
+  ];
+
+  writeCsv(resolve(RESULTS_DIR, "aggregate_token_analysis.csv"), headers, rows);
+}
+
+function exportResourceComparisonCsv(resources) {
+  const rows = [
+    {
+      tool: "pagehaul",
+      count: resources.pagehaul.count,
+      peak_rss_median_kb: resources.pagehaul.peak_rss_median_kb,
+      peak_rss_mean_kb: resources.pagehaul.peak_rss_mean_kb,
+    },
+    {
+      tool: "competitor",
+      count: resources.competitor.count,
+      peak_rss_median_kb: resources.competitor.peak_rss_median_kb,
+      peak_rss_mean_kb: resources.competitor.peak_rss_mean_kb,
+    },
+  ];
+
+  const headers = ["tool", "count", "peak_rss_median_kb", "peak_rss_mean_kb"];
+
+  writeCsv(
+    resolve(RESULTS_DIR, "aggregate_resource_comparison.csv"),
+    headers,
+    rows,
+  );
+}
+
+function exportCveCsv(cve) {
+  const rows = [
+    {
+      cve_id: cve.cve_id,
+      affected: cve.affected,
+      affected_range: cve.affected_range,
+      installed_version: cve.installed_version,
+      status: cve.status,
+      competitor_pin: cve.competitor_pin,
+      pagehaul_impact: cve.pagehaul_impact,
+      verification: cve.verification,
+    },
+  ];
+
+  const headers = [
+    "cve_id",
+    "affected",
+    "affected_range",
+    "installed_version",
+    "status",
+    "competitor_pin",
+    "pagehaul_impact",
+    "verification",
+  ];
+
+  writeCsv(resolve(RESULTS_DIR, "aggregate_cve.csv"), headers, rows);
+}
+
+// ─── Gap Matrix ─────────────────────────────────────────────────────────────
+
+function buildGapMatrix(phase1, edgeCases, crawl, formats, features) {
+  const gaps = [];
+
+  // Phase 1: Content recall gaps per URL
+  for (const url of phase1) {
+    const phAuto = url.tools?.pagehaul?.auto;
+    const compFetcher = url.tools?.competitor?.fetcher;
+
+    if (phAuto?.success && compFetcher?.success) {
+      const phChars = phAuto.chars || 0;
+      const compChars = compFetcher.chars || 0;
+      const diff = phChars - compChars;
+      const pct =
+        compChars > 0
+          ? Math.round(((phChars - compChars) / compChars) * 100)
+          : 0;
+
+      if (Math.abs(pct) > 10) {
+        // Significant gap
+        gaps.push({
+          category: "phase1_content_recall",
+          metric: "chars",
+          url_index: url.url_index,
+          url: url.url,
+          pagehaul: phChars,
+          competitor: compChars,
+          diff_chars: diff,
+          diff_pct: pct,
+          leader: diff > 0 ? "pagehaul" : "competitor",
+          severity: Math.abs(pct) > 50 ? "HIGH" : "MEDIUM",
+        });
+      }
+    }
+
+    // Speed gaps
+    if (phAuto?.median_ms && compFetcher?.median_ms) {
+      const phMs = phAuto.median_ms;
+      const compMs = compFetcher.median_ms;
+      const diffMs = phMs - compMs;
+      const pct = compMs > 0 ? Math.round((diffMs / compMs) * 100) : 0;
+
+      if (Math.abs(pct) > 20) {
+        gaps.push({
+          category: "phase1_speed",
+          metric: "median_ms",
+          url_index: url.url_index,
+          url: url.url,
+          pagehaul: phMs,
+          competitor: compMs,
+          diff_ms: diffMs,
+          diff_pct: pct,
+          leader: diffMs < 0 ? "pagehaul" : "competitor",
+          severity: Math.abs(pct) > 100 ? "HIGH" : "MEDIUM",
+        });
+      }
+    }
+  }
+
+  // Edge cases: SSRF gaps
+  for (const ec of edgeCases) {
+    const phSuccess = ec.tools?.pagehaul?.success;
+    const compSuccess = ec.tools?.competitor?.success;
+
+    if (phSuccess !== compSuccess) {
+      gaps.push({
+        category: "edge_case_ssrf",
+        metric: "success",
+        url_index: ec.edge_case,
+        url: ec.edge_desc || "",
+        pagehaul: phSuccess,
+        competitor: compSuccess,
+        diff:
+          phSuccess && !compSuccess
+            ? "pagehaul blocks, competitor allows"
+            : "competitor blocks, pagehaul allows",
+        leader: phSuccess ? "pagehaul" : "competitor",
+        severity: "CRITICAL",
+      });
+    }
+  }
+
+  // Crawl gaps
+  const phCrawl = crawl.filter((r) => r.tool === "pagehaul");
+  const compCrawl = crawl.filter((r) => r.tool === "competitor");
+
+  if (phCrawl.length && compCrawl.length) {
+    const phPages = phCrawl[0].pages_crawled || 0;
+    const compPages = compCrawl[0].pages_crawled || 0;
+
+    if (phPages !== compPages) {
+      gaps.push({
+        category: "crawl_pages",
+        metric: "pages_crawled",
+        url_index: "",
+        url: phCrawl[0].test,
+        pagehaul: phPages,
+        competitor: compPages,
+        diff: phPages - compPages,
+        leader: phPages > compPages ? "pagehaul" : "competitor",
+        severity: "MEDIUM",
+      });
+    }
+  }
+
+  // Format gaps
+  const phFormats = new Set(
+    formats.filter((f) => f.tool === "pagehaul").map((f) => f.format),
+  );
+  const compFormats = new Set(
+    formats.filter((f) => f.tool === "competitor").map((f) => f.format),
+  );
+
+  for (const fmt of ["json", "markdown", "html", "text", "citation"]) {
+    const phHas = phFormats.has(fmt);
+    const compHas = compFormats.has(fmt);
+
+    if (phHas !== compHas) {
+      gaps.push({
+        category: "format_support",
+        metric: "availability",
+        url_index: "",
+        url: fmt,
+        pagehaul: phHas,
+        competitor: compHas,
+        diff: phHas ? "pagehaul supports" : "competitor supports",
+        leader: phHas ? "pagehaul" : "competitor",
+        severity: phHas ? "LOW" : "MEDIUM",
+      });
+    }
+  }
+
+  // Feature matrix gaps
+  for (const f of features) {
+    const phHas =
+      f.pagehaul &&
+      !f.pagehaul.toLowerCase().includes("no") &&
+      !f.pagehaul.toLowerCase().includes("n/a");
+    const compHas =
+      f.competitor &&
+      !f.competitor.toLowerCase().includes("no") &&
+      !f.competitor.toLowerCase().includes("n/a");
+
+    if (phHas !== compHas) {
+      gaps.push({
+        category: "feature_gap",
+        metric: f.feature,
+        url_index: "",
+        url: f.category,
+        pagehaul: f.pagehaul,
+        competitor: f.competitor,
+        diff: phHas ? "pagehaul has" : "competitor has",
+        leader: phHas ? "pagehaul" : "competitor",
+        severity: phHas ? "LOW" : "MEDIUM",
+      });
+    }
+  }
+
+  return gaps;
+}
+
+function exportGapMatrixCsv(gaps) {
+  const rows = gaps.map((g) => ({
+    category: g.category,
+    metric: g.metric,
+    url_index: g.url_index,
+    url: g.url,
+    pagehaul: g.pagehaul,
+    competitor: g.competitor,
+    diff: g.diff,
+    diff_pct: g.diff_pct ?? g.diff,
+    leader: g.leader,
+    severity: g.severity,
+  }));
+
+  const headers = [
+    "category",
+    "metric",
+    "url_index",
+    "url",
+    "pagehaul",
+    "competitor",
+    "diff",
+    "diff_pct",
+    "leader",
+    "severity",
+  ];
+
+  writeCsv(resolve(RESULTS_DIR, "aggregate_gap_matrix.csv"), headers, rows);
+}
+
+function exportGapMatrixJson(gaps) {
+  const outPath = resolve(RESULTS_DIR, "aggregate_gap_matrix.json");
+  writeFileSync(outPath, JSON.stringify(gaps, null, 2));
+  console.log(`  JSON: ${outPath} (${gaps.length} gaps)`);
+}
+
+// ─── Export orchestration ───────────────────────────────────────────────────
+
+function runExports(aggregate) {
+  if (EXPORT_CSV) {
+    console.log("\nExporting CSV files...");
+    exportPhase1Csv(aggregate.phase1_url_matrix);
+    exportEdgeCasesCsv(aggregate.phase1_edge_cases);
+    exportCrawlCsv(aggregate.phase2_crawl);
+    exportFormatsCsv(aggregate.phase3_formats);
+    exportFeaturesCsv(aggregate.feature_matrix);
+    exportTimingProfilesCsv(aggregate.timing_profiles);
+    exportTokenAnalysisCsv(aggregate.token_analysis);
+    exportResourceComparisonCsv(aggregate.resource_comparison);
+    exportCveCsv(aggregate.cve_verification);
+  }
+
+  if (EXPORT_GAP_MATRIX) {
+    console.log("\nBuilding gap matrix...");
+    const gaps = buildGapMatrix(
+      aggregate.phase1_url_matrix,
+      aggregate.phase1_edge_cases,
+      aggregate.phase2_crawl,
+      aggregate.phase3_formats,
+      aggregate.feature_matrix,
+    );
+    exportGapMatrixCsv(gaps);
+    exportGapMatrixJson(gaps);
+
+    // Summary by severity
+    const summary = {};
+    for (const g of gaps) {
+      summary[g.severity] = (summary[g.severity] || 0) + 1;
+    }
+    console.log(`  Gap summary: ${JSON.stringify(summary)}`);
+  }
+}
+
 // ─── Main ──────────────────────────────────────────────────────────────────
 
 function main() {
@@ -677,6 +1241,9 @@ function main() {
   console.log(`  Crawl: ${crawl.length}`);
   console.log(`  Formats: ${formats.length}`);
   console.log(`  Features: ${features.length}`);
+
+  // Run exports if flags are set
+  runExports(aggregate);
 }
 
 main();
