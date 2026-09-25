@@ -238,7 +238,7 @@ test('rebaselineGolden: increments version and updates content', async () => {
 });
 
 test('rebaselineGolden: creates v1 when no existing golden', async () => {
-  const siteId = 'test-site-new-unique';
+  const siteId = 'test-site-brand-new-unique-' + Date.now();
   const tier = 'ultralight';
   const text = 'First version content';
 

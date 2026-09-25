@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: MIT
 
 import { createHash } from 'node:crypto';
-import { readFile, writeFile, mkdir } from 'node:fs/promises';
-import { resolve, dirname } from 'node:path';
+import { readFile, writeFile, mkdir, realpath } from 'node:fs/promises';
+import { resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const GOLDEN_DIR = resolve(__dirname, '../../benchmark/golden');
+
+const SITE_ID_PATTERN = /^[a-zA-Z0-9_-]+$/;
+const TIER_PATTERN = /^[a-zA-Z0-9_-]+$/;
 
 const STOP_WORDS = new Set([
   'the',
@@ -80,10 +83,8 @@ const STOP_WORDS = new Set([
 
 function tokenize(text) {
   if (!text || typeof text !== 'string') return [];
-  return (
-    text.toLowerCase().match(/\w+/g) ||
-    [].filter((token) => token.length > 1 && !STOP_WORDS.has(token))
-  );
+  const matches = text.toLowerCase().match(/\w+/g) || [];
+  return matches.filter((token) => token.length > 1 && !STOP_WORDS.has(token));
 }
 
 function jaccard(a, b) {
@@ -214,9 +215,31 @@ function computeHash(text) {
   return createHash('sha256').update(text).digest('hex');
 }
 
-function getGoldenPath(siteId, tier) {
-  return resolve(GOLDEN_DIR, `${siteId}-${tier}.golden.json`);
+async function getGoldenPath(siteId, tier) {
+  if (!SITE_ID_PATTERN.test(siteId) || !TIER_PATTERN.test(tier)) {
+    throw new Error('Invalid siteId or tier: only alphanumeric, hyphen, underscore allowed');
+  }
+  const path = resolve(GOLDEN_DIR, `${siteId}-${tier}.golden.json`);
+  try {
+    const realGoldenDir = await realpath(GOLDEN_DIR);
+    const realPath = await realpath(path);
+    if (!realPath.startsWith(realGoldenDir + sep)) {
+      throw new Error('Path traversal attempt detected');
+    }
+  } catch (err) {
+    if (err.code !== 'ENOENT') throw err;
+    // If path doesn't exist yet, verify the resolved path is still within GOLDEN_DIR
+    const realGoldenDir = await realpath(GOLDEN_DIR);
+    if (!path.startsWith(realGoldenDir + sep)) {
+      const error = new Error('Path traversal attempt detected');
+      error.cause = err;
+      throw error;
+    }
+  }
+  return path;
 }
+
+export { getGoldenPath };
 
 export async function saveGolden(siteId, tier, text, metadata = {}) {
   await ensureGoldenDir();
@@ -229,13 +252,15 @@ export async function saveGolden(siteId, tier, text, metadata = {}) {
     metadata: { ...metadata, originalLength: text.length, sanitizedLength: sanitized.length },
     created: new Date().toISOString(),
   };
-  await writeFile(getGoldenPath(siteId, tier), JSON.stringify(golden, null, 2));
+  const path = await getGoldenPath(siteId, tier);
+  await writeFile(path, JSON.stringify(golden, null, 2));
   return golden;
 }
 
 export async function loadGolden(siteId, tier) {
   try {
-    const content = await readFile(getGoldenPath(siteId, tier), 'utf8');
+    const path = await getGoldenPath(siteId, tier);
+    const content = await readFile(path, 'utf8');
     return JSON.parse(content);
   } catch (err) {
     if (err.code === 'ENOENT') return null;
@@ -286,7 +311,8 @@ export async function rebaselineGolden(siteId, tier, newText, metadata = {}) {
     },
     created: new Date().toISOString(),
   };
-  await writeFile(getGoldenPath(siteId, tier), JSON.stringify(golden, null, 2));
+  const path = await getGoldenPath(siteId, tier);
+  await writeFile(path, JSON.stringify(golden, null, 2));
   return golden;
 }
 
