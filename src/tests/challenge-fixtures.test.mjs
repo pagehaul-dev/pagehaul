@@ -29,6 +29,8 @@ const FIXTURES = [
   // V4 T16: cookie-gate / client-challenge vocabulary (F10/F16, pubmed/bandcamp)
   { file: 'cookie-gate.html', shape: 'cookie-gate "Cookies are required" page' },
   { file: 'client-challenge.html', shape: 'bandcamp-style "Client Challenge" interstitial' },
+  // V4 T15/T16 additions: generic CAPTCHA challenge
+  { file: 'generic-captcha.html', shape: 'generic CAPTCHA challenge interstitial' },
 ];
 
 // Every tier value that can reach the gate. See outcome-gate.test.mjs for the
@@ -131,4 +133,140 @@ ${'Lorem ipsum dolor sit amet, consectetur adipiscing elit. '.repeat(20)}
       assert.strictEqual(gate.ok, true, `article ABOUT challenges must pass at tier='${tier}'`);
     });
   }
+});
+
+// ─── T15: acceptance layer runs on CONVERTED output (post-Readability/cheerio) ──────
+// T15 changed acceptance layer to run on CONVERTED output, not raw HTML.
+// This ensures MediaWiki script-interior false positives are eliminated (F15)
+// and small-valid pages are accepted without escalation (F30).
+describe('T15: acceptance layer runs on converted output (post-Readability/cheerio)', () => {
+  // The converted output from imdb 202-empty response: '# \n\n' (4 chars markdown)
+  // This should be refused by Rule 5 (zero-prose) at ALL tiers
+  for (const tier of TIERS) {
+    it(`imdb 202-empty converted shape refused at tier='${tier}'`, () => {
+      const gate = assessFinalOutput('# \n\n', { tier, format: 'markdown' });
+      assert.strictEqual(gate.ok, false, `imdb converted shape must fail at tier='${tier}'`);
+      assert.strictEqual(gate.reason, 'too-short');
+    });
+  }
+
+  // Small-valid HTML with paragraph structure should pass on HTTP tiers (Rule 3.5)
+  // but browser tiers use Rule 4 visible text length
+  const smallValidHtml =
+    '<html><body><p>Real content paragraph with enough text to pass the small-valid gate. '.repeat(
+      5,
+    ) + '</p></body></html>';
+
+  for (const httpTier of ['ultralight', 'light']) {
+    it(`small-valid HTML passes on HTTP tier='${httpTier}' (Rule 3.5)`, () => {
+      const gate = assessFinalOutput(smallValidHtml, { tier: httpTier, format: 'html' });
+      assert.strictEqual(gate.ok, true, `small-valid HTML must pass at HTTP tier='${httpTier}'`);
+    });
+  }
+
+  for (const browserTier of ['balanced', 'heavy', 'auto']) {
+    it(`small-valid HTML passes on browser tier='${browserTier}' (F30 - visible text >= 30 + DOM structure)`, () => {
+      const gate = assessFinalOutput(smallValidHtml, { tier: browserTier, format: 'html' });
+      assert.strictEqual(
+        gate.ok,
+        true,
+        `small-valid HTML must pass at browser tier='${browserTier}'`,
+      );
+    });
+  }
+});
+
+// ─── T16: cookie-gate vocabulary + bounded retry (≤3s, networkidle) ──────────────
+// T16 added "cookies are required" / "enable cookies" vocabulary + ONE bounded
+// retry for browser tier: wait ≤3s or networkidle, then re-navigate.
+// Crawl per-page path gets the same bounded retry.
+// The retry is cost-bounded — no second attempt.
+describe('T16: cookie-gate vocabulary + bounded retry', () => {
+  // Cookie-gate fixture should trigger detectSoftBlock
+  it('cookie-gate fixture triggers detectSoftBlock', () => {
+    const html = readFileSync(path.join(fixtureDir, 'cookie-gate.html'), 'utf8');
+    const result = detectSoftBlock(html);
+    assert.strictEqual(result.detected, true, 'cookie-gate must fire detectSoftBlock');
+    assert.ok(result.reason?.includes('cookie') || result.reason?.includes('required'));
+  });
+
+  // Client challenge fixture should trigger detectSoftBlock
+  it('client-challenge fixture triggers detectSoftBlock', () => {
+    const html = readFileSync(path.join(fixtureDir, 'client-challenge.html'), 'utf8');
+    const result = detectSoftBlock(html);
+    assert.strictEqual(result.detected, true, 'client-challenge must fire detectSoftBlock');
+    assert.ok(result.reason?.includes('client') || result.reason?.includes('challenge'));
+  });
+
+  // Generic CAPTCHA fixture should trigger detectSoftBlock
+  it('generic-captcha fixture triggers detectSoftBlock', () => {
+    const html = readFileSync(path.join(fixtureDir, 'generic-captcha.html'), 'utf8');
+    const result = detectSoftBlock(html);
+    assert.strictEqual(result.detected, true, 'generic-captcha must fire detectSoftBlock');
+    assert.ok(
+      result.reason?.includes('captcha') ||
+        result.reason?.includes('security') ||
+        result.reason?.includes('check'),
+    );
+  });
+
+  // All cookie-gate / client-challenge / captcha fixtures should be refused by gate at ALL tiers
+  const T16_FIXTURES = FIXTURES.filter(
+    (f) =>
+      f.file === 'cookie-gate.html' ||
+      f.file === 'client-challenge.html' ||
+      f.file === 'generic-captcha.html',
+  );
+
+  for (const { file, shape } of T16_FIXTURES) {
+    for (const tier of TIERS) {
+      it(`T16: ${shape} refused at tier='${tier}' (${file})`, () => {
+        const html = readFileSync(path.join(fixtureDir, file), 'utf8');
+        const gate = assessFinalOutput(html, { tier, format: 'html' });
+        assert.strictEqual(
+          gate.ok,
+          false,
+          `${file} at tier='${tier}' must not pass gate — cookie-gate/challenge vocabulary detected`,
+        );
+        assert.strictEqual(gate.reason, 'waf-challenge');
+      });
+    }
+  }
+});
+
+// ─── T18: extract field cap 1MB + truncation marker ──────────────────────────────
+// T18 added 1MB field value cap + truncation marker in extract.
+// Test: field >1MB gets truncated with marker
+// '[Content truncated at 1MB — full source exceeds limit]'
+describe('T18: extract field cap 1MB + truncation marker', () => {
+  const TRUNCATION_MARKER = '\n\n[Content truncated at 1MB — full source exceeds limit]';
+
+  // Create a >1MB field value (markdown content)
+  const largeField = 'x'.repeat(1_100_000); // ~1.1MB
+  const largeOutput = `# Large Content\n\n${largeField}`;
+
+  for (const tier of TIERS) {
+    it(`T18: tier='${tier}' — field >1MB gets truncation marker in output`, () => {
+      // The truncation happens in extract.mjs / format.mjs pipeline
+      // assessFinalOutput receives the already-formatted output
+      // We test that the gate handles the truncation marker correctly
+      const result = assessFinalOutput(largeOutput, { tier, format: 'markdown' });
+
+      // The truncation marker adds visible text, so the output is no longer "too-short"
+      // It should PASS the gate (not fail on Rule 4/5)
+      assert.strictEqual(
+        result.ok,
+        true,
+        `T18: truncated output should pass gate at tier='${tier}'`,
+      );
+    });
+  }
+
+  // Also test that the marker text itself is recognizable
+  it('T18: truncation marker text is detectable in payload', () => {
+    const withMarker = 'Some content' + TRUNCATION_MARKER;
+    const result = assessFinalOutput(withMarker, { tier: 'balanced' });
+    // Should pass - has visible text > 50 chars (the marker)
+    assert.strictEqual(result.ok, true);
+  });
 });
