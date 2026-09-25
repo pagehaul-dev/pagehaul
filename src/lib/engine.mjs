@@ -502,6 +502,13 @@ function _isStructurallyPoor(output) {
   return !hasLongLine;
 }
 
+/** Check if output has paragraph structure — at least one <p> tag wrapping real text. */
+function _hasParagraphStructure(output) {
+  // Look for <p>...</p> with at least 30 chars of real text inside
+  // why 30-char floor: short status messages ("Checking connection...") can match loose regexes
+  return /<p[^>]*>\s*[^<\s][^<]{29,}<\/p>/i.test(output);
+}
+
 /**
  * Extract the human-meaningful payload the gate should score.
  * why: --format=json wraps content in an envelope that is ALWAYS >50 chars of
@@ -569,6 +576,30 @@ export function assessFinalOutput(output, opts = {}) {
     return { ok: false, reason: 'login-wall' };
   }
 
+  // Resolved tier used by Rules 3.5 and 4 — 'auto' counts as browser-strict (V3)
+  const resolvedTier =
+    tier === 'balanced' || tier === 'heavy' || tier === 'auto' ? 'browser' : 'http';
+
+  // Rule 3.5: Small-valid gate — accept HTTP-tier results with structural content.
+  // Visible text 300-5000 chars, has <p> structure, contentScore >= 35 → accept at HTTP tier.
+  // Runs AFTER marker rules (markers refuse at any size, P14 preserved).
+  // why 300-char floor: below this, content is too thin to trust even with structure.
+  // why 5000-char ceiling: above this, we're in normal article territory anyway.
+  // why contentScore >= 35: lower than the 40 qualityPassed threshold — HTTP tiers
+  // don't render JS, so text-to-link ratio is naturally lower; 35 catches real articles.
+  if (resolvedTier === 'http') {
+    const quality = assessContentQuality(output);
+    const visibleLen = _visibleText(output).length;
+    if (
+      visibleLen >= 300 &&
+      visibleLen <= 5000 &&
+      _hasParagraphStructure(output) &&
+      quality.contentScore >= 35
+    ) {
+      return { ok: true, reason: null };
+    }
+  }
+
   // F30: small-valid pages — accept without browser escalation.
   // JSON: parseable envelope with string content field = valid at any size.
   // HTML: DOM-structured visible text (≥1 element wrapping ≥30 chars of real text) = valid.
@@ -590,14 +621,14 @@ export function assessFinalOutput(output, opts = {}) {
     return { ok: true, reason: null };
   }
 
-  // Rule 4: browser tier + payload length < 50 → too-short
+  // Rule 4: browser tier + visible text length < 50 → too-short
   // Length NEVER fires alone — HTTP tiers are exempt (detector-leads rule)
   // why V3: 'auto' must be gated as browser-strict — autoEscalate may have
   // escalated to balanced/heavy and returned a near-empty browser render, which
   // the literal tier check exempted (reuters/etsy: 12-15 chars, exit 0).
-  const resolvedTier =
-    tier === 'balanced' || tier === 'heavy' || tier === 'auto' ? 'browser' : 'http';
-  if (resolvedTier === 'browser' && payload.length < 50 && !selector) {
+  // why V4: use _visibleText(payload).length for browser tiers — a browser-tier
+  // challenge page can have large raw HTML but no visible content (JS shell/WAF).
+  if (resolvedTier === 'browser' && _visibleText(payload).length < 50 && !selector) {
     return { ok: false, reason: 'too-short' };
   }
 
