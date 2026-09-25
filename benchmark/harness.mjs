@@ -13,9 +13,12 @@
 
 import { spawn, execFileSync } from "node:child_process";
 import { writeFileSync, mkdirSync, readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join, resolve, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const RESULTS_DIR = resolve(import.meta.dirname, "results");
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const RESULTS_DIR = resolve(__dirname, "results");
+const GOLDEN_DIR = resolve(__dirname, "golden");
 
 // ─── CLI ──────────────────────────────────────────────────────────────────────
 
@@ -150,6 +153,7 @@ export function measureRun(
         error: err.message,
         stdout_length: stdout.length,
         stderr_snippet: stderr.slice(0, 500),
+        stdout: stdout,
       });
     });
 
@@ -192,6 +196,7 @@ export function measureRun(
         error: null,
         stdout_length: stdout.length,
         stderr_snippet: stderr.slice(0, 500),
+        stdout: stdout,
       });
     });
   });
@@ -305,6 +310,8 @@ export async function benchRun(
     iterations_total: n,
     iterations_used: finalMeasured.length,
     fingerprint: collectFingerprint(),
+    // Include scraped text from the best run for scoring/golden generation
+    scraped_text: bestRss.output?.chars > 0 ? bestRss.stdout || "" : "",
   };
 }
 
@@ -369,11 +376,143 @@ export function writeResult(tool, phase, urlIndex, mode, result) {
 
 // ─── Main export ──────────────────────────────────────────────────────────────
 
+// ─── Scoring integration ──────────────────────────────────────────────────────────
+
+/**
+ * Score a benchmark run against its golden file.
+ * Dynamically imports scoring.mjs, loads golden file, and runs content recall scoring.
+ * @param {Object} result - Benchmark result from benchRun/captureCrawl
+ * @param {string} [goldenDir=GOLDEN_DIR] - Directory containing golden files
+ * @returns {Object|null} Score result or null if no golden file exists
+ */
+export async function scoreRun(result, _goldenDir = GOLDEN_DIR) {
+  // Dynamically import scoring module
+  const scoringModule = await import(
+    `file://${resolve(__dirname, "../src/lib/scoring.mjs")}`
+  );
+  const { loadGolden, compareGolden } = scoringModule;
+
+  const siteId = result.site_id || result.url_index || "unknown";
+  const tier = result.tier || "auto";
+
+  // Try to load golden file
+  const golden = await loadGolden(siteId, tier);
+
+  if (!golden) {
+    // No golden file exists - return null to indicate no comparison possible
+    return {
+      site_id: siteId,
+      tier,
+      recallScore: null,
+      method: "jaccard",
+      threshold: 0.85,
+      passed: false,
+      goldenHashMatch: false,
+      reason: "no_golden_file",
+    };
+  }
+
+  // Extract text content from result
+  // For pagehaul, output.chars is available, but we need the actual text
+  // The runner should pass the scraped text via result.scraped_text
+  const actualText = result.scraped_text || "";
+
+  if (!actualText) {
+    return {
+      site_id: siteId,
+      tier,
+      recallScore: null,
+      method: "jaccard",
+      threshold: 0.85,
+      passed: false,
+      goldenHashMatch: false,
+      reason: "no_scraped_text",
+    };
+  }
+
+  // Score against golden
+  const scoreResult = await compareGolden(actualText, golden);
+
+  return {
+    site_id: siteId,
+    tier,
+    recallScore: scoreResult.score,
+    method: scoreResult.method,
+    threshold: scoreResult.threshold,
+    passed: scoreResult.passed,
+    goldenHashMatch: scoreResult.hashMatch,
+    reason: "scored",
+  };
+}
+
+// ─── Main export ──────────────────────────────────────────────────────────────
+
+// ─── Concurrency control (semaphore) ──────────────────────────────────────────────
+
+/**
+ * Simple semaphore for limiting concurrent operations.
+ * Used by benchmark runner to respect RAM budget (2.7GB).
+ */
+export class Semaphore {
+  constructor(maxConcurrent) {
+    this.maxConcurrent = maxConcurrent;
+    this.current = 0;
+    this.queue = [];
+  }
+
+  async withLock(fn) {
+    return new Promise((resolve, reject) => {
+      const run = async () => {
+        this.current++;
+        try {
+          const result = await fn();
+          resolve(result);
+        } catch (err) {
+          reject(err);
+        } finally {
+          this.current--;
+          this._processQueue();
+        }
+      };
+
+      if (this.current < this.maxConcurrent) {
+        run();
+      } else {
+        this.queue.push(run);
+      }
+    });
+  }
+
+  _processQueue() {
+    if (this.queue.length > 0 && this.current < this.maxConcurrent) {
+      const next = this.queue.shift();
+      next();
+    }
+  }
+
+  get available() {
+    return this.maxConcurrent - this.current;
+  }
+}
+
+// Pre-configured semaphores for benchmark runner
+// HTTP tiers (ultralight, light): max 4 concurrent (lower memory)
+// Browser tiers (balanced, heavy, auto): max 2 concurrent (higher memory ~200MB each)
+export const HTTP_SEMAPHORE = new Semaphore(4);
+export const BROWSER_SEMAPHORE = new Semaphore(2);
+
+// ─── Main export ──────────────────────────────────────────────────────────────
+
 export default {
   measureRun,
   benchRun,
   captureCrawl,
   writeResult,
   collectFingerprint,
+  scoreRun,
+  Semaphore,
+  HTTP_SEMAPHORE,
+  BROWSER_SEMAPHORE,
   RESULTS_DIR,
+  GOLDEN_DIR,
 };

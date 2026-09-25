@@ -167,13 +167,13 @@ describe('integration: file-write path validation (MED-7)', () => {
     );
   });
 
-  it('rejects traversal via deep ../ to /tmp/exfil.json before write', () => {
-    // why: 5 levels up from .pagehaul-test-out escapes both cwd and homedir
-    const maliciousPath = path.join(testDir, '..', '..', '..', '..', '..', 'tmp', 'exfil.json');
+  it('rejects traversal via deep ../ to /etc/shadow before write', () => {
+    // why: 5 levels up from .pagehaul-test-out + /etc/shadow escapes both cwd, homedir, AND tmpdir
+    const maliciousPath = path.join(testDir, '..', '..', '..', '..', '..', 'etc', 'shadow');
     assert.throws(
       () => validatePath(maliciousPath),
       /Path rejected|Path outside safe boundary/,
-      'must reject deep ../ traversal escaping homedir',
+      'must reject deep ../ traversal escaping all safe boundaries',
     );
   });
 

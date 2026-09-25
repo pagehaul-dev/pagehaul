@@ -18,14 +18,7 @@ const urls = JSON.parse(
   readFileSync(resolve(__dirname, "urls-audit.json"), "utf8"),
 );
 
-const VENV_PYTHON = "/tmp/scrapling-env-new/bin/python";
-const MOCK_URL = (() => {
-  try {
-    return readFileSync("/tmp/mock-url.txt", "utf8").trim();
-  } catch {
-    return null;
-  }
-})();
+const VENV_PYTHON = "/tmp/scrapling-venv/bin/python";
 
 // ─── Part A: Standard URL matrix ────────────────────────────────────────────
 
@@ -42,7 +35,8 @@ from scrapling import Fetcher
 f = Fetcher(auto_match=False)
 try:
     r = f.get("${url}")
-    text = str(r.text) if hasattr(r, "text") else ""
+    # Use get_all_text() for text extraction, fallback to markdown()
+    text = r.get_all_text() if hasattr(r, "get_all_text") else (r.markdown() if callable(r.markdown) else str(r.markdown if hasattr(r, "markdown") else ""))
     html = str(r.html_content) if hasattr(r, "html_content") else ""
     body = r.body if hasattr(r, "body") else b""
     print(json.dumps({
@@ -83,7 +77,11 @@ except Exception as e:
 async function runEdgeCases() {
   console.log("\n=== Competitor C Phase 1: Edge cases ===\n");
 
-  const mockBase = MOCK_URL || "http://127.0.0.1:9999";
+  // Start mock server for local endpoints
+  const { createMockServer } =
+    await import("../src/tests/helpers/mock-server.mjs");
+  const mock = await createMockServer();
+  const mockBase = mock.url;
 
   const edgeCases = [
     {
@@ -158,6 +156,7 @@ async function runEdgeCases() {
       `  ${ec.id}: ${result.success ? "OK" : "FAIL"} exit=${result.exit_code} chars=${result.output.chars}`,
     );
   }
+  await mock.close();
 }
 
 // ─── Part C: E11 concurrent 10-scrape ───────────────────────────────────────

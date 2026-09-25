@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "description": "Category metadata for competitive benchmark matrix. Each category defines the site type, expected difficulty, and benchmark goals.",
+  "categories": [
+    {
+      "id": "static-article",
+      "name": "Static Article",
+      "description": "Simple server-rendered HTML with readable content. Minimal JS. Baseline for HTTP-tier recall.",
+      "expected_difficulty": "easy",
+      "tiers_expected_to_pass": ["ultralight", "light", "balanced", "heavy"],
+      "key_metrics": ["content_recall", "latency_p50", "memory_mb"],
+      "site_count_target": 4
+    },
+    {
+      "id": "news-article",
+      "name": "News Article",
+      "description": "Content-rich article pages with paywalls, metered access, or article schema. Tests extraction through noise.",
+      "expected_difficulty": "medium",
+      "tiers_expected_to_pass": ["light", "balanced", "heavy"],
+      "key_metrics": ["content_recall", "paywall_detection", "schema_extraction"],
+      "site_count_target": 3
+    },
+    {
+      "id": "documentation",
+      "name": "Documentation Site",
+      "description": "Technical docs with code blocks, sidebar nav, version selectors. Tests structure preservation.",
+      "expected_difficulty": "easy",
+      "tiers_expected_to_pass": ["ultralight", "light", "balanced", "heavy"],
+      "key_metrics": ["content_recall", "code_block_preservation", "toc_extraction"],
+      "site_count_target": 3
+    },
+    {
+      "id": "wiki-reference",
+      "name": "Wiki / Reference",
+      "description": "Wikipedia-style pages with heavy internal linking, tables, infoboxes. Tests link handling and table extraction.",
+      "expected_difficulty": "easy",
+      "tiers_expected_to_pass": ["ultralight", "light", "balanced", "heavy"],
+      "key_metrics": ["content_recall", "table_extraction", "internal_link_density"],
+      "site_count_target": 3
+    },
+    {
+      "id": "blog-personal",
+      "name": "Personal Blog",
+      "description": "Individual blogs with varied themes, comment systems, author bios. Tests theme-agnostic extraction.",
+      "expected_difficulty": "easy",
+      "tiers_expected_to_pass": ["ultralight", "light", "balanced", "heavy"],
+      "key_metrics": ["content_recall", "author_extraction", "date_extraction"],
+      "site_count_target": 3
+    },
+    {
+      "id": "ecommerce-product",
+      "name": "E-commerce Product",
+      "description": "Product pages with schema.org/Product, pricing, variants, reviews. Tests structured data extraction.",
+      "expected_difficulty": "medium",
+      "tiers_expected_to_pass": ["light", "balanced", "heavy"],
+      "key_metrics": ["schema_extraction", "price_extraction", "availability_detection"],
+      "site_count_target": 3
+    },
+    {
+      "id": "spa-js-heavy",
+      "name": "SPA / JS-Heavy",
+      "description": "Client-side rendered apps (React/Vue/Svelte). HTTP tiers see minimal/empty; browser tiers required.",
+      "expected_difficulty": "hard",
+      "tiers_expected_to_pass": ["balanced", "heavy"],
+      "key_metrics": ["auto_escalation", "browser_tier_recall", "hydration_detection"],
+      "site_count_target": 3
+    },
+    {
+      "id": "infinite-scroll",
+      "name": "Infinite Scroll / Feed",
+      "description": "Social feeds, timelines with lazy-loaded content. Tests scroll simulation and content aggregation.",
+      "expected_difficulty": "hard",
+      "tiers_expected_to_pass": ["heavy"],
+      "key_metrics": ["scroll_capture", "content_aggregation", "duplicate_detection"],
+      "site_count_target": 2
+    },
+    {
+      "id": "auth-gated",
+      "name": "Auth-Gated Content",
+      "description": "Pages behind login or cookie walls. Tests cookie jar persistence and session handling.",
+      "expected_difficulty": "hard",
+      "tiers_expected_to_pass": ["balanced", "heavy"],
+      "key_metrics": ["cookie_persistence", "session_recall", "redirect_handling"],
+      "site_count_target": 2
+    },
+    {
+      "id": "paywall-metered",
+      "name": "Paywall / Metered",
+      "description": "Sites with soft paywalls (n articles/month) or hard paywalls. Tests paywall detection and partial extraction.",
+      "expected_difficulty": "medium",
+      "tiers_expected_to_pass": ["light", "balanced", "heavy"],
+      "key_metrics": ["paywall_detection", "partial_recall", "meter_bypass_attempt"],
+      "site_count_target": 2
+    },
+    {
+      "id": "forum-thread",
+      "name": "Forum / Thread",
+      "description": "Discussion threads (Reddit, Discourse, phpBB) with nested replies, quotes, pagination.",
+      "expected_difficulty": "medium",
+      "tiers_expected_to_pass": ["light", "balanced", "heavy"],
+      "key_metrics": ["thread_structure", "reply_extraction", "quote_handling"],
+      "site_count_target": 3
+    },
+    {
+      "id": "job-listing",
+      "name": "Job Listing",
+      "description": "Job boards with structured data (schema.org/JobPosting), filters, application links.",
+      "expected_difficulty": "easy",
+      "tiers_expected_to_pass": ["ultralight", "light", "balanced", "heavy"],
+      "key_metrics": ["schema_extraction", "salary_extraction", "location_extraction"],
+      "site_count_target": 2
+    },
+    {
+      "id": "real-estate",
+      "name": "Real Estate Listing",
+      "description": "Property listings with galleries, maps, agent info, pricing history. Tests media handling.",
+      "expected_difficulty": "medium",
+      "tiers_expected_to_pass": ["light", "balanced", "heavy"],
+      "key_metrics": ["image_extraction", "price_history", "map_data_detection"],
+      "site_count_target": 2
+    },
+    {
+      "id": "travel-booking",
+      "name": "Travel / Booking",
+      "description": "Flight/hotel search results, booking flows. Dynamic pricing, calendar widgets, session state.",
+      "expected_difficulty": "hard",
+      "tiers_expected_to_pass": ["heavy"],
+      "key_metrics": ["dynamic_content_capture", "price_extraction", "availability_state"],
+      "site_count_target": 2
+    },
+    {
+      "id": "gov-legal",
+      "name": "Government / Legal",
+      "description": "Official sites with PDFs, forms, regulatory text, accessibility requirements. Tests compliance.",
+      "expected_difficulty": "medium",
+      "tiers_expected_to_pass": ["light", "balanced", "heavy"],
+      "key_metrics": ["pdf_link_extraction", "form_detection", "accessibility_score"],
+      "site_count_target": 2
+    },
+    {
+      "id": "academic-paper",
+      "name": "Academic Paper",
+      "description": "Research papers (arXiv, PubMed, journals) with abstracts, citations, PDFs, DOIs.",
+      "expected_difficulty": "easy",
+      "tiers_expected_to_pass": ["ultralight", "light", "balanced", "heavy"],
+      "key_metrics": ["citation_extraction", "doi_extraction", "pdf_link_detection"],
+      "site_count_target": 3
+    },
+    {
+      "id": "recipe-food",
+      "name": "Recipe / Food",
+      "description": "Recipe sites with structured ingredients, steps, nutrition, schema.org/Recipe.",
+      "expected_difficulty": "easy",
+      "tiers_expected_to_pass": ["ultralight", "light", "balanced", "heavy"],
+      "key_metrics": ["schema_extraction", "ingredient_list", "instruction_ordering"],
+      "site_count_target": 3
+    },
+    {
+      "id": "video-media",
+      "name": "Video / Media Page",
+      "description": "YouTube, Vimeo, streaming pages with embedded players, transcripts, metadata.",
+      "expected_difficulty": "medium",
+      "tiers_expected_to_pass": ["balanced", "heavy"],
+      "key_metrics": ["video_metadata", "transcript_detection", "embed_handling"],
+      "site_count_target": 2
+    },
+    {
+      "id": "api-docs",
+      "name": "API Reference",
+      "description": "OpenAPI/Swagger/GraphQL docs with endpoint tables, parameters, examples. Tests code extraction.",
+      "expected_difficulty": "easy",
+      "tiers_expected_to_pass": ["ultralight", "light", "balanced", "heavy"],
+      "key_metrics": ["endpoint_table_extraction", "parameter_parsing", "example_preservation"],
+      "site_count_target": 2
+    },
+    {
+      "id": "edge-cases",
+      "name": "Edge Cases / Stress",
+      "description": "Redirect chains, large bodies, encoding issues, malformed HTML, CSP, Service Workers.",
+      "expected_difficulty": "stress",
+      "tiers_expected_to_pass": ["balanced", "heavy"],
+      "key_metrics": ["redirect_handling", "body_cap_handling", "encoding_recovery", "csp_bypass"],
+      "site_count_target": 4
+    }
+  ],
+  "totals": {
+    "categories": 20,
+    "target_sites": 50,
+    "easy_categories": 8,
+    "medium_categories": 7,
+    "hard_categories": 4,
+    "stress_categories": 1
+  }
+}
