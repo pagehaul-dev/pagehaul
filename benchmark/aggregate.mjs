@@ -12,37 +12,30 @@
  *        node benchmark/aggregate.mjs --gap-matrix
  */
 
-import { readdirSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve, dirname } from "node:path";
+import {
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+  realpathSync,
+} from "node:fs";
+import { resolve, dirname, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const RESULTS_DIR = resolve(__dirname, "results");
+const BENCHMARK_DIR = resolve(__dirname);
+const BASELINE_HISTORY_PATH = resolve(__dirname, ".baselines.history.json");
+const BENCHMARK_DIR_REAL = realpathSync(BENCHMARK_DIR);
 
 const CLI_ARGS = process.argv.slice(2);
 const EXPORT_CSV = CLI_ARGS.includes("--csv") || CLI_ARGS.includes("--all");
-const EXPORT_JSON = CLI_ARGS.includes("--json") || CLI_ARGS.includes("--all");
 const EXPORT_GAP_MATRIX =
   CLI_ARGS.includes("--gap-matrix") || CLI_ARGS.includes("--all");
+const NODE_DIRS = CLI_ARGS.filter((a) => a.startsWith("--node-dir=")).map((a) =>
+  a.slice("--node-dir=".length),
+);
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
-
-function loadResults() {
-  const files = readdirSync(RESULTS_DIR).filter(
-    (f) => f.endsWith(".json") && f !== "aggregate.json",
-  );
-  const results = [];
-  for (const f of files) {
-    try {
-      const data = JSON.parse(readFileSync(resolve(RESULTS_DIR, f), "utf8"));
-      data._filename = f;
-      results.push(data);
-    } catch {
-      // skip malformed
-    }
-  }
-  return results;
-}
 
 function median(arr) {
   const sorted = [...arr].sort((a, b) => a - b);
@@ -52,6 +45,159 @@ function median(arr) {
 
 function mean(arr) {
   return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
+}
+
+function _mad(arr) {
+  const med = median(arr);
+  const deviations = arr.map((x) => Math.abs(x - med));
+  return median(deviations);
+}
+
+function ci95(arr) {
+  // 95% CI using t-distribution approximation for small n
+  if (arr.length < 2) return 0;
+  const m = mean(arr);
+  const std = Math.sqrt(
+    arr.reduce((sum, x) => sum + (x - m) ** 2, 0) / (arr.length - 1),
+  );
+  const t = arr.length < 10 ? 2.57 : 1.96; // t-critical for 95% CI
+  return (t * std) / Math.sqrt(arr.length);
+}
+
+function loadResults(nodeDirs = NODE_DIRS) {
+  // If nodeDirs specified (from matrix), load from each; otherwise fall back to RESULTS_DIR
+  const dirs = nodeDirs.length > 0 ? nodeDirs : [RESULTS_DIR];
+  const results = [];
+
+  for (const dir of dirs) {
+    const absDir = resolve(__dirname, dir);
+    const absDirReal = realpathSync(absDir);
+    // Path traversal defense: ensure resolved path stays within BENCHMARK_DIR
+    if (
+      absDirReal !== BENCHMARK_DIR_REAL &&
+      !absDirReal.startsWith(BENCHMARK_DIR_REAL + sep)
+    ) {
+      console.error(`Skipping directory outside benchmark dir: ${dir}`);
+      continue;
+    }
+
+    try {
+      const files = readdirSync(absDir).filter(
+        (f) => f.endsWith(".json") && f !== "aggregate.json",
+      );
+
+      for (const f of files) {
+        try {
+          const data = JSON.parse(readFileSync(resolve(absDir, f), "utf8"));
+          data._filename = f;
+          data._nodeDir = dir; // Track which node directory this came from
+          results.push(data);
+        } catch {
+          // skip malformed
+        }
+      }
+    } catch {
+      // skip directories that can't be read
+    }
+  }
+  return results;
+}
+
+// ─── Cross-Node Statistics ──────────────────────────────────────────────────
+
+function computeCrossNodeStats(results) {
+  // Filter to phase 1 standard (non-edge-case) results
+  const phase1 = results.filter((r) => r.phase === 1 && !r.edge_case);
+
+  // Group by tool + url_index + tier, then by node directory
+  const grouped = {};
+  for (const r of phase1) {
+    // Extract node index from _nodeDir (e.g., "results-http-node1" -> 1)
+    const nodeMatch = r._nodeDir?.match(/node(\d+)/);
+    const nodeIdx = nodeMatch ? parseInt(nodeMatch[1], 10) : 0;
+
+    const key = `${r.tool}|${r.url_index}|${r.tier || r.mode || "unknown"}`;
+    if (!grouped[key]) grouped[key] = {};
+    if (!grouped[key][nodeIdx]) grouped[key][nodeIdx] = [];
+    grouped[key][nodeIdx].push(r);
+  }
+
+  const crossNodeStats = {};
+
+  for (const [key, nodeData] of Object.entries(grouped)) {
+    const [tool, urlIdx, tier] = key.split("|");
+
+    // Get per-node medians (only successful runs with valid data)
+    const perNodeMedians = {};
+    for (const [nodeIdx, runs] of Object.entries(nodeData)) {
+      const latest =
+        runs.find((r) => r.timing?.median_ms && (r.output?.chars || 0) > 0) ||
+        runs[runs.length - 1];
+      if (
+        latest &&
+        latest.timing?.median_ms &&
+        (latest.output?.chars || 0) > 0
+      ) {
+        perNodeMedians[nodeIdx] = latest.timing.median_ms;
+      }
+    }
+
+    const nodeIndices = Object.keys(perNodeMedians)
+      .map(Number)
+      .sort((a, b) => a - b);
+    const medians = nodeIndices.map((idx) => perNodeMedians[idx]);
+
+    if (medians.length >= 2) {
+      const crossNodeMedian = median(medians);
+      const crossNodeMean = mean(medians);
+      const crossNodeCI = ci95(medians);
+      const crossNodeCV =
+        crossNodeMean > 0
+          ? Math.sqrt(
+              medians.reduce((sum, x) => sum + (x - crossNodeMean) ** 2, 0) /
+                medians.length,
+            ) / crossNodeMean
+          : 0;
+
+      // Outlier detection: median > 2*MAD from cross-node median
+      const med = crossNodeMedian;
+      const devs = medians.map((x) => Math.abs(x - med));
+      const madVal = median(devs);
+      const threshold = med + 2 * madVal;
+      const outlierNodes = nodeIndices.filter(
+        (idx, i) => medians[i] > threshold,
+      );
+
+      if (!crossNodeStats[tool]) crossNodeStats[tool] = {};
+      if (!crossNodeStats[tool][tier]) crossNodeStats[tool][tier] = {};
+
+      crossNodeStats[tool][tier][`url_${urlIdx}`] = {
+        nodes: nodeIndices.length,
+        median_ms: medians,
+        crossNodeMedian: Math.round(crossNodeMedian),
+        crossNodeMean: Math.round(crossNodeMean),
+        crossNodeCI95: Math.round(crossNodeCI),
+        crossNodeCV: Math.round(crossNodeCV * 1000) / 1000,
+        outlierNodes,
+      };
+    } else if (medians.length === 1) {
+      // Single node - still record but no cross-node stats
+      if (!crossNodeStats[tool]) crossNodeStats[tool] = {};
+      if (!crossNodeStats[tool][tier]) crossNodeStats[tool][tier] = {};
+
+      crossNodeStats[tool][tier][`url_${urlIdx}`] = {
+        nodes: 1,
+        median_ms: medians,
+        crossNodeMedian: medians[0],
+        crossNodeMean: medians[0],
+        crossNodeCI95: 0,
+        crossNodeCV: 0,
+        outlierNodes: [],
+      };
+    }
+  }
+
+  return crossNodeStats;
 }
 
 // ─── Phase 1: Standard URL matrix ─────────────────────────────────────────
@@ -937,6 +1083,55 @@ function exportCveCsv(cve) {
   writeCsv(resolve(RESULTS_DIR, "aggregate_cve.csv"), headers, rows);
 }
 
+function exportCrossNodeStatsCsv(crossNodeStats) {
+  const rows = [];
+  for (const [tool, tiers] of Object.entries(crossNodeStats)) {
+    for (const [tier, urls] of Object.entries(tiers)) {
+      for (const [urlKey, stats] of Object.entries(urls)) {
+        const urlIdx = urlKey.replace("url_", "");
+        rows.push({
+          tool,
+          tier,
+          url_index: urlIdx,
+          nodes: stats.nodes,
+          median_ms: stats.median_ms.join(";"),
+          crossNodeMedian: stats.crossNodeMedian,
+          crossNodeMean: stats.crossNodeMean,
+          crossNodeCI95: stats.crossNodeCI95,
+          crossNodeCV: stats.crossNodeCV,
+          outlierNodes: stats.outlierNodes.join(";"),
+        });
+      }
+    }
+  }
+
+  if (rows.length === 0) {
+    console.log(
+      "  CSV: aggregate_cross_node_stats.csv (0 rows - no cross-node data)",
+    );
+    return;
+  }
+
+  const headers = [
+    "tool",
+    "tier",
+    "url_index",
+    "nodes",
+    "median_ms",
+    "crossNodeMedian",
+    "crossNodeMean",
+    "crossNodeCI95",
+    "crossNodeCV",
+    "outlierNodes",
+  ];
+
+  writeCsv(
+    resolve(RESULTS_DIR, "aggregate_cross_node_stats.csv"),
+    headers,
+    rows,
+  );
+}
+
 // ─── Gap Matrix ─────────────────────────────────────────────────────────────
 
 function buildGapMatrix(phase1, edgeCases, crawl, formats, features) {
@@ -1206,6 +1401,68 @@ function main() {
   const cve = cveVerification(results);
   console.log(`  CVE verification: ${cve.status}`);
 
+  const crossNodeStats = computeCrossNodeStats(results);
+  console.log(
+    `  Cross-node stats computed for ${Object.keys(crossNodeStats).length} tools`,
+  );
+
+  // Load baseline history for temporal comparison
+  let baselineHistory = { history: [], maxHistory: 10 };
+  const temporalRegressions = [];
+  try {
+    const raw = readFileSync(BASELINE_HISTORY_PATH, "utf8");
+    baselineHistory = JSON.parse(raw);
+    console.log(
+      `  Baseline history loaded: ${baselineHistory.history.length} entries`,
+    );
+
+    // Compute temporal regressions from crossNodeStats vs historical median
+    if (baselineHistory.history.length >= 3) {
+      for (const [tool, tiers] of Object.entries(crossNodeStats)) {
+        for (const [tier, urls] of Object.entries(tiers)) {
+          for (const [urlKey, stats] of Object.entries(urls)) {
+            // For temporal regression, we compare current per-node median against historical per-run averages.
+            // This doesn't require cross-node stats (2+ nodes) — single node runs are valid for temporal comparison.
+
+            // Read historical time averages from baseline history (tiers[tool][tier].time.avg)
+            // Note: baseline history stores tier names as keys, not tool|tier
+            const tierKey = tier; // e.g., "ultralight", "light", "balanced", "heavy"
+            const historicalValues = baselineHistory.history
+              .map((h) => h.tiers?.[tierKey]?.time?.avg)
+              .filter((v) => v != null);
+
+            if (historicalValues.length >= 3) {
+              const sorted = [...historicalValues].sort((a, b) => a - b);
+              const histMedian = sorted[Math.floor(sorted.length / 2)];
+              const currentMedian = stats.crossNodeMedian; // This is the per-node median for single-node runs
+              const threshold = 0.2; // 20% regression threshold
+              if (currentMedian > histMedian * (1 + threshold)) {
+                const pct = Math.round(
+                  ((currentMedian - histMedian) / histMedian) * 100,
+                );
+                temporalRegressions.push({
+                  tool,
+                  tier,
+                  url: urlKey,
+                  current: currentMedian,
+                  baseline: histMedian,
+                  regressionPct: pct,
+                });
+              }
+            }
+          }
+        }
+      }
+      if (temporalRegressions.length > 0) {
+        console.log(
+          `  ⚠️  Temporal regressions detected: ${temporalRegressions.length}`,
+        );
+      }
+    }
+  } catch {
+    console.log(`  Baseline history not found — skipping temporal comparison`);
+  }
+
   const aggregate = {
     meta: {
       generated: new Date().toISOString(),
@@ -1231,6 +1488,9 @@ function main() {
     resource_comparison: resources,
     feature_matrix: features,
     cve_verification: cve,
+    crossNodeStats,
+    baselineHistory: baselineHistory.history.slice(-5), // Include last 5 history entries
+    temporalRegressions,
   };
 
   const outPath = resolve(RESULTS_DIR, "aggregate.json");

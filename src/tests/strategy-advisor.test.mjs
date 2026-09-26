@@ -11,11 +11,14 @@ describe('strategy-advisor', () => {
     clearDomainIntel();
   });
 
-  it('returns cold start for unknown domain', () => {
+  it('returns cold start for unknown domain with random profile', () => {
     const s = getStrategy('https://unknown.example.com');
     assert.equal(s.startTierIdx, 0);
     assert.equal(s.delayMs, 0);
-    assert.equal(s.profile, null);
+    assert.ok(
+      typeof s.profile === 'string' && s.profile.length > 0,
+      'cold start should have a profile',
+    );
     assert.ok(s.reasoning.includes('cold start'));
   });
 

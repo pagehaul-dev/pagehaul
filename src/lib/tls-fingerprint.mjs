@@ -138,6 +138,60 @@ export const TLS_PROFILES = {
     family: 'edge',
     version: 124,
   },
+
+  // Edge family — modern versions (impit maps to nearest Chrome)
+  edge130: {
+    impitProfile: 'chrome131',
+    userAgent:
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0',
+    secChUa: '"Microsoft Edge";v="130", "Chromium";v="130", "Not_A Brand";v="24"',
+    family: 'edge',
+    version: 130,
+  },
+  edge136: {
+    impitProfile: 'chrome136',
+    userAgent:
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 Edg/136.0.0.0',
+    secChUa: '"Microsoft Edge";v="136", "Chromium";v="136", "Not_A Brand";v="24"',
+    family: 'edge',
+    version: 136,
+  },
+
+  // Safari iOS family — native impit profiles (ios17, ios18)
+  safari17_ios: {
+    impitProfile: 'ios17',
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+    secChUa: '',
+    family: 'ios',
+    version: 17,
+  },
+  safari18_ios: {
+    impitProfile: 'ios18',
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    secChUa: '',
+    family: 'ios',
+    version: 18,
+  },
+
+  // Chrome Android family — native impit Chrome profiles with Android UA
+  chrome120_android: {
+    impitProfile: 'chrome124',
+    userAgent:
+      'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+    secChUa: '"Google Chrome";v="120", "Chromium";v="120", "Not_A Brand";v="24"',
+    family: 'chrome',
+    version: 120,
+  },
+  chrome131_android: {
+    impitProfile: 'chrome131',
+    userAgent:
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+    secChUa: '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+    family: 'chrome',
+    version: 131,
+  },
 };
 
 /** List of all available profile keys. */
@@ -274,7 +328,11 @@ export function buildCoherentHeaders(profileKey, extraHeaders = {}) {
   for (const [k, v] of Object.entries(headers)) validateHeader(k, String(v));
   if (profile.secChUa) {
     headers['Sec-CH-UA'] = profile.secChUa;
-    headers['Sec-CH-UA-Mobile'] = profile.family === 'ios' ? '?1' : '?0';
+    const isMobile =
+      profile.userAgent.includes('Mobile') ||
+      profile.userAgent.includes('Android') ||
+      profile.userAgent.includes('iPhone');
+    headers['Sec-CH-UA-Mobile'] = isMobile ? '?1' : '?0';
     const platform = profile.userAgent.includes('Windows')
       ? '"Windows"'
       : profile.userAgent.includes('Macintosh')
