@@ -1,0 +1,22 @@
+<!-- Synthesized generic CAPTCHA challenge page — common CAPTCHA interstitial shape.
+     Various CAPTCHA providers (hCaptcha, reCAPTCHA, Turnstile, custom) present
+     a thin challenge page that renders minimal content on first load. Without
+     "captcha" vocabulary, the scraper emits this as content (exit 0). -->
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Security Check</title>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+</head>
+<body>
+  <div class="captcha-container">
+    <h1>Security Check</h1>
+    <p>Please complete the CAPTCHA to verify you are human.</p>
+    <div class="cf-turnstile" data-sitekey="example-sitekey"></div>
+    <noscript>
+      <p>JavaScript is required to complete the CAPTCHA.</p>
+    </noscript>
+  </div>
+</body>
+</html>

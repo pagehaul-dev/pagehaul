@@ -26,6 +26,26 @@ async function _getForceKillChromium() {
   return _forceKillChromium;
 }
 
+// Lazy import to avoid circular dependency with browser-pool.mjs
+let _warmPoolModule = null;
+async function _getWarmPoolModule() {
+  if (!_warmPoolModule) {
+    _warmPoolModule = await import('./browser-pool.mjs');
+  }
+  return _warmPoolModule;
+}
+
+/**
+ * Drain the warm browser pool — force-kill all pooled browsers and clear the pool.
+ * Called when memory pressure reaches critical state to prevent OOM.
+ */
+export async function drainWarmPool() {
+  const warmPoolMod = await _getWarmPoolModule();
+  if (warmPoolMod._getPoolSize && warmPoolMod._getPoolSize() > 0) {
+    await warmPoolMod.closeWarmPool();
+  }
+}
+
 /** @returns {AbortSignal} Current abort signal — checked by launchScrape */
 export function getAbortSignal() {
   return _abortCtrl.signal;
@@ -76,6 +96,7 @@ export async function withBrowserAdmission(fn) {
 /**
  * Check if a new browser-tier job can be admitted.
  * Uses hysteresis: enter pressure at 90%, recover at 85%.
+ * Proactively drains warm pool when entering pressure/critical to prevent OOM.
  * @param {number} [totalMB=2765] - Total device RAM in MB (default: 2.7GB)
  * @param {Object} [state] - External state for testing (activeBrowsers, pendingLaunches)
  * @returns {boolean} true if admission is allowed
@@ -90,12 +111,21 @@ export function canAdmitBrowser(totalMB = 2765, state = {}) {
   if (_memoryState === 'normal') {
     if (ratio >= _MEM_PRESSURE_RATIO) {
       _memoryState = 'pressure';
+      // Proactively drain warm pool at 90% to prevent OOM
+      drainWarmPool().catch(() => {});
     }
   } else if (_memoryState === 'pressure') {
-    if (ratio >= _MEM_CRITICAL_RATIO) _memoryState = 'critical';
-    else if (ratio <= _MEM_RECOVERY_RATIO) _memoryState = 'normal';
+    if (ratio >= _MEM_CRITICAL_RATIO) {
+      _memoryState = 'critical';
+      // Drain warm pool again at 95% as safety net
+      drainWarmPool().catch(() => {});
+    } else if (ratio <= _MEM_RECOVERY_RATIO) {
+      _memoryState = 'normal';
+    }
   } else if (_memoryState === 'critical') {
-    if (ratio <= _MEM_RECOVERY_RATIO) _memoryState = 'normal';
+    if (ratio <= _MEM_RECOVERY_RATIO) {
+      _memoryState = 'normal';
+    }
   }
   return _memoryState !== 'critical';
 }
