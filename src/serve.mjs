@@ -68,10 +68,8 @@ async function handleRequest(req, res) {
 
   const path = req.url.split('?')[0];
 
-  if (path === '/' || path === '') return handleRoot(req, res);
-  if (path === '/health') return handleHealth(req, res);
-
   // SEC: rate limit before auth — prevents brute-force on 401 path
+  // Also applies to /health and / to ensure single-count per request (F27)
   if (
     !requireRateLimit(
       req,
@@ -80,6 +78,9 @@ async function handleRequest(req, res) {
     )
   )
     return;
+
+  if (path === '/' || path === '') return handleRoot(req, res);
+  if (path === '/health') return handleHealth(req, res);
 
   if (!checkAuth(req)) {
     return jsonRes(res, 401, { ok: false, error: 'Missing or invalid Authorization header' });

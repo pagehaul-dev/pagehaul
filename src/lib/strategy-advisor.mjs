@@ -7,6 +7,7 @@ import { TIER_ORDER } from './constants.mjs';
 import { getDomainIntel, recordOutcome } from './domain-intel.mjs';
 import { classifyError } from './failure-classifier.mjs';
 import { extractDomain } from './url-utils.mjs';
+import { TLS_PROFILE_KEYS } from './tls-fingerprint.mjs';
 
 const BACKOFF_DELAYS = [0, 500, 1000, 2000, 3000, 3000];
 const SINGLE_SCRAPE_DELAY_CAP_MS = 3_000;
@@ -44,6 +45,27 @@ export function getStrategy(url, opts = {}) {
     ? Math.min(BACKOFF_DELAYS[state.backoffExponent] ?? 0, SINGLE_SCRAPE_DELAY_CAP_MS)
     : 0;
 
+  // Select TLS profile: reuse workingProfile, else weight by profileWins, else random
+  let selectedProfile = state?.workingProfile ?? null;
+  if (!selectedProfile && state?.profileWins?.size > 0) {
+    // Weighted random selection based on profileWins
+    const entries = [...state.profileWins.entries()];
+    const total = entries.reduce((sum, [, wins]) => sum + wins, 0);
+    let r = Math.random() * total;
+    for (const [profile, wins] of entries) {
+      r -= wins;
+      if (r <= 0) {
+        selectedProfile = profile;
+        break;
+      }
+    }
+  }
+  if (!selectedProfile) {
+    // Cold start: random from all TLS_PROFILE_KEYS
+    const randomKey = TLS_PROFILE_KEYS[Math.floor(Math.random() * TLS_PROFILE_KEYS.length)];
+    selectedProfile = randomKey;
+  }
+
   if (state?.workingTier && (state.workingTier === 'balanced' || state.workingTier === 'heavy')) {
     const canAdmit = opts.canAdmitBrowser?.() ?? true;
     if (!canAdmit) {
@@ -51,7 +73,7 @@ export function getStrategy(url, opts = {}) {
       return {
         startTierIdx,
         delayMs,
-        profile: state?.workingProfile ?? null,
+        profile: selectedProfile,
         reasoning: `working tier ${state.workingTier} blocked by memory pressure — degrading to HTTP`,
       };
     }
@@ -61,13 +83,13 @@ export function getStrategy(url, opts = {}) {
     ? `working tier ${state.workingTier} (${state.tierWins.get(state.workingTier) ?? 0} wins)`
     : 'cold start — no domain intelligence';
 
-  return { startTierIdx, delayMs, profile: state?.workingProfile ?? null, reasoning };
+  return { startTierIdx, delayMs, profile: selectedProfile, reasoning };
 }
 
 /**
  * Record outcome after every tier attempt.
  * @param {string} url
- * @param {{ tier: string, success: boolean, latencyMs: number, failureType?: string, httpStatus?: number, penalize?: boolean, tenantId?: string }} result
+ * @param {{ tier: string, success: boolean, latencyMs: number, failureType?: string, httpStatus?: number, penalize?: boolean, tenantId?: string, profile?: string }} result
  */
 export function recordScrapeResult(url, result) {
   const domain = extractDomain(url);
@@ -85,6 +107,7 @@ export function recordScrapeResult(url, result) {
       success: result.success,
       latencyMs: result.latencyMs,
       penalize: result.penalize ?? true,
+      profile: result.profile,
     },
     tenantId,
   );

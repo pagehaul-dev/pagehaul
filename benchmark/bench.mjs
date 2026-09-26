@@ -23,6 +23,7 @@
 
 import { readFileSync } from "node:fs";
 import { performance } from "perf_hooks";
+import { resolve } from "node:path";
 import { fetchUltraLight, fetchLight } from "../src/lib/fetch.mjs";
 import { launchBrowser } from "../src/lib/browser.mjs";
 import { selectBrowser } from "../src/lib/detect.mjs";
@@ -46,6 +47,8 @@ const SHOW_REPORT = flag("report");
 const CHECK_AVAILABILITY = flag("check-availability");
 const CATEGORY_FILTER = flagVal("category");
 const ITERATIONS = parseInt(flagVal("iterations") || "3", 10);
+const TIERS_FLAG = flagVal("tiers") || "all";
+const OUT_DIR = flagVal("out") || "benchmark/results";
 
 // HTTP-only tiers — skip in URL registry mode by default
 const TIERS_ALL = [
@@ -113,6 +116,15 @@ function stripHtml(html) {
 // why: pick tiers appropriate for the mode — URL registry uses HTTP tiers by default
 // to keep mock mode fast; browser tiers included when explicitly targeting a single URL
 function pickTiers(useRegistry) {
+  // --tiers flag can be "all", "http", "browser", or comma-separated list like "ultralight,light"
+  if (TIERS_FLAG === "all") return TIERS_ALL;
+  if (TIERS_FLAG === "http") return TIERS_ALL.filter((t) => t.httpOnly);
+  if (TIERS_FLAG === "browser") return TIERS_ALL.filter((t) => !t.httpOnly);
+  if (TIERS_FLAG.includes(",")) {
+    const names = TIERS_FLAG.split(",").map((n) => n.trim());
+    return TIERS_ALL.filter((t) => names.includes(t.name));
+  }
+  // Default behavior
   if (useRegistry) return TIERS_ALL.filter((t) => t.httpOnly);
   return TIERS_ALL;
 }
@@ -324,10 +336,13 @@ async function main() {
   console.log(`- Date: ${new Date().toISOString()}`);
   console.log(``);
 
+  // Results storage for both modes
+  const allResults = [];
+  const results = [];
+
   if (urlRegistry) {
     // ─── URL Registry Mode ──────────────────────────────────────────────────
     // why: HTTP-only tiers + fuzzy matching against expectedContent
-    const allResults = [];
 
     for (const entry of urlRegistry) {
       const url = USE_MOCK ? `${mockServer.url}/html` : entry.url;
@@ -407,12 +422,12 @@ async function main() {
   } else {
     // ─── Single URL Mode ────────────────────────────────────────────────────
     const mockUrl = USE_MOCK ? `${mockServer.url}/html` : testUrl;
-    const results = [];
 
     for (const tier of tiers) {
       process.stderr.write(`Benchmarking ${tier.name}...`);
       const result = await benchTier(tier, mockUrl, tracker);
       results.push(result);
+      allResults.push({ ...result, url: testUrl, description: "single-url" });
       process.stderr.write(
         ` done (${result.avgTime}ms, ${result.rssDelta}MB delta)\n`,
       );
@@ -472,15 +487,100 @@ async function main() {
 
   // Save baseline
   if (SAVE_BASELINE) {
+    // Get commit hash for history
+    let commit = "unknown";
+    try {
+      const { execFileSync } = await import("node:child_process");
+      commit = execFileSync("git", ["rev-parse", "--short", "HEAD"], {
+        encoding: "utf8",
+      }).trim();
+    } catch {
+      // ignore
+    }
     tracker.saveBaseline();
     console.log(`\n💾 Baseline saved to benchmark/.baselines.json\n`);
+    // Also save to history
+    const nodeCount = process.env.GITHUB_ACTIONS ? 4 : 1;
+    const urlsCount = urlRegistry ? urlRegistry.length : 1;
+    tracker.saveBaselineHistory(commit, nodeCount, urlsCount);
+    console.log(
+      `📜 Baseline history saved to benchmark/.baselines.history.json\n`,
+    );
   }
 
   // Cleanup
   if (mockServer) await mockServer.close();
 
+  // Write result files to OUT_DIR for aggregation
+  const { mkdirSync, writeFileSync } = await import("node:fs");
+  mkdirSync(OUT_DIR, { recursive: true });
+
+  const timestamp = Date.now();
+  const resultsToWrite = urlRegistry ? allResults : results;
+
+  for (const r of resultsToWrite) {
+    const urlIdx = r.url
+      ? urlRegistry?.findIndex((e) => e.url === r.url) + 1
+      : 1;
+    const safeTier = r.name.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const filename = `pagehaul-phase1-${urlIdx}-${safeTier}-${timestamp}.json`;
+    const filepath = resolve(OUT_DIR, filename);
+
+    // Include metadata for aggregation
+    const resultJson = {
+      timing: {
+        median_ms: r.avgTime,
+        mad_ms: 0,
+        min_ms: r.minTime,
+        max_ms: r.maxTime,
+        individual: [],
+      },
+      rss: {
+        before_kb: r.rssBefore * 1024,
+        after_kb: r.rssAfter * 1024,
+        delta_kb: r.rssDelta * 1024,
+        peak_kb: 0,
+      },
+      rusage: { ru_maxrss_kb: 0, ru_minflt: 0, ru_majflt: 0 },
+      page_faults: { minor: 0, major: 0 },
+      output: {
+        chars: r.htmlLength,
+        bytes: r.htmlLength,
+        estimated_tokens: Math.ceil(r.htmlLength / 4),
+      },
+      success: !r.error,
+      exit_code: r.error ? 1 : 0,
+      error: r.error || null,
+      retried: false,
+      iterations_total: r.iterations,
+      iterations_used: r.iterations,
+      fingerprint: {
+        node_version: process.version,
+        python_version: "Python 3.12.3",
+        competitor_version: "not installed",
+        curl_cffi_version: "not installed",
+        pagehaul_commit: "unknown",
+        uname: "unknown",
+        cpu_model: "unknown",
+        mem_total_kb: 0,
+      },
+      tool: "pagehaul",
+      phase: 1,
+      url_index: urlIdx,
+      url: r.url || testUrl,
+      tier: r.name,
+      network_type: USE_MOCK ? "mock" : "live",
+      content_recall: r.url
+        ? { expected_heading: "", expected_strings: [] }
+        : null,
+    };
+
+    writeFileSync(filepath, JSON.stringify(resultJson, null, 2));
+  }
+
   console.log(`---`);
   console.log(`*Generated by pagehaul benchmark/bench.mjs*`);
+  console.log(`\n📁 Result files written to ${OUT_DIR}/`);
 }
 
 main().catch((err) => {

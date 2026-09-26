@@ -29,7 +29,6 @@ import {
   jsonRes,
   jsonError,
   parseQuery,
-  requireRateLimit,
   createSemaphore,
   resolveTenantId,
 } from './serve-helpers.mjs';
@@ -181,9 +180,7 @@ export function handleRoot(_req, res) {
 }
 
 export function handleHealth(req, res) {
-  // SEC-065: rate limit health endpoint — prevents abuse as a DDoS reflector
-  if (!requireRateLimit(req, res)) return;
-
+  // Rate limiting is enforced by the global guard in serve.mjs — single chokepoint (F27)
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   if (url.searchParams.get('deep') === 'true') return handleHealthDeep(req, res);
 
