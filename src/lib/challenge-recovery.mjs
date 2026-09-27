@@ -132,21 +132,15 @@ export function detectChallenge(html, tier) {
     };
   }
 
-  // Check for quality issues that might indicate a challenge (fallback only)
-  const quality = assessContentQuality(html);
-  if (quality.captchaDetected) {
-    return {
-      detected: true,
-      type: 'captcha',
-      subtype: quality.captchaType || 'unknown',
-      confidence: 0.8,
-      recoverable: quality.captchaType === 'Cloudflare Turnstile',
-      recoveryStrategies:
-        quality.captchaType === 'Cloudflare Turnstile'
-          ? ['turnstile-solver', 'tier-escalation']
-          : ['tier-escalation'],
-    };
-  }
+  // No quality-module CAPTCHA fallback here, and there never was a reachable one.
+  // It was gated on `quality.captchaDetected`, which quality.mjs sets to
+  // `detectCaptcha(html).detected` — the same call, on the same `html`, already handled
+  // by the CAPTCHA branch at the top of this function. If it is true we returned there;
+  // if it is false it is false here too. The branch was 16 lines of unreachable code
+  // plus a test that appeared to cover it and did not.
+  //
+  // ponytail: if a quality signal ever needs to gate challenge detection, add it as its
+  // own branch with its own fixture. Do not restore this one.
 
   return {
     detected: false,

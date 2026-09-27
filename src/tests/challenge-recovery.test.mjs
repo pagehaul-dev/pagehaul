@@ -212,12 +212,45 @@ describe('detectChallenge', () => {
   });
 
   describe('Quality-based CAPTCHA detection', () => {
-    it('falls back to quality module captcha detection', () => {
-      // This relies on assessContentQuality detecting CAPTCHA markers
-      // The fixture has "challenge-container" which quality.mjs detects
-      const result = detectChallenge(FIXTURES.softBlock, 'balanced');
-      // Could be detected as soft-block or captcha depending on marker priority
-      assert.strictEqual(result.detected, true);
+    // The previous test here was named 'falls back to quality module captcha
+    // detection' but called detectChallenge(FIXTURES.softBlock) — the same fixture the
+    // Soft block suite above had already proven returns type 'soft-block'. It asserted
+    // only `detected === true` and its own comment conceded it "could be detected as
+    // soft-block or captcha depending on marker priority", so it covered nothing.
+    //
+    // It also named a fallback that does not exist. detectChallenge's captcha branch
+    // (challenge-recovery.mjs:50) already calls detectCaptcha(html), and the quality
+    // fallback it claimed to test was gated on `quality.captchaDetected`, which
+    // quality.mjs:200 sets to that same detectCaptcha(html).detected. Same function,
+    // same argument: if it is true the first branch already returned, and if it is
+    // false the fallback cannot fire. That branch was dead code and has been removed.
+    //
+    // What IS worth pinning is the ORDERING the removal makes load-bearing: captcha
+    // detection must run before the soft-block check. Turnstile fixtures carry
+    // `cf-challenge-running`, which is a soft-block marker, so reordering silently
+    // downgrades a solvable captcha to a generic 'soft-block' and drops
+    // turnstile-solver from the recovery strategies.
+    it('checks CAPTCHA before soft-block when a fixture carries both markers', () => {
+      const both = `<div class="cf-turnstile" data-sitekey="k"></div>
+        <script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>
+        ${FIXTURES.softBlock}`;
+      // Premise: this really is a dual-marker fixture, and soft-block alone would win
+      // if the ordering were reversed.
+      assert.strictEqual(
+        detectChallenge(FIXTURES.softBlock, 'balanced').type,
+        'soft-block',
+        'premise: the soft-block fixture must detect as soft-block on its own',
+      );
+      assert.strictEqual(
+        detectChallenge(both, 'balanced').type,
+        'captcha',
+        'captcha must be checked before soft-block — a Turnstile page carrying soft-block ' +
+          'markers would otherwise be downgraded and lose turnstile-solver',
+      );
+      assert.ok(
+        detectChallenge(both, 'balanced').recoveryStrategies.includes('turnstile-solver'),
+        'the captcha branch must supply the solver strategy the soft-block branch cannot',
+      );
     });
   });
 
