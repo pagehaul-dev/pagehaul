@@ -157,9 +157,25 @@ describe('BEHAVIORAL_SCRIPTS', () => {
   });
 
   // ─── WebGL Extensions ────────────────────────────────────────────────────────
-  it('preserves WebGLRenderingContext.getExtension behavior', () => {
-    assert.ok(BEHAVIORAL_SCRIPTS.includes('WebGLRenderingContext.prototype.getExtension'));
-    assert.ok(BEHAVIORAL_SCRIPTS.includes('WebGL2RenderingContext.prototype.getExtension'));
+  it('does NOT wrap WebGL getExtension — the wrapper was a no-op that was itself detectable', () => {
+    // This used to assert the wrappers were PRESENT. Both were identity functions
+    // (`return origGetExtension.call(this, name)`), so the test only made deleting
+    // dead code look like a regression — a presence pin on a no-op is worse than
+    // nothing, because it reads as coverage of a behaviour nobody implemented.
+    //
+    // The wrappers were worse than dead: a native prototype method stringifies as
+    // `[native code]` and a JS wrapper does not, so
+    // `WebGLRenderingContext.prototype.getExtension.toString()` handed any
+    // anti-bot script a free tell. Anti-detection code that adds a detection
+    // surface is strictly worse than leaving the native method alone.
+    //
+    // So the pin is inverted: it fails if the wrapper comes back.
+    assert.doesNotMatch(
+      BEHAVIORAL_SCRIPTS,
+      /WebGL2?RenderingContext\.prototype\.getExtension\s*=/,
+      'getExtension is being wrapped again — if the wrapper does not change the ' +
+        'result, it is a pure detection tell and must be deleted, not pinned',
+    );
   });
 
   // ─── Permissions API ─────────────────────────────────────────────────────────

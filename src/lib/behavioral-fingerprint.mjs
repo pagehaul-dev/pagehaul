@@ -88,6 +88,11 @@ export const BEHAVIORAL_SCRIPTS = `
   // ─── Timing Variance ─────────────────────────────────────────────────────────
   // Real users have variable reaction times. We add jitter to setTimeout/setInterval
   // to prevent timing-based bot detection.
+  //
+  // ponytail: this is a blanket override, so it jitters the TARGET page's own timers,
+  // not pagehaul's — those run in the Playwright/Node context and never reach here.
+  // ±15% on a target's poll interval is the point, not a side effect. Do not
+  // "narrow" it: there are no pagehaul-side timers in this context to narrow to.
   (function() {
     const origSetTimeout = window.setTimeout;
     const origSetInterval = window.setInterval;
@@ -303,23 +308,6 @@ export const BEHAVIORAL_SCRIPTS = `
           });
         }
       }
-    }
-  })();
-
-  // ─── WebGL Extensions ────────────────────────────────────────────────────────
-  // Some anti-bot checks enumerate WebGL extensions.
-  (function() {
-    const origGetExtension = WebGLRenderingContext.prototype.getExtension;
-    WebGLRenderingContext.prototype.getExtension = function(name) {
-      const result = origGetExtension.call(this, name);
-      // Always return the extension if it exists (real browser behavior)
-      return result;
-    };
-    if (typeof WebGL2RenderingContext !== 'undefined') {
-      const origGetExtension2 = WebGL2RenderingContext.prototype.getExtension;
-      WebGL2RenderingContext.prototype.getExtension = function(name) {
-        return origGetExtension2.call(this, name);
-      };
     }
   })();
 
