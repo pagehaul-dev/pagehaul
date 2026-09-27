@@ -211,6 +211,40 @@ describe('T17: warm-pool take-ownership (single consumer per entry)', () => {
     // Clean up
     await forceKillChromium(result1.browser).catch(() => {});
   });
+
+  it('two TRULY concurrent getWarmBrowser calls: second must not get the entry', async () => {
+    // The test above proves take-ownership, but not concurrency: it awaits the first
+    // call to completion before starting the second, so the event loop settles in
+    // between. That shape cannot distinguish a delete-before-probe implementation
+    // from a reserve-after-probe one — the only difference between them is what a
+    // second caller sees while the first is suspended inside the liveness probe,
+    // which the sequential shape never observes.
+    //
+    // So issue both without awaiting in between. getWarmBrowser is async and runs
+    // synchronously to its first await, so p1 is parked inside `newContext()` with
+    // ownership already taken by the time p2 executes. Mock-free and Chromium-free:
+    // the entry only needs a newContext() that resolves, so a stub exercises the same
+    // code path without a 200MB launch (and without the engine being installed).
+    const ENG = 'concurrency-probe';
+    _clearPool(ENG);
+    const stub = { newContext: async () => ({ close: async () => {} }) };
+    returnToPool(ENG, stub);
+
+    const p1 = getWarmBrowser(ENG);
+    const p2 = getWarmBrowser(ENG); // not awaited — both calls are in flight together
+    const [r1, r2] = await Promise.all([p1, p2]);
+
+    assert.ok(r1, 'the first concurrent caller must take the entry');
+    assert.equal(r1.browser, stub);
+    assert.equal(
+      r2,
+      null,
+      'a second caller arriving while the first is suspended in the liveness probe got ' +
+        'the same browser — ownership is taken too late, so two scrapes can share one Chromium',
+    );
+
+    _clearPool(ENG);
+  });
 });
 
 describe('T17: warm-pool cleanup on CLI exit (closeWarmPool)', () => {
