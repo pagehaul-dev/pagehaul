@@ -412,11 +412,17 @@ export function redactUrl(url) {
   }
 }
 
-// Free-text URL match. Deliberately conservative: requires a scheme, and stops at the
-// characters that terminate a URL in an error string (quote, space, backtick, bracket, <).
-// Without the trailing-boundary class, `example.com/a?b=1` at the end of a sentence would
-// swallow the following period and any trailing prose.
-const _URL_IN_TEXT = /\bhttps?:\/\/[^\s"'`<>{}|\\^[\]]+/g;
+// Free-text URL match. Requires a scheme, and stops ONLY at characters that cannot
+// legally appear in a URL at all — whitespace, quotes, backtick, and angle brackets.
+// Every one of those is a real terminator in an error string, so nothing is given up.
+//
+// The rule is "may this character appear in a URL?", never "does this character look like
+// punctuation?". The earlier class also stopped at `{}|\\^[]`, which is exactly backwards:
+// those five can never appear unencoded in a path or query, so terminating on them bought
+// nothing while truncating the match BEFORE a secret. `https://host/?x=]&token=SECRET`
+// matched only `https://host/?x=]`, leaving `&token=SECRET` bare in the output — a leak
+// caused by the guard itself. Pinned in redact-urls-in-text.test.mjs.
+const _URL_IN_TEXT = /\bhttps?:\/\/[^\s"'`<>]+/g;
 
 /**
  * Redact every URL embedded in a free-text string (error messages, log lines).
