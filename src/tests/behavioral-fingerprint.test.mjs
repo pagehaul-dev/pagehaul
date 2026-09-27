@@ -164,24 +164,3 @@ describe('injectBehavioralFingerprint', () => {
     assert.equal(typeof mod.injectBehavioralFingerprint, 'function');
   });
 });
-
-describe('humanLikeMouseMove', () => {
-  it('is exported as a function', async () => {
-    const mod = await import('../lib/behavioral-fingerprint.mjs');
-    assert.equal(typeof mod.humanLikeMouseMove, 'function');
-  });
-});
-
-describe('humanLikeScroll', () => {
-  it('is exported as a function', async () => {
-    const mod = await import('../lib/behavioral-fingerprint.mjs');
-    assert.equal(typeof mod.humanLikeScroll, 'function');
-  });
-});
-
-describe('humanLikeType', () => {
-  it('is exported as a function', async () => {
-    const mod = await import('../lib/behavioral-fingerprint.mjs');
-    assert.equal(typeof mod.humanLikeType, 'function');
-  });
-});
