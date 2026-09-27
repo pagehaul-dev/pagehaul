@@ -18,11 +18,15 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { redactUrlsInText } from '../lib/ssrf.mjs';
 
 const LIB_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'lib');
+// The scan covers lib/ AND the two entry points at src/ root. Scanning lib/ alone is
+// what let 4 raw sites through the first time round (scrape.mjs x1, serve.mjs x3) —
+// the same family drift this pin exists to catch, one directory up.
+const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
 
 // Real transport-error shapes, one per embedding library. Each embeds a full URL with
 // credentials in the query string and/or userinfo — if redaction regresses, the secret
@@ -91,6 +95,29 @@ describe('redactUrlsInText — family-parametrized pin', () => {
     assert.ok(out.includes('Retrying now.'), `trailing prose must survive — got: ${out}`);
   });
 
+  // Regression: the terminator class used to stop at `{}|\\^[]` — characters that look
+  // like punctuation in an error string but can NEVER appear unencoded in a URL path or
+  // query. Terminating on them truncated the match BEFORE the secret, so the guard was
+  // the leak: `https://host/?x=]&token=SECRET` matched only `https://host/?x=]` and left
+  // `&token=SECRET` bare in the output. The rule is "can this char appear in a URL?",
+  // never "does this char look like punctuation?".
+  it('does not truncate at characters that cannot appear in a URL', () => {
+    for (const raw of [
+      'https://host/?x=]&token=TERM1',
+      'https://host/p?a=1&b=^TERM2',
+      'https://host/p?a=1|b=TERM3',
+      'https://host/p?a=1\\b=TERM4',
+      'https://host/p?a={x}&t=TERM5',
+      'https://host/p?a=[x]&t=TERM6',
+    ]) {
+      const out = redactUrlsInText(`failed ${raw} now`);
+      assert.ok(
+        !/TERM[1-6]/.test(out),
+        `terminator truncated before the secret — got: ${JSON.stringify(out)}`,
+      );
+    }
+  });
+
   // The sibling-drift guard. A source scan, not a runtime probe: browser-tier error
   // paths need a live Chromium to reach, and an unexercised assertion is how the eight
   // original sites accumulated unnoticed. This fails the moment a ninth is added bare.
@@ -113,9 +140,17 @@ describe('redactUrlsInText — family-parametrized pin', () => {
     const WINDOW = 8; // lines each side — covers the widest real wrap in lib/
     const offenders = [];
 
-    for (const entry of readdirSync(LIB_DIR, { withFileTypes: true })) {
-      if (!entry.isFile() || !entry.name.endsWith('.mjs')) continue;
-      const lines = readFileSync(join(LIB_DIR, entry.name), 'utf8').split('\n');
+    const files = [
+      ...readdirSync(LIB_DIR, { withFileTypes: true })
+        .filter((e) => e.isFile() && e.name.endsWith('.mjs'))
+        .map((e) => join(LIB_DIR, e.name)),
+      // Entry points: serve.mjs (server bind, fatal handler, sweep) and scrape.mjs
+      // (session-clear path). Both emit errors to a terminal or stderr.
+      ...['serve.mjs', 'scrape.mjs'].map((n) => join(SRC_DIR, n)),
+    ];
+
+    for (const file of files) {
+      const lines = readFileSync(file, 'utf8').split('\n');
 
       for (let i = 0; i < lines.length; i++) {
         // The interpolated thing: err.message, e.message, or a local holding one.
@@ -147,7 +182,7 @@ describe('redactUrlsInText — family-parametrized pin', () => {
         if (inline || assignedThenUsed) continue;
         if (/SEC:\s*raw-error/.test(win)) continue;
 
-        offenders.push(`${entry.name}:${i + 1}  ${lines[i].trim().slice(0, 72)}`);
+        offenders.push(`${basename(file)}:${i + 1}  ${lines[i].trim().slice(0, 72)}`);
       }
     }
 
