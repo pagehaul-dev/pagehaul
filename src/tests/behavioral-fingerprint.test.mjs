@@ -42,20 +42,39 @@ describe('BEHAVIORAL_SCRIPTS', () => {
   });
 
   it('adds occasional deltaX for trackpad-like behavior', () => {
-    assert.ok(BEHAVIORAL_SCRIPTS.includes('deltaX'));
-    assert.ok(BEHAVIORAL_SCRIPTS.includes('0.15'));
+    // Anchored to the deltaX branch, not a bare '0.15'. The bare check passed on the
+    // setTimeout wrapper's 0.15 while the deltaX branch was deleted — and vice versa.
+    assert.match(
+      BEHAVIORAL_SCRIPTS,
+      /deltaX === 0\s*&&\s*Math\.random\(\)\s*<\s*0\.15/,
+      'the trackpad-like deltaX branch was removed or retuned',
+    );
   });
 
   // ─── Timing Variance ─────────────────────────────────────────────────────────
+  // Both timer pins anchor the wrapper to ITS OWN variance constant, with a bounded
+  // window. The previous versions used bare includes():
+  //   - '0.15' occurs TWICE (deltaX at ~line 73, setTimeout at ~line 97), so each
+  //     test was satisfied by the other's constant.
+  //   - includes('0.1') is true for '0.15' — '0.1' is a prefix of '0.15' — so the
+  //     setInterval test passed on the setTimeout value even with setInterval's own
+  //     0.1 deleted.
+  // `\b` after 0\.1 is what separates them: in `0.15` there is no word boundary
+  // between the `1` and the `5`, so the interval pattern cannot match the timeout one.
   it('wraps setTimeout with 0-15% variance', () => {
-    assert.ok(BEHAVIORAL_SCRIPTS.includes('setTimeout'));
-    assert.ok(BEHAVIORAL_SCRIPTS.includes('0.15'));
-    assert.ok(BEHAVIORAL_SCRIPTS.includes('variance'));
+    assert.match(
+      BEHAVIORAL_SCRIPTS,
+      /setTimeout = function\([\s\S]{0,200}?variance = timeout \* 0\.15\b/,
+      'setTimeout is no longer wrapped with 15% variance',
+    );
   });
 
   it('wraps setInterval with 10% variance', () => {
-    assert.ok(BEHAVIORAL_SCRIPTS.includes('setInterval'));
-    assert.ok(BEHAVIORAL_SCRIPTS.includes('0.1'));
+    assert.match(
+      BEHAVIORAL_SCRIPTS,
+      /setInterval = function\([\s\S]{0,200}?variance = timeout \* 0\.1\b/,
+      'setInterval is no longer wrapped with 10% variance',
+    );
   });
 
   // ─── Focus/Blur Patterns ─────────────────────────────────────────────────────
@@ -104,12 +123,22 @@ describe('BEHAVIORAL_SCRIPTS', () => {
 
   // ─── Screen/Device Properties ────────────────────────────────────────────────
   it('ensures colorDepth >= 24', () => {
-    assert.ok(BEHAVIORAL_SCRIPTS.includes('colorDepth'));
-    assert.ok(BEHAVIORAL_SCRIPTS.includes('24'));
+    // Anchored to the defineProperty call, not bare '24'. The bare check matched 5
+    // places in the script INCLUDING the `// Real screens have colorDepth 24 or 30`
+    // comment — so deleting the whole clamp left the test green on its own comment.
+    assert.match(
+      BEHAVIORAL_SCRIPTS,
+      /defineProperty\(screen, 'colorDepth', \{ value: 24\b/,
+      'the colorDepth clamp to 24 was removed',
+    );
   });
 
   it('ensures devicePixelRatio >= 1', () => {
-    assert.ok(BEHAVIORAL_SCRIPTS.includes('devicePixelRatio'));
+    assert.match(
+      BEHAVIORAL_SCRIPTS,
+      /devicePixelRatio[^\n]{0,80}?<\s*1\b[\s\S]{0,160}?defineProperty\(window, 'devicePixelRatio', \{ value:/,
+      'the devicePixelRatio clamp to >= 1 was removed',
+    );
   });
 
   // ─── MediaDevices ────────────────────────────────────────────────────────────
