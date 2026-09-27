@@ -89,8 +89,22 @@ describe('family: speculative tier racing — _raceWithBalanced loops sibling li
             assert.ok(result !== null, 'should return content for quality page');
             assert.ok(typeof result === 'string', 'result should be string (HTML)');
             assert.ok(result.length > 100, 'should have substantial content');
+          } else {
+            // 'any' means "we do not care WHICH tier wins" — NOT "any return value passes".
+            // The previous version fell through with no assertion at all here, so a race
+            // that returned undefined, an empty string, or a garbage payload from the
+            // losing branch still counted as a pass. The invariant that actually holds
+            // for every race outcome is: some branch produced usable content.
+            assert.strictEqual(
+              typeof result,
+              'string',
+              `race for ${name} returned ${result === null ? 'null' : typeof result} — a race must always yield a string`,
+            );
+            assert.ok(
+              result.length > 0,
+              `race for ${name} returned an empty string — the winning branch produced no content`,
+            );
           }
-          // If expectedResult === 'any', we just verify it doesn't throw
         });
       }
     });
@@ -104,8 +118,7 @@ describe('speculative race: gate pins', () => {
   });
 
   it('does not launch balanced when maxTierIdx < 2 (HTTP only)', async () => {
-    // Gate: if maxTierIdx < 2, race is skipped entirely
-    // This prevents balanced Chromium launch when user capped tiers
+    // Behavioral half: HTTP tiers alone still return content at maxTierIdx=1.
     const result = await autoEscalate('https://httpbin.org/html', {
       tier: 'auto',
       maxTierIdx: 1, // Only ultralight and light allowed
@@ -113,8 +126,27 @@ describe('speculative race: gate pins', () => {
     });
 
     assert.ok(result !== null, 'should return content with HTTP tiers only');
-    // The race should be skipped, but we can't directly verify that
-    // without mock.module — the test documents the expected gate behavior
+
+    // Source half: the gate itself. The old version of this test asserted only
+    // `result !== null` — it never checked that the race was skipped, so deleting
+    // the gate entirely kept the test green while the user's `--max-tier` cap was
+    // ignored and a 200MB Chromium launched anyway. Pin the guard on the shipped
+    // source: the early return must sit at the TOP of _raceWithBalanced, before
+    // any AbortController / TIER_FETCH / launch work.
+    const src = _raceSrc();
+    const gateMatch = src.match(
+      /if\s*\(\(maxTierIdx\s*\?\?\s*TIER_ORDER\.length\s*-\s*1\)\s*<\s*2\)\s*return null;/,
+    );
+    assert.ok(
+      gateMatch,
+      'race lost its maxTierIdx < 2 early return — a user-capped HTTP-only run would launch balanced Chromium',
+    );
+    const gateIdx = src.indexOf(gateMatch[0]);
+    const firstLaunchIdx = src.search(/new AbortController|TIER_FETCH|lightFetchFn\(/);
+    assert.ok(
+      firstLaunchIdx > gateIdx,
+      'the maxTierIdx < 2 gate must return BEFORE the race allocates an AbortController or calls any fetch — otherwise the launch still happens',
+    );
   });
 
   it('aborts race when memory pressure blocks browser admission', async () => {

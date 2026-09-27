@@ -125,6 +125,34 @@ describe('family: every warm-pool kill path routes through the reaper', () => {
       );
     });
   }
+
+  // The KILL_PATHS family above covers the WARM pool only, and that is deliberate — but
+  // the batch pool in browser-pool.mjs is a separate browser-death path that closes via
+  // `_poolBrowser.close()` without touching forceKillChromium. It is exempt because it
+  // never binds a scratch (only browser-runner.mjs does), so there is nothing to reap.
+  //
+  // Without this pin, that exemption is an assumption: someone could add a
+  // _bindSessionScratch call to the batch pool, leaving a TMPDIR with no reaper, and the
+  // family loop above would stay green because it never looks at those functions.
+  // Pin the EXEMPTION BASIS, not just the exemption: both halves must hold.
+  it('the batch pool is exempt only because it never binds a scratch', () => {
+    const poolSrc = readFileSync(join(__dirname, '..', 'lib', 'browser-pool.mjs'), 'utf8');
+
+    assert.doesNotMatch(
+      poolSrc,
+      /_bindSessionScratch/,
+      'browser-pool.mjs now binds a scratch — the batch pool MUST be added to KILL_PATHS and its close routed through forceKillChromium, or that TMPDIR leaks forever',
+    );
+
+    // The bind must still exist in exactly one place, so "the batch pool has no scratch"
+    // stays true by construction rather than by accident of a deleted call.
+    const runnerSrc = readFileSync(join(__dirname, '..', 'lib', 'browser-runner.mjs'), 'utf8');
+    assert.match(
+      runnerSrc,
+      /_bindSessionScratch\(browser, scratchDir\)/,
+      'the scratch bind moved — verify the batch pool is still the only path without one',
+    );
+  });
 });
 
 describe('the runner must not reap a scratch its pooled browser is still using', () => {

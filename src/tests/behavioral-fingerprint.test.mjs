@@ -143,16 +143,41 @@ describe('BEHAVIORAL_SCRIPTS', () => {
     assert.ok(BEHAVIORAL_SCRIPTS.includes("state: 'prompt'"));
   });
 
-  // ─── Does NOT override stealth's canvas/WebGL/AudioContext patches ───────────
-  it('includes base stealth patches via import (canvas, WebGL, AudioContext, navigator)', () => {
-    // behavioral-fingerprint.mjs imports and injects STEALTH_SCRIPTS first
-    // This is tested by the integration test, but we verify the script includes
-    // the behavioral patches only (stealth is injected separately)
-    assert.ok(
-      BEHAVIORAL_SCRIPTS.includes('CanvasRenderingContext2D') === false ||
-        BEHAVIORAL_SCRIPTS.includes('WebGLRenderingContext') === false ||
-        BEHAVIORAL_SCRIPTS.includes('AnalyserNode') === false,
+  // ─── Does NOT re-apply stealth's canvas/AudioContext patches ────────────────
+  //
+  // WHY this asserts the two names individually: the previous version asserted
+  // `A === false || B === false || C === false`, a disjunction of negations that is
+  // satisfied as soon as ANY ONE name is absent — so it passed for any script at all,
+  // including one that re-patched everything. A pin that cannot fail is worse than no
+  // pin: it reads as coverage and silently stops covering.
+  //
+  // The real boundary: stealth.mjs owns canvas readback and AudioContext fingerprinting
+  // and injects those first. behavioral-fingerprint.mjs adds navigator/timing/event
+  // patches only, so re-patching canvas or AnalyserNode here would double-wrap an
+  // already-patched prototype. WebGL IS present here and is intentional — the
+  // behavioral layer randomizes the reported renderer string, which is a different
+  // concern from stealth's readback noise, so it is not covered by this invariant.
+  it('does not re-apply the canvas and AudioContext patches owned by stealth', () => {
+    assert.equal(
+      BEHAVIORAL_SCRIPTS.includes('CanvasRenderingContext2D'),
+      false,
+      'canvas readback is stealth.mjs territory — re-patching it here double-wraps the prototype',
     );
+    assert.equal(
+      BEHAVIORAL_SCRIPTS.includes('AnalyserNode'),
+      false,
+      'AudioContext fingerprinting is stealth.mjs territory — same double-wrap risk',
+    );
+  });
+
+  // The complement, so the two assertions above cannot both pass by the script being empty.
+  it('actually carries the behavioral patches it claims to own', () => {
+    for (const owned of ['getBattery', 'dispatchEvent']) {
+      assert.ok(
+        BEHAVIORAL_SCRIPTS.includes(owned),
+        `${owned} is a behavioral-fingerprint patch and must be present — an empty script satisfies the previous test vacuously`,
+      );
+    }
   });
 });
 

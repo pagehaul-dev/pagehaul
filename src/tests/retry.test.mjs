@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { withRetry, rateLimit, createRateLimiter } from '../lib/retry.mjs';
+import { withRetry, createRateLimiter } from '../lib/retry.mjs';
 import { PagehaulError, BROWSER_TIMEOUT, SSRF_BLOCKED, FETCH_FAILED } from '../lib/errors.mjs';
 
 describe('withRetry', () => {
@@ -182,19 +182,35 @@ describe('withRetry', () => {
 });
 
 describe('rateLimit', () => {
+  // The two original tests here asserted wall-clock against the MODULE SINGLETON, which
+  // is two defects stacked: the singleton's `nextAllowedTime` carries over between tests
+  // (so "the first call" was never actually first — measured 1 failure in 20 solo runs),
+  // and a bare `Date.now()` bound fails whenever the runner deschedules the test, whether
+  // or not the limiter slept at all. Both now use a private limiter plus a race sentinel:
+  // a limiter that wrongly sleeps loses the race and fails with a named value; a
+  // correct one wins no matter how long the process was parked.
+  //
+  // `t.mock.timers` is deliberately unused — overriding `t.mock.timers.setTimeout` is a
+  // no-op on Node 24.16 (verified: the promise never resolves and the test hangs).
+  const SENTINEL = Symbol('limiter-slept');
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const raceSentinel = (call, ms) =>
+    Promise.race([call.then(() => 'immediate'), sleep(ms).then(() => SENTINEL)]);
+
   it('first call returns immediately', async () => {
-    const start = Date.now();
-    await rateLimit();
-    assert.ok(Date.now() - start < 100);
+    const limiter = createRateLimiter(); // shipped default interval
+    // Sentinel at 100ms, well inside the 1500ms window a sleep would have to wait out.
+    const outcome = await raceSentinel(limiter(), 100);
+    assert.strictEqual(outcome, 'immediate', 'the first call on a fresh limiter must not sleep');
   });
 
-  it('two rapid calls: second waits ~1500ms', async () => {
-    await rateLimit();
-    const start = Date.now();
-    await rateLimit();
-    // ponytail: 1200ms threshold — rate limiter enforces 1500ms, but setTimeout
-    // scheduling jitter on loaded machines can resolve 100-200ms early
-    assert.ok(Date.now() - start >= 1200);
+  it('two rapid calls: second waits out the shipped 1500ms interval', async () => {
+    const limiter = createRateLimiter(); // shipped default interval = 1500ms
+    await limiter(); // opens the window
+    // Sentinel at 1200ms: a correctly-sleeping limiter is still waiting, so the sentinel
+    // wins. A limiter that failed to sleep would return early and produce 'immediate'.
+    const outcome = await raceSentinel(limiter(), 1200);
+    assert.strictEqual(outcome, SENTINEL, 'a rapid second call must still be waiting at 1200ms');
   });
 
   // Private limiter + race sentinel. The old version asserted `Date.now() - start < 1000`
