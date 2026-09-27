@@ -18,6 +18,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { autoEscalate } from '../lib/engine.mjs';
+import { withRetry } from '../lib/retry.mjs';
 import { clearDomainIntel } from '../lib/domain-intel.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
@@ -230,6 +231,65 @@ describe('speculative race: timer cleanup (CRITICAL-4)', () => {
     assert.ok(
       resolveIdx > clearIdx,
       'lightPromise.then must resolve(null) after clearTimeout — otherwise Promise.all hangs forever',
+    );
+  });
+});
+
+// Regression: the race's losing branch drained ~3s into Promise.all.
+//
+// withRetry does not treat an AbortError as terminal (retry.mjs gates on PagehaulError,
+// NON_RETRYABLE_RE, rate-limit, client-error, OOM — AbortError is none of those), so a
+// cancelled branch fell into the retry branch and burned 1s + 2s of backoff. Promise.all
+// waits for BOTH promises, so every successful race returned ~3s late — the feature built
+// to prevent 5s+ latency was adding 3s to it.
+//
+// Fixed at the call site (retries: 0 on both race branches), NOT in withRetry. The shared
+// contract is every other caller's; changing it would alter retry behaviour for all tier
+// fetches to fix a race-local problem. ponytail: if a future caller needs abort to be
+// terminal globally, short-circuit withRetry on an aborted signal and delete this comment.
+describe('speculative race: cancelled branch does not drain into Promise.all', () => {
+  it('every withRetry inside the race is pinned at retries: 0', () => {
+    const src = _raceSrc();
+    // Matched by SHAPE, not by the two call sites: a third withRetry added to the race
+    // is covered automatically, and renaming a branch cannot slip past.
+    // The callback body is matched as `[^)]*` up to its closing paren, NOT `[^,]+`:
+    // `(url, raceOptions)` contains a comma, so a comma-delimited body never matches and
+    // the scan silently finds 0 calls — a green test asserting nothing. Verified against
+    // both real call shapes before use.
+    const calls = [...src.matchAll(/withRetry\(\(\)\s*=>\s*[^)]*\),\s*'([^']+)'\s*,\s*([^)]+)\)/g)];
+    assert.ok(calls.length >= 2, `expected 2 withRetry calls in the race, found ${calls.length}`);
+    for (const [, tier, retries] of calls) {
+      assert.strictEqual(
+        retries.trim(),
+        '0',
+        `race branch '${tier}' passes retries=${retries.trim()} — a cancelled race branch ` +
+          `drains 1s+2s of backoff into Promise.all`,
+      );
+    }
+  });
+
+  it('withRetry really does retry an AbortError (the reason the race pins 0)', async () => {
+    // Pins the PREMISE, not the fix. If a future change makes abort terminal in
+    // withRetry, this test goes red and the `retries: 0` above becomes removable
+    // rather than silently redundant. One attempt, no wall-clock assert: the point is
+    // that a second attempt happens at all, not how long the backoff took.
+    let attempts = 0;
+    const err = new Error('fetch failed');
+    err.name = 'AbortError';
+    await assert.rejects(
+      withRetry(
+        async () => {
+          attempts++;
+          throw err;
+        },
+        'balanced',
+        1,
+      ),
+    );
+    assert.strictEqual(
+      attempts,
+      2,
+      'withRetry no longer retries AbortError — the race-scoped retries:0 is now redundant',
     );
   });
 });

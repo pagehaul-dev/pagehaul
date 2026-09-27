@@ -136,36 +136,73 @@ describe('family: connection reuse reduces latency on sequential requests', () =
   ]) {
     const [name, fn] = impl;
 
-    it(`${name}: sequential requests benefit from connection reuse`, async () => {
-      // WHY a median over many samples, not two single measurements: the old version
-      // timed ONE cold and ONE warm request, then compared them. Against a local mock
-      // server that is a 3ms vs 5ms comparison — entirely inside timer jitter, so the
-      // test failed roughly 1 run in 3 with nothing else on the box (measured). A single
-      // sample cannot carry this assertion at any threshold. Median over WARM_SAMPLES
-      // averages the scheduler noise out while the real effect (a reused connection
-      // skips the TCP+TLS handshake) stays in the number.
+    it(`${name}: sequential requests reuse one connection`, async () => {
+      // The invariant is CONNECTION REUSE, not latency.
+      //
+      // The previous version measured cold vs warm wall-clock and asserted
+      // `warmMedian <= cold * 1.5` under a name promising speedup — which permits warm
+      // to be 50% SLOWER, so deleting keep-alive pooling entirely satisfied it. Before
+      // this version it timed ONE cold and ONE warm request, which against a local mock
+      // is a 3ms-vs-5ms comparison inside pure timer jitter and failed ~1 run in 3.
+      //
+      // Tightening to `warmMedian < cold` does NOT fix it: a ratio-1.0 wall-clock pin has
+      // zero margin and flakes under suite load. The sibling pins here assert the
+      // contract, not the duration, for exactly that reason — so this one does too.
+      //
+      // Mutation-proven (MUT-12/MUT-13, both RED at 8 connections): forcing a fresh
+      // undici Agent per call fails fetchLight; nulling the impit client LRU fails
+      // fetchUltraLight. The two tiers reuse by DIFFERENT mechanisms, so this pair is a
+      // real family pin rather than two runs of the same call.
+      //
+      // One mutation was a no-op and is worth not repeating: `keepAliveTimeout: 1`.
+      // undici's keepAliveTimeoutThreshold silently raises low values, so the knob can
+      // look broken while pooling is untouched. Mutate the agent's IDENTITY (fresh
+      // instance per call), not its timers.
+      //
+      // Reuse is directly observable without any timing: the server counts accepted
+      // sockets. 8 sequential requests on a pooled connection open ZERO new ones; with
+      // pooling deleted they open 8.
+      //
+      // Two things make the naive version of this wrong, both hit while writing it:
+      //
+      // 1. The counts must be DELTAS over the measurement window. `connection` fires per
+      //    accepted socket for the life of the process, and the benchmark tests above
+      //    already opened the agent's connections. An absolute count is 0 here even
+      //    though reuse is working perfectly — asserting `connections > 0` fails on
+      //    correct code and is satisfied anyway by a total cache miss.
+      // 2. Each request must use a DISTINCT url, and the server must count REQUESTS as
+      //    well as connections. The in-memory cache (lib/cache.mjs) is keyed by url, so
+      //    repeating `/speed-test` — which the benchmarks just fetched 20 times — serves
+      //    hits, skips the network, and makes a connection count look perfect. A
+      //    connection count can only be trusted when the requests provably arrived.
+      //    (PAGEHAUL_CACHE_DISABLE cannot fix this: cache.mjs reads it once at module
+      //    load, long before any test body runs.)
       const WARM_SAMPLES = 7;
-      const timeOne = async () => {
-        const t0 = performance.now();
-        await fn(mock.url + '/speed-test', { timeout: 5000, skipThrottle: true });
-        return performance.now() - t0;
-      };
+      let conns = 0;
+      let reqs = 0;
+      const onConn = () => conns++;
+      const onReq = () => reqs++;
+      mock.server.on('connection', onConn);
+      mock.server.on('request', onReq);
+      try {
+        for (let i = 0; i < WARM_SAMPLES + 1; i++) {
+          await fn(`${mock.url}/speed-test?n=${name}-${i}`, { timeout: 5000, skipThrottle: true });
+        }
+      } finally {
+        mock.server.off('connection', onConn);
+        mock.server.off('request', onReq);
+      }
 
-      const cold = await timeOne(); // opens the pooled connection
-      const warm = [];
-      for (let i = 0; i < WARM_SAMPLES; i++) warm.push(await timeOne());
-
-      warm.sort((a, b) => a - b);
-      const warmMedian = warm[Math.floor(WARM_SAMPLES / 2)];
-
-      console.log(
-        `  ${name}: cold=${Math.round(cold)}ms, warmMedian=${Math.round(warmMedian)}ms (n=${WARM_SAMPLES})`,
+      assert.strictEqual(
+        reqs,
+        WARM_SAMPLES + 1,
+        `${name} served ${reqs} of ${WARM_SAMPLES + 1} requests — cache hits skip the network, ` +
+          `so the connection count below would be measuring nothing`,
       );
-
-      // Warm should be at least not significantly slower (allow variance)
       assert.ok(
-        warmMedian <= cold * 1.5,
-        `${name} warm median ${Math.round(warmMedian)}ms not faster than cold ${Math.round(cold)}ms (samples: ${warm.map(Math.round).join(',')})`,
+        conns <= 1,
+        `${name} opened ${conns} new connections for ${WARM_SAMPLES + 1} sequential requests — ` +
+          `connection reuse is not happening (keep-alive/pooling regressed)`,
       );
     });
   }
