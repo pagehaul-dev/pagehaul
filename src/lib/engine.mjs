@@ -365,7 +365,17 @@ async function _raceWithBalanced(
   const ac = new AbortController();
   const raceOptions = { ...options, signal: ac.signal };
 
-  const lightPromise = withRetry(() => lightFetchFn(url, raceOptions), 'light', retries)
+  // retries: 0 — the loser of a race is CANCELLED, and withRetry does not treat an
+  // AbortError as terminal: an aborted fetch falls into the retry branch and burns
+  // 1s + 2s of backoff. Promise.all below waits for BOTH promises, so every successful
+  // race stalled ~3s after the winner's HTML was already in hand — the feature built to
+  // prevent 5s+ latency was adding 3s to it.
+  //
+  // The sequential escalation loop in autoEscalate owns retry policy; a cancelled race
+  // branch is not a failure to retry, and re-running it against the dead signal would
+  // fail anyway. ponytail: if within-tier retry in a race is ever wanted, short-circuit
+  // withRetry on an already-aborted signal rather than raising this back to N.
+  const lightPromise = withRetry(() => lightFetchFn(url, raceOptions), 'light', 0)
     .then((html) => {
       const elapsed = Date.now() - tierStart;
       const quality = assessContentQuality(html);
@@ -413,11 +423,9 @@ async function _raceWithBalanced(
         return;
       }
       try {
-        const html = await withRetry(
-          () => TIER_FETCH.balanced(url, raceOptions),
-          'balanced',
-          getRetryCount('balanced'),
-        );
+        // retries: 0 — same reason as the light branch above: a cancelled race branch
+        // is not a retryable failure, and retrying it drained ~3s into Promise.all.
+        const html = await withRetry(() => TIER_FETCH.balanced(url, raceOptions), 'balanced', 0);
         const elapsed = Date.now() - tierStart;
         const quality = assessContentQuality(html);
         // why V2r: captchaDetected race result never wins — qualityPassed already suppresses
