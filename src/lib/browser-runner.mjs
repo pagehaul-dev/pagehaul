@@ -102,7 +102,11 @@ export async function launchScrape(url, _opts) {
         }
         context = await engine.launchPersistentContext(userDataDir);
       } else {
-        // Warm-browser reuse — gate on existing hysteresis system
+        // Warm-browser reuse — gate on existing hysteresis system.
+        // Two checks, two jobs: this one is a pre-filter that skips the warm lookup
+        // (whose liveness probe is a real newContext() round trip) when memory is
+        // already critical; the one below is authoritative and runs under the
+        // admission lock. Do not "simplify" this into a single call.
         const warmEntry = canAdmitBrowser() ? await _getWarmBrowser(engine.name) : null;
         if (warmEntry) {
           browser = warmEntry.browser;
