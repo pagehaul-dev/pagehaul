@@ -133,6 +133,13 @@ export async function autoEscalate(
     log(`[auto] strategy delay ${advisorResult.delayMs}ms — ${advisorResult.reasoning}`);
     await new Promise((r) => setTimeout(r, advisorResult.delayMs));
   }
+  // Adaptive TLS profile — the advisor's pick rides in the fetch opts
+  // (transport.mjs reads options.tlsProfile at 3 sites). Without this the
+  // learned profileWins never reach the transport: it stays chrome131 forever
+  // and getStrategy's profile selection is inert. Copy, never mutate `options`
+  // — it is the caller's object.
+  const advisorProfile = advisorResult.profile || null;
+  const fetchOpts = advisorProfile ? { ...options, tlsProfile: advisorProfile } : options;
 
   for (let idx = startIdx; idx < tiers.length; idx++) {
     const tier = tiers[idx];
@@ -161,7 +168,7 @@ export async function autoEscalate(
       if (tier === 'light' && idx + 1 < tiers.length && tiers[idx + 1] === 'balanced') {
         const html = await _raceWithBalanced(
           url,
-          options,
+          fetchOpts,
           fetchFn,
           retries,
           log,
@@ -174,7 +181,7 @@ export async function autoEscalate(
         continue;
       }
 
-      const html = await withRetry(() => fetchFn(url, options), tier, retries);
+      const html = await withRetry(() => fetchFn(url, fetchOpts), tier, retries);
       const elapsed = Date.now() - tierStart;
 
       // track best HTTP-tier result for graceful degradation under memory pressure
@@ -205,7 +212,13 @@ export async function autoEscalate(
           `[auto] ${tier} OK — ${html.length} chars (visible: ${visibleLen}), score ${quality.contentScore}, ${elapsed}ms`,
         );
         try {
-          recordScrapeResult(url, { tier, success: true, latencyMs: elapsed, tenantId });
+          recordScrapeResult(url, {
+            tier,
+            success: true,
+            latencyMs: elapsed,
+            tenantId,
+            profile: advisorProfile ?? undefined,
+          });
         } catch (e) {
           // M4: fire-and-forget logging — advisor/store failures must never affect
           // the tier walk, but silent failures made debugging impossible. Log and continue.
@@ -364,7 +377,15 @@ async function _raceWithBalanced(
         );
         ac.abort(); // cancel balanced
         try {
-          recordScrapeResult(url, { tier: 'light', success: true, latencyMs: elapsed, tenantId });
+          recordScrapeResult(url, {
+            tier: 'light',
+            success: true,
+            latencyMs: elapsed,
+            tenantId,
+            // read from opts, not the caller's advisorProfile — this is a
+            // separate function and that binding is not in scope here.
+            profile: options.tlsProfile,
+          });
         } catch (e) {
           // M4: fire-and-forget logging — advisor/store failures must never affect
           // the tier walk, but silent failures made debugging impossible. Log and continue.
@@ -410,6 +431,7 @@ async function _raceWithBalanced(
               success: true,
               latencyMs: elapsed,
               tenantId,
+              profile: options.tlsProfile, // see note on the light-race sibling
             });
           } catch (e) {
             log?.(`[self-heal] record failed: ${e.message}`);

@@ -136,9 +136,19 @@ export function _getPoolSize() {
   return _warmPool.size;
 }
 
-/** Test-only: clear pool */
-export function _clearPool() {
-  _warmPool.clear();
+/**
+ * Clear the warm pool. With `engineName`, drops only that engine's entry —
+ * callers evicting one broken browser must not also discard a healthy warm
+ * browser belonging to a different engine. Omit the arg to clear everything
+ * (test-only / force-drain).
+ * @param {string} [engineName]
+ */
+export function _clearPool(engineName) {
+  if (engineName === undefined) {
+    _warmPool.clear();
+    return;
+  }
+  _warmPool.delete(engineName);
 }
 
 // ─── LEGACY BATCH POOL (for --batch mode) ──────────────────────────────────────
