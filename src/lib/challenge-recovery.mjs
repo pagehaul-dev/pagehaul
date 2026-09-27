@@ -319,7 +319,7 @@ async function _recoverViaTokenService(page, url, captchaType, options) {
  * Recover via bounded retry (for cookie gates, transient issues).
  */
 async function _recoverViaBoundedRetry(page, url, options) {
-  const { log, timeBudget = 10000 } = options;
+  const { timeBudget = 10000 } = options;
 
   try {
     // Wait for network idle to let cookies set
@@ -416,13 +416,15 @@ export async function checkAndRecoverChallenge({ html, tier, url, page, options 
 /**
  * Pre-flight challenge check - can be called before starting a scrape
  * to determine if a URL is likely to present challenges based on domain intel.
- * @param {string} url - URL to check
- * @param {Object} [domainIntel] - Domain intelligence from strategy-advisor
+ * @param {string} _url - URL to check
+ * @param {Object} [_domainIntel] - Domain intelligence from strategy-advisor
  * @returns {{likelyChallenged: boolean, expectedTypes: string[], recommendedTier: number}}
  */
-export function preflightChallengeCheck(url, domainIntel = {}) {
-  // This could be enhanced with historical data from domain-intel
-  // For now, return conservative defaults
+export function preflightChallengeCheck(_url, _domainIntel = {}) {
+  // ponytail: stub — conservative defaults until domain-intel records real
+  // challenge history. Callers already treat a false return as "no preflight
+  // signal", so the default is safe. Wire loadDomainIntel() in when
+  // strategy-advisor starts persisting challenge outcomes per domain.
   return {
     likelyChallenged: false,
     expectedTypes: [],
