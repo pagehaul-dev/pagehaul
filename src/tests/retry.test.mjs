@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { withRetry, rateLimit } from '../lib/retry.mjs';
+import { withRetry, rateLimit, createRateLimiter } from '../lib/retry.mjs';
 import { PagehaulError, BROWSER_TIMEOUT, SSRF_BLOCKED, FETCH_FAILED } from '../lib/errors.mjs';
 
 describe('withRetry', () => {
@@ -197,12 +197,47 @@ describe('rateLimit', () => {
     assert.ok(Date.now() - start >= 1200);
   });
 
+  // Private limiter + race sentinel. The old version asserted `Date.now() - start < 1000`
+  // against the MODULE SINGLETON — two defects. The singleton's `nextAllowedTime` carries
+  // over from the test above, so "spaced" was never actually spaced; and a bare wall-clock
+  // bound fails under full-suite parallel load when the runner deschedules this test for
+  // >1000ms with no rate-limit delay at all.
+  //
+  // why: race against a sentinel timer instead of measuring. A limiter that wrongly sleeps
+  // loses the race and the assertion fails with a named value; a correctly-fast limiter
+  // wins regardless of how long the process was descheduled. `t.mock.timers` is NOT used:
+  // overriding `t.mock.timers.setTimeout` is a no-op on Node 24.16 (verified — the promise
+  // never resolves and the test hangs).
   it('calls spaced >1500ms apart return immediately', async () => {
-    await rateLimit();
-    await new Promise((r) => setTimeout(r, 1600));
+    const SENTINEL = Symbol('limiter-slept');
+    const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+    const limiter = createRateLimiter({ intervalMs: 200 });
+
+    await limiter(); // opens the 200ms window
+    await sleep(400); // 2x the window — unambiguously outside it
+
+    // Sentinel fires at 100ms, well before the 200ms a sleep would take.
+    const outcome = await Promise.race([
+      limiter().then(() => 'immediate'),
+      sleep(100).then(() => SENTINEL),
+    ]);
+    assert.strictEqual(
+      outcome,
+      'immediate',
+      'a spaced call must not sleep — it is outside the window',
+    );
+  });
+
+  // Inverted sibling — same private-limiter contract, window NOT elapsed. Without this the
+  // test above would pass vacuously if `limiter()` never slept at all. The '~1500ms' test
+  // covers the shipped interval; this covers the injected one.
+  it('still sleeps when the window has NOT elapsed (injected interval)', async () => {
+    const limiter = createRateLimiter({ intervalMs: 200 });
+    await limiter();
     const start = Date.now();
-    await rateLimit();
-    // ponytail: generous threshold — just verify no ~1500ms rate limit delay occurred
-    assert.ok(Date.now() - start < 1000, 'should return without rate limit delay');
+    await limiter();
+    // ponytail: 150ms floor vs a 200ms interval — the gap absorbs scheduling jitter;
+    // a much lower bound would flake under load the same way the old <1000ms pin did.
+    assert.ok(Date.now() - start >= 150, 'a rapid second call must wait out the interval');
   });
 });
