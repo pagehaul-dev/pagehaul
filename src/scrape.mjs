@@ -57,7 +57,7 @@ export { TIER_ORDER } from './lib/constants.mjs';
  */
 async function main() {
   // lazy imports — only when running as CLI entry point, not library import
-  const { validatePath, validateHeader } = await import('./lib/ssrf.mjs');
+  const { validatePath, validateHeader, redactUrlsInText } = await import('./lib/ssrf.mjs');
   const { TIER_ORDER, VALID_TIERS, VALID_FORMATS } = await import('./lib/constants.mjs');
   const { loadConfig } = await import('./lib/config.mjs');
   const { loadProxyList, createRotator, redactProxy, getEnvProxy } =
@@ -202,7 +202,7 @@ async function main() {
       clearSession(merged['session-clear']);
       log(`[session] cleared: ${merged['session-clear']}`);
     } catch (err) {
-      console.error(`[session] clear failed: ${err.message}`);
+      console.error(`[session] clear failed: ${redactUrlsInText(err.message)}`);
       process.exit(1);
     }
     process.exit(0);

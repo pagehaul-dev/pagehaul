@@ -18,12 +18,14 @@ export const BROWSER_TIER_CONFIG = {
     timeout: 25000,
     blockPatterns: BALANCED_BLOCK_PATTERNS,
     flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS, ...CHROMIUM_BALANCED_EXTRA],
+    behavioralFingerprint: true,
   },
   heavy: {
     waitUntil: 'networkidle',
     timeout: 45000,
     blockPatterns: HEAVY_BLOCK_PATTERNS,
     flags: [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS],
+    behavioralFingerprint: true,
   },
 };
 
@@ -35,5 +37,5 @@ export async function launchBrowser(url, { tier, blockWebrtc = true, ...options 
   }
   let launchFlags = [...config.flags];
   if (blockWebrtc) launchFlags = [...launchFlags, ...WEBRTC_FLAGS];
-  return launchScrape(url, { ...config, blockWebrtc, flags: launchFlags, ...options });
+  return launchScrape(url, { ...config, tier, blockWebrtc, flags: launchFlags, ...options });
 }

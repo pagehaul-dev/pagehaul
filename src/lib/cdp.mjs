@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
 import { PagehaulError, SSRF_BLOCKED } from './errors.mjs';
-import { redactUrl } from './ssrf.mjs';
+import { redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { createLogger } from './logger.mjs';
 
 const _cdpLog = createLogger({ module: 'cdp' });
@@ -81,7 +81,7 @@ export async function connectCdp(endpoint, _opts = {}) {
     _recordBrowserFailure('cdp');
     throw new PagehaulError(
       'CDP_ENDPOINT',
-      `Failed to connect to CDP endpoint: ${redactUrl(endpoint)} — ${err.message}`,
+      `Failed to connect to CDP endpoint: ${redactUrl(endpoint)} — ${redactUrlsInText(err.message)}`,
     );
   }
   _recordBrowserSuccess('cdp');
@@ -100,7 +100,9 @@ export async function connectCdp(endpoint, _opts = {}) {
     browser.on('context', (newCtx) => {
       _setupSsrfRoute(newCtx).catch((routeErr) => {
         // ponytail: externally-owned browser — never close() it from here; log and continue
-        _cdpLog.error(`SSRF route setup failed on new CDP context: ${routeErr.message}`);
+        _cdpLog.error(
+          `SSRF route setup failed on new CDP context: ${redactUrlsInText(routeErr.message)}`,
+        );
       });
     });
   } catch (routeErr) {

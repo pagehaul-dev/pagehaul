@@ -8,7 +8,7 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import dns from 'node:dns';
 import { TIER_ORDER, VALID_TIERS } from './constants.mjs';
-import { isBlocked } from './ssrf.mjs';
+import { isBlocked, redactUrlsInText } from './ssrf.mjs';
 
 // ponytail: export DEFAULTS — required by config subcommand handler in scrape.mjs
 export const DEFAULTS = {
@@ -97,7 +97,9 @@ export function loadConfig(startDir = process.cwd()) {
     } catch (err) {
       // ENOENT = file doesn't exist (normal), other errors = malformed JSON
       if (err.code !== 'ENOENT') {
-        console.warn(`[config] WARNING: failed to parse ${candidate}: ${err.message}`);
+        console.warn(
+          `[config] WARNING: failed to parse ${candidate}: ${redactUrlsInText(err.message)}`,
+        );
       }
     }
   }

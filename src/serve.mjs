@@ -35,6 +35,7 @@ import {
 import { handleMetricsResponse } from './lib/metrics.mjs';
 import { sweepSessions, SESSION_SWEEP_INTERVAL_MS } from './lib/session.mjs';
 import { saveDomainIntel, loadDomainIntel } from './lib/domain-intel.mjs';
+import { redactUrlsInText } from './lib/ssrf.mjs';
 
 const log = createLogger({ module: 'serve' });
 
@@ -68,10 +69,8 @@ async function handleRequest(req, res) {
 
   const path = req.url.split('?')[0];
 
-  if (path === '/' || path === '') return handleRoot(req, res);
-  if (path === '/health') return handleHealth(req, res);
-
   // SEC: rate limit before auth — prevents brute-force on 401 path
+  // Also applies to /health and / to ensure single-count per request (F27)
   if (
     !requireRateLimit(
       req,
@@ -80,6 +79,9 @@ async function handleRequest(req, res) {
     )
   )
     return;
+
+  if (path === '/' || path === '') return handleRoot(req, res);
+  if (path === '/health') return handleHealth(req, res);
 
   if (!checkAuth(req)) {
     return jsonRes(res, 401, { ok: false, error: 'Missing or invalid Authorization header' });
@@ -116,7 +118,7 @@ export async function startServer({ port = 7717, host } = {}) {
     try {
       await handleRequest(req, res);
     } catch (err) {
-      log.error(`unhandled: ${err.message}`);
+      log.error(`unhandled: ${redactUrlsInText(err.message)}`);
       if (!res.headersSent) jsonRes(res, 500, { ok: false, error: 'Internal server error' });
     }
   });
@@ -189,7 +191,7 @@ export async function startServer({ port = 7717, host } = {}) {
             const r = sweepSessions({ log: log.info });
             if (r.swept > 0) log.info(`[session] periodic sweep: ${r.swept} swept`);
           } catch (err) {
-            log.warn(`[session] periodic sweep failed: ${err.message}`);
+            log.warn(`[session] periodic sweep failed: ${redactUrlsInText(err.message)}`);
           }
         }, SESSION_SWEEP_INTERVAL_MS);
         timer.unref();
@@ -242,7 +244,7 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
       : undefined;
   const host = get('host') || process.env.PAGEHAUL_HOST || undefined;
   startServer({ port, host }).catch((err) => {
-    console.error(`Fatal: ${err.message}`);
+    console.error(`Fatal: ${redactUrlsInText(err.message)}`);
     process.exit(1);
   });
 }

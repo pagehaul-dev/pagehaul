@@ -28,6 +28,7 @@ const DEFAULT_TENANT = 'default';
  *   workingTier: string | null,
  *   workingTierSetAt: number | null,
  *   workingProfile: string | null,
+ *   profileWins: Map<string, number>,
  *   backoffExponent: number,
  *   lastSeen: number,
  * }} DomainState
@@ -110,6 +111,7 @@ function _createDomainState(domain) {
     workingTier: null,
     workingTierSetAt: null,
     workingProfile: null,
+    profileWins: new Map(),
     backoffExponent: 0,
     lastSeen: Date.now(),
   };
@@ -140,7 +142,7 @@ export function domainIntelSize(tenantId = DEFAULT_TENANT) {
 export function recordOutcome(
   domain,
   signal,
-  { tier, success, latencyMs, penalize = true },
+  { tier, success, latencyMs, penalize = true, profile },
   tenantId = DEFAULT_TENANT,
 ) {
   if (!domain) return;
@@ -173,7 +175,13 @@ export function recordOutcome(
       ? latencyMs
       : EMA_ALPHA * latencyMs + (1 - EMA_ALPHA) * state.latencyEma;
 
-  if (success) state.tierWins.set(tier, (state.tierWins.get(tier) ?? 0) + 1);
+  if (success) {
+    state.tierWins.set(tier, (state.tierWins.get(tier) ?? 0) + 1);
+    if (profile) {
+      state.profileWins.set(profile, (state.profileWins.get(profile) ?? 0) + 1);
+      state.workingProfile = profile;
+    }
+  }
 
   if (!success && penalize) {
     state.backoffExponent = Math.min(state.backoffExponent + 1, 5);
@@ -242,6 +250,7 @@ export function saveDomainIntel(customPath) {
       tenantData.domains.push({
         ...state,
         tierWins: Object.fromEntries(state.tierWins),
+        profileWins: Object.fromEntries(state.profileWins),
       });
     }
     data.tenants[tenantId] = tenantData;
@@ -278,6 +287,7 @@ export function loadDomainIntel(customPath) {
           const state = {
             ...entry,
             tierWins: new Map(Object.entries(entry.tierWins ?? {})),
+            profileWins: new Map(Object.entries(entry.profileWins ?? {})),
             outcomes: Array.isArray(entry.outcomes) ? entry.outcomes.slice(-RING_BUFFER_SIZE) : [],
           };
           if (!state.domain || typeof state.domain !== 'string') continue;
@@ -297,6 +307,7 @@ export function loadDomainIntel(customPath) {
         const state = {
           ...entry,
           tierWins: new Map(Object.entries(entry.tierWins ?? {})),
+          profileWins: new Map(Object.entries(entry.profileWins ?? {})),
           outcomes: Array.isArray(entry.outcomes) ? entry.outcomes.slice(-RING_BUFFER_SIZE) : [],
         };
         if (!state.domain || typeof state.domain !== 'string') continue;

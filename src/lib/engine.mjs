@@ -7,7 +7,7 @@ import { fetchUltraLight, fetchLight } from './fetch.mjs';
 import { assessContentQuality, detectSoftBlock } from './quality.mjs';
 import { detectWaf } from './waf.mjs';
 import { withRetry } from './retry.mjs';
-import { redactUrl } from './ssrf.mjs';
+import { redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { PagehaulError, CONTENT_BLOCKED, INVALID_TIER, TIER_EXCEEDED } from './errors.mjs';
 import { TIER_ORDER } from './constants.mjs';
 import { getStrategy, recordScrapeResult, recordFetchOutcome } from './strategy-advisor.mjs';
@@ -133,6 +133,13 @@ export async function autoEscalate(
     log(`[auto] strategy delay ${advisorResult.delayMs}ms — ${advisorResult.reasoning}`);
     await new Promise((r) => setTimeout(r, advisorResult.delayMs));
   }
+  // Adaptive TLS profile — the advisor's pick rides in the fetch opts
+  // (transport.mjs reads options.tlsProfile at 3 sites). Without this the
+  // learned profileWins never reach the transport: it stays chrome131 forever
+  // and getStrategy's profile selection is inert. Copy, never mutate `options`
+  // — it is the caller's object.
+  const advisorProfile = advisorResult.profile || null;
+  const fetchOpts = advisorProfile ? { ...options, tlsProfile: advisorProfile } : options;
 
   for (let idx = startIdx; idx < tiers.length; idx++) {
     const tier = tiers[idx];
@@ -161,7 +168,7 @@ export async function autoEscalate(
       if (tier === 'light' && idx + 1 < tiers.length && tiers[idx + 1] === 'balanced') {
         const html = await _raceWithBalanced(
           url,
-          options,
+          fetchOpts,
           fetchFn,
           retries,
           log,
@@ -174,7 +181,7 @@ export async function autoEscalate(
         continue;
       }
 
-      const html = await withRetry(() => fetchFn(url, options), tier, retries);
+      const html = await withRetry(() => fetchFn(url, fetchOpts), tier, retries);
       const elapsed = Date.now() - tierStart;
 
       // track best HTTP-tier result for graceful degradation under memory pressure
@@ -205,11 +212,17 @@ export async function autoEscalate(
           `[auto] ${tier} OK — ${html.length} chars (visible: ${visibleLen}), score ${quality.contentScore}, ${elapsed}ms`,
         );
         try {
-          recordScrapeResult(url, { tier, success: true, latencyMs: elapsed, tenantId });
+          recordScrapeResult(url, {
+            tier,
+            success: true,
+            latencyMs: elapsed,
+            tenantId,
+            profile: advisorProfile ?? undefined,
+          });
         } catch (e) {
           // M4: fire-and-forget logging — advisor/store failures must never affect
           // the tier walk, but silent failures made debugging impossible. Log and continue.
-          log?.(`[self-heal] record failed: ${e.message}`);
+          log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
         }
 
         // T3b: Auto-tier outcome gate fix — run assessFinalOutput on browser-tier results.
@@ -242,7 +255,9 @@ export async function autoEscalate(
           cfRetried = true;
           await new Promise((r) => setTimeout(r, 5000));
           try {
-            const retryHtml = await withRetry(() => fetchFn(url, options), tier, 1);
+            // fetchOpts, not options — the CF retry is a real fetch, so it must
+            // carry the advisor's learned TLS profile like every other path.
+            const retryHtml = await withRetry(() => fetchFn(url, fetchOpts), tier, 1);
             const retryQuality = assessContentQuality(retryHtml);
             if (retryQuality.qualityPassed) {
               log(
@@ -306,16 +321,18 @@ export async function autoEscalate(
           const browserIdx = tiers.findIndex((t) => t === 'balanced');
           if (browserIdx > idx) {
             log(
-              `[auto] ${tier} ${signal.type} (${err.message}), jumping to browser tier, ${elapsed}ms`,
+              `[auto] ${tier} ${signal.type} (${redactUrlsInText(err.message)}), jumping to browser tier, ${elapsed}ms`,
             );
             idx = browserIdx - 1;
             continue; // -1 because loop will increment
           }
         }
       } catch (e) {
-        log?.(`[self-heal] record failed: ${e.message}`);
+        log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
       }
-      log(`[auto] ${tier} failed (${err.message}), ${elapsed}ms${isLast ? '' : ', escalating...'}`);
+      log(
+        `[auto] ${tier} failed (${redactUrlsInText(err.message)}), ${elapsed}ms${isLast ? '' : ', escalating...'}`,
+      );
     }
   }
   throw new PagehaulError(TIER_EXCEEDED, `All tiers failed for ${redactUrl(url)}`, {
@@ -348,7 +365,17 @@ async function _raceWithBalanced(
   const ac = new AbortController();
   const raceOptions = { ...options, signal: ac.signal };
 
-  const lightPromise = withRetry(() => lightFetchFn(url, raceOptions), 'light', retries)
+  // retries: 0 — the loser of a race is CANCELLED, and withRetry does not treat an
+  // AbortError as terminal: an aborted fetch falls into the retry branch and burns
+  // 1s + 2s of backoff. Promise.all below waits for BOTH promises, so every successful
+  // race stalled ~3s after the winner's HTML was already in hand — the feature built to
+  // prevent 5s+ latency was adding 3s to it.
+  //
+  // The sequential escalation loop in autoEscalate owns retry policy; a cancelled race
+  // branch is not a failure to retry, and re-running it against the dead signal would
+  // fail anyway. ponytail: if within-tier retry in a race is ever wanted, short-circuit
+  // withRetry on an already-aborted signal rather than raising this back to N.
+  const lightPromise = withRetry(() => lightFetchFn(url, raceOptions), 'light', 0)
     .then((html) => {
       const elapsed = Date.now() - tierStart;
       const quality = assessContentQuality(html);
@@ -364,11 +391,19 @@ async function _raceWithBalanced(
         );
         ac.abort(); // cancel balanced
         try {
-          recordScrapeResult(url, { tier: 'light', success: true, latencyMs: elapsed, tenantId });
+          recordScrapeResult(url, {
+            tier: 'light',
+            success: true,
+            latencyMs: elapsed,
+            tenantId,
+            // read from opts, not the caller's advisorProfile — this is a
+            // separate function and that binding is not in scope here.
+            profile: options.tlsProfile,
+          });
         } catch (e) {
           // M4: fire-and-forget logging — advisor/store failures must never affect
           // the tier walk, but silent failures made debugging impossible. Log and continue.
-          log?.(`[self-heal] record failed: ${e.message}`);
+          log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
         }
         return html;
       }
@@ -388,11 +423,9 @@ async function _raceWithBalanced(
         return;
       }
       try {
-        const html = await withRetry(
-          () => TIER_FETCH.balanced(url, raceOptions),
-          'balanced',
-          getRetryCount('balanced'),
-        );
+        // retries: 0 — same reason as the light branch above: a cancelled race branch
+        // is not a retryable failure, and retrying it drained ~3s into Promise.all.
+        const html = await withRetry(() => TIER_FETCH.balanced(url, raceOptions), 'balanced', 0);
         const elapsed = Date.now() - tierStart;
         const quality = assessContentQuality(html);
         // why V2r: captchaDetected race result never wins — qualityPassed already suppresses
@@ -410,9 +443,10 @@ async function _raceWithBalanced(
               success: true,
               latencyMs: elapsed,
               tenantId,
+              profile: options.tlsProfile, // see note on the light-race sibling
             });
           } catch (e) {
-            log?.(`[self-heal] record failed: ${e.message}`);
+            log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
           }
           resolve(html);
         } else {
@@ -432,7 +466,7 @@ async function _raceWithBalanced(
         } catch (e) {
           // M4: fire-and-forget logging — advisor/store failures must never affect
           // the tier walk, but silent failures made debugging impossible. Log and continue.
-          log?.(`[self-heal] record failed: ${e.message}`);
+          log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
         }
         resolve(null);
       }
@@ -452,6 +486,11 @@ async function _raceWithBalanced(
   });
 
   const [lightResult, balancedResult] = await Promise.all([lightPromise, balancedPromise]);
+  // Unconditional: the winner aborts the loser on its own path, but the
+  // both-failed path (quality reject, throw, WAF) returns without aborting.
+  // Costs nothing once both settled, and keeps the "race always cancels the
+  // loser" invariant total for any future signal consumer.
+  ac.abort();
   // return whichever won
   return lightResult || balancedResult || null;
 }

@@ -7,7 +7,7 @@ import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { scrapeUrl } from './scrape.mjs';
-import { redactUrl } from './ssrf.mjs';
+import { redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { normalizeTimeout } from './constants.mjs';
 import { logError } from './cli-utils.mjs';
 
@@ -132,7 +132,7 @@ export async function watchLoop(url, opts = {}) {
         console.log(JSON.stringify(result, null, 2));
       }
     } catch (err) {
-      logError(`[watch] error: ${err.message}`);
+      logError(`[watch] error: ${redactUrlsInText(err.message)}`);
     }
   };
   await check();

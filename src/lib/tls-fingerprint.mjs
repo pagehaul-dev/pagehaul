@@ -138,6 +138,60 @@ export const TLS_PROFILES = {
     family: 'edge',
     version: 124,
   },
+
+  // Edge family — modern versions (impit maps to nearest Chrome)
+  edge130: {
+    impitProfile: 'chrome131',
+    userAgent:
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36 Edg/130.0.0.0',
+    secChUa: '"Microsoft Edge";v="130", "Chromium";v="130", "Not_A Brand";v="24"',
+    family: 'edge',
+    version: 130,
+  },
+  edge136: {
+    impitProfile: 'chrome136',
+    userAgent:
+      'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36 Edg/136.0.0.0',
+    secChUa: '"Microsoft Edge";v="136", "Chromium";v="136", "Not_A Brand";v="24"',
+    family: 'edge',
+    version: 136,
+  },
+
+  // Safari iOS family — native impit profiles (ios17, ios18)
+  safari17_ios: {
+    impitProfile: 'ios17',
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+    secChUa: '',
+    family: 'ios',
+    version: 17,
+  },
+  safari18_ios: {
+    impitProfile: 'ios18',
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1',
+    secChUa: '',
+    family: 'ios',
+    version: 18,
+  },
+
+  // Chrome Android family — native impit Chrome profiles with Android UA
+  chrome120_android: {
+    impitProfile: 'chrome124',
+    userAgent:
+      'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+    secChUa: '"Google Chrome";v="120", "Chromium";v="120", "Not_A Brand";v="24"',
+    family: 'chrome',
+    version: 120,
+  },
+  chrome131_android: {
+    impitProfile: 'chrome131',
+    userAgent:
+      'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36',
+    secChUa: '"Google Chrome";v="131", "Chromium";v="131", "Not_A Brand";v="24"',
+    family: 'chrome',
+    version: 131,
+  },
 };
 
 /** List of all available profile keys. */
@@ -162,98 +216,6 @@ export function getTlsProfile(key) {
 }
 
 /**
- * Validate that HTTP headers are coherent with a TLS profile.
- * Mismatched headers (e.g., Chrome TLS fingerprint with Firefox UA) are detectable by anti-bot systems.
- *
- * @param {string} profileKey - TLS profile key
- * @param {Record<string, string>} headers - HTTP headers to validate
- * @returns {{coherent: boolean, mismatches: string[]}}
- */
-export function validateProfileCoherence(profileKey, headers) {
-  const profile = getTlsProfile(profileKey);
-  const mismatches = [];
-  const h = Object.fromEntries(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), v]));
-
-  // User-Agent coherence
-  const ua = h['user-agent'] || '';
-  if (ua) {
-    // Use tokens unique to each family to avoid cross-family false positives
-    // Chrome/Edge: "Chrome/" or "Edg/"; Firefox: "Firefox/"; Safari: "Version/"; iOS: "Mobile/"
-    const familyToken =
-      profile.family === 'chrome'
-        ? 'Chrome/'
-        : profile.family === 'firefox'
-          ? 'Firefox/'
-          : profile.family === 'safari'
-            ? 'Version/'
-            : profile.family === 'ios'
-              ? 'Mobile/'
-              : 'Edg/';
-    if (!ua.includes(familyToken)) {
-      mismatches.push(
-        `User-Agent family mismatch: expected ${familyToken}, got ${ua.slice(0, 80)}`,
-      );
-    }
-  }
-
-  // Sec-CH-UA coherence (Chrome/Edge only)
-  if (profile.secChUa && h['sec-ch-ua']) {
-    const expectedBrand = profile.family === 'edge' ? 'Microsoft Edge' : 'Google Chrome';
-    if (!h['sec-ch-ua'].includes(expectedBrand)) {
-      mismatches.push(
-        `Sec-CH-UA brand mismatch: expected ${expectedBrand}, got ${h['sec-ch-ua'].slice(0, 80)}`,
-      );
-    }
-    const versionMatch = h['sec-ch-ua'].match(
-      new RegExp(`"${expectedBrand.replace(' ', '\\s')}"?;v="(\\d+)"`),
-    );
-    if (versionMatch) {
-      const headerVersion = parseInt(versionMatch[1], 10);
-      if (Math.abs(headerVersion - profile.version) > 2) {
-        mismatches.push(
-          `Sec-CH-UA version drift: expected ~${profile.version}, got ${headerVersion}`,
-        );
-      }
-    }
-  }
-
-  // Sec-CH-UA-Platform coherence
-  if (h['sec-ch-ua-platform']) {
-    const platform = h['sec-ch-ua-platform'].replace(/^"|"$/g, '');
-    const uaPlatform = ua.includes('Windows')
-      ? 'Windows'
-      : ua.includes('Macintosh')
-        ? 'macOS'
-        : ua.includes('Linux')
-          ? 'Linux'
-          : ua.includes('Android')
-            ? 'Android'
-            : 'iOS';
-    if (platform !== uaPlatform) {
-      mismatches.push(
-        `Sec-CH-UA-Platform mismatch: header="${platform}", UA suggests="${uaPlatform}"`,
-      );
-    }
-  }
-
-  // Sec-CH-UA-Mobile coherence
-  if (h['sec-ch-ua-mobile'] !== undefined) {
-    const isMobile = h['sec-ch-ua-mobile'] === '?1';
-    const uaMobile = ua.includes('Mobile') || ua.includes('Android') || ua.includes('iPhone');
-    if (isMobile !== uaMobile) {
-      mismatches.push(
-        `Sec-CH-UA-Mobile mismatch: header=${isMobile ? '?1' : '?0'}, UA suggests=${uaMobile}`,
-      );
-    }
-  }
-
-  return {
-    coherent: mismatches.length === 0,
-    mismatches,
-  };
-}
-
-/**
  * Build coherent headers for a TLS profile.
  * @param {string} profileKey
  * @param {Record<string, string>} [extraHeaders={}]
@@ -274,7 +236,11 @@ export function buildCoherentHeaders(profileKey, extraHeaders = {}) {
   for (const [k, v] of Object.entries(headers)) validateHeader(k, String(v));
   if (profile.secChUa) {
     headers['Sec-CH-UA'] = profile.secChUa;
-    headers['Sec-CH-UA-Mobile'] = profile.family === 'ios' ? '?1' : '?0';
+    const isMobile =
+      profile.userAgent.includes('Mobile') ||
+      profile.userAgent.includes('Android') ||
+      profile.userAgent.includes('iPhone');
+    headers['Sec-CH-UA-Mobile'] = isMobile ? '?1' : '?0';
     const platform = profile.userAgent.includes('Windows')
       ? '"Windows"'
       : profile.userAgent.includes('Macintosh')

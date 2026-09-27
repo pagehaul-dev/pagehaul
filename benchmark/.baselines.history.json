@@ -1,0 +1,385 @@
+{
+  "history": [
+    {
+      "date": "2026-09-26T20:19:57.998Z",
+      "commit": "ea60519",
+      "tiers": {
+        "ultralight": {
+          "time": {
+            "avg": 10.93,
+            "min": 2.0383029999993596,
+            "max": 126.70396799999997,
+            "p95": 126.70396799999997
+          },
+          "memory": {
+            "avg": 0.37
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        },
+        "light": {
+          "time": {
+            "avg": 495.81,
+            "min": 6.051854999999932,
+            "max": 786.866892,
+            "p95": 786.866892
+          },
+          "memory": {
+            "avg": 0
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        }
+      },
+      "nodes": 1,
+      "urls_tested": 19
+    },
+    {
+      "date": "2026-09-26T20:22:42.702Z",
+      "commit": "ea60519",
+      "tiers": {
+        "ultralight": {
+          "time": {
+            "avg": 64.03,
+            "min": 2.1026679999995395,
+            "max": 1006.7612770000001,
+            "p95": 1006.7612770000001
+          },
+          "memory": {
+            "avg": 0.32
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        },
+        "light": {
+          "time": {
+            "avg": 450.79,
+            "min": 88.21835800000008,
+            "max": 814.5620439999998,
+            "p95": 814.5620439999998
+          },
+          "memory": {
+            "avg": 0.11
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        }
+      },
+      "nodes": 1,
+      "urls_tested": 19
+    },
+    {
+      "date": "2026-09-26T20:27:43.105Z",
+      "commit": "ea60519",
+      "tiers": {
+        "ultralight": {
+          "time": {
+            "avg": 13.83,
+            "min": 2.2688889999999446,
+            "max": 176.74485299999998,
+            "p95": 176.74485299999998
+          },
+          "memory": {
+            "avg": 0.37
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        },
+        "light": {
+          "time": {
+            "avg": 400.23,
+            "min": 4.888052000000016,
+            "max": 788.5472370000002,
+            "p95": 788.5472370000002
+          },
+          "memory": {
+            "avg": 0.05
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        }
+      },
+      "nodes": 1,
+      "urls_tested": 19
+    },
+    {
+      "date": "2026-09-26T20:31:56.052Z",
+      "commit": "ea60519",
+      "tiers": {
+        "ultralight": {
+          "time": {
+            "avg": 34.57,
+            "min": 2.6738839999998163,
+            "max": 417.528006,
+            "p95": 417.528006
+          },
+          "memory": {
+            "avg": 0.32
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        },
+        "light": {
+          "time": {
+            "avg": 477.68,
+            "min": 12.055899000000181,
+            "max": 765.0144330000003,
+            "p95": 765.0144330000003
+          },
+          "memory": {
+            "avg": 0.11
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        }
+      },
+      "nodes": 1,
+      "urls_tested": 19
+    },
+    {
+      "date": "2026-09-26T20:41:46.808Z",
+      "commit": "ea60519",
+      "tiers": {
+        "ultralight": {
+          "time": {
+            "avg": 17.7,
+            "min": 3.315580000000409,
+            "max": 209.389321,
+            "p95": 209.389321
+          },
+          "memory": {
+            "avg": 0.26
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        },
+        "light": {
+          "time": {
+            "avg": 473.18,
+            "min": 5.007653000000005,
+            "max": 772.7152649999998,
+            "p95": 772.7152649999998
+          },
+          "memory": {
+            "avg": 0.16
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        }
+      },
+      "nodes": 1,
+      "urls_tested": 19
+    },
+    {
+      "date": "2026-09-26T20:44:39.766Z",
+      "commit": "ea60519",
+      "tiers": {
+        "ultralight": {
+          "time": {
+            "avg": 124.59,
+            "min": 12.295790000000125,
+            "max": 1668.785292,
+            "p95": 1668.785292
+          },
+          "memory": {
+            "avg": 0.21
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        },
+        "light": {
+          "time": {
+            "avg": 414.38,
+            "min": 129.57236100000046,
+            "max": 700.9510499999997,
+            "p95": 700.9510499999997
+          },
+          "memory": {
+            "avg": 0.21
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        }
+      },
+      "nodes": 1,
+      "urls_tested": 19
+    },
+    {
+      "date": "2026-09-26T20:48:24.177Z",
+      "commit": "ea60519",
+      "tiers": {
+        "ultralight": {
+          "time": {
+            "avg": 18.2,
+            "min": 2.8860930000000735,
+            "max": 155.31405200000006,
+            "p95": 155.31405200000006
+          },
+          "memory": {
+            "avg": 0.26
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        },
+        "light": {
+          "time": {
+            "avg": 465.6,
+            "min": 9.946642999999995,
+            "max": 771.2891120000002,
+            "p95": 771.2891120000002
+          },
+          "memory": {
+            "avg": 0.11
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        }
+      },
+      "nodes": 1,
+      "urls_tested": 19
+    },
+    {
+      "date": "2026-09-26T21:04:40.952Z",
+      "commit": "ea60519",
+      "tiers": {
+        "ultralight": {
+          "time": {
+            "avg": 12.18,
+            "min": 1.853806999999506,
+            "max": 146.44504299999994,
+            "p95": 146.44504299999994
+          },
+          "memory": {
+            "avg": 0.21
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        },
+        "light": {
+          "time": {
+            "avg": 545.65,
+            "min": 8.981999999999971,
+            "max": 812.3633840000002,
+            "p95": 812.3633840000002
+          },
+          "memory": {
+            "avg": 0.21
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        }
+      },
+      "nodes": 1,
+      "urls_tested": 19
+    },
+    {
+      "date": "2026-09-26T21:10:10.458Z",
+      "commit": "ea60519",
+      "tiers": {
+        "ultralight": {
+          "time": {
+            "avg": 13.62,
+            "min": 1.8373419999988982,
+            "max": 152.72235700000004,
+            "p95": 152.72235700000004
+          },
+          "memory": {
+            "avg": 0.42
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        },
+        "light": {
+          "time": {
+            "avg": 632.74,
+            "min": 4.729421000000002,
+            "max": 2938.6071599999996,
+            "p95": 2938.6071599999996
+          },
+          "memory": {
+            "avg": 0
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        }
+      },
+      "nodes": 1,
+      "urls_tested": 19
+    },
+    {
+      "date": "2026-09-26T21:24:08.796Z",
+      "commit": "ea60519",
+      "tiers": {
+        "ultralight": {
+          "time": {
+            "avg": 18.3,
+            "min": 2.059779000001072,
+            "max": 158.93823699999996,
+            "p95": 158.93823699999996
+          },
+          "memory": {
+            "avg": 0.37
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        },
+        "light": {
+          "time": {
+            "avg": 436.11,
+            "min": 7.288850000000025,
+            "max": 718.6709209999999,
+            "p95": 718.6709209999999
+          },
+          "memory": {
+            "avg": 0
+          },
+          "quality": {
+            "avg": null
+          },
+          "iterations": 19
+        }
+      },
+      "nodes": 1,
+      "urls_tested": 19
+    }
+  ],
+  "maxHistory": 10
+}

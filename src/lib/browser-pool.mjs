@@ -20,16 +20,41 @@ import {
   BROWSER_POOL_RESTART_FAILED,
   BROWSER_POOL_CRASHED,
 } from './errors.mjs';
+import { redactUrlsInText } from './ssrf.mjs';
 
 // ─── WARM POOL (new) ────────────────────────────────────────────────────────────
 
-const _WARM_POOL_TTL_MS = 30_000; // 30s idle before eviction
+// A warm Chromium holds ~200-350MB RSS. Two engines (Chromium + Firefox) both
+// warm = ~700MB parked for the TTL, which is the dominant term on the 2.7GB
+// Android/Termux budget. Devices that scrape in bursts should shorten it
+// (PAGEHAUL_WARM_POOL_TTL_MS=0 disables pooling entirely, releasing Chromium
+// back to admission control as soon as the scrape returns). Clamped so a typo
+// can't park a browser forever or spin the sweep.
+const WARM_POOL_TTL_DEFAULT_MS = 30_000;
+const WARM_POOL_TTL_MIN_MS = 0;
+const WARM_POOL_TTL_MAX_MS = 600_000;
+
+export function _resolveWarmPoolTtl() {
+  const raw = process.env.PAGEHAUL_WARM_POOL_TTL_MS;
+  // Unset OR blank. `Number('')` is 0, so a blank var would silently disable
+  // pooling — the exact failure this knob must not have.
+  if (raw === undefined || raw.trim() === '') return WARM_POOL_TTL_DEFAULT_MS;
+  const n = Number(raw);
+  // NaN → default. Never silently 0 from a typo: that would disable pooling.
+  if (!Number.isFinite(n)) return WARM_POOL_TTL_DEFAULT_MS;
+  return Math.min(WARM_POOL_TTL_MAX_MS, Math.max(WARM_POOL_TTL_MIN_MS, n));
+}
+
+const _WARM_POOL_TTL_MS = _resolveWarmPoolTtl();
 const _WARM_MAX_PAGES = 50; // retire after this many pages
 
 /** @type {Map<string, {browser: import('playwright-core').Browser, createdAt: number, pageCount: number}>} */
 const _warmPool = new Map();
 
-// Proactive sweep: 15s interval force-kills stale entries
+// Proactive sweep: force-kills stale entries. Interval tracks the TTL so a
+// short TTL isn't rounded up to the old fixed 15s (a 5s TTL would otherwise
+// hold Chromium for up to 15s), and a long TTL doesn't poll needlessly.
+const _WARM_SWEEP_MS = Math.max(1_000, Math.min(15_000, _WARM_POOL_TTL_MS || 15_000));
 setInterval(() => {
   const now = Date.now();
   for (const [name, entry] of _warmPool) {
@@ -38,7 +63,7 @@ setInterval(() => {
       forceKillChromium(entry.browser).catch(() => {});
     }
   }
-}, 15_000).unref();
+}, _WARM_SWEEP_MS).unref();
 
 /**
  * Get a warm browser from the pool (with liveness probe).
@@ -79,6 +104,12 @@ export async function getWarmBrowser(engineName) {
  * @param {import('playwright-core').Browser} browser
  */
 export function returnToPool(engineName, browser) {
+  // TTL 0 = pooling disabled. Kill immediately rather than parking Chromium
+  // for the sweep interval — the whole point of the knob is freeing the RAM now.
+  if (_WARM_POOL_TTL_MS === 0) {
+    forceKillChromium(browser).catch(() => {});
+    return;
+  }
   const existing = _warmPool.get(engineName);
   if (existing) {
     // Retire old — don't stack two browsers for same engine
@@ -106,9 +137,19 @@ export function _getPoolSize() {
   return _warmPool.size;
 }
 
-/** Test-only: clear pool */
-export function _clearPool() {
-  _warmPool.clear();
+/**
+ * Clear the warm pool. With `engineName`, drops only that engine's entry —
+ * callers evicting one broken browser must not also discard a healthy warm
+ * browser belonging to a different engine. Omit the arg to clear everything
+ * (test-only / force-drain).
+ * @param {string} [engineName]
+ */
+export function _clearPool(engineName) {
+  if (engineName === undefined) {
+    _warmPool.clear();
+    return;
+  }
+  _warmPool.delete(engineName);
 }
 
 // ─── LEGACY BATCH POOL (for --batch mode) ──────────────────────────────────────
@@ -174,7 +215,7 @@ export async function createBrowserPool(opts = {}) {
 
         return true;
       } catch (err) {
-        console.error(`[pool] ${engine.name} failed: ${err.message}`);
+        console.error(`[pool] ${engine.name} failed: ${redactUrlsInText(err.message)}`);
       }
     }
     return false;
