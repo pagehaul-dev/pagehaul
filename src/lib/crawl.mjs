@@ -805,7 +805,7 @@ export async function* crawl(seedUrl, opts = {}) {
     throw inner
       ? new PagehaulError(
           inner.code,
-          `Crawl failed — 0 pages fetched after ${fetchFailures} error(s): ${inner.message} (seed: ${redactUrl(seedUrl)})`,
+          `Crawl failed — 0 pages fetched after ${fetchFailures} error(s): ${redactUrlsInText(inner.message)} (seed: ${redactUrl(seedUrl)})`,
           { cause: lastError },
         )
       : new PagehaulError(

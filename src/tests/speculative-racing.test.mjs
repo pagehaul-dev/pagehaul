@@ -1,7 +1,16 @@
 // SPDX-License-Identifier: MIT
-// Family pin: speculative tier racing (_raceWithBalanced) — loops sibling light implementations.
-// why: _raceWithBalanced races light vs balanced tiers. V1 fix only pinned fetchLight — fetchUltraLight leaked.
-// A fix to one light path must pin all or sibling silently drifts.
+// Speculative tier racing (_raceWithBalanced): light tier races balanced, first good result wins.
+//
+// NOT a family pin, and this file used to claim it was. It looped [fetchUltraLight, fetchLight]
+// but `impl` reached only the test title — both iterations ran the identical call, so a bug in
+// one light path could not fail it. It was decorative in the exact way it claimed to prevent.
+//
+// The racing light family is a SINGLETON: the gate is `tier === 'light'` (engine.mjs), and
+// `auto` walks ultralight first, so fetchUltraLight is never the racing side. The pin below
+// asserts that directly. The genuine light-tier family pin is the 3-impl loop in
+// fetch-abort-timeout.test.mjs, which covers the V1 timeout-wrap drift this header used to
+// misattribute here.
+//
 // Mock-free: exercises real race logic with recorded fixtures, no mock.module needed (Node 24.16).
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -24,14 +33,6 @@ function _raceSrc() {
   return full.slice(start, full.indexOf('\n}\n', start));
 }
 
-// Family of light-tier fetch implementations that race against balanced
-// V1 bug: only fetchLight was pinned; fetchUltraLight leaked the same timeout bug.
-// Loop the FAMILY in the test to catch sibling drift.
-const LIGHT_IMPLS = [
-  { name: 'fetchUltraLight (impit)', tier: 'ultralight' },
-  { name: 'fetchLight (undici)', tier: 'light' },
-];
-
 // Race scenarios covering all _raceWithBalanced code paths
 // Tested through autoEscalate with tier: 'auto' which triggers the race
 const RACE_CASES = [
@@ -49,7 +50,7 @@ const RACE_CASES = [
   },
 ];
 
-describe('family: speculative tier racing — _raceWithBalanced loops sibling light implementations', () => {
+describe('speculative tier racing — _raceWithBalanced', () => {
   beforeEach(() => {
     clearDomainIntel();
   });
@@ -71,41 +72,67 @@ describe('family: speculative tier racing — _raceWithBalanced loops sibling li
     assert.match(full, /}, _RACE_THRESHOLD_MS\);/, 'race timer no longer uses _RACE_THRESHOLD_MS');
   });
 
-  // Loop the FAMILY of light implementations
-  for (const impl of LIGHT_IMPLS) {
-    describe(`${impl.name} in race`, () => {
-      for (const { name, url, expectedResult } of RACE_CASES) {
-        it(`${name} [${impl.tier}]`, async () => {
-          // Test via autoEscalate with tier: 'auto' which triggers the race
-          // We use a simple URL that returns quality content
-          // The race will run: ultralight races against balanced
-          const result = await autoEscalate(url, {
-            tier: 'auto',
-            maxTierIdx: 3, // Allow all tiers including balanced
-            skipThrottle: true,
-          });
+  // The race's light family is a SINGLETON. The race gate is `tier === 'light'`
+  // (engine.mjs), and `auto` walks ultralight BEFORE light, so fetchUltraLight is
+  // never the racing side. Looping [ultralight, light] here was decorative — `impl`
+  // only reached the test title, both iterations ran the identical call, and a bug
+  // in the ultralight path could not fail this file. That is the V1 drift the header
+  // warns about, reproduced in the test meant to catch it.
+  //
+  // The real invariant is narrower and now pinned directly: the racing side is
+  // TIER_FETCH['light'] and nothing else. If a second light implementation is ever
+  // raced, this assertion fails and the family has to be reopened deliberately.
+  it('races TIER_FETCH.light and no other light implementation', () => {
+    const src = _raceSrc();
+    const call = src.match(/withRetry\(\s*\(\)\s*=>\s*(\w+)\(url, raceOptions\)/);
+    assert.ok(call, 'racing fetch call not found in _raceWithBalanced — pin needs updating');
+    // The parameter is `lightFetchFn`; the race must invoke THAT, not a sibling
+    // import or a re-derived TIER_FETCH entry.
+    assert.strictEqual(
+      call[1],
+      'lightFetchFn',
+      'race no longer invokes the passed light fetch fn — a sibling implementation is racing instead',
+    );
 
-          if (expectedResult === 'quality') {
-            assert.ok(result !== null, 'should return content for quality page');
-            assert.ok(typeof result === 'string', 'result should be string (HTML)');
-            assert.ok(result.length > 100, 'should have substantial content');
-          } else {
-            // 'any' means "we do not care WHICH tier wins" — NOT "any return value passes".
-            // The previous version fell through with no assertion at all here, so a race
-            // that returned undefined, an empty string, or a garbage payload from the
-            // losing branch still counted as a pass. The invariant that actually holds
-            // for every race outcome is: some branch produced usable content.
-            assert.strictEqual(
-              typeof result,
-              'string',
-              `race for ${name} returned ${result === null ? 'null' : typeof result} — a race must always yield a string`,
-            );
-            assert.ok(
-              result.length > 0,
-              `race for ${name} returned an empty string — the winning branch produced no content`,
-            );
-          }
-        });
+    // And the gate must stay on 'light' alone. Widening it to `tier === 'ultralight'`
+    // would race impit against balanced, which is a different code path (and would
+    // make the family real — the pin would then need reopening, not deleting).
+    const full = readFileSync(join(__dirname, '..', 'lib', 'engine.mjs'), 'utf8');
+    const gate = full.match(
+      /if\s*\(tier\s*===\s*'(\w+)'\s*&&\s*idx\s*\+\s*1\s*<\s*tiers\.length\s*&&\s*tiers\[\s*idx\s*\+\s*1\s*\]\s*===\s*'(\w+)'\s*\)/,
+    );
+    assert.ok(gate, 'race gate not found in engine.mjs — pin needs updating');
+    assert.strictEqual(gate[1], 'light', 'the racing light tier changed');
+    assert.strictEqual(gate[2], 'balanced', 'the speculated browser tier changed');
+  });
+
+  for (const { name, url, expectedResult } of RACE_CASES) {
+    it(name, async () => {
+      const result = await autoEscalate(url, {
+        tier: 'auto',
+        maxTierIdx: 3, // Allow all tiers including balanced
+        skipThrottle: true,
+      });
+
+      if (expectedResult === 'quality') {
+        assert.ok(result !== null, 'should return content for quality page');
+        assert.ok(typeof result === 'string', 'result should be string (HTML)');
+        assert.ok(result.length > 100, 'should have substantial content');
+      } else {
+        // 'any' means "we do not care WHICH tier wins" — NOT "any return value passes".
+        // The previous version fell through with no assertion at all here, so a race
+        // that returned undefined, an empty string, or a garbage payload from the
+        // losing branch still counted as a pass. The invariant that actually holds
+        // for every race outcome is: some branch produced usable content.
+        assert.strictEqual(
+          typeof result,
+          'string',
+          `race for ${name} returned ${result === null ? 'null' : typeof result} — a race must always yield a string`,
+        );
+        assert.ok(
+          result.length > 0,
+          `race for ${name} returned an empty string — the winning branch produced no content`,
+        );
       }
     });
   }
