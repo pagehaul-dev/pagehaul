@@ -707,13 +707,40 @@ function _buildMarkdown({ article, $, html, url, metadata, showMetadata }) {
 // with a deduplicated ## References section. Token-efficient for LLM consumers.
 // Source: Crawl4AI markdown_generation_strategy.py (Apache-2.0, pattern reimplementation)
 // SEC: code block/inline code segments are preserved — only prose links are rewritten.
-const _LINK_RE = /\[([^\]]+)\]\(([^)]+)\)/g;
+// Negative lookbehind: `!` before `[` means an image, not a link. Without it
+// `![pic](url)` becomes `!pic⟨1⟩` — an orphaned `!` plus broken markdown.
+const _LINK_RE = /(?<!!)\[([^\]]+)\]\(([^)]+)\)/g;
+const _AUTOLINK_RE = /<(https?:\/\/[^>\s]+)>/g;
 const _CODE_BLOCK_RE = /(```[\s\S]*?```)/g;
 const _INLINE_CODE_RE = /(`[^`\n]+`)/g;
+
+/**
+ * Canonical dedup key: same URL with a different markdown title = one reference.
+ * Returns null for hrefs that are not fetchable sources — same-page fragments,
+ * root-relative paths, mailto:, any non-http scheme. Those stay inline instead
+ * of becoming References entries. (A separate `^(#|/)` guard is redundant: the
+ * scheme check already rejects every string that guard would match.)
+ */
+function _citationKey(href) {
+  const url = href.trim();
+  if (!/^https?:\/\//i.test(url)) return null;
+  return url.replace(/\s+"[^"]*"\s*$/, '');
+}
+
 async function formatCitation(opts) {
   const markdown = await formatMarkdown(opts);
-  const refs = new Map(); // url → { num, text }
+  const refs = new Map(); // dedup key → { num, text, url }
   let counter = 0;
+  const cite = (href, text) => {
+    const key = _citationKey(href);
+    // Not a source (fragment, mailto:, relative path) — leave the markdown intact.
+    if (key === null) return `[${text}](${href})`;
+    if (!refs.has(key)) {
+      counter++;
+      refs.set(key, { num: counter, text, url: href });
+    }
+    return `${text}⟨${refs.get(key).num}⟩`;
+  };
   const result = markdown
     .split(_CODE_BLOCK_RE)
     .map((segment, i) => {
@@ -724,20 +751,16 @@ async function formatCitation(opts) {
         .map((part, j) => {
           // odd indices = inline code — preserve as-is
           if (j % 2 !== 0) return part;
-          return part.replace(_LINK_RE, (match, text, href) => {
-            if (!refs.has(href)) {
-              counter++;
-              refs.set(href, { num: counter, text });
-            }
-            return `${text}⟨${refs.get(href).num}⟩`;
-          });
+          return part
+            .replace(_LINK_RE, (_m, text, href) => cite(href, text))
+            .replace(_AUTOLINK_RE, (_m, href) => cite(href, href));
         })
         .join('');
     })
     .join('');
   if (refs.size === 0) return result;
-  const refList = [...refs.entries()]
-    .map(([url, { num, text }]) => `${num}. [${text}](${url})`)
+  const refList = [...refs.values()]
+    .map(({ num, text, url }) => `${num}. [${text}](${url})`)
     .join('\n');
   return result + `\n\n## References\n\n${refList}`;
 }
