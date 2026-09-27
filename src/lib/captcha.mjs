@@ -20,7 +20,11 @@ const PATTERNS = [
   },
   {
     name: 'Cloudflare Turnstile',
-    test: (html) => /cf-turnstile|challenges\.cloudflare\.com|challenge-platform/i.test(html),
+    // Only match actual Turnstile script/iframe/widget patterns, NOT the
+    // challenge-platform URL which appears in Cloudflare interstitial form actions.
+    // Cf. interstitial fixture: action="/cdn-cgi/challenge-platform/h/g"
+    test: (html) =>
+      /cf-turnstile|challenges\.cloudflare\.com\/turnstile|data-sitekey.*cf-turnstile/i.test(html),
   },
   {
     name: 'Generic CAPTCHA',

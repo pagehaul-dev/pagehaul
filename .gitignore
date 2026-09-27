@@ -71,6 +71,7 @@ benchmark/__pycache__/
 benchmark/results/
 benchmark/results-http-node*/
 benchmark/results-browser-node*/
+benchmark/test-distributed-output/
 benchmark/golden/
 *.bak
 .checkpoint-*.json
