@@ -9,7 +9,6 @@ import {
   detectChallenge,
   attemptChallengeRecovery,
   checkAndRecoverChallenge,
-  preflightChallengeCheck,
 } from '../lib/challenge-recovery.mjs';
 
 // Test HTML fixtures for different challenge types
@@ -391,15 +390,6 @@ describe('checkAndRecoverChallenge', () => {
       assert.ok(err.message.includes('captcha challenge'));
       assert.ok(err.message.includes('heavy tier'));
     }
-  });
-});
-
-describe('preflightChallengeCheck', () => {
-  it('returns conservative defaults', () => {
-    const result = preflightChallengeCheck('https://example.com', {});
-    assert.strictEqual(result.likelyChallenged, false);
-    assert.deepStrictEqual(result.expectedTypes, []);
-    assert.strictEqual(result.recommendedTier, 0);
   });
 });
 
