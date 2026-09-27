@@ -11,7 +11,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert';
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, rmSync, mkdirSync, existsSync } from 'node:fs';
 import { resolve, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -171,16 +171,38 @@ test('distributed benchmark: temporal regression detection flags regressions', a
   const aggResult = runAggregate(['--node-dir', TEST_OUT_DIR]);
   assert.strictEqual(aggResult.code, 0, `aggregate failed: ${aggResult.stderr}`);
 
-  // Should either report no regressions or temporal regressions (both are valid)
-  // Since mock data is much faster than historical live data, temporal regressions are expected
-  // The important thing is the temporal check runs without error
-  assert.ok(
-    aggResult.stdout.includes('Temporal') ||
-      aggResult.stdout.includes('temporal') ||
-      aggResult.stdout.includes('No regressions') ||
-      aggResult.stdout.includes('regression'),
-    'Output should mention temporal regression or no regressions',
+  // The temporal check must RUN, and the run must complete.
+  //
+  // The old assertion was a 4-arm disjunction ending in `includes('regression')`, which
+  // subsumed the other three — it accepted the word appearing anywhere in the output,
+  // including a benchmark URL or a tier name. Worse, it was UNSATISFIABLE in the
+  // success case: aggregate.mjs:1456 prints "Temporal regressions detected: N" only
+  // inside `if (temporalRegressions.length > 0)`, so a run with zero regressions
+  // emits none of the four strings. Fixing a regression would have turned this test
+  // red for correct behaviour.
+  //
+  // So assert markers that are unconditional, and pin the SHAPE of the one line that
+  // is conditional. The three checked below are printed on every successful run.
+  assert.match(aggResult.stdout, /Aggregating all results/, 'aggregate never started');
+  assert.match(
+    aggResult.stdout,
+    /Loaded \d+ result files/,
+    `aggregate loaded no results: ${aggResult.stdout.slice(0, 200)}`,
   );
+  assert.match(
+    aggResult.stdout,
+    /Wrote \S*aggregate\.json/,
+    'aggregate did not report writing its output — the run did not complete',
+  );
+  // When it does report regressions, the count must be there. Bare
+  // `includes('Temporal')` would pass on a truncated line.
+  if (aggResult.stdout.includes('Temporal regressions detected')) {
+    assert.match(
+      aggResult.stdout,
+      /Temporal regressions detected: \d+/,
+      'temporal regression line lost its count',
+    );
+  }
 
   cleanup();
 });
@@ -226,15 +248,38 @@ test('distributed benchmark: end-to-end flow with multiple tiers', async () => {
 
   // Should produce aggregate.json
   // Note: aggregate writes to cwd/benchmark/results, not the node dir
-  // Check the standard output location
-  try {
-    const aggContent = readFileSync(join(BENCH_DIR, 'results', 'aggregate.json'), 'utf8');
-    const aggData = JSON.parse(aggContent);
-    assert.ok(aggData.tiers && Object.keys(aggData.tiers).length > 0);
-  } catch {
-    // aggregate.json might be in different location depending on implementation
-    // The key is that aggregate ran without error
+  //
+  // The previous version wrapped BOTH the read and the assertion in a try whose catch
+  // was empty, so a missing file, a JSON parse error, and a failed `tiers` assertion
+  // were all indistinguishable and all passed. Removing the swallow immediately turned
+  // this test RED and exposed that the assertion itself was wrong: aggregate.json has
+  // no `tiers` key at all. Its top-level keys are meta, phase1_url_matrix,
+  // phase1_edge_cases, phase2_crawl, phase3_formats, timing_profiles, token_analysis,
+  // resource_comparison, feature_matrix, cve_verification, crossNodeStats,
+  // baselineHistory and temporalRegressions.
+  //
+  // So assert on the sections this run actually populates. A wrong-but-passing
+  // assertion is worse than none: it reads as coverage of a field nobody maintains.
+  const aggPath = join(BENCH_DIR, 'results', 'aggregate.json');
+  assert.ok(
+    existsSync(aggPath),
+    `aggregate.json was not written to ${aggPath} — aggregate exited 0 without producing output`,
+  );
+  const aggData = JSON.parse(readFileSync(aggPath, 'utf8'));
+  for (const key of ['phase1_url_matrix', 'phase3_formats', 'crossNodeStats']) {
+    assert.ok(
+      aggData[key],
+      `aggregate.json is missing '${key}': ${Object.keys(aggData).join(', ')}`,
+    );
   }
+  assert.ok(
+    Array.isArray(aggData.phase1_url_matrix) && aggData.phase1_url_matrix.length > 0,
+    'aggregate.json has no phase1_url_matrix rows — the URL comparisons were not aggregated',
+  );
+  assert.ok(
+    typeof aggData.crossNodeStats === 'object' && aggData.crossNodeStats !== null,
+    'crossNodeStats must be an object, not a scalar — cross-node comparison did not run',
+  );
 
   cleanup();
 });

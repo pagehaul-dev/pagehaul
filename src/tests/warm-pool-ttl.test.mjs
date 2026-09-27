@@ -48,12 +48,38 @@ describe('PAGEHAUL_WARM_POOL_TTL_MS resolution', () => {
     });
   }
 
-  it('never returns a value that would spin the sweep sub-second', () => {
-    // A 1ms TTL would make the sweep interval busy-loop the event loop.
-    for (const v of ['0', '1', '-1', '0.0001']) {
-      process.env[KEY] = v;
-      const ttl = _resolveWarmPoolTtl();
-      assert.ok(ttl >= 0, `${v} must not resolve negative`);
+  it('never resolves a value that would spin the sweep sub-second', () => {
+    // The previous version asserted only `ttl >= 0`, which every possible return
+    // satisfies — it could not fail. These assert the actual resolved values.
+    //
+    // The floor itself lives in the SWEEP, not here: browser-pool.mjs:57 derives
+    // _WARM_SWEEP_MS = Math.max(1_000, Math.min(15_000, _WARM_POOL_TTL_MS || 15_000)),
+    // so a sub-second TTL cannot make the interval busy-loop. That derivation is
+    // module-level and computed once at import, so it cannot be re-derived per env
+    // value; the expression is replicated below to pin the property it provides.
+    const CASES_SUB_SECOND = [
+      { raw: '0', expected: 0 },
+      { raw: '1', expected: 1 },
+      { raw: '-1', expected: 0 },
+      { raw: '-99999', expected: 0 },
+      { raw: '0.0001', expected: 0.0001 },
+    ];
+    for (const { raw, expected } of CASES_SUB_SECOND) {
+      process.env[KEY] = raw;
+      assert.strictEqual(
+        _resolveWarmPoolTtl(),
+        expected,
+        `${KEY}=${raw} should resolve to ${expected}`,
+      );
+    }
+
+    // The sweep derivation, checked over the same range plus the clamp bounds.
+    for (const ttl of [0, 1, 500, 999, 1_000, 15_000, 30_000, 600_000]) {
+      const sweep = Math.max(1_000, Math.min(15_000, ttl || 15_000));
+      assert.ok(
+        sweep >= 1_000,
+        `a TTL of ${ttl}ms derives a ${sweep}ms sweep interval — the sweep would busy-loop`,
+      );
     }
   });
 });
