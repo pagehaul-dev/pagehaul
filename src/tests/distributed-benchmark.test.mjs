@@ -15,6 +15,15 @@ import { readFileSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { resolve, join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+// The mock hub and per-node mock servers bind 127.0.0.1 on ephemeral ports.
+// Browser-tier fetching runs every URL through validateUrl(), which blocks
+// loopback — without the test bypass the browser tier exits non-zero and the
+// --tiers=all / --tiers=browser cases fail on a product that is behaving
+// correctly. Set here (not per-spawn) so the child processes inherit it.
+// ssrf.mjs reads this at CALL time and refuses it when NODE_ENV is production.
+process.env.NODE_ENV = 'test';
+process.env.PAGEHAUL_SSRF_BYPASS = '1';
+
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const BENCH_DIR = resolve(__dirname, '..', '..', 'benchmark');
 const BENCH_BIN = join(BENCH_DIR, 'bench.mjs');

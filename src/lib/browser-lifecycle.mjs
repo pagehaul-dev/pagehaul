@@ -55,7 +55,24 @@ export async function forceKillChromium(browser, timeoutMs = 5000) {
     }
   } finally {
     forceKillChromium._gracefullyClosing.delete(browser);
+    // The process is dead, so its TMPDIR can go with it. forceKillChromium is
+    // the one chokepoint every kill path routes through, so this covers the
+    // warm-pool eviction, the TTL sweep, and the error path at once.
+    _cleanupSessionScratch(_scratchByBrowser.get(browser));
+    _scratchByBrowser.delete(browser);
   }
+}
+
+// Scratch lifetime must equal BROWSER lifetime, not scrape lifetime: Chromium
+// writes shared memory into the TMPDIR it was launched with, so a successful
+// scrape that parks the browser in the warm pool must keep its scratch alive.
+// Deleting it at scrape end makes the next newContext() die with SIGILL
+// ("Creating shared memory in /tmp/pagehaul-*/... failed: No such file or
+// directory"). Bind the dir to the browser and let forceKillChromium reap it.
+const _scratchByBrowser = new WeakMap();
+
+function _bindSessionScratch(browser, dir) {
+  if (browser && dir) _scratchByBrowser.set(browser, dir);
 }
 
 // Per-session scratch dir — isolates Chromium's /tmp writes per scrape.
@@ -77,4 +94,4 @@ function _cleanupSessionScratch(dir) {
   }
 }
 
-export { _createSessionScratch, _cleanupSessionScratch };
+export { _createSessionScratch, _cleanupSessionScratch, _bindSessionScratch };

@@ -21,6 +21,7 @@ import {
   forceKillChromium,
   _createSessionScratch,
   _cleanupSessionScratch,
+  _bindSessionScratch,
 } from './browser-lifecycle.mjs';
 import {
   checkCircuitBreaker,
@@ -82,6 +83,7 @@ export async function launchScrape(url, _opts) {
   for (let idx = 0; idx < engines.length; idx++) {
     const engine = engines[idx];
     let browser, context;
+    let pooled = false;
     try {
       if (!checkCircuitBreaker(engine.name)) {
         _browserLog.warn(`${engine.name} circuit breaker OPEN — skipping`);
@@ -117,6 +119,10 @@ export async function launchScrape(url, _opts) {
           try {
             browser = await engine.launch();
             _trackBrowser(browser);
+            // Bind the scratch to the browser, not the scrape — a success
+            // parks this browser in the warm pool and it keeps writing to
+            // this TMPDIR until forceKillChromium reaps it.
+            _bindSessionScratch(browser, scratchDir);
           } finally {
             _decrementPendingLaunches();
           }
@@ -151,6 +157,7 @@ export async function launchScrape(url, _opts) {
       // Only for non-session browsers (session browsers have persistent contexts)
       if (browser && !session) {
         _returnToPool(engine.name, browser);
+        pooled = true;
       }
       return content;
     } catch (err) {
@@ -197,8 +204,11 @@ export async function launchScrape(url, _opts) {
           await forceKillChromium(browser);
         }
       }
-      // Non-session browsers: success → pool, error → already killed above
-      _cleanupSessionScratch(scratchDir);
+      // Non-session browsers: success → pool (browser is STILL USING this
+      // TMPDIR, so leave it — forceKillChromium reaps it on eviction), error →
+      // already killed above which reaped it. Only an unlaunched or never-pooled
+      // browser leaves the cleanup to us.
+      if (!pooled) _cleanupSessionScratch(scratchDir);
     }
   }
 

@@ -255,7 +255,9 @@ export async function autoEscalate(
           cfRetried = true;
           await new Promise((r) => setTimeout(r, 5000));
           try {
-            const retryHtml = await withRetry(() => fetchFn(url, options), tier, 1);
+            // fetchOpts, not options — the CF retry is a real fetch, so it must
+            // carry the advisor's learned TLS profile like every other path.
+            const retryHtml = await withRetry(() => fetchFn(url, fetchOpts), tier, 1);
             const retryQuality = assessContentQuality(retryHtml);
             if (retryQuality.qualityPassed) {
               log(
@@ -474,6 +476,11 @@ async function _raceWithBalanced(
   });
 
   const [lightResult, balancedResult] = await Promise.all([lightPromise, balancedPromise]);
+  // Unconditional: the winner aborts the loser on its own path, but the
+  // both-failed path (quality reject, throw, WAF) returns without aborting.
+  // Costs nothing once both settled, and keeps the "race always cancels the
+  // loser" invariant total for any future signal consumer.
+  ac.abort();
   // return whichever won
   return lightResult || balancedResult || null;
 }
