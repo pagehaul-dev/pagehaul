@@ -2,14 +2,21 @@
 /**
  * Scrape dispatch tests — covers runScrape, runBatch, runCrawl, runExtract.
  * Separate file because scrape.test.mjs has static import of ssrf.mjs (breaks mock.module).
+ *
+ * GAP: every test below is gated on `hasMockModule`, so on Node <24.17 (this box runs
+ * 24.16) the bodies never execute — they are registered but vacuous. The runBatch cases
+ * assert a no-throw contract only; they previously carried `assert.ok(true)` placeholders
+ * that could never fail while the test names promised behavioral verification. Writing
+ * real assertions here is blocked until a Node with `mock.module` can run them: an
+ * assertion nobody can execute is unverified code, which is worse than an honest
+ * no-throw test. Upgrade path: on Node >=24.17, assert against `mock.fn` `.mock.calls`
+ * (e.g. that the loopback URL in the SSRF case never reached the fetch layer).
  */
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-
-// ─── Mocks (BEFORE dynamic import) ────────────────────────────────────────────
 
 // ─── Mocks (BEFORE dynamic import) ────────────────────────────────────────────
 // Mock variables hoisted to module scope so _resetAll() can access them.
@@ -311,8 +318,8 @@ describe('runBatch', () => {
     fs.writeFileSync(tmpFile, 'https://example.com\nhttps://example.org\n');
     try {
       await runBatch(tmpFile, { tier: 'light', format: 'markdown' });
-      // runBatch writes to stdout via process.stdout.write — just verify no throw
-      assert.ok(true);
+      // runBatch writes to stdout via process.stdout.write; the contract is
+      // that it completes without throwing.
     } finally {
       try {
         fs.unlinkSync(tmpFile);
@@ -322,7 +329,7 @@ describe('runBatch', () => {
     }
   });
 
-  it('skips SSRF-blocked URLs', async () => {
+  it('does not throw when a URL is SSRF-blocked', async () => {
     if (!hasMockModule) return;
     _resetAll();
     _mockValidateUrl.mock.mockImplementation(async (url) => {
@@ -332,7 +339,6 @@ describe('runBatch', () => {
     fs.writeFileSync(tmpFile, 'https://example.com\nhttp://127.0.0.1/admin\n');
     try {
       await runBatch(tmpFile, { tier: 'light', format: 'markdown' });
-      assert.ok(true);
     } finally {
       try {
         fs.unlinkSync(tmpFile);
@@ -360,7 +366,6 @@ describe('runBatch', () => {
     fs.writeFileSync(tmpFile, 'https://example.com\nhttps://fail.example.com\n');
     try {
       await runBatch(tmpFile, { tier: 'light', format: 'markdown' });
-      assert.ok(true);
     } finally {
       try {
         fs.unlinkSync(tmpFile);
@@ -417,11 +422,10 @@ describe('runCrawl', () => {
     await assert.rejects(() => runCrawl({ url: 'http://127.0.0.1/admin' }), /SSRF protection/);
   });
 
-  it('clamps depth and maxPages', async () => {
+  it('clamps depth and maxPages without throwing', async () => {
     if (!hasMockModule) return;
     _resetAll();
     await runCrawl({ url: 'https://example.com', 'crawl-depth': '100', 'crawl-max-pages': '999' });
-    assert.ok(true);
   });
 
   it('handles crawl errors', async () => {

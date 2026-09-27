@@ -10,7 +10,7 @@
 // Priority = registry order. attemptCaptchaSolve() walks solvers supporting
 // the detected type and returns the first success.
 
-import { assertUrlSafe } from './ssrf.mjs';
+import { assertUrlSafe, redactUrlsInText } from './ssrf.mjs';
 import { detectCloudflareChallenge, solveTurnstileChallenge } from './turnstile.mjs';
 
 /**
@@ -184,7 +184,11 @@ async function _solveViaTokenService(input, deps = {}) {
       reason: `solver service did not solve within ${timeoutMs}ms`,
     };
   } catch (err) {
-    return { token: null, success: false, reason: `solver service request failed: ${err.message}` };
+    return {
+      token: null,
+      success: false,
+      reason: `solver service request failed: ${redactUrlsInText(err.message)}`,
+    };
   }
 }
 

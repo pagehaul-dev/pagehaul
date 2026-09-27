@@ -17,6 +17,7 @@ import {
   SESSION_SWEEP_ROOT,
   SESSION_IN_USE,
 } from './errors.mjs';
+import { redactUrlsInText } from './ssrf.mjs';
 
 // ─── CONSTANTS ───────────────────────────────────────────────────────────────
 
@@ -129,7 +130,7 @@ export function _ensureParentDirs() {
     if (err.code === 'EACCES' || err.code === 'EPERM') {
       // why: Docker tmpfs may run with 1777 mode — warn but don't crash.
       // The session dir itself will get 0o700 from getSessionDir.
-      console.warn(`[session] cannot ensure parent dir perms: ${err.message}`);
+      console.warn(`[session] cannot ensure parent dir perms: ${redactUrlsInText(err.message)}`);
     } else {
       throw err;
     }

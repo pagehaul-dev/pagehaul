@@ -4,7 +4,7 @@
 // HTTP tiers only — no browser overhead. Returns raw HTML per page.
 // Defaults: maxDepth=2, maxPages=50, delay=1000ms
 
-import { validateUrl, redactUrl } from './ssrf.mjs';
+import { validateUrl, redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { autoEscalate, resolveTier, validateTierHint } from './engine.mjs';
 import { getStrategy } from './strategy-advisor.mjs';
 import { canAdmitBrowser } from './browser.mjs';
@@ -431,7 +431,7 @@ export async function* crawl(seedUrl, opts = {}) {
     if (err?.code === 'DNS_LOOKUP_FAILED') {
       throw new PagehaulError(
         SSRF_BLOCKED,
-        `Seed URL DNS lookup failed — ${redactUrl(seedUrl)}: ${err.message}`,
+        `Seed URL DNS lookup failed — ${redactUrl(seedUrl)}: ${redactUrlsInText(err.message)}`,
         { cause: err },
       );
     }
@@ -638,7 +638,9 @@ export async function* crawl(seedUrl, opts = {}) {
         );
       } else {
         lastError = err;
-        log(`[crawl] fetch failed: ${redactUrl(url)} — ${err.message} (retries exhausted)`);
+        log(
+          `[crawl] fetch failed: ${redactUrl(url)} — ${redactUrlsInText(err.message)} (retries exhausted)`,
+        );
       }
       continue;
     } finally {
@@ -803,7 +805,7 @@ export async function* crawl(seedUrl, opts = {}) {
     throw inner
       ? new PagehaulError(
           inner.code,
-          `Crawl failed — 0 pages fetched after ${fetchFailures} error(s): ${inner.message} (seed: ${redactUrl(seedUrl)})`,
+          `Crawl failed — 0 pages fetched after ${fetchFailures} error(s): ${redactUrlsInText(inner.message)} (seed: ${redactUrl(seedUrl)})`,
           { cause: lastError },
         )
       : new PagehaulError(

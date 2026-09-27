@@ -1,0 +1,247 @@
+// SPDX-License-Identifier: MIT
+//
+// Pin for redactUrlsInText + the family of call sites that must route transport errors
+// through it.
+//
+// Regression it prevents: a transport error message (Playwright `page.goto`, undici
+// fetch) embeds the FULL request URL — query string and userinfo included. Callers
+// correctly redacted their own `url` argument, then interpolated the raw `err.message`
+// into a `reason:` or a log line, and the credentials went straight back out. Redacting
+// the argument was never enough.
+//
+// Family, not call-site: the leak shape exists at 8 sites across 3 modules. Pinning
+// `bounded retry error` while `BROWSER_TIMEOUT` stays raw ships the same bug through the
+// sibling — the exact drift this repo has been bitten by repeatedly. So the second test
+// scans every production module for a `reason:`/log interpolation of `err.message` that
+// does NOT go through the helper. Adding a ninth site without redaction fails here even
+// though no runtime path is exercised.
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, dirname, basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { redactUrlsInText } from '../lib/ssrf.mjs';
+
+const LIB_DIR = join(dirname(fileURLToPath(import.meta.url)), '..', 'lib');
+// The scan covers lib/ AND the two entry points at src/ root. Scanning lib/ alone is
+// what let 4 raw sites through the first time round (scrape.mjs x1, serve.mjs x3) —
+// the same family drift this pin exists to catch, one directory up.
+const SRC_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
+
+// Real transport-error shapes, one per embedding library. Each embeds a full URL with
+// credentials in the query string and/or userinfo — if redaction regresses, the secret
+// survives in the output and the assert below catches it.
+const ERROR_SHAPES = [
+  {
+    name: 'playwright goto',
+    msg: 'page.goto: net::ERR_CONNECTION_REFUSED at https://user:hunter2@internal.test/a?api_key=SECRET1#frag',
+  },
+  {
+    name: 'playwright timeout',
+    msg: 'page.goto: Timeout 30000ms exceeded.\nCall log:\n  - navigating to "https://app.test/p?token=SECRET2", waiting until "load"',
+  },
+  {
+    name: 'playwright target closed',
+    msg: 'Target page, context or browser has been closed at https://shop.test/checkout?session=SECRET3',
+  },
+  {
+    name: 'undici dns',
+    msg: 'fetch failed for https://api.test/v1?access_token=SECRET4, reason: getaddrinfo ENOTFOUND',
+  },
+  {
+    name: 'multiple urls in one message',
+    msg: 'retry https://a.test/x?k=SECRET5 then https://b.test/y?k=SECRET6 failed',
+  },
+];
+
+const SECRETS = ['SECRET1', 'SECRET2', 'SECRET3', 'SECRET4', 'SECRET5', 'SECRET6'];
+const CREDS = ['hunter2'];
+
+describe('redactUrlsInText — family-parametrized pin', () => {
+  it('strips query, hash and userinfo from every transport-error shape', () => {
+    for (const { name, msg } of ERROR_SHAPES) {
+      const out = redactUrlsInText(msg);
+      for (const s of SECRETS) {
+        assert.ok(
+          !out.includes(s),
+          `${name}: secret ${s} survived redaction — got: ${out.slice(0, 160)}`,
+        );
+      }
+      for (const c of CREDS) {
+        assert.ok(!out.includes(c), `${name}: userinfo ${c} survived redaction — got: ${out}`);
+      }
+    }
+  });
+
+  it('keeps the non-URL prose intact so the message stays diagnosable', () => {
+    const out = redactUrlsInText(ERROR_SHAPES[0].msg);
+    assert.ok(out.includes('net::ERR_CONNECTION_REFUSED'), 'error code must survive');
+    assert.ok(out.includes('internal.test'), 'the host must survive — only secrets are stripped');
+  });
+
+  it('is a no-op on text with no URL, and on empty/nullish input', () => {
+    assert.strictEqual(
+      redactUrlsInText('plain failure, nothing to redact'),
+      'plain failure, nothing to redact',
+    );
+    assert.strictEqual(redactUrlsInText(''), '');
+    assert.strictEqual(redactUrlsInText(undefined), undefined);
+    assert.strictEqual(redactUrlsInText(null), null);
+  });
+
+  it('terminates the match at a sentence boundary instead of eating trailing prose', () => {
+    const out = redactUrlsInText('failed https://x.test/a?k=SECRET7. Retrying now.');
+    assert.ok(!out.includes('SECRET7'), 'secret must be stripped');
+    assert.ok(out.includes('Retrying now.'), `trailing prose must survive — got: ${out}`);
+  });
+
+  // CEILING, not a bug: redactUrl strips query, hash, and userinfo — NOT the path.
+  // `;` is a legal path character (RFC 3986 pchar), so `https://host/p;v=1&k=SECRET`
+  // parses with pathname `/p;v=1&k=SECRET` and an EMPTY search — the token is in the
+  // path, and redactUrl's documented contract ("origin + pathname only") preserves it.
+  // That is deliberate: stripping path segments would make every log line say only the
+  // host, and you could no longer tell which page failed. A caller who puts a secret in
+  // a PATH SEGMENT (e.g. /reset/<token>) gets no protection — that is the real limit of
+  // this function, and it is why the CLAUDE.md rule is "never log raw URLs", not
+  // "redactUrl is sufficient".
+
+  // Regression: schemes are case-insensitive (RFC 3986 §3.1) and upstreams do emit them
+  // mixed-case. `HTTPS://user:pw@host/?token=SECRET` did not match the lowercase-only
+  // pattern at all, so the entire URL — credentials and query — passed through raw.
+  // Flagged by automated security review; reproduced here before the fix.
+  it('redacts mixed-case schemes', () => {
+    for (const raw of [
+      'HTTPS://user:hunter2@host.test/a?token=CI1',
+      'HttpS://host.test/p?k=CI2',
+      'hTtPs://host.test/p?k=CI3',
+      'HTTP://host.test/p#CI4',
+    ]) {
+      const out = redactUrlsInText(`failed ${raw} now`);
+      assert.ok(!/CI[1-4]\b/.test(out), `mixed-case scheme leaked — got: ${JSON.stringify(out)}`);
+      assert.ok(!out.includes('hunter2'), `mixed-case userinfo leaked — got: ${out}`);
+    }
+  });
+
+  // Regression, twice over. The terminator class used to stop at `{}|\\^[]` and `'`.
+  //
+  // Set 1 — `{}|\\^[]`: characters that look like punctuation in an error string but can
+  // NEVER appear unencoded in a URL path or query. Terminating on them truncated the
+  // match BEFORE the secret, so the guard was the leak: `https://host/?x=]&token=SECRET`
+  // matched only `https://host/?x=]` and left `&token=SECRET` bare in the output.
+  //
+  // Set 2 — `'`: an RFC 3986 sub-delim, legal unencoded in path, query, and fragment.
+  // `https://host/?x='&token=SECRET` is a real URL, and terminating on the apostrophe
+  // leaked the token. Flagged by automated security review; reproduced here before the fix.
+  //
+  // The rule is "can this char appear in a URL?", never "does this char look like
+  // punctuation?".
+  it('does not truncate at characters that can appear in a URL', () => {
+    for (const raw of [
+      'https://host/?x=]&token=TERM1',
+      'https://host/p?a=1&b=^TERM2',
+      'https://host/p?a=1|b=TERM3',
+      'https://host/p?a=1\\b=TERM4',
+      'https://host/p?a={x}&t=TERM5',
+      'https://host/p?a=[x]&t=TERM6',
+      "https://host/?x='&token=TERM7",
+      "https://host/p?q=a'b&k=TERM8",
+      "https://host/p#f'g&k=TERM9",
+    ]) {
+      const out = redactUrlsInText(`failed ${raw} now`);
+      assert.ok(
+        !/TERM\d+\b/.test(out),
+        `terminator truncated before the secret — got: ${JSON.stringify(out)}`,
+      );
+    }
+  });
+
+  // The sibling-drift guard. A source scan, not a runtime probe: browser-tier error
+  // paths need a live Chromium to reach, and an unexercised assertion is how the eight
+  // original sites accumulated unnoticed. This fails the moment a ninth is added bare.
+  //
+  // Two prior versions of this scan were DECORATIVE — they passed while 13 real sites
+  // shipped unredacted. Both failures are load-bearing history, do not reintroduce them:
+  //
+  //   1. Sink detection. The first version asked "is this line an output sink?" via a
+  //      regex for log(/console.error(/reason:/new PagehaulError(. It missed `log.error(`,
+  //      `_browserLog.error(`, `logError(`, and every wrapped call. Inverted: flag ANY
+  //      interpolation of an error message and let the absence of redaction speak.
+  //   2. Line matching. The scan read one line at a time, so a prettier-wrapped call
+  //      (`log(\n  \`...${err.message}...\`,\n)`) showed the sink and the payload on
+  //      different lines and neither matched. Now it reads a WINDOW around the token.
+  //
+  // Window size is bounded by the longest real gap (cli-utils.mjs redacts into `msg`
+  // 6 lines above its own use), and a variable is accepted as redacted if ANY line in
+  // the window redaction-touches its NAME — not just the whole file.
+  it('no production site interpolates a transport error into output without redaction', () => {
+    const WINDOW = 8; // lines each side — covers the widest real wrap in lib/
+    const offenders = [];
+
+    const files = [
+      ...readdirSync(LIB_DIR, { withFileTypes: true })
+        .filter((e) => e.isFile() && e.name.endsWith('.mjs'))
+        .map((e) => join(LIB_DIR, e.name)),
+      // Entry points: serve.mjs (server bind, fatal handler, sweep) and scrape.mjs
+      // (session-clear path). Both emit errors to a terminal or stderr.
+      ...['serve.mjs', 'scrape.mjs'].map((n) => join(SRC_DIR, n)),
+    ];
+
+    for (const file of files) {
+      const lines = readFileSync(file, 'utf8').split('\n');
+
+      for (let i = 0; i < lines.length; i++) {
+        // The interpolated thing: ANY `<ident>.message` inside a template hole, plus a
+        // bare `${msg}` local.
+        //
+        // Why any identifier and not just `err`/`e`/`msg`: that narrower list was the
+        // FOURTH version of this bug. It shipped green over two real leaks —
+        // `${routeErr.message}` in cdp.mjs and `${inner.message}` in crawl.mjs — because
+        // both names sit outside a hardcoded allowlist. Any error in this codebase can
+        // be called anything; the scan must not care what it was called.
+        const token = lines[i].match(/\$\{\s*(\w+\??\.message|msg)\s*\}/);
+        if (!token) continue;
+
+        const name = token[1];
+        const win = lines.slice(Math.max(0, i - WINDOW), i + WINDOW + 1).join('\n');
+
+        // Redaction counts ONLY if it is attached to THIS token — inline
+        // (`${redactUrlsInText(err.message)}`) or on the variable's own definition
+        // nearby (`const msg = redactUrlsInText(...)`).
+        //
+        // It must NOT count merely because redactUrlsInText appears somewhere in the
+        // window. That was the third version of this bug: engine.mjs has a redaction at
+        // line 334, so a bare `${err.message}` at line 324 sat inside the window, the
+        // scan saw the word "redactUrlsInText" nearby, and passed. The unrelated
+        // redaction 10 lines away said nothing about line 324.
+        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const inline = new RegExp(
+          `redactUrlsInText\\(\\s*${escaped.replace(/[.\\]/g, '\\$&')}`,
+        ).test(lines[i]);
+        const viaVarDef = new RegExp(`\\b${escaped}\\b[^\\n]*redactUrlsInText\\(`).test(win);
+        // The definition must be a real assignment of this name, not an unrelated mention.
+        const assignedThenUsed =
+          viaVarDef &&
+          new RegExp(`(const|let|var)\\s+${escaped}\\b[^\\n]*redactUrlsInText\\(`).test(win);
+
+        if (inline || assignedThenUsed) continue;
+        if (/SEC:\s*raw-error/.test(win)) continue;
+
+        offenders.push(`${basename(file)}:${i + 1}  ${lines[i].trim().slice(0, 72)}`);
+      }
+    }
+
+    // GAP: the scan sees `.message` INSIDE a template hole. It does not follow a value
+    // through an assignment — `const reason = err.message; log(`x ${reason}`)` reads as
+    // a bare `${reason}` with no trace back to the error. Closing that needs real
+    // dataflow, which is not worth building for a scan. Two habits keep it closed by
+    // construction in practice: `formatCliError` redacts at the universal terminal sink,
+    // and any intermediate variable that holds an error message should be assigned FROM
+    // redactUrlsInText, which `assignedThenUsed` above does catch.
+
+    assert.deepStrictEqual(
+      offenders,
+      [],
+      `error message reaches output without redaction — route it through redactUrlsInText:\n${offenders.join('\n')}`,
+    );
+  });
+});

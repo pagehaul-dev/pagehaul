@@ -21,6 +21,7 @@ import {
   forceKillChromium,
   _createSessionScratch,
   _cleanupSessionScratch,
+  _bindSessionScratch,
 } from './browser-lifecycle.mjs';
 import {
   checkCircuitBreaker,
@@ -31,7 +32,7 @@ import {
 import { extractFromContext, wrapBrowserError } from './browser-extract.mjs';
 import { createLogger } from './logger.mjs';
 import { PagehaulError, TIER_EXCEEDED, BROWSER_UNAVAILABLE } from './errors.mjs';
-import { redactUrl } from './ssrf.mjs';
+import { redactUrl, redactUrlsInText } from './ssrf.mjs';
 
 const _browserLog = createLogger({ module: 'browser-runner' });
 
@@ -58,6 +59,7 @@ export async function launchScrape(url, _opts) {
     solveCf,
     captureXhr,
     xhrResults,
+    tier, // forwarded to extractFromContext — gates challenge auto-recovery
     signal: raceSignal,
   } = _opts;
 
@@ -81,6 +83,7 @@ export async function launchScrape(url, _opts) {
   for (let idx = 0; idx < engines.length; idx++) {
     const engine = engines[idx];
     let browser, context;
+    let pooled = false;
     try {
       if (!checkCircuitBreaker(engine.name)) {
         _browserLog.warn(`${engine.name} circuit breaker OPEN — skipping`);
@@ -99,7 +102,11 @@ export async function launchScrape(url, _opts) {
         }
         context = await engine.launchPersistentContext(userDataDir);
       } else {
-        // Warm-browser reuse — gate on existing hysteresis system
+        // Warm-browser reuse — gate on existing hysteresis system.
+        // Two checks, two jobs: this one is a pre-filter that skips the warm lookup
+        // (whose liveness probe is a real newContext() round trip) when memory is
+        // already critical; the one below is authoritative and runs under the
+        // admission lock. Do not "simplify" this into a single call.
         const warmEntry = canAdmitBrowser() ? await _getWarmBrowser(engine.name) : null;
         if (warmEntry) {
           browser = warmEntry.browser;
@@ -116,6 +123,10 @@ export async function launchScrape(url, _opts) {
           try {
             browser = await engine.launch();
             _trackBrowser(browser);
+            // Bind the scratch to the browser, not the scrape — a success
+            // parks this browser in the warm pool and it keeps writing to
+            // this TMPDIR until forceKillChromium reaps it.
+            _bindSessionScratch(browser, scratchDir);
           } finally {
             _decrementPendingLaunches();
           }
@@ -135,6 +146,7 @@ export async function launchScrape(url, _opts) {
         solveCf,
         session,
         captureXhr,
+        tier, // gates challenge auto-recovery to browser tiers
         signal: raceSignal,
       });
       const { content } = extractResult;
@@ -149,6 +161,7 @@ export async function launchScrape(url, _opts) {
       // Only for non-session browsers (session browsers have persistent contexts)
       if (browser && !session) {
         _returnToPool(engine.name, browser);
+        pooled = true;
       }
       return content;
     } catch (err) {
@@ -157,13 +170,18 @@ export async function launchScrape(url, _opts) {
       // and those ARE infrastructure failures that must trip the circuit breaker.
       const isAbort = raceSignal?.aborted || err.name === 'AbortError';
       if (!isAbort) {
-        _browserLog.error(`${engine.name} failed: ${err.message}`, { url: redactUrl(url) });
+        _browserLog.error(`${engine.name} failed: ${redactUrlsInText(err.message)}`, {
+          url: redactUrl(url),
+        });
         // SEC: only trip circuit breaker on infrastructure failures (OOM, crash, timeout)
         if (isInfrastructureError(err)) recordBrowserFailure(engine.name);
       }
-      // On error, evict warm browser for this engine (it's broken)
+      // On error, evict warm browser for this engine (it's broken).
+      // why per-engine: clearing the whole pool here would also discard a
+      // healthy warm browser belonging to a different engine (e.g. a Chromium
+      // crash evicting a warm Firefox) — the pool is keyed by engine name.
       if (browser && !session) {
-        _clearPool(); // remove this engine's warm browser
+        _clearPool(engine.name);
         _untrackBrowser(browser);
         await forceKillChromium(browser).catch(() => {});
       }
@@ -192,8 +210,11 @@ export async function launchScrape(url, _opts) {
           await forceKillChromium(browser);
         }
       }
-      // Non-session browsers: success → pool, error → already killed above
-      _cleanupSessionScratch(scratchDir);
+      // Non-session browsers: success → pool (browser is STILL USING this
+      // TMPDIR, so leave it — forceKillChromium reaps it on eviction), error →
+      // already killed above which reaped it. Only an unlaunched or never-pooled
+      // browser leaves the cleanup to us.
+      if (!pooled) _cleanupSessionScratch(scratchDir);
     }
   }
 

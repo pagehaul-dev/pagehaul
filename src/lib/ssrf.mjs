@@ -412,6 +412,52 @@ export function redactUrl(url) {
   }
 }
 
+// Free-text URL match. Requires a scheme, and stops ONLY at characters that cannot
+// legally appear in a URL at all — whitespace, double quote, backtick, and angle brackets.
+// Every one of those is a real terminator in an error string, so nothing is given up.
+//
+// Two rules, both learned from the guard leaking rather than protecting:
+//
+// 1. TERMINATORS: "may this character appear in a URL?", never "does this character look
+//    like punctuation?". Two earlier classes broke it, and each was a leak caused by the
+//    guard itself — terminating on a legal character truncates the match BEFORE the
+//    secret, so `?x=<char>&token=SECRET` leaves `&token=SECRET` bare in the output:
+//      a. `{}|\\^[]` — can never appear unencoded in a path or query. Terminating on them
+//         bought nothing. Removed.
+//      b. `'` — an RFC 3986 sub-delim, legal unencoded in path, query, and fragment, so
+//         `https://host/?x='&token=SECRET` is a real URL. Removed. Cost: prose like
+//         `Cannot load 'https://a.test/x' failed` swallows its closing quote into the
+//         match. Cosmetic, and strictly better than the alternative.
+//
+// 2. SCHEME CASE: URL schemes are case-insensitive (RFC 3986 §3.1), and upstreams do
+//    emit them mixed-case. `HTTPS://host/?token=SECRET` did not match a lowercase-only
+//    pattern at all, so the whole URL passed through raw. The `i` flag closes that.
+//
+// Pinned in redact-urls-in-text.test.mjs for every character in both removed sets and for
+// mixed-case schemes.
+const _URL_IN_TEXT = /\bhttps?:\/\/[^\s"`<>]+/gi;
+
+/**
+ * Redact every URL embedded in a free-text string (error messages, log lines).
+ *
+ * Why this exists: Playwright and undici embed the full request URL — query string and
+ * userinfo included — inside `err.message`. Interpolating that into a `reason:` or a log
+ * line leaks API keys and PII past the redaction the caller already applied to its own
+ * `url` argument. Every site that forwards a transport error to a caller must run it
+ * through here, or the URL arrives raw regardless.
+ *
+ * ponytail: regex, not a parser. Error text is not a URL stream — a tokenizing parser
+ * costs more than it recovers here. Replace with a real tokenizer if a false positive
+ * (some non-URL token starting with http://) ever shows up in practice.
+ *
+ * @param {string} text
+ * @returns {string} `text` with every matched URL stripped of query, hash, and userinfo
+ */
+export function redactUrlsInText(text) {
+  if (!text) return text;
+  return String(text).replace(_URL_IN_TEXT, (m) => redactUrl(m));
+}
+
 /**
  * Strip username and password from a URL, preserving query params and hash.
  * Unlike redactUrl(), does NOT strip search or hash — for output links and proxy URLs.

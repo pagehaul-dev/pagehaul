@@ -5,6 +5,9 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+// browser-admission.mjs has no static imports (both of its deps are lazy), so
+// this direction cannot close an eval-time cycle.
+import { _untrackBrowser } from './browser-admission.mjs';
 
 /**
  * Force-close a Playwright browser with timeout fallback to SIGKILL.
@@ -55,7 +58,31 @@ export async function forceKillChromium(browser, timeoutMs = 5000) {
     }
   } finally {
     forceKillChromium._gracefullyClosing.delete(browser);
+    // The process is dead, so its TMPDIR can go with it. forceKillChromium is
+    // the one chokepoint every kill path routes through, so this covers the
+    // warm-pool eviction, the TTL sweep, and the error path at once.
+    _cleanupSessionScratch(_scratchByBrowser.get(browser));
+    _scratchByBrowser.delete(browser);
+    // Same reasoning, same chokepoint: a dead browser must stop being counted as
+    // a live one. Without this, _activeBrowsers only ever grows within a process.
+    // A parked warm-pool browser IS tracked while alive (triggerShutdown has to
+    // kill it or Node never exits), so untracking belongs here rather than at
+    // pool-return time — that would deregister a live browser and leak the
+    // process. Every kill path lands in this block, so none can miss it.
+    _untrackBrowser(browser);
   }
+}
+
+// Scratch lifetime must equal BROWSER lifetime, not scrape lifetime: Chromium
+// writes shared memory into the TMPDIR it was launched with, so a successful
+// scrape that parks the browser in the warm pool must keep its scratch alive.
+// Deleting it at scrape end makes the next newContext() die with SIGILL
+// ("Creating shared memory in /tmp/pagehaul-*/... failed: No such file or
+// directory"). Bind the dir to the browser and let forceKillChromium reap it.
+const _scratchByBrowser = new WeakMap();
+
+function _bindSessionScratch(browser, dir) {
+  if (browser && dir) _scratchByBrowser.set(browser, dir);
 }
 
 // Per-session scratch dir — isolates Chromium's /tmp writes per scrape.
@@ -77,4 +104,4 @@ function _cleanupSessionScratch(dir) {
   }
 }
 
-export { _createSessionScratch, _cleanupSessionScratch };
+export { _createSessionScratch, _cleanupSessionScratch, _bindSessionScratch };

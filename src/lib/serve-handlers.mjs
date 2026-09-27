@@ -3,7 +3,7 @@
 // why: extracted from serve.mjs to keep entry point under 200 lines.
 
 import { randomUUID } from 'node:crypto';
-import { validateUrl, redactUrl, ssrfBlockedError } from './ssrf.mjs';
+import { validateUrl, redactUrl, redactUrlsInText, ssrfBlockedError } from './ssrf.mjs';
 import {
   VALID_TIERS,
   VALID_FORMATS,
@@ -29,7 +29,6 @@ import {
   jsonRes,
   jsonError,
   parseQuery,
-  requireRateLimit,
   createSemaphore,
   resolveTenantId,
 } from './serve-helpers.mjs';
@@ -181,9 +180,7 @@ export function handleRoot(_req, res) {
 }
 
 export function handleHealth(req, res) {
-  // SEC-065: rate limit health endpoint — prevents abuse as a DDoS reflector
-  if (!requireRateLimit(req, res)) return;
-
+  // Rate limiting is enforced by the global guard in serve.mjs — single chokepoint (F27)
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   if (url.searchParams.get('deep') === 'true') return handleHealthDeep(req, res);
 
@@ -324,7 +321,7 @@ export async function handleScrape(req, res) {
   } catch (err) {
     const log = createLogger({ module: 'serve' });
     const redacted = params?.url ? redactUrl(params.url) : 'unknown';
-    log.error(`scrape error: ${err.message} (url: ${redacted})`);
+    log.error(`scrape error: ${redactUrlsInText(err.message)} (url: ${redacted})`);
     recordScrape('error');
     jsonError(res, 500, 'Scrape failed (details logged server-side)', err);
   } finally {
@@ -380,7 +377,9 @@ export async function handleExtract(req, res) {
     recordScrape('ok');
   } catch (err) {
     recordScrape('error');
-    createLogger({ module: 'serve' }).error(`extract failed: ${redactUrl(url)} — ${err.message}`);
+    createLogger({ module: 'serve' }).error(
+      `extract failed: ${redactUrl(url)} — ${redactUrlsInText(err.message)}`,
+    );
     return jsonError(res, 500, 'Extraction failed (details logged server-side)', err);
   } finally {
     releaseExtract();
@@ -517,7 +516,7 @@ export async function handleCrawl(req, res) {
   } catch (err) {
     outcome = 'error';
     const log = createLogger({ module: 'serve' });
-    log.error(`crawl error: ${err.message} (url: ${redactUrl(url)})`);
+    log.error(`crawl error: ${redactUrlsInText(err.message)} (url: ${redactUrl(url)})`);
     res.write(JSON.stringify({ $error: 'Crawl failed (details logged server-side)' }) + '\n');
   } finally {
     if (tierHintFile) {

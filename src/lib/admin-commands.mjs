@@ -6,6 +6,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import { redactUrlsInText } from './ssrf.mjs';
 
 // ponytail: ESM modules don't have require — create it from import.meta.url
 const _require = createRequire(import.meta.url);
@@ -152,7 +153,7 @@ export async function handleBrowserInstall(cli) {
       timeout: 300_000, // 5 min max
     });
   } catch (err) {
-    console.error(`Installation failed: ${err.message}`);
+    console.error(`Installation failed: ${redactUrlsInText(err.message)}`);
     process.exit(1);
   }
 

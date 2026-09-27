@@ -3,6 +3,7 @@
 // Shared by scrape.mjs and cli-commands.mjs — lightweight, no deps beyond errors.mjs
 
 import { PagehaulError } from './errors.mjs';
+import { redactUrlsInText } from './ssrf.mjs';
 
 let _quiet = false;
 let _verbose = false;
@@ -63,7 +64,12 @@ function _sanitizeControlChars(str) {
  * @returns {string}
  */
 export function formatCliError(err) {
-  const msg = _sanitizeControlChars(err.message || 'unknown error');
+  // SEC: this is the terminal sink for EVERY CLI error (4 call sites: cli-handlers
+  // scrape/crawl/batch, scrape.mjs fatal). Redact here rather than at each caller —
+  // a transport error (Playwright page.goto, undici fetch) embeds the full request URL,
+  // query string and userinfo included, and the caller's own redactUrl() never touches
+  // the message that gets appended after the em dash.
+  const msg = _sanitizeControlChars(redactUrlsInText(err.message || 'unknown error'));
   if (err instanceof PagehaulError) {
     let result = `Error [${err.code}]: ${msg}`;
     if (err.suggestion) result += `. Suggestion: ${err.suggestion}`;

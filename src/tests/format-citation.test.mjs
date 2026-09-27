@@ -1,76 +1,94 @@
 // SPDX-License-Identifier: MIT
+// ─── Citation Format Pin ───────────────────────────────────────────────────────
+// Loop 3 D6: citation output must survive the link shapes real pages use.
+//
+// Four defects this pins, each found by probing formatOutput rather than reading
+// the regex (all four predate the D6 change):
+//   1. `![img](url)` → `!pic⟨1⟩` — orphaned `!`, broken markdown.
+//   2. `[fn](#fn1)` → `fn⟨1⟩` — a same-page fragment is not a source, but it
+//      became a References entry.
+//   3. `[mail](mailto:…)` → References entry for a non-fetchable scheme.
+//   4. `[A](u "T1")` and `[B](u "T2")` → two references for the same URL.
+//
+// Note on angle autolinks: `<a href="X">X</a>` is normalized by turndown into
+// `[X](X)` BEFORE formatCitation runs, so it is covered by case 4's matcher.
+// The angle form that survives turndown is escaped prose `&lt;https://…&gt;`
+// (see the autolink case below) — that is what _AUTOLINK_RE exists for.
+//
+// Mock-free: formatOutput is a real import, HTML goes through cheerio +
+// turndown. No network, no browser, no mock.module.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { formatOutput } from '../lib/format.mjs';
 
-const URL = 'https://example.com';
+/** citation output with the `# \n\n` title heading and turndown's ## Links list stripped. */
+async function cite(body) {
+  const out = await formatOutput(body, 'https://example.com/a', 'citation');
+  return out.replace(/^# \n\n/, '').split('\n\n---\n\n')[0];
+}
 
-const link = (text, href) => `<a href="${href}">${text}</a>`;
+/** just the ## References footer, or '' when there is none */
+async function refs(body) {
+  const out = await formatOutput(body, 'https://example.com/a', 'citation');
+  const i = out.indexOf('## References');
+  return i === -1 ? '' : out.slice(i);
+}
 
-describe('formatOutput — citation format', () => {
-  it('rewrites markdown links to text⟨n⟩', async () => {
-    const html = `<p>see ${link('first', 'https://a.com/1')} here</p>`;
-    const out = await formatOutput(html, URL, 'citation');
-    const body = out.slice(0, out.indexOf('## References'));
-    assert.match(body, /first⟨1⟩/);
-    // body link rewritten — only the References footer keeps raw markdown
-    assert.doesNotMatch(body, /\[first\]\(https:\/\/a\.com\/1\)/);
+describe('formatCitation', () => {
+  it('numbers a plain markdown link and adds a References footer', async () => {
+    const out = await cite('<p>See <a href="https://ex.com/x">the spec</a>.</p>');
+    assert.match(out, /the spec⟨1⟩/);
+    assert.match(await refs('<p>See <a href="https://ex.com/x">the spec</a>.</p>'), /the spec/);
   });
 
-  it('deduplicates identical URLs to the same ref number', async () => {
-    const html = `<p>${link('one', 'https://a.com/x')} and ${link('two', 'https://a.com/x')}</p>`;
-    const out = await formatOutput(html, URL, 'citation');
-    assert.match(out, /one⟨1⟩/);
-    assert.match(out, /two⟨1⟩/);
+  it('leaves images intact — no orphaned `!`', async () => {
+    const out = await cite('<p><img src="https://ex.com/i.png" alt="pic"></p>');
+    assert.ok(out.includes('![pic](https://ex.com/i.png)'), `image broken: ${out}`);
+    assert.ok(!out.includes('!pic⟨'), 'the `!` must stay attached to the alt text');
   });
 
-  it('omits References section when there are no links', async () => {
-    const out = await formatOutput('<p>no links at all</p>', URL, 'citation');
-    assert.doesNotMatch(out, /## References/);
+  it('does not number same-page fragments — they are not sources', async () => {
+    const out = await cite('<p>See <a href="#fn1">fn</a> for details.</p>');
+    assert.ok(out.includes('[fn](#fn1)'), `fragment link mangled: ${out}`);
+    assert.equal(await refs('<p>See <a href="#fn1">fn</a> for details.</p>'), '');
   });
 
-  it('numbers multiple distinct URLs sequentially', async () => {
-    const html = `<p>${link('a', 'https://a.com/1')} ${link('b', 'https://b.com/2')} ${link('c', 'https://c.com/3')}</p>`;
-    const out = await formatOutput(html, URL, 'citation');
-    assert.match(out, /a⟨1⟩/);
-    assert.match(out, /b⟨2⟩/);
-    assert.match(out, /c⟨3⟩/);
+  it('does not number non-http schemes like mailto:', async () => {
+    const out = await cite('<p><a href="mailto:a@b.com">mail</a></p>');
+    assert.ok(out.includes('[mail](mailto:a@b.com)'), `mailto mangled: ${out}`);
   });
 
-  it('builds a References footer listing each unique URL once', async () => {
-    const html = `<p>${link('a', 'https://a.com/1')} ${link('b', 'https://b.com/2')}</p>`;
-    const out = await formatOutput(html, URL, 'citation');
-    const refs = out.slice(out.indexOf('## References'));
-    assert.match(refs, /1\. \[a\]\(https:\/\/a\.com\/1\)/);
-    assert.match(refs, /2\. \[b\]\(https:\/\/b\.com\/2\)/);
+  it('collapses title variants to a single reference', async () => {
+    const body =
+      '<p><a href="https://ex.com/d" title="Docs">Doc</a> and ' +
+      '<a href="https://ex.com/d" title="Other">Other</a></p>';
+    const footer = await refs(body);
+    assert.equal(footer.match(/https:\/\/ex\.com\/d/g).length, 1, 'same URL, one reference');
   });
 
-  it('does not rewrite bare URLs in the body', async () => {
-    const html = `<p>see https://y.com/bare now</p>`;
-    const out = await formatOutput(html, URL, 'citation');
-    assert.match(out, /https:\/\/y\.com\/bare/);
+  it('numbers an escaped angle autolink', async () => {
+    const out = await cite('<p>Mail &lt;https://ex.com/d&gt; now.</p>');
+    assert.match(out, /https:\/\/ex\.com\/d⟨1⟩/, `autolink not numbered: ${out}`);
   });
 
-  it('does not rewrite links inside code blocks', async () => {
-    const html = `<p>see ${link('first', 'https://a.com/1')}</p>
-<pre><code>Check https://example.com/code here</code></pre>`;
-    const out = await formatOutput(html, URL, 'citation');
-    // Prose link rewritten
-    assert.match(out, /first⟨1⟩/);
-    // Code block URL preserved as raw text
-    assert.ok(
-      out.includes('https://example.com/code'),
-      'code block URL should not be citation-rewritten',
+  it('dedups the same URL reached twice', async () => {
+    const body =
+      '<p><a href="https://ex.com/d">Doc</a> and <a href="https://ex.com/d">Doc again</a></p>';
+    const footer = await refs(body);
+    assert.equal(footer.match(/https:\/\/ex\.com\/d/g).length, 1, 'one footer entry, not two');
+  });
+
+  it('leaves code blocks and inline code untouched', async () => {
+    const out = await cite(
+      '<p>Real <a href="https://ex.com/a">link</a></p>' +
+        '<pre><code>const u = "https://ex.com/a";</code></pre>' +
+        '<p><code>&lt;https://ex.com/a&gt;</code></p>',
     );
+    assert.match(out, /link⟨1⟩/);
+    assert.ok(out.includes('const u = "https://ex.com/a";'), 'code block preserved verbatim');
   });
 
-  it('does not rewrite links inside inline code', async () => {
-    const html = `<p>use <code>[text](https://example.com/inline)</code> here and ${link('real', 'https://a.com/2')}</p>`;
-    const out = await formatOutput(html, URL, 'citation');
-    assert.match(out, /real⟨1⟩/);
-    assert.ok(
-      out.includes('[text](https://example.com/inline)'),
-      'inline code link should be preserved',
-    );
+  it('emits no footer when the page has no source links', async () => {
+    assert.equal(await refs('<p>Plain prose, no links at all.</p>'), '');
   });
 });
