@@ -413,16 +413,29 @@ export function redactUrl(url) {
 }
 
 // Free-text URL match. Requires a scheme, and stops ONLY at characters that cannot
-// legally appear in a URL at all — whitespace, quotes, backtick, and angle brackets.
+// legally appear in a URL at all — whitespace, double quote, backtick, and angle brackets.
 // Every one of those is a real terminator in an error string, so nothing is given up.
 //
-// The rule is "may this character appear in a URL?", never "does this character look like
-// punctuation?". The earlier class also stopped at `{}|\\^[]`, which is exactly backwards:
-// those five can never appear unencoded in a path or query, so terminating on them bought
-// nothing while truncating the match BEFORE a secret. `https://host/?x=]&token=SECRET`
-// matched only `https://host/?x=]`, leaving `&token=SECRET` bare in the output — a leak
-// caused by the guard itself. Pinned in redact-urls-in-text.test.mjs.
-const _URL_IN_TEXT = /\bhttps?:\/\/[^\s"'`<>]+/g;
+// Two rules, both learned from the guard leaking rather than protecting:
+//
+// 1. TERMINATORS: "may this character appear in a URL?", never "does this character look
+//    like punctuation?". Two earlier classes broke it, and each was a leak caused by the
+//    guard itself — terminating on a legal character truncates the match BEFORE the
+//    secret, so `?x=<char>&token=SECRET` leaves `&token=SECRET` bare in the output:
+//      a. `{}|\\^[]` — can never appear unencoded in a path or query. Terminating on them
+//         bought nothing. Removed.
+//      b. `'` — an RFC 3986 sub-delim, legal unencoded in path, query, and fragment, so
+//         `https://host/?x='&token=SECRET` is a real URL. Removed. Cost: prose like
+//         `Cannot load 'https://a.test/x' failed` swallows its closing quote into the
+//         match. Cosmetic, and strictly better than the alternative.
+//
+// 2. SCHEME CASE: URL schemes are case-insensitive (RFC 3986 §3.1), and upstreams do
+//    emit them mixed-case. `HTTPS://host/?token=SECRET` did not match a lowercase-only
+//    pattern at all, so the whole URL passed through raw. The `i` flag closes that.
+//
+// Pinned in redact-urls-in-text.test.mjs for every character in both removed sets and for
+// mixed-case schemes.
+const _URL_IN_TEXT = /\bhttps?:\/\/[^\s"`<>]+/gi;
 
 /**
  * Redact every URL embedded in a free-text string (error messages, log lines).

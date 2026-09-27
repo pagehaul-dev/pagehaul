@@ -107,6 +107,11 @@ export class PagehaulError extends Error {
   }
 
   /** Full error message with code prefix and suggestion. */
+  // SEC: raw-error — deliberately NOT redacted. This is the class formatting its own
+  // message, not a transport error reaching a terminal. Every consumer that renders to
+  // a user already routes through redactUrlsInText (formatCliError is the universal CLI
+  // sink). Redacting here instead would double-redact and corrupt the message for
+  // programmatic consumers that parse the code prefix.
   get fullMessage() {
     let msg = `[${this.code}] ${this.message}`;
     if (this.suggestion) msg += `.${SUGGESTION_PREFIX}${this.suggestion}`;

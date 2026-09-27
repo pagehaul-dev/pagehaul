@@ -95,13 +95,47 @@ describe('redactUrlsInText — family-parametrized pin', () => {
     assert.ok(out.includes('Retrying now.'), `trailing prose must survive — got: ${out}`);
   });
 
-  // Regression: the terminator class used to stop at `{}|\\^[]` — characters that look
-  // like punctuation in an error string but can NEVER appear unencoded in a URL path or
-  // query. Terminating on them truncated the match BEFORE the secret, so the guard was
-  // the leak: `https://host/?x=]&token=SECRET` matched only `https://host/?x=]` and left
-  // `&token=SECRET` bare in the output. The rule is "can this char appear in a URL?",
-  // never "does this char look like punctuation?".
-  it('does not truncate at characters that cannot appear in a URL', () => {
+  // CEILING, not a bug: redactUrl strips query, hash, and userinfo — NOT the path.
+  // `;` is a legal path character (RFC 3986 pchar), so `https://host/p;v=1&k=SECRET`
+  // parses with pathname `/p;v=1&k=SECRET` and an EMPTY search — the token is in the
+  // path, and redactUrl's documented contract ("origin + pathname only") preserves it.
+  // That is deliberate: stripping path segments would make every log line say only the
+  // host, and you could no longer tell which page failed. A caller who puts a secret in
+  // a PATH SEGMENT (e.g. /reset/<token>) gets no protection — that is the real limit of
+  // this function, and it is why the CLAUDE.md rule is "never log raw URLs", not
+  // "redactUrl is sufficient".
+
+  // Regression: schemes are case-insensitive (RFC 3986 §3.1) and upstreams do emit them
+  // mixed-case. `HTTPS://user:pw@host/?token=SECRET` did not match the lowercase-only
+  // pattern at all, so the entire URL — credentials and query — passed through raw.
+  // Flagged by automated security review; reproduced here before the fix.
+  it('redacts mixed-case schemes', () => {
+    for (const raw of [
+      'HTTPS://user:hunter2@host.test/a?token=CI1',
+      'HttpS://host.test/p?k=CI2',
+      'hTtPs://host.test/p?k=CI3',
+      'HTTP://host.test/p#CI4',
+    ]) {
+      const out = redactUrlsInText(`failed ${raw} now`);
+      assert.ok(!/CI[1-4]\b/.test(out), `mixed-case scheme leaked — got: ${JSON.stringify(out)}`);
+      assert.ok(!out.includes('hunter2'), `mixed-case userinfo leaked — got: ${out}`);
+    }
+  });
+
+  // Regression, twice over. The terminator class used to stop at `{}|\\^[]` and `'`.
+  //
+  // Set 1 — `{}|\\^[]`: characters that look like punctuation in an error string but can
+  // NEVER appear unencoded in a URL path or query. Terminating on them truncated the
+  // match BEFORE the secret, so the guard was the leak: `https://host/?x=]&token=SECRET`
+  // matched only `https://host/?x=]` and left `&token=SECRET` bare in the output.
+  //
+  // Set 2 — `'`: an RFC 3986 sub-delim, legal unencoded in path, query, and fragment.
+  // `https://host/?x='&token=SECRET` is a real URL, and terminating on the apostrophe
+  // leaked the token. Flagged by automated security review; reproduced here before the fix.
+  //
+  // The rule is "can this char appear in a URL?", never "does this char look like
+  // punctuation?".
+  it('does not truncate at characters that can appear in a URL', () => {
     for (const raw of [
       'https://host/?x=]&token=TERM1',
       'https://host/p?a=1&b=^TERM2',
@@ -109,10 +143,13 @@ describe('redactUrlsInText — family-parametrized pin', () => {
       'https://host/p?a=1\\b=TERM4',
       'https://host/p?a={x}&t=TERM5',
       'https://host/p?a=[x]&t=TERM6',
+      "https://host/?x='&token=TERM7",
+      "https://host/p?q=a'b&k=TERM8",
+      "https://host/p#f'g&k=TERM9",
     ]) {
       const out = redactUrlsInText(`failed ${raw} now`);
       assert.ok(
-        !/TERM[1-6]/.test(out),
+        !/TERM\d+\b/.test(out),
         `terminator truncated before the secret — got: ${JSON.stringify(out)}`,
       );
     }
@@ -153,8 +190,15 @@ describe('redactUrlsInText — family-parametrized pin', () => {
       const lines = readFileSync(file, 'utf8').split('\n');
 
       for (let i = 0; i < lines.length; i++) {
-        // The interpolated thing: err.message, e.message, or a local holding one.
-        const token = lines[i].match(/\$\{\s*((?:err|e)\??\.message|msg)\s*\}/);
+        // The interpolated thing: ANY `<ident>.message` inside a template hole, plus a
+        // bare `${msg}` local.
+        //
+        // Why any identifier and not just `err`/`e`/`msg`: that narrower list was the
+        // FOURTH version of this bug. It shipped green over two real leaks —
+        // `${routeErr.message}` in cdp.mjs and `${inner.message}` in crawl.mjs — because
+        // both names sit outside a hardcoded allowlist. Any error in this codebase can
+        // be called anything; the scan must not care what it was called.
+        const token = lines[i].match(/\$\{\s*(\w+\??\.message|msg)\s*\}/);
         if (!token) continue;
 
         const name = token[1];
@@ -185,6 +229,14 @@ describe('redactUrlsInText — family-parametrized pin', () => {
         offenders.push(`${basename(file)}:${i + 1}  ${lines[i].trim().slice(0, 72)}`);
       }
     }
+
+    // GAP: the scan sees `.message` INSIDE a template hole. It does not follow a value
+    // through an assignment — `const reason = err.message; log(`x ${reason}`)` reads as
+    // a bare `${reason}` with no trace back to the error. Closing that needs real
+    // dataflow, which is not worth building for a scan. Two habits keep it closed by
+    // construction in practice: `formatCliError` redacts at the universal terminal sink,
+    // and any intermediate variable that holds an error message should be assigned FROM
+    // redactUrlsInText, which `assignedThenUsed` above does catch.
 
     assert.deepStrictEqual(
       offenders,

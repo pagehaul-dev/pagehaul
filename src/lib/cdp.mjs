@@ -100,7 +100,9 @@ export async function connectCdp(endpoint, _opts = {}) {
     browser.on('context', (newCtx) => {
       _setupSsrfRoute(newCtx).catch((routeErr) => {
         // ponytail: externally-owned browser — never close() it from here; log and continue
-        _cdpLog.error(`SSRF route setup failed on new CDP context: ${routeErr.message}`);
+        _cdpLog.error(
+          `SSRF route setup failed on new CDP context: ${redactUrlsInText(routeErr.message)}`,
+        );
       });
     });
   } catch (routeErr) {
