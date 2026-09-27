@@ -138,6 +138,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
           noRotateUA: opts.noRotateUA,
           canvasNoise: opts.canvasNoise,
           captureXhr: opts.captureXhr,
+          tier, // gates challenge auto-recovery to browser tiers
         });
         html = result.html;
       } finally {
@@ -354,6 +355,7 @@ async function runBatch(
                   customHeaders,
                   screenshot,
                   noRotateUA,
+                  tier, // gates challenge auto-recovery to browser tiers
                 });
                 const poolOutput = await formatOutput(content, url, format, {
                   selector,

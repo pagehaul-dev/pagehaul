@@ -58,6 +58,7 @@ export async function launchScrape(url, _opts) {
     solveCf,
     captureXhr,
     xhrResults,
+    tier, // forwarded to extractFromContext — gates challenge auto-recovery
     signal: raceSignal,
   } = _opts;
 
@@ -135,6 +136,7 @@ export async function launchScrape(url, _opts) {
         solveCf,
         session,
         captureXhr,
+        tier, // gates challenge auto-recovery to browser tiers
         signal: raceSignal,
       });
       const { content } = extractResult;
@@ -161,9 +163,12 @@ export async function launchScrape(url, _opts) {
         // SEC: only trip circuit breaker on infrastructure failures (OOM, crash, timeout)
         if (isInfrastructureError(err)) recordBrowserFailure(engine.name);
       }
-      // On error, evict warm browser for this engine (it's broken)
+      // On error, evict warm browser for this engine (it's broken).
+      // why per-engine: clearing the whole pool here would also discard a
+      // healthy warm browser belonging to a different engine (e.g. a Chromium
+      // crash evicting a warm Firefox) — the pool is keyed by engine name.
       if (browser && !session) {
-        _clearPool(); // remove this engine's warm browser
+        _clearPool(engine.name);
         _untrackBrowser(browser);
         await forceKillChromium(browser).catch(() => {});
       }

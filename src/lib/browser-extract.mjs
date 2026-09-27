@@ -273,8 +273,21 @@ export async function extractFromContext(context, url, opts = {}) {
           // Use recovered content
           finalHtml = recovery.html;
         } else if (recovery.shouldEscalate) {
-          // Signal that this tier should escalate
-          throw new PagehaulError(CONTENT_BLOCKED, recovery.reason || 'challenge recovery failed');
+          // Signal that this tier should escalate. Name the DETECTED challenge
+          // in the message, not recovery.reason — that is the recovery
+          // strategy's control-flow prose ("escalate to next tier"), which
+          // tells an operator nothing about what blocked the page.
+          const what = recovery.challengeType
+            ? `${recovery.challengeType}${recovery.challengeSubtype ? ` (${recovery.challengeSubtype})` : ''}`
+            : 'challenge';
+          throw new PagehaulError(
+            CONTENT_BLOCKED,
+            `${what} detected on ${tier} tier — recovery failed, refusing instead of returning the challenge page as content`,
+            {
+              suggestion:
+                'the site is challenging this client — retry later, use a proxy, lower the tier, or solve the challenge manually',
+            },
+          );
         }
       } catch (err) {
         if (err?.code === CONTENT_BLOCKED) throw err;

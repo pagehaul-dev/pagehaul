@@ -410,6 +410,12 @@ export async function checkAndRecoverChallenge({ html, tier, url, page, options 
     recovered: false,
     shouldEscalate: recovery.shouldEscalate,
     reason: recovery.reason,
+    // why: `reason` is the strategy's control-flow prose ("escalate to next
+    // tier"), which is useless in a user-facing refusal. Callers that turn
+    // this into a CONTENT_BLOCKED error need to name what was actually
+    // detected, so carry the detection through explicitly.
+    challengeType: challenge.type,
+    challengeSubtype: challenge.subtype,
   };
 }
 
