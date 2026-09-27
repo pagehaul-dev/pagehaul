@@ -139,6 +139,10 @@ export function _setMemoryState(s) {
 }
 
 // Live-binding accessors for testability
+export function _getActiveBrowserCount() {
+  return _activeBrowsers.size;
+}
+
 export function _getPendingLaunches() {
   return _pendingLaunches;
 }

@@ -5,6 +5,9 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+// browser-admission.mjs has no static imports (both of its deps are lazy), so
+// this direction cannot close an eval-time cycle.
+import { _untrackBrowser } from './browser-admission.mjs';
 
 /**
  * Force-close a Playwright browser with timeout fallback to SIGKILL.
@@ -60,6 +63,13 @@ export async function forceKillChromium(browser, timeoutMs = 5000) {
     // warm-pool eviction, the TTL sweep, and the error path at once.
     _cleanupSessionScratch(_scratchByBrowser.get(browser));
     _scratchByBrowser.delete(browser);
+    // Same reasoning, same chokepoint: a dead browser must stop being counted as
+    // a live one. Without this, _activeBrowsers only ever grows within a process.
+    // A parked warm-pool browser IS tracked while alive (triggerShutdown has to
+    // kill it or Node never exits), so untracking belongs here rather than at
+    // pool-return time — that would deregister a live browser and leak the
+    // process. Every kill path lands in this block, so none can miss it.
+    _untrackBrowser(browser);
   }
 }
 
