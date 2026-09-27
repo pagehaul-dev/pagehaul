@@ -11,7 +11,7 @@ import { assessContentQuality } from './quality.mjs';
 import { attemptCaptchaSolve } from './captcha-solver.mjs';
 import { handleCloudflareChallenge } from './turnstile.mjs';
 import { PagehaulError, CONTENT_BLOCKED } from './errors.mjs';
-import { redactUrl } from './ssrf.mjs';
+import { redactUrl, redactUrlsInText } from './ssrf.mjs';
 
 /**
  * Challenge detection result with recovery metadata.
@@ -244,7 +244,7 @@ export async function attemptChallengeRecovery({ page, url, challenge, options =
 
       log(`[recovery] strategy ${strategy} failed: ${result?.reason || 'unknown'}`);
     } catch (err) {
-      log(`[recovery] strategy ${strategy} threw: ${err.message}`);
+      log(`[recovery] strategy ${strategy} threw: ${redactUrlsInText(err.message)}`);
     }
   }
 
@@ -284,7 +284,7 @@ async function _recoverViaTurnstile(page, url, options) {
         `[recovery] turnstile solve attempted but quality check failed (score: ${quality.contentScore})`,
       );
     } catch (err) {
-      log(`[recovery] turnstile solve error: ${err.message}`);
+      log(`[recovery] turnstile solve error: ${redactUrlsInText(err.message)}`);
     }
   }
 
@@ -314,7 +314,7 @@ async function _recoverViaTokenService(page, url, captchaType, options) {
     }
     return { success: false, reason: result.reason };
   } catch (err) {
-    return { success: false, reason: `token service error: ${err.message}` };
+    return { success: false, reason: `token service error: ${redactUrlsInText(err.message)}` };
   }
 }
 
@@ -348,7 +348,7 @@ async function _recoverViaBoundedRetry(page, url, options) {
 
     return { success: false, reason: 'bounded retry did not resolve challenge' };
   } catch (err) {
-    return { success: false, reason: `bounded retry error: ${err.message}` };
+    return { success: false, reason: `bounded retry error: ${redactUrlsInText(err.message)}` };
   }
 }
 

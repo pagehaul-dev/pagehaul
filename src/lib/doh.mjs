@@ -4,6 +4,9 @@
 // SECURITY: ALL resolved addresses pass through isBlocked() + DNS_CACHE — same as system DNS path.
 
 import { createLogger } from './logger.mjs';
+// ponytail: ssrf.mjs imports this module DYNAMICALLY (await import), so this static
+// import back is not a cycle — ESM resolves it fine. Don't "fix" it to a dynamic import.
+import { redactUrlsInText } from './ssrf.mjs';
 
 const _dohLog = createLogger({ module: 'doh' });
 
@@ -48,7 +51,7 @@ export async function resolveViaDoH(hostname, provider = 'cloudflare') {
 
     return addresses;
   } catch (err) {
-    _dohLog.warn(`DoH resolution failed for ${hostname}: ${err.message}`);
+    _dohLog.warn(`DoH resolution failed for ${hostname}: ${redactUrlsInText(err.message)}`);
     return null;
   }
 }

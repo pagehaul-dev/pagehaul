@@ -2,7 +2,7 @@
 // ─── Browser Content Extraction ────────────────────────────────────────────────
 // extractFromContext, SSRF route, screenshot, stealth, cleanup
 
-import { validateUrl, redactUrl, validatePath } from './ssrf.mjs';
+import { validateUrl, redactUrl, redactUrlsInText, validatePath } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT, matchUAVersion } from './ua.mjs';
 import { MAX_BODY_SIZE } from './constants.mjs';
 import { detectSoftBlock } from './quality.mjs';
@@ -73,7 +73,7 @@ export async function captureScreenshot(page, url, screenshot) {
     await page.screenshot({ path: filePath, fullPage: true });
     console.error(`[screenshot] saved ${filePath}`);
   } catch (e) {
-    console.error(`[screenshot] failed: ${e.message}`);
+    console.error(`[screenshot] failed: ${redactUrlsInText(e.message)}`);
   }
   return null;
 }
@@ -292,7 +292,7 @@ export async function extractFromContext(context, url, opts = {}) {
       } catch (err) {
         if (err?.code === CONTENT_BLOCKED) throw err;
         // Non-fatal: recovery check failed, continue with original content
-        console.error(`[recovery] check failed: ${err.message}`);
+        console.error(`[recovery] check failed: ${redactUrlsInText(err.message)}`);
       }
     }
 
@@ -342,17 +342,17 @@ import { DEFAULT_VIEWPORT } from './browser-launch.mjs';
 export function wrapBrowserError(err) {
   const msg = err?.message || '';
   if (/timeout|Navigation timeout/i.test(msg)) {
-    return new PagehaulError(BROWSER_TIMEOUT, err.message, { cause: err });
+    return new PagehaulError(BROWSER_TIMEOUT, redactUrlsInText(err.message), { cause: err });
   }
   if (
     /crashed|has been closed|Target (?:page|context)|target closed|Session closed|out of memory|ERR_TIMED_OUT/i.test(
       msg,
     )
   ) {
-    return new PagehaulError(BROWSER_CRASH, err.message, { cause: err });
+    return new PagehaulError(BROWSER_CRASH, redactUrlsInText(err.message), { cause: err });
   }
   if (/launch|install|executable|not found|Failed to launch/i.test(msg)) {
-    return new PagehaulError(BROWSER_UNAVAILABLE, err.message, { cause: err });
+    return new PagehaulError(BROWSER_UNAVAILABLE, redactUrlsInText(err.message), { cause: err });
   }
   // catch: TypeError from null browser.path or similar missing-browser failures
   if (/null|no browser|not installed/i.test(msg)) {

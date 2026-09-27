@@ -32,7 +32,7 @@ import {
 import { extractFromContext, wrapBrowserError } from './browser-extract.mjs';
 import { createLogger } from './logger.mjs';
 import { PagehaulError, TIER_EXCEEDED, BROWSER_UNAVAILABLE } from './errors.mjs';
-import { redactUrl } from './ssrf.mjs';
+import { redactUrl, redactUrlsInText } from './ssrf.mjs';
 
 const _browserLog = createLogger({ module: 'browser-runner' });
 
@@ -166,7 +166,9 @@ export async function launchScrape(url, _opts) {
       // and those ARE infrastructure failures that must trip the circuit breaker.
       const isAbort = raceSignal?.aborted || err.name === 'AbortError';
       if (!isAbort) {
-        _browserLog.error(`${engine.name} failed: ${err.message}`, { url: redactUrl(url) });
+        _browserLog.error(`${engine.name} failed: ${redactUrlsInText(err.message)}`, {
+          url: redactUrl(url),
+        });
         // SEC: only trip circuit breaker on infrastructure failures (OOM, crash, timeout)
         if (isInfrastructureError(err)) recordBrowserFailure(engine.name);
       }

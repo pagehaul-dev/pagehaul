@@ -7,7 +7,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
 import { PagehaulError, SSRF_BLOCKED } from './errors.mjs';
-import { redactUrl } from './ssrf.mjs';
+import { redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { createLogger } from './logger.mjs';
 
 const _cdpLog = createLogger({ module: 'cdp' });
@@ -81,7 +81,7 @@ export async function connectCdp(endpoint, _opts = {}) {
     _recordBrowserFailure('cdp');
     throw new PagehaulError(
       'CDP_ENDPOINT',
-      `Failed to connect to CDP endpoint: ${redactUrl(endpoint)} — ${err.message}`,
+      `Failed to connect to CDP endpoint: ${redactUrl(endpoint)} — ${redactUrlsInText(err.message)}`,
     );
   }
   _recordBrowserSuccess('cdp');
