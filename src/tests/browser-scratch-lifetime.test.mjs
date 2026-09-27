@@ -18,6 +18,11 @@ import {
   _createSessionScratch,
   _bindSessionScratch,
 } from '../lib/browser-lifecycle.mjs';
+import {
+  _trackBrowser,
+  _untrackBrowser,
+  _getActiveBrowserCount,
+} from '../lib/browser-admission.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -179,5 +184,74 @@ describe('the runner must not reap a scratch its pooled browser is still using',
       /^\s*_cleanupSessionScratch\(scratchDir\);$/m,
       'unconditional scratch cleanup in the finally — this is the original bug',
     );
+  });
+});
+
+// ─── Sibling invariant: the same chokepoint must also deregister the browser ─────
+//
+// _activeBrowsers exists so triggerShutdown can force-kill every LIVE browser; a
+// browser parked in the warm pool is alive and must stay counted (deregistering it
+// at pool-return time would leak the process — Node never exits). But once the kill
+// actually happens, the entry has to go, or the Set only ever grows: every launch
+// adds one and nothing removes it, so a long-lived server — or any device with
+// PAGEHAUL_WARM_POOL_TTL_MS=0, where every scrape launches and kills a fresh
+// browser — accumulates dead Browser objects for the life of the process and then
+// force-kills every one of them at shutdown.
+//
+// The leak is invisible to canAdmitBrowser: it takes `state.activeBrowsers ?? 0`,
+// and no production call site passes `state`, so the estimator always reads 0. The
+// cost is the Set itself and the shutdown fan-out, not admission pressure.
+describe('forceKillChromium deregisters the browser it kills', () => {
+  it('a killed browser stops being counted as active', async () => {
+    const before = _getActiveBrowserCount();
+    const browser = fakeBrowser();
+    _trackBrowser(browser);
+    try {
+      assert.equal(
+        _getActiveBrowserCount(),
+        before + 1,
+        'premise: tracking must register the browser',
+      );
+      await forceKillChromium(browser);
+      assert.equal(
+        _getActiveBrowserCount(),
+        before,
+        `forceKillChromium killed the browser but left it in _activeBrowsers — the Set grows ` +
+          'by one per launch for the life of the process',
+      );
+    } finally {
+      _untrackBrowser(browser);
+    }
+  });
+
+  it('the SIGKILL fallback branch untracks too', async () => {
+    // The hang variant drives the timeout arm, a separate path through forceKillChromium
+    // that fires exactly when Chromium is hung or OOMing — the browsers most likely to be
+    // abandoned mid-server-run, which is where the Set growth hurts most.
+    //
+    // What this pin does and does not catch, measured rather than assumed:
+    //   MUT-23 (untrack deleted)          → RED here and in the graceful test.
+    //   MUT-24 (early `return` in catch)  → GREEN. `finally` runs on a return out of
+    //     try/catch, so that shape loses nothing and the test is right not to flag it.
+    //   MUT-25 (fallback hoisted out of   → RED here, and in the pre-existing scratch
+    //     the try/finally)                  test for the same arm. That is the shape
+    //                                         this pin exists for; the scratch test
+    //                                         already covered the same path, so this
+    //                                         one is a second invariant, not a second
+    //                                         discovery.
+    const before = _getActiveBrowserCount();
+    const browser = fakeBrowser({ hang: true });
+    _trackBrowser(browser);
+    try {
+      await forceKillChromium(browser, 10); // 10ms timeout → close() never settles
+      assert.equal(
+        _getActiveBrowserCount(),
+        before,
+        'the SIGKILL fallback arm returned without untracking — a hung browser is the ' +
+          'one most likely to leak an entry',
+      );
+    } finally {
+      _untrackBrowser(browser);
+    }
   });
 });
