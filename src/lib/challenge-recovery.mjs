@@ -300,14 +300,17 @@ async function _recoverViaTokenService(page, url, captchaType, options) {
   try {
     const result = await attemptCaptchaSolve(page, captchaType, { pageurl: url, log });
     if (result.success) {
-      // After token solve, we'd need to submit the token and reload
-      // For now, return success and let the page continue
       const html = await page.content();
       const quality = assessContentQuality(html);
       if (quality.qualityPassed && !quality.captchaDetected) {
         return { success: true, content: html };
       }
-      return { success: true, content: html }; // Token submitted, page may need reload
+      // Token obtained but the page still shows the challenge. Returning
+      // success:true here stops the strategy loop before 'tier-escalation'
+      // and reports shouldEscalate:false, so the caller keeps the original
+      // HTML and returns the captcha page as scrape content. Fail the strategy
+      // instead — the loop's next strategy is the escalation that refuses.
+      return { success: false, reason: 'token solved but challenge still present' };
     }
     return { success: false, reason: result.reason };
   } catch (err) {
@@ -416,24 +419,5 @@ export async function checkAndRecoverChallenge({ html, tier, url, page, options 
     // detected, so carry the detection through explicitly.
     challengeType: challenge.type,
     challengeSubtype: challenge.subtype,
-  };
-}
-
-/**
- * Pre-flight challenge check - can be called before starting a scrape
- * to determine if a URL is likely to present challenges based on domain intel.
- * @param {string} _url - URL to check
- * @param {Object} [_domainIntel] - Domain intelligence from strategy-advisor
- * @returns {{likelyChallenged: boolean, expectedTypes: string[], recommendedTier: number}}
- */
-export function preflightChallengeCheck(_url, _domainIntel = {}) {
-  // ponytail: stub — conservative defaults until domain-intel records real
-  // challenge history. Callers already treat a false return as "no preflight
-  // signal", so the default is safe. Wire loadDomainIntel() in when
-  // strategy-advisor starts persisting challenge outcomes per domain.
-  return {
-    likelyChallenged: false,
-    expectedTypes: [],
-    recommendedTier: 0, // Start at ultralight
   };
 }
