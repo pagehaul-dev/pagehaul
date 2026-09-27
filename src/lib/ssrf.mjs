@@ -412,6 +412,33 @@ export function redactUrl(url) {
   }
 }
 
+// Free-text URL match. Deliberately conservative: requires a scheme, and stops at the
+// characters that terminate a URL in an error string (quote, space, backtick, bracket, <).
+// Without the trailing-boundary class, `example.com/a?b=1` at the end of a sentence would
+// swallow the following period and any trailing prose.
+const _URL_IN_TEXT = /\bhttps?:\/\/[^\s"'`<>{}|\\^[\]]+/g;
+
+/**
+ * Redact every URL embedded in a free-text string (error messages, log lines).
+ *
+ * Why this exists: Playwright and undici embed the full request URL — query string and
+ * userinfo included — inside `err.message`. Interpolating that into a `reason:` or a log
+ * line leaks API keys and PII past the redaction the caller already applied to its own
+ * `url` argument. Every site that forwards a transport error to a caller must run it
+ * through here, or the URL arrives raw regardless.
+ *
+ * ponytail: regex, not a parser. Error text is not a URL stream — a tokenizing parser
+ * costs more than it recovers here. Replace with a real tokenizer if a false positive
+ * (some non-URL token starting with http://) ever shows up in practice.
+ *
+ * @param {string} text
+ * @returns {string} `text` with every matched URL stripped of query, hash, and userinfo
+ */
+export function redactUrlsInText(text) {
+  if (!text) return text;
+  return String(text).replace(_URL_IN_TEXT, (m) => redactUrl(m));
+}
+
 /**
  * Strip username and password from a URL, preserving query params and hash.
  * Unlike redactUrl(), does NOT strip search or hash — for output links and proxy URLs.

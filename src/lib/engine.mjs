@@ -7,7 +7,7 @@ import { fetchUltraLight, fetchLight } from './fetch.mjs';
 import { assessContentQuality, detectSoftBlock } from './quality.mjs';
 import { detectWaf } from './waf.mjs';
 import { withRetry } from './retry.mjs';
-import { redactUrl } from './ssrf.mjs';
+import { redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { PagehaulError, CONTENT_BLOCKED, INVALID_TIER, TIER_EXCEEDED } from './errors.mjs';
 import { TIER_ORDER } from './constants.mjs';
 import { getStrategy, recordScrapeResult, recordFetchOutcome } from './strategy-advisor.mjs';
@@ -222,7 +222,7 @@ export async function autoEscalate(
         } catch (e) {
           // M4: fire-and-forget logging — advisor/store failures must never affect
           // the tier walk, but silent failures made debugging impossible. Log and continue.
-          log?.(`[self-heal] record failed: ${e.message}`);
+          log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
         }
 
         // T3b: Auto-tier outcome gate fix — run assessFinalOutput on browser-tier results.
@@ -321,16 +321,18 @@ export async function autoEscalate(
           const browserIdx = tiers.findIndex((t) => t === 'balanced');
           if (browserIdx > idx) {
             log(
-              `[auto] ${tier} ${signal.type} (${err.message}), jumping to browser tier, ${elapsed}ms`,
+              `[auto] ${tier} ${signal.type} (${redactUrlsInText(err.message)}), jumping to browser tier, ${elapsed}ms`,
             );
             idx = browserIdx - 1;
             continue; // -1 because loop will increment
           }
         }
       } catch (e) {
-        log?.(`[self-heal] record failed: ${e.message}`);
+        log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
       }
-      log(`[auto] ${tier} failed (${err.message}), ${elapsed}ms${isLast ? '' : ', escalating...'}`);
+      log(
+        `[auto] ${tier} failed (${redactUrlsInText(err.message)}), ${elapsed}ms${isLast ? '' : ', escalating...'}`,
+      );
     }
   }
   throw new PagehaulError(TIER_EXCEEDED, `All tiers failed for ${redactUrl(url)}`, {
@@ -391,7 +393,7 @@ async function _raceWithBalanced(
         } catch (e) {
           // M4: fire-and-forget logging — advisor/store failures must never affect
           // the tier walk, but silent failures made debugging impossible. Log and continue.
-          log?.(`[self-heal] record failed: ${e.message}`);
+          log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
         }
         return html;
       }
@@ -436,7 +438,7 @@ async function _raceWithBalanced(
               profile: options.tlsProfile, // see note on the light-race sibling
             });
           } catch (e) {
-            log?.(`[self-heal] record failed: ${e.message}`);
+            log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
           }
           resolve(html);
         } else {
@@ -456,7 +458,7 @@ async function _raceWithBalanced(
         } catch (e) {
           // M4: fire-and-forget logging — advisor/store failures must never affect
           // the tier walk, but silent failures made debugging impossible. Log and continue.
-          log?.(`[self-heal] record failed: ${e.message}`);
+          log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
         }
         resolve(null);
       }

@@ -20,6 +20,7 @@ import {
   BROWSER_POOL_RESTART_FAILED,
   BROWSER_POOL_CRASHED,
 } from './errors.mjs';
+import { redactUrlsInText } from './ssrf.mjs';
 
 // ─── WARM POOL (new) ────────────────────────────────────────────────────────────
 
@@ -214,7 +215,7 @@ export async function createBrowserPool(opts = {}) {
 
         return true;
       } catch (err) {
-        console.error(`[pool] ${engine.name} failed: ${err.message}`);
+        console.error(`[pool] ${engine.name} failed: ${redactUrlsInText(err.message)}`);
       }
     }
     return false;

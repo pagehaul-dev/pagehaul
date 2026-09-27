@@ -7,6 +7,7 @@ const DEFAULT_RATE_LIMIT_MS = 1500;
 const DOMAIN_MAP_MAX = 1000;
 
 import { PagehaulError } from './errors.mjs';
+import { redactUrlsInText } from './ssrf.mjs';
 
 // ponytail: BROWSER_UNAVAILABLE/MEMORY_LIMIT — permanent failures, won't self-heal on retry.
 const NON_RETRYABLE_RE =
@@ -17,7 +18,13 @@ const OOM_RE = /out of memory|OOM|heap\s+(size|limit|exceed|out|overflow)|killed
 
 /**
  * Create an isolated rate limiter with its own state.
- * Use this for library consumers running multiple independent pipelines.
+ *
+ * @internal — not part of the public API (absent from `lib/index.d.ts` and the
+ * package `exports` map). The exported singleton `rateLimit` is what callers use;
+ * this factory exists so tests can build a private limiter instead of mutating
+ * singleton state, and so a second pipeline could get its own window. Do not treat
+ * it as the rate-limit entry point.
+ *
  * @param {Object} [opts] - Options
  * @param {number} [opts.intervalMs=1500] - Minimum ms between requests
  * @returns {Function} Async rate-limit function
@@ -213,7 +220,9 @@ export async function withRetry(fn, label, maxRetries = 2) {
           code === 'WAF_BLOCKED' ||
           code === 'SSRF_BLOCKED'
         ) {
-          console.error(`[retry] ${label} non-retryable (${code}): ${err.message}`);
+          console.error(
+            `[retry] ${label} non-retryable (${code}): ${redactUrlsInText(err.message)}`,
+          );
           throw err;
         }
         if (code === 'FETCH_FAILED') {
@@ -229,7 +238,7 @@ export async function withRetry(fn, label, maxRetries = 2) {
       const msg = err?.message ?? String(err);
       // SSL/DNS errors — don't retry, they won't self-heal
       if (NON_RETRYABLE_RE.test(msg)) {
-        console.error(`[retry] ${label} non-retryable: ${msg}`);
+        console.error(`[retry] ${label} non-retryable: ${redactUrlsInText(msg)}`);
         throw err;
       }
       // Rate limit — exponential backoff. Throw on last attempt to avoid silent undefined return.
@@ -255,7 +264,7 @@ export async function withRetry(fn, label, maxRetries = 2) {
       if (attempt < maxRetries) {
         const delay = (attempt + 1) * 1000;
         console.error(
-          `[retry] ${label} attempt ${attempt + 1} failed: ${err.message}. retrying in ${delay}ms...`,
+          `[retry] ${label} attempt ${attempt + 1} failed: ${redactUrlsInText(err.message)}. retrying in ${delay}ms...`,
         );
         await new Promise((r) => setTimeout(r, delay));
       } else {
