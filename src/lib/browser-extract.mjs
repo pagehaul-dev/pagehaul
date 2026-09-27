@@ -13,7 +13,10 @@ import {
   BROWSER_TIMEOUT,
   BROWSER_CRASH,
   BROWSER_UNAVAILABLE,
+  CONTENT_BLOCKED,
 } from './errors.mjs';
+import { injectBehavioralFingerprint } from './behavioral-fingerprint.mjs';
+import { checkAndRecoverChallenge } from './challenge-recovery.mjs';
 
 /**
  * Setup SSRF route interceptor on a Playwright browser context.
@@ -112,10 +115,12 @@ export async function extractFromContext(context, url, opts = {}) {
     screenshot,
     noRotateUA,
     canvasNoise,
+    behavioralFingerprint,
     solveCf,
     session,
     captureXhr,
     signal,
+    tier,
   } = opts;
   // null-coalesce, NOT destructure default — config.mjs defaults waitUntil to null
   const waitUntil = opts.waitUntil ?? 'domcontentloaded';
@@ -131,10 +136,10 @@ export async function extractFromContext(context, url, opts = {}) {
   try {
     await page.setViewportSize(DEFAULT_VIEWPORT);
 
-    // Canvas noise must be injected before any navigation
-    if (canvasNoise) {
-      const { STEALTH_SCRIPTS } = await import('./stealth.mjs');
-      await page.addInitScript(STEALTH_SCRIPTS);
+    // Behavioral fingerprinting must be injected before any navigation
+    // Includes base stealth scripts + behavioral enhancements
+    if (behavioralFingerprint || canvasNoise) {
+      await injectBehavioralFingerprint(page);
     }
 
     const ua = noRotateUA ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomUA());
@@ -246,14 +251,47 @@ export async function extractFromContext(context, url, opts = {}) {
         `DOM exceeds 50MB limit (${(html.length / 1024 / 1024).toFixed(1)}MB)`,
       );
 
+    // Declared before any branch that may reassign it. The challenge-recovery
+    // block assigns `finalHtml`, so a `let` declared below it lands in the TDZ
+    // and throws ReferenceError — swallowed by the non-fatal catch below,
+    // silently dropping every recovery. Pinned by
+    // tests/challenge-recovery-order.test.mjs (static-order case).
+    let finalHtml = html;
+
+    // Challenge auto-recovery (browser tiers only)
+    // Attempt to recover from CAPTCHA, Cloudflare, cookie gates, etc.
+    if (tier && (tier === 'balanced' || tier === 'heavy')) {
+      try {
+        const recovery = await checkAndRecoverChallenge({
+          html,
+          tier,
+          url,
+          page,
+          options: { log: console.error },
+        });
+        if (recovery.recovered && recovery.html) {
+          // Use recovered content
+          finalHtml = recovery.html;
+        } else if (recovery.shouldEscalate) {
+          // Signal that this tier should escalate
+          throw new PagehaulError(CONTENT_BLOCKED, recovery.reason || 'challenge recovery failed');
+        }
+      } catch (err) {
+        if (err?.code === CONTENT_BLOCKED) throw err;
+        // Non-fatal: recovery check failed, continue with original content
+        console.error(`[recovery] check failed: ${err.message}`);
+      }
+    }
+
     if (screenshot) {
       const r = await captureScreenshot(page, url, screenshot);
       if (r) return r;
     }
 
-    // F16: bounded cookie-gate retry
-    let finalHtml = html;
-    if (detectSoftBlock(html).detected) {
+    // F16: bounded cookie-gate retry (fallback if recovery didn't handle it).
+    // Checks `finalHtml`, not `html` — if recovery already replaced the content,
+    // the soft-block detector should judge the recovered page, not the challenge.
+    if (detectSoftBlock(finalHtml).detected) {
       await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {});
       try {
         await page.goto(url, { waitUntil: 'domcontentloaded', timeout });

@@ -265,6 +265,7 @@ All configuration via `process.env`. Never hardcode secrets. See `.env.example` 
 | `PAGEHAUL_SESSION_SWEEP_ENABLE` | `0` | Enable periodic server sweep |
 | `PAGEHAUL_SESSION_SWEEP_DISABLE` | `0` | Disable CLI sweep |
 | `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT` | `0` | Allow sweep as root |
+| `PAGEHAUL_WARM_POOL_TTL_MS` | `30000` | Warm-pool TTL in ms (clamped 0–600000; `0` disables pooling and kills Chromium on return) |
 
 ## References
 
