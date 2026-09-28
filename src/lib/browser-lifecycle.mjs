@@ -38,10 +38,17 @@ export async function forceKillChromium(browser, timeoutMs = 5000) {
   }
   forceKillChromium._gracefullyClosing = forceKillChromium._gracefullyClosing || new Set();
   forceKillChromium._gracefullyClosing.add(browser);
+  // The timeout is armed, not owned: on the common path browser.close() resolves
+  // in ms and the 5s timer would still be pending, holding the event loop open
+  // for the full timeoutMs after the last browser is gone. That is what kept
+  // `pagehaul scrape` alive post-close. clearTimeout in finally, below.
+  let closeTimer;
   try {
     await Promise.race([
       browser.close(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('close timeout')), timeoutMs)),
+      new Promise((_, reject) => {
+        closeTimer = setTimeout(() => reject(new Error('close timeout')), timeoutMs);
+      }),
     ]);
   } catch {
     if (pid) {
@@ -57,6 +64,7 @@ export async function forceKillChromium(browser, timeoutMs = 5000) {
       }
     }
   } finally {
+    clearTimeout(closeTimer);
     forceKillChromium._gracefullyClosing.delete(browser);
     // The process is dead, so its TMPDIR can go with it. forceKillChromium is
     // the one chokepoint every kill path routes through, so this covers the
