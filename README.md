@@ -114,7 +114,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **UA rotation**                   | User-Agent rotation with fingerprint-matched browser version. Prevents mismatch detection.                                                     |
 | 🆕 **Stealth fingerprints**          | Canvas noise, WebGL randomization, AudioContext noise, navigator spoofing via `addInitScript`.                                                 |
 | 🆕 **Speculative tier racing**       | Races HTTP and headless browser in parallel when HTTP is slow (>2s) — returns whichever finishes first.                                        |
-| 🆕 **TLS fingerprint rotation**      | Rotates 5 Chrome JA3/TLS fingerprints per request via impit — prevents bot detection beyond User-Agent spoofing.                               |
+| 🆕 **TLS fingerprint rotation**      | 21 JA3/TLS profiles across 5 families (Chrome, Firefox, Safari, iOS, Edge), selected per-request by the strategy advisor — learned from each domain's outcomes, not a fixed rotation. |
 | 🆕 **LLM extraction**                | `\|llm:prompt` and `\|json:schema` in extract specs. CSS→LLM fallback chain. Works with OpenAI, Anthropic, Ollama. No new deps. SSRF-validated outbound endpoints. |
 | 🆕 **Stealth enhancements**          | `navigator.webdriver` removal, randomized plugins, `chrome.runtime` spoofing, `Permissions.query` override, `navigator.languages` consistency. |
 | 🆕 **LLM token budgeting**           | `SCRAPER_MAX_TOKENS` env var truncates output to an exact token count — guaranteed context-window-safe.                                        |

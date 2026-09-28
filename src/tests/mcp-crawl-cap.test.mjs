@@ -1,13 +1,25 @@
 // SPDX-License-Identifier: MIT
-// SEC-044 pin: MCP crawl caps results at 50 pages / 10MB cumulative JSON.
-// why: the crawl handler strips `html` per page and accumulates `totalBytes` to
-// bound memory, but the cap had no regression test — removing the break would
-// return an unbounded result set to an MCP client with no error. Asserts the
-// RESULT-COUNT cap (deterministic, server-driven) rather than the 10MB cap,
-// which would need a 10MB fixture and a slow crawl for no extra signal: both
-// live in the same `if`, so a regression in one breaks the other.
+// SEC-044 pin: MCP crawl strips `html` per page and bounds the accumulated result set.
+//
+// This file previously claimed to pin the 50-page cap behaviorally. It did not, and the
+// pin was DECORATIVE — mutation-proven: deleting the handler's entire `if (...) break;`
+// at mcp.mjs:628 left this file green. The cause is that `normalizeCrawlParams` clamps
+// `maxPages` to `maxPagesCap = 50` (crawl.mjs:94) and the handler's own CRAWL_MAX_RESULTS
+// is ALSO 50, so the count half of the handler cap is unreachable through the MCP path —
+// `crawl()` stops first no matter what the caller asks for. The 10MB byte half is the
+// only half that can fire, and hitting it needs a fixture far larger than this file
+// should carry.
+//
+// So: the observable contract is pinned behaviorally below (bounded result set, html
+// stripped), and the handler's own accumulation cap is pinned STRUCTURALLY, which is the
+// only assertion that can fail when it is deleted. That split is deliberate and is the
+// whole point — a pin that cannot fail is worse than no pin, because it manufactures
+// confidence in a cap nobody is actually testing.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { createServer } from 'node:http';
 
 // SEC-AUDIT: bypass SSRF validation for the 127.0.0.1 mock server.
@@ -15,6 +27,9 @@ process.env.NODE_ENV = 'test';
 process.env.PAGEHAUL_SSRF_BYPASS = '1';
 
 const { handleRequest } = await import('../lib/mcp.mjs');
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const MCP_SRC = readFileSync(join(__dirname, '..', 'lib', 'mcp.mjs'), 'utf8');
 
 const CRAWL_MAX_RESULTS = 50;
 
@@ -69,7 +84,7 @@ function _stripFraming(text) {
 }
 
 describe('MCP crawl: result cap (SEC-044)', () => {
-  it('caps results at 50 pages even when the frontier has more', async () => {
+  it('bounds the result set even when the caller asks for far more pages', async () => {
     const raw = await handleRequest({
       method: 'tools/call',
       params: {
@@ -112,5 +127,34 @@ describe('MCP crawl: result cap (SEC-044)', () => {
         'each crawl result must have the html field stripped (SEC-044 memory cap)',
       );
     }
+  });
+});
+
+// The behavioral tests above cannot fail when the handler's cap is deleted — proven by
+// mutation, and explained in the file header. This is the assertion that does.
+describe('the handler keeps its own accumulation cap', () => {
+  it('breaks on BOTH the result count and the cumulative byte count', () => {
+    // Both halves, not one. The count half is currently unreachable (crawl() clamps to
+    // the same 50 first) and the byte half needs a 10MB fixture to reach — so neither
+    // can be pinned behaviorally without a test that costs more than the code it
+    // guards. Pinning both terms structurally is the cheap honest alternative: it
+    // fails the moment either is dropped, and it cannot pass vacuously.
+    assert.match(
+      MCP_SRC,
+      /if \(\s*results\.length >= CRAWL_MAX_RESULTS\s*\|\|\s*totalBytes > CRAWL_MAX_BYTES\s*\)\s*break;/,
+      'the crawl handler must break on BOTH the result count and the cumulative byte cap — ' +
+        'removing either term ships an unbounded result set to an MCP client',
+    );
+  });
+
+  it('accumulates totalBytes from the stripped payload, not the full page', () => {
+    // The byte cap is only meaningful if it measures what actually ships. Accumulating
+    // the pre-strip size would make the cap fire ~10x early on html-heavy pages.
+    assert.match(
+      MCP_SRC,
+      /delete stripped\.html;[\s\S]{0,200}?totalBytes \+= json\.length;/,
+      'totalBytes must be measured from the stripped JSON — the html field is deleted to ' +
+        'save memory, so charging it to the cap makes the 10MB limit fire on far less data',
+    );
   });
 });

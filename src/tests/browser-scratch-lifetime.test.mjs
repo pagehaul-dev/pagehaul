@@ -171,18 +171,65 @@ describe('the runner must not reap a scratch its pooled browser is still using',
     assert.ok(bindIdx > launchIdx, 'bind must follow launch — the browser does not exist before');
   });
 
-  it('gates the finally-block cleanup on NOT having pooled', () => {
-    // The regression shape: an unconditional _cleanupSessionScratch(scratchDir) in the
-    // finally deletes the TMPDIR out from under a warm-pooled browser.
-    assert.match(
-      src,
-      /if \(!pooled\) _cleanupSessionScratch\(scratchDir\)/,
-      'runner must skip scratch cleanup when the browser went to the warm pool',
-    );
+  it('never reaps the scratch inside the per-iteration finally', () => {
+    // Two separate defects share this one chokepoint, and the second is worse
+    // than the first this test was originally written for.
+    //
+    // 1. An unconditional reap in the `finally` deleted the TMPDIR out from
+    //    under a warm-pooled browser that was still writing shared memory
+    //    into it. SIGILL: "Creating shared memory ... No such file or
+    //    directory" on the NEXT warm reuse.
+    //
+    // 2. Gating it on `!pooled` did not fix it either. scratchDir/sessionEnv
+    //    are built ONCE before the engine loop, so every engine shares one
+    //    TMPDIR. The `finally` runs on every iteration, including both
+    //    `continue` paths and every fall-through to a fallback engine — so a
+    //    reaped dir was handed to the NEXT engine, which launched Chromium
+    //    pointed at a directory that no longer existed. Same SIGILL, and it
+    //    fires exactly when the Firefox fallback engages, which is the path
+    //    that exists to rescue a failing Chromium.
+    //
+    // The reap therefore does not belong in the loop at all. A launched
+    // browser's scratch is reaped by forceKillChromium (the one kill
+    // chokepoint); the unlaunched case is reaped once after the loop.
+    const finallyIdx = src.indexOf('} finally {');
+    assert.ok(finallyIdx > -1, 'the per-iteration finally not found — pin needs updating');
+    const finallyBlock = src.slice(finallyIdx, src.indexOf('\n    }\n', finallyIdx));
     assert.doesNotMatch(
-      src,
-      /^\s*_cleanupSessionScratch\(scratchDir\);$/m,
-      'unconditional scratch cleanup in the finally — this is the original bug',
+      finallyBlock,
+      /_cleanupSessionScratch/,
+      'the per-iteration finally must not reap scratchDir — the next engine launches with it',
+    );
+  });
+
+  it('reaps the unlaunched scratch exactly once, after the engine loop', () => {
+    const reaps = [...src.matchAll(/_cleanupSessionScratch\(scratchDir\)/g)];
+    assert.equal(
+      reaps.length,
+      1,
+      `scratchDir must be reaped at exactly one site, found ${reaps.length} — a second reap ` +
+        'is either a per-iteration reap (the SIGILL bug) or a double-unlink',
+    );
+    // The single reap must sit AFTER the per-iteration finally block closes, which
+    // is the last thing in the loop body. Anchoring on the loop's start would pass
+    // for a reap anywhere in the body, so anchor on the end of the finally instead.
+    const finallyIdx = src.indexOf('} finally {');
+    assert.ok(finallyIdx > -1, 'the per-iteration finally not found — pin needs updating');
+    const finallyEnd = src.indexOf('\n    }\n', finallyIdx);
+    assert.ok(finallyEnd > -1, 'the finally block is unterminated — pin needs updating');
+    assert.ok(
+      reaps[0].index > finallyEnd,
+      'the reap must sit after the per-iteration finally, not inside the loop body',
+    );
+    // And before the loop-exit throw, so it still runs when no engine is available.
+    // Anchored on the throw site, not the bare identifier: BROWSER_UNAVAILABLE also
+    // appears in the import statement at the top of the file, and indexOf would
+    // match that instead.
+    const throwIdx = src.indexOf('throw new PagehaulError(\n    BROWSER_UNAVAILABLE');
+    assert.ok(throwIdx > -1, 'the loop-exit throw not found — pin needs updating');
+    assert.ok(
+      reaps[0].index < throwIdx,
+      'the reap must run before the loop-exit throw, or the no-engine path leaks a dir',
     );
   });
 });

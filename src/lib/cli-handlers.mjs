@@ -122,7 +122,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     // CDP endpoint bypass — connect to external browser, scrape, and return
     if (opts.cdpEndpoint) {
       const { connectCdp } = await import('./cdp.mjs');
-      const { extractFromContext } = await import('./browser.mjs');
+      const { extractFromContext, BROWSER_TIER_CONFIG } = await import('./browser.mjs');
       const cdp = await connectCdp(opts.cdpEndpoint, {
         canvasNoise: opts.canvasNoise,
         caFile: opts.cdpCaFile,
@@ -137,10 +137,19 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
           screenshot: opts.screenshot,
           noRotateUA: opts.noRotateUA,
           canvasNoise: opts.canvasNoise,
+          // Read from the tier config, not `opts` — nothing in runScrape ever sets
+          // opts.behavioralFingerprint, so forwarding that forwards undefined forever.
+          // BROWSER_TIER_CONFIG is the single source of truth for "what this tier
+          // does in a browser"; the CDP path was the one browser path not consulting it.
+          behavioralFingerprint: BROWSER_TIER_CONFIG[tier]?.behavioralFingerprint,
           captureXhr: opts.captureXhr,
           tier, // gates challenge auto-recovery to browser tiers
         });
-        html = result.html;
+        // `content`, not `html`: extractFromContext returns { content, finalUrl } on
+        // every path (browser-extract.mjs:73, :202, :330). Reading `.html` here
+        // assigned undefined, so every --cdp-endpoint scrape returned nothing —
+        // a shipped flag that could never have worked, and no test covered it.
+        html = result.content;
       } finally {
         await cdp.close();
       }
@@ -437,6 +446,22 @@ async function runServer(merged) {
 }
 
 /**
+ * Report a sitemap failure and exit. F24: propagate coded errors (WAF_BLOCKED,
+ * DNS_LOOKUP_FAILED) — blocked ≠ absent.
+ *
+ * why this is a function and not inline at both call sites: it was `console.error(err.fullMessage)`
+ * twice, and fullMessage is deliberately NOT redacted (errors.mjs owns the code prefix for
+ * programmatic consumers). Those two lines were the only CLI error sinks bypassing
+ * formatCliError, so a FETCH_FAILED carrying a transport message — which embeds the full
+ * request URL, query string and userinfo included — reached the terminal in the clear.
+ * The two sites were identical, so they are one function.
+ */
+function _sitemapFail(err) {
+  console.error(formatCliError(err));
+  process.exit(1);
+}
+
+/**
  * Fetch and output URLs from a sitemap.
  * @param {Object} merged - Merged config+CLI args
  */
@@ -461,10 +486,7 @@ async function runSitemap(merged) {
   try {
     urls = await fetchSitemap(sitemapUrl, opts);
   } catch (err) {
-    // F24: propagate coded errors (WAF_BLOCKED, DNS_LOOKUP_FAILED) — blocked ≠ absent
-    if (err?.fullMessage) console.error(err.fullMessage);
-    else console.error(`[sitemap] fetch failed: ${err?.message ?? err}`);
-    process.exit(1);
+    _sitemapFail(err);
   }
   // F8: if no URLs found, discover sitemap via robots.txt Sitemap: + /sitemap.xml probe
   if (urls.length === 0) {
@@ -473,9 +495,7 @@ async function runSitemap(merged) {
       try {
         urls = await fetchSitemap(discovered, opts);
       } catch (err) {
-        if (err?.fullMessage) console.error(err.fullMessage);
-        else console.error(`[sitemap] fetch failed: ${err?.message ?? err}`);
-        process.exit(1);
+        _sitemapFail(err);
       }
     }
   }

@@ -9,12 +9,16 @@
 // is unavailable on Node <24.17 so Playwright cannot be stubbed portably.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   getWarmBrowser,
   returnToPool,
   closeWarmPool,
   _clearPool,
   _getPoolSize,
+  _WARM_MAX_PAGES,
 } from '../lib/browser-pool.mjs';
 import { forceKillChromium } from '../lib/browser-lifecycle.mjs';
 import {
@@ -24,6 +28,11 @@ import {
 } from '../lib/browser.mjs';
 
 const TIERS = ['chromium', 'firefox'];
+
+const RUNNER_SRC = readFileSync(
+  join(dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'browser-runner.mjs'),
+  'utf8',
+);
 
 // Helper: launch a fresh browser and return it to warm pool
 async function primePoolWithBrowser(engineName) {
@@ -169,15 +178,120 @@ describe('T17: warm-pool liveness probe (newContext before handout)', () => {
       });
 
       it('pageCount limit: browser at max pages is retired, not handed out', async () => {
+        // This test previously had an empty body and a comment claiming it was a
+        // "compile-time check" against a constant at browser-pool.mjs:27. It asserted
+        // nothing, and the reason it *couldn't* assert anything is the bug it was
+        // standing in for: getWarmBrowser deletes the entry from the pool the moment
+        // it hands the browser out, and returnToPool used to hardcode pageCount: 0.
+        // So every pooled entry arrived at the `pageCount >= _WARM_MAX_PAGES` check
+        // reading 0, the retirement branch was unreachable, and the runner's
+        // "reusing warm browser (page N/50)" line could only ever print 1/50.
+        // The count is now carried across the handout, so the cap is reachable.
+        //
+        // Stub browser, so this is mock-free AND Chromium-free: 51 handouts cost
+        // nothing but a resolved promise each.
+        //
+        // why the bound on the loop: if the count stops carrying across handouts,
+        // pageCount never climbs, the loop never ends, and the suite HANGS instead
+        // of failing. A regression that hangs the test runner is a worse regression
+        // signal than a red assert, so bail out at 2x the cap.
         await closeWarmPool();
         await _clearPool();
 
-        // Can't easily test the 50-page limit without 50 iterations,
-        // but we verify the constant exists in the source (hardcoded in browser-pool.mjs:27)
-        // This is a compile-time check - if the constant changes, the test would need updating.
+        const stub = { newContext: async () => ({ close: async () => {} }) };
+        const ENG = `pagecap-${engine}`;
+        let handed = 0;
+        let pageCount = 0;
+        // Drive the count to exactly the cap. Using the exported constant (not a
+        // literal 50) means raising the cap doesn't silently make this test pass
+        // for the wrong reason.
+        while (pageCount < _WARM_MAX_PAGES) {
+          assert.ok(
+            handed < _WARM_MAX_PAGES * 2,
+            `pageCount did not reach ${_WARM_MAX_PAGES} after ${handed} handouts — the count ` +
+              'is not surviving the return-to-pool round trip, so the retirement branch is ' +
+              'unreachable again (returnToPool is dropping it)',
+          );
+          returnToPool(ENG, stub, pageCount);
+          const r = await getWarmBrowser(ENG);
+          assert.ok(r, `handout ${handed + 1} should succeed below the cap`);
+          pageCount = r.pageCount;
+          handed++;
+        }
+        // Handout N returns pageCount N (0 on the first returnToPool, then ++ per
+        // handout), so reaching the cap is exactly _WARM_MAX_PAGES handouts.
+        assert.equal(handed, _WARM_MAX_PAGES, 'should reach the cap in exactly that many handouts');
+
+        // At the cap: retired, not handed out.
+        returnToPool(ENG, stub, pageCount);
+        assert.equal(
+          await getWarmBrowser(ENG),
+          null,
+          `a browser at ${_WARM_MAX_PAGES} pages must be retired, not handed out — ` +
+            'the retirement branch is unreachable again',
+        );
+        assert.equal(_getPoolSize(), 0, 'the retired entry must be removed from the pool');
+
+        // One below the cap still hands out — proves the test discriminates
+        // retirement from a blanket "never reuse".
+        returnToPool(ENG, stub, _WARM_MAX_PAGES - 1);
+        assert.ok(
+          await getWarmBrowser(ENG),
+          'a browser one page below the cap must still be reusable',
+        );
+
+        _clearPool(ENG);
       });
     });
   }
+});
+
+// The behavioral pin above exercises returnToPool/getWarmBrowser directly, so it
+// cannot see the runner half of the fix. M3-verified: reverting
+// `_returnToPool(engine.name, browser, warmPages)` back to the two-arg form left
+// every test in this file green while the real production path dropped the count on
+// every return — reintroducing exactly the unreachable-cap bug. Structural pin, for
+// the same reason the crawl-cap pin is structural.
+describe('the runner carries the page count back into the pool', () => {
+  // Whitespace-normalized source. These are STRUCTURAL pins, and the first version
+  // matched the literal single-line `let browser, context, warmPages = 0;` — which
+  // prettier rewrapped to three lines on its own, turning a green pin RED for a
+  // formatting change that broke nothing. A pin coupled to the formatter's wrapping
+  // is the same "line matching" failure the redaction scan documents: read the code,
+  // not the layout prettier happened to pick.
+  const SRC = RUNNER_SRC.replace(/\s+/g, ' ');
+
+  it('passes warmPages to returnToPool', () => {
+    assert.match(
+      SRC,
+      /_returnToPool\(engine\.name, browser, warmPages\)/,
+      'the runner must return the page count with the browser — dropping it resets the ' +
+        'counter to 0 and makes the 50-page retirement unreachable again',
+    );
+  });
+
+  it('seeds warmPages from the handout, and defaults to 0 on a cold launch', () => {
+    assert.match(
+      SRC,
+      /let browser, context, warmPages = 0;/,
+      'warmPages must default to 0 so a freshly launched browser starts its count clean',
+    );
+    assert.match(
+      SRC,
+      /warmPages = warmEntry\.pageCount;/,
+      'a reused browser must adopt the count it was handed out with',
+    );
+  });
+
+  it('logs the shared constant, not a hardcoded 50', () => {
+    // The log used to read `${50}` while the cap was a separate literal in
+    // browser-pool.mjs. Raise the cap and the log would keep lying.
+    assert.match(
+      SRC,
+      /reusing warm browser \(page \$\{warmPages\}\/\$\{_WARM_MAX_PAGES\}\)/,
+      'the reuse log must read the shared _WARM_MAX_PAGES constant, not a duplicated literal',
+    );
+  });
 });
 
 describe('T17: warm-pool take-ownership (single consumer per entry)', () => {

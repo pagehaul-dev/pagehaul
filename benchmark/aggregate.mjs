@@ -8,8 +8,8 @@
  *
  * Usage: node benchmark/aggregate.mjs
  *        node benchmark/aggregate.mjs --csv
- *        node benchmark/aggregate.mjs --json
  *        node benchmark/aggregate.mjs --gap-matrix
+ *        node benchmark/aggregate.mjs --node-dir=<dir>   (repeatable; extra result roots)
  */
 
 import {

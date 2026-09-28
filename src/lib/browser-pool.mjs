@@ -46,7 +46,7 @@ export function _resolveWarmPoolTtl() {
 }
 
 const _WARM_POOL_TTL_MS = _resolveWarmPoolTtl();
-const _WARM_MAX_PAGES = 50; // retire after this many pages
+export const _WARM_MAX_PAGES = 50; // retire after this many pages
 
 /** @type {Map<string, {browser: import('playwright-core').Browser, createdAt: number, pageCount: number}>} */
 const _warmPool = new Map();
@@ -102,8 +102,15 @@ export async function getWarmBrowser(engineName) {
  * Return a browser to the warm pool.
  * @param {string} engineName
  * @param {import('playwright-core').Browser} browser
+ * @param {number} [pageCount] Pages this browser has already served.
+ *   why carried in: getWarmBrowser removes the entry from the pool the instant it
+ *   hands the browser out, and returnToPool is the only thing that puts an entry
+ *   back. When this defaulted to a hardcoded 0, every pooled entry entered with
+ *   pageCount 0, `entry.pageCount >= _WARM_MAX_PAGES` could never be true, and the
+ *   retirement branch above was unreachable — while the runner's log printed
+ *   "page 1/50" on every single reuse. The counter now survives the round trip.
  */
-export function returnToPool(engineName, browser) {
+export function returnToPool(engineName, browser, pageCount = 0) {
   // TTL 0 = pooling disabled. Kill immediately rather than parking Chromium
   // for the sweep interval — the whole point of the knob is freeing the RAM now.
   if (_WARM_POOL_TTL_MS === 0) {
@@ -115,7 +122,7 @@ export function returnToPool(engineName, browser) {
     // Retire old — don't stack two browsers for same engine
     forceKillChromium(existing.browser).catch(() => {});
   }
-  _warmPool.set(engineName, { browser, createdAt: Date.now(), pageCount: 0 });
+  _warmPool.set(engineName, { browser, createdAt: Date.now(), pageCount });
 }
 
 /**
