@@ -37,10 +37,15 @@ export async function setupSsrfRoute(context) {
       if (await isTrackerDomain(hostname)) {
         return route.abort('blockedbyclient');
       }
+      // why in the try: validateUrl rethrows DNS_LOOKUP_FAILED (ssrf.mjs:301) rather
+      // than returning false. Awaited outside a try, that rejection escaped this route
+      // handler uncaught — an unhandled rejection inside a Playwright route callback,
+      // and neither abort nor continue ran, so the request was left hanging.
+      if (!(await validateUrl(reqUrl))) {
+        return route.abort('blockedbyclient');
+      }
     } catch {
-      /* malformed URL — let validateUrl catch it */
-    }
-    if (!(await validateUrl(reqUrl))) {
+      // fail-closed: a malformed URL, a tracker hit, OR a DNS failure all abort
       return route.abort('blockedbyclient');
     }
     return route.continue();

@@ -21,7 +21,7 @@ dns.setDefaultResultOrder('ipv4first');
 import { randomUUID } from 'node:crypto';
 import { scrapeUrl } from './scrape.mjs';
 import { VERSION } from './version.mjs';
-import { validateUrl, redactUrl } from './ssrf.mjs';
+import { validateUrl, redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { sanitizeForLog } from './logger.mjs';
 import { PagehaulError } from './errors.mjs';
 import { loadConfig } from './config.mjs';
@@ -831,7 +831,7 @@ if (
           process.stdout.write(response + '\n');
         }
       } catch (err) {
-        console.error('[mcp] request handler error:', err?.message || err);
+        console.error('[mcp] request handler error:', redactUrlsInText(err?.message || err));
         process.stdout.write(rpcError(msg?.id ?? null, -32603, 'Internal error') + '\n');
       }
     }
@@ -842,14 +842,14 @@ if (
   // SEC-AUDIT: prevent EPIPE crash when MCP client disconnects (e.g. killed process)
   // Without this, stdout.write() throws uncaught EPIPE on the next tool response
   process.stdout.on('error', (err) => {
-    if (err.code !== 'EPIPE') console.error('[mcp] stdout error:', err.message);
+    if (err.code !== 'EPIPE') console.error('[mcp] stdout error:', redactUrlsInText(err.message));
   });
 
   process.on('unhandledRejection', (err) => {
-    console.error('[mcp] unhandled rejection:', err);
+    console.error('[mcp] unhandled rejection:', redactUrlsInText(err));
   });
   process.on('uncaughtException', (err) => {
-    console.error('[mcp] uncaught exception:', err);
+    console.error('[mcp] uncaught exception:', redactUrlsInText(err));
     process.exit(1);
   });
 }

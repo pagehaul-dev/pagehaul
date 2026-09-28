@@ -7,7 +7,6 @@ import {
   CHROMIUM_COMMON_FLAGS,
   BALANCED_BLOCK_PATTERNS,
   HEAVY_BLOCK_PATTERNS,
-  WEBRTC_FLAGS,
 } from './browser-launch.mjs';
 import { _getEffectiveBaseFlags } from './browser-launch.mjs';
 import { launchScrape } from './browser-runner.mjs';
@@ -35,7 +34,8 @@ export async function launchBrowser(url, { tier, blockWebrtc = true, ...options 
   if (!config) {
     throw new Error(`Unknown browser tier: ${tier}`);
   }
-  let launchFlags = [...config.flags];
-  if (blockWebrtc) launchFlags = [...launchFlags, ...WEBRTC_FLAGS];
-  return launchScrape(url, { ...config, tier, blockWebrtc, flags: launchFlags, ...options });
+  // WEBRTC_FLAGS is appended by launchScrape, which owns the blockWebrtc
+  // contract for every caller. Appending here as well put --disable-webrtc on
+  // the command line twice, from two owners for one flag.
+  return launchScrape(url, { ...config, tier, blockWebrtc, flags: [...config.flags], ...options });
 }

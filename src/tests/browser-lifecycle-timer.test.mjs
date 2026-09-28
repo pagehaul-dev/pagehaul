@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: MIT
+// ─── forceKillChromium Close-Timer Tests ───────────────────────────────────────
+// WHY: the close timeout in forceKillChromium is a Promise.race. The losing
+// side of a race is NOT cancelled by winning — so when browser.close() wins
+// (the normal case, a few ms), a live 5s setTimeout stayed pending. A pending
+// ref'd timer holds the event loop open, so the process could not exit until it
+// fired: every CLI scrape paid the full timeoutMs after its last browser died.
+//
+// This box runs Node 24.16, where mock.module is unavailable (hasMockModule is
+// false), so these tests are mock-free: they drive forceKillChromium with a fake
+// browser object and read the process's own timer table.
+
+import { describe, it, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const SRC = readFileSync(join(__dirname, '..', 'lib', 'browser-lifecycle.mjs'), 'utf8');
+
+/** Fake Playwright browser: close() resolves after `ms`, or never if ms is null.
+ *  A hanging close is expressed as a never-resolving promise, NOT a long timer —
+ *  an armed timer in the fake would itself hold the event loop open and add
+ *  `ms` to the suite's runtime, which is the very defect under test. */
+function fakeBrowser(ms = 0) {
+  return {
+    close() {
+      if (ms === null) return new Promise(() => {}); // never settles
+      return ms > 0 ? new Promise((r) => setTimeout(r, ms)) : Promise.resolve();
+    },
+    process: () => null, // no pid → the SIGKILL fallback is a no-op
+  };
+}
+
+/** Pending ref'd timers Node currently holds, from its own accounting. */
+function pendingTimers() {
+  return process.getActiveResourcesInfo().filter((r) => r === 'Timeout').length;
+}
+
+describe('forceKillChromium must not leave the close timeout armed', () => {
+  let forceKillChromium;
+
+  beforeEach(async () => {
+    ({ forceKillChromium } = await import('../lib/browser-lifecycle.mjs'));
+  });
+
+  it('leaves no pending timer after a close that resolves immediately', async () => {
+    const before = pendingTimers();
+    // timeoutMs far exceeds the close duration, so the race is won by close()
+    // and under the bug the 60s timer is STILL ARMED when this returns — the
+    // count goes up by one and never comes back down. A strict equality against
+    // the baseline is what distinguishes "cleared" from "fired eventually".
+    await forceKillChromium(fakeBrowser(0), 60_000);
+    assert.equal(
+      pendingTimers(),
+      before,
+      `a ${60_000}ms close timer is still armed after the race was won — the process ` +
+        'cannot exit until it fires, which is the whole defect',
+    );
+  });
+
+  it('a second forceKillChromium does not accumulate timers', async () => {
+    // The sibling: N closes leave N armed timers. Pins the count is flat across
+    // repeated use, not just zero on the first call.
+    const before = pendingTimers();
+    for (let i = 0; i < 5; i++) await forceKillChromium(fakeBrowser(0), 60_000);
+    assert.equal(
+      pendingTimers(),
+      before,
+      'each forceKillChromium left a close timer armed — 5 closes means 5 armed timers',
+    );
+  });
+
+  it('still takes the SIGKILL path when close hangs (fix must not disarm it)', async () => {
+    // A hanging close must still fall through to the catch branch. With
+    // timeoutMs=20 the race rejects and the (pid-less) fallback is a no-op,
+    // but the function must return rather than hang.
+    const started = Date.now();
+    await forceKillChromium(fakeBrowser(null), 20);
+    assert.ok(
+      Date.now() - started < 5_000,
+      'a hanging close did not fall through to the timeout — the race is broken',
+    );
+  });
+});
+
+describe('the close timer is cleared, not merely fired', () => {
+  // Behavioral tests above can be satisfied by an implementation that never arms
+  // the timer at all. This pins the mechanism: armed AND cleared.
+  it('captures the timer handle and clears it in a finally', () => {
+    assert.match(
+      SRC,
+      /closeTimer\s*=\s*setTimeout\(/,
+      'the close timeout must be captured into a handle so it can be cleared',
+    );
+    assert.match(
+      SRC,
+      /finally\s*\{[\s\S]{0,200}?clearTimeout\(closeTimer\)/,
+      'the captured timer must be cleared in a finally, so the fast path releases it',
+    );
+  });
+
+  it('does not arm a bare inline setTimeout inside Promise.race', () => {
+    // The original bug's exact shape. A bare inline setTimeout has no handle to
+    // clear, so this cannot be satisfied by the fix above.
+    assert.doesNotMatch(
+      SRC,
+      /new Promise\(\([^)]*\)\s*=>\s*setTimeout\(/,
+      'an inline setTimeout in the close race cannot be cleared — capture the handle',
+    );
+  });
+});
