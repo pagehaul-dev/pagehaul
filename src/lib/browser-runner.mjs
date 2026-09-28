@@ -15,6 +15,7 @@ import {
 import {
   getWarmBrowser as _getWarmBrowser,
   returnToPool as _returnToPool,
+  _WARM_MAX_PAGES,
   _clearPool,
 } from './browser-pool.mjs';
 import {
@@ -27,6 +28,7 @@ import {
   checkCircuitBreaker,
   recordBrowserFailure,
   recordBrowserSuccess,
+  releaseHalfOpenProbe,
   isInfrastructureError,
 } from './browser-circuit.mjs';
 import { extractFromContext, wrapBrowserError } from './browser-extract.mjs';
@@ -82,8 +84,9 @@ export async function launchScrape(url, _opts) {
 
   for (let idx = 0; idx < engines.length; idx++) {
     const engine = engines[idx];
-    let browser, context;
-    let pooled = false;
+    let browser,
+      context,
+      warmPages = 0;
     try {
       if (!checkCircuitBreaker(engine.name)) {
         _browserLog.warn(`${engine.name} circuit breaker OPEN — skipping`);
@@ -110,8 +113,9 @@ export async function launchScrape(url, _opts) {
         const warmEntry = canAdmitBrowser() ? await _getWarmBrowser(engine.name) : null;
         if (warmEntry) {
           browser = warmEntry.browser;
+          warmPages = warmEntry.pageCount;
           _browserLog.info(
-            `${engine.name} reusing warm browser (page ${warmEntry.pageCount}/${50})`,
+            `${engine.name} reusing warm browser (page ${warmPages}/${_WARM_MAX_PAGES})`,
           );
         } else {
           // Serialize admission CHECK+RESERVE — launch itself stays outside the lock
@@ -160,8 +164,7 @@ export async function launchScrape(url, _opts) {
       // Warm-browser reuse — return to pool on success instead of closing
       // Only for non-session browsers (session browsers have persistent contexts)
       if (browser && !session) {
-        _returnToPool(engine.name, browser);
-        pooled = true;
+        _returnToPool(engine.name, browser, warmPages);
       }
       return content;
     } catch (err) {
@@ -210,13 +213,28 @@ export async function launchScrape(url, _opts) {
           await forceKillChromium(browser);
         }
       }
-      // Non-session browsers: success → pool (browser is STILL USING this
-      // TMPDIR, so leave it — forceKillChromium reaps it on eviction), error →
-      // already killed above which reaped it. Only an unlaunched or never-pooled
-      // browser leaves the cleanup to us.
-      if (!pooled) _cleanupSessionScratch(scratchDir);
+      // A HALF_OPEN probe must release its latch on EVERY exit, which is why
+      // this is in the finally and not the catch. Only recordBrowserSuccess
+      // (deletes the entry) and recordBrowserFailure clear the latch; a
+      // non-infrastructure error — CONTENT_BLOCKED, a navigation refusal — or
+      // an early `continue` records neither, and the latch stayed set, so
+      // checkCircuitBreaker returned false forever and this healthy engine was
+      // reported as BROWSER_UNAVAILABLE / "No browser installed".
+      releaseHalfOpenProbe(engine.name);
+      // Scratch is NOT reaped here. scratchDir/sessionEnv are built once before
+      // the loop, so every engine shares one TMPDIR — cleaning it in this
+      // per-iteration finally deleted the dir a LATER engine was about to
+      // launch with (reached whenever `continue` fires at the circuit-breaker
+      // check, or after an engine fails and falls through to the next one).
+      // Chromium with a vanished TMPDIR dies with SIGILL, "Creating shared
+      // memory in /tmp/pagehaul-*/... failed". A launched browser's scratch is
+      // reaped by forceKillChromium, the one kill chokepoint; the unlaunched
+      // case is reaped once after the loop.
     }
   }
+
+  // No engine ran to completion, so no browser ever bound this scratch.
+  _cleanupSessionScratch(scratchDir);
 
   // Catch: no engines available (null selectBrowser + no env path)
   throw new PagehaulError(

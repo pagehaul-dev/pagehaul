@@ -7,7 +7,13 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
-import { validateFinalUrl, validateRedirectUrl, redactUrl, resolveAndPin } from './ssrf.mjs';
+import {
+  validateUrl,
+  validateFinalUrl,
+  validateRedirectUrl,
+  redactUrl,
+  resolveAndPin,
+} from './ssrf.mjs';
 import { Agent } from 'undici';
 import { randomUA, DEFAULT_USER_AGENT, matchUAVersion, UAS } from './ua.mjs';
 import {
@@ -789,13 +795,24 @@ async function _fetchLightImpl(url, options = {}) {
  * why V4+V5: robots.mjs used raw fetch() — proxy users got silently ignored
  * (ProxyAgent LRU never attached), no retry, and no coded errors. Reusing the
  * tier machinery here means a proxy config fix lands in one place.
- * @param {string} url - URL to fetch (SSRF-validated by followRedirects per hop)
+ * @param {string} url - URL to fetch (SSRF-validated here AND per redirect hop)
  * @param {Object} [options] - { proxy, timeout (ms, default 10000), maxBytes (default 2MB), retries (default 2) }
  * @returns {Promise<string>} raw body text — NEVER passed through Readability
  * @throws {PagehaulError} coded errors on timeout/blocked/oversize (TIMEOUT_ERROR,
  *   SSRF_BLOCKED, ROBOTS_BODY_TOO_LARGE via maxBytes, FETCH_FAILED)
  */
 export async function fetchRaw(url, options = {}) {
+  // why validate HERE, not only at callers: followRedirects validates every hop
+  // AFTER the first, so the entry URL was the one unvalidated request. All three
+  // current callers (robots.mjs x2, cli-handlers.mjs x1) pre-validate, so this is
+  // redundant today — and deliberately so. This is a fetch primitive: the next caller
+  // that forgets validateUrl gets an SSRF hole with no test to catch it, because the
+  // hole is a missing line, not a wrong one. The extra lookup is a DNS_CACHE hit
+  // (5s TTL) for every current caller, so the redundancy is free.
+  // why OUTSIDE the try: a DNS_LOOKUP_FAILED throw must not be swallowed into FETCH_FAILED.
+  if (!(await validateUrl(url))) {
+    throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: ${redactUrl(url)}`);
+  }
   const timeout = Number(options.timeout) || 10_000;
   const maxBytes = Number(options.maxBytes) || 2_000_000;
   // why retries=0 default: metadata probes (robots/sitemap) previously used bare

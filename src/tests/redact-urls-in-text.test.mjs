@@ -199,7 +199,32 @@ describe('redactUrlsInText — family-parametrized pin', () => {
         // both names sit outside a hardcoded allowlist. Any error in this codebase can
         // be called anything; the scan must not care what it was called.
         const token = lines[i].match(/\$\{\s*(\w+\??\.message|msg)\s*\}/);
-        if (!token) continue;
+        if (!token) {
+          // Comma-form: console.error('...', err.message) — the payload is a plain
+          // argument, not a template hole, so the match above never fires. Five real
+          // sites sat in this hole (mcp.mjs x4, format.mjs x1) and the scan was green
+          // over all of them. Same reasoning as the template-hole pass: match ANY
+          // identifier, not a hardcoded err/e list — a narrower list is what let the
+          // previous two versions of this scan ship green over real leaks.
+          const comma = lines[i].match(/,\s*(\w+\??\.message|msg)\s*\)/);
+          if (comma) {
+            const cName = comma[1];
+            const cEsc = cName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const cInline = new RegExp(
+              `redactUrlsInText\\(\\s*${cEsc.replace(/[.\\]/g, '\\$&')}`,
+            ).test(lines[i]);
+            const cAssigned = new RegExp(
+              `(const|let|var)\\s+${cEsc}\\b[^\\n]*redactUrlsInText\\(`,
+            ).test(lines[i]);
+            if (!cInline && !cAssigned) {
+              const cWin = lines.slice(Math.max(0, i - WINDOW), i + WINDOW + 1).join('\n');
+              if (!/SEC:\s*raw-error/.test(cWin)) {
+                offenders.push(`${basename(file)}:${i + 1}  ${lines[i].trim().slice(0, 72)}`);
+              }
+            }
+          }
+          continue;
+        }
 
         const name = token[1];
         const win = lines.slice(Math.max(0, i - WINDOW), i + WINDOW + 1).join('\n');

@@ -170,7 +170,6 @@ export async function autoEscalate(
           url,
           fetchOpts,
           fetchFn,
-          retries,
           log,
           tierStart,
           maxTierIdx,
@@ -310,7 +309,7 @@ export async function autoEscalate(
       // ("all tiers failed" would itself be a dishonest code for "challenge served").
       if (err?.code === CONTENT_BLOCKED) throw err;
       const elapsed = Date.now() - tierStart;
-      tierErrors.push({ tier, message: err.message, elapsed });
+      tierErrors.push({ tier, message: redactUrlsInText(err.message), elapsed });
       try {
         const signal = recordFetchOutcome(err, { url, tier, tenantId }, { latencyMs: elapsed });
         // Tier-skip intelligence: waf-block/rate-limit/content-block → jump to browser tier.
@@ -347,16 +346,11 @@ const _RACE_THRESHOLD_MS = 2000; // after this, start balanced speculatively
  * Race light-tier HTTP against balanced-tier browser. First good result wins.
  * @returns {string|null} HTML if race succeeded, null if both failed
  */
-async function _raceWithBalanced(
-  url,
-  options,
-  lightFetchFn,
-  retries,
-  log,
-  tierStart,
-  maxTierIdx,
-  tenantId,
-) {
+// why no `retries` param: both branches inside call withRetry(..., 0) explicitly —
+// the loser of a race is cancelled, and withRetry's backoff would re-launch a branch
+// that is already dead. The parameter was carried but never read, which invited a
+// future caller to pass getRetryCount('balanced') and silently reintroduce the stall.
+async function _raceWithBalanced(url, options, lightFetchFn, log, tierStart, maxTierIdx, tenantId) {
   // Gate: skip race if browser tier excluded by user config.
   // why: without this the race launches balanced Chromium even when the user
   // capped maxTierIdx to an HTTP tier (flag ignored + 200MB wasted).

@@ -19,7 +19,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const _parsed = parseInt(process.env.SCRAPER_MAX_TOKENS || '0', 10);
 const MAX_TOKENS = Number.isFinite(_parsed) && _parsed >= 0 ? _parsed : 0; // 0 = unlimited
 
-import { stripUrlCredentials as stripCredentials } from './ssrf.mjs';
+import { stripUrlCredentials as stripCredentials, redactUrlsInText } from './ssrf.mjs';
 import { PagehaulError, FORMAT_INVALID } from './errors.mjs';
 
 // Shared MathML/SVG elements to strip (union of both strip lists)
@@ -53,7 +53,7 @@ function _getWorker() {
     } else p.resolve(article);
   });
   _worker.on('error', (err) => {
-    console.error('[pagehaul] Readability worker crashed:', err?.message || err);
+    console.error('[pagehaul] Readability worker crashed:', redactUrlsInText(err?.message || err));
     _worker = null;
   }); // auto-recreate on next call
   _worker.on('exit', () => {
@@ -390,7 +390,15 @@ function extractMetadataFrom$({ $ }) {
       const v = JSON.parse($(el).html());
       if (v !== null && typeof v === 'object') jsonLd.push(v);
     } catch (e) {
-      if (++_jsonLdWarnCount <= 3) console.warn('[format] JSON-LD parse error:', e.message);
+      // The JSON-LD body is page-controlled, and V8's "Unexpected token" message is a
+      // window of the offending input extending BACKWARD from the error position
+      // (`Unexpected token '}', ..."SEC9","c":}" is not valid JSON`) — so a page that
+      // puts a credential-bearing URL immediately before the malformed token gets its
+      // tail printed to stderr. Bounded (~30 chars) but still page-injected credential
+      // material in a log. SEC: raw-error — excerpt only, no full URL ever emitted.
+      if (++_jsonLdWarnCount <= 3) {
+        console.warn('[format] JSON-LD parse error:', redactUrlsInText(e.message || String(e)));
+      }
     }
   });
 

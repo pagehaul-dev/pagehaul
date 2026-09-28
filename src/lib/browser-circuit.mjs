@@ -14,12 +14,15 @@ export function checkCircuitBreaker(engineName) {
   const cb = _circuitBreakers.get(engineName);
   if (!cb || cb.state === 'CLOSED') return true;
   if (cb.state === 'OPEN') {
-    if (Date.now() - cb.lastTrip > 60_000) {
-      cb.state = 'HALF_OPEN';
-      cb.halfOpenProbeInFlight = false;
-      return true;
-    }
-    return false;
+    if (Date.now() - cb.lastTrip <= 60_000) return false;
+    // Cooldown elapsed. Fall THROUGH to the HALF_OPEN admission below rather
+    // than returning true here: returning early skipped the latch entirely, so
+    // the first probe after every cooldown was admitted untracked and N
+    // concurrent scrapes all launched Chromium at once — a memory-budget
+    // violation against the 2.7GB ceiling, and exactly what the latch exists
+    // to prevent.
+    cb.state = 'HALF_OPEN';
+    cb.halfOpenProbeInFlight = false;
   }
   // HALF_OPEN: only one probe per engine
   if (cb.halfOpenProbeInFlight) return false;
@@ -40,6 +43,25 @@ export function recordBrowserFailure(engineName) {
     cb.lastTrip = Date.now();
   }
   _circuitBreakers.set(engineName, cb);
+}
+
+/**
+ * Release a HALF_OPEN probe latch without recording a verdict.
+ *
+ * checkCircuitBreaker sets halfOpenProbeInFlight when it admits a probe, but
+ * that latch is only cleared by recordBrowserSuccess (which deletes the entry)
+ * or by the OPEN -> HALF_OPEN transition 60s later. A probe that ends in a
+ * non-infrastructure error records neither — launchScrape only trips the breaker
+ * for infra errors, and only records success on the happy path — so the latch
+ * stayed set and checkCircuitBreaker returned false forever, wedging a healthy
+ * engine behind BROWSER_UNAVAILABLE / "No browser installed".
+ *
+ * Callers must invoke this once the probe concludes, whatever the outcome.
+ * @param {string} engineName
+ */
+export function releaseHalfOpenProbe(engineName) {
+  const cb = _circuitBreakers.get(engineName);
+  if (cb && cb.halfOpenProbeInFlight) cb.halfOpenProbeInFlight = false;
 }
 
 /**
