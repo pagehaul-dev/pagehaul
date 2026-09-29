@@ -50,13 +50,66 @@ export let lastSurface = { file: null, real: [], missing: [] };
  *   pre-override stub map silently hands back the wrong function for any
  *   overridden name.
  */
+/**
+ * Resolve the option key `mock.module` honours on this Node, by probing it.
+ *
+ * Node renamed the key at 24.17 -> 25.0. `exports` is the NEW name; the old
+ * `namedExports` is deprecated on 24.17 but still honoured there. The dangerous
+ * half: 25.0 ACCEPTS `exports` and resolves to an EMPTY surface — the mock is
+ * accepted, looks installed, and exports nothing. Measured: `exports` yields 14
+ * names on 24.17.0 / 24.18.0 / 24.18.1 and 0 on 25.0.0; `namedExports` yields
+ * the full surface on all four.
+ *
+ * A version sniff would hardcode a second assumption of exactly the kind that
+ * just broke, so probe the runtime's actual decision instead: register, import,
+ * and see whether keys arrived.
+ *
+ * @returns {Promise<'exports'|'namedExports'>}
+ */
+let _cachedKey = null;
+async function _surfaceKey() {
+  if (_cachedKey) return _cachedKey;
+  // Two specifiers, not one: a module may be mocked only ONCE per process
+  // (`ERR_INVALID_STATE`), so the losing attempt cannot reuse the winner's URL.
+  const attempt = async (shape, name) => {
+    const spec = `data:text/javascript,export%20const%20${name}%3D1`;
+    try {
+      mock.module(spec, { [shape]: { [name]: 1 } });
+      return Object.keys(await import(spec)).length > 0;
+    } catch {
+      return false;
+    }
+  };
+  if (await attempt('exports', 'probeA')) _cachedKey = 'exports';
+  else if (await attempt('namedExports', 'probeB')) _cachedKey = 'namedExports';
+  else
+    throw new Error(
+      'mock.module honours neither "exports" nor "namedExports" on Node ' +
+        `${process.versions.node} — refusing to register a mock that may export nothing`,
+    );
+  return _cachedKey;
+}
+
+/**
+ * Build the options object for a `mock.module` call on this Node.
+ *
+ * Both registration sites route through this so the probed key cannot drift
+ * between them — the `node:` passthrough and the project-module call.
+ *
+ * @param {object} surface
+ * @returns {Promise<object>}
+ */
+async function mockOpts(surface) {
+  return { [await _surfaceKey()]: surface };
+}
+
 export async function mockLib(name, overrides = {}) {
   // `node:` builtins are not project modules: there is no file in src/lib to
   // read, and a derived surface would replace their real exports with undefined
   // stubs. Pass through untouched. This branch — not any namedExports-vs-exports
   // rule — is why builtins are excluded, and why proxy-fallback.test.mjs's mock
   // of the bare package 'impit' must keep its hand-written surface.
-  if (name.startsWith('node:')) return mock.module(name, { exports: overrides });
+  if (name.startsWith('node:')) return mock.module(name, await mockOpts(overrides));
 
   const href = pathToFileURL(join(LIB_DIR, name)).href;
   const surface = {};
@@ -80,7 +133,7 @@ export async function mockLib(name, overrides = {}) {
   // Pass the RESOLVED href, not the bare name. mock.module keys on the resolved
   // absolute URL, which is what makes mockLib('ssrf.mjs') in a test sitting in
   // any directory intercept that test's own `from '../lib/ssrf.mjs'` import.
-  mock.module(href, { exports: effective });
+  mock.module(href, await mockOpts(effective));
 
   // Record AFTER the registration succeeds: a surface the mock.module call
   // rejected is not one that was ever in force, and reporting it as complete
