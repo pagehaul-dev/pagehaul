@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: MIT
 import { mock } from 'node:test';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { join } from 'node:path';
+
+const execFileP = promisify(execFile);
 
 // Anchor resolution to a FIXED directory, not import.meta.url — deliberate.
 // import.meta.url is THIS file's URL (src/tests/helpers/), so a caller's own
@@ -34,6 +38,40 @@ export const mockRecords = [];
  * @type {{file: string|null, real: string[], missing: string[]}}
  */
 export let lastSurface = { file: null, real: [], missing: [] };
+
+/**
+ * Read a module's real export names IN A CHILD PROCESS.
+ *
+ * why not `await import(href)` here: browser.mjs and browser-pool.mjs import
+ * each other (browser.mjs:43 ← browser-pool.mjs:9). Deriving the surface in
+ * this process loads browser.mjs for real, which transitively loads
+ * browser-pool.mjs, which captures the REAL `_buildBrowserEngines` — before the
+ * mock exists. The mock then applies only to importers loaded afterwards, and
+ * browser-pool keeps the real binding. Measured: `mockLib('browser.mjs')` left
+ * `_buildBrowserEngines` in force inside browser-pool, and every pool test failed
+ * with `engines is not iterable`.
+ *
+ * A regex source parser would dodge the cycle but under-report `export * from`,
+ * which is the exact rot this factory exists to prevent. A child process has
+ * neither defect: it is a real import in a clean module graph, and nothing this
+ * process has already loaded can interfere with it.
+ *
+ * @param {string} href
+ * @returns {Promise<string[]>}
+ */
+const _realCache = new Map();
+async function realExports(href) {
+  if (_realCache.has(href)) return _realCache.get(href);
+  const script = `const m = await import(${JSON.stringify(href)});
+process.stdout.write(JSON.stringify(Object.keys(m).filter((k) => k !== 'default')));`;
+  const { stdout } = await execFileP(process.execPath, ['--input-type=module', '-e', script], {
+    encoding: 'utf8',
+    maxBuffer: 1024 * 1024,
+  });
+  const keys = JSON.parse(stdout);
+  _realCache.set(href, keys);
+  return keys;
+}
 
 /**
  * Mock a project module with its COMPLETE export surface.
@@ -113,10 +151,7 @@ export async function mockLib(name, overrides = {}) {
 
   const href = pathToFileURL(join(LIB_DIR, name)).href;
   const surface = {};
-  // Import the real module and read its keys. A regex source parser would
-  // under-report `export * from '...'`, and that under-report is exactly the bug
-  // this factory exists to prevent — it would ship under a "cannot rot" comment.
-  for (const key of Object.keys(await import(href))) {
+  for (const key of await realExports(href)) {
     if (key === 'default') continue;
     surface[key] = () => Promise.resolve(undefined);
   }

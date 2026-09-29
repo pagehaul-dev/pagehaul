@@ -31,9 +31,23 @@ const _mockAutoEscalate = mock.fn(async () => '<html>auto</html>');
 const _mockFetchUltra = mock.fn(async () => '<html>ultralight</html>');
 const _mockFetchLight = mock.fn(async () => '<html>light</html>');
 const _mockFetchAndExtract = mock.fn(async () => ({ fields: { title: 'Test' }, meta: {} }));
+// why the prose tail: the REAL assessFinalOutput now runs on this path (it is
+// passed through from engine.mjs below), and `_isStructurallyPoor` refuses any
+// payload under 3 non-empty lines without one >80-char sentence. The old stub
+// returned a 25-char string that the gate correctly rejected with `too-short`,
+// so the dispatch assertion never ran. The marker word stays in the payload so
+// `result.includes('light')` / `includes('auto')` still mean what they said.
+const _PROSE = 'Fixture prose so the real outcome gate sees structurally real content. '.repeat(2);
 const _mockFormatOutput = mock.fn((html, url, format) =>
-  Promise.resolve(`[${format}] ${html.slice(0, 30)}`),
+  Promise.resolve(`[${format}] ${html.slice(0, 30)}\n\n${_PROSE}`),
 );
+// robots.mjs is mocked, and a mocked module namespace is FROZEN — these tests
+// used to reassign `robotsMock.isAllowed` / `.fetchSitemap`, which now throws
+// "Cannot assign to read only property". The mock delegates to these bindings
+// so a test assigns here instead.
+let _robotsIsAllowed = () => true;
+let _robotsFetchSitemap = async () => ['https://example.com/page1'];
+
 const _mockCrawl = mock.fn(async function* () {
   yield { url: 'https://example.com', html: '<p>ok</p>', depth: 0, links: [] };
 });
@@ -43,7 +57,14 @@ import { mockLib } from './helpers/module-mock.mjs';
 
 let runScrape, runBatch, runCrawl, runExtract, runSitemap;
 if (hasMockModule) {
+  // Read the REAL redaction helpers BEFORE the mock replaces ssrf.mjs. Mocking a
+  // module stubs EVERY export for EVERY importer, and the un-overridden default
+  // returns undefined — formatCliError then calls .replace on it, so every CLI
+  // error path dies with `str.replace is not a function` instead of reporting the
+  // error under test. Same defect T43 fixed in integration-scrape.test.mjs.
+  const { redactUrlsInText } = await import('../lib/ssrf.mjs');
   await mockLib('ssrf.mjs', {
+    redactUrlsInText,
     validateUrl: _mockValidateUrl,
     validateFinalUrl: mock.fn(async () => true),
     validateRedirectUrl: mock.fn(async () => true),
@@ -53,95 +74,105 @@ if (hasMockModule) {
     validatePath: _mockValidatePath,
     validateHeader: mock.fn(() => true),
     ssrfBlockedError: mock.fn((u) => `URL blocked by SSRF protection — ${u}`),
-    assertUrlSafe: mock.fn(async () => {}),
+    // why not a no-op: runScrape's entry guard is assertUrlSafe (cli-handlers.mjs:75),
+    // NOT validateUrl. A no-op mock silently unlocked every URL, so the two SSRF
+    // tests below "passed" by never being challenged. Mirror the real contract
+    // (ssrf.mjs:353) so a test that flips _mockValidateUrl to false sees the throw.
+    assertUrlSafe: async (u) => {
+      if (!(await _mockValidateUrl(u))) throw new Error(`URL blocked by SSRF protection — ${u}`);
+    },
   });
-  mock.module('../lib/engine.mjs', {
-    exports: {
-      TIER_FETCH: {
-        ultralight: _mockFetchUltra,
-        light: _mockFetchLight,
-        balanced: mock.fn(async () => '<html>balanced</html>'),
-        heavy: mock.fn(async () => '<html>heavy</html>'),
-      },
-      autoEscalate: _mockAutoEscalate,
-      TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'],
-      VALID_TIERS: ['ultralight', 'light', 'balanced', 'heavy', 'auto'],
-      VALID_FORMATS: ['markdown', 'html', 'json'],
-      getRetryCount: (tier) => (['ultralight', 'light'].includes(tier) ? 2 : 1),
-      validateTierHint: (hint) => {
-        for (const [domain, tier] of Object.entries(hint)) {
-          if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {
-            throw new Error(
-              `Invalid tier "${tier}" for domain "${domain}" — valid: ultralight, light, balanced, heavy`,
-            );
-          }
+
+  // Same trap, next module: cli-handlers.mjs:13 and lib/scrape.mjs:8 both import
+  // `assessFinalOutput` and call it on the DISPATCH path. Mocking engine.mjs
+  // without it left the stub's `undefined` in force, and every dispatch test died
+  // with `Error [PagehaulError]: Outcome gate: undefined` before it could assert
+  // which fetch was called. The gate is real logic these tests legitimately sit
+  // behind, so it passes through rather than being stubbed to `true`.
+  const { assessFinalOutput } = await import('../lib/engine.mjs');
+  await mockLib('engine.mjs', {
+    assessFinalOutput,
+    TIER_FETCH: {
+      ultralight: _mockFetchUltra,
+      light: _mockFetchLight,
+      balanced: mock.fn(async () => '<html>balanced</html>'),
+      heavy: mock.fn(async () => '<html>heavy</html>'),
+    },
+    autoEscalate: _mockAutoEscalate,
+    getRetryCount: (tier) => (['ultralight', 'light'].includes(tier) ? 2 : 1),
+    validateTierHint: (hint) => {
+      for (const [domain, tier] of Object.entries(hint)) {
+        if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {
+          throw new Error(
+            `Invalid tier "${tier}" for domain "${domain}" — valid: ultralight, light, balanced, heavy`,
+          );
         }
-      },
+      }
     },
   });
-  mock.module('../lib/cache.mjs', {
-    exports: { getCached: _mockGetCached, setCache: _mockSetCache, normalizeUrl: (u) => u },
+  await mockLib('cache.mjs', {
+    getCached: _mockGetCached,
+    setCache: _mockSetCache,
+    normalizeUrl: (u) => u,
   });
-  mock.module('../lib/format.mjs', { exports: { formatOutput: _mockFormatOutput } });
-  mock.module('../lib/retry.mjs', {
-    exports: { withRetry: _mockWithRetry, rateLimit: _mockRateLimit },
+  await mockLib('format.mjs', {
+    formatOutput: _mockFormatOutput,
   });
-  mock.module('../lib/browser.mjs', {
-    exports: {
-      extractFromContext: mock.fn(async () => ({ content: '<html>pool</html>' })),
-      triggerShutdown: mock.fn(),
-      BALANCED_BLOCK_PATTERNS: [],
-      HEAVY_BLOCK_PATTERNS: [],
-      getAbortSignal: () => ({ aborted: false }),
-      _trackBrowser: mock.fn(),
-      _untrackBrowser: mock.fn(),
-    },
+  await mockLib('retry.mjs', {
+    withRetry: _mockWithRetry,
+    rateLimit: _mockRateLimit,
   });
-  mock.module('../lib/browser-pool.mjs', {
-    exports: {
-      createBrowserPool: mock.fn(async () => ({
-        borrow: mock.fn(async () => ({})),
-        return: mock.fn(async () => {}),
-        close: mock.fn(async () => {}),
-      })),
-      closeBrowserPool: mock.fn(async () => {}),
-    },
+  await mockLib('browser.mjs', {
+    extractFromContext: mock.fn(async () => ({ content: '<html>pool</html>' })),
+    triggerShutdown: mock.fn(),
+    BALANCED_BLOCK_PATTERNS: [],
+    HEAVY_BLOCK_PATTERNS: [],
+    getAbortSignal: () => ({ aborted: false }),
+    _trackBrowser: mock.fn(),
+    _untrackBrowser: mock.fn(),
   });
-  mock.module('../lib/extract.mjs', { exports: { fetchAndExtract: _mockFetchAndExtract } });
-  mock.module('../lib/proxy.mjs', {
-    exports: {
-      loadProxyList: mock.fn(() => []),
-      createRotator: mock.fn(() => ({ next: () => null })),
-      redactProxy: mock.fn((p) => p || 'none'),
-      getEnvProxy: mock.fn(() => null),
-    },
+  await mockLib('browser-pool.mjs', {
+    createBrowserPool: mock.fn(async () => ({
+      borrow: mock.fn(async () => ({})),
+      return: mock.fn(async () => {}),
+      close: mock.fn(async () => {}),
+    })),
+    closeBrowserPool: mock.fn(async () => {}),
   });
-  mock.module('../lib/config.mjs', { exports: { loadConfig: () => ({}) } });
-  mock.module('../lib/robots.mjs', {
-    exports: {
-      fetchRobotsTxt: mock.fn(async () => ({ rules: {} })),
-      isAllowed: mock.fn(() => true),
-      fetchSitemap: mock.fn(async () => ['https://example.com/page1']),
-    },
+  await mockLib('extract.mjs', {
+    fetchAndExtract: _mockFetchAndExtract,
   });
-  mock.module('../lib/checkpoint.mjs', {
-    exports: { createCheckpointPath: () => '/tmp/test-cp.json', hasCheckpoint: () => false },
+  await mockLib('proxy.mjs', {
+    loadProxyList: mock.fn(() => []),
+    createRotator: mock.fn(() => ({ next: () => null })),
+    redactProxy: mock.fn((p) => p || 'none'),
+    getEnvProxy: mock.fn(() => null),
+  });
+  await mockLib('config.mjs', {
+    loadConfig: () => ({}),
+  });
+  await mockLib('robots.mjs', {
+    fetchRobotsTxt: mock.fn(async () => ({ rules: {} })),
+    isAllowed: (...a) => _robotsIsAllowed(...a),
+    fetchSitemap: (...a) => _robotsFetchSitemap(...a),
+  });
+  await mockLib('checkpoint.mjs', {
+    createCheckpointPath: () => '/tmp/test-cp.json',
+    hasCheckpoint: () => false,
   });
   mock.module('node:child_process', {
     exports: { execFileSync: mock.fn() },
   });
-  mock.module('../lib/crawl.mjs', {
-    exports: {
-      crawl: _mockCrawl,
-      normalizeCrawlParams: () => ({
-        depth: 2,
-        maxPages: 50,
-        delay: 1000,
-        throttle: 0,
-        maxConcurrent: 3,
-        checkRobots: undefined,
-      }),
-    },
+  await mockLib('crawl.mjs', {
+    crawl: _mockCrawl,
+    normalizeCrawlParams: () => ({
+      depth: 2,
+      maxPages: 50,
+      delay: 1000,
+      throttle: 0,
+      maxConcurrent: 3,
+      checkRobots: undefined,
+    }),
   });
 
   {
@@ -460,8 +491,7 @@ describe('runSitemap', () => {
     // why: attacker-controlled sitemap could inject terminal escape sequences
     const maliciousUrl = 'https://example.com/page\x1B[31mHIDDEN\x1B[0m';
     // Mock fetchSitemap to return ANSI-injected URL
-    const robotsMock = await import('../lib/robots.mjs');
-    robotsMock.fetchSitemap = mock.fn(async () => [maliciousUrl]);
+    _robotsFetchSitemap = async () => [maliciousUrl];
 
     const output = [];
     const origWrite = process.stdout.write;
@@ -480,8 +510,7 @@ describe('runSitemap', () => {
       assert.ok(written.includes('pageHIDDEN'), 'clean URL should be present');
     } finally {
       process.stdout.write = origWrite;
-      // Restore original mock
-      robotsMock.fetchSitemap = mock.fn(async () => ['https://example.com/page1']);
+      _robotsFetchSitemap = async () => ['https://example.com/page1'];
     }
   });
 
@@ -489,8 +518,7 @@ describe('runSitemap', () => {
     if (!hasMockModule) return;
     _resetAll();
     const maliciousUrl = 'https://example.com/\x00\x01\x02page';
-    const robotsMock = await import('../lib/robots.mjs');
-    robotsMock.fetchSitemap = mock.fn(async () => [maliciousUrl]);
+    _robotsFetchSitemap = async () => [maliciousUrl];
 
     const output = [];
     const origWrite = process.stdout.write;
@@ -505,7 +533,7 @@ describe('runSitemap', () => {
       assert.ok(written.includes('page'), 'clean URL should be present');
     } finally {
       process.stdout.write = origWrite;
-      robotsMock.fetchSitemap = mock.fn(async () => ['https://example.com/page1']);
+      _robotsFetchSitemap = async () => ['https://example.com/page1'];
     }
   });
 });
@@ -517,23 +545,21 @@ describe('runScrape checkRobots', () => {
     if (!hasMockModule) return;
     _resetAll();
     // why: mock isAllowed to return false — robots.txt disallows this URL
-    const robotsMock = await import('../lib/robots.mjs');
-    robotsMock.isAllowed = mock.fn(() => false);
+    _robotsIsAllowed = () => false;
     try {
       await assert.rejects(
         () => runScrape('https://example.com/private', 'light', 'markdown', { checkRobots: true }),
         /Blocked by robots\.txt/,
       );
     } finally {
-      robotsMock.isAllowed = mock.fn(() => true);
+      _robotsIsAllowed = () => true;
     }
   });
 
   it('allows URL permitted by robots.txt', async () => {
     if (!hasMockModule) return;
     _resetAll();
-    const robotsMock = await import('../lib/robots.mjs');
-    robotsMock.isAllowed = mock.fn(() => true);
+    _robotsIsAllowed = () => true;
     const result = await runScrape('https://example.com/public', 'light', 'markdown', {
       checkRobots: true,
     });
@@ -543,15 +569,14 @@ describe('runScrape checkRobots', () => {
   it('skips robots check when checkRobots is false', async () => {
     if (!hasMockModule) return;
     _resetAll();
-    const robotsMock = await import('../lib/robots.mjs');
-    const prevIsAllowed = robotsMock.isAllowed;
-    robotsMock.isAllowed = mock.fn(() => false);
+    const prevIsAllowed = _robotsIsAllowed;
+    _robotsIsAllowed = () => false;
     try {
       // should NOT throw even though robots disallows — checkRobots is false
       const result = await runScrape('https://example.com/private', 'light', 'markdown');
       assert.ok(result);
     } finally {
-      robotsMock.isAllowed = prevIsAllowed;
+      _robotsIsAllowed = prevIsAllowed;
     }
   });
 });

@@ -72,39 +72,25 @@ const CENSUS_SKIP = new Set([
 // guard, honest number — a count that is merely `> 0` would pass while covering
 // 1 site in 62, and vacuity is the exact failure this campaign is named for.
 //
-// These 62 are REVIEWED AND RETAINED, not blessed. Task 2's Verify 5 left the
-// non-ssrf mocks hand-written on purpose, and several of them are partial by
-// construction — metrics-crawl.test.mjs supplies 2 of metrics.mjs's exports.
-// So the invariant pinned here is NOT "no hand-written mock exists"; it is
-// "no project-module mock exists beyond the 62 already reviewed, and none of
-// them moves between files without this pin saying so". A 63rd site, a new
-// file, or a deletion all go RED. The factory sites are additionally proven
-// complete below, which is the property the retained 62 do not have.
-const EXPECTED_HANDWRITTEN_FILES = [
-  'tests/browser-admission.test.mjs',
-  'tests/browser-error-handling.test.mjs',
-  'tests/browser-pool.test.mjs',
-  'tests/browser.test.mjs',
-  'tests/cli-offline.test.mjs',
-  'tests/crawl-streaming.test.mjs',
-  'tests/engine.test.mjs',
-  'tests/mcp-happy.test.mjs',
-  'tests/metrics-crawl.test.mjs',
-  'tests/scrape-dispatch.test.mjs',
-  'tests/scrape.test.mjs',
-  'tests/serve-handlers.test.mjs',
-  'tests/serve.test.mjs',
-];
+// Task 39 (2026-09-29) migrated the last 59, so the family is now EMPTY. The
+// invariant is therefore finally the strong form: `deepEqual(..., [])` still
+// fails on the FIRST hand-written project-module mock written anywhere in the
+// suite — a stronger trip than a 13-entry allowlist, which only noticed new
+// NAMES in known files and would have accepted a 14th file outright had the
+// list been relaxed instead of re-measured. The `CENSUS.factory > 0` guard
+// below is what keeps that empty list from passing vacuously: a census that
+// stopped seeing mockLib sites at all would report zero hand-written mocks
+// because it was blind, not because the suite is clean.
+const EXPECTED_HANDWRITTEN_FILES = [];
 
-// 25 project-module call sites, re-measured at Task 44 (2026-09-29) — the
-// figure was 22 until mcp-happy.test.mjs's three sibling mocks (extract, crawl,
-// robots) were converted off their narrow hand-written surfaces. The delta is
-// exactly those three, which is what this pin is for: a count that does not
-// move when a call site is added is a count that has stopped measuring. The
-// `node:path` passthrough in module-mock-negative.test.mjs is a call site but
-// not a project surface, so it is not one of these; measured separately in
-// test 2.
-const EXPECTED_FACTORY = 25;
+// 81 project-module call sites, re-measured at Task 39 (2026-09-29). The figure
+// was 25 after Task 44; Task 39 converted the last 59 hand-written surfaces, so
+// the family total moved 25 → 81 in one step. The delta is what this pin is for:
+// a count that does not move when call sites are added is a count that has
+// stopped measuring. The `node:path` passthrough in module-mock-negative.test.mjs
+// is a call site but not a project surface, so it is not one of these; measured
+// separately in test 2.
+const EXPECTED_FACTORY = 81;
 
 /**
  * Strip comments and blank template-literal bodies.
@@ -218,7 +204,7 @@ function census() {
 
 const CENSUS = census();
 
-test('the hand-written family is exactly the reviewed 62, in the reviewed files', () => {
+test('the hand-written family is empty', () => {
   // why: a hand-written project-module mock is the only construct that can
   // produce a partial surface, and its failure lands in a transitive importer
   // that names no mock — so the guard is "the set does not grow or move", not
@@ -252,22 +238,49 @@ test('the census is not vacuous: it sees the whole family, exactly', () => {
   );
   assert.equal(
     CENSUS.handWritten,
-    59,
-    // 62 at Task 3, less the 3 migrated at Task 44. Read together with
-    // EXPECTED_FACTORY (22 -> 25) this is the migration's own receipt: the same
-    // three sites left the hand-written family and joined the factory, so the
-    // two numbers must move together. A change in one without the other means
-    // a site was added or deleted rather than moved.
-    `hand-written project-module mock.module( sites: measured ${CENSUS.handWritten}, expected 59 ` +
-      '(a site added to a file already in EXPECTED_HANDWRITTEN_FILES lands here)',
+    0,
+    // 62 at Task 3, less 3 migrated at Task 44, less the last 59 at Task 39 —
+    // the family is now empty. Read together with EXPECTED_FACTORY (25 -> 81)
+    // this is the migration's own receipt: the same sites left the hand-written
+    // family and joined the factory, so the two numbers move together. A change
+    // in one without the other means a site was added or deleted, not moved.
+    // Exact-zero is the strong form: the FIRST hand-written project-module mock
+    // written anywhere in the suite lands here, in any file.
+    `hand-written project-module mock.module( sites: measured ${CENSUS.handWritten}, expected 0 ` +
+      '(the family is empty — any site written from here on lands here)',
   );
   assert.deepEqual(
     CENSUS.targets,
-    // crawl/extract/robots joined at Task 44 with errors and ssrf. Each was
-    // added because a hand-written surface there omitted a name the module's
-    // own consumer destructures — the exact partial-surface failure the
-    // factory exists to make impossible.
-    ['crawl.mjs', 'errors.mjs', 'extract.mjs', 'robots.mjs', 'ssrf.mjs'],
+    // crawl/extract/robots joined at Task 44 with errors and ssrf; the other 18
+    // joined at Task 39, which migrated the whole hand-written family onto the
+    // factory. Each was added because a hand-written surface there omitted a
+    // name the module's own consumer destructures — the exact partial-surface
+    // failure the factory exists to make impossible. Re-measured, not relaxed.
+    [
+      'browser-pool.mjs',
+      'browser.mjs',
+      'cache.mjs',
+      'checkpoint.mjs',
+      'config.mjs',
+      'crawl.mjs',
+      'detect.mjs',
+      'engine.mjs',
+      'errors.mjs',
+      'extract.mjs',
+      'fetch.mjs',
+      'format.mjs',
+      'logger.mjs',
+      'metrics.mjs',
+      'proxy.mjs',
+      'quality.mjs',
+      'retry.mjs',
+      'robots.mjs',
+      'scrape.mjs',
+      'serve-helpers.mjs',
+      'ssrf.mjs',
+      'ua.mjs',
+      'waf.mjs',
+    ],
     'the modules mocked through the factory changed — re-measure and re-derive EXPECTED_*',
   );
 });

@@ -6,6 +6,7 @@ import assert from 'node:assert/strict';
 // Mock browser.mjs before importing browser-pool.mjs.
 // Mocks are captured at module import time — do NOT recreate in beforeEach.
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 let _mockLaunchCount = 0;
 const _mockBrowser = {
   close: mock.fn(() => Promise.resolve()),
@@ -19,26 +20,24 @@ const _mockBrowser = {
 
 let createBrowserPool, closeBrowserPool;
 if (hasMockModule) {
-  mock.module('../lib/browser.mjs', {
-    exports: {
-      getAbortSignal: () => ({ aborted: false }),
-      _getEffectiveBaseFlags: () => [],
-      _buildBrowserEngines: () => ({
-        engines: [
-          {
-            name: 'mock-chromium',
-            launch: async () => {
-              _mockLaunchCount++;
-              return _mockBrowser;
-            },
+  await mockLib('browser.mjs', {
+    getAbortSignal: () => ({ aborted: false }),
+    _getEffectiveBaseFlags: () => [],
+    _buildBrowserEngines: () => ({
+      engines: [
+        {
+          name: 'mock-chromium',
+          launch: async () => {
+            _mockLaunchCount++;
+            return _mockBrowser;
           },
-        ],
-        isFirefox: false,
-      }),
-      _trackBrowser: () => {},
-      _untrackBrowser: () => {},
-      CHROMIUM_COMMON_FLAGS: [],
-    },
+        },
+      ],
+      isFirefox: false,
+    }),
+    _trackBrowser: () => {},
+    _untrackBrowser: () => {},
+    CHROMIUM_COMMON_FLAGS: [],
   });
 
   {

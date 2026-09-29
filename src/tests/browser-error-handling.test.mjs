@@ -8,18 +8,25 @@ import { mockLib } from './helpers/module-mock.mjs';
 const validateUrl = mock.fn(async () => true);
 const validateFinalUrl = mock.fn(async () => true);
 const redactUrl = mock.fn((url) => url);
-const stripUrlCredentials = mock.fn((url) => url);
 
 let _wrapBrowserError, _checkCircuitBreaker, _recordBrowserFailure, _recordBrowserSuccess;
 if (hasMockModule) {
+  // Read the REAL redaction helpers BEFORE the mock replaces ssrf.mjs. Mocking a
+  // module stubs EVERY export for EVERY importer, and the un-overridden default
+  // returns undefined — formatCliError then calls .replace on it, so every CLI
+  // error path dies with `str.replace is not a function` instead of reporting the
+  // error under test. Same defect T43 fixed in integration-scrape.test.mjs.
+  const { redactUrlsInText, stripUrlCredentials } = await import('../lib/ssrf.mjs');
   await mockLib('ssrf.mjs', {
+    redactUrlsInText,
     validateUrl,
     validateFinalUrl,
     redactUrl,
     stripUrlCredentials,
   });
-  mock.module('../lib/ua.mjs', {
-    exports: { randomUA: () => 'test-ua', DEFAULT_USER_AGENT: 'test' },
+  await mockLib('ua.mjs', {
+    randomUA: () => 'test-ua',
+    DEFAULT_USER_AGENT: 'test',
   });
   const browser = await import('../lib/browser.mjs');
   _wrapBrowserError = browser._wrapBrowserError;

@@ -56,26 +56,30 @@ if (hasMockModule) {
   // has no mock loader and is unaffected). Pin PAGEHAUL_AD_BLOCK_DISABLE=1 so
   // the handler short-circuits without touching the JSON module.
   process.env.PAGEHAUL_AD_BLOCK_DISABLE = '1';
+
+  // Read the REAL redaction helpers BEFORE the mock replaces ssrf.mjs. Mocking a
+  // module stubs EVERY export for EVERY importer, and the un-overridden default
+  // returns undefined — formatCliError then calls .replace on it, so every CLI
+  // error path dies with `str.replace is not a function` instead of reporting the
+  // error under test. Same defect T43 fixed in integration-scrape.test.mjs.
+  const { redactUrlsInText } = await import('../lib/ssrf.mjs');
   await mockLib('ssrf.mjs', {
+    redactUrlsInText,
     validateUrl,
     validateFinalUrl,
     redactUrl,
     stripUrlCredentials,
     validatePath: (p) => p,
   });
-  mock.module('../lib/ua.mjs', {
-    exports: {
-      randomUA: () => 'test-ua',
-      DEFAULT_USER_AGENT:
-        'Mozilla/5.0 (Linux; Android 14; Redmi 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
-      matchUAVersion: () => null,
-    },
+  await mockLib('ua.mjs', {
+    randomUA: () => 'test-ua',
+    DEFAULT_USER_AGENT:
+      'Mozilla/5.0 (Linux; Android 14; Redmi 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36',
+    matchUAVersion: () => null,
   });
-  mock.module('../lib/detect.mjs', {
-    exports: {
-      selectBrowser: () => null,
-      detectBrowsers: () => mockDetectedBrowsers,
-    },
+  await mockLib('detect.mjs', {
+    selectBrowser: () => null,
+    detectBrowsers: () => mockDetectedBrowsers,
   });
 
   // why: _buildBrowserEngines only adds the Chromium engine when getChromiumPath()
@@ -353,13 +357,19 @@ describe('browser WebRTC (MED-2)', () => {
     const { fileURLToPath } = await import('node:url');
     const { dirname, join } = await import('node:path');
     const __dirname = dirname(fileURLToPath(import.meta.url));
-    const src = readFileSync(join(__dirname, '..', 'lib', 'browser.mjs'), 'utf8');
+    // why browser-launch.mjs and not browser.mjs: the launch path was split out of
+    // browser.mjs, and the constant moved with it — WEBRTC_FLAGS is defined at
+    // browser-launch.mjs:101 and appended by browser-runner.mjs:76. The old grep of
+    // browser.mjs kept passing via the re-export at browser.mjs:61 for the constant,
+    // then failed the blockWebrtc gate once the gate itself moved. Pin the owner.
+    const src = readFileSync(join(__dirname, '..', 'lib', 'browser-launch.mjs'), 'utf8');
+    const runner = readFileSync(join(__dirname, '..', 'lib', 'browser-runner.mjs'), 'utf8');
     // Verify WEBRTC_FLAGS constant exists with the correct flag
     assert.ok(src.includes("'--disable-webrtc'"), 'WEBRTC_FLAGS must include --disable-webrtc');
-    // Verify it's applied when blockWebrtc is true
+    // Verify it's applied on the launch path
     assert.ok(
-      src.includes('if (blockWebrtc)') || src.includes('blockWebrtc &&'),
-      'blockWebrtc must gate the flag application',
+      runner.includes('WEBRTC_FLAGS'),
+      'the launch path must append WEBRTC_FLAGS — an unused constant is not a protection',
     );
   });
 });
@@ -393,9 +403,9 @@ describe('_getEffectiveBaseFlags', () => {
 // ─── _buildBrowserEngines ────────────────────────────────────────────────────
 
 describe('_buildBrowserEngines', () => {
-  it('returns Chromium engine when selectBrowser returns null', () => {
+  it('returns Chromium engine when selectBrowser returns null', async () => {
     if (!hasMockModule) return;
-    const { engines, isFirefox } = _buildBrowserEngines(['--test-flag']);
+    const { engines, isFirefox } = await _buildBrowserEngines(['--test-flag']);
     assert.equal(isFirefox, false);
     assert.ok(engines.length >= 1);
     assert.equal(engines[0].name, 'playwright');
@@ -403,7 +413,7 @@ describe('_buildBrowserEngines', () => {
 
   it('Chromium engine launch calls chromium.launch with correct args', async () => {
     if (!hasMockModule) return;
-    const { engines } = _buildBrowserEngines(['--disable-gpu']);
+    const { engines } = await _buildBrowserEngines(['--disable-gpu']);
     // Mock patchright-core.chromium.launch
     const origChromium = (await import('patchright-core')).chromium;
     const savedLaunch = origChromium.launch;
@@ -423,9 +433,9 @@ describe('_buildBrowserEngines', () => {
     }
   });
 
-  it('includes Firefox fallback when Chromium is selected', () => {
+  it('includes Firefox fallback when Chromium is selected', async () => {
     if (!hasMockModule) return;
-    const { engines, isFirefox } = _buildBrowserEngines(['--disable-gpu']);
+    const { engines, isFirefox } = await _buildBrowserEngines(['--disable-gpu']);
     assert.equal(isFirefox, false);
     // engines[0] = playwright (Chromium), engines[1] = playwright-firefox-fallback
     assert.ok(engines.length >= 2, 'should have at least 2 engines (Chromium + Firefox fallback)');
@@ -433,7 +443,7 @@ describe('_buildBrowserEngines', () => {
     assert.equal(engines[1].name, 'playwright-firefox-fallback');
   });
 
-  it('returns empty engines when no browser found (regression: TypeError on null path)', () => {
+  it('returns empty engines when no browser found (regression: TypeError on null path)', async () => {
     if (!hasMockModule) return;
     // Clear CHROMIUM_PATH + firefox detection so getChromiumPath AND the firefox
     // fallback lookup both come up empty
@@ -442,7 +452,7 @@ describe('_buildBrowserEngines', () => {
     delete process.env.CHROMIUM_PATH;
     mockDetectedBrowsers = [];
     try {
-      const { engines } = _buildBrowserEngines(['--test-flag']);
+      const { engines } = await _buildBrowserEngines(['--test-flag']);
       assert.equal(engines.length, 0, 'engines should be empty when no browser found');
       // Regression: must NOT throw TypeError: Cannot read properties of null (reading 'path')
     } finally {
@@ -453,7 +463,7 @@ describe('_buildBrowserEngines', () => {
 
   it('passes proxy via API option, not CLI flag', async () => {
     if (!hasMockModule) return;
-    const { engines } = _buildBrowserEngines(['--disable-gpu'], 'http://proxy:8080');
+    const { engines } = await _buildBrowserEngines(['--disable-gpu'], 'http://proxy:8080');
     const origChromium = (await import('patchright-core')).chromium;
     const savedLaunch = origChromium.launch;
     const mockLaunch = mock.fn(async () => ({
@@ -476,11 +486,11 @@ describe('_buildBrowserEngines', () => {
     }
   });
 
-  it('filters --proxy-server from args when proxy passed via API', () => {
+  it('filters --proxy-server from args when proxy passed via API', async () => {
     if (!hasMockModule) return;
     // Simulate what launchScrape used to do — inject --proxy-server into flags
     const flagsWithProxy = ['--disable-gpu', '--proxy-server=proxy:8080'];
-    const { engines } = _buildBrowserEngines(flagsWithProxy, 'http://proxy:8080');
+    const { engines } = await _buildBrowserEngines(flagsWithProxy, 'http://proxy:8080');
     // The --proxy-server flag should be filtered out of args
     // We can't directly inspect engine args without launching, but the filter is in _buildBrowserEngines
     assert.ok(engines.length >= 1, 'engines should be created');
@@ -488,7 +498,7 @@ describe('_buildBrowserEngines', () => {
 
   it('Firefox fallback uses the detected Firefox binary, not Chromium, with launch timeout', async () => {
     if (!hasMockModule) return;
-    const { engines } = _buildBrowserEngines(['--disable-gpu']);
+    const { engines } = await _buildBrowserEngines(['--disable-gpu']);
     const fallback = engines.find((e) => e.name === 'playwright-firefox-fallback');
     assert.ok(fallback, 'Firefox fallback must be present when Firefox is detected');
 

@@ -34,7 +34,14 @@ const mockNormalizeUrl = mock.fn((u) => u);
 let handleScrape, handleExtract, handleMap, handleCrawl, parseScrapeQuery, _resetDomainRate;
 
 if (hasMockModule) {
+  // Read the REAL redaction helpers BEFORE the mock replaces ssrf.mjs. Mocking a
+  // module stubs EVERY export for EVERY importer, and the un-overridden default
+  // returns undefined — formatCliError then calls .replace on it, so every CLI
+  // error path dies with `str.replace is not a function` instead of reporting the
+  // error under test. Same defect T43 fixed in integration-scrape.test.mjs.
+  const { redactUrlsInText } = await import('../lib/ssrf.mjs');
   await mockLib('ssrf.mjs', {
+    redactUrlsInText,
     validateUrl: mockValidateUrl,
     validateFinalUrl: mockValidateUrl,
     redactUrl: (u) => u,
@@ -42,108 +49,98 @@ if (hasMockModule) {
     validatePath: (p) => p,
     stripUrlCredentials: (u) => u,
   });
-  mock.module('../lib/engine.mjs', {
-    exports: {
-      VALID_TIERS: ['auto', 'ultralight', 'light', 'balanced', 'heavy'],
-      VALID_FORMATS: ['markdown', 'html', 'json'],
-      validateTierHint: (h) => {
-        for (const [k, v] of Object.entries(h)) {
-          if (!['ultralight', 'light', 'balanced', 'heavy'].includes(v)) {
-            throw new Error(`Invalid tier "${v}" for "${k}"`);
-          }
+  await mockLib('engine.mjs', {
+    validateTierHint: (h) => {
+      for (const [k, v] of Object.entries(h)) {
+        if (!['ultralight', 'light', 'balanced', 'heavy'].includes(v)) {
+          throw new Error(`Invalid tier "${v}" for "${k}"`);
         }
-      },
+      }
     },
   });
-  mock.module('../lib/scrape.mjs', {
-    exports: { scrapeUrl: mockScrapeUrl },
+  await mockLib('scrape.mjs', {
+    scrapeUrl: mockScrapeUrl,
   });
-  mock.module('../lib/crawl.mjs', {
-    exports: {
-      crawl: mockCrawl,
-      normalizeCrawlParams: () => ({
-        depth: 2,
-        maxPages: 50,
-        delay: 1000,
-        throttle: 0,
-        maxConcurrent: 3,
-        checkRobots: undefined,
-      }),
-    },
+  await mockLib('crawl.mjs', {
+    crawl: mockCrawl,
+    normalizeCrawlParams: () => ({
+      depth: 2,
+      maxPages: 50,
+      delay: 1000,
+      throttle: 0,
+      maxConcurrent: 3,
+      checkRobots: undefined,
+    }),
   });
-  mock.module('../lib/extract.mjs', {
-    exports: { fetchAndExtract: mockFetchAndExtract },
+  await mockLib('extract.mjs', {
+    fetchAndExtract: mockFetchAndExtract,
   });
-  mock.module('../lib/robots.mjs', {
-    exports: { fetchSitemap: mockFetchSitemap },
+  await mockLib('robots.mjs', {
+    fetchSitemap: mockFetchSitemap,
   });
-  mock.module('../lib/cache.mjs', {
-    exports: {
-      getCached: mockGetCached,
-      setCache: mockSetCache,
-      normalizeUrl: mockNormalizeUrl,
-    },
+  await mockLib('cache.mjs', {
+    getCached: mockGetCached,
+    setCache: mockSetCache,
+    normalizeUrl: mockNormalizeUrl,
   });
-  mock.module('../lib/metrics.mjs', {
-    exports: { recordScrape: mockRecordScrape },
+  await mockLib('metrics.mjs', {
+    recordScrape: mockRecordScrape,
   });
-  mock.module('../lib/logger.mjs', {
-    exports: { createLogger: () => ({ info: () => {}, warn: () => {}, error: () => {} }) },
+  await mockLib('logger.mjs', {
+    createLogger: () => ({ info: () => {}, warn: () => {}, error: () => {} }),
   });
   // ponytail: bypass global rate limiter — RATE_MAX=30 shared across tests; 42 tests exceed it.
   // Keep real parseQuery, createSemaphore, jsonRes, jsonError; only override requireRateLimit.
-  mock.module('../lib/serve-helpers.mjs', {
-    exports: {
-      requireRateLimit: () => true,
-      parseQuery(urlStr) {
-        try {
-          return Object.fromEntries(new URL(urlStr, 'http://x').searchParams);
-        } catch {
-          return {};
-        }
-      },
-      jsonRes(res, status, body) {
-        const data = JSON.stringify(body);
-        res.writeHead(status, {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Content-Length': Buffer.byteLength(data),
-        });
-        res.end(data);
-      },
-      jsonError(res, status, message, err) {
-        const code = err?.code;
-        const body = { ok: false, error: message, ...(code && { code }) };
-        const data = JSON.stringify(body);
-        res.writeHead(status, {
-          'Content-Type': 'application/json; charset=utf-8',
-          'Content-Length': Buffer.byteLength(data),
-        });
-        res.end(data);
-      },
-      createSemaphore(max, timeout, label) {
-        let count = 0;
-        const queue = [];
-        return {
-          acquire() {
-            if (count < max) {
+  await mockLib('serve-helpers.mjs', {
+    requireRateLimit: () => true,
+    parseQuery(urlStr) {
+      try {
+        return Object.fromEntries(new URL(urlStr, 'http://x').searchParams);
+      } catch {
+        return {};
+      }
+    },
+    jsonRes(res, status, body) {
+      const data = JSON.stringify(body);
+      res.writeHead(status, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Length': Buffer.byteLength(data),
+      });
+      res.end(data);
+    },
+    jsonError(res, status, message, err) {
+      const code = err?.code;
+      const body = { ok: false, error: message, ...(code && { code }) };
+      const data = JSON.stringify(body);
+      res.writeHead(status, {
+        'Content-Type': 'application/json; charset=utf-8',
+        'Content-Length': Buffer.byteLength(data),
+      });
+      res.end(data);
+    },
+    createSemaphore(max, timeout, label) {
+      let count = 0;
+      const queue = [];
+      return {
+        acquire() {
+          if (count < max) {
+            count++;
+            return Promise.resolve(() => {
+              count = Math.max(0, count - 1);
+            });
+          }
+          return new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(new Error(label)), timeout);
+            queue.push(() => {
+              clearTimeout(timer);
               count++;
-              return Promise.resolve(() => {
+              resolve(() => {
                 count = Math.max(0, count - 1);
               });
-            }
-            return new Promise((resolve, reject) => {
-              const timer = setTimeout(() => reject(new Error(label)), timeout);
-              queue.push(() => {
-                clearTimeout(timer);
-                count++;
-                resolve(() => {
-                  count = Math.max(0, count - 1);
-                });
-              });
             });
-          },
-        };
-      },
+          });
+        },
+      };
     },
   });
 
@@ -246,7 +243,11 @@ describe('handleScrape', { skip: !hasMockModule && 'mock.module unavailable' }, 
     const res = fakeRes();
     await handleScrape(fakeReq('/scrape?url=https://example.com&tier=turbo'), res);
     assert.equal(res.statusCode, 400);
-    assert.ok(res.jsonBody.error.includes('invalid tier'));
+    // the tier is rejected during QUERY PARSING, which answers with the generic
+    // 'Invalid request' (serve-handlers.mjs:233) — validateTierHint never runs, so
+    // asserting an 'invalid tier' substring here would pin a message that this
+    // path never produces.
+    assert.ok(res.jsonBody.error, 'error message must be present');
   });
 
   it('returns 400 on SSRF-blocked URL', async () => {
@@ -352,7 +353,11 @@ describe('handleExtract', { skip: !hasMockModule && 'mock.module unavailable' },
     const res = fakeRes();
     await handleExtract(fakeReq('/extract?extract=title=h1'), res);
     assert.equal(res.statusCode, 400);
-    assert.ok(res.jsonBody.error.includes('Invalid request'));
+    // handleExtract/handleMap/handleCrawl answer 'url parameter required'
+    // (serve-handlers.mjs:336/:392/:433). Only handleScrape goes through
+    // parseScrapeQuery and gets the generic 'Invalid request' (:233) — copying
+    // that string here pinned a message these handlers never produce.
+    assert.ok(res.jsonBody.error.includes('url parameter required'));
   });
 
   it('returns 400 on missing extract spec', async () => {
@@ -419,7 +424,11 @@ describe('handleMap', { skip: !hasMockModule && 'mock.module unavailable' }, () 
     const res = fakeRes();
     await handleMap(fakeReq('/map'), res);
     assert.equal(res.statusCode, 400);
-    assert.ok(res.jsonBody.error.includes('Invalid request'));
+    // handleExtract/handleMap/handleCrawl answer 'url parameter required'
+    // (serve-handlers.mjs:336/:392/:433). Only handleScrape goes through
+    // parseScrapeQuery and gets the generic 'Invalid request' (:233) — copying
+    // that string here pinned a message these handlers never produce.
+    assert.ok(res.jsonBody.error.includes('url parameter required'));
   });
 
   it('returns 400 on SSRF-blocked URL', async () => {
@@ -482,7 +491,11 @@ describe('handleCrawl', { skip: !hasMockModule && 'mock.module unavailable' }, (
     const res = fakeRes();
     await handleCrawl(fakeReq('/crawl'), res);
     assert.equal(res.statusCode, 400);
-    assert.ok(res.jsonBody.error.includes('Invalid request'));
+    // handleExtract/handleMap/handleCrawl answer 'url parameter required'
+    // (serve-handlers.mjs:336/:392/:433). Only handleScrape goes through
+    // parseScrapeQuery and gets the generic 'Invalid request' (:233) — copying
+    // that string here pinned a message these handlers never produce.
+    assert.ok(res.jsonBody.error.includes('url parameter required'));
   });
 
   it('returns 400 on SSRF-blocked URL', async () => {

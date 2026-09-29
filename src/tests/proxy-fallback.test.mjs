@@ -33,7 +33,10 @@ if (hasMockModule) {
   });
 
   {
-    fetchUltraLight = await import('../lib/fetch.mjs');
+    // the function, not the namespace — same defect as crawl-edge.test.mjs: this
+    // binding was called as `fetchUltraLight(...)`, so 10 of 11 tests died with
+    // "fetchUltraLight is not a function" instead of testing the proxy fallback.
+    fetchUltraLight = (await import('../lib/fetch.mjs')).fetchUltraLight;
   }
 }
 

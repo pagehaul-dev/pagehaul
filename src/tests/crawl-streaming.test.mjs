@@ -4,6 +4,10 @@ import assert from 'node:assert/strict';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 import { mockLib } from './helpers/module-mock.mjs';
 
+// Swappable crawl implementation. The mock below delegates to it, so a test
+// assigns here instead of re-registering the module.
+let _crawlImpl = async function* () {};
+
 // why: mock dependencies BEFORE importing serve-handlers.mjs
 const validateUrl = mock.fn(async () => true);
 const redactUrl = mock.fn((url) => url);
@@ -18,7 +22,14 @@ const normalizeCrawlParams = mock.fn((q) => ({
 }));
 
 if (hasMockModule) {
+  // Read the REAL redaction helpers BEFORE the mock replaces ssrf.mjs. Mocking a
+  // module stubs EVERY export for EVERY importer, and the un-overridden default
+  // returns undefined — formatCliError then calls .replace on it, so every CLI
+  // error path dies with `str.replace is not a function` instead of reporting the
+  // error under test. Same defect T43 fixed in integration-scrape.test.mjs.
+  const { redactUrlsInText } = await import('../lib/ssrf.mjs');
   await mockLib('ssrf.mjs', {
+    redactUrlsInText,
     validateUrl,
     redactUrl,
     ssrfBlockedError,
@@ -27,19 +38,21 @@ if (hasMockModule) {
     stripUrlCredentials: mock.fn((u) => u),
     dnsGetAddresses: mock.fn(() => null),
   });
-  mock.module('../lib/crawl.mjs', {
-    exports: { normalizeCrawlParams, crawl: null }, // crawl set per-test
+  // ONE registration, and `crawl` delegates to a binding the tests reassign.
+  // This file used to re-register crawl.mjs inside every test to vary the
+  // generator. A module may be mocked only once per process: the re-registration
+  // threw ERR_INVALID_STATE and was swallowed, so all four tests ran against the
+  // top-level `crawl: null` — they never exercised the generators they defined.
+  await mockLib('crawl.mjs', {
+    normalizeCrawlParams,
+    crawl: (...args) => _crawlImpl(...args),
   });
-  mock.module('../lib/serve-helpers.mjs', {
-    exports: {
-      createSemaphore: mock.fn(() => ({ acquire: async () => () => {}, release: () => {} })),
-      jsonRes: mock.fn(),
-      parseQuery: mock.fn((url) =>
-        Object.fromEntries(new URL(url, 'http://localhost').searchParams),
-      ),
-      requireRateLimit: mock.fn(() => true),
-      recordScrape: mock.fn(),
-    },
+  await mockLib('serve-helpers.mjs', {
+    createSemaphore: mock.fn(() => ({ acquire: async () => () => {}, release: () => {} })),
+    jsonRes: mock.fn(),
+    parseQuery: mock.fn((url) => Object.fromEntries(new URL(url, 'http://localhost').searchParams)),
+    requireRateLimit: mock.fn(() => true),
+    recordScrape: mock.fn(),
   });
   await import('../lib/serve-handlers.mjs');
   // ponytail: serve-handlers imported for side-effect mock registration
@@ -68,15 +81,15 @@ describe(
   () => {
     it('writes valid NDJSON lines per page', async () => {
       // override crawl to yield results
-      const crawlMock = mock.fn(async function* () {
+      // Plain async generator, NOT mock.fn: mock.fn's wrapper returns a Promise, and
+      // `for await (const r of crawl(...))` over a Promise throws — which the
+      // handler catches and reports as `[object Promise]`. No test asserts on
+      // crawlMock's call count, so the tracking bought nothing.
+      const crawlMock = async function* () {
         yield { url: 'https://example.com/a', title: 'Page A', content: 'hello a' };
         yield { url: 'https://example.com/b', title: 'Page B', content: 'hello b' };
-      });
-      // re-mock crawl.mjs with crawl function
-      mock.module('../lib/crawl.mjs', {
-        exports: { normalizeCrawlParams, crawl: crawlMock },
-      });
-      // re-import to pick up new mock
+      };
+      _crawlImpl = crawlMock;
       const mod = await import('../lib/serve-handlers.mjs');
       const handler = mod.handleCrawl;
 
@@ -85,7 +98,10 @@ describe(
       await handler(req, res);
 
       assert.equal(res.writeHead.mock.calls.length, 1);
-      assert.equal(res.writeHead.mock.calls[0][1]['Content-Type'], 'application/x-ndjson');
+      assert.equal(
+        res.writeHead.mock.calls[0].arguments[1]['Content-Type'],
+        'application/x-ndjson',
+      );
 
       const lines = res._flushed().trim().split('\n');
       assert.equal(lines.length, 2);
@@ -97,14 +113,16 @@ describe(
     });
 
     it('respects maxPages limit', async () => {
-      const crawlMock = mock.fn(async function* () {
+      // Plain async generator, NOT mock.fn: mock.fn's wrapper returns a Promise, and
+      // `for await (const r of crawl(...))` over a Promise throws — which the
+      // handler catches and reports as `[object Promise]`. No test asserts on
+      // crawlMock's call count, so the tracking bought nothing.
+      const crawlMock = async function* () {
         for (let i = 0; i < 10; i++) {
           yield { url: `https://example.com/${i}`, title: `P${i}`, content: `c${i}` };
         }
-      });
-      mock.module('../lib/crawl.mjs', {
-        exports: { normalizeCrawlParams, crawl: crawlMock },
-      });
+      };
+      _crawlImpl = crawlMock;
       const mod = await import('../lib/serve-handlers.mjs');
       const handler = mod.handleCrawl;
 
@@ -119,12 +137,14 @@ describe(
 
     it('handles empty crawl results', async () => {
       // ponytail: empty async generator — yield nothing, return immediately
-      const crawlMock = mock.fn(async function* () {
+      // Plain async generator, NOT mock.fn: mock.fn's wrapper returns a Promise, and
+      // `for await (const r of crawl(...))` over a Promise throws — which the
+      // handler catches and reports as `[object Promise]`. No test asserts on
+      // crawlMock's call count, so the tracking bought nothing.
+      const crawlMock = async function* () {
         yield* [];
-      });
-      mock.module('../lib/crawl.mjs', {
-        exports: { normalizeCrawlParams, crawl: crawlMock },
-      });
+      };
+      _crawlImpl = crawlMock;
       const mod = await import('../lib/serve-handlers.mjs');
       const handler = mod.handleCrawl;
 
@@ -138,13 +158,15 @@ describe(
     });
 
     it('handles crawl error gracefully', async () => {
-      const crawlMock = mock.fn(async function* () {
+      // Plain async generator, NOT mock.fn: mock.fn's wrapper returns a Promise, and
+      // `for await (const r of crawl(...))` over a Promise throws — which the
+      // handler catches and reports as `[object Promise]`. No test asserts on
+      // crawlMock's call count, so the tracking bought nothing.
+      const crawlMock = async function* () {
         yield { url: 'https://example.com/ok', title: 'OK', content: 'ok' };
         throw new Error('network failure');
-      });
-      mock.module('../lib/crawl.mjs', {
-        exports: { normalizeCrawlParams, crawl: crawlMock },
-      });
+      };
+      _crawlImpl = crawlMock;
       const mod = await import('../lib/serve-handlers.mjs');
       const handler = mod.handleCrawl;
 

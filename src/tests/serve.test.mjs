@@ -42,63 +42,68 @@ let parseScrapeQuery = () => ({}),
   _setAuthRequired = () => {};
 /* eslint-enable prefer-const */
 if (hasMockModule) {
+  // Read the REAL redaction helpers BEFORE the mock replaces ssrf.mjs. Mocking a
+  // module stubs EVERY export for EVERY importer, and the un-overridden default
+  // returns undefined — formatCliError then calls .replace on it, so every CLI
+  // error path dies with `str.replace is not a function` instead of reporting the
+  // error under test. Same defect T43 fixed in integration-scrape.test.mjs.
+  const { redactUrlsInText, stripUrlCredentials } = await import('../lib/ssrf.mjs');
   await mockLib('ssrf.mjs', {
+    redactUrlsInText,
+    stripUrlCredentials,
     validateUrl: _mockValidateUrl,
     validateFinalUrl: _mockValidateUrl,
     redactUrl: (u) => u,
     ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
   });
-  mock.module('../lib/engine.mjs', {
-    exports: {
-      TIER_FETCH: {
-        ultralight: _mockFetchUltralight,
-        light: _mockFetchLight,
-        balanced: _mockFetchBalanced,
-        heavy: _mockFetchHeavy,
-      },
-      autoEscalate: _mockAutoEscalate,
-      TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'],
-      VALID_TIERS: ['ultralight', 'light', 'balanced', 'heavy', 'auto'],
-      VALID_FORMATS: ['markdown', 'html', 'json'],
-      getRetryCount: (tier) => (tier === 'ultralight' || tier === 'light' ? 2 : 1),
-      validateTierHint: (hint) => {
-        for (const [domain, tier] of Object.entries(hint)) {
-          if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {
-            throw new Error(
-              `Invalid tier "${tier}" for domain "${domain}" — valid: ultralight, light, balanced, heavy`,
-            );
-          }
+  await mockLib('engine.mjs', {
+    TIER_FETCH: {
+      ultralight: _mockFetchUltralight,
+      light: _mockFetchLight,
+      balanced: _mockFetchBalanced,
+      heavy: _mockFetchHeavy,
+    },
+    autoEscalate: _mockAutoEscalate,
+    getRetryCount: (tier) => (tier === 'ultralight' || tier === 'light' ? 2 : 1),
+    validateTierHint: (hint) => {
+      for (const [domain, tier] of Object.entries(hint)) {
+        if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {
+          throw new Error(
+            `Invalid tier "${tier}" for domain "${domain}" — valid: ultralight, light, balanced, heavy`,
+          );
         }
-      },
+      }
     },
   });
-  mock.module('../lib/retry.mjs', {
-    exports: { withRetry: _mockWithRetry, rateLimit: mock.fn(async () => {}) },
+  await mockLib('retry.mjs', {
+    withRetry: _mockWithRetry,
+    rateLimit: mock.fn(async () => {}),
   });
-  mock.module('../lib/format.mjs', {
-    exports: { formatOutput: _mockFormatOutput },
+  await mockLib('format.mjs', {
+    formatOutput: _mockFormatOutput,
   });
-  mock.module('../lib/cache.mjs', {
-    exports: { getCached: () => null, setCache: () => {}, normalizeUrl: (u) => u },
+  await mockLib('cache.mjs', {
+    getCached: () => null,
+    setCache: () => {},
+    normalizeUrl: (u) => u,
   });
-  mock.module('../lib/robots.mjs', {
-    exports: { fetchSitemap: _mockFetchSitemap },
+  await mockLib('robots.mjs', {
+    fetchSitemap: _mockFetchSitemap,
   });
-  mock.module('../lib/crawl.mjs', {
-    exports: {
-      crawl: _mockCrawl,
-      normalizeCrawlParams: () => ({
-        depth: 2,
-        maxPages: 50,
-        delay: 1000,
-        throttle: 0,
-        maxConcurrent: 3,
-        checkRobots: undefined,
-      }),
-    },
+  await mockLib('crawl.mjs', {
+    crawl: _mockCrawl,
+    normalizeCrawlParams: () => ({
+      depth: 2,
+      maxPages: 50,
+      delay: 1000,
+      throttle: 0,
+      maxConcurrent: 3,
+      checkRobots: undefined,
+    }),
   });
-  mock.module('../lib/checkpoint.mjs', {
-    exports: { createCheckpointPath: () => '/tmp/test.json', hasCheckpoint: () => false },
+  await mockLib('checkpoint.mjs', {
+    createCheckpointPath: () => '/tmp/test.json',
+    hasCheckpoint: () => false,
   });
 
   {

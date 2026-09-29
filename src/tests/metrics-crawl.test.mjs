@@ -2,6 +2,7 @@
 import { describe, it, mock, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 
 function createMockRes() {
   const headers = {};
@@ -48,39 +49,63 @@ describe('handleCrawl metrics', () => {
     return;
   }
 
-  let handleRequest;
+  let handleCrawl;
   let recordScrapeMock;
   let crawlMock;
 
-  // Register mocks BEFORE importing serve.mjs so mock.module can intercept
-  // the static imports in serve.mjs at load time.
-  before(() => {
-    recordScrapeMock = mock.fn();
-    mock.module('../lib/metrics.mjs', {
-      exports: { recordScrape: recordScrapeMock, handleMetricsResponse: mock.fn() },
+  // Register mocks BEFORE importing serve-handlers.mjs so mock.module can
+  // intercept its static imports at load time.
+  before(async () => {
+    // validateUrl is stubbed because the real one does a DNS lookup — this test
+    // asserts on metrics bookkeeping, and a live resolver would make it fail on
+    // a machine with no network rather than on a real defect.
+
+    // Read the REAL redaction helpers BEFORE the mock replaces ssrf.mjs. Mocking a
+    // module stubs EVERY export for EVERY importer, and the un-overridden default
+    // returns undefined — formatCliError then calls .replace on it, so every CLI
+    // error path dies with `str.replace is not a function` instead of reporting the
+    // error under test. Same defect T43 fixed in integration-scrape.test.mjs.
+    const { redactUrlsInText, stripUrlCredentials } = await import('../lib/ssrf.mjs');
+    await mockLib('ssrf.mjs', {
+      redactUrlsInText,
+      stripUrlCredentials,
+      validateUrl: mock.fn(async () => true),
+      validateFinalUrl: mock.fn(async () => true),
+      validateRedirectUrl: mock.fn(async () => true),
+      ssrfBlockedError: mock.fn((u) => `URL blocked by SSRF protection — ${u}`),
     });
 
+    recordScrapeMock = mock.fn();
+    // Derived surface, not a hand-written one: this file supplied 2 of
+    // metrics.mjs's exports, and serve-handlers.mjs imports more, so the
+    // missing names were a load-time SyntaxError — the file could not start,
+    // let alone run.
+    await mockLib('metrics.mjs', { recordScrape: recordScrapeMock });
+
     crawlMock = mock.fn();
-    mock.module('../lib/crawl.mjs', {
-      exports: {
-        normalizeCrawlParams: mock.fn(() => ({
-          depth: 1,
-          maxPages: 10,
-          delay: 0,
-          throttle: 0,
-          maxConcurrent: 3,
-          checkRobots: undefined,
-        })),
-        crawl: crawlMock,
-      },
+    await mockLib('crawl.mjs', {
+      normalizeCrawlParams: mock.fn(() => ({
+        depth: 1,
+        maxPages: 10,
+        delay: 0,
+        throttle: 0,
+        maxConcurrent: 3,
+        checkRobots: undefined,
+      })),
+      crawl: crawlMock,
     });
   });
 
   before(async () => {
     // Dynamic import after mocks are registered so mock.module intercepts
-    // serve.mjs's static imports at load time.
-    const serve = await import('../serve.mjs');
-    handleRequest = serve.handleRequest;
+    // serve-handlers.mjs's static imports at load time.
+    //
+    // why handleCrawl and not serve.mjs: this file used to read
+    // `serve.handleRequest`, which serve.mjs does not export — the load-time
+    // SyntaxError above masked it, so the mistake was invisible for as long as
+    // the mock stayed partial. handleCrawl is the function under test and it is
+    // exported, so no production change is needed to reach it.
+    ({ handleCrawl } = await import('../lib/serve-handlers.mjs'));
   });
 
   it('records ok on successful crawl', async () => {
@@ -91,7 +116,7 @@ describe('handleCrawl metrics', () => {
 
     const req = createMockReq('/crawl?url=https://example.com');
     const res = createMockRes();
-    await handleRequest(req, res);
+    await handleCrawl(req, res);
 
     assert.equal(recordScrapeMock.mock.callCount(), 1);
     assert.equal(recordScrapeMock.mock.calls[0].arguments[0], 'ok');
@@ -106,7 +131,7 @@ describe('handleCrawl metrics', () => {
 
     const req = createMockReq('/crawl?url=https://example.com');
     const res = createMockRes();
-    await handleRequest(req, res);
+    await handleCrawl(req, res);
 
     assert.equal(recordScrapeMock.mock.callCount(), 1);
     assert.equal(recordScrapeMock.mock.calls[0].arguments[0], 'error');
