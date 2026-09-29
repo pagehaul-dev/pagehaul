@@ -7,9 +7,19 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createMockServer, FIXTURES } from './helpers/mock-server.mjs';
-import { validatePath } from '../lib/ssrf.mjs';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 import { mockLib } from './helpers/module-mock.mjs';
+
+// Capture the REAL validatePath BEFORE the mock replaces ssrf.mjs. A static
+// `import { validatePath }` here used to serve this purpose, but static imports
+// are hoisted and evaluated first — so the reference was the real one while
+// every OTHER importer of ssrf.mjs (format.mjs) got the mock, whose un-overridden
+// validatePath is a stub returning `undefined`. That surfaced as
+// `TypeError: u.replace is not a function` in format.mjs's _escapeMarkdownUrl.
+// Reading it explicitly first makes the real function available to BOTH this
+// file and the mock override, which is what the four path-validation tests below
+// actually assert (they require real traversal rejection, not a stub).
+const { validatePath, stripUrlCredentials, redactUrlsInText } = await import('../lib/ssrf.mjs');
 
 // SSRF mock: allow mock server URLs (127.0.0.1) through validation.
 // Without this, the post-fetch SSRF check in fetch.mjs blocks localhost.
@@ -20,6 +30,15 @@ if (hasMockModule) {
     validateRedirectUrl: async () => true,
     redactUrl: (url) => String(url),
     validatePath,
+    // These two are what format.mjs imports (`stripUrlCredentials as
+    // stripCredentials`, `redactUrlsInText`). They are NOT re-validated against
+    // the mock server — they only strip credentials and redact text on already
+    // fetched content — so they must stay REAL. Un-overridden they become stubs
+    // returning undefined, which surfaced as `TypeError: u.replace is not a
+    // function` in format.mjs's _escapeMarkdownUrl. Mocking a module stubs every
+    // export for EVERY importer in the process, not just the one that asked.
+    stripUrlCredentials,
+    redactUrlsInText,
     ssrfBlockedError: (url) => new Error(`SSRF blocked: ${url}`),
     clearDnsCache: () => {},
   });
