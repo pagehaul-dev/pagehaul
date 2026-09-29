@@ -27,13 +27,21 @@ async function _loadDomains() {
 export async function isTrackerDomain(hostname) {
   if (_disabled) return false;
   const set = await _loadDomains();
-  const h = hostname.replace(/^www\./, '');
+  // `h` must be reassigned every iteration, not just indexed. Slicing the
+  // original string while advancing an index derived from the slice never
+  // terminates: `idx` is re-read from the shortened `suffix` but applied to the
+  // untouched `h`, so it converges on a fixed point and never reaches -1.
+  // Every host with 3+ labels that is not itself a list entry, and that does not
+  // hit on its first parent, spins here — `www.example.co.uk` and
+  // `127.0.0.1` included. Called per intercepted request from the browser-tier
+  // SSRF route handler, one such host pins a core and `page.goto` never returns.
+  let h = hostname.replace(/^www\./, '');
   if (set.has(h)) return true;
   let idx = h.indexOf('.');
   while (idx !== -1) {
-    const suffix = h.slice(idx + 1);
-    if (set.has(suffix)) return true;
-    idx = suffix.indexOf('.');
+    h = h.slice(idx + 1);
+    if (set.has(h)) return true;
+    idx = h.indexOf('.');
   }
   return false;
 }
