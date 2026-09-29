@@ -31,25 +31,53 @@ const AGGREGATE_BIN = join(BENCH_DIR, 'aggregate.mjs');
 const MOCK_URLS = join(BENCH_DIR, 'urls.json');
 const TEST_OUT_DIR = join(BENCH_DIR, 'test-distributed-output');
 
-// Helper to run bench with given args
-function runBench(args) {
-  const result = spawnSync('node', [BENCH_BIN, ...args], {
+// Helper to run a benchmark tool with given args.
+//
+// why: one helper, not two. runBench and runAggregate were byte-identical apart
+// from the binary, and both had the same defect — so a fix applied to one and not
+// the other is the sibling-drift shape this project keeps re-learning. The group
+// reap below is load-bearing, not cleanup.
+//
+// why the reap: spawnSync's `timeout` SIGTERMs the DIRECT child and nothing below
+// it. bench.mjs spawns Chromium, and any Chromium still alive at the timeout is
+// reparented to init and keeps burning a core for the rest of the machine's life.
+// The group leadership is load-bearing, not decoration: a leaked bench.mjs from
+// this file was observed at PID 121629 with PGID 120199, so a negative-pid kill
+// aimed at 121629 would have addressed a process group that no longer existed.
+// `detached: true` makes the child a group leader, so the negative pid below
+// reaches the whole tree.
+//
+// Scope limit, recorded so the next reader does not over-trust this: the reap
+// runs inside THIS process. If the test process itself is killed — an outer
+// `timeout` around `npm test`, a cancelled CI job — the reap never runs and the
+// tree leaks regardless. `npm test` must be run to completion, never wrapped.
+//
+// Second limit, measured not assumed: the reap only reaches DESCENDANTS THAT
+// STAY IN THE CHILD'S GROUP. A grandchild that calls setsid/detached puts
+// itself in a new group and survives. Chromium launched by Playwright does not
+// detach, so the reap covers the case this file exists for — but a future
+// launcher that does detach is not covered by it.
+function runTool(bin, args) {
+  const result = spawnSync('node', [bin, ...args], {
     cwd: BENCH_DIR,
     encoding: 'utf8',
     timeout: 120000,
+    detached: true,
   });
+  // Only on the timeout/kill path. On success the child has already exited and
+  // its pid may have been reused, so an unconditional kill could hit a stranger.
+  if (result.signal || result.error) {
+    try {
+      process.kill(-result.pid, 'SIGKILL');
+    } catch {
+      /* group already gone */
+    }
+  }
   return { stdout: result.stdout, stderr: result.stderr, code: result.status };
 }
 
-// Helper to run aggregate with given args
-function runAggregate(args) {
-  const result = spawnSync('node', [AGGREGATE_BIN, ...args], {
-    cwd: BENCH_DIR,
-    encoding: 'utf8',
-    timeout: 120000,
-  });
-  return { stdout: result.stdout, stderr: result.stderr, code: result.status };
-}
+const runBench = (args) => runTool(BENCH_BIN, args);
+const runAggregate = (args) => runTool(AGGREGATE_BIN, args);
 
 // Clean up test output directory
 function cleanup() {
