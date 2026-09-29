@@ -112,6 +112,40 @@ export async function cleanupServiceWorkers(page, session) {
  * @param {Object} [opts] - Options
  * @returns {Promise<{content: string, finalUrl: string}>}
  */
+/**
+ * Build the page-level resource blocker (fast path for blocked resource types).
+ *
+ * why this is exported: the handler was an inline anonymous arrow, so no test
+ * could reach it without re-typing a copy of the body — a pin on a copy is the
+ * "green that does not check" this campaign exists to kill. Exporting the
+ * factory is what lets a pin drive the REAL handler with a fake route object
+ * and no browser.
+ *
+ * Note: the fast path aborts image/media/font/stylesheet but not script. With
+ * the chain fallthrough in place, scripts from internal hosts now reach the
+ * SSRF handler as intended — script was the exploitable resource type.
+ *
+ * @param {string[]} _blockPatterns - Accepted for call-site symmetry with the
+ *   per-pattern routes registered just below; the fast path keys off
+ *   resourceType only, so it does not read this.
+ * @returns {(route: import('playwright-core').Route) => Promise<void>}
+ */
+export function makeResourceBlocker(_blockPatterns) {
+  return (route) => {
+    const type = route.request().resourceType();
+    if (type === 'image' || type === 'media' || type === 'font' || type === 'stylesheet') {
+      return route.abort();
+    }
+    // why: continue() sends the request straight to the network and never
+    // invokes the next matching handler — including the context-level SSRF
+    // interceptor registered by setupSsrfRoute. fallback() defers to it.
+    // Page routes outrank context routes regardless of registration order
+    // (patchright types.d.ts:4054-4056), so reordering the two calls does NOT
+    // fix this; only falling through the chain does.
+    return route.fallback();
+  };
+}
+
 export async function extractFromContext(context, url, opts = {}) {
   const {
     timeout = 25000,
@@ -153,13 +187,7 @@ export async function extractFromContext(context, url, opts = {}) {
 
     // ResourceType fast path before glob patterns
     if (blockPatterns.length > 0) {
-      await page.route('**/*', (route) => {
-        const type = route.request().resourceType();
-        if (type === 'image' || type === 'media' || type === 'font' || type === 'stylesheet') {
-          return route.abort();
-        }
-        return route.continue();
-      });
+      await page.route('**/*', makeResourceBlocker(blockPatterns));
     }
     for (const pattern of blockPatterns) {
       await page.route(pattern, (r) => r.abort());
