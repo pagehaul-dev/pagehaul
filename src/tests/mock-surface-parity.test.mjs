@@ -1,0 +1,314 @@
+// SPDX-License-Identifier: MIT
+/**
+ * The recurrence guard for the partial-mock class.
+ *
+ * WHY THIS IS A PIN AND NOT A NOTE. mock.module REPLACES a module's whole export
+ * surface. A hand-written `mock.module('../lib/x.mjs', { exports: { a, b } })`
+ * that omits `c` does not fail the test that wrote it — it raises a load-time
+ * SyntaxError in some TRANSITIVE importer, at a stack frame that names no mock,
+ * and if that importer is only reached under a flag the suite reports green.
+ * Task 2 removed the 19 files that hit it. Nothing stopped it coming back, and
+ * this project has no consistency check anywhere: the campaign's unifying
+ * finding is that every "green that does not check" defect is two declared
+ * things disagreeing with nothing comparing them.
+ *
+ * WHY A CENSUS PLUS ONE PARITY ASSERT, AND NOT A SOURCE PARSER OF THE MOCK
+ * BODY. An earlier draft of this task parsed each mock body with a second
+ * regex to extract the names it supplied. That is the same class as the parser
+ * removed in Task 2: it under-reports on any shape nobody has hit yet, its only
+ * proof is the one drift shape it was built for, and four mocks use object
+ * spread (`...realSsrf`) which a `name:` extractor reads as 13 false "missing"
+ * exports — a false RED on the first run, which trains the team to disable the
+ * pin. This pin parses nothing but a CALL SITE and its specifier. Parity is
+ * then measured where both sides genuinely coexist: inside the factory, which
+ * records what it built, and mockRecords below.
+ *
+ * WHY THE SIBLING TEST FILES ARE NOT IMPORTED. The plan's shape was "import
+ * each test module and read its recorded surfaces". Two measured facts rule
+ * that out: a module may be mocked only ONCE per process
+ * (`ERR_INVALID_STATE: ... already mocked`, reproduced at Task 3), and all 19
+ * factory call sites mock the SAME module, so the second one throws. Importing
+ * a test file also RUNS its tests — `serve.test.mjs` alone costs ~2s and exits
+ * non-zero on a partial mock. The two things that plan wanted to read are read
+ * directly instead: the census covers the call sites, and the parity assert
+ * mocks the same modules the census says the family mocks.
+ *
+ * MUTATION-PROVEN BOTH WAYS (plant the bug, confirm RED, observed at Task 3):
+ *   1. Hand-written recurrence — append `mock.module('../lib/quality.mjs',
+ *      {exports: {detectSoftBlock: async () => null}})` to a test file. Tests 1
+ *      and 2 go RED: test 1 names the new file, test 2 reports 63 vs 62.
+ *   2. Factory regression — replace the real-module key read in
+ *      helpers/module-mock.mjs with a hardcoded 2-name list. Tests 3 and 4 go
+ *      RED on "derived surface for src/lib/errors.mjs does not match its real
+ *      exports". The deepEqual, not `missing`, is what catches a shrunken key
+ *      SOURCE; `missing` is the narrower assert for a filter or delete applied
+ *      between the two surfaces, and it is kept because that class reaches no
+ *      other assert in this file.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { dirname, join, relative } from 'node:path';
+
+import { mockLib, mockRecords, lastSurface } from './helpers/module-mock.mjs';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SRC = join(HERE, '..');
+const TESTS = HERE;
+
+// Excluded from the census, and the exclusion is not a blind spot: the factory
+// holds the one `mock.module` call that MUST be hand-written (it is the thing
+// that derives every other surface), and this file's own `mockLib` calls are
+// asserted for parity directly below — so neither can hide a partial surface.
+const CENSUS_SKIP = new Set([
+  'tests/helpers/module-mock.mjs',
+  'tests/mock-surface-parity.test.mjs',
+]);
+
+// Measured at Task 3 (2026-09-29) against this tree, not estimated. The plan
+// specified 81 for the project-module count; that figure predates Task 2's
+// migration of 19 files, and the measured value is 62 across 13 files. Same
+// guard, honest number — a count that is merely `> 0` would pass while covering
+// 1 site in 62, and vacuity is the exact failure this campaign is named for.
+//
+// These 62 are REVIEWED AND RETAINED, not blessed. Task 2's Verify 5 left the
+// non-ssrf mocks hand-written on purpose, and several of them are partial by
+// construction — metrics-crawl.test.mjs supplies 2 of metrics.mjs's exports.
+// So the invariant pinned here is NOT "no hand-written mock exists"; it is
+// "no project-module mock exists beyond the 62 already reviewed, and none of
+// them moves between files without this pin saying so". A 63rd site, a new
+// file, or a deletion all go RED. The factory sites are additionally proven
+// complete below, which is the property the retained 62 do not have.
+const EXPECTED_HANDWRITTEN_FILES = [
+  'tests/browser-admission.test.mjs',
+  'tests/browser-error-handling.test.mjs',
+  'tests/browser-pool.test.mjs',
+  'tests/browser.test.mjs',
+  'tests/cli-offline.test.mjs',
+  'tests/crawl-streaming.test.mjs',
+  'tests/engine.test.mjs',
+  'tests/mcp-happy.test.mjs',
+  'tests/metrics-crawl.test.mjs',
+  'tests/scrape-dispatch.test.mjs',
+  'tests/scrape.test.mjs',
+  'tests/serve-handlers.test.mjs',
+  'tests/serve.test.mjs',
+];
+
+// 22 project-module call sites. The `node:path` passthrough in
+// module-mock-negative.test.mjs is a call site but not a project surface, so it
+// is not one of these; measured separately in test 2.
+const EXPECTED_FACTORY = 22;
+
+/**
+ * Strip comments and blank template-literal bodies.
+ *
+ * Why template bodies and not string bodies: the RED arm in
+ * module-mock-negative.test.mjs embeds a whole `mock.module(...)` program inside
+ * a template, and `metrics-crawl.test.mjs` carries one inside an `it.skip(...)`
+ * string. A call written in either place is not a call — the raw
+ * `rg -o "mock\.module\("` census counts 6 of them. String bodies must SURVIVE,
+ * because the specifier that classifies a call as project-module lives in one.
+ *
+ * @param {string} src
+ * @returns {string}
+ */
+function stripNonCalls(src) {
+  let out = '';
+  let quote = null;
+  let i = 0;
+  while (i < src.length) {
+    const c = src[i];
+    const next = src[i + 1];
+
+    if (quote === '`') {
+      // Template: drop the body, keep the delimiters.
+      if (c === '\\') i += 2;
+      else if (c === '`') {
+        quote = null;
+        out += '`';
+        i++;
+      } else i++;
+      continue;
+    }
+    if (quote) {
+      // String: keep the body — the specifier lives in it.
+      if (c === '\\') {
+        out += c + (next ?? '');
+        i += 2;
+        continue;
+      }
+      out += c;
+      if (c === quote) quote = null;
+      i++;
+      continue;
+    }
+
+    if (c === '`') {
+      quote = '`';
+      out += c;
+      i++;
+    } else if (c === "'" || c === '"') {
+      quote = c;
+      out += c;
+      i++;
+    } else if (c === '/' && next === '/') {
+      while (i < src.length && src[i] !== '\n') i++;
+    } else if (c === '/' && next === '*') {
+      i += 2;
+      while (i < src.length && !(src[i] === '*' && src[i + 1] === '/')) i++;
+      i += 2;
+      out += ' '; // keep a separator so `a/*x*/.b` does not become `a.b`
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+
+/**
+ * Walk tests/ and count the mock call sites that actually exist.
+ *
+ * @returns {{
+ *   handWritten: number, factory: number, nonProject: number,
+ *   handWrittenIn: string[], targets: string[],
+ * }}
+ */
+function census() {
+  const files = [];
+  (function walk(dir) {
+    for (const entry of readdirSync(dir)) {
+      const path = join(dir, entry);
+      if (statSync(path).isDirectory()) walk(path);
+      else if (path.endsWith('.mjs')) files.push(path);
+    }
+  })(TESTS);
+
+  const result = { handWritten: 0, factory: 0, nonProject: 0, handWrittenIn: [], targets: [] };
+  const targets = new Set();
+
+  for (const path of files.sort()) {
+    const rel = relative(SRC, path);
+    if (CENSUS_SKIP.has(rel)) continue;
+    const code = stripNonCalls(readFileSync(path, 'utf8'));
+
+    for (const m of code.matchAll(/mock\s*\.\s*module\s*\(/g)) {
+      const window = code.slice(m.index, m.index + 90);
+      if (/mock\s*\.\s*module\s*\(\s*['"]\.\.?\//.test(window)) {
+        result.handWritten++;
+        result.handWrittenIn.push(rel);
+      } else result.nonProject++;
+    }
+    for (const m of code.matchAll(/\bmockLib\s*\(\s*['"]([^'"]+)['"]/g)) {
+      if (m[1].startsWith('node:')) continue; // passthrough, not a project surface
+      result.factory++;
+      targets.add(m[1]);
+    }
+  }
+  result.targets = [...targets].sort();
+  return result;
+}
+
+const CENSUS = census();
+
+test('the hand-written family is exactly the reviewed 62, in the reviewed files', () => {
+  // why: a hand-written project-module mock is the only construct that can
+  // produce a partial surface, and its failure lands in a transitive importer
+  // that names no mock — so the guard is "the set does not grow or move", not
+  // "the set is empty". Both halves matter: a new site in a known file trips
+  // the count, a new file trips the file list, a deletion trips both.
+  assert.deepEqual(
+    [...new Set(CENSUS.handWrittenIn)].sort(),
+    EXPECTED_HANDWRITTEN_FILES,
+    'the files holding hand-written project-module mocks changed.\n' +
+      '  A NEW file is the recurrence this pin exists to catch — migrate it to\n' +
+      '  mockLib() from ./helpers/module-mock.mjs, whose derived surface cannot\n' +
+      '  omit a name. A MISSING file means the family shrank; re-measure, do not\n' +
+      '  relax the list to match.',
+  );
+  assert.ok(
+    CENSUS.factory > 0,
+    'the census found no mockLib call site at all — the family is unmeasured, not clean',
+  );
+});
+
+test('the census is not vacuous: it sees the whole family, exactly', () => {
+  // why: `> 0` is not a guard. If a new mock file is added and not counted, the
+  // pin would still pass while covering a smaller share of the family. Exact
+  // counts fail LOUDLY on drift, which is the only way this stays trustworthy.
+  // A dropped count is not a threshold to relax — it is the pin reporting that
+  // the family changed and the numbers above need re-measuring.
+  assert.equal(
+    CENSUS.factory,
+    EXPECTED_FACTORY,
+    `factory call sites: measured ${CENSUS.factory}, expected ${EXPECTED_FACTORY}`,
+  );
+  assert.equal(
+    CENSUS.handWritten,
+    62,
+    `hand-written project-module mock.module( sites: measured ${CENSUS.handWritten}, expected 62 ` +
+      '(a site added to a file already in EXPECTED_HANDWRITTEN_FILES lands here)',
+  );
+  assert.deepEqual(
+    CENSUS.targets,
+    ['errors.mjs', 'ssrf.mjs'],
+    'the modules mocked through the factory changed — re-measure and re-derive EXPECTED_*',
+  );
+});
+
+test('a derived surface covers every real export, family-wide', async () => {
+  // why: this is the parity assert the census cannot make. It runs the real
+  // factory over every module the census says the family mocks, and compares the
+  // surface it built against the module's ACTUAL export names — no name
+  // extraction, no supplied-name list, immune to the object-spread mocks.
+  assert.ok(CENSUS.targets.length > 0, 'nothing to check — the census found no targets');
+
+  for (const name of CENSUS.targets) {
+    // Import the REAL module BEFORE mocking: after mockLib runs, any further
+    // import of the same href resolves to the stub, so the comparison would be
+    // a module against itself.
+    const href = pathToFileURL(join(SRC, 'lib', name)).href;
+    const realModule = await import(href);
+    const realNames = Object.keys(realModule)
+      .filter((k) => k !== 'default')
+      .sort();
+
+    const surface = await mockLib(name);
+    const built = Object.keys(surface)
+      .filter((k) => k !== 'default')
+      .sort();
+
+    assert.deepEqual(
+      lastSurface.missing,
+      [],
+      `mock of src/lib/${name} omits ${lastSurface.missing.join(', ')} ` +
+        `(module really exports ${realNames.length})`,
+    );
+    assert.deepEqual(
+      built,
+      realNames,
+      `derived surface for src/lib/${name} does not match its real exports`,
+    );
+  }
+});
+
+test('the factory records what it built', () => {
+  // why: the record is the pin's input. If mockLib stopped recording, the assert
+  // above would pass on the returned object alone and the record would silently
+  // become a lie that later tooling reads.
+  assert.equal(
+    mockRecords.length,
+    CENSUS.targets.length,
+    'mockLib must record exactly one surface per distinct module mocked',
+  );
+  for (const record of mockRecords) {
+    assert.deepEqual(
+      record.missing,
+      [],
+      `recorded surface for ${record.file} omits ${record.missing.join(', ')}`,
+    );
+    assert.ok(record.real.length > 0, `recorded surface for ${record.file} is empty`);
+  }
+});
