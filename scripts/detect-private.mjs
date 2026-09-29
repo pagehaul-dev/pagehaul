@@ -116,13 +116,8 @@ const PATH_ALLOWLIST_PATTERNS = [
 // Note: .env.example also matches SENSITIVE_PATH_PATTERNS, so it's caught
 // by path-match before reaching this check. This array is defense-in-depth
 // for future content-skip entries that don't match any path pattern.
-// Also exempt captcha-solver.mjs — it handles CAPTCHA solver tokens (API response values, not secrets)
 // Also exempt test files that test secret redaction/SSRF behavior (use fake credentials in test URLs)
-const CONTENT_SKIP_PATTERNS = [
-  /\.env\.example$/i,
-  /captcha-solver\.mjs$/i,
-  /\.test\.mjs$/i,
-];
+const CONTENT_SKIP_PATTERNS = [/\.env\.example$/i, /\.test\.mjs$/i];
 
 // ── Binary file extensions (skip content scanning — path patterns still apply) ─
 
@@ -177,6 +172,24 @@ const FP_EXCLUSIONS = [
   /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i,
   // License hashes / integrity fields in package manifests
   /integrity\s+(?:sha\d+-)/i,
+];
+
+// Value-shape exclusions: (file, line-shape) pairs exempt from the secret
+// patterns. These replace the old file-level CONTENT_SKIP_PATTERNS exemption
+// for captcha-solver.mjs — the file itself is still scanned in full, so a real
+// credential added to it later is still caught. Only the specific line shape
+// that produced a false positive is exempt.
+const VALUE_SHAPE_EXCLUSIONS = [
+  {
+    // captcha-solver.mjs:171 — a CAPTCHA solver RESPONSE token, sliced out of
+    // the solver's polled HTTP body, not a credential we hold. The offending
+    // line assigns a `.slice(3)` off the polled body to a `token` key, which
+    // the generic 12+ char assignment pattern cannot tell from a credential.
+    // Anchored on the `.slice()` call, so a real hardcoded token literal
+    // assigned to that key in the same file still matches and is still blocked.
+    file: /captcha-solver\.mjs$/i,
+    line: /\btoken\s*:\s*[\w.$]+\.slice\(/,
+  },
 ];
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
@@ -241,9 +254,19 @@ function isBinary(filePath) {
 }
 
 /** Check content for secret patterns. Returns first matching line number or null. */
-function findSecretPattern(content, patterns) {
+function findSecretPattern(content, patterns, filePath = "") {
   const lines = content.split("\n");
   for (let i = 0; i < lines.length; i++) {
+    // Value-shape exemptions apply per-line, at the match site — not per-file.
+    // The file is still scanned; only the specific false-positive shape is
+    // exempt, so a real credential on another line is still reported.
+    if (
+      VALUE_SHAPE_EXCLUSIONS.some(
+        (e) => e.file.test(filePath) && e.line.test(lines[i]),
+      )
+    ) {
+      continue;
+    }
     for (const pattern of patterns) {
       if (pattern.test(lines[i])) return i + 1;
     }
@@ -356,7 +379,11 @@ for (const filePath of targetFiles) {
     }
 
     // Scan for real secrets (PEM keys, API tokens, JWTs, etc.)
-    const secretLine = findSecretPattern(content, REAL_SECRET_PATTERNS);
+    const secretLine = findSecretPattern(
+      content,
+      REAL_SECRET_PATTERNS,
+      filePath,
+    );
     if (secretLine) {
       violations.push({
         file: filePath,
