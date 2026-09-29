@@ -8,6 +8,17 @@ import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 const execSyncMock = mock.fn();
 const existsSyncMock = mock.fn(() => false);
 
+// why these are bound rather than merely imported: a bare `import('../lib/
+// detect.mjs')` starts the load and throws the promise away, binding nothing.
+// Every test body below then referenced four free identifiers — 19 of 19 died
+// with `ReferenceError`. On a box without mock.module the bodies early-return,
+// so the file reported 19/19 green while asserting nothing.
+//
+// All four of detect.mjs's exports are bound, not just the one the plan's
+// draft named. `_resetDetectionCache` is the one the draft caught; the other
+// three are used in the bodies just as often, and binding a subset would leave
+// the file in exactly the half-fixed state this campaign keeps finding.
+let _resetDetectionCache, detectBrowsers, printBrowserInfo, selectBrowser;
 if (hasMockModule) {
   mock.module('node:child_process', {
     namedExports: {
@@ -20,7 +31,8 @@ if (hasMockModule) {
     },
   });
 
-  import('../lib/detect.mjs');
+  ({ _resetDetectionCache, detectBrowsers, printBrowserInfo, selectBrowser } =
+    await import('../lib/detect.mjs'));
 }
 
 beforeEach(() => {
