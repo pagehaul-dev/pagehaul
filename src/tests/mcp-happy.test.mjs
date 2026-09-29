@@ -8,6 +8,7 @@ import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 import { PagehaulError } from '../lib/errors.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 
 // Strip content framing delimiters added by MCP server (SEC-049)
 const _stripFraming = (text) =>
@@ -39,12 +40,10 @@ if (hasMockModule) {
       scrapeUrl: _mockScrapeUrl,
     },
   });
-  mock.module('../lib/ssrf.mjs', {
-    exports: {
-      validateUrl: _mockValidateUrl,
-      redactUrl: (u) => u,
-      ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
-    },
+  await mockLib('ssrf.mjs', {
+    validateUrl: _mockValidateUrl,
+    redactUrl: (u) => u,
+    ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
   });
   mock.module('../lib/extract.mjs', {
     exports: { fetchAndExtract: mock.fn(async () => _mockExtractResult) },

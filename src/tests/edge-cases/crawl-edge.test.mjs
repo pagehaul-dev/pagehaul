@@ -4,7 +4,7 @@
 //   EC-CRW-004 – maxDepth prevents deeper pages from entering queue
 //   EC-CRW-006 – fragment-only URL differences are deduplicated via norm()
 
-import { describe, it, mock } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 // SSRF blocks localhost by default — mock it before importing crawl so the
@@ -12,18 +12,17 @@ import assert from 'node:assert/strict';
 // Dynamic import is required because ESM static imports are hoisted and would
 // resolve ssrf.mjs (with the real validateUrl) before mock.module() takes effect.
 import { hasMockModule } from '../helpers/skip-no-mock-module.mjs';
+import { mockLib } from '../helpers/module-mock.mjs';
 let crawl;
 if (hasMockModule) {
-  mock.module('../../lib/ssrf.mjs', {
-    exports: {
-      validateUrl: async () => true,
-      validateFinalUrl: async () => true,
-      validateRedirectUrl: async () => true,
-      stripUrlCredentials: (url) => url,
-      redactUrl: (url) => url,
-      clearDnsCache: () => {},
-      validatePath: (p) => p,
-    },
+  await mockLib('ssrf.mjs', {
+    validateUrl: async () => true,
+    validateFinalUrl: async () => true,
+    validateRedirectUrl: async () => true,
+    stripUrlCredentials: (url) => url,
+    redactUrl: (url) => url,
+    clearDnsCache: () => {},
+    validatePath: (p) => p,
   });
 
   {

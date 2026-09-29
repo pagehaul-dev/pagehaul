@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 // mock.module MUST run before the dynamic import of serve.mjs.
 
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 const _mockValidateUrl = mock.fn(async () => true);
 const _mockAutoEscalate = mock.fn(async () => '<html><body>auto content</body></html>');
 const _mockWithRetry = mock.fn(async (fn) => fn());
@@ -41,13 +42,11 @@ let parseScrapeQuery = () => ({}),
   _setAuthRequired = () => {};
 /* eslint-enable prefer-const */
 if (hasMockModule) {
-  mock.module('../lib/ssrf.mjs', {
-    exports: {
-      validateUrl: _mockValidateUrl,
-      validateFinalUrl: _mockValidateUrl,
-      redactUrl: (u) => u,
-      ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
-    },
+  await mockLib('ssrf.mjs', {
+    validateUrl: _mockValidateUrl,
+    validateFinalUrl: _mockValidateUrl,
+    redactUrl: (u) => u,
+    ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
   });
   mock.module('../lib/engine.mjs', {
     exports: {

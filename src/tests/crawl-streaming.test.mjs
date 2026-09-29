@@ -2,6 +2,7 @@
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 
 // why: mock dependencies BEFORE importing serve-handlers.mjs
 const validateUrl = mock.fn(async () => true);
@@ -17,16 +18,14 @@ const normalizeCrawlParams = mock.fn((q) => ({
 }));
 
 if (hasMockModule) {
-  mock.module('../lib/ssrf.mjs', {
-    exports: {
-      validateUrl,
-      redactUrl,
-      ssrfBlockedError,
-      validateFinalUrl: mock.fn(async () => true),
-      validateRedirectUrl: mock.fn(async () => true),
-      stripUrlCredentials: mock.fn((u) => u),
-      dnsGetAddresses: mock.fn(() => null),
-    },
+  await mockLib('ssrf.mjs', {
+    validateUrl,
+    redactUrl,
+    ssrfBlockedError,
+    validateFinalUrl: mock.fn(async () => true),
+    validateRedirectUrl: mock.fn(async () => true),
+    stripUrlCredentials: mock.fn((u) => u),
+    dnsGetAddresses: mock.fn(() => null),
   });
   mock.module('../lib/crawl.mjs', {
     exports: { normalizeCrawlParams, crawl: null }, // crawl set per-test

@@ -9,19 +9,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 
 let withBrowserAdmission, _getPendingLaunches, _setPendingLaunches, canAdmitBrowser;
 if (hasMockModule) {
   process.env.PAGEHAUL_AD_BLOCK_DISABLE = '1';
 
-  mock.module('../lib/ssrf.mjs', {
-    exports: {
-      validateUrl: async () => true,
-      validateFinalUrl: async () => true,
-      redactUrl: (u) => u,
-      stripUrlCredentials: (u) => u,
-      validatePath: (p) => p,
-    },
+  await mockLib('ssrf.mjs', {
+    validateUrl: async () => true,
+    validateFinalUrl: async () => true,
+    redactUrl: (u) => u,
+    stripUrlCredentials: (u) => u,
+    validatePath: (p) => p,
   });
   mock.module('../lib/ua.mjs', {
     exports: {

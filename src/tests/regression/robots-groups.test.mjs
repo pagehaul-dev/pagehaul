@@ -4,19 +4,18 @@
 // competed and the longer-pattern-wins heuristic gave wrong results.
 // RFC 9309 §2.2.2: consecutive User-agent lines form one group; only the
 // matching group's rules apply.
-import { describe, it, mock } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 // Mock ssrf.mjs to avoid DNS — same pattern as cache-robots.test.mjs
 import { hasMockModule } from '../helpers/skip-no-mock-module.mjs';
+import { mockLib } from '../helpers/module-mock.mjs';
 let fetchRobotsTxt, isAllowed;
 if (hasMockModule) {
-  mock.module('../../lib/ssrf.mjs', {
-    exports: {
-      validateUrl: async () => true,
-      validateFinalUrl: async () => true,
-      redactUrl: (url) => url,
-    },
+  await mockLib('ssrf.mjs', {
+    validateUrl: async () => true,
+    validateFinalUrl: async () => true,
+    redactUrl: (url) => url,
   });
   {
     const mod = await import('../../lib/robots.mjs');

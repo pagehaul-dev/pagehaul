@@ -1,22 +1,21 @@
 // SPDX-License-Identifier: MIT
-import { describe, it, mock, before, after } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockServer } from '../helpers/mock-server.mjs';
 import { validatePath } from '../../lib/ssrf.mjs';
 import { hasMockModule } from '../helpers/skip-no-mock-module.mjs';
+import { mockLib } from '../helpers/module-mock.mjs';
 
 // SSRF mock: allow mock server URLs (127.0.0.1) through validation.
 if (hasMockModule) {
-  mock.module('../../lib/ssrf.mjs', {
-    exports: {
-      validateUrl: async () => true,
-      validateFinalUrl: async () => true,
-      validateRedirectUrl: async () => true,
-      redactUrl: (url) => String(url),
-      validatePath,
-      ssrfBlockedError: (url) => new Error(`SSRF blocked: ${url}`),
-      clearDnsCache: () => {},
-    },
+  await mockLib('ssrf.mjs', {
+    validateUrl: async () => true,
+    validateFinalUrl: async () => true,
+    validateRedirectUrl: async () => true,
+    redactUrl: (url) => String(url),
+    validatePath,
+    ssrfBlockedError: (url) => new Error(`SSRF blocked: ${url}`),
+    clearDnsCache: () => {},
   });
 }
 

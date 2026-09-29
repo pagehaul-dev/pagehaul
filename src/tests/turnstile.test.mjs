@@ -4,9 +4,12 @@ import assert from 'node:assert/strict';
 
 // mock ssrf.mjs before importing turnstile
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 const redactUrl = mock.fn((url) => url);
 if (hasMockModule) {
-  mock.module('../lib/ssrf.mjs', { exports: { redactUrl } });
+  await mockLib('ssrf.mjs', {
+    redactUrl,
+  });
 
   import('../lib/turnstile.mjs');
 }
