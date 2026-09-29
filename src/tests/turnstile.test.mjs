@@ -6,12 +6,19 @@ import assert from 'node:assert/strict';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 import { mockLib } from './helpers/module-mock.mjs';
 const redactUrl = mock.fn((url) => url);
+
+// why these are bound rather than merely imported: a bare `import('../lib/
+// turnstile.mjs')` starts the load and throws the promise away. Nothing is
+// bound, so every test body below referenced three free identifiers and died
+// with `ReferenceError` — 18 of 18. On a box without mock.module the bodies
+// early-return, so the file reported 18/18 green while asserting nothing.
+let detectCloudflareChallenge, solveTurnstileChallenge, handleCloudflareChallenge;
 if (hasMockModule) {
   await mockLib('ssrf.mjs', {
     redactUrl,
   });
-
-  import('../lib/turnstile.mjs');
+  ({ detectCloudflareChallenge, solveTurnstileChallenge, handleCloudflareChallenge } =
+    await import('../lib/turnstile.mjs'));
 }
 
 /** Create a mock Playwright page with controllable evaluate() return values */
