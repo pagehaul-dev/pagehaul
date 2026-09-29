@@ -15,10 +15,11 @@
 //     ENOTFOUND → test fails. This is the regression tripwire.
 //   - Blocked test: a rebind (second resolution → internal IP) must throw
 //     SSRF_BLOCKED from _buildDispatcher before any connection attempt.
-import { describe, it, mock } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { hasMockModule } from '../helpers/skip-no-mock-module.mjs';
+import { mockLib } from '../helpers/module-mock.mjs';
 
 let _resolveCallCount = 0;
 
@@ -26,18 +27,16 @@ let fetchLight;
 if (hasMockModule) {
   // Mock ONLY the DNS/SSRF layer — the unit under test is fetch.mjs's
   // pinning dispatcher construction, which must NOT be mocked.
-  mock.module('../../lib/ssrf.mjs', {
-    exports: {
-      validateUrl: async () => true,
-      validateFinalUrl: async () => true,
-      validateRedirectUrl: async () => true,
-      redactUrl: (u) => u,
-      resolveAndPin: async (_url) => {
-        _resolveCallCount++;
-        if (_resolveCallCount === 1) return { ok: true, ip: '127.0.0.1', family: 4 };
-        // Subsequent resolution: DNS rebinding — attacker serves internal IP
-        return { ok: false, reason: 'blocked: 169.254.169.254' };
-      },
+  await mockLib('ssrf.mjs', {
+    validateUrl: async () => true,
+    validateFinalUrl: async () => true,
+    validateRedirectUrl: async () => true,
+    redactUrl: (u) => u,
+    resolveAndPin: async (_url) => {
+      _resolveCallCount++;
+      if (_resolveCallCount === 1) return { ok: true, ip: '127.0.0.1', family: 4 };
+      // Subsequent resolution: DNS rebinding — attacker serves internal IP
+      return { ok: false, reason: 'blocked: 169.254.169.254' };
     },
   });
 

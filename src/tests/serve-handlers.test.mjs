@@ -6,6 +6,7 @@
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 
 // ─── Mock setup ─────────────────────────────────────────────────────────────
 // why: mock leaf modules BEFORE importing serve-handlers.mjs — keeps real
@@ -33,15 +34,13 @@ const mockNormalizeUrl = mock.fn((u) => u);
 let handleScrape, handleExtract, handleMap, handleCrawl, parseScrapeQuery, _resetDomainRate;
 
 if (hasMockModule) {
-  mock.module('../lib/ssrf.mjs', {
-    exports: {
-      validateUrl: mockValidateUrl,
-      validateFinalUrl: mockValidateUrl,
-      redactUrl: (u) => u,
-      ssrfBlockedError: (u) => `blocked: ${u}`,
-      validatePath: (p) => p,
-      stripUrlCredentials: (u) => u,
-    },
+  await mockLib('ssrf.mjs', {
+    validateUrl: mockValidateUrl,
+    validateFinalUrl: mockValidateUrl,
+    redactUrl: (u) => u,
+    ssrfBlockedError: (u) => `blocked: ${u}`,
+    validatePath: (p) => p,
+    stripUrlCredentials: (u) => u,
   });
   mock.module('../lib/engine.mjs', {
     exports: {

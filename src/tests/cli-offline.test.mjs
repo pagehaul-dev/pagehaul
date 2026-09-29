@@ -2,6 +2,7 @@
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 
 // why: mock leaf modules BEFORE importing scrape.mjs — keeps real engine.mjs
 // for real autoEscalate escalation path
@@ -10,16 +11,14 @@ const redactUrl = mock.fn((url) => url);
 
 let scrapeUrl;
 if (hasMockModule) {
-  mock.module('../lib/ssrf.mjs', {
-    exports: {
-      validateUrl,
-      redactUrl,
-      validateFinalUrl: mock.fn(async () => true),
-      validateRedirectUrl: mock.fn(async () => true),
-      ssrfBlockedError: mock.fn(() => 'SSRF blocked'),
-      stripUrlCredentials: mock.fn((u) => u),
-      dnsGetAddresses: mock.fn(() => null),
-    },
+  await mockLib('ssrf.mjs', {
+    validateUrl,
+    redactUrl,
+    validateFinalUrl: mock.fn(async () => true),
+    validateRedirectUrl: mock.fn(async () => true),
+    ssrfBlockedError: mock.fn(() => 'SSRF blocked'),
+    stripUrlCredentials: mock.fn((u) => u),
+    dnsGetAddresses: mock.fn(() => null),
   });
   mock.module('../lib/fetch.mjs', {
     exports: {

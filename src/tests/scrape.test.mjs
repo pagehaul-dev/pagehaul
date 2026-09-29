@@ -2,6 +2,7 @@
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 
 // why: mock leaf modules BEFORE importing scrape.mjs — keeps real autoEscalate
 // escalation path while avoiding real DNS/fetch calls.
@@ -10,21 +11,19 @@ const redactUrl = mock.fn((url) => url);
 
 let scrapeUrl;
 if (hasMockModule) {
-  mock.module('../lib/ssrf.mjs', {
-    exports: {
-      isBlocked: mock.fn(() => false),
-      validateUrl,
-      assertUrlSafe: mock.fn(async () => true),
-      validateFinalUrl: mock.fn(async () => true),
-      validateRedirectUrl: mock.fn(async () => true),
-      clearDnsCache: mock.fn(() => {}),
-      dnsGetAddresses: mock.fn(() => null),
-      redactUrl,
-      stripUrlCredentials: mock.fn((u) => u),
-      validatePath: mock.fn((p) => p),
-      ssrfBlockedError: mock.fn(() => 'SSRF blocked'),
-      validateHeader: mock.fn(() => true),
-    },
+  await mockLib('ssrf.mjs', {
+    isBlocked: mock.fn(() => false),
+    validateUrl,
+    assertUrlSafe: mock.fn(async () => true),
+    validateFinalUrl: mock.fn(async () => true),
+    validateRedirectUrl: mock.fn(async () => true),
+    clearDnsCache: mock.fn(() => {}),
+    dnsGetAddresses: mock.fn(() => null),
+    redactUrl,
+    stripUrlCredentials: mock.fn((u) => u),
+    validatePath: mock.fn((p) => p),
+    ssrfBlockedError: mock.fn(() => 'SSRF blocked'),
+    validateHeader: mock.fn(() => true),
   });
   mock.module('../lib/fetch.mjs', {
     exports: {

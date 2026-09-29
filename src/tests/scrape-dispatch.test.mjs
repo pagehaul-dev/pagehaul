@@ -39,22 +39,21 @@ const _mockCrawl = mock.fn(async function* () {
 });
 
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 
 let runScrape, runBatch, runCrawl, runExtract, runSitemap;
 if (hasMockModule) {
-  mock.module('../lib/ssrf.mjs', {
-    exports: {
-      validateUrl: _mockValidateUrl,
-      validateFinalUrl: mock.fn(async () => true),
-      validateRedirectUrl: mock.fn(async () => true),
-      stripUrlCredentials: mock.fn((u) => u),
-      redactUrl: _mockRedactUrl,
-      clearDnsCache: mock.fn(),
-      validatePath: _mockValidatePath,
-      validateHeader: mock.fn(() => true),
-      ssrfBlockedError: mock.fn((u) => `URL blocked by SSRF protection — ${u}`),
-      assertUrlSafe: mock.fn(async () => {}),
-    },
+  await mockLib('ssrf.mjs', {
+    validateUrl: _mockValidateUrl,
+    validateFinalUrl: mock.fn(async () => true),
+    validateRedirectUrl: mock.fn(async () => true),
+    stripUrlCredentials: mock.fn((u) => u),
+    redactUrl: _mockRedactUrl,
+    clearDnsCache: mock.fn(),
+    validatePath: _mockValidatePath,
+    validateHeader: mock.fn(() => true),
+    ssrfBlockedError: mock.fn((u) => `URL blocked by SSRF protection — ${u}`),
+    assertUrlSafe: mock.fn(async () => {}),
   });
   mock.module('../lib/engine.mjs', {
     exports: {

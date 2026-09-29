@@ -2,6 +2,7 @@
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 
 // why: mock ssrf.mjs BEFORE importing browser.mjs — module-level import
 const validateUrl = mock.fn(async () => true);
@@ -11,8 +12,11 @@ const stripUrlCredentials = mock.fn((url) => url);
 
 let _wrapBrowserError, _checkCircuitBreaker, _recordBrowserFailure, _recordBrowserSuccess;
 if (hasMockModule) {
-  mock.module('../lib/ssrf.mjs', {
-    exports: { validateUrl, validateFinalUrl, redactUrl, stripUrlCredentials },
+  await mockLib('ssrf.mjs', {
+    validateUrl,
+    validateFinalUrl,
+    redactUrl,
+    stripUrlCredentials,
   });
   mock.module('../lib/ua.mjs', {
     exports: { randomUA: () => 'test-ua', DEFAULT_USER_AGENT: 'test' },

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { describe, it, mock } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { normalizeUrl } from '../lib/cache.mjs';
 
@@ -7,15 +7,14 @@ import { normalizeUrl } from '../lib/cache.mjs';
 // (robots.mjs:61 calls validateUrl which does real DNS; DNS cache poisoning
 // between tests causes intermittent failures within 500ms windows)
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 
 let fetchRobotsTxt, isAllowed;
 if (hasMockModule) {
-  mock.module('../lib/ssrf.mjs', {
-    exports: {
-      validateUrl: async () => true,
-      validateFinalUrl: async () => true,
-      redactUrl: (url) => url,
-    },
+  await mockLib('ssrf.mjs', {
+    validateUrl: async () => true,
+    validateFinalUrl: async () => true,
+    redactUrl: (url) => url,
   });
 
   {

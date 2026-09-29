@@ -7,6 +7,7 @@ import { join } from 'node:path';
 
 // why: mock validateUrl + validateFinalUrl BEFORE importing browser.mjs — module-level import
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 const validateUrl = mock.fn(async () => true);
 const validateFinalUrl = mock.fn(async () => true);
 const redactUrl = mock.fn((url) => url);
@@ -55,14 +56,12 @@ if (hasMockModule) {
   // has no mock loader and is unaffected). Pin PAGEHAUL_AD_BLOCK_DISABLE=1 so
   // the handler short-circuits without touching the JSON module.
   process.env.PAGEHAUL_AD_BLOCK_DISABLE = '1';
-  mock.module('../lib/ssrf.mjs', {
-    exports: {
-      validateUrl,
-      validateFinalUrl,
-      redactUrl,
-      stripUrlCredentials,
-      validatePath: (p) => p,
-    },
+  await mockLib('ssrf.mjs', {
+    validateUrl,
+    validateFinalUrl,
+    redactUrl,
+    stripUrlCredentials,
+    validatePath: (p) => p,
   });
   mock.module('../lib/ua.mjs', {
     exports: {

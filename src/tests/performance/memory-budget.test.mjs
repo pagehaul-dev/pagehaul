@@ -3,16 +3,15 @@ import { describe, it, before, after, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockServer } from '../helpers/mock-server.mjs';
 import { hasMockModule } from '../helpers/skip-no-mock-module.mjs';
+import { mockLib } from '../helpers/module-mock.mjs';
 
 // Mock only validateUrl to allow local mock server; preserve all other real exports
 // so downstream modules (fetch.mjs) still resolve correctly.
 const realSsrf = await import('../../lib/ssrf.mjs');
 if (hasMockModule) {
-  mock.module('../../lib/ssrf.mjs', {
-    exports: {
-      ...realSsrf,
-      validateUrl: mock.fn(async () => true),
-    },
+  await mockLib('ssrf.mjs', {
+    ...realSsrf,
+    validateUrl: mock.fn(async () => true),
   });
 }
 
