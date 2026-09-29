@@ -2,7 +2,7 @@
 // ─── Admission Serialization Behavior Test ──────────────────────────────────
 // Validates withBrowserAdmission: serial check+reserve, reservation visibility,
 // and counter cleanup after launch success/failure.
-import { describe, it, mock, beforeEach, after } from 'node:test';
+import { describe, it, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -15,27 +15,31 @@ let withBrowserAdmission, _getPendingLaunches, _setPendingLaunches, canAdmitBrow
 if (hasMockModule) {
   process.env.PAGEHAUL_AD_BLOCK_DISABLE = '1';
 
+  // Read the REAL redaction helpers BEFORE the mock replaces ssrf.mjs. Mocking a
+  // module stubs EVERY export for EVERY importer, and the un-overridden default
+  // returns undefined — formatCliError then calls .replace on it, so every CLI
+  // error path dies with `str.replace is not a function` instead of reporting the
+  // error under test. Same defect T43 fixed in integration-scrape.test.mjs.
+  const { redactUrlsInText } = await import('../lib/ssrf.mjs');
+
   await mockLib('ssrf.mjs', {
+    redactUrlsInText,
     validateUrl: async () => true,
     validateFinalUrl: async () => true,
     redactUrl: (u) => u,
     stripUrlCredentials: (u) => u,
     validatePath: (p) => p,
   });
-  mock.module('../lib/ua.mjs', {
-    exports: {
-      randomUA: () => 'test-ua',
-      DEFAULT_USER_AGENT: 'Mozilla/5.0 test',
-      matchUAVersion: () => null,
-    },
+  await mockLib('ua.mjs', {
+    randomUA: () => 'test-ua',
+    DEFAULT_USER_AGENT: 'Mozilla/5.0 test',
+    matchUAVersion: () => null,
   });
-  mock.module('../lib/detect.mjs', {
-    exports: {
-      selectBrowser: () => null,
-      detectBrowsers: () => [
-        { id: 'chromium', name: 'Chromium', engine: 'chromium', path: '/usr/bin/chromium-mock' },
-      ],
-    },
+  await mockLib('detect.mjs', {
+    selectBrowser: () => null,
+    detectBrowsers: () => [
+      { id: 'chromium', name: 'Chromium', engine: 'chromium', path: '/usr/bin/chromium-mock' },
+    ],
   });
 
   const _chromeFixtureDir = mkdtempSync(join(tmpdir(), 'pagehaul-admission-'));

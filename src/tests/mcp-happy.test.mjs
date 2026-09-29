@@ -66,12 +66,19 @@ let handleRequest = () => {};
 // below used to have.
 const _realNormalizeCrawlParams = (await import('../lib/crawl.mjs')).normalizeCrawlParams;
 if (hasMockModule) {
-  mock.module('../lib/scrape.mjs', {
-    exports: {
-      scrapeUrl: _mockScrapeUrl,
-    },
+  await mockLib('scrape.mjs', {
+    scrapeUrl: _mockScrapeUrl,
   });
+
+  // Read the REAL redaction helpers BEFORE the mock replaces ssrf.mjs. Mocking a
+  // module stubs EVERY export for EVERY importer, and the un-overridden default
+  // returns undefined — formatCliError then calls .replace on it, so every CLI
+  // error path dies with `str.replace is not a function` instead of reporting the
+  // error under test. Same defect T43 fixed in integration-scrape.test.mjs.
+  const { redactUrlsInText, stripUrlCredentials } = await import('../lib/ssrf.mjs');
   await mockLib('ssrf.mjs', {
+    redactUrlsInText,
+    stripUrlCredentials,
     validateUrl: _mockValidateUrl,
     redactUrl: (u) => u,
     ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
@@ -110,18 +117,15 @@ if (hasMockModule) {
       url === 'https://example.com/sitemap.xml' ? 'https://example.com/discovered.xml' : null,
     ),
   });
-  mock.module('../lib/engine.mjs', {
-    exports: {
-      TIER_ORDER: ['ultralight', 'light', 'balanced', 'heavy'],
-      validateTierHint: (hint) => {
-        for (const [domain, tier] of Object.entries(hint)) {
-          if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {
-            throw new Error(
-              `Invalid tier "${tier}" for domain "${domain}" — valid: ultralight, light, balanced, heavy`,
-            );
-          }
+  await mockLib('engine.mjs', {
+    validateTierHint: (hint) => {
+      for (const [domain, tier] of Object.entries(hint)) {
+        if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {
+          throw new Error(
+            `Invalid tier "${tier}" for domain "${domain}" — valid: ultralight, light, balanced, heavy`,
+          );
         }
-      },
+      }
     },
   });
 

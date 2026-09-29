@@ -26,7 +26,10 @@ if (hasMockModule) {
   });
 
   {
-    crawl = await import('../../lib/crawl.mjs');
+    // the function, not the namespace: `crawl` here is called as `crawl(...)` below.
+    // Binding the module object made every test fail with "crawl(...) is not a
+    // function or its return value is not async iterable" — 3/3, always.
+    crawl = (await import('../../lib/crawl.mjs')).crawl;
   }
 }
 

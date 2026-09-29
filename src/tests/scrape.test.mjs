@@ -11,7 +11,14 @@ const redactUrl = mock.fn((url) => url);
 
 let scrapeUrl;
 if (hasMockModule) {
+  // Read the REAL redaction helpers BEFORE the mock replaces ssrf.mjs. Mocking a
+  // module stubs EVERY export for EVERY importer, and the un-overridden default
+  // returns undefined — formatCliError then calls .replace on it, so every CLI
+  // error path dies with `str.replace is not a function` instead of reporting the
+  // error under test. Same defect T43 fixed in integration-scrape.test.mjs.
+  const { redactUrlsInText } = await import('../lib/ssrf.mjs');
   await mockLib('ssrf.mjs', {
+    redactUrlsInText,
     isBlocked: mock.fn(() => false),
     validateUrl,
     assertUrlSafe: mock.fn(async () => true),
@@ -25,34 +32,28 @@ if (hasMockModule) {
     ssrfBlockedError: mock.fn(() => 'SSRF blocked'),
     validateHeader: mock.fn(() => true),
   });
-  mock.module('../lib/fetch.mjs', {
-    exports: {
-      fetchUltraLight: mock.fn(async () => {
-        throw new Error('network down');
-      }),
-      fetchLight: mock.fn(async () => {
-        throw new Error('network down');
-      }),
-    },
+  await mockLib('fetch.mjs', {
+    fetchUltraLight: mock.fn(async () => {
+      throw new Error('network down');
+    }),
+    fetchLight: mock.fn(async () => {
+      throw new Error('network down');
+    }),
   });
-  mock.module('../lib/browser.mjs', {
-    exports: {
-      launchBrowser: mock.fn(async () => {
-        throw new Error('no browser');
-      }),
-    },
+  await mockLib('browser.mjs', {
+    launchBrowser: mock.fn(async () => {
+      throw new Error('no browser');
+    }),
   });
-  mock.module('../lib/retry.mjs', {
-    exports: {
-      withRetry: mock.fn(async (fn) => fn()),
-      createDomainRateLimiter: mock.fn(() => ({ throttle: async () => {}, release: () => {} })),
-    },
+  await mockLib('retry.mjs', {
+    withRetry: mock.fn(async (fn) => fn()),
+    createDomainRateLimiter: mock.fn(() => ({ throttle: async () => {}, release: () => {} })),
   });
-  mock.module('../lib/format.mjs', {
-    exports: { formatOutput: mock.fn(async (html) => html) },
+  await mockLib('format.mjs', {
+    formatOutput: mock.fn(async (html) => html),
   });
-  mock.module('../lib/waf.mjs', {
-    exports: { detectWaf: mock.fn(() => null) },
+  await mockLib('waf.mjs', {
+    detectWaf: mock.fn(() => null),
   });
   const mod = await import('../lib/scrape.mjs');
   scrapeUrl = mod.scrapeUrl;

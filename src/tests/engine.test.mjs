@@ -2,6 +2,7 @@
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
 
 // ── Mock setup: mock.module() MUST run before dynamic import of engine.mjs ──
 
@@ -23,24 +24,29 @@ const assessContentQuality = mock.fn(() => ({
 
 let autoEscalate;
 if (hasMockModule) {
-  mock.module('../lib/fetch.mjs', {
-    exports: { fetchUltraLight, fetchLight },
+  await mockLib('fetch.mjs', {
+    fetchUltraLight,
+    fetchLight,
   });
 
-  mock.module('../lib/browser.mjs', {
-    exports: { launchBrowser, canAdmitBrowser },
+  await mockLib('browser.mjs', {
+    launchBrowser,
+    canAdmitBrowser,
   });
 
-  mock.module('../lib/waf.mjs', {
-    exports: { detectWaf },
+  await mockLib('waf.mjs', {
+    detectWaf,
   });
 
-  mock.module('../lib/retry.mjs', {
-    exports: { withRetry: _withRetry, rateLimit: mock.fn(async () => {}) },
+  await mockLib('retry.mjs', {
+    withRetry: _withRetry,
+    rateLimit: mock.fn(async () => {}),
   });
 
-  mock.module('../lib/quality.mjs', {
-    exports: { assessContentQuality, detectLoginWall: () => false, scoreContent: () => 80 },
+  await mockLib('quality.mjs', {
+    assessContentQuality,
+    detectLoginWall: () => false,
+    scoreContent: () => 80,
   });
 
   // Dynamic import AFTER mocks are registered
