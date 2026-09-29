@@ -14,6 +14,28 @@ import { join } from 'node:path';
 const LIB_DIR = fileURLToPath(new URL('../../lib/', import.meta.url));
 
 /**
+ * Every surface mockLib has built, in call order.
+ *
+ * why this exists: a source scan cannot see what a mock actually replaced, and
+ * importing the sibling test files that call mockLib is not an option — a module
+ * may be mocked only ONCE per process (`ERR_INVALID_STATE`), and importing a
+ * test file RUNS its tests. The factory is the only place both the real key set
+ * and the supplied key set coexist, so it records them here and the parity pin
+ * reads the record instead of re-deriving it.
+ *
+ * @type {ReadonlyArray<{file: string, real: string[], missing: string[]}>}
+ */
+export const mockRecords = [];
+
+/**
+ * The most recent record. Kept alongside the array because a caller that mocks
+ * one module wants that record without scanning for it.
+ *
+ * @type {{file: string|null, real: string[], missing: string[]}}
+ */
+export let lastSurface = { file: null, real: [], missing: [] };
+
+/**
  * Mock a project module with its COMPLETE export surface.
  *
  * why: mock.module REPLACES the whole surface — an omitted name is a load-time
@@ -45,9 +67,25 @@ export async function mockLib(name, overrides = {}) {
     if (key === 'default') continue;
     surface[key] = () => Promise.resolve(undefined);
   }
+  const effective = { ...surface, ...overrides };
+  // `real` is the REAL module's export names, read before overrides merge — an
+  // override that invents a name must not inflate the parity count.
+  const real = Object.keys(surface);
+  // `missing` is computed against the EFFECTIVE surface, not the derived one, so
+  // it stays honest if this factory ever grows a filter or a delete. With
+  // overrides merged on top it is empty by construction — that emptiness is the
+  // invariant the parity pin asserts, so it must be measured, not assumed.
+  const missing = real.filter((key) => !(key in effective));
+
   // Pass the RESOLVED href, not the bare name. mock.module keys on the resolved
   // absolute URL, which is what makes mockLib('ssrf.mjs') in a test sitting in
   // any directory intercept that test's own `from '../lib/ssrf.mjs'` import.
-  mock.module(href, { exports: { ...surface, ...overrides } });
-  return { ...surface, ...overrides };
+  mock.module(href, { exports: effective });
+
+  // Record AFTER the registration succeeds: a surface the mock.module call
+  // rejected is not one that was ever in force, and reporting it as complete
+  // would be the exact false-green this campaign exists to kill.
+  lastSurface = { file: `src/lib/${name}`, real, missing };
+  mockRecords.push(lastSurface);
+  return effective;
 }
