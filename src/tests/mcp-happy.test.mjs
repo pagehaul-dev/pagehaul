@@ -3,6 +3,26 @@
  * MCP happy-path tool tests — all 6 tools with valid inputs.
  * Separate file because mock.module() must run before import,
  * and this file's mocks conflict with the error-path tests in mcp.test.mjs.
+ *
+ * why this file needed repair before any of it could be trusted: it had never
+ * executed a single test. Born 2026-07-13 (d98b916) with a hand-written
+ * 3-export mock of ssrf.mjs, it died at module load on day one — a transitive
+ * importer needed an export the surface did not carry — and reported as
+ * "1 test, 1 fail", which reads like one broken test rather than a file that
+ * never ran. Six defects accumulated behind that load error, each invisible for
+ * the same reason, and each confirmed here by a mutation that turns the file
+ * red:
+ *   - the import was a sequence expression, not a destructuring (all 32)
+ *   - three sibling mocks still had narrow hand-written surfaces, so the
+ *     handlers' other destructured imports came back undefined
+ *   - the crawl mock stubbed the very normalizeCrawlParams the clamping tests
+ *     assert, making them measure the mock instead of the module
+ *   - the extract mock returned a `{ title, content }` shape fetchAndExtract
+ *     has never produced (it returns `{ fields, meta }`)
+ *   - one test asserted two sitemap URLs without ever arranging two
+ *   - one asserted an error message the product changed on 2026-08-21
+ * The lesson is the file's own: a suite that cannot load cannot fail, and a
+ * suite that cannot fail is indistinguishable from a suite that passes.
  */
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,15 +45,26 @@ const _mockScrapeUrl = mock.fn(async (url, tier, format) => {
 });
 
 const _mockValidateUrl = mock.fn(async () => true);
-const _mockExtractResult = { title: 'Extracted', content: 'extracted content' };
+// The real fetchAndExtract returns `{ fields, meta }` (extract.mjs:386), not a
+// flat `{ title, content }`. The old flat shape was written before that
+// contract existed and the assertion below (`result.fields.title`) never ran,
+// so the mock and the assertion contradicted each other for the file's whole
+// life. `fields` is the extracted data; `meta` carries the url and field count.
+const _mockExtractResult = {
+  fields: { title: 'Example' },
+  meta: { url: 'https://example.com', fieldCount: 1 },
+};
 const _mockCrawl = mock.fn(async function* () {
   yield { url: 'https://example.com', html: '<p>ok</p>', depth: 0, links: [] };
 });
 const _mockFetchSitemap = mock.fn(async () => []);
 
-// eslint-disable-next-line prefer-const -- reassigned inside hasMockModule block
 let handleRequest = () => {};
-let TOOLS;
+// Captured BEFORE the mockLib call below replaces the module. Importing it
+// after would read the mock's own derived stub — the module measuring itself
+// through a mock it also controls, which is the defect the clamping tests
+// below used to have.
+const _realNormalizeCrawlParams = (await import('../lib/crawl.mjs')).normalizeCrawlParams;
 if (hasMockModule) {
   mock.module('../lib/scrape.mjs', {
     exports: {
@@ -45,24 +76,39 @@ if (hasMockModule) {
     redactUrl: (u) => u,
     ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
   });
-  mock.module('../lib/extract.mjs', {
-    exports: { fetchAndExtract: mock.fn(async () => _mockExtractResult) },
+  // `llmExtract` is imported by the same handler as `fetchAndExtract` (mcp.mjs
+  // destructures both from one dynamic import), so a surface carrying only
+  // `fetchAndExtract` leaves the sibling `undefined`. The llmPrompt branch is
+  // not taken by these tests, so the derived stub is enough — what matters is
+  // that the name EXISTS, so the destructuring cannot tear.
+  await mockLib('extract.mjs', {
+    fetchAndExtract: mock.fn(async () => _mockExtractResult),
   });
-  mock.module('../lib/crawl.mjs', {
-    exports: {
-      crawl: _mockCrawl,
-      normalizeCrawlParams: () => ({
-        depth: 2,
-        maxPages: 50,
-        delay: 1000,
-        throttle: 0,
-        maxConcurrent: 3,
-        checkRobots: undefined,
-      }),
-    },
+  // normalizeCrawlParams is deliberately NOT stubbed. The two clamping tests
+  // below assert the REAL clamp (99 -> 10, -100 -> 2/50); a constant-returning
+  // stub made them unfalsifiable — they measured the mock, not the module.
+  // mockLib's derived stub is async, and this is a sync function, so the real
+  // implementation is passed through as an explicit override.
+  await mockLib('crawl.mjs', {
+    crawl: _mockCrawl,
+    normalizeCrawlParams: _realNormalizeCrawlParams,
   });
-  mock.module('../lib/robots.mjs', {
-    exports: { fetchSitemap: _mockFetchSitemap },
+  // `discoverSitemapUrl` is destructured alongside `fetchSitemap` in the map
+  // handler and is called whenever fetchSitemap returns an empty list — which
+  // is exactly what _mockFetchSitemap's default does. Without the name, the
+  // map tool threw `TypeError: discoverSitemapUrl is not a function`.
+  //
+  // It is given an explicit implementation, not left as mockLib's derived
+  // `() => Promise.resolve(undefined)` stub. The derived stub makes the
+  // destructuring safe but leaves the F8 fallback inert — `discovered` is
+  // falsy, so the re-fetch never happens and the branch under test is skipped
+  // by the very mock meant to enable it. A name that exists is not the same as
+  // a behavior that runs.
+  await mockLib('robots.mjs', {
+    fetchSitemap: _mockFetchSitemap,
+    discoverSitemapUrl: mock.fn(async (url) =>
+      url === 'https://example.com/sitemap.xml' ? 'https://example.com/discovered.xml' : null,
+    ),
   });
   mock.module('../lib/engine.mjs', {
     exports: {
@@ -80,7 +126,12 @@ if (hasMockModule) {
   });
 
   {
-    (handleRequest, (TOOLS = await import('../lib/mcp.mjs')));
+    // Destructuring, not a sequence expression. `(handleRequest, (TOOLS =
+    // await import(...)))` is a comma operator: `handleRequest` is evaluated as
+    // a bare reference and discarded, so it kept its `() => {}` initializer and
+    // every test JSON.parse'd `undefined`. Invisible for the file's whole life
+    // because the module never loaded — see the header note on the mock surface.
+    ({ handleRequest } = await import('../lib/mcp.mjs'));
   }
 }
 
@@ -269,7 +320,17 @@ describe('MCP extract tool (happy path)', () => {
     });
     const parsed = JSON.parse(res);
     assert.ok(parsed.result.isError);
-    assert.ok(parsed.result.content[0].text.includes('spec parameter is required'));
+    // The message changed in 3f46a0b (2026-08-21) when `preset` and `llmPrompt`
+    // became valid spec alternatives; this assertion kept the pre-change wording.
+    // It had never run, so nothing caught the drift. Asserting the alternatives
+    // by name — not the whole sentence — keeps it honest if the wording is
+    // reworded again, while still failing if the guard stops firing.
+    const text = parsed.result.content[0].text;
+    assert.ok(text.includes('spec'), `expected the missing-spec error to name spec: ${text}`);
+    assert.ok(
+      text.includes('llmPrompt'),
+      `expected the missing-spec error to name llmPrompt as an alternative: ${text}`,
+    );
   });
 
   it('blocks SSRF URLs', async () => {
@@ -293,6 +354,13 @@ describe('MCP map tool (happy path)', () => {
   it('fetches sitemap URLs', async () => {
     if (!hasMockModule) return;
     _resetMocks();
+    // The shared default returns [], which would make `urls.length === 2`
+    // unreachable. The sibling test below arranges its own sitemap; this one
+    // asserted two URLs without ever arranging two URLs.
+    _mockFetchSitemap.mock.mockImplementation(async () => [
+      'https://example.com/page1',
+      'https://example.com/page2',
+    ]);
     const res = await handleRequest({
       jsonrpc: '2.0',
       id: 30,
@@ -323,6 +391,43 @@ describe('MCP map tool (happy path)', () => {
     const urls = JSON.parse(_stripFraming(parsed.result.content[0].text));
     assert.equal(urls.length, 2);
     assert.ok(!urls.includes('http://127.0.0.1/admin'));
+  });
+
+  it('falls back to discoverSitemapUrl when fetchSitemap returns nothing', async () => {
+    if (!hasMockModule) return;
+    _resetMocks();
+    // The F8 fallback in mcp.mjs: an empty sitemap triggers a robots.txt
+    // Sitemap: / /sitemap.xml probe via discoverSitemapUrl, then a re-fetch of
+    // the discovered URL. Every other map test here returns a NON-empty list,
+    // so the `sitemapUrls.length === 0` branch was never entered — which is
+    // why removing `discoverSitemapUrl` from the mocked robots surface left
+    // this file at 31/31. Without the branch, the map tool returned [] and the
+    // fallback silently stopped existing.
+    const _firstCall = _mockFetchSitemap.mock.calls.length;
+    _mockFetchSitemap.mock.mockImplementation(async (url) =>
+      // First call is the seed, which yields nothing; the discovered URL
+      // yields the real list. Keyed on the argument so it mirrors the handler.
+      url === 'https://example.com/sitemap.xml'
+        ? []
+        : ['https://example.com/discovered1', 'https://example.com/discovered2'],
+    );
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 33,
+      method: 'tools/call',
+      params: { name: 'map', arguments: { url: 'https://example.com/sitemap.xml' } },
+    });
+    const parsed = JSON.parse(res);
+    const urls = JSON.parse(_stripFraming(parsed.result.content[0].text));
+    assert.deepStrictEqual(
+      urls,
+      ['https://example.com/discovered1', 'https://example.com/discovered2'],
+      'the empty-sitemap fallback did not re-fetch the discovered URL',
+    );
+    assert.ok(
+      _mockFetchSitemap.mock.calls.length > _firstCall + 1,
+      'fetchSitemap was not called a second time for the discovered URL',
+    );
   });
 
   it('blocks SSRF seed URL', async () => {

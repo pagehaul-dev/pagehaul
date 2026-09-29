@@ -96,10 +96,15 @@ const EXPECTED_HANDWRITTEN_FILES = [
   'tests/serve.test.mjs',
 ];
 
-// 22 project-module call sites. The `node:path` passthrough in
-// module-mock-negative.test.mjs is a call site but not a project surface, so it
-// is not one of these; measured separately in test 2.
-const EXPECTED_FACTORY = 22;
+// 25 project-module call sites, re-measured at Task 44 (2026-09-29) — the
+// figure was 22 until mcp-happy.test.mjs's three sibling mocks (extract, crawl,
+// robots) were converted off their narrow hand-written surfaces. The delta is
+// exactly those three, which is what this pin is for: a count that does not
+// move when a call site is added is a count that has stopped measuring. The
+// `node:path` passthrough in module-mock-negative.test.mjs is a call site but
+// not a project surface, so it is not one of these; measured separately in
+// test 2.
+const EXPECTED_FACTORY = 25;
 
 /**
  * Strip comments and blank template-literal bodies.
@@ -247,13 +252,22 @@ test('the census is not vacuous: it sees the whole family, exactly', () => {
   );
   assert.equal(
     CENSUS.handWritten,
-    62,
-    `hand-written project-module mock.module( sites: measured ${CENSUS.handWritten}, expected 62 ` +
+    59,
+    // 62 at Task 3, less the 3 migrated at Task 44. Read together with
+    // EXPECTED_FACTORY (22 -> 25) this is the migration's own receipt: the same
+    // three sites left the hand-written family and joined the factory, so the
+    // two numbers must move together. A change in one without the other means
+    // a site was added or deleted rather than moved.
+    `hand-written project-module mock.module( sites: measured ${CENSUS.handWritten}, expected 59 ` +
       '(a site added to a file already in EXPECTED_HANDWRITTEN_FILES lands here)',
   );
   assert.deepEqual(
     CENSUS.targets,
-    ['errors.mjs', 'ssrf.mjs'],
+    // crawl/extract/robots joined at Task 44 with errors and ssrf. Each was
+    // added because a hand-written surface there omitted a name the module's
+    // own consumer destructures — the exact partial-surface failure the
+    // factory exists to make impossible.
+    ['crawl.mjs', 'errors.mjs', 'extract.mjs', 'robots.mjs', 'ssrf.mjs'],
     'the modules mocked through the factory changed — re-measure and re-derive EXPECTED_*',
   );
 });
