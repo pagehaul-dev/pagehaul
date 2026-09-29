@@ -135,8 +135,23 @@ export async function mockLib(name, overrides = {}) {
   // any directory intercept that test's own `from '../lib/ssrf.mjs'` import.
   mock.module(href, await mockOpts(effective));
 
-  // Record AFTER the registration succeeds: a surface the mock.module call
-  // rejected is not one that was ever in force, and reporting it as complete
+  // Register, then PROVE it took. Accepting a mock and exporting nothing is the
+  // exact failure this factory exists to prevent, and it is invisible to the
+  // parity pin — that pin compares what we BUILT, not what RESOLVED. This is how
+  // a broken mock reached a suite that has a pin specifically for this class: on
+  // Node 25.0.0 the `exports` key registered cleanly, recorded a complete
+  // 14-name surface, and exported zero names. T37's probe makes that key
+  // unlikely; this line makes it impossible to ship unnoticed.
+  const applied = Object.keys(await import(href));
+  if (applied.length === 0) {
+    throw new Error(
+      `MOCK_NOT_APPLIED: mock of src/lib/${name} resolved to zero exports on Node ` +
+        `${process.versions.node}. The mock was accepted and ignored.`,
+    );
+  }
+
+  // Record AFTER the registration succeeds AND is proven applied: a surface that
+  // was accepted but ignored was never in force, and recording it as complete
   // would be the exact false-green this campaign exists to kill.
   lastSurface = { file: `src/lib/${name}`, real, missing };
   mockRecords.push(lastSurface);
