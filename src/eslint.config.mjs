@@ -28,7 +28,13 @@ export default defineConfig([
     },
   },
   {
-    files: ['tests/**/*.mjs'],
+    // `**/tests/**` not `tests/**`: flat-config `files` patterns resolve against
+    // the CWD, so the old glob only matched when eslint ran from `src/`. The
+    // pre-commit hook runs from the repo root with `src/tests/*.mjs` paths, so
+    // this block was silently skipped there and the test globals below were
+    // never declared — turning pre-existing `no-undef` hits into a hard commit
+    // failure for any staged test file. Match on either base.
+    files: ['**/tests/**/*.mjs'],
     languageOptions: {
       globals: {
         test: 'readonly',
