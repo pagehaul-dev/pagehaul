@@ -164,6 +164,13 @@ export function _clearPool(engineName) {
 let _poolBrowser = null;
 let _poolInterface = null;
 
+// SEC-AUDIT GAP-7: a borrowed context that is never returned leaks Chromium memory
+// against the 2.7GB budget. The only call site (cli-handlers.mjs batch path) returns
+// from a `finally`, which never runs if extractFromContext hangs — so the timer is
+// the backstop, not the primary mechanism. Deleted by 2fc5c8e (the browser.mjs split);
+// tests/browser-pool.test.mjs still pinned it and was the thing that caught it.
+export const POOL_CONTEXT_TIMEOUT_MS = 120_000;
+
 // why: mutex prevents borrow() race during close+re-launch. Without this,
 // two concurrent borrows could both see a stale _poolBrowser, or one could
 // borrow while the other is closing it.
@@ -281,11 +288,21 @@ export async function createBrowserPool(opts = {}) {
       }
       _urlCount++;
       const context = await _poolBrowser.newContext({ serviceWorkers: 'block' });
+      // GAP-7 backstop. Not unref'd: if the process is winding down with an
+      // unreaped context, this timer is the only thing that still closes it —
+      // unref'ing would let the process exit first and orphan the Chromium.
+      const timeout = setTimeout(() => {
+        context.close().catch(() => {});
+      }, POOL_CONTEXT_TIMEOUT_MS);
+      context._pagehaul_timeout = timeout;
       return context;
     },
 
     /** Return context (closes it). Browser stays alive. */
     return: async (context) => {
+      // Clear before close: a context that came back must not be closed twice,
+      // and the timer is the only thing that would do it a second time.
+      if (context?._pagehaul_timeout) clearTimeout(context._pagehaul_timeout);
       try {
         await context.close();
       } catch {
