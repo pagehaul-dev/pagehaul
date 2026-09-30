@@ -11,14 +11,12 @@ let _mockLaunchCount = 0;
 const _mockBrowser = {
   close: mock.fn(() => Promise.resolve()),
   on: mock.fn(),
-  // why: factory function — each call returns a fresh object so _pagehaul_timeout
-  // assignments don't leak between contexts (browser-pool.mjs:137-141)
-  newContext: mock.fn(() =>
-    Promise.resolve({ close: mock.fn(() => Promise.resolve()), _pagehaul_timeout: undefined }),
-  ),
+  // why: factory function — each call returns a fresh object, so each context's
+  // close() is its own mock and the per-context close counts are separable.
+  newContext: mock.fn(() => Promise.resolve({ close: mock.fn(() => Promise.resolve()) })),
 };
 
-let createBrowserPool, closeBrowserPool;
+let createBrowserPool, closeBrowserPool, POOL_CONTEXT_TIMEOUT_MS;
 if (hasMockModule) {
   await mockLib('browser.mjs', {
     getAbortSignal: () => ({ aborted: false }),
@@ -44,6 +42,7 @@ if (hasMockModule) {
     const mod = await import('../lib/browser-pool.mjs');
     createBrowserPool = mod.createBrowserPool;
     closeBrowserPool = mod.closeBrowserPool;
+    POOL_CONTEXT_TIMEOUT_MS = mod.POOL_CONTEXT_TIMEOUT_MS;
   }
 }
 
@@ -113,48 +112,102 @@ describe('browser-pool', () => {
   });
 
   // SEC-AUDIT: context timeout cleanup (GAP-7)
+  //
+  // why these three were rewritten: the originals asserted the SHAPE of the
+  // control (`ctx._pagehaul_timeout !== undefined`, two handles not being equal)
+  // and not its effect. The "return clears timeout" pin says so in its own
+  // comment — it only proved return() did not throw. A shape assertion on a
+  // marker property passes whether or not anything is ever cleaned up, which is
+  // the exact failure this control exists to prevent: 2fc5c8e dropped the timer
+  // and the pins still described the intent while proving none of it.
+  //
+  // The behaviour, stated once: an UNRETURNED context is closed by the timer;
+  // a RETURNED one is closed by return() and the timer is disarmed, so it is not
+  // closed a second time. Both directions are load-bearing — an armed-but-never-
+  // cleared timer double-closes, a cleared-but-never-armed one leaks.
   describe('browser pool — context cleanup', () => {
-    it('borrowed context has timeout for cleanup (GAP-7)', async () => {
+    // why: fake timers, not a real 120s wait. The contract IS the clock, so the
+    // pin has to advance it; waiting 120s per run would make the suite unusable
+    // and would only ever pass on the one machine nobody reviews CI on.
+    it('an unreturned context is auto-closed by the timeout (GAP-7)', async (t) => {
       if (!hasMockModule) return;
-      const pool = await createBrowserPool();
-      const ctx = await pool.borrow();
-      // browser-pool.mjs:137-141 — sets _pagehaul_timeout on borrowed contexts
-      assert.ok(
-        ctx._pagehaul_timeout !== undefined,
-        'borrowed context must have _pagehaul_timeout',
-      );
-      await pool.return(ctx);
-      await closeBrowserPool();
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      try {
+        const pool = await createBrowserPool();
+        const ctx = await pool.borrow();
+        assert.equal(
+          ctx.close.mock.callCount(),
+          0,
+          'borrow must not close the context it just handed out',
+        );
+        t.mock.timers.tick(POOL_CONTEXT_TIMEOUT_MS);
+        await Promise.resolve();
+        assert.equal(
+          ctx.close.mock.callCount(),
+          1,
+          `a context nobody returned must be closed after ${POOL_CONTEXT_TIMEOUT_MS}ms`,
+        );
+        await pool.return(ctx);
+        await closeBrowserPool();
+      } finally {
+        t.mock.timers.reset();
+      }
     });
 
-    it('return clears timeout (GAP-7)', async () => {
+    it('return closes once and disarms the timer (GAP-7)', async (t) => {
       if (!hasMockModule) return;
-      const pool = await createBrowserPool();
-      const ctx = await pool.borrow();
-      const timeoutBefore = ctx._pagehaul_timeout;
-      assert.ok(timeoutBefore !== undefined, 'timeout must be set before return');
-      await pool.return(ctx);
-      // After return, clearTimeout should have been called.
-      // We verify by checking the context's close was called (idempotent)
-      // and the timeout reference is still on the object (clearTimeout doesn't null it).
-      // The important behavioral proof: return() didn't throw, and close was called.
-      assert.ok(typeof ctx.close === 'function', 'context still has close after return');
-      await closeBrowserPool();
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      try {
+        const pool = await createBrowserPool();
+        const ctx = await pool.borrow();
+        await pool.return(ctx);
+        const afterReturn = ctx.close.mock.callCount();
+        assert.equal(afterReturn, 1, 'return must close the context exactly once');
+        t.mock.timers.tick(POOL_CONTEXT_TIMEOUT_MS * 2);
+        await Promise.resolve();
+        assert.equal(
+          ctx.close.mock.callCount(),
+          afterReturn,
+          'a returned context must not be closed again by the timer',
+        );
+        await closeBrowserPool();
+      } finally {
+        t.mock.timers.reset();
+      }
     });
 
-    it('multiple borrows get independent timeouts', async () => {
+    // why the ORDER matters here: this returns the FIRST borrow while a second is
+    // still outstanding. An earlier draft returned the second, and a single shared
+    // timer handle passed that version green — returning the last borrow is the one
+    // ordering where a shared handle accidentally does the right thing. The hazard
+    // a shared handle actually creates is the reverse: return() clears whatever is
+    // current, disarming a context that is still in use and orphaning the one that
+    // was just handed back. Only the first-borrow ordering can see that.
+    it('returning one context does not disarm another’s timer', async (t) => {
       if (!hasMockModule) return;
-      const pool = await createBrowserPool();
-      const ctx1 = await pool.borrow();
-      const ctx2 = await pool.borrow();
-      assert.notEqual(
-        ctx1._pagehaul_timeout,
-        ctx2._pagehaul_timeout,
-        'each borrowed context must have its own timeout',
-      );
-      await pool.return(ctx1);
-      await pool.return(ctx2);
-      await closeBrowserPool();
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      try {
+        const pool = await createBrowserPool();
+        const first = await pool.borrow();
+        const second = await pool.borrow();
+        await pool.return(first);
+        t.mock.timers.tick(POOL_CONTEXT_TIMEOUT_MS);
+        await Promise.resolve();
+        assert.equal(
+          first.close.mock.callCount(),
+          1,
+          'the returned context was closed by return(), and only by return()',
+        );
+        assert.equal(
+          second.close.mock.callCount(),
+          1,
+          'returning the first context must not disarm the second context’s timer',
+        );
+        await pool.return(second);
+        await closeBrowserPool();
+      } finally {
+        t.mock.timers.reset();
+      }
     });
   });
 });
