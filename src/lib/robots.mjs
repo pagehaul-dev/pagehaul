@@ -114,10 +114,14 @@ export async function fetchRobotsTxt(baseUrl, options = {}) {
       groups.push({ agents: ['*'], allow: [], disallow: [] });
     }
 
-    // Compat: flat disallow/allow from * group only
-    const starGroup = groups.find((g) => g.agents.includes('*')) || { allow: [], disallow: [] };
-    const disallow = [...starGroup.disallow];
-    const allow = [...starGroup.allow];
+    // Compat: flat disallow/allow from the * groups only (not the pagehaul
+    // group — this surface predates group selection and stays `*`-scoped).
+    // why union every * group: same §2.2.1 MUST as isAllowed's selection. This
+    // used `.find()`, which left the compat surface reporting only the first
+    // `*` group's rules — a latent trap for any reader that trusts it.
+    const starGroups = groups.filter((g) => g.agents.includes('*'));
+    const disallow = starGroups.flatMap((g) => g.disallow);
+    const allow = starGroups.flatMap((g) => g.allow);
 
     const result = { groups, disallow, allow, sitemap };
     _robotsCache.set(domain, { rules: result, expiresAt: Date.now() + ROBOTS_CACHE_TTL });
@@ -192,7 +196,16 @@ function _patternToRegex(pattern) {
  * @returns {boolean} true if allowed (default: allowed)
  */
 export function isAllowed(url, rules) {
-  if (!rules || (!rules.disallow.length && !rules.allow.length)) return true;
+  // why only the `!rules` guard survives: the second clause read the flat
+  // `disallow`/`allow` arrays, which are derived from the `*` groups alone (see
+  // the "Compat" block in fetchRobotsTxt). A robots file whose rules live in a
+  // non-`*` group therefore left both arrays empty and made this return true for
+  // EVERY path, before group selection ran at all — measured on two `pagehaul`
+  // groups, where both rules were ignored rather than merely the second. That is
+  // a robots BYPASS, not a latency artifact. With no groups the longest-match
+  // loop below matches nothing and returns true on its own, so the short-circuit
+  // was redundant as well as wrong.
+  if (!rules) return true;
 
   let path;
   try {
@@ -202,16 +215,35 @@ export function isAllowed(url, rules) {
   }
 
   // Group-scoped evaluation (RFC 9309 §2.2.2):
-  // Select the applicable group — pagehaul-specific group wins over *,
-  // otherwise fall back to * group. Longest-prefix-wins within selected group.
+  // Select the applicable group — pagehaul-specific groups win over *, otherwise
+  // fall back to * groups. Longest-prefix-wins within the selection.
+  //
+  // why every match and not just the first: §2.2.1 is normative — "If there is
+  // more than one group matching the user-agent, the matching groups' rules MUST
+  // be combined into one group" (RFC 9309 lines 202-206). `.find()` silently
+  // discarded every group after the first, so a robots file split across two
+  // `User-agent: *` blocks obeyed only the first half. Splitting a group is a
+  // routine hand-authoring accident (a Sitemap line between two rule blocks is
+  // the usual cause) and the parser makes it trivial to produce.
+  //
+  // why pagehaul and * are NOT merged together: they are a precedence pair, not a
+  // match set. A token group fully replaces the `*` group per §2.2.1 lines
+  // 241-243 — "If no group matches the product token ... no rules apply" from the
+  // `*` group. Only groups carrying the SAME token combine.
+  //
+  // why union rather than "allow if any group allows": specificity still decides.
+  // The union feeds the longest-match-wins loop below, so a longer `allow` in a
+  // later group beats a shorter `disallow` in an earlier one, per §2.2.2. Scoring
+  // each group in isolation and OR-ing the verdicts would invert that.
   let evalAllow, evalDisallow;
   if (rules.groups && rules.groups.length > 0) {
-    const phGroup = rules.groups.find((g) => g.agents.includes('pagehaul'));
-    const starGroup = rules.groups.find((g) => g.agents.includes('*'));
-    const selected = phGroup || starGroup;
-    if (!selected) return true;
-    evalAllow = selected.allow;
-    evalDisallow = selected.disallow;
+    const _matching = (token) => rules.groups.filter((g) => g.agents.includes(token));
+    const phGroups = _matching('pagehaul');
+    const selected = phGroups.length > 0 ? phGroups : _matching('*');
+    // No token group and no `*` group: §2.2.1 — "no rules apply".
+    if (selected.length === 0) return true;
+    evalAllow = selected.flatMap((g) => g.allow);
+    evalDisallow = selected.flatMap((g) => g.disallow);
   } else {
     evalAllow = rules.allow;
     evalDisallow = rules.disallow;

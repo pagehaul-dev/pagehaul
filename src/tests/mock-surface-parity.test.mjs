@@ -96,7 +96,12 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // extract-cache-caller.test.mjs is a NEW file, so it added a site rather than
 // moving one. A count that does not move when a mock file is added has stopped
 // measuring. Hand-written stayed 0 — the new file uses mockLib like every other.
-const EXPECTED_FACTORY = 82;
+// 83 at T46 class 10 (2026-09-30), for the same reason and with the same force:
+// regression/robots-group-merge.test.mjs is a NEW file, so it added a site rather
+// than moving one. Measured before editing: 83 with the file, 82 with it moved
+// aside, so its contribution is exactly 1. Hand-written stayed 0 — the new file
+// uses mockLib like every other.
+const EXPECTED_FACTORY = 83;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.
