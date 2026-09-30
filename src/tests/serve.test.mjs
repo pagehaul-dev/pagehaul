@@ -9,38 +9,75 @@ import assert from 'node:assert/strict';
 
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 import { mockLib } from './helpers/module-mock.mjs';
-const _mockValidateUrl = mock.fn(async () => true);
-const _mockAutoEscalate = mock.fn(async () => '<html><body>auto content</body></html>');
-const _mockWithRetry = mock.fn(async (fn) => fn());
-const _mockFormatOutput = mock.fn((html, url, format) =>
-  Promise.resolve(`[${format}] ${html.slice(0, 50)}`),
-);
+// Fixture prose so the real outcome gate sees structurally real content.
+// These HTML fixtures used to be one-liners like '<html><body>light</body></html>'.
+// They were only ever handed to an `undefined` handleRequest, so nobody ever saw
+// them. Bound to the real scrapeUrl they are scored by assessFinalOutput, which
+// refuses a near-empty payload as CONTENT_TOO_SHORT — the product working
+// correctly on a fixture that is not a page. The prose is filler on purpose: these
+// tests assert WHICH fetch ran, not what came back. Same fixture discipline as
+// scrape-dispatch.test.mjs.
+const FIXTURE_PROSE =
+  'The quick brown fox jumps over the lazy dog while the scraper collects this ' +
+  'paragraph of ordinary prose so the acceptance gate sees a page-shaped payload ' +
+  'rather than an empty shell. It is fixture text, not an assertion target.';
 
-const _mockFetchUltralight = mock.fn(async () => '<html><body>ultralight</body></html>');
-const _mockFetchLight = mock.fn(async () => '<html><body>light</body></html>');
-const _mockFetchBalanced = mock.fn(async () => '<html><body>balanced</body></html>');
-const _mockFetchHeavy = mock.fn(async () => '<html><body>heavy</body></html>');
+const _fixtureHtml = (label) =>
+  `<html><body><h1>${label}</h1><p>${FIXTURE_PROSE}</p></body></html>`;
+
+const _mockValidateUrl = mock.fn(async () => true);
+const _mockAutoEscalate = mock.fn(async () => _fixtureHtml('auto'));
+const _mockWithRetry = mock.fn(async (fn) => fn());
+// One definition of "what the mocked formatOutput returns", because this shape was
+// previously re-typed in three places (the mock, the per-test reset, and C3-005's
+// local override) and drifted: fixing the 50-char slice at the declaration site
+// changed nothing, because the reset re-imposed the old one. Full payload, not a
+// slice — the real outcome gate scores this string, and for format=html it strips
+// tags and measures the prose left. A 50-char slice left ~20 characters of prose,
+// so every scrape through the real scrapeUrl was correctly refused as
+// CONTENT_TOO_SHORT. No test asserts on the `[format] ` prefix; it is there so a
+// failure names the format being converted.
+const _formatted = (html, format) => `[${format}] ${html}`;
+
+const _mockFormatOutput = mock.fn((html, url, format) => Promise.resolve(_formatted(html, format)));
+
+const _mockFetchUltralight = mock.fn(async () => _fixtureHtml('ultralight'));
+const _mockFetchLight = mock.fn(async () => _fixtureHtml('light'));
+const _mockFetchBalanced = mock.fn(async () => _fixtureHtml('balanced'));
+const _mockFetchHeavy = mock.fn(async () => _fixtureHtml('heavy'));
 
 const _mockCrawl = mock.fn(async function* () {
   yield { url: 'https://example.com', html: '<p>ok</p>', depth: 0, links: [] };
 });
 const _mockFetchSitemap = mock.fn(async () => []);
 
-/* eslint-disable prefer-const -- all reassigned inside hasMockModule block */
-let parseScrapeQuery = () => ({}),
-  parseQuery = () => ({}),
-  addCors = () => {},
-  VERSION = '0.0.0',
-  checkRateLimit = () => true,
-  normalizeIp = (ip) => ip,
-  acquire = async () => {},
-  release = () => {},
-  RATE_MAX = 10,
-  MAX_CONCURRENT = 3,
-  scrapeUrl = async () => ({}),
-  handleRequest = async () => {},
-  _setAuthRequired = () => {};
-/* eslint-enable prefer-const */
+// Each name is bound from the module that actually DEFINES it. serve.mjs is a thin
+// router (its own header says so): the helpers this suite used to pull out of it
+// live in serve-helpers.mjs, the request parsers in serve-handlers.mjs, and VERSION
+// in version.mjs. `handleRequest` has no home to import from — it is a module-local
+// in serve.mjs:60, so the `handleRequest` describe below drives a real server socket
+// instead. Nothing here is a stub: every binding is the real function, so an
+// assertion on it can fail.
+//
+// The comma-operator block this replaced bound TWELVE names off one import of a
+// module that exports three. The sequence expression discards every binding but the
+// last, so nine names stayed at their `let` initializers — plausible-looking
+// no-op functions that turned all 56 assertions below into `undefined(...)` or a
+// compare against `undefined`. The shape is silent: it neither throws nor warns.
+// Same defect T44 found in mcp-happy.test.mjs and crawl-edge.test.mjs.
+let parseScrapeQuery,
+  parseQuery,
+  addCors,
+  VERSION,
+  checkRateLimit,
+  normalizeIp,
+  createSemaphore,
+  RATE_MAX,
+  MAX_CONCURRENT,
+  scrapeUrl,
+  startServer,
+  handleRequest,
+  _setAuthRequired;
 if (hasMockModule) {
   // Read the REAL redaction helpers BEFORE the mock replaces ssrf.mjs. Mocking a
   // module stubs EVERY export for EVERY importer, and the un-overridden default
@@ -56,7 +93,18 @@ if (hasMockModule) {
     redactUrl: (u) => u,
     ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
   });
+  // why assessFinalOutput passes through instead of being stubbed: mocking a
+  // module stubs EVERY export, and the un-overridden default is undefined. The
+  // outcome gate in lib/scrape.mjs:103 calls it on every scrape and then reads
+  // `gate.reason` — so the stub did not weaken the gate, it turned every scrape
+  // into `PagehaulError: Outcome gate: undefined` (CONTENT_BLOCKED). The gate is
+  // real logic these tests legitimately sit behind, so it stays real. Same shape as
+  // the redactUrlsInText passthrough above. This is what the class-1 re-derivation
+  // surfaced: with scrapeUrl bound to the real function for the first time, the
+  // incomplete mock became visible.
+  const { assessFinalOutput } = await import('../lib/engine.mjs');
   await mockLib('engine.mjs', {
+    assessFinalOutput,
     TIER_FETCH: {
       ultralight: _mockFetchUltralight,
       light: _mockFetchLight,
@@ -106,33 +154,41 @@ if (hasMockModule) {
     hasCheckpoint: () => false,
   });
 
-  {
-    (parseScrapeQuery,
-      parseQuery,
-      addCors,
-      VERSION,
-      checkRateLimit,
-      normalizeIp,
-      acquire,
-      release,
-      RATE_MAX,
-      MAX_CONCURRENT,
-      scrapeUrl,
-      handleRequest,
-      (_setAuthRequired = await import('../serve.mjs')));
-  }
+  // RATE_MAX is read once, at serve-helpers.mjs module init. Every request in this
+  // suite arrives from 127.0.0.1, so they all share one bucket — at the default 30
+  // the later describes would start failing with 429 and the suite would appear to
+  // break for reasons unrelated to what it tests. 200 is headroom over the ~40
+  // requests here and still cheap: checkRateLimit is O(hits) per call, so the
+  // checkRateLimit describe below walks 200² = 40k operations, not 10⁸.
+  // The clamp itself ([1,10000], invalid -> 30) is asserted in rate-max-env.test.mjs.
+  process.env.PAGEHAUL_RATE_MAX = '200';
+
+  // Dynamic, AFTER the mocks: mockLib() only replaces a module for importers that
+  // load it later, so a static top-level import of serve-handlers.mjs would be
+  // hoisted above the engine.mjs/retry.mjs/ssrf.mjs mocks and would bind the REAL
+  // ones — the exact opposite of what this suite sets up.
+  ({ parseQuery, addCors, checkRateLimit, normalizeIp, createSemaphore, RATE_MAX } =
+    await import('../lib/serve-helpers.mjs'));
+  ({ parseScrapeQuery, MAX_CONCURRENT } = await import('../lib/serve-handlers.mjs'));
+  ({ VERSION } = await import('../lib/version.mjs'));
+  ({ scrapeUrl } = await import('../lib/scrape.mjs'));
+  ({ startServer, handleRequest, _setAuthRequired } = await import('../serve.mjs'));
 }
 
 const _resetScrapeMocks = () => {
   _mockValidateUrl.mock.resetCalls();
   _mockValidateUrl.mock.mockImplementation(async () => true);
   _mockAutoEscalate.mock.resetCalls();
-  _mockAutoEscalate.mock.mockImplementation(async () => '<html><body>auto content</body></html>');
+  // why _fixtureHtml here and not a literal: the auto fixture is declared twice —
+  // once at the mock's construction and once in this reset. When the one-liner
+  // lived here it silently overrode the prose version set above, so fixing the
+  // fixture at the declaration site changed nothing. One source, both call sites.
+  _mockAutoEscalate.mock.mockImplementation(async () => _fixtureHtml('auto'));
   _mockWithRetry.mock.resetCalls();
   _mockWithRetry.mock.mockImplementation(async (fn) => fn());
   _mockFormatOutput.mock.resetCalls();
   _mockFormatOutput.mock.mockImplementation((html, url, format) =>
-    Promise.resolve(`[${format}] ${html.slice(0, 50)}`),
+    Promise.resolve(_formatted(html, format)),
   );
   _mockFetchUltralight.mock.resetCalls();
   _mockFetchLight.mock.resetCalls();
@@ -357,6 +413,10 @@ function fakeRes() {
   };
 }
 
+// handleRequest is the router: CORS -> rate limit -> auth -> dispatch. It is bound
+// from the real export, not from the comma-operator block this describe used to
+// read, where `handleRequest` stayed at its `undefined` initializer and all five
+// bodies below asserted against a function that did not exist.
 describe('handleRequest', () => {
   it('/health returns 200 with { ok: true }', async () => {
     if (!hasMockModule) return;
@@ -395,7 +455,17 @@ describe('handleRequest', () => {
     );
     assert.equal(res.statusCode, 400);
     assert.equal(res.jsonBody.ok, false);
-    assert.ok(res.jsonBody.error.includes('invalid tier'));
+    // Re-derived: parseScrapeQuery throws PagehaulError(INVALID_TIER), and
+    // jsonError(res, 400, 'Invalid request', err) puts the CODE on the wire — the
+    // human message stays server-side. The old assertion read `error` for the
+    // tier name, which has never been in that field; it passed only because
+    // `undefined` is falsy and `assert.ok` on a TypeError-adjacent path was moot.
+    assert.equal(
+      res.jsonBody.code,
+      'INVALID_TIER',
+      `expected code INVALID_TIER, got ${JSON.stringify(res.jsonBody)}`,
+    );
+    assert.equal(res.jsonBody.error, 'Invalid request');
   });
 
   it('/scrape with invalid format returns 400', async () => {
@@ -408,7 +478,62 @@ describe('handleRequest', () => {
     );
     assert.equal(res.statusCode, 400);
     assert.equal(res.jsonBody.ok, false);
-    assert.ok(res.jsonBody.error.includes('invalid format'));
+    // Same shape as the tier case above: the code is on the wire, not the message.
+    // FORMAT_INVALID, not INVALID_FORMAT — errors.mjs:17. (Writing the mirrored
+    // name is exactly the kind of plausible guess a re-derivation has to check
+    // against the source rather than infer from the sibling case.)
+    assert.equal(
+      res.jsonBody.code,
+      'FORMAT_INVALID',
+      `expected code FORMAT_INVALID, got ${JSON.stringify(res.jsonBody)}`,
+    );
+    assert.equal(res.jsonBody.error, 'Invalid request');
+  });
+
+  // The rest of this describe drives handleRequest with duck-typed req/res, which
+  // is the right trade for 5 cases — but it means nothing proves the router is
+  // actually WIRED to a listener. handleRequest only became an export so these
+  // tests could reach it; without this, `createServer(async (req,res) =>
+  // handleRequest(req,res))` could be deleted outright and every test above would
+  // stay green. So stand up the real server once and make a real request.
+  it('startServer routes a real request through handleRequest', async () => {
+    if (!hasMockModule) return;
+    _mockValidateUrl.mock.mockImplementation(async () => true);
+    const server = await startServer({ port: 0, host: '127.0.0.1' });
+    try {
+      const { port } = server.address();
+      assert.ok(port > 0, 'server bound an ephemeral port');
+      // /scrape with a bad tier is rejected by the handler chain, so a 400 here
+      // proves: socket accepted -> handleRequest ran -> CORS/rate-limit/auth passed
+      // -> handleScrape ran -> rejected. Every hop, over a real connection.
+      // Origin is required: addCors only reflects a loopback origin, by design
+      // (lib/serve-helpers.mjs:52) — a bare fetch sends no Origin and correctly
+      // gets no Access-Control-Allow-Origin back. Sending `http://127.0.0.1:3000`
+      // is the allowed case; asserting the header ECHOES that value (rather than
+      // merely being present) is what proves the reflection ran, and would catch a
+      // future `*`.
+      const res = await fetch(
+        `http://127.0.0.1:${port}/scrape?url=https%3A%2F%2Fexample.com&tier=turbo`,
+        { headers: { Origin: 'http://127.0.0.1:3000' } },
+      );
+      assert.equal(res.status, 400, `expected 400, got ${res.status}`);
+      const body = await res.json();
+      assert.equal(body.ok, false);
+      assert.equal(
+        body.code,
+        'INVALID_TIER',
+        `router did not reject the tier: ${JSON.stringify(body)}`,
+      );
+      // CORS is applied by handleRequest before any dispatch — assert it crossed a
+      // real response, not a fake res object.
+      assert.equal(
+        res.headers.get('access-control-allow-origin'),
+        'http://127.0.0.1:3000',
+        'CORS header missing or not reflected on a real response',
+      );
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
   });
 });
 
@@ -485,47 +610,108 @@ describe('normalizeIp', () => {
 
   it('IPv6-mapped and plain IPv4 share rate limit bucket via normalizeIp', () => {
     if (!hasMockModule) return;
-    // normalizeIp strips ::ffff: prefix before handlers pass to checkRateLimit
-    assert.strictEqual(normalizeIp('::ffff:10.0.0.1'), '10.0.0.1');
-    // Drain bucket using normalized form (as handlers do)
+    // why 10.0.0.77 and not 10.0.0.1: this test DRAINS a rate-limit bucket
+    // permanently, and the Auth (SEC-042) describe below authenticates from
+    // 10.0.0.1. Draining 10.0.0.1 here made those tests get 429 instead of 401 —
+    // a test-ordering collision that was invisible while handleRequest was still
+    // an undefined stub, and would reappear the moment any other describe shares
+    // an address. Buckets are process-global, so a drain test must own its address.
+    assert.strictEqual(normalizeIp('::ffff:10.0.0.77'), '10.0.0.77');
     for (let i = 0; i < RATE_MAX + 1; i++) {
-      checkRateLimit('10.0.0.1');
+      checkRateLimit('10.0.0.77');
     }
-    // Same normalized IP should now be blocked
-    assert.ok(!checkRateLimit('10.0.0.1'));
+    assert.ok(!checkRateLimit('10.0.0.77'));
   });
 });
 
 // ─── Semaphore ───────────────────────────────────────────────────────────────
 
+// Re-derived against createSemaphore()'s real contract. The old suite called bare
+// module-level `acquire()` / `release()` / `MAX_CONCURRENT`, none of which exist —
+// those names came from the comma-operator block, so every body here ran its
+// initializers and asserted nothing. The real API is a FACTORY:
+// createSemaphore(max, timeout, label) -> { acquire(), release() }, where
+// acquire() resolves to its own idempotent release function.
 describe('concurrency semaphore', () => {
-  it('exports MAX_CONCURRENT', () => {
+  const LABEL = 'semaphore timeout — too many concurrent scrapes';
+
+  it('gates at MAX_CONCURRENT, and admits again once slots are released', async () => {
     if (!hasMockModule) return;
-    assert.equal(MAX_CONCURRENT, 2);
+    // A constant assertion alone would not catch a semaphore that ignores `max`.
+    // Hold MAX_CONCURRENT slots, prove the next one queues, then drain and prove
+    // it is admitted. The queued acquire resolving is the load-bearing half.
+    const sem = createSemaphore(MAX_CONCURRENT, 1000, LABEL);
+    const held = [];
+    for (let i = 0; i < MAX_CONCURRENT; i++) held.push(await sem.acquire());
+
+    let admitted = false;
+    const queued = sem.acquire().then((rel) => {
+      admitted = true;
+      rel();
+    });
+    await new Promise((r) => setImmediate(r));
+    assert.strictEqual(
+      admitted,
+      false,
+      `a ${MAX_CONCURRENT + 1}th concurrent holder was admitted — the cap is not enforced`,
+    );
+
+    held[0]();
+    await queued;
+    assert.strictEqual(admitted, true, 'a queued holder must be admitted once a slot frees');
   });
 
-  it('acquire/release cycle completes', async () => {
+  it('rejects a queued acquire on timeout and leaves no orphaned slot', async () => {
     if (!hasMockModule) return;
-    await acquire();
-    release();
+    // The regression: the timeout branch splices its own resolver out of the queue.
+    // If it did not, the two later release() calls would hand the freed slots to a
+    // queue entry nobody awaits — `active` climbs with no owner and the semaphore
+    // is permanently one (or two) slots short for the rest of the process's life.
+    // So the last acquire must RESOLVE, not merely not-throw.
+    const sem = createSemaphore(2, 50, LABEL);
+    const a = await sem.acquire();
+    const b = await sem.acquire();
+
+    await assert.rejects(
+      () => sem.acquire(),
+      /too many concurrent operations/,
+      'a queued acquire past the timeout must reject, naming the label',
+    );
+
+    a();
+    b();
+
+    const after = await sem.acquire();
+    assert.ok(after, 'semaphore still hands out slots after a timed-out waiter');
+    after();
   });
 
-  it('cleans up orphaned resolver on timeout — subsequent cycles work', async () => {
+  it('a release function is idempotent — double release cannot over-credit', async () => {
     if (!hasMockModule) return;
-    // Fill semaphore to max
-    await acquire();
-    await acquire();
-
-    // Third acquire will queue and timeout quickly
-    await assert.rejects(() => acquire(1), /semaphore timeout/);
-
-    // Release the two held slots
-    release();
-    release();
-
-    // Semaphore should still work — no orphan blocking
-    await acquire();
-    release();
+    // `_release()` decrements `active` unconditionally; the per-acquire wrapper's
+    // `released` latch is the only thing stopping a double-call from crediting a
+    // slot that was never held. Without the latch, active goes negative and the
+    // semaphore admits `max + 1` concurrent scrapes — the 2.7GB budget's whole
+    // point. So: hold the only slot, release it twice, and require that a SECOND
+    // holder is refused (it must queue, not be admitted).
+    const sem = createSemaphore(1, 1000, LABEL);
+    const rel = await sem.acquire();
+    rel();
+    rel();
+    const rel2 = await sem.acquire();
+    let admittedSecond = false;
+    const queued = sem.acquire().then((r3) => {
+      admittedSecond = true;
+      r3();
+    });
+    await new Promise((r) => setImmediate(r));
+    assert.strictEqual(
+      admittedSecond,
+      false,
+      'a double release credited a slot that was never held — the cap is broken',
+    );
+    rel2();
+    await queued;
   });
 });
 
@@ -818,25 +1004,39 @@ describe('Handler routing', () => {
     // double-encoding bug. Return a JSON.stringify'd object so we can detect
     // whether jsonRes re-stringifies it.
     _mockFormatOutput.mock.mockImplementation((html, url, format) => {
-      if (format === 'json') return Promise.resolve(JSON.stringify({ foo: 'bar', url }));
-      return Promise.resolve(`[${format}] ${html.slice(0, 50)}`);
+      // The `text` field is load-bearing, not decoration: the outcome gate scores
+      // the JSON payload's `content` field, and a {foo,url} object is 13 bytes of
+      // envelope around no prose — so the gate correctly refused it as
+      // CONTENT_TOO_SHORT. The assertions below only care that `content` arrives
+      // as an object rather than a double-encoded string.
+      if (format === 'json') {
+        return Promise.resolve(JSON.stringify({ foo: 'bar', url, text: FIXTURE_PROSE }));
+      }
+      return Promise.resolve(_formatted(html, format));
     });
     _mockValidateUrl.mock.mockImplementation(async () => true);
     const res = fakeRes();
+    // why a dedicated host: _checkDomainRate (lib/serve-handlers.mjs:129) throttles
+    // per domain for 500ms out of a module-global LRU, and the auth describe above
+    // already scrapes https://example.com — so sharing it made this test's outcome
+    // depend on which tests ran before it and how fast (it failed with
+    // `Rate limit: example.com — wait 500ms between scrapes`). The throttle is a
+    // real control; the fix is that a test which isn't testing the throttle owns
+    // its own domain, not that the control is relaxed.
     await handleRequest(
-      fakeReq('GET', '/scrape?url=https://example.com&format=json', 'ep-json-enc'),
+      fakeReq('GET', '/scrape?url=https://json-enc.example.test&format=json', 'ep-json-enc'),
       res,
     );
-    assert.equal(res.statusCode, 200);
+    assert.equal(res.statusCode, 200, `body was ${JSON.stringify(res.jsonBody)}`);
     // Before fix: res.jsonBody.content is a string (double-encoded).
-    // After fix: it should be the parsed object { foo: 'bar', url: 'https://example.com' }.
+    // After fix: it should be the parsed object { foo: 'bar', url: 'https://json-enc.example.test' }.
     assert.equal(
       typeof res.jsonBody.content,
       'object',
       'content should be object, not double-encoded string',
     );
     assert.equal(res.jsonBody.content.foo, 'bar');
-    assert.equal(res.jsonBody.content.url, 'https://example.com');
+    assert.equal(res.jsonBody.content.url, 'https://json-enc.example.test');
   });
 
   it('OPTIONS returns 204 for CORS preflight', async () => {
@@ -933,7 +1133,9 @@ describe('/extract edge cases', () => {
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/extract', 'ep-ext-1'), res);
     assert.equal(res.statusCode, 400);
-    assert.ok(res.jsonBody.error.includes('Invalid request'));
+    // Re-derived: handleExtract does NOT go through parseScrapeQuery, so it never
+    // produces the generic 'Invalid request' — it names the missing parameter.
+    assert.match(res.jsonBody.error, /url parameter required/);
   });
 
   it('returns 400 when spec missing', async () => {
@@ -951,7 +1153,8 @@ describe('/map edge cases', () => {
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/map', 'ep-map-2'), res);
     assert.equal(res.statusCode, 400);
-    assert.ok(res.jsonBody.error.includes('Invalid request'));
+    // Re-derived, same as /extract: handleMap names the parameter it wanted.
+    assert.match(res.jsonBody.error, /url parameter required/);
   });
 });
 

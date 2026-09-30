@@ -230,6 +230,14 @@ export async function startServer({ port = 7717, host } = {}) {
 // ─── EXPORTS (backward compat for tests) ───────────────────────────────────
 export { checkAuth, _setAuthRequired } from './lib/serve-helpers.mjs';
 
+// why: handleRequest is the router — CORS, rate limit, auth, then dispatch. It is
+// the server's whole access-control path, and it is the one function here with no
+// other seam. Exported under its own real name (not a wrapper, not a facade) so
+// tests can drive it with duck-typed req/res instead of standing up a socket for
+// every case. The suite also proves the createServer -> handleRequest wiring
+// through a real listener, so exporting it cannot let the wiring rot untested.
+export { handleRequest };
+
 // why: guard prevents startServer from running when imported by scrape.mjs or tests
 if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
