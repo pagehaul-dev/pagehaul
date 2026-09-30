@@ -249,22 +249,40 @@ export function isAllowed(url, rules) {
     evalDisallow = rules.disallow;
   }
 
-  // why: RFC 9309 — longest matching prefix wins across both allow and disallow.
-  // Use pattern length as the "specificity" metric — longer patterns are more specific.
+  // why: RFC 9309 §2.2.2 — "The most specific match found MUST be used. The
+  // most specific match is the match that has the most octets." That is a
+  // property of what MATCHED THE PATH, not of the rule's source text.
+  //
+  // why this was `rule.length` and is now the match length: `$` is not an octet
+  // of any path — RFC 9309 defines it as "Designates the end of the match
+  // pattern", a zero-width assertion (rfc9309.txt:313-316). Counting it
+  // over-scores every `$`-terminated rule by exactly one, which can hand the win
+  // to a rule that matched FEWER octets. `/foo` and `/foo$` are equivalent
+  // matches on `/foo` (4 octets each), and §2.2.2 says an equivalent allow
+  // "SHOULD be used" — but the old metric scored them 4 and 5 and blocked.
+  //
+  // why `exec` and not `test`: `test` discards the match, and the match is the
+  // metric. No `g` flag, so no lastIndex state to reset between calls.
   let bestLen = -1;
   let bestType = null; // 'allow' or 'disallow'
 
+  // ponytail: `*` still gets a proxy, not a true expansion. A rule like
+  // `/docs/*` scores the octets it actually consumed, which is right whenever
+  // the wildcard is not load-bearing. When it IS load-bearing (`/*` against a
+  // deep path) the match length is the full path, which is the RFC answer but
+  // is coarser than counting per-expansion octets. That is the known ceiling;
+  // upgrade only if a real robots.txt depends on the finer measure.
   for (const rule of evalAllow) {
-    const re = _patternToRegex(rule);
-    if (re.test(path) && rule.length > bestLen) {
-      bestLen = rule.length;
+    const m = _patternToRegex(rule).exec(path);
+    if (m && m[0].length > bestLen) {
+      bestLen = m[0].length;
       bestType = 'allow';
     }
   }
   for (const rule of evalDisallow) {
-    const re = _patternToRegex(rule);
-    if (re.test(path) && rule.length > bestLen) {
-      bestLen = rule.length;
+    const m = _patternToRegex(rule).exec(path);
+    if (m && m[0].length > bestLen) {
+      bestLen = m[0].length;
       bestType = 'disallow';
     }
   }
