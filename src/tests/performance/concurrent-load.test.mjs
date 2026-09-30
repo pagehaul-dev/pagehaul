@@ -5,12 +5,35 @@ import { createMockServer } from '../helpers/mock-server.mjs';
 import { hasMockModule } from '../helpers/skip-no-mock-module.mjs';
 import { mockLib } from '../helpers/module-mock.mjs';
 
-// Mock validateUrl so local mock server URLs pass SSRF checks.
+// Mock the SSRF layers so local mock server URLs pass SSRF checks.
+//
+// why FOUR layers and not one: SSRF is defense-in-depth, and each is a separate
+// chokepoint a loopback test must satisfy. This file mocked validateUrl only;
+// the rest stayed real, rejected the 127.0.0.1 server the suite starts itself,
+// and made the `before` hook throw — which CANCELS every child, so the suite
+// reported `pass 0 / fail 0 / cancelled 2` and read as "no failures":
+//   1. validateUrl         — pre-request
+//   2. validateFinalUrl    — post-request on response.url, the DNS-rebinding
+//                            check (fetch.mjs:472)
+//   3. validateRedirectUrl — per-hop, inside followRedirects
+//   4. resolveAndPin       — validates AND pins the IP for the undici dispatcher
+//                            (fetch.mjs:696); only the light tier reaches it,
+//                            since tier 0 uses impit, which has no pinning API
+// { ok: true, pin: null } matches resolveAndPin's own bypass return, so the
+// dispatcher takes the shared-agent branch and the real undici path still runs
+// minus the pinning. PAGEHAUL_SSRF_BYPASS is deliberately NOT set.
+//
+// Pinned by tests/performance/ssrf-mock-surface.test.mjs, which derives the list
+// from fetch.mjs's own import statement. Sibling of memory-budget.test.mjs; the
+// two drift identically by design.
 const realSsrf = await import('../../lib/ssrf.mjs');
 if (hasMockModule) {
   await mockLib('ssrf.mjs', {
     ...realSsrf,
     validateUrl: mock.fn(async () => true),
+    validateFinalUrl: mock.fn(async () => true),
+    validateRedirectUrl: mock.fn(async () => true),
+    resolveAndPin: mock.fn(async () => ({ ok: true, pin: null })),
   });
 }
 
