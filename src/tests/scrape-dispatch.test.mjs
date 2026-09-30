@@ -467,6 +467,18 @@ describe('runSitemap', () => {
     }
   });
 
+  // why this was rewritten: the original asserted `!written.includes('\x00')` over
+  // everything `process.stdout.write` emitted. Under `node --test` the runner writes
+  // its OWN V8-serialized event stream to stdout — test:enqueue / test:dequeue
+  // payloads, which are full of null bytes — so that assertion was measuring the
+  // test runner, not runSitemap. It failed deterministically, in isolation, and at
+  // HEAD. A read-only probe confirmed the only chunk runSitemap wrote was the
+  // correctly sanitized `https://example.com/page\n`.
+  //
+  // The security property is narrower and is what the name claims: the hostile
+  // string must not survive, and the sanitized one must be what got written.
+  // Asserting the exact sanitized form (not merely `includes('page')`) matters —
+  // a "fix" that truncates the URL or writes nothing at all must not pass.
   it('strips control characters from sitemap URLs', async () => {
     if (!hasMockModule) return;
     _resetAll();
@@ -482,8 +494,14 @@ describe('runSitemap', () => {
     try {
       await runSitemap({ url: 'https://example.com/sitemap.xml' });
       const written = output.join('');
-      assert.ok(!written.includes('\x00'), 'output must not contain null bytes');
-      assert.ok(written.includes('page'), 'clean URL should be present');
+      assert.ok(
+        !written.includes(maliciousUrl),
+        'the raw control-character URL must never reach stdout',
+      );
+      assert.ok(
+        written.includes('https://example.com/page\n'),
+        'the sanitized URL must be what was written',
+      );
     } finally {
       process.stdout.write = origWrite;
       _robotsFetchSitemap = async () => ['https://example.com/page1'];
