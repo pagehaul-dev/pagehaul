@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: MIT
-import { describe, it, mock, before, after, afterEach } from 'node:test';
+import { describe, it, mock, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 
 // ─── Mock impit ───────────────────────────────────────────────────────────
 // Mock impit before importing fetch.mjs so the import resolves to our fake.
 // When proxyUrl is set, the fake Impit.fetch() throws to simulate proxy failure.
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockExternal } from './helpers/module-mock.mjs';
 const fakeHTML = '<html><body><p>OK</p></body></html>';
 const fakeFetch = mock.fn(async function (_url) {
   return { ok: true, status: 200, text: async () => fakeHTML, url: _url, headers: new Map() };
@@ -13,22 +14,31 @@ const fakeFetch = mock.fn(async function (_url) {
 
 let fetchUltraLight;
 if (hasMockModule) {
-  mock.module('impit', {
-    exports: {
-      Impit: class FakeImpit {
-        constructor(opts) {
-          this.opts = opts;
+  // why mockExternal, not a hand-written mock.module: `impit` is a bare npm
+  // package, so mockLib cannot derive a surface for it — the SURFACE below must
+  // stay hand-written. But the OPTION KEY must come from the runtime probe.
+  // This file used `mock.module('impit', { exports: {...} })`, and on Node
+  // 25.0.0 the `exports` key registers a mock that resolves to an EMPTY surface:
+  // the mock is accepted, `import { Impit } from 'impit'` in lib/fetch.mjs:9
+  // throws a module-load SyntaxError, and the whole file reports
+  // `tests 1 / pass 0 / fail 1` with NONE of its proxy-fallback assertions run.
+  // That is the exact "mock accepted but exports nothing" hazard mockLib already
+  // rejects with MOCK_NOT_APPLIED — this hand-written mock had no such guard.
+  // mockExternal runs the same exports/namedExports probe and cannot ship empty.
+  await mockExternal('impit', {
+    Impit: class FakeImpit {
+      constructor(opts) {
+        this.opts = opts;
+      }
+      fetch(url) {
+        // Fail when proxy is configured (simulates unreachable proxy)
+        if (this.opts.proxyUrl) {
+          const err = new Error('ECONNREFUSED: proxy unreachable');
+          err.code = 'ECONNREFUSED';
+          throw err;
         }
-        fetch(url) {
-          // Fail when proxy is configured (simulates unreachable proxy)
-          if (this.opts.proxyUrl) {
-            const err = new Error('ECONNREFUSED: proxy unreachable');
-            err.code = 'ECONNREFUSED';
-            throw err;
-          }
-          return fakeFetch(url);
-        }
-      },
+        return fakeFetch(url);
+      }
     },
   });
 
@@ -41,6 +51,22 @@ if (hasMockModule) {
 }
 
 describe('proxy fallback — fetchUltraLight', () => {
+  // why an afterEach and not the inline restores each test used to carry: the
+  // inline restore is skipped whenever an assertion throws, so a failing test
+  // poisons `fakeFetch` for everything after it in the same describe. That is
+  // how `succeeds on first try when no proxy is set` came to fail with a
+  // transport error it never provoked — it inherited the leaked ENOTFOUND
+  // implementation from its two predecessors. This describe now uses the same
+  // `afterEach`-restore pattern the binary-content describe below already used,
+  // so a failure here can no longer cascade.
+  const defaultImpl = async function (_url) {
+    return { ok: true, status: 200, text: async () => fakeHTML, url: _url, headers: new Map() };
+  };
+
+  afterEach(() => {
+    fakeFetch.mock.mockImplementation(defaultImpl);
+  });
+
   it('retries without proxy when proxy fails', async () => {
     if (!hasMockModule) return;
     // When proxy is set, Impit.fetch throws. The fallback wrapper should
@@ -65,15 +91,26 @@ describe('proxy fallback — fetchUltraLight', () => {
     await assert.rejects(
       () => fetchUltraLight('http://example.com', { proxy: 'http://bad-proxy:9999' }),
       (err) => {
-        assert.equal(err.message, 'ECONNREFUSED: proxy unreachable');
+        // T46 class 5. This used to assert `err.message === 'ECONNREFUSED: proxy
+        // unreachable'` — the pre-classifier contract, where a transport failure
+        // propagated raw. The transport classifier (F8/T3) now codes EVERY
+        // transport failure as PagehaulError/FETCH_FAILED; the pinned contract is
+        // in fetch-abort-timeout.test.mjs:323-333 (`name`/`code`/`^CODE: `).
+        // The message here is 'ECONNREFUSED: ECONNREFUSED: proxy unreachable'
+        // because this test's SYNTHETIC impit error has message 'ECONNREFUSED:
+        // proxy unreachable' (already code-prefixed) and NO cause, so the wrap's
+        // `${code}: ${err.cause?.message ?? err.message}` puts the code in front
+        // of a message that already carries it. A REAL proxy error has no such
+        // shape (bare Node system errors read 'connect ECONNREFUSED host:port'),
+        // so this doubling is a fixture artifact, not a product defect — asserted
+        // here only to pin what the product does with this input, per the
+        // no-assumptions rule.
+        assert.equal(err.name, 'PagehaulError');
+        assert.equal(err.code, 'FETCH_FAILED');
+        assert.equal(err.message, 'ECONNREFUSED: ECONNREFUSED: proxy unreachable');
         return true;
       },
     );
-
-    // Restore for other tests
-    fakeFetch.mock.mockImplementation(async function (_url) {
-      return { ok: true, status: 200, text: async () => fakeHTML, url: _url, headers: new Map() };
-    });
   });
 
   it('throws directly when no proxy is set', async () => {
@@ -87,15 +124,14 @@ describe('proxy fallback — fetchUltraLight', () => {
     await assert.rejects(
       () => fetchUltraLight('http://example.com'),
       (err) => {
-        assert.equal(err.message, 'ENOTFOUND: no network');
+        // Same T46 class 5 re-derivation: was `err.message === 'ENOTFOUND: no
+        // network'` (raw, pre-classifier), now the coded FETCH_FAILED contract.
+        assert.equal(err.name, 'PagehaulError');
+        assert.equal(err.code, 'FETCH_FAILED');
+        assert.equal(err.message, 'ENOTFOUND: ENOTFOUND: no network');
         return true;
       },
     );
-
-    // Restore for other tests
-    fakeFetch.mock.mockImplementation(async function (_url) {
-      return { ok: true, status: 200, text: async () => fakeHTML, url: _url, headers: new Map() };
-    });
   });
 
   it('succeeds on first try when no proxy is set', async () => {
