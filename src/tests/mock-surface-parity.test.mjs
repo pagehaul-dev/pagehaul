@@ -90,7 +90,12 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // stopped measuring. The `node:path` passthrough in module-mock-negative.test.mjs
 // is a call site but not a project surface, so it is not one of these; measured
 // separately in test 2.
-const EXPECTED_FACTORY = 81;
+//
+// 82 at T46 class 4 (2026-09-30), for the same reason and with the same force:
+// extract-cache-caller.test.mjs is a NEW file, so it added a site rather than
+// moving one. A count that does not move when a mock file is added has stopped
+// measuring. Hand-written stayed 0 — the new file uses mockLib like every other.
+const EXPECTED_FACTORY = 82;
 
 /**
  * Strip comments and blank template-literal bodies.
@@ -240,7 +245,7 @@ test('the census is not vacuous: it sees the whole family, exactly', () => {
     CENSUS.handWritten,
     0,
     // 62 at Task 3, less 3 migrated at Task 44, less the last 59 at Task 39 —
-    // the family is now empty. Read together with EXPECTED_FACTORY (25 -> 81)
+    // the family is now empty. Read together with EXPECTED_FACTORY (25 -> 82)
     // this is the migration's own receipt: the same sites left the hand-written
     // family and joined the factory, so the two numbers move together. A change
     // in one without the other means a site was added or deleted, not moved.

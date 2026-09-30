@@ -23,8 +23,11 @@ import * as path from 'node:path';
 const _mockValidateUrl = mock.fn(async () => true);
 const _mockRedactUrl = mock.fn((u) => u);
 const _mockValidatePath = mock.fn((p) => p);
-const _mockGetCached = mock.fn(() => null);
-const _mockSetCache = mock.fn();
+// cache.mjs stays mocked for normalizeUrl (serve-handlers builds the scrape dedup
+// key from it). getCached/setCache are deliberately NOT mocked: the real ones have a
+// single caller, fetchAndExtract, and nothing in the runScrape path touches them.
+// Five assertions used to claim runScrape consulted this cache; git -S proves no
+// commit in this repo's history ever put getCached in the scrape dispatch.
 const _mockWithRetry = mock.fn(async (fn) => fn());
 const _mockRateLimit = mock.fn(async () => {});
 const _mockAutoEscalate = mock.fn(async () => '<html>auto</html>');
@@ -110,11 +113,7 @@ if (hasMockModule) {
       }
     },
   });
-  await mockLib('cache.mjs', {
-    getCached: _mockGetCached,
-    setCache: _mockSetCache,
-    normalizeUrl: (u) => u,
-  });
+  await mockLib('cache.mjs', { normalizeUrl: (u) => u });
   await mockLib('format.mjs', {
     formatOutput: _mockFormatOutput,
   });
@@ -184,9 +183,6 @@ if (hasMockModule) {
 function _resetAll() {
   _mockValidateUrl.mock.resetCalls();
   _mockValidateUrl.mock.mockImplementation(async () => true);
-  _mockGetCached.mock.resetCalls();
-  _mockGetCached.mock.mockImplementation(() => null);
-  _mockSetCache.mock.resetCalls();
   _mockWithRetry.mock.resetCalls();
   _mockWithRetry.mock.mockImplementation(async (fn) => fn());
   _mockRateLimit.mock.resetCalls();
@@ -231,24 +227,6 @@ describe('runScrape', () => {
       () => runScrape('http://127.0.0.1/admin', 'light', 'markdown'),
       /SSRF protection/,
     );
-  });
-
-  it('returns cached content on HIT', async () => {
-    if (!hasMockModule) return;
-    _resetAll();
-    _mockGetCached.mock.mockImplementation(() => 'CACHED_CONTENT');
-    const result = await runScrape('https://example.com', 'light', 'markdown');
-    assert.equal(result, 'CACHED_CONTENT');
-    assert.equal(_mockWithRetry.mock.callCount(), 0, 'should not fetch on cache hit');
-  });
-
-  it('skips cache when noCache=true', async () => {
-    if (!hasMockModule) return;
-    _resetAll();
-    _mockGetCached.mock.mockImplementation(() => 'CACHED_CONTENT');
-    const result = await runScrape('https://example.com', 'light', 'markdown', { noCache: true });
-    assert.notEqual(result, 'CACHED_CONTENT');
-    assert.equal(_mockWithRetry.mock.callCount(), 1, 'should fetch when noCache=true');
   });
 
   it('enforces tier cap', async () => {
@@ -315,14 +293,6 @@ describe('runScrape', () => {
         /* ignore cleanup error */
       }
     }
-  });
-
-  it('formats and caches output', async () => {
-    if (!hasMockModule) return;
-    _resetAll();
-    await runScrape('https://example.com', 'light', 'json');
-    assert.equal(_mockFormatOutput.mock.callCount(), 1);
-    assert.equal(_mockSetCache.mock.callCount(), 1);
   });
 
   it('error path logs and rethrows', async () => {
@@ -422,23 +392,6 @@ describe('runExtract', () => {
       () => runExtract({ url: 'http://127.0.0.1/admin', extract: 'title=h1|text' }),
       /SSRF protection/,
     );
-  });
-
-  it('returns cached content', async () => {
-    if (!hasMockModule) return;
-    _resetAll();
-    const cached = JSON.stringify({ fields: { title: 'Cached' } });
-    _mockGetCached.mock.mockImplementation(() => cached);
-    await runExtract({ url: 'https://example.com', extract: 'title=h1|text' });
-    assert.equal(_mockFetchAndExtract.mock.callCount(), 0, 'should not fetch on cache hit');
-  });
-
-  it('fetches and formats JSON', async () => {
-    if (!hasMockModule) return;
-    _resetAll();
-    await runExtract({ url: 'https://example.com', extract: 'title=h1|text' });
-    assert.equal(_mockFetchAndExtract.mock.callCount(), 1);
-    assert.equal(_mockSetCache.mock.callCount(), 1);
   });
 });
 
