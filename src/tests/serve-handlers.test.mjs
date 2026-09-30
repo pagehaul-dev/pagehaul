@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Direct tests for serve-handlers.mjs — covers handler code paths not reached
 // through the serve.mjs routing layer (scrape happy path, extract, map, crawl
-// semaphore, domain rate limiting, in-flight dedup, cache hits).
+// semaphore, domain rate limiting, in-flight dedup).
 
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
@@ -26,9 +26,11 @@ const mockFetchSitemap = mock.fn(async () => [
   'https://example.com/safe',
   'http://127.0.0.1/secret',
 ]);
-const mockGetCached = mock.fn(() => null);
-const mockSetCache = mock.fn(() => {});
 const mockRecordScrape = mock.fn(() => {});
+// normalizeUrl is the scrape dedup key's base (serve-handlers.mjs:251). getCached
+// and setCache are deliberately absent: caching lives in fetchAndExtract, which
+// this suite mocks, so a mocked cache here could only ever have produced a green
+// asserting nothing. The real caller is pinned in extract-cache-caller.test.mjs.
 const mockNormalizeUrl = mock.fn((u) => u);
 
 let handleScrape, handleExtract, handleMap, handleCrawl, parseScrapeQuery, _resetDomainRate;
@@ -79,8 +81,6 @@ if (hasMockModule) {
     fetchSitemap: mockFetchSitemap,
   });
   await mockLib('cache.mjs', {
-    getCached: mockGetCached,
-    setCache: mockSetCache,
     normalizeUrl: mockNormalizeUrl,
   });
   await mockLib('metrics.mjs', {
@@ -209,9 +209,6 @@ function resetMocks() {
   mockFetchAndExtract.mock.mockImplementation(async () => ({ title: 'extracted', links: [] }));
   mockFetchSitemap.mock.resetCalls();
   mockFetchSitemap.mock.mockImplementation(async () => ['https://example.com/safe']);
-  mockGetCached.mock.resetCalls();
-  mockGetCached.mock.mockImplementation(() => null);
-  mockSetCache.mock.resetCalls();
   mockRecordScrape.mock.resetCalls();
   _resetDomainRate?.();
 }
@@ -257,17 +254,6 @@ describe('handleScrape', { skip: !hasMockModule && 'mock.module unavailable' }, 
     await handleScrape(fakeReq('/scrape?url=http://127.0.0.1/admin'), res);
     assert.equal(res.statusCode, 400);
     assert.equal(res.jsonBody.code, 'SSRF_BLOCKED');
-  });
-
-  it('returns cached content when available', async () => {
-    resetMocks();
-    mockGetCached.mock.mockImplementation(() => 'cached html');
-    const res = fakeRes();
-    await handleScrape(fakeReq('/scrape?url=https://example.com&tier=light'), res);
-    assert.equal(res.statusCode, 200);
-    assert.equal(res.jsonBody.content, 'cached html');
-    assert.equal(res.jsonBody.cached, true);
-    assert.equal(mockScrapeUrl.mock.callCount(), 0, 'should not call scrapeUrl');
   });
 
   it('records ok on successful scrape', async () => {
@@ -375,16 +361,6 @@ describe('handleExtract', { skip: !hasMockModule && 'mock.module unavailable' },
     await handleExtract(fakeReq('/extract?url=http://127.0.0.1&extract=title=h1'), res);
     assert.equal(res.statusCode, 400);
     assert.equal(res.jsonBody.code, 'SSRF_BLOCKED');
-  });
-
-  it('returns cached extract result', async () => {
-    resetMocks();
-    mockGetCached.mock.mockImplementation(() => JSON.stringify({ cached: true }));
-    const res = fakeRes();
-    await handleExtract(fakeReq('/extract?url=https://example.com&extract=title=h1'), res);
-    assert.equal(res.statusCode, 200);
-    assert.equal(res.jsonBody.cached, true);
-    assert.equal(mockFetchAndExtract.mock.callCount(), 0);
   });
 
   it('records error on extract failure', async () => {
