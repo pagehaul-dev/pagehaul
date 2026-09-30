@@ -12,13 +12,20 @@ if (hasMockModuleFlag) {
   nodeArgs.splice(0, 0, '--experimental-test-module-mocks');
 }
 
+// why: names THIS as the sanctioned entry point for tests/helpers/skip-no-mock-module.mjs,
+// which hard-fails a mock-gated file that reached it by any other route. It must be set
+// unconditionally, not only when the flag was added: on Node 20-24.16 mock.module is
+// absent underneath too, and that configuration is supported — the note below covers it.
+// Dropping it would turn every old-Node run into a hard failure.
+const childEnv = { ...process.env, PAGEHAUL_TEST_RUNNER: '1' };
+
 // The child's exit code is carried out of the try rather than exiting inside the
 // catch: a `process.exit()` in the catch would terminate before the note below
 // runs, so a FAILING run would print nothing — exactly the run whose green needs
 // qualifying most.
 let status = 0;
 try {
-  execFileSync('node', [...nodeArgs, ...args], { stdio: 'inherit' });
+  execFileSync('node', [...nodeArgs, ...args], { stdio: 'inherit', env: childEnv });
 } catch (e) {
   status = e.status ?? 1;
 }
