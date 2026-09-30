@@ -141,13 +141,39 @@ async function mockOpts(surface) {
   return { [await _surfaceKey()]: surface };
 }
 
+/**
+ * Mock a NON-project module (a `node:` builtin or a bare npm package like
+ * `impit`) with a hand-written surface, routed through the SAME runtime
+ * exports/namedExports probe mockLib uses.
+ *
+ * why this exists: `mockLib` derives a surface by reading `src/lib/<name>`, so it
+ * cannot serve a bare specifier — but the probe that makes a mock non-empty on
+ * Node 25 is required for ANY mock. `proxy-fallback.test.mjs` hand-wrote
+ * `mock.module('impit', { exports: {...} })`; on Node 25.0.0 `exports` resolves to
+ * an EMPTY surface, the mock registers, and `import { Impit } from 'impit'` in
+ * fetch.mjs throws a module-load SyntaxError before any test runs. This is the
+ * same empty-mock hazard mockLib already defends against — the hand-written
+ * surface just had to route through the same probe. Hand-writing the SURFACE is
+ * correct here (there is no src/lib/impit to derive from); hand-writing the OPTION
+ * KEY is what broke.
+ *
+ * @param {string} name  bare specifier, e.g. 'impit' or 'node:fs'
+ * @param {object} surface  full export surface (name -> implementation)
+ * @returns {Promise<*>} whatever `mock.module` returns — passed through so
+ *   `mockLib`'s `node:` branch keeps its original return contract
+ *   (module-mock-negative.test.mjs asserts a passthrough yields the
+ *   mock.module result, not a derived surface).
+ */
+export async function mockExternal(name, surface) {
+  return mock.module(name, await mockOpts(surface));
+}
+
 export async function mockLib(name, overrides = {}) {
   // `node:` builtins are not project modules: there is no file in src/lib to
   // read, and a derived surface would replace their real exports with undefined
-  // stubs. Pass through untouched. This branch — not any namedExports-vs-exports
-  // rule — is why builtins are excluded, and why proxy-fallback.test.mjs's mock
-  // of the bare package 'impit' must keep its hand-written surface.
-  if (name.startsWith('node:')) return mock.module(name, await mockOpts(overrides));
+  // stubs. Pass through untouched, via the same probe mockExternal uses. This
+  // branch — not any namedExports-vs-exports rule — is why builtins are excluded.
+  if (name.startsWith('node:')) return mockExternal(name, overrides);
 
   const href = pathToFileURL(join(LIB_DIR, name)).href;
   const surface = {};
