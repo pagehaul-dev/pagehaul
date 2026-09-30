@@ -23,6 +23,7 @@ const assessContentQuality = mock.fn(() => ({
 }));
 
 let autoEscalate;
+let clearDomainIntel;
 if (hasMockModule) {
   await mockLib('fetch.mjs', {
     fetchUltraLight,
@@ -49,6 +50,17 @@ if (hasMockModule) {
     scoreContent: () => 80,
   });
 
+  // Domain-intel is a process-global store, and autoEscalate consults it for the
+  // starting tier on EVERY call (strategy-advisor.mjs getStrategy). This suite
+  // records outcomes through recordScrapeResult/recordFetchOutcome as a side
+  // effect of the walk, so without a reset one test teaches the advisor that
+  // example.com works at `balanced` and the NEXT test starts its walk at the
+  // browser tier — which is how `withRetry called with correct retry counts per
+  // tier` came to observe tier='balanced' on its first and only call. Real
+  // cross-test coupling through product state, not through a shared mock.
+  // clearDomainIntel is the product's own reset seam; nothing is stubbed.
+  clearDomainIntel = (await import('../lib/domain-intel.mjs')).clearDomainIntel;
+
   // Dynamic import AFTER mocks are registered
   {
     autoEscalate = (await import('../lib/engine.mjs')).autoEscalate;
@@ -58,6 +70,26 @@ if (hasMockModule) {
 // ponytail: default fetch implementation — reset() restores this after tests override it
 const defaultFetchHtml = '<html><body><p>Good content</p></body></html>';
 const defaultFetchImpl = () => defaultFetchHtml;
+
+// F6/F19: the browser-tier bar is on VISIBLE text length (engine.mjs
+// `_visibleText(html).length >= 500`), not raw HTML length. The 45-char default
+// fixture can never clear it, so any test asserting a browser tier is ACCEPTED
+// on a lower bar has to hand it real prose.
+const LONG_PROSE =
+  'The renderer has already executed the page scripts, so what arrives here is the ' +
+  'document after hydration rather than the shell that the HTTP tiers were handed. ' +
+  'That distinction is the whole reason the browser tiers exist: a single-page app ' +
+  'serves a nearly empty shell to a plain fetch and the full article to a real ' +
+  'browser, and any bar written against raw markup scores those two identically. ' +
+  'Measuring visible text instead of raw markup is what keeps a challenge page or ' +
+  'an interstitial from passing as content, because the words a visitor would ' +
+  'actually read are the only thing worth returning to them. ';
+const longProseHtml = `<html><body><p>${LONG_PROSE}</p></body></html>`;
+// why the guard: this fixture exists to clear a numeric threshold. An earlier
+// draft was 394 chars against a 500 bar and the test failed for a reason that
+// had nothing to do with the gate it was written to pin. A fixture that can rot
+// below its own threshold needs a threshold assertion next to it.
+const VISIBLE_TEXT_BAR = 500;
 
 const reset = () => {
   fetchUltraLight.mock.resetCalls();
@@ -81,6 +113,11 @@ const reset = () => {
     likelySPA: false,
     contentScore: 80,
   }));
+  // The advisor's learned state is keyed by (domain, tenantId) and lives in
+  // domain-intel.mjs's module-global Map. 'default' is autoEscalate's own default
+  // tenantId. Resetting only the mocks leaves the store populated, and the next
+  // test's walk starts wherever the last test taught it to start.
+  clearDomainIntel?.('default');
 };
 
 describe('autoEscalate', () => {
@@ -115,7 +152,15 @@ describe('autoEscalate', () => {
     assert.equal(fetchLight.mock.callCount(), 1);
   });
 
-  it('returns on CAPTCHA detection (stops escalation)', async () => {
+  // why V2r: this assertion used to be `returns on CAPTCHA detection (stops
+  // escalation)` — it asserted the walk STOPS on a captcha and returns the
+  // challenge HTML. That is the exact behaviour the V2r invariant forbids: a
+  // challenge page is never emitted as content. The reversed contract has two
+  // halves, and both are pinned here — HTTP tiers CONTINUE the walk (a browser
+  // may pass the challenge the fetcher could not), and the BROWSER tier refuses
+  // with CONTENT_BLOCKED rather than degrading into a TIER_EXCEEDED "all tiers
+  // failed", which would be a dishonest code for "the site served a challenge".
+  it('continues past a CAPTCHA on HTTP tiers and refuses on the browser tier', async () => {
     if (!hasMockModule) return;
     reset();
     assessContentQuality.mock.mockImplementation(() => ({
@@ -127,9 +172,16 @@ describe('autoEscalate', () => {
       likelySPA: false,
       contentScore: 5,
     }));
-    const html = await autoEscalate('https://example.com');
-    assert.ok(html.includes('Good content'));
-    assert.equal(fetchLight.mock.callCount(), 0);
+    await assert.rejects(() => autoEscalate('https://example.com'), {
+      code: 'CONTENT_BLOCKED',
+    });
+    // half 1: the HTTP tiers did NOT stop at the captcha — light was tried.
+    assert.ok(fetchLight.mock.callCount() >= 1, 'HTTP tiers must continue the walk on a captcha');
+    // half 2: the refusal came from the browser tier, not from giving up.
+    assert.ok(
+      launchBrowser.mock.callCount() >= 1,
+      'the browser tier must be reached — it is the one that refuses',
+    );
   });
 
   it('escalates on login wall', async () => {
@@ -219,32 +271,77 @@ describe('autoEscalate', () => {
     assert.ok(logs[0].includes('OK'));
   });
 
-  it('balanced passes on hasRealContent alone (lower bar)', async () => {
+  // why F6/F19: the browser-tier bar is `visibleLen >= 500 && !captchaDetected`
+  // (engine.mjs:208) — visible TEXT length, because a browser-tier challenge
+  // page clears any raw-length bar. The old assertion ("hasRealContent alone")
+  // predates that and passed only because the 45-char default fixture happened
+  // to be scored by a stubbed quality that never saw the real gate. Renamed and
+  // re-derived: the browser gets real prose, qualityPassed stays false, and the
+  // walk must still accept it.
+  it('balanced accepts sub-threshold quality once visible text clears 500 chars', async () => {
     if (!hasMockModule) return;
     reset();
-    let call = 0;
-    assessContentQuality.mock.mockImplementation(() => {
-      call++;
-      if (call <= 2)
+    launchBrowser.mock.mockImplementation(() => longProseHtml);
+    assert.ok(
+      LONG_PROSE.length >= VISIBLE_TEXT_BAR,
+      `fixture is ${LONG_PROSE.length} chars, below the ${VISIBLE_TEXT_BAR} bar it exists to clear`,
+    );
+    // why: async — _raceWithBalanced calls `.then` on withRetry's return value.
+    // The sync `(fn) => fn()` in reset() returns a string, so the light branch
+    // throws "withRetry(...).then is not a function", the race swallows it via
+    // `.catch(() => null)`, and the walk escalates sequentially. Same hazard the
+    // CRITICAL-4 test below documents, reached here by a different route.
+    _withRetry.mock.mockImplementation(async (fn) => fn());
+    // dispatch on html, not a call counter — the race scores tiers concurrently
+    // (see the balanced-wins-race test below for the full account)
+    assessContentQuality.mock.mockImplementation((html) => {
+      if (html.includes('The renderer has already executed'))
+        // the browser result: qualityPassed stays false, so ONLY the visible-text
+        // bar can accept it
         return {
           qualityPassed: false,
-          hasRealContent: false,
+          hasRealContent: true,
           captchaDetected: false,
           loginWall: false,
           likelySPA: false,
-          contentScore: 10,
+          contentScore: 30,
         };
+      // HTTP shells — low quality, so the walk escalates to the browser
       return {
         qualityPassed: false,
-        hasRealContent: true,
+        hasRealContent: false,
         captchaDetected: false,
         loginWall: false,
         likelySPA: false,
-        contentScore: 30,
+        contentScore: 10,
       };
     });
-    await autoEscalate('https://example.com');
-    assert.equal(launchBrowser.mock.callCount(), 1);
+    const html = await autoEscalate('https://example.com');
+    assert.ok(html.includes('The renderer has already executed'), 'balanced must be accepted');
+    assert.equal(launchBrowser.mock.callCount(), 1, 'heavy must not be reached');
+  });
+
+  // The negative half of the same gate: prose under 500 visible chars is NOT
+  // accepted, however good hasRealContent claims the raw markup is. Without this
+  // the 500 threshold could be deleted and only the positive test would notice
+  // nothing.
+  it('balanced refuses a browser result under 500 visible chars', async () => {
+    if (!hasMockModule) return;
+    reset();
+    _withRetry.mock.mockImplementation(async (fn) => fn());
+    // constant: every tier, browser included, claims real content but scores
+    // below the bar. Only the 500-char visible-text gate can refuse the browser.
+    assessContentQuality.mock.mockImplementation(() => ({
+      qualityPassed: false,
+      hasRealContent: true,
+      captchaDetected: false,
+      loginWall: false,
+      likelySPA: false,
+      contentScore: 30,
+    }));
+    await assert.rejects(() => autoEscalate('https://example.com'), {
+      message: /All tiers failed/,
+    });
   });
 
   it('withRetry called with correct retry counts per tier', async () => {
@@ -279,26 +376,38 @@ describe('autoEscalate', () => {
 
   // ─── WAF detection → skip to browser tier ──────────────────────────────────
 
+  // The skip is one-directional (engine.mjs:192-199): a WAF hit jumps FORWARD to
+  // the first browser tier, and only when that index is ahead. Mocking WAF as
+  // detected on EVERY tier therefore drove the walk past balanced into heavy as
+  // well, and the old `launchBrowser === 1` assertion was counting a shape the
+  // test name never claimed. Scoped to the HTTP tier, which is what the name
+  // says: light is SKIPPED (never tried) and balanced answers.
   it('WAF detected on HTTP tier skips to browser tier', async () => {
     if (!hasMockModule) return;
     reset();
     let qualityCall = 0;
     assessContentQuality.mock.mockImplementation(() => {
       qualityCall++;
-      // why: HTTP tiers return low quality, browser tier returns good
-      if (qualityCall <= 2) return { qualityPassed: false, hasRealContent: false };
+      // why: ultralight scores low (WAF shell); the browser tier renders past it
+      if (qualityCall === 1) return { qualityPassed: false, hasRealContent: false };
       return { qualityPassed: true, hasRealContent: true };
     });
-    detectWaf.mock.mockImplementation(() => ({
-      detected: true,
-      vendor: 'Cloudflare',
-      confidence: 0.9,
-      evidence: ['cf-browser-verify'],
-    }));
+    let wafCall = 0;
+    detectWaf.mock.mockImplementation(() => {
+      wafCall++;
+      // only the HTTP tier sees the interstitial; the browser gets the real page
+      if (wafCall > 1) return null;
+      return {
+        detected: true,
+        vendor: 'Cloudflare',
+        confidence: 0.9,
+        evidence: ['cf-browser-verify'],
+      };
+    });
     const html = await autoEscalate('https://example.com');
     assert.ok(html.includes('Good content'));
-    // why: WAF on ultralight should skip to balanced (browser tier)
-    assert.equal(launchBrowser.mock.callCount(), 1);
+    assert.equal(fetchLight.mock.callCount(), 0, 'light must be skipped, not tried');
+    assert.equal(launchBrowser.mock.callCount(), 1, 'browser tier must answer the WAF page');
   });
 
   it('no WAF allows normal escalation', async () => {
@@ -312,10 +421,20 @@ describe('autoEscalate', () => {
 
   // ─── Memory gate (canAdmitBrowser) ────────────────────────────────────────
 
+  // The gate's polarity is the whole point of this pair: memory unavailable →
+  // browser never launches. The HTTP tiers must THROW here, because graceful
+  // degradation (engine.mjs:150-157) hands back bestHttpHtml when one exists —
+  // which is the sibling test's subject, and made this one unrejectable.
   it('memory gate blocks browser tier when canAdmitBrowser returns false', async () => {
     if (!hasMockModule) return;
     reset();
     canAdmitBrowser.mock.mockImplementation(() => false);
+    fetchUltraLight.mock.mockImplementation(() => {
+      throw new Error('fail');
+    });
+    fetchLight.mock.mockImplementation(() => {
+      throw new Error('fail');
+    });
     assessContentQuality.mock.mockImplementation(() => ({
       qualityPassed: false,
       hasRealContent: false,
@@ -353,6 +472,11 @@ describe('autoEscalate', () => {
     assert.equal(launchBrowser.mock.callCount(), 0, 'browser should not launch');
   });
 
+  // The converse of the gate, and the assertion that makes the pair a real pin:
+  // the previous test proves launchBrowser === 0 under pressure, this one proves
+  // the browser is reached when memory is available. An exact call COUNT here
+  // would pin the shape of the walk (the light→balanced race can launch balanced
+  // before the sequential walk does), which is not what the gate is about.
   it('memory gate allows browser tier when canAdmitBrowser returns true', async () => {
     if (!hasMockModule) return;
     reset();
@@ -365,8 +489,14 @@ describe('autoEscalate', () => {
       likelySPA: false,
       contentScore: 5,
     }));
-    await autoEscalate('https://example.com');
-    assert.equal(launchBrowser.mock.callCount(), 1);
+    // every tier is reached and none clears the quality bar
+    await assert.rejects(() => autoEscalate('https://example.com'), {
+      message: /All tiers failed/,
+    });
+    assert.ok(
+      launchBrowser.mock.callCount() > 0,
+      'browser tier must run when memory is available — the gate is not skipping it',
+    );
   });
 });
 
@@ -445,33 +575,35 @@ describe('resolveTier', () => {
 // ─── CF Turnstile retry (lines 139-176) ────────────────────────────────────
 
 describe('autoEscalate CF Turnstile retry', () => {
-  it('retries once on Cloudflare Turnstile CAPTCHA then returns html', async () => {
+  // why: the old comment here claimed mocking withRetry "skips the 5s sleep by
+  // returning immediately". It did not — the sleep is a bare
+  // `await new Promise(r => setTimeout(r, 5000))` at engine.mjs:255, entirely
+  // outside withRetry, so every run of this test really burned 5 seconds. The
+  // clock is not stubbed because stubbing it would fork the timing contract
+  // under test; the sleep is accepted and the assertion moved to what matters.
+  //
+  // The verdict also changed under V2r: a failed CF retry is not a licence to
+  // return the challenge page. The walk continues and the browser tier refuses.
+  it('retries once on Cloudflare Turnstile CAPTCHA, then refuses at the browser tier', async () => {
     if (!hasMockModule) return;
     reset();
-    let qualityCall = 0;
-    assessContentQuality.mock.mockImplementation(() => {
-      qualityCall++;
-      if (qualityCall === 1)
-        return {
-          qualityPassed: false,
-          hasRealContent: false,
-          captchaDetected: true,
-          captchaType: 'Cloudflare Turnstile',
-          contentScore: 5,
-        };
-      // retry call: also fails quality
-      return {
-        qualityPassed: false,
-        hasRealContent: false,
-        captchaDetected: true,
-        captchaType: 'Cloudflare Turnstile',
-        contentScore: 5,
-      };
-    });
-    // Mock withRetry to skip the 5s sleep by returning immediately
+    assessContentQuality.mock.mockImplementation(() => ({
+      qualityPassed: false,
+      hasRealContent: false,
+      captchaDetected: true,
+      captchaType: 'Cloudflare Turnstile',
+      contentScore: 5,
+    }));
     _withRetry.mock.mockImplementation((fn) => fn());
-    const html = await autoEscalate('https://example.com');
-    assert.ok(html.includes('Good content'), 'should return html even after CF retry fails');
+    await assert.rejects(() => autoEscalate('https://example.com'), {
+      code: 'CONTENT_BLOCKED',
+    });
+    // the one-shot retry actually happened: original fetch + one CF retry
+    assert.equal(
+      fetchUltraLight.mock.callCount(),
+      2,
+      'exactly one CF retry on ultralight — cfRetried must latch, not loop',
+    );
   });
 
   it('CF retry succeeds on second attempt', async () => {
@@ -559,12 +691,18 @@ describe('autoEscalate memory pressure degradation', () => {
 // ─── _raceWithBalanced (lines 211-278) ─────────────────────────────────────
 
 describe('autoEscalate speculative tier racing', () => {
+  // The old version of this test never reached the race: fetchUltraLight was left
+  // on its default (good content), so the walk accepted at ultralight and
+  // returned before light was ever tried. It asserted "light won" about a code
+  // path that did not execute. ultralight now throws, which is what actually
+  // gets the walk to light and into _raceWithBalanced.
   it('light wins race when it returns quickly with good content', async () => {
     if (!hasMockModule) return;
     reset();
-    // Mock _withRetry to resolve the light fetch immediately
-    _withRetry.mock.mockImplementation((fn) => fn());
-    // Light tier returns good content
+    fetchUltraLight.mock.mockImplementation(() => {
+      throw new Error('fail');
+    });
+    _withRetry.mock.mockImplementation(async (fn) => fn());
     fetchLight.mock.mockImplementation(() => '<html><body>light won</body></html>');
     assessContentQuality.mock.mockImplementation(() => ({
       qualityPassed: true,
@@ -574,45 +712,87 @@ describe('autoEscalate speculative tier racing', () => {
     detectWaf.mock.mockImplementation(() => null);
     const html = await autoEscalate('https://example.com');
     assert.ok(html.includes('light won'), 'light should win the race');
+    // The escalation is the load-bearing part: 'light won' is only reachable if
+    // ultralight was tried and rejected. (An earlier draft also asserted
+    // launchBrowser === 0, which cannot fail here — the 2s race timer is cleared
+    // before it can fire, so the browser is never launched under ANY outcome.
+    // An assertion that cannot fail is not a pin.)
+    assert.equal(fetchUltraLight.mock.callCount(), 1, 'ultralight must be tried and rejected');
   });
 
-  it('balanced wins race when light returns WAF/SPA content', async () => {
-    if (!hasMockModule) return;
-    reset();
-    // _withRetry: light returns WAF content, balanced returns good content
-    let retryCall = 0;
-    _withRetry.mock.mockImplementation((fn, tier) => {
-      retryCall++;
-      if (tier === 'light') return fn();
-      return fn();
-    });
-    fetchLight.mock.mockImplementation(() => '<html><body>WAF page</body></html>');
-    launchBrowser.mock.mockImplementation(() => '<html><body>balanced rendered</body></html>');
-    let qualityCall = 0;
-    assessContentQuality.mock.mockImplementation(() => {
-      qualityCall++;
-      if (qualityCall <= 1) {
-        // ultralight fails
+  // Two things had to change for this test to test anything.
+  //
+  // 1. detectWaf returned a hit for EVERY tier, so the walk's own WAF skip
+  //    (engine.mjs:192-199) jumped ultralight straight past light to balanced —
+  //    _raceWithBalanced was never entered. WAF is now scoped to the race's own
+  //    check (engine.mjs:378), reached only once light is actually racing.
+  // 2. The race's balanced branch does not exist until _RACE_THRESHOLD_MS
+  //    (2000ms) elapses, and lightPromise's settle handler clears that timer
+  //    whenever light resolves first (engine.mjs:469-478). With an instant light
+  //    mock the timer is ALWAYS cleared before it can fire, so "balanced wins
+  //    the race" is unreachable without a genuinely slow light tier. The delay
+  //    is real wall-clock rather than a stubbed clock: stubbing setTimeout here
+  //    would fork the very threshold the test exists to pin.
+  it(
+    'balanced wins race when light is slow and returns SPA content',
+    { timeout: 15000 },
+    async () => {
+      if (!hasMockModule) return;
+      reset();
+      _withRetry.mock.mockImplementation(async (fn) => fn());
+      // slow light — outlives the 2s threshold so balanced launches speculatively
+      fetchLight.mock.mockImplementation(
+        () => new Promise((r) => setTimeout(() => r('<html><body>SPA shell</body></html>'), 2100)),
+      );
+      launchBrowser.mock.mockImplementation(() => '<html><body>balanced rendered</body></html>');
+      // why dispatch on the HTML, not on a call counter: inside the race, light
+      // and balanced are scored concurrently, and the 2s timer decides which
+      // finishes first. A `qualityCall === 2 -> light` script silently mislabels
+      // balanced's result as light's whenever the timer wins the race — the
+      // test then "proves" light won while the product did the opposite. The
+      // html each tier returns is the only stable identity available here.
+      assessContentQuality.mock.mockImplementation((html) => {
+        if (html.includes('SPA shell'))
+          // light, in the race — SPA shell: yields to balanced
+          return {
+            qualityPassed: false,
+            hasRealContent: false,
+            captchaDetected: false,
+            likelySPA: true,
+            contentScore: 5,
+          };
+        if (html.includes('balanced rendered'))
+          // balanced, in the race — the real article
+          return {
+            qualityPassed: true,
+            hasRealContent: true,
+            captchaDetected: false,
+            likelySPA: false,
+            contentScore: 80,
+          };
+        // ultralight — low quality, no SPA, so the walk escalates to light
         return {
           qualityPassed: false,
           hasRealContent: false,
           captchaDetected: false,
+          likelySPA: false,
           contentScore: 5,
         };
-      }
-      // light (in race) — WAF detected, yields to balanced
-      return {
-        qualityPassed: false,
-        hasRealContent: false,
-        captchaDetected: false,
-        likelySPA: false,
-        contentScore: 5,
-      };
-    });
-    detectWaf.mock.mockImplementation(() => ({ detected: true, vendor: 'Cloudflare' }));
-    const html = await autoEscalate('https://example.com');
-    assert.ok(html.includes('balanced rendered'), 'balanced should win the race');
-  });
+      });
+      detectWaf.mock.mockImplementation(() => null);
+      const logs = [];
+      const html = await autoEscalate('https://example.com', {}, { log: (m) => logs.push(m) });
+      assert.ok(html.includes('balanced rendered'), 'balanced should win the race');
+      // The content assert alone does not prove the RACE won: after a null race
+      // the walk escalates sequentially to balanced, which returns the same html
+      // from the same quality mock. The log line is the only thing that
+      // distinguishes "balanced won the race" from "balanced ran second".
+      assert.ok(
+        logs.some((l) => l.includes('balanced won race')),
+        `balanced must win the RACE, not the sequential fallback — logs: ${JSON.stringify(logs)}`,
+      );
+    },
+  );
 
   // CRITICAL-4: light returns null before the 2s race timer fires. Pre-fix,
   // clearTimeout(timer) cancelled the only code path that resolves
