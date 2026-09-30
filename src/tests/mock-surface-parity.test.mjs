@@ -101,7 +101,13 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // than moving one. Measured before editing: 83 with the file, 82 with it moved
 // aside, so its contribution is exactly 1. Hand-written stayed 0 — the new file
 // uses mockLib like every other.
-const EXPECTED_FACTORY = 83;
+// 84 at T46 class 11 (2026-09-30), same shape: regression/robots-specificity-octets
+// .test.mjs is a NEW file adding one `mockLib('ssrf.mjs', …)` site. Measured both
+// ways before editing: 84 with the file, 83 with it moved aside — contribution
+// exactly 1. `CENSUS.targets` did NOT change (ssrf.mjs was already a target via
+// robots-group-merge), so the two counters moved apart by design: this asserts a
+// site was ADDED, not one that migrated.
+const EXPECTED_FACTORY = 84;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.
