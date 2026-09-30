@@ -464,8 +464,22 @@ function _sitemapFail(err) {
 /**
  * Fetch and output URLs from a sitemap.
  * @param {Object} merged - Merged config+CLI args
+ * @param {(chunk: string) => unknown} [write] - Sink for the URL lines.
+ *   Defaults to process.stdout.write resolved at CALL time, so a caller that swaps
+ *   the global still gets it — but BOUND, which is load-bearing. `process.stdout.write`
+ *   extracted and invoked bare throws `Cannot read properties of undefined
+ *   (reading '_writableState')` on Node 25: the receiver is gone. The old inline
+ *   `process.stdout.write(...)` was a method call and never had that problem, so
+ *   an unbound default would have been a fresh crash on every successful
+ *   `pagehaul map`. Injectable because stdout is the only thing this function
+ *   emits: a test that wants to observe it had no other option than replacing
+ *   process.stdout.write process-wide, which corrupts node:test's own reporting —
+ *   two of three sibling tests silently dropped out of the run's `tests`/`pass`
+ *   tally, and a hard assert.fail() inside the affected describe reported as
+ *   `fail 0`. Only the URL lines go through here; the console.error paths are
+ *   untouched and remain observable another way.
  */
-async function runSitemap(merged) {
+async function runSitemap(merged, write = process.stdout.write.bind(process.stdout)) {
   const { fetchSitemap, discoverSitemapUrl } = await import('./robots.mjs');
   const sitemapUrl = typeof merged.sitemap === 'string' ? merged.sitemap : merged.url;
   // Security: validate sitemap URL before fetching — prevents SSRF via --sitemap
@@ -506,7 +520,7 @@ async function runSitemap(merged) {
   // SEC: sanitize URLs before stdout — attacker-hosted sitemap.xml could include ANSI escape
   // codes or control characters in <loc> elements, causing terminal escape injection.
   for (const u of urls)
-    process.stdout.write(
+    write(
       u
         /* eslint-disable no-control-regex -- comprehensive ANSI strip */
         .replace(

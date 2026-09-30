@@ -446,23 +446,22 @@ describe('runSitemap', () => {
     // Mock fetchSitemap to return ANSI-injected URL
     _robotsFetchSitemap = async () => [maliciousUrl];
 
-    const output = [];
-    const origWrite = process.stdout.write;
-    process.stdout.write = (data) => {
-      output.push(data);
-      return true;
-    };
+    // why the injected sink and not a process.stdout.write hijack: replacing the
+    // global corrupts node:test's own accounting. Measured — with the hijack, two
+    // of this file's three runSitemap tests stopped appearing in the run's
+    // `tests`/`pass` tally, and an assert.fail() planted in this describe reported
+    // `fail 0` while the suite still exited 1. See the runSitemap doc comment.
+    const written = [];
     try {
-      await runSitemap({ url: 'https://example.com/sitemap.xml' });
-      const written = output.join('');
+      await runSitemap({ url: 'https://example.com/sitemap.xml' }, (chunk) => written.push(chunk));
+      const out = written.join('');
       // ANSI escape should be stripped
       assert.ok(
-        !written.includes('\x1B'),
-        `output must not contain ANSI escapes: ${JSON.stringify(written)}`,
+        !out.includes('\x1B'),
+        `output must not contain ANSI escapes: ${JSON.stringify(out)}`,
       );
-      assert.ok(written.includes('pageHIDDEN'), 'clean URL should be present');
+      assert.ok(out.includes('pageHIDDEN'), 'clean URL should be present');
     } finally {
-      process.stdout.write = origWrite;
       _robotsFetchSitemap = async () => ['https://example.com/page1'];
     }
   });
@@ -479,31 +478,66 @@ describe('runSitemap', () => {
   // string must not survive, and the sanitized one must be what got written.
   // Asserting the exact sanitized form (not merely `includes('page')`) matters —
   // a "fix" that truncates the URL or writes nothing at all must not pass.
+  it('the no-sink default path works — this is how scrape.mjs:321 calls it', async () => {
+    if (!hasMockModule) return;
+    _resetAll();
+    // why this test exists: adding the sink made every test inject one, which left
+    // the DEFAULT branch — the only branch production uses — unexercised. An
+    // unbound `write = process.stdout.write` then shipped and crashed with
+    // `Cannot read properties of undefined (reading '_writableState')` on every
+    // successful `pagehaul map`; the whole suite stayed green because nothing
+    // called the function the way the CLI does. It writes one line to the real
+    // stdout, which is the behaviour under test and is not worth suppressing.
+    await assert.doesNotReject(
+      () => runSitemap({ url: 'https://example.com/sitemap.xml' }),
+      /_writableState|TypeError/,
+      'the default sink must be a BOUND writer — an extracted process.stdout.write ' +
+        'throws when invoked without its receiver',
+    );
+  });
+
+  it('routes the sanitized URL through the injected sink, leaving stdout untouched', async () => {
+    if (!hasMockModule) return;
+    _resetAll();
+    const before = process.stdout.write;
+    const chunks = [];
+    try {
+      await runSitemap({ url: 'https://example.com/sitemap.xml' }, (c) => chunks.push(c));
+      assert.deepEqual(
+        chunks,
+        ['https://example.com/page1\n'],
+        'the sanitized URL must arrive through the sink, one line per URL',
+      );
+      assert.equal(
+        process.stdout.write,
+        before,
+        'runSitemap must not replace process.stdout.write — a test that observes it ' +
+          'through the global corrupts node:test accounting (see the runSitemap doc comment)',
+      );
+    } finally {
+      _robotsFetchSitemap = async () => ['https://example.com/page1'];
+    }
+  });
+
   it('strips control characters from sitemap URLs', async () => {
     if (!hasMockModule) return;
     _resetAll();
     const maliciousUrl = 'https://example.com/\x00\x01\x02page';
     _robotsFetchSitemap = async () => [maliciousUrl];
 
-    const output = [];
-    const origWrite = process.stdout.write;
-    process.stdout.write = (data) => {
-      output.push(data);
-      return true;
-    };
+    const written = [];
     try {
-      await runSitemap({ url: 'https://example.com/sitemap.xml' });
-      const written = output.join('');
+      await runSitemap({ url: 'https://example.com/sitemap.xml' }, (chunk) => written.push(chunk));
+      const out = written.join('');
       assert.ok(
-        !written.includes(maliciousUrl),
+        !out.includes(maliciousUrl),
         'the raw control-character URL must never reach stdout',
       );
       assert.ok(
-        written.includes('https://example.com/page\n'),
+        out.includes('https://example.com/page\n'),
         'the sanitized URL must be what was written',
       );
     } finally {
-      process.stdout.write = origWrite;
       _robotsFetchSitemap = async () => ['https://example.com/page1'];
     }
   });
