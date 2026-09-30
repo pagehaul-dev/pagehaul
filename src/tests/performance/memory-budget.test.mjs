@@ -5,13 +5,39 @@ import { createMockServer } from '../helpers/mock-server.mjs';
 import { hasMockModule } from '../helpers/skip-no-mock-module.mjs';
 import { mockLib } from '../helpers/module-mock.mjs';
 
-// Mock only validateUrl to allow local mock server; preserve all other real exports
-// so downstream modules (fetch.mjs) still resolve correctly.
+// Mock the SSRF layers to allow the local mock server; preserve all other real
+// exports so downstream modules (fetch.mjs) still resolve correctly.
+//
+// why FOUR layers and not one: SSRF is defense-in-depth, and each layer is a
+// separate chokepoint that a loopback test has to satisfy. This file mocked
+// validateUrl only; the rest stayed real, rejected the 127.0.0.1 server the
+// suite starts itself, and made the `before` hook throw — which CANCELS every
+// child, reporting `pass 0 / fail 0 / cancelled 2`, a TAP shape that reads as
+// "no failures":
+//   1. validateUrl         — pre-request
+//   2. validateFinalUrl    — post-request on response.url, the DNS-rebinding
+//                            check (fetch.mjs:472)
+//   3. validateRedirectUrl — per-hop, inside followRedirects
+//   4. resolveAndPin       — validates AND pins the IP for the undici dispatcher
+//                            (fetch.mjs:696). Only reachable on the light tier;
+//                            tier 0 uses impit, which has no pinning API, which
+//                            is why only the light-tier cases failed at first.
+// { ok: true, pin: null } is the shape resolveAndPin's own bypass path returns —
+// no pin, so the dispatcher takes the shared-agent branch and the request still
+// runs the real undici path minus the pinning. PAGEHAUL_SSRF_BYPASS is NOT set:
+// the plan's scope boundary for this class forbids it, and mocking the function
+// is what the other loopback suites do.
+//
+// The list is pinned by tests/performance/ssrf-mock-surface.test.mjs, which
+// derives it from fetch.mjs's own import statement. Do not hand-edit it down.
 const realSsrf = await import('../../lib/ssrf.mjs');
 if (hasMockModule) {
   await mockLib('ssrf.mjs', {
     ...realSsrf,
     validateUrl: mock.fn(async () => true),
+    validateFinalUrl: mock.fn(async () => true),
+    validateRedirectUrl: mock.fn(async () => true),
+    resolveAndPin: mock.fn(async () => ({ ok: true, pin: null })),
   });
 }
 
