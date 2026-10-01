@@ -85,11 +85,30 @@ describe('Config Schema Compat', () => {
     assert.equal(cfg.concurrency, DEFAULTS.concurrency);
   });
 
-  it('malformed JSON degrades gracefully to defaults', () => {
+  it('malformed JSON fails closed with a coded, actionable error', () => {
+    // INVERTED by Task 29. This previously asserted `degrades gracefully to
+    // defaults`, which WAS the defect: a broken config file warned once on
+    // stderr and then silently returned DEFAULTS, so the operator believed they
+    // had configured something they had not. Note the per-field fallbacks above
+    // (invalid tier, invalid concurrency) are deliberately UNCHANGED — a bad
+    // VALUE inside a valid object still degrades to the default; a file that
+    // cannot be parsed at all is a different thing entirely.
     const dir = mkdtempSync(join(tmpdir(), 'pagehaul-compat-'));
     writeFileSync(join(dir, 'scrape.config.json'), '{bad json!!!');
-    const cfg = loadConfig(dir);
-    assert.equal(cfg.tier, DEFAULTS.tier);
-    assert.equal(cfg.format, DEFAULTS.format);
+    assert.throws(
+      () => loadConfig(dir),
+      (err) => {
+        assert.equal(err.code, 'CONFIG_INVALID');
+        assert.match(err.message, /scrape\.config\.json/);
+        return true;
+      },
+    );
+  });
+
+  it('a missing config file is still not an error', () => {
+    // The half of the old contract that survives: ENOENT means "no config",
+    // which is the normal first-run state, not a broken file.
+    const dir = mkdtempSync(join(tmpdir(), 'pagehaul-compat-'));
+    assert.deepEqual(loadConfig(dir), { ...DEFAULTS });
   });
 });
