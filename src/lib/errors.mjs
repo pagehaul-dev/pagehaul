@@ -36,6 +36,7 @@ export const TIMEOUT_ERROR = 'TIMEOUT_ERROR';
 export const CONTENT_BLOCKED = 'CONTENT_BLOCKED';
 export const CONTENT_TOO_SHORT = 'CONTENT_TOO_SHORT';
 export const PORT_UNAVAILABLE = 'PORT_UNAVAILABLE';
+export const CONFIG_INVALID = 'CONFIG_INVALID';
 
 /**
  * Error message template: [CODE] message. Suggestion: action
@@ -85,6 +86,7 @@ function defaultSuggestion(code) {
     CONTENT_TOO_SHORT:
       'Converted output is nearly empty — the page may require JS rendering (--tier=balanced)',
     PORT_UNAVAILABLE: 'Set PAGEHAUL_PORT or pass --port with a free port',
+    CONFIG_INVALID: 'Fix the JSON in scrape.config.json — it must be a JSON object',
   };
   return map[code];
 }

@@ -9,6 +9,14 @@ import * as path from 'node:path';
 import dns from 'node:dns';
 import { TIER_ORDER, VALID_TIERS } from './constants.mjs';
 import { isBlocked, redactUrlsInText } from './ssrf.mjs';
+import { PagehaulError, CONFIG_INVALID } from './errors.mjs';
+
+/** Name the shape that failed, so the operator knows what to delete. */
+function describe(v) {
+  if (v === null) return 'null';
+  if (Array.isArray(v)) return 'an array';
+  return `a ${typeof v}`;
+}
 
 // ponytail: export DEFAULTS — required by config subcommand handler in scrape.mjs
 export const DEFAULTS = {
@@ -93,14 +101,28 @@ export function loadConfig(startDir = process.cwd()) {
         const b = String(parsed.browser);
         parsed.browser = b.startsWith('/') ? b : DEFAULTS.browser;
       }
-      return { ...DEFAULTS, ...parsed };
-    } catch (err) {
-      // ENOENT = file doesn't exist (normal), other errors = malformed JSON
-      if (err.code !== 'ENOENT') {
-        console.warn(
-          `[config] WARNING: failed to parse ${candidate}: ${redactUrlsInText(err.message)}`,
+      // SEC-AUDIT: a config file that parses but is not an OBJECT silently
+      // downgrades to defaults below — `[]` and `"string"` spread into DEFAULTS
+      // unchallenged, and the operator believes they configured something they
+      // did not. Fail closed: a missing file is normal, a broken file is not.
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new PagehaulError(
+          CONFIG_INVALID,
+          `${candidate} is not a JSON object — got ${describe(parsed)}`,
         );
       }
+      return { ...DEFAULTS, ...parsed };
+    } catch (err) {
+      // ENOENT = file doesn't exist (normal) → fall through to the next
+      // candidate. Everything else is a broken file: surface it instead of
+      // warning and quietly returning DEFAULTS.
+      if (err.code === 'ENOENT') continue;
+      if (err instanceof PagehaulError) throw err;
+      throw new PagehaulError(
+        CONFIG_INVALID,
+        `failed to parse ${candidate}: ${redactUrlsInText(err.message)}`,
+        { cause: err },
+      );
     }
   }
 
