@@ -35,6 +35,7 @@ export const BULK_LIMIT = 'BULK_LIMIT';
 export const TIMEOUT_ERROR = 'TIMEOUT_ERROR';
 export const CONTENT_BLOCKED = 'CONTENT_BLOCKED';
 export const CONTENT_TOO_SHORT = 'CONTENT_TOO_SHORT';
+export const PORT_UNAVAILABLE = 'PORT_UNAVAILABLE';
 
 /**
  * Error message template: [CODE] message. Suggestion: action
@@ -83,6 +84,7 @@ function defaultSuggestion(code) {
     CONTENT_BLOCKED: 'Site served a challenge/login page — try --tier=balanced or a different URL',
     CONTENT_TOO_SHORT:
       'Converted output is nearly empty — the page may require JS rendering (--tier=balanced)',
+    PORT_UNAVAILABLE: 'Set PAGEHAUL_PORT or pass --port with a free port',
   };
   return map[code];
 }

@@ -36,6 +36,8 @@ import { handleMetricsResponse } from './lib/metrics.mjs';
 import { sweepSessions, SESSION_SWEEP_INTERVAL_MS } from './lib/session.mjs';
 import { saveDomainIntel, loadDomainIntel } from './lib/domain-intel.mjs';
 import { redactUrlsInText } from './lib/ssrf.mjs';
+import { PagehaulError, PORT_UNAVAILABLE } from './lib/errors.mjs';
+import { formatCliError } from './lib/cli-utils.mjs';
 
 const log = createLogger({ module: 'serve' });
 
@@ -166,10 +168,46 @@ export async function startServer({ port = 7717, host } = {}) {
   process.on('SIGINT', shutdown);
   process.on('SIGHUP', shutdown);
 
-  return new Promise((resolve) => {
+  return new Promise((resolve, reject) => {
     server.headersTimeout = 15_000;
     server.requestTimeout = 120_000;
+    // why: a bind failure arrives as an 'error' EVENT, and a server with no
+    // 'error' listener rethrows it as an uncaught exception — the process dies
+    // with a stack trace instead of the one line an operator needs. EADDRINUSE is
+    // the most common first-run failure for `pagehaul serve`.
+    //
+    // why REJECT and not just log: this promise only settles inside the listen
+    // callback, so a listen error left it pending forever. `runServer` awaits it
+    // with no local catch, so the CLI would have hung with no output at all.
+    // Rejecting routes into the existing sinks — serve.mjs's own .catch and
+    // scrape.mjs's main().catch — which format via formatCliError and exit 1.
+    let listening = false;
+    server.on('error', (err) => {
+      if (listening) {
+        // post-bind errors (accept/EMFILE) are not startup failures: the promise
+        // is already settled, so reject would be a silent no-op. Report, don't die.
+        log.error(`[server] ${redactUrlsInText(err.message)}`);
+        return;
+      }
+      reject(
+        new PagehaulError(
+          PORT_UNAVAILABLE,
+          err.code === 'EADDRINUSE'
+            ? `port ${port} is already in use`
+            : err.code === 'EACCES'
+              ? `not permitted to bind ${host}:${port}`
+              : redactUrlsInText(err.message || 'server failed to start'),
+          {
+            cause: err,
+            meta: { errno: err.code },
+            suggestion:
+              err.code === 'EACCES' ? 'Bind a port above 1024, or grant the capability' : undefined,
+          },
+        ),
+      );
+    });
     server.listen(port, host, () => {
+      listening = true;
       log.info(`server v${VERSION} listening on http://${host}:${port}`);
       if (host !== '127.0.0.1' && host !== '::1' && host !== 'localhost') {
         console.error(
@@ -252,7 +290,10 @@ if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
       : undefined;
   const host = get('host') || process.env.PAGEHAUL_HOST || undefined;
   startServer({ port, host }).catch((err) => {
-    console.error(`Fatal: ${redactUrlsInText(err.message)}`);
+    // why formatCliError and not err.message: this is a CLI error sink, and
+    // reading .message directly drops the code prefix and the suggestion — which
+    // is the entire actionable part. Every other fatal path goes through this.
+    console.error(`Fatal: ${formatCliError(err)}`);
     process.exit(1);
   });
 }
