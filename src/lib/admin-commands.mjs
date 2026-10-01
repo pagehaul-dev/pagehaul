@@ -34,7 +34,6 @@ export async function handleConfig(cli, _args) {
   const pathMod = await import('node:path');
   const { loadConfig, DEFAULTS } = await import('./config.mjs');
   const { redactProxy } = await import('./proxy.mjs');
-  const config = loadConfig();
 
   const findConfigFile = () => {
     const candidates = [
@@ -62,6 +61,11 @@ export async function handleConfig(cli, _args) {
       console.error('No config file found (using defaults)');
     }
   } else {
+    // why the load is HERE: --path and --raw locate and print the file; they
+    // never read the resolved config. Loading it up front made both fatal on a
+    // malformed config — i.e. it broke the commands you run BECAUSE the config
+    // is broken, and the plain `config` listing with it.
+    const config = loadConfig();
     const found = findConfigFile();
     console.log(`Config file: ${found || '(none — using defaults)'}`);
     console.log('Resolved config:');

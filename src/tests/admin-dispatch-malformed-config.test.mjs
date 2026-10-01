@@ -65,6 +65,8 @@ const FAMILY = [
   { args: ['session-list'], signals: [/no sessions found|\[session\]/i] },
   { args: ['init'], signals: [/already exists|Delete it first/i] },
   { args: ['completion', 'bash'], signals: [/complete|_pagehaul|:/] },
+  { args: ['config', '--path'], signals: [/scrape\.config\.json/] },
+  { args: ['config', '--raw'], signals: [/\[\]/] },
 ];
 
 describe('a malformed config does not lock out the admin subcommands', () => {
@@ -88,13 +90,52 @@ describe('a malformed config does not lock out the admin subcommands', () => {
   }
 });
 
+describe('`pagehaul config` needs the resolved config, and says so when it cannot', () => {
+  // The plain listing genuinely needs loadConfig() — there is nothing to print
+  // without it. So it stays fail-closed. What it must NOT do is hide behind a
+  // raw stack: `--path` and `--raw` now work on the same broken file, so an
+  // operator has a way forward and the fatal must point at it.
+  it('fails closed with a coded, actionable error — not a stack', () => {
+    const r = runCli(['config']);
+    const text = `${r.out}\n${r.err}`;
+    assert.match(text, /CONFIG_INVALID/, `no error code:\n${text}`);
+    assert.match(text, /scrape\.config\.json/, `no filename:\n${text}`);
+    assert.match(text, /Suggestion:/, `no suggestion:\n${text}`);
+    assert.doesNotMatch(
+      text,
+      /at loadConfig|at Object\.<anonymous>|config\.mjs:\d+/,
+      `crashed:\n${text}`,
+    );
+    assert.equal(r.code, 1, `expected exit 1 on an unusable config:\n${text}`);
+  });
+
+  // FAMILY: `--path` and `--raw` read the file, not the resolved config, so
+  // they are the operator's way forward when the above fires.
+  for (const args of [
+    ['config', '--path'],
+    ['config', '--raw'],
+  ]) {
+    it(`\`pagehaul ${args.join(' ')}\` gives the operator a way forward`, () => {
+      const r = runCli(args);
+      const text = `${r.out}\n${r.err}`;
+      assert.doesNotMatch(text, FATAL_ON_CONFIG, `${args.join(' ')} is locked out:\n${text}`);
+      assert.equal(r.code, 0, `${args.join(' ')} exited ${r.code}:\n${text}`);
+    });
+  }
+});
+
 describe('admin output survives a pipe', () => {
   // CONTROL: a VALID config must not be what makes these subcommands work.
   // Without it, every arm above could pass with the config ignored entirely.
-  // NOTE: doctor is excluded — its signal is config-STATE-dependent
-  // ("Config: parse error" only holds for a broken file). A valid config must
-  // show the opposite row, which is asserted on its own below.
-  for (const { args, signals } of FAMILY.filter((f) => f.args[0] !== 'doctor')) {
+  for (const { args, signals } of FAMILY.filter(
+    // `doctor`: signal is config-STATE-dependent — "Config: parse error" only
+    // holds for a broken file; a valid config must show the opposite row,
+    // asserted on its own below.
+    // `config --raw`: prints the file verbatim, so its `[]` signal is
+    // fixture-specific and cannot hold for a healthy config. Its valid-config
+    // behaviour is covered by the plain `config` arm.
+    (f) => f.args[0] !== 'doctor' && !(f.args[0] === 'config' && f.args[1] === '--raw'),
+  )) {
     it(`CONTROL: \`pagehaul ${args.join(' ')}\` also runs on a valid config`, () => {
       fs.writeFileSync(path.join(dir, 'scrape.config.json'), '{"tier":"light"}');
       const r = runCli(args);
