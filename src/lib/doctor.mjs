@@ -130,6 +130,12 @@ export async function runDoctor() {
   console.log('');
   if (failures > 0) {
     console.error(`${failures} failure(s), ${warnings} warning(s).`);
+    // why process.exit and not process.exitCode: scrape.mjs:182 calls
+    // process.exit(0) right after the admin handler returns, which discards a
+    // pending exitCode. Without this, `pagehaul doctor` reported ❌ rows and
+    // exited 0 — a CI probe or `doctor && deploy` went green on a broken
+    // install. Exit here instead, after the summary has printed.
+    process.exit(1);
   } else if (warnings > 0) {
     console.log(`${warnings} warning(s).`);
   } else {
