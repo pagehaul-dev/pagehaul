@@ -550,7 +550,8 @@ const THROTTLE_MAX_MS = 800;
 /**
  * Parse Set-Cookie headers and store cookies per domain.
  * Extracts only name=value pairs, ignores Path/Domain/HttpOnly/Secure/SameSite attributes.
- * Evicts expired entries on write. Enforces DOMAIN_MAP_MAX cap (evicts oldest).
+ * Expired entries are dropped lazily by getCookies on read, not swept on write.
+ * Enforces DOMAIN_MAP_MAX cap (evicts oldest).
  * @param {string} domain
  * @param {string[]|null} setCookieHeaders - Array of raw Set-Cookie header values, or null
  */
@@ -559,9 +560,13 @@ export function setCookies(domain, setCookieHeaders, jar) {
   if (!setCookieHeaders || !setCookieHeaders.length) return;
   const now = Date.now();
   const target = jar || _cookieJar;
-  for (const [key, val] of target) {
-    if (val.expires < now) target.delete(key);
-  }
+  // why no expiry sweep here: this ran a FULL O(n) walk of the jar before EVERY insert,
+  // deleting nothing unless something happened to be stale — so a crawl paid O(n) per page
+  // fetch, i.e. O(n^2) in distinct domains (25M Map iterations at the 5,000 cap). The read
+  // path already drops stale entries lazily (getCookies deletes on read), and the
+  // DOMAIN_MAP_MAX eviction below still bounds memory, so the sweep bought nothing but
+  // the scan. DO NOT re-add it without a measurement showing the read path no longer covers
+  // expiry.
   while (target.size >= DOMAIN_MAP_MAX) {
     target.delete(target.keys().next().value);
   }
