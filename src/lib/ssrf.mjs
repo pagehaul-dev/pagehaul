@@ -72,6 +72,8 @@ for (const [ip, prefix] of [
   ['fec0::', 10], // Deprecated site-local
   ['2001::', 32], // Teredo tunneling (RFC 4380) — embeds private IPv4
   ['2002::', 16], // 6to4 tunneling (RFC 3056) — embeds private IPv4
+  ['64:ff9b::', 96], // NAT64 well-known prefix (RFC 6052) — embeds IPv4 in low 32 bits
+  ['64:ff9b:1::', 48], // NAT64 local-use prefix (RFC 8215) — embeds IPv4 in low 32 bits
 ]) {
   BLOCK_LIST_V6.addSubnet(ip, prefix, 'ipv6');
 }
