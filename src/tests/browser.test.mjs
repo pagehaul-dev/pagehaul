@@ -49,12 +49,15 @@ let extractFromContext,
   _wrapBrowserError,
   BROWSER_LAUNCH_TIMEOUT_MS;
 if (hasMockModule) {
-  // why: _setupSsrfRoute's route handler calls isTrackerDomain → lazy
-  // import('./ad-blocklist.json', { with: { type: 'json' } }). Under the mock
-  // loader (--experimental-test-module-mocks) that JSON import deadlocks when
-  // ≥2 mock.module registrations exist (observed on Node 24.16; production
-  // has no mock loader and is unaffected). Pin PAGEHAUL_AD_BLOCK_DISABLE=1 so
-  // the handler short-circuits without touching the JSON module.
+  // why: _setupSsrfRoute's route handler calls isTrackerDomain on every
+  // intercepted request. Pinning PAGEHAUL_AD_BLOCK_DISABLE=1 short-circuits it
+  // before any filesystem read, so these tests stay hermetic regardless of what
+  // PAGEHAUL_BLOCKLIST_FILE is set to in the ambient environment.
+  //
+  // This comment used to justify the pin by a mock-loader deadlock on
+  // `import('./ad-blocklist.json')`. That module is gone (T26) and the loader no
+  // longer reads any JSON, so the old reason no longer applies — the hermeticity
+  // reason above does.
   process.env.PAGEHAUL_AD_BLOCK_DISABLE = '1';
 
   // Read the REAL redaction helpers BEFORE the mock replaces ssrf.mjs. Mocking a
