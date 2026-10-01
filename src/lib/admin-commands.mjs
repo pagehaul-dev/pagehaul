@@ -187,12 +187,17 @@ export async function handleInit() {
   const targetPath = pathMod.default.join(process.cwd(), 'scrape.config.json');
 
   try {
-    const examplePath = pathMod.default.join(
-      pathMod.default.dirname(
-        pathMod.default.dirname(pathMod.default.dirname(fileURLToPath(import.meta.url))),
-      ),
-      'scrape.config.json.example',
+    // why one level, not three: the example ships at the PACKAGE ROOT — `files[]`
+    // in package.json lists `scrape.config.json.example` alongside `scrape.mjs`, so
+    // it sits next to the entrypoint, one level above this module (`lib/`). Counting
+    // three levels resolved to the repo root in the dev tree (which happens to carry
+    // its own copy, so it looked right) and to `node_modules/` in the packed layout,
+    // where it does not exist on ANY install. Counting levels is wrong in both.
+    const pkgRoot = pathMod.default.join(
+      pathMod.default.dirname(fileURLToPath(import.meta.url)),
+      '..',
     );
+    const examplePath = pathMod.default.join(pkgRoot, 'scrape.config.json.example');
 
     if (!fs.default.existsSync(examplePath)) {
       console.error(
