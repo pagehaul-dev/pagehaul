@@ -23,14 +23,22 @@ before(() => {
 });
 
 after(() => {
+  // Best-effort teardown. A file already removed, or a directory that still has
+  // stragglers in it, must not fail the run — the assertions have already been
+  // made by this point. Swallowing is the intent; saying so is what keeps it
+  // from reading as an oversight.
   for (const f of testFiles) {
     try {
       fs.unlinkSync(f);
-    } catch {}
+    } catch {
+      // already gone, or never created
+    }
   }
   try {
     fs.rmdirSync(TMP_DIR);
-  } catch {}
+  } catch {
+    // non-empty or already removed
+  }
 });
 
 describe('saveCheckpoint / loadCheckpoint', () => {
