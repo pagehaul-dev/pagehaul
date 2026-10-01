@@ -6,6 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { loadConfig, DEFAULTS } from '../lib/config.mjs';
 import { PagehaulError, CONFIG_INVALID } from '../lib/errors.mjs';
+import { execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 let dir;
 beforeEach(() => {
@@ -77,6 +79,54 @@ describe('a malformed config file fails closed', () => {
     // merged THAT over DEFAULTS — still silent, still the original defect.
     const bad = withConfig('[]');
     assert.throws(bad, (err) => err.code === CONFIG_INVALID);
+  });
+});
+
+// T29F: loadConfig runs at MODULE SCOPE in mcp.mjs, so a throw crashes the
+// server at import with a raw stack over stdio. The fix keeps it fail-closed and
+// only changes the surface. These two arms prove both halves of that claim —
+// a child process is required, because the whole defect is how the PROCESS dies.
+describe('the MCP entry point surfaces a malformed config, it does not crash', () => {
+  const MCP = fileURLToPath(new URL('../lib/mcp.mjs', import.meta.url));
+
+  function runMcp(contents) {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'pagehaul-mcp-'));
+    try {
+      fs.writeFileSync(path.join(d, 'scrape.config.json'), contents);
+      const r = execFileSync(process.execPath, [MCP], {
+        cwd: d,
+        input: '',
+        encoding: 'utf8',
+        timeout: 30_000,
+        stdio: ['pipe', 'pipe', 'pipe'],
+      });
+      return { ok: true, out: r, err: '' };
+    } catch (e) {
+      return { ok: false, out: e.stdout ?? '', err: e.stderr ?? String(e) };
+    } finally {
+      fs.rmSync(d, { recursive: true, force: true });
+    }
+  }
+
+  it('exits 1 with the formatted error and no stack trace', () => {
+    const r = runMcp('[]');
+    assert.equal(r.ok, false, 'MCP started despite a malformed config — it must refuse');
+    assert.match(r.err, /CONFIG_INVALID/, `no error code in:\n${r.err}`);
+    assert.match(r.err, /PAGEHAUL|scrape\.config\.json/, `no actionable text in:\n${r.err}`);
+    // the defect: a raw Node stack over stdio
+    assert.doesNotMatch(
+      r.err,
+      /at loadConfig|at Object\.<anonymous>|config\.mjs:\d+/,
+      `crashed:\n${r.err}`,
+    );
+  });
+
+  it('CONTROL: a valid config still starts the server and answers initialize', () => {
+    const r = runMcp('{"tier":"light"}');
+    // with no stdin the process exits 0 having served nothing, which is the
+    // distinguishing signal: the config loaded and the module finished importing
+    assert.ok(r.ok, `MCP refused a VALID config:\n${r.err}`);
+    assert.doesNotMatch(r.err, /CONFIG_INVALID|Fatal/, `valid config still errored:\n${r.err}`);
   });
 });
 

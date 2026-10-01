@@ -25,13 +25,26 @@ import { validateUrl, redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { sanitizeForLog } from './logger.mjs';
 import { PagehaulError } from './errors.mjs';
 import { loadConfig } from './config.mjs';
+import { formatCliError } from './cli-utils.mjs';
 
 // why: lazy imports in each handler — crawl, fetch, extract, robots modules
 // are imported dynamically when first called, not at module load time. This avoids
 // test runner hangs caused by static imports of heavy dependencies (cheerio, etc.).
 // ssrf.mjs (validateUrl, redactUrl) is imported statically — it has no heavy deps.
 
-const config = loadConfig();
+// why the catch: this is MODULE SCOPE, so a throw from loadConfig crashes the
+// server at import with a raw stack over stdio. T29 made a malformed config file
+// throw CONFIG_INVALID rather than silently reverting to defaults — which is
+// correct — but the operator's whole error surface was a stack trace.
+// Fail-closed is unchanged: the server still refuses to start on a broken config.
+// Only the surface changes, to the same format every other fatal path uses.
+let config;
+try {
+  config = loadConfig();
+} catch (err) {
+  process.stderr.write(`Fatal: ${formatCliError(err)}\n`);
+  process.exit(1);
+}
 
 // Tenant resolution for MCP — derive from session/client identity or use default
 const MCP_TENANT_ID = process.env.PAGEHAUL_TENANT_ID || 'mcp';
