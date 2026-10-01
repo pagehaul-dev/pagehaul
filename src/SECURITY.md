@@ -1,7 +1,10 @@
+<!-- GENERATED from SECURITY.md — do not edit. Edit the root file, then run: node scripts/sync-shipped-docs.mjs -->
 # Security Policy & Considerations — pagehaul
 
 <a href="https://github.com/pagehaul-dev/pagehaul/security/policy"><img src="https://img.shields.io/badge/Security-Policy-blue?style=flat" alt="Security Policy"></a>
 <a href="https://github.com/pagehaul-dev/pagehaul/security/advisories/new"><img src="https://img.shields.io/badge/Disclosure-Private-red?style=flat" alt="Private Disclosure"></a>
+
+**SSRF protection in plain English:** SSRF (Server-Side Request Forgery) lets attackers trick your server into making requests to internal services — databases, cloud metadata endpoints, admin panels. pagehaul blocks every URL through DNS resolution + CIDR blocking + per-hop redirect validation before any request is made. This protected against CVE-2026-33626 in MCP server mode.
 
 ## ✅ Supported Versions
 
@@ -27,6 +30,8 @@ This scraper runs CLI commands on your Linux, macOS, or Android/Termux device. T
 2. **Remote code execution via WebSocket** — (N/A, no WebSocket)
 3. **Data exfiltration via scraped content being sent to malicious servers** — (scraper fetches URLs you provide; only your input dictates destinations)
 4. **Chromium browser process escaping sandbox** — Chromium runs in headless mode with sandbox disabled (`--no-sandbox` due to Termux constraints). This is a known limitation.
+5. **Supply chain compromise via HTTP smuggling** — Attacker-controlled pages served during scraping can exploit HTTP response smuggling in undici <7.29.1. **Mitigated** by upgrading to undici@7.29.1 (Sep 2026).
+6. **DOMPurify VM escape via happy-dom backend** — happy-dom <20.14.0 has RCE CVEs via VM context escape. **Mitigated** by upgrading to happy-dom@20.14.0 (Sep 2026). DOMPurify remains the primary sanitizer.
 
 ### HTTP Server Mode Threats
 
@@ -38,6 +43,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 8. **Authentication on non-loopback** — When bound to `127.0.0.1`, no auth is required (localhost-only access). When bound to a non-loopback address (e.g., `--host 0.0.0.0`), `PAGEHAUL_API_KEY` env var must be set — all `/scrape`, `/crawl`, `/extract`, `/map` endpoints require `Authorization: Bearer <key>`. `/health` remains unauthenticated (for load balancers). **Mitigated** by `checkAuth()` middleware in the request router.
 9. **SSRF amplification via /crawl** — An attacker could submit a URL that discovers and crawls internal services. **Mitigated** by: SSRF validation on every discovered link before BFS queue entry, rate limiting (default 1000ms delay), maxPages cap (50), depth cap (10), and `validateUrl()` on the initial input URL.
 10. **Content extraction via /extract** — An attacker could extract content from arbitrary URLs including internal services. **Mitigated** by: SSRF validation on the input URL via `validateUrl()`, HTTP-only tiers (no browser, no OOM risk), and rate limiting.
+11. **SSRF via LLM endpoint** — A crafted `PAGEHAUL_LLM_URL` pointing to an internal service could exfiltrate scraped data. **Mitigated** by: `assertUrlSafe` validates the outbound LLM endpoint URL before any fetch attempt (same DNS resolution + CIDR blocking as `validateUrl`). Placed outside try/catch for fail-closed behavior.
 11. **SSRF via /map sitemap** — An attacker could submit a sitemap URL returning `<loc>` values pointing to internal services. **Mitigated** by: per-URL SSRF validation on all `<loc>` values returned by `fetchSitemap()` before inclusion in results (HIGH-2). Matches MCP handler behavior.
 
 ## 🔒 Mitigations in Place
@@ -46,7 +52,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - URL validation: must start with `http://` or `https://`
 - No `eval()` or dynamic code execution from URL parameters
 - `--out` path is relative to working directory (no absolute path overwrite without explicit intent)
-- **Path traversal prevention**: All file-reading CLI flags (`--batch`, `--proxy-list`, `--checkpoint-path`, `--tier-hint`) pass through `validatePath()` which resolves symlinks and rejects escape from `cwd/`, `~/`, or `$TMPDIR/` (MED-7)
+- **Path traversal prevention**: All file-reading CLI flags (`--batch`, `--proxy-list`, `--checkpoint-path`, `--tier-hint`) pass through `validatePath()` which resolves symlinks and rejects escape from `cwd/` or `~/` (MED-7)
 - **Checkpoint symlink TOCTOU**: `saveCheckpoint` uses `fs.openSync('wx')` to atomically create the temp file — fails if the path is a symlink, preventing TOCTOU attacks where an attacker replaces the temp path with a symlink between creation and write
 - **Tier hint atomic write**: `handleCrawl` writes tier hint temp files with `flag: 'wx'` (exclusive create) — fails if the path already exists, closing the symlink-race window on `/tmp`
 - **Config file validation**: Tier/tierCap validated against allowlist (`ultralight/light/balanced/heavy`), proxy URLs validated via `new URL()`, concurrency validated as integer 1-32, browser path must be absolute — invalid values silently fall back to defaults (GAP-6)
@@ -76,18 +82,21 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
   - `--disable-popup-blocking`
   - `--mute-audio` (prevents audio-based exploits)
   - `--disable-webrtc` — **always enabled by default** to prevent WebRTC ICE candidate IP leaks (MED-2). Internal IP addresses are never exposed to remote pages.
+  - `--disable-service-worker` — **always enabled by default** (Sep 2026). Service Workers intercept at application layer before Playwright's `context.route()`, bypassing the SSRF interceptor in session mode. Disabling eliminates this entire class of bypass.
 - No extensions loaded
 - No persistent profile (fresh every launch)
-- **WebSocket SSRF interception**: `page.routeWebSocket()` unconditionally blocks all WebSocket connections in browser tiers — pagehaul is an HTTP scraper, not a WebSocket client, and MCP runs over stdio only. No legitimate WebSocket usage exists.
+- **CDP connection trust boundary**: When `--cdp-url` connects to an existing Chrome/Chromium instance, pagehaul trusts the remote browser for page navigation but does NOT relax SSRF protections — `validateUrl` still runs on every URL before route interceptor entry. The operator must ensure the remote browser is on a trusted network. CDP connections over untrusted networks expose the browser's full DevTools Protocol (screenshot, evaluate JS, read cookies) — this is inherent to CDP, not a pagehaul-specific risk. pagehaul does not send any credentials or session data over the CDP connection.
+- **CDP endpoint validation**: `connectCdp` validates the endpoint URL with both a `ws://` prefix check and a full `new URL()` parse. Rejects endpoints containing userinfo (`parsed.username` or `parsed.password`) — prevents `ws://localhost:9222@evil.com:9223` bypass where the attacker uses `@` to embed a different host while passing the prefix check.
 - **Browser scheme whitelist**: `extractFromContext` blocks non-HTTP schemes (`file://`, `data:`, `blob:`, `javascript:`) via fast string prefix check before SSRF validation — pagehaul is an HTTP-only scraper; non-HTTP schemes are never legitimate
 - **validateUrl replaces validateFinalUrl**: All 4 browser-tier SSRF checks use `validateUrl` (checkProtocol: true) instead of `validateFinalUrl` (checkProtocol: false) — blocks `file://` URLs that bypass IP-based SSRF checks
 - **Post-solve SSRF re-validation**: After Cloudflare Turnstile solve (30s window), `page.url()` is re-validated via `validateUrl` — page may have navigated during the solve window to an internal URL
-- **Circuit breaker error classification**: Browser circuit breaker only trips on infrastructure errors (timeout, crash, OOM, AbortError) — content errors (DOM too large, SSRF block, "Response too large") indicate the page loaded but isn't usable, not that the browser engine is broken
+- **Circuit breaker error classification**: Browser circuit breaker only trips on infrastructure errors (timeout, crash, OOM, AbortError via `raceSignal?.aborted` or `err.name === 'AbortError'`) — content errors (DOM too large, SSRF block, "Response too large") indicate the page loaded but isn't usable, not that the browser engine is broken. Bare `/Target closed/i` regex intentionally omitted — memory-pressure kills produce this error too and must trip the circuit breaker, not be misclassified as intentional aborts
 - **Firefox alternative**: When Firefox is detected or selected via `--browser`, Chromium sandbox issues are avoided entirely. Firefox uses playwright's built-in fingerprinting.
 - **Browser auto-detection**: `lib/detect.mjs` scans PATH and macOS `/Applications/` for installed browsers. Results are cached after first call.
 - **`--browser` flag**: Explicitly selects browser: `auto|chromium|chrome|firefox|edge`. Default: auto (detect best available). Can also set via `PAGEHAUL_BROWSER` env var.
 - **Browser pool context timeout**: Borrowed contexts auto-close after 120s if not returned, preventing memory exhaustion from leaked contexts on consumer crash (GAP-7)
 - **Chromium version staleness**: pagehaul logs the detected Chromium version at first launch (stderr only, to avoid corrupting CLI JSON/MCP JSON-RPC output). Operators should periodically verify Chromium version with `chromium --version` and update patchright-core if >90 days old — older versions may have known CVEs.
+- **Warm-pool liveness probe**: `_getWarmBrowser` in `browser.mjs` calls `browser.contexts()` before handing out a pooled browser. Dead or zombie browsers (e.g., after tmpdir cleanup) fail this call and are relaunched instead of being passed to a scrape that would crash. Prevents silent crash cascades from stale warm-pool entries. (Sep 2026, F31)
 
 ### Session Trust Boundaries
 
@@ -139,7 +148,7 @@ Sessions are isolated by session ID. However, if two requests share a session ID
 ### Version Pinning Strategy
 
 Dependencies use two pinning levels based on execution risk:
-- **Exact-pin** (no caret/tilde): `impit` (0.14.3) — exec'd at runtime, supply-chain compromise = full process RCE. `patchright-core` (1.61.1) — Playwright fork with built-in stealth, exact-pinned to prevent silent behavioral changes. `happy-dom` (20.11.1) — pinned for DOMPurify compatibility stability (migration from jsdom).
+- **Exact-pin** (no caret/tilde): `impit` (0.14.3) — exec'd at runtime, supply-chain compromise = full process RCE. `patchright-core` (1.61.1) — Playwright fork with built-in stealth, exact-pinned to prevent silent behavioral changes. `happy-dom` (20.14.0) — pinned for DOMPurify compatibility stability (migration from jsdom). Upgraded from 20.11.1 (Sep 2026) to fix 2 RCE CVEs (VM context escape, code injection).
 - **Caret-pin** (`^`): packages whose code is imported as a library — `cheerio`, `dompurify`, `@mozilla/readability`, `turndown`. These run in-memory with no system exec. Caret allows patch updates within semver range.
 
 This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surface; caret-pinning what you import allows security patches without manual intervention.
@@ -177,9 +186,11 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 
 Pagehaul defends against DNS rebinding attacks across all tiers with tier-specific strategies:
 
-- **Impit tier (Tier 0)**: Post-fetch URL validation via `validateFinalUrl()` catches DNS rebinding after connection. impit has no custom resolver API — this is defense-in-depth with a known residual TOCTOU gap (5s DNS cache TTL).
+- **Impit tier (Tier 0)**: Post-fetch URL validation via `validateFinalUrl()` catches DNS rebinding after connection. impit has no custom resolver API — this is defense-in-depth with a known residual TOCTOU gap (5s DNS cache TTL). DNS failures now throw `DNS_LOOKUP_FAILED` (fail-closed) instead of returning `false`.
 - **Light tier (Tier 1)**: Pinned DNS connections via undici custom `Agent` with `dnsGetAddresses()`. Cache miss triggers fresh resolution via `await validateUrl()` — ensures DNS cache is populated before `dnsGetAddresses()` check, preventing fallback to Node's unvalidated default resolver.
 - **Chromium tier (Tier 2/3)**: Route interceptor validates every URL before Chromium connects. Residual risk documented in `browser.mjs` — Chromium resolves DNS independently. `--host-resolver-rules` could eliminate TOCTOU if patchright exposes custom resolver API.
+- **DNS_LOOKUP_FAILED**: `validateUrl()` now throws `PagehaulError(DNS_LOOKUP_FAILED, ...)` for DNS resolution failures instead of returning `false`. All callers wrap `validateUrl`/`validateFinalUrl` in try/catch and treat DNS failures as SSRF-blocked. This is fail-closed: a DNS failure means we cannot verify the target IP, so the request is rejected.
+- **SSRF bypass NODE_ENV tightening**: `PAGEHAUL_SSRF_BYPASS=1` is now blocked when `NODE_ENV` is `production` or any custom value. Only unset `NODE_ENV` (local dev) or `development`/`test` allows the bypass. Prevents accidental bypass in staging or custom environments. Placement critical: bypass check must be outside `validateUrl`'s try/catch — the throw for blocked envs is swallowed by the fail-closed catch if placed inside.
 
 ### Streaming Body Enforcement
 - Both HTTP tiers (ultralight and light) use `ReadableStream.getReader()` to enforce `MAX_BODY_SIZE` on actual bytes received
@@ -198,8 +209,9 @@ Pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 - **DNS leak prevention**: Cookie jar and throttle state are held in-process memory only — never written to disk, never sent to third parties. `clearCookieJar()` resets both cookie and throttle state (used in tests)
 
 ### MCP Content Framing
-- **Prompt injection defense**: All MCP tool responses are wrapped with `[BEGIN PAGEHAUL OUTPUT — UNTRUSTED EXTERNAL DATA]` / `--END-PAGEHAUL-{UUID}--` nonce delimiters. The nonce (random UUID per response) prevents malicious page content from injecting fake end-delimiters to escape the untrusted-data boundary
+- **Prompt injection defense**: All MCP tool responses are wrapped with `[BEGIN-{nonce}] UNTRUSTED EXTERNAL DATA` / `--END-${nonce}--` nonce-delimited framing. The nonce (`crypto.randomUUID()` per response) prevents malicious page content from injecting fake end-delimiters to escape the untrusted-data boundary
 - **JSON field truncation**: Title capped at 500 chars, description at 1000 chars in MCP responses to prevent oversized payloads
+- **Hostile JSON-RPC defense**: Non-object messages (null, arrays, strings) after `JSON.parse` are rejected with `-32600 Invalid Request` (JSON-RPC 2.0 spec). `Object.hasOwn` is used for tool dispatch to prevent `__proto__`/`constructor` prototype pollution via tool names. `handleRequest` is wrapped in try/catch — unhandled exceptions return `-32603 Internal error` instead of crashing the server. All error responses include `msg?.id ?? null` per JSON-RPC 2.0 spec.
 - **Agent system prompt requirement**: MCP consumers MUST configure their LLM agent to treat pagehaul output as untrusted data, not instructions. The content framing is defense-in-depth; it labels data correctly but cannot prevent an LLM from following embedded instructions in scraped content. See STRIDE analysis for details
 
 ### Output Sanitization
@@ -210,6 +222,8 @@ Pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 - **CLI error control char sanitization**: `formatCliError()` in `cli-utils.mjs` and `sanitizeForLog()` in `logger.mjs` both strip ANSI escape sequences (comprehensive: CSI/OSC/DCS/APC/PM/SS2/SS3), control characters (`\x00-\x1f`), DEL (`\x7f`), and C1 controls (`\x80-\x9f`) from error messages — prevents terminal injection via adversarial upstream servers
 - **JSON link array cap**: `formatJson` caps extracted links at 5,000 entries (returns early from `$('a[href]').each`) — prevents unbounded memory allocation on pages with 50K+ anchor tags
 - **Single-cheerio DOM optimization**: `cleanHtmlFrom$`, `extractMetadataFrom$`, `formatJson`, and `formatMarkdown` share a single `cheerio.load()` call via the `$` parameter instead of each calling `cheerio.load()` independently — 5x memory reduction on large pages (one DOM tree vs. 4-5 separate trees)
+- **XHR body sanitization**: `--capture-xhr --format=json` strips control chars (`\x00-\x08`, `\x0b-\x0c`, `\x0e-\x1f`, `\x7f-\x9f`) and ANSI escape sequences (CSI/OSC/DCS/APC/PM/SS2/SS3) from each XHR response body before re-insertion into JSON output. Without this, page-controlled XHR content could reintroduce characters that `formatOutput` had sanitized.
+- **Challenge page refusal**: `assessFinalOutput` in `engine.mjs` refuses challenge/WAF-blocked pages at every tier instead of returning them as content. The acceptance layer now runs on the visible converted payload (post-Readability/cheerio), not raw HTML — eliminates script-interior false positives (MediaWiki `wgConfirmEdit` config blobs). Rule 5: payloads with headers/whitespace but zero prose characters are refused at every tier. Cookie-gate and client-challenge pages trigger a single bounded browser-tier retry (≤3s wait) before refusal. (Sep 2026, T15/T16)
 
 ### Browser SSRF & mXSS
 - **Context-level SSRF routing**: `_setupSsrfRoute` uses `context.route()` (not `page.route()`) to cover all pages including popups spawned via `window.open()` or `target=_blank` links. WebSocket blocking uses `context.on('page')` listener since `context.routeWebSocket()` is not available in Playwright API.
@@ -225,6 +239,12 @@ Pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 
 ### DNS Cache Window
 - **5-second cache window**: DNS results are cached for 5 seconds to balance security (fast rebinding detection) against performance (avoiding repeated lookups). This is a documented trade-off — shorter windows increase security but degrade crawl performance.
+
+### DNS-over-HTTPS (DoH) Isolation
+- **DoH bypasses local DNS**: When `PAGEHAUL_DNS_OVER_HTTPS=1`, all DNS resolution goes through Cloudflare's 1.1.1.1 DoH endpoint. This prevents local DNS manipulation (e.g., by a compromised router or malicious local DNS server) from bypassing SSRF protections via DNS rebinding.
+- **All DoH-resolved IPs pass through SSRF validation**: `resolveViaDoH()` returns resolved IPs to `validateUrl()` which applies the same CIDR blocking and private-IP checks as standard DNS. DoH does not weaken SSRF — it strengthens it by removing the local DNS resolver as an attack surface.
+- **Fallback behavior**: If the DoH endpoint is unreachable, resolution falls back to standard DNS with a logged warning. The fallback does NOT bypass SSRF validation — it only changes the resolver used.
+- **Privacy trade-off**: DoH queries go to Cloudflare instead of the local resolver. This shifts DNS query visibility from the local network to Cloudflare. Operators who need DNS query privacy should weigh this against the local DNS manipulation threat.
 
 ## 🌐 LAN / TLS Access via Reverse Proxy
 
@@ -265,14 +285,29 @@ scrape.local {
 - Rate limiting and request filtering before hitting the scraper
 - No changes to pagehaul configuration required
 
+### DNS-Rebinding Pinning: Scope and Residual Unpinned Surface
+
+IP pinning (validate-and-pin via undici custom `Agent` lookup) covers the **undici/light tier only** — every request made by `_fetchLightImpl`. The remaining fetch paths are documented, accepted residuals:
+
+| Path | Status | Note |
+|------|--------|------|
+| undici light tier (`_fetchLightImpl`) | **Pinned** | `resolveAndPin` + custom Agent `lookup` consume the validated IP |
+| `impit` tier-0 fetches | Unpinned | impit v0.14.3 has no custom-resolver API; post-fetch `validateFinalUrl` is defense-in-depth only (fires after connect) |
+| Browser-tier Chromium DNS | Unpinned | Mitigated in-flight by `context.route()` re-validation; Chromium resolves DNS per-context |
+| robots.txt / sitemap.xml fetchers (`robots.mjs`) | Unpinned | `redirect: 'manual'` + per-hop `validateRedirectUrl` on every hop, but connections are not IP-pinned |
+| Proxy path | Unpinned by design | ProxyAgent handles DNS at the proxy — pinning the direct IP would bypass the proxy |
+| XHR capture | Rides browser path | Covered by the Chromium mitigation |
+
+Publish does not require closing these; it requires that this table stays accurate. See the 2026-09-09 publish-gate record in the vault (F13).
+
 ## 🚧 Known Limitations (Will Not Fix)
 
 1. **Browser runs without sandbox on Termux** — this is an Android/Termux limitation with Chromium. Firefox via playwright does not have this issue. Do not run this scraper on untrusted or shared devices.
-2. **npm dependencies** — we rely on third-party packages. Each has its own attack surface.
+2. **npm dependencies** — we rely on third-party packages. Each has its own attack surface. Supply chain upgrades (Sep 2026): undici 7.19.0 → 7.29.1 (16 HIGH CVEs fixed), happy-dom 20.11.1 → 20.14.0 (2 RCE CVEs fixed).
 3. **No WebView sandboxing** — the scraper is CLI-based, not a sandboxed app. On Termux, Chromium runs with `--no-sandbox` due to Android's lack of user namespace support.
 4. **DNS rebinding TOCTOU (time-of-check-time-of-use)** — DNS resolution validates the target IP at time T, but the TCP connection is established at time T+δ. The DNS cache TTL is 5 seconds (`DNS_CACHE_TTL` in `ssrf.mjs`), meaning a malicious DNS record could point to a safe IP during validation, then switch to an internal IP before the connection is established. Mitigation: the 5-second TTL minimizes the window. No perfect fix exists without DNS-over-HTTPS or connection-time revalidation (both require DNS pipeline refactoring). This is documented, not patched — a fix is tracked in the competitive roadmap.
 5. **Crawl memory without checkpointing** — Without `--checkpoint`, the BFS queue (up to 60K entries) and visited set (up to 50K entries) accumulate in memory for the entire crawl lifetime. Browser-tier admission uses `canAdmitBrowser()` with 90%/95% RSS hysteresis (pressure at 90%, critical at 95%, recover at 85%) — queues are sized independently. For large crawls on memory-constrained devices (<1GB free), enable `--checkpoint` to flush results periodically
-6. **DNS rebinding in impit tier (Tier 0)** — The impit library performs its own DNS resolution internally, bypassing the DNS rebinding mitigation used by Tier 1 (native fetch). Between `validateUrl()` and impit's actual TCP connection, an attacker-controlled DNS server can switch the hostname's A record from a public IP to `127.0.0.1`. Mitigation: (1) browser tiers (2/3) have the Playwright SSRF interceptor as a second validation layer, (2) Tier 1 validates DNS via `validateUrl` before connecting — the custom undici Agent connect override was removed for undici 7.x compatibility, so Tier 1 relies on standard Agent DNS resolution after SSRF validation. Practical risk is LOW — requires attacker-controlled DNS + impit tier selected + target has exploitable localhost service.
+6. **DNS rebinding in impit tier (Tier 0)** — The impit library performs its own DNS resolution internally, bypassing the DNS rebinding mitigation used by Tier 1 (undici). Between `validateUrl()` and impit's actual TCP connection, an attacker-controlled DNS server can switch the hostname's A record from a public IP to `127.0.0.1`. Mitigation: (1) browser tiers (2/3) have the Playwright SSRF interceptor as a second validation layer, (2) Tier 1 pins the validated IP into the undici Agent's custom `lookup` (`resolveAndPin`, F13) so the connection consumes the same IP that was validated. Practical risk is LOW — requires attacker-controlled DNS + impit tier selected + target has exploitable localhost service. Full residual-unpinned surface is enumerated in the table above.
 7. **No wall-clock deadline on /scrape and /extract** (Group B audit) — `/crawl` has a 100s deadline, but `/scrape` and `/extract` chain worst-case tier timeouts without a hard cap. Two concurrent attacker requests can hold both semaphore slots for extended periods. Fix tracked internally.
 8. **~~_sanitizeFragment lacks DOMPurify~~** — **RESOLVED**. `_sanitizeFragment` now uses cheerio as primary sanitizer with DOMPurify as defense-in-depth (corruption guard for happy-dom backend). Applied to all `|html` extraction fields in `extractStructured`.
 9. **~~Sitemap stdout unsanitized~~** — **RESOLVED**. `pagehaul map` now strips comprehensive ANSI sequences (CSI/OSC/DCS/APC/PM/SS2/SS3) and control chars (`\x00-\x1f`, `\x7f-\x9f`) from sitemap URLs before stdout write.
