@@ -107,8 +107,12 @@ async function main() {
     process.exit(0);
   }
 
-  // why: load config first, then overlay CLI args. CLI always wins.
-  const config = loadConfig();
+  // why: parseArgs must run before the admin dispatch — the dispatch keys off
+  // cli.subcommand. loadConfig must NOT: it is a scrape-path dependency, and
+  // loading it here made a malformed config fatal ahead of the admin dispatch,
+  // killing `doctor` (which reports a bad config as one ❌ row) and `init`
+  // (which tells the operator the file already exists). Moved to just above
+  // the merge below — nothing in between reads `config`.
   const cli = parseArgs(args);
 
   // why: backward compat — deprecated modal flags map to subcommands with warnings
@@ -182,6 +186,9 @@ async function main() {
     process.exit(0);
   }
 
+  // why: load config first, then overlay CLI args. CLI always wins. This is
+  // the first read of `config` — nothing between parseArgs and here touches it.
+  const config = loadConfig();
   const merged = { ...config, ...cli, subcommand };
 
   // why: validate format/tier BEFORE URL — avoids misleading "Provide a valid URL" error
