@@ -108,24 +108,23 @@ export function canAdmitBrowser(totalMB = 2765, state = {}) {
   const rssMB = process.memoryUsage().rss / 1024 / 1024 + (activeBrowsers + pendingLaunches) * 300;
   const ratio = rssMB / totalMB;
 
-  if (_memoryState === 'normal') {
-    if (ratio >= _MEM_PRESSURE_RATIO) {
-      _memoryState = 'pressure';
-      // Proactively drain warm pool at 90% to prevent OOM
-      drainWarmPool().catch(() => {});
-    }
-  } else if (_memoryState === 'pressure') {
-    if (ratio >= _MEM_CRITICAL_RATIO) {
-      _memoryState = 'critical';
-      // Drain warm pool again at 95% as safety net
-      drainWarmPool().catch(() => {});
-    } else if (ratio <= _MEM_RECOVERY_RATIO) {
-      _memoryState = 'normal';
-    }
-  } else if (_memoryState === 'critical') {
-    if (ratio <= _MEM_RECOVERY_RATIO) {
-      _memoryState = 'normal';
-    }
+  // why this ordering: the state machine lagged by one call. From `normal`,
+  // ratio >= _MEM_PRESSURE_RATIO only set `pressure`, and the `pressure -> critical`
+  // transition was evaluated on the NEXT call — so the FIRST admission decision taken
+  // at >=95% RSS returned `true` (measured: ratios 0.90 / 0.93 / 0.96 / 1.00 all admitted
+  // on call 1). With one browser at ~282MB a single overshoot crosses the critical line
+  // on its own. Judge this call by its OWN ratio; the thresholds and the hysteresis
+  // (drain at 90%, safety-net drain at 95%, recover at 85%) are unchanged.
+  if (ratio >= _MEM_CRITICAL_RATIO) {
+    _memoryState = 'critical';
+    // Drain warm pool at 95% as safety net
+    drainWarmPool().catch(() => {});
+  } else if (ratio <= _MEM_RECOVERY_RATIO) {
+    _memoryState = 'normal';
+  } else if (_memoryState === 'normal' && ratio >= _MEM_PRESSURE_RATIO) {
+    _memoryState = 'pressure';
+    // Proactively drain warm pool at 90% to prevent OOM
+    drainWarmPool().catch(() => {});
   }
   return _memoryState !== 'critical';
 }
