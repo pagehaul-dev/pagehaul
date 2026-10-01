@@ -29,26 +29,11 @@ describe('pagehaul doctor', () => {
     assert.match(output, /SSRF/);
   });
 
-  test('doctor exits 0 on healthy system', async () => {
-    let exitCode = 0;
-    const origExit = process.exit;
-    process.exit = (code) => {
-      exitCode = code;
-      throw new Error('EXIT');
-    };
-    const origLog = console.log;
-    const origErr = console.error;
-    console.log = () => {};
-    console.error = () => {};
-    try {
-      await runDoctor();
-    } catch (e) {
-      if (e.message !== 'EXIT') throw e;
-    } finally {
-      process.exit = origExit;
-      console.log = origLog;
-      console.error = origErr;
-    }
-    assert.ok(exitCode <= 1);
-  });
+  // DELETED (Task 29G): `test('doctor exits 0 on healthy system', …)` patched
+  // process.exit, ran runDoctor, then asserted `exitCode <= 1`. On a healthy
+  // system runDoctor never calls process.exit, so exitCode stayed at its
+  // initial 0 and the assertion passed trivially — it asserted nothing while
+  // its name claimed to cover exit-code behaviour. The real coverage is
+  // end-to-end in admin-dispatch-malformed-config.test.mjs, which can force a
+  // check to FAIL (a malformed config) and assert the process exit code.
 });

@@ -119,6 +119,28 @@ describe('admin output survives a pipe', () => {
   });
 });
 
+describe('doctor reports failures in its exit code', () => {
+  // A malformed config is the one check failure that can be forced
+  // deterministically from outside the process, so it carries the exit-code
+  // contract. Before this, runDoctor counted failures, printed them, and
+  // exited 0 — `pagehaul doctor && deploy` went green on a broken install.
+  it('exits non-zero when a check fails', () => {
+    const r = runCli(['doctor']);
+    const text = `${r.out}\n${r.err}`;
+    assert.match(text, /Config: parse error/, `the failing row is missing:\n${text}`);
+    assert.match(text, /1 failure\(s\)/, `no failure summary:\n${text}`);
+    assert.equal(r.code, 1, `doctor exited ${r.code} with a failing check:\n${text}`);
+  });
+
+  it('CONTROL: exits 0 when nothing fails', () => {
+    fs.writeFileSync(path.join(dir, 'scrape.config.json'), '{"tier":"light"}');
+    const r = runCli(['doctor']);
+    const text = `${r.out}\n${r.err}`;
+    assert.doesNotMatch(text, /failure\(s\)/, `a healthy system reported failures:\n${text}`);
+    assert.equal(r.code, 0, `doctor exited ${r.code} on a healthy system:\n${text}`);
+  });
+});
+
 describe('the scrape-path merge is unaffected by moving loadConfig', () => {
   // The move put `const config = loadConfig()` between parseArgs and the
   // { ...config, ...cli } spread. CLI must still win over the config file.
