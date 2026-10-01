@@ -122,6 +122,74 @@ describe('redactUrlsInText — family-parametrized pin', () => {
     }
   });
 
+  // Regression: the scheme class used to be http(s)-ONLY, which was itself a leak.
+  //
+  // pagehaul accepts SOCKS proxies — `proxy.mjs:28` recognises `socks[45]?:` when parsing
+  // a proxy list. A transport error about a SOCKS proxy therefore embeds the whole proxy
+  // URL in `err.message`, credentials included, and the http-only guard passed it through
+  // ENTIRELY UNREDACTED. Measured before the fix:
+  //
+  //   redactUrlsInText('connect ECONNREFUSED socks5://user:hunter2@proxy.invalid:1080')
+  //     === 'connect ECONNREFUSED socks5://user:hunter2@proxy.invalid:1080'   // unchanged
+  //
+  // while redactUrl() called directly on that same string returned
+  // `socks5://proxy.invalid:1080` correctly — the guard was the only gap, exactly like
+  // the terminator regressions below. The project's hard rule is "Proxy credentials never
+  // in logs"; the pin passed before this only because no non-http fixture existed.
+  //
+  // FAMILY: loop the scheme set the proxy layer actually accepts, not just socks5. Pinning
+  // socks5 alone would have let socks4 / socks5h ship the same leak through a sibling.
+  it('redacts every proxy scheme the proxy layer accepts', () => {
+    // SOCKS_PROXY_SCHEMES from lib/proxy.mjs:28 — http(s) plus socks4/4a/5/5h.
+    for (const scheme of ['http', 'https', 'socks4', 'socks4a', 'socks5', 'socks5h']) {
+      for (const raw of [
+        `${scheme}://user:hunter2@proxy.invalid:1080`,
+        `${scheme.toUpperCase()}://user:hunter2@proxy.invalid:1080/?token=SCH`,
+      ]) {
+        const out = redactUrlsInText(`connect ECONNREFUSED ${raw} after 30s`);
+        assert.ok(
+          !out.includes('hunter2'),
+          `${scheme} userinfo leaked — got: ${JSON.stringify(out)}`,
+        );
+        assert.ok(
+          !/token=SCH\b/.test(out),
+          `${scheme} query token leaked — got: ${JSON.stringify(out)}`,
+        );
+        // The host survives so the operator can still tell WHICH proxy failed.
+        assert.ok(
+          out.includes('proxy.invalid'),
+          `${scheme} redaction removed the host — the log loses its only clue: ${out}`,
+        );
+      }
+    }
+  });
+
+  // Control: the broadened scheme class must not swallow ordinary prose.
+  //
+  // HONEST CEILING — corrected after mutation testing. This control was written with the
+  // claim that it kills `*`-instead-of-`+` in the value class. IT DOES NOT, and the harness
+  // proved it: with `*`, a bare `doc://` matches, but `new URL('doc://')` parses cleanly
+  // (empty host, no userinfo, no query, no hash) so `redactUrl` returns it VERBATIM and the
+  // output is byte-identical. The assertion holds either way. The earlier claim was a
+  // plausible-sounding guess that only measurement could refute.
+  //
+  // What this control actually guards: that no ordinary prose shape in an error string gets
+  // rewritten. Non-URL prose almost never contains `://` at all, so a greedy `\S+` or a
+  // missing `\b` would not be caught here either — those only shift where a REAL url match
+  // begins. The property with actual teeth is the terminator class, pinned separately below.
+  // Do not claim more coverage than this.
+  it('CONTROL: does not rewrite ordinary prose', () => {
+    for (const text of [
+      'ratio 3:4//5 is wrong',
+      'Failed: ECONNREFUSED 127.0.0.1:3128',
+      'schema: see the doc:// note for details',
+      'time 12:30//45 recorded',
+      'the URI was ftp:/missing-slashes so nothing was sent',
+    ]) {
+      assert.equal(redactUrlsInText(text), text, `false positive on: ${JSON.stringify(text)}`);
+    }
+  });
+
   // Regression, twice over. The terminator class used to stop at `{}|\\^[]` and `'`.
   //
   // Set 1 — `{}|\\^[]`: characters that look like punctuation in an error string but can

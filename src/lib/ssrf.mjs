@@ -468,9 +468,19 @@ export function redactUrl(url) {
 //    emit them mixed-case. `HTTPS://host/?token=SECRET` did not match a lowercase-only
 //    pattern at all, so the whole URL passed through raw. The `i` flag closes that.
 //
-// Pinned in redact-urls-in-text.test.mjs for every character in both removed sets and for
-// mixed-case schemes.
-const _URL_IN_TEXT = /\bhttps?:\/\/[^\s"`<>]+/gi;
+// 3. SCHEME SET: an http(s)-only class was itself a leak. pagehaul accepts socks5 proxies,
+//    so a `socks5://user:hunter2@proxy.invalid:1080` embedded in a transport error passed
+//    through here ENTIRELY UNREDACTED — measured, before this fix — while `redactUrl()`
+//    handled the same string correctly when called directly. The guard was the only gap.
+//    Any scheme now matches; the terminator class above is deliberately UNCHANGED.
+//
+//    Over-match cost measured: the `[^\s"`<>]+` requires a non-space character after the
+//    `//`, so prose like `doc:// note` or a bare `x://` does not match. Real URLs in error
+//    text always do.
+//
+// Pinned in redact-urls-in-text.test.mjs for every character in both removed sets, for
+// mixed-case schemes, and for a non-http proxy URL.
+const _URL_IN_TEXT = /\b[a-z][a-z0-9+.-]*:\/\/[^\s"`<>]+/gi;
 
 /**
  * Redact every URL embedded in a free-text string (error messages, log lines).
