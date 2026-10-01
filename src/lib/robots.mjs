@@ -140,50 +140,127 @@ export async function fetchRobotsTxt(baseUrl, options = {}) {
 }
 
 /**
- * Convert a robots.txt path pattern to a regex.
- * Per RFC 9309 §2.2.2: `*` matches any sequence, `$` anchors to path end.
- * Cached — avoids redundant compilation on high-traffic BFS crawls.
+ * Match a robots.txt path pattern against a URL path, returning the number of
+ * octets consumed by the LONGEST match, or -1 for no match.
  *
- * SECURITY: untrusted patterns are capped at MAX_WILDCARDS wildcards to prevent
- * ReDoS — a malicious server can send patterns like `/*a*a*a*a*a*a*a*a*a*a`
- * that generate catastrophic backtracking in linear-time JS regex engines.
- * Patterns exceeding the cap have excess `*` replaced with `.{0,200}` (bounded match).
+ * Per RFC 9309 §2.2.2: `*` matches any sequence, `$` anchors to path end.
+ * Everything else is a literal — the old implementation escaped regex
+ * metacharacters before compiling, so `.` `?` `+` `-` in a rule were literal too.
+ *
+ * SECURITY: this replaced a regex that turned each `*` into `.*`. Five of them
+ * over a non-matching path is catastrophic backtracking — measured at 126,978 ms
+ * on a 320-octet path, on the event loop that crawl, the HTTP server and MCP all
+ * share. `pattern` is parsed out of a REMOTE robots.txt, so any host pagehaul is
+ * asked to crawl could stall all three. The old MAX_WILDCARDS cap bounded only
+ * the pattern, not the cost: 5 was already the worst case, and the cap is the
+ * production value.
+ *
+ * The wildcard cap is RETAINED, and it is load-bearing: stars past the 5th still
+ * consume at most BOUNDED_GAP octets each, which is a rule SEMANTICS decision,
+ * not a speed one. The matcher is now linear in path length per pattern part, so
+ * the cap no longer prevents ReDoS — it still decides which pages are blocked.
+ *
+ * HOW: reachability DP over path offsets. `reach[p]` means "the pattern prefix
+ * processed so far can end exactly at offset p". A star of bound g lets the next
+ * literal start at any offset `occ` with some `p` in `[occ - g, occ]`; prefix
+ * sums turn that into an O(1) query, so each part costs O(n) rather than O(n^2).
+ * Every reachable offset is kept, not just the longest — a greedy-only matcher
+ * would have to backtrack to be correct (`^.*a.*b` against `/abb` matches only by
+ * backtracking), which is the very thing being removed.
  *
  * @param {string} pattern - robots.txt path pattern (e.g. "/tmp/*", "/*.php$")
- * @returns {RegExp} Compiled regex
+ * @param {string} path - URL pathname
+ * @returns {number} longest-match length in octets, or -1
+ * @internal exported only so `robots-glob-redos.test.mjs` can diff it against
+ * the regex it replaced — a pin that cannot call the matcher can only re-assert
+ * the same examples it was written from.
  */
-const _regexCache = new Map();
+const _globCache = new Map();
 const MAX_WILDCARDS = 5;
-const MAX_REGEX_CACHE = 200; // matches _robotsCache cap — FIFO eviction to bound memory
-function _patternToRegex(pattern) {
-  const cached = _regexCache.get(pattern);
+const BOUNDED_GAP = 200;
+const MAX_GLOB_CACHE = 200; // matches _robotsCache cap — FIFO eviction to bound memory
+
+function _globParts(pattern) {
+  const cached = _globCache.get(pattern);
   if (cached) return cached;
-  // Escape all regex metacharacters except * and $
-  let re = pattern.replace(/[-/\\^$?.+()[\]{}]/g, '\\$&');
-  // SECURITY: cap wildcards — excess `*` get bounded match to prevent ReDoS
-  const starCount = (re.match(/\*/g) || []).length;
-  if (starCount > MAX_WILDCARDS) {
-    // Replace excess wildcards with bounded match (first MAX_WILDCARDS stay, rest become .{0,200})
-    let count = 0;
-    re = re.replace(/\*/g, () => {
-      count++;
-      return count <= MAX_WILDCARDS ? '.*' : '.{0,200}';
-    });
-  } else {
-    re = re.replace(/\*/g, '.*');
-  }
-  // $ at end means match path end; otherwise implicit prefix match
-  if (re.endsWith('\\$')) {
-    re = re.slice(0, -2) + '$';
-  }
-  const regex = new RegExp(`^${re}`);
-  _regexCache.set(pattern, regex);
+  const anchoredEnd = pattern.endsWith('$');
+  // Everything between the wildcards is a literal — no escaping pass needed,
+  // because nothing here is handed to a regex engine.
+  const parsed = { parts: (anchoredEnd ? pattern.slice(0, -1) : pattern).split('*'), anchoredEnd };
+  _globCache.set(pattern, parsed);
   // why: FIFO eviction — cap cache to prevent memory-DoS from adversarial robots.txt patterns
-  if (_regexCache.size > MAX_REGEX_CACHE) {
-    const firstKey = _regexCache.keys().next().value;
-    _regexCache.delete(firstKey);
+  if (_globCache.size > MAX_GLOB_CACHE) {
+    _globCache.delete(_globCache.keys().next().value);
   }
-  return regex;
+  return parsed;
+}
+
+/**
+ * Next occurrence of `lit` at or after `from`, or -1 if there is none.
+ *
+ * The empty literal needs its own arm: `String.prototype.indexOf('')` does NOT
+ * return -1 past the end of the string — it clamps the offset and returns
+ * `path.length`. A `while (occ !== -1)` scan over it therefore never terminates,
+ * and an empty literal is not exotic: a leading, trailing or doubled `*`
+ * produces one, so `/`, `/*/ ` and `; /*a*` are all ordinary robots rules.
+ */
+function _nextOccurrence(path, lit, from) {
+  if (lit !== '') return path.indexOf(lit, from);
+  return from > path.length ? -1 : from;
+}
+
+export function _globMatchLength(pattern, path) {
+  const { parts, anchoredEnd } = _globParts(pattern);
+  const n = path.length;
+  const last = parts.length - 1;
+
+  // The match is anchored to the start of the path (the old regex's `^`).
+  if (!path.startsWith(parts[0])) return -1;
+
+  const reach = new Uint8Array(n + 1);
+  reach[parts[0].length] = 1;
+  let lo = parts[0].length; // lowest reachable offset — an unbounded gap needs only this
+  let hi = parts[0].length; // highest reachable offset
+
+  for (let i = 1; i <= last; i++) {
+    const lit = parts[i];
+    const bounded = i - 1 >= MAX_WILDCARDS;
+    // ponytail: prefix sums are built only for bounded gaps. An unbounded gap
+    // reduces to "is any reachable offset <= occ", which `lo` answers in O(1) —
+    // so the common case (<= 5 wildcards) never allocates an n-sized scratch.
+    let pre = null;
+    if (bounded) {
+      pre = new Int32Array(n + 2);
+      for (let p = 0; p <= n; p++) pre[p + 1] = pre[p] + reach[p];
+    }
+
+    reach.fill(0);
+    let nextLo = -1;
+    hi = -1;
+    for (
+      let occ = _nextOccurrence(path, lit, 0);
+      occ !== -1;
+      occ = _nextOccurrence(path, lit, occ + 1)
+    ) {
+      // A trailing `$` forces the final literal to terminate at the path end.
+      if (i === last && anchoredEnd && occ + lit.length !== n) continue;
+      const ok = bounded
+        ? pre[occ + 1] > pre[occ - BOUNDED_GAP < 0 ? 0 : occ - BOUNDED_GAP]
+        : occ >= lo;
+      if (!ok) continue;
+      const end = occ + lit.length;
+      reach[end] = 1;
+      if (nextLo === -1) nextLo = end;
+      hi = end;
+    }
+    if (nextLo === -1) return -1;
+    lo = nextLo;
+  }
+
+  // `$` means the match spans the whole path, so its length is n — not hi. A
+  // `$`-only rule matching nothing at all is why this cannot just return hi.
+  if (anchoredEnd) return hi === n ? n : -1;
+  return hi;
 }
 
 /**
@@ -261,8 +338,9 @@ export function isAllowed(url, rules) {
   // matches on `/foo` (4 octets each), and §2.2.2 says an equivalent allow
   // "SHOULD be used" — but the old metric scored them 4 and 5 and blocked.
   //
-  // why `exec` and not `test`: `test` discards the match, and the match is the
-  // metric. No `g` flag, so no lastIndex state to reset between calls.
+  // why the match length and not a boolean: "has the most octets" IS the
+  // ranking. A boolean gives every rule that matches the same score, so the
+  // longest rule stops winning and §2.2.2 collapses.
   let bestLen = -1;
   let bestType = null; // 'allow' or 'disallow'
 
@@ -273,16 +351,16 @@ export function isAllowed(url, rules) {
   // is coarser than counting per-expansion octets. That is the known ceiling;
   // upgrade only if a real robots.txt depends on the finer measure.
   for (const rule of evalAllow) {
-    const m = _patternToRegex(rule).exec(path);
-    if (m && m[0].length > bestLen) {
-      bestLen = m[0].length;
+    const len = _globMatchLength(rule, path);
+    if (len > bestLen) {
+      bestLen = len;
       bestType = 'allow';
     }
   }
   for (const rule of evalDisallow) {
-    const m = _patternToRegex(rule).exec(path);
-    if (m && m[0].length > bestLen) {
-      bestLen = m[0].length;
+    const len = _globMatchLength(rule, path);
+    if (len > bestLen) {
+      bestLen = len;
       bestType = 'disallow';
     }
   }
