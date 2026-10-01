@@ -4,8 +4,6 @@
 // Tier 1: native fetch() (instant, ~0 RAM, for static HTML)
 // Tier 2/3: see browser.mjs
 
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
 import { Impit } from 'impit';
 import {
   validateUrl,
@@ -14,7 +12,7 @@ import {
   redactUrl,
   resolveAndPin,
 } from './ssrf.mjs';
-import { Agent } from 'undici';
+import { getUndiciAgent, getUndiciProxyAgent } from './lazy-deps.mjs';
 import { randomUA, DEFAULT_USER_AGENT, matchUAVersion, UAS } from './ua.mjs';
 import {
   MAX_HOPS,
@@ -81,12 +79,11 @@ function _nextImpitProfile() {
 
 // why: undici ProxyAgent for HTTP/HTTPS proxy + SSRF connect override.
 // Declared as direct dependency (was phantom — relied on cheerio transitive).
-let ProxyAgent = null;
-try {
-  ({ ProxyAgent } = require('undici'));
-} catch {
-  /* undici unavailable — proxy support disabled */
-}
+// ponytail: the class is fetched through the shared lazy getter rather than held in a
+// module-level `ProxyAgent` binding. That binding is what forced the eager load — it
+// was populated by top-level `require('undici')` at import time, so a module-level
+// `x instanceof ProxyAgent` guard (see :700) would both re-introduce the eager load and
+// throw a bare TypeError whenever undici was genuinely absent. Neither is acceptable.
 
 // ponytail: ProxyAgent LRU — same pattern as _impitClients. A per-request
 // ProxyAgent was never closed (finally-block exempts it), leaking one
@@ -114,7 +111,7 @@ export function _getProxyAgent(proxyUrl) {
       _proxyAgents.delete(oldestKey);
     }
   }
-  const agent = new ProxyAgent(proxyUrl);
+  const agent = new (getUndiciProxyAgent())(proxyUrl);
   _proxyAgents.set(proxyUrl, { agent, lastUsed: Date.now() });
   return agent;
 }
@@ -125,7 +122,7 @@ export function _getProxyAgent(proxyUrl) {
 let _undiciAgent = null;
 export function _getUndiciAgent() {
   if (!_undiciAgent) {
-    const { Agent } = require('undici');
+    const Agent = getUndiciAgent();
     _undiciAgent = new Agent({
       connections: 50, // max concurrent connections
       keepAliveTimeout: 30_000, // 30s keep-alive
@@ -397,7 +394,11 @@ export function buildProxyFetchOpts(proxy, timeout = 10_000) {
     headers: { 'User-Agent': DEFAULT_USER_AGENT },
     redirect: 'manual',
   };
-  if (proxy && ProxyAgent) fetchOpts.dispatcher = _getProxyAgent(proxy);
+  // why no `&& ProxyAgent` guard: undici is a pinned hard dependency, so the guard could
+  // only ever be false in an install we do not support — and there it silently dropped the
+  // caller's proxy and sent the request out with the real IP. The vault already rules that
+  // a silent proxy bypass is a security leak. Fail loud instead.
+  if (proxy) fetchOpts.dispatcher = _getProxyAgent(proxy);
   return fetchOpts;
 }
 
@@ -688,7 +689,9 @@ async function _fetchLightImpl(url, options = {}) {
     // Performance: enable keepalive for connection reuse (Task 2)
     keepalive: true,
   };
-  if (options.proxy && ProxyAgent) fetchOpts.dispatcher = _getProxyAgent(options.proxy);
+  // why no `&& ProxyAgent` guard: undici is a pinned hard dependency — see the note at
+  // buildProxyFetchOpts. There, a false guard meant the request went out with the real IP.
+  if (options.proxy) fetchOpts.dispatcher = _getProxyAgent(options.proxy);
 
   // SEC: DNS rebinding mitigation — resolveAndPin validates AND pins the IP,
   // closing the TOCTOU window where undici re-resolves independently.
@@ -697,7 +700,12 @@ async function _fetchLightImpl(url, options = {}) {
   // accepted (removing impit = perf regression; pinning everything = dropping tier 0).
   // Performance (Task 2): use shared undici Agent for connection reuse when no proxy.
   const _buildDispatcher = async (u) => {
-    if (fetchOpts.dispatcher instanceof ProxyAgent) return fetchOpts.dispatcher;
+    // why not `instanceof ProxyAgent`: naming the class here loads all of undici on
+    // every unpinned direct fetch — the exact cost this defers. Constructor name is the
+    // discriminator this file already uses to recognise a proxy dispatcher (see the
+    // close() guards below), it is `undefined`-safe, and it cannot throw the TypeError
+    // that `instanceof null` raised on an install without undici.
+    if (fetchOpts.dispatcher?.constructor?.name === 'ProxyAgent') return fetchOpts.dispatcher;
     const pin = await resolveAndPin(u);
     if (!pin.ok) throw new PagehaulError(SSRF_BLOCKED, `URL blocked by SSRF — ${redactUrl(u)}`);
     if (!pin.ip) {
@@ -706,6 +714,7 @@ async function _fetchLightImpl(url, options = {}) {
     }
     const ip = pin.ip;
     const family = pin.family;
+    const Agent = getUndiciAgent();
     return new Agent({
       connect: {
         lookup: (hostname, opts, cb) => {
