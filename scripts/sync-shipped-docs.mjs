@@ -1,0 +1,99 @@
+// SPDX-License-Identifier: MIT
+// Sync the docs that SHIP inside the npm package (src/*.md) from the repo root.
+//
+// why this exists: README, SECURITY, QUICKSTART and SKILL were hand-copied into src/
+// and drifted hard — SECURITY.md in the package omitted CVE mitigations the root copy
+// carried, and src/SKILL.md claimed "4 MCP tools" where mcp.mjs registers 6. The fork
+// was wrong; the root was right.
+//
+// why checked in rather than generated at pack time: src/.npmrc sets ignore-scripts=true
+// and CI runs only lint/format/test. A prepack generator never executes on any automatic
+// path, so these stay committed and tests/shipped-docs-parity.test.mjs is the live control.
+//
+// CHANGELOG is deliberately absent: release-please owns src/CHANGELOG.md and a
+// root->src generator would fight the release bot on every release.
+//
+// Modes: (default) sync, --check (drift detection), --diff (show changes)
+
+import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { resolve, dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const ROOT = resolve(__dirname, "..");
+
+// The four shipped docs, root -> src. CHANGELOG excluded (release-please owns it).
+const SHIPPED_DOCS = ["README.md", "SECURITY.md", "QUICKSTART.md", "SKILL.md"];
+
+const DOCS_BASE = "https://github.com/pagehaul-dev/pagehaul/blob/main/";
+
+/**
+ * Rewrite relative links into docs/ as absolute GitHub URLs.
+ *
+ * why: docs/ is NOT in package.json `files[]`, so it does not exist inside the installed
+ * package. A byte-identical copy of the root README leaves 21 dead `docs/...` links on
+ * npm. The previous hand-maintained fork already rewrote these to absolute URLs; keeping
+ * that is what makes a generated copy correct rather than merely faithful.
+ *
+ * ponytail: only `docs/` is rewritten, and only inside markdown link targets. A general
+ * link rewriter is not warranted — this is the one directory that ships without its
+ * referents.
+ */
+function absolutizeDocsLinks(content) {
+  return content.replace(
+    /\]\((docs\/[A-Za-z0-9_./-]+\.md)\)/g,
+    (_, p) => `](${DOCS_BASE}${p})`,
+  );
+}
+
+function diffLines(a, b) {
+  const aLines = a.split("\n");
+  const bLines = b.split("\n");
+  const diffs = [];
+  const max = Math.max(aLines.length, bLines.length);
+  for (let i = 0; i < max; i++) {
+    if (aLines[i] !== bLines[i]) {
+      const line = i + 1;
+      if (aLines[i] !== undefined) diffs.push(`- ${line}: ${aLines[i]}`);
+      if (bLines[i] !== undefined) diffs.push(`+ ${line}: ${bLines[i]}`);
+    }
+  }
+  return diffs;
+}
+
+const mode = process.argv[2] || "sync";
+const showDiff = mode === "--diff";
+const checkOnly = mode === "--check" || showDiff;
+
+let drifted = false;
+
+for (const name of SHIPPED_DOCS) {
+  const rootPath = resolve(ROOT, name);
+  if (!existsSync(rootPath)) {
+    process.stderr.write(`Root source not found: ${rootPath}\n`);
+    process.exit(1);
+  }
+  const srcPath = join(ROOT, "src", name);
+  // Banner is part of the generated output — check mode compares against it too, so a
+  // hand-edited src/ copy reports as drift even when the root file is unchanged.
+  const generated = `<!-- GENERATED from ${name} — do not edit. Edit the root file, then run: node scripts/sync-shipped-docs.mjs -->\n${absolutizeDocsLinks(readFileSync(rootPath, "utf8"))}`;
+  const existing = existsSync(srcPath) ? readFileSync(srcPath, "utf8") : "";
+
+  if (checkOnly) {
+    if (generated !== existing) {
+      drifted = true;
+      process.stdout.write(`DRIFT: src/${name}\n`);
+      if (showDiff) {
+        for (const d of diffLines(existing, generated))
+          process.stdout.write(`  ${d}\n`);
+      }
+    } else {
+      process.stdout.write(`OK: src/${name}\n`);
+    }
+  } else {
+    writeFileSync(srcPath, generated);
+    process.stdout.write(`src/${name}: synced from root\n`);
+  }
+}
+
+if (checkOnly && drifted) process.exit(1);

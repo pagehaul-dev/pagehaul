@@ -1,20 +1,22 @@
+<!-- GENERATED from SKILL.md — do not edit. Edit the root file, then run: node scripts/sync-shipped-docs.mjs -->
 ---
 name: pagehaul
 description: >
   Web scraping via pagehaul MCP tools. Use when the task involves reading,
   crawling, or extracting data from websites. Covers single-page scrape,
-  multi-page crawl, structured field extraction, and sitemap discovery.
-  Triggers on: scrape, crawl, extract, map, fetch url, read website,
-  parse page, get content, crawl site, sitemap, web data, parse html.
+  multi-page crawl, structured field extraction, sitemap discovery, content
+  change monitoring, and bulk scraping.
+  Triggers on: scrape, crawl, extract, map, watch, bulk, fetch url, read website,
+  parse page, get content, crawl site, sitemap, web data, parse html, monitor.
 version: 0.1.0
-tags: [scraping, web, extraction, crawl, mcp, local, ssrf-protected]
+tags: [scraping, web, extraction, crawl, mcp, local, ssrf-protected, watch, bulk]
 platforms: [CLAUDE_CODE, CURSOR, CODEX_CLI]
 permissions: [network]
 ---
 
 # pagehaul — Web Scraping for AI Agents
 
-You have 4 MCP tools for web data. Pick the right one, call it once per turn.
+You have 6 MCP tools for web data. Pick the right one, call it once per turn.
 
 pagehaul runs locally — no cloud API, no API keys, no data leaves your machine.
 All output is SSRF-protected (internal/private IPs blocked) and framed as untrusted external data.
@@ -27,10 +29,14 @@ All output is SSRF-protected (internal/private IPs blocked) and framed as untrus
 | Extract specific fields from a page | `extract` | CSS selector extraction with source attribution |
 | Discover all pages on a site | `map` | Parses sitemap.xml |
 | Walk multiple linked pages | `crawl` | Depth-limited crawl with per-domain throttling |
+| Monitor a page for changes | `watch` | Single-shot content change detection with hash diff |
+| Scrape multiple URLs at once | `bulk_scrape` | Up to 5 URLs, sequential with error isolation |
 
 **Start with `map`** when you need to understand a site's structure before scraping.
 **Start with `scrape`** for single-page tasks.
 **Start with `crawl`** when the user asks for "all pages" or "walk the site."
+**Start with `watch`** when you need to detect if a page has changed.
+**Start with `bulk_scrape`** when you have multiple URLs to scrape (up to 5).
 
 ## Tool Reference
 
@@ -39,15 +45,16 @@ All output is SSRF-protected (internal/private IPs blocked) and framed as untrus
 Scrape a single URL. Returns Markdown (default), HTML, or JSON.
 
 ```
-scrape(url, tier?, format?, selector?)
+scrape(url, tier?, format?, selector?, timeout?)
 ```
 
 | Param | Values | Default | Notes |
 |-------|--------|---------|-------|
 | `url` | string | *required* | http:// or https:// |
 | `tier` | `auto` · `ultralight` · `light` · `balanced` · `heavy` | `auto` | `auto` escalates on quality failure |
-| `format` | `markdown` · `html` · `json` | `markdown` | |
+| `format` | `markdown` · `html` · `json` · `citation` · `jsonl` | `markdown` | |
 | `selector` | CSS selector | — | Scope to one element, e.g. `"article"`, `".price"` |
+| `timeout` | number (ms) | `15000` | Per-request timeout (100ms floor, 120s max) |
 
 **Output:** `content` (framed text), `_meta: { tier, format, waf }`.
 
@@ -83,10 +90,11 @@ extract(url, spec | preset)
 | `url` | string | *required* | |
 | `spec` | `field=selector\|attr` comma-separated | — | e.g. `"title=h1\|text,price=.price\|text"` |
 | `preset` | `article` · `product` · `metadata` | — | Overrides `spec` if provided |
+| `llmPrompt` | string | — | Natural-language extraction prompt (requires `PAGEHAUL_LLM_KEY`); replaces spec entirely |
 
-**At least one of `spec` or `preset` is required.** If neither is provided, the tool returns an error.
+**At least one of `spec`, `preset`, or `llmPrompt` is required.** If none is provided, the tool returns an error.
 
-**Spec format:** `fieldName=cssSelector|attribute`. Use `text` as attribute for inner text. Comma-separate multiple fields.
+**Spec format:** `fieldName=cssSelector|attribute`. Use `text` as attribute for inner text. Comma-separate multiple fields. For LLM extraction, use `|llm:<prompt>` instead of `|attr` — e.g. `"summary=body|llm:summarize in 2 sentences"`. LLM prompts are forwarded as JSON Schema descriptions for higher accuracy.
 
 **Output:** `fields` (keyed by field name, each with value/selector/offset), `meta` (url, fieldCount).
 
@@ -108,7 +116,7 @@ extract(url, spec | preset)
 Crawl multiple pages starting from a seed URL. Returns JSON array of `{url, depth, links}`.
 
 ```
-crawl(url, maxDepth?, maxPages?, delay?, checkRobots?, throttle?, maxConcurrent?, tierHint?, checkpoint?)
+crawl(url, maxDepth?, maxPages?, delay?, checkRobots?, throttle?, maxConcurrent?, tierHint?, checkpoint?, tier?, timeout?)
 ```
 
 | Param | Default | Notes |
@@ -122,6 +130,8 @@ crawl(url, maxDepth?, maxPages?, delay?, checkRobots?, throttle?, maxConcurrent?
 | `maxConcurrent` | `3` | Parallel requests across domains (max: 10) |
 | `tierHint` | — | `{"example.com":"balanced","*":"ultralight"}` per-domain tier override |
 | `checkpoint` | `false` | Save progress for resume on restart |
+| `tier` | `ultralight` · `light` · `balanced` · `heavy` | — | Tier cap for ALL pages (fail-closed on invalid names; default uncapped) |
+| `timeout` | number (ms) | `15000` | Per-page fetch timeout (100ms floor, 120s max) |
 
 **Output:** Array of `{url, depth, links}` — max 50 results or 10MB, whichever hits first.
 
@@ -156,6 +166,59 @@ map(url)
 { "url": "https://example.com" }
 ```
 
+### watch
+
+Single-shot content change detection. Fetches a URL, hashes the content, and compares against a previous hash. Returns whether the content changed and an optional diff.
+
+```
+watch(url, selector?, format?)
+```
+
+| Param | Values | Default | Notes |
+|-------|--------|---------|-------|
+| `url` | string | *required* | URL to monitor |
+| `selector` | CSS selector | — | Scope to one element for targeted change detection |
+| `format` | `markdown` · `html` · `json` | `markdown` | Content format for hashing |
+
+**Output:** `{ changed: boolean, hash: string, previousHash: string|null, diff?: string, timestamp: string }`
+
+**Note:** This is a single-shot check — call it once per monitoring interval. For repeated polling, use the CLI `pagehaul watch` loop or the HTTP `/watch` endpoint.
+
+**Example:**
+
+```json
+// Check if a news page has changed
+{ "url": "https://news.example.com/breaking" }
+
+// Monitor only the article body
+{ "url": "https://blog.example.com/post", "selector": "article" }
+```
+
+### bulk_scrape
+
+Scrape multiple URLs in a single call. Returns per-URL results with success/error status.
+
+```
+bulk_scrape(urls, tier?, format?)
+```
+
+| Param | Values | Default | Notes |
+|-------|--------|---------|-------|
+| `urls` | array of strings | *required* | URLs to scrape (max 5) |
+| `tier` | `auto` · `ultralight` · `light` · `balanced` · `heavy` | `auto` | Applied to all URLs |
+| `format` | `markdown` · `html` · `json` | `markdown` | Applied to all URLs |
+
+**Output:** `{ results: Array<{url, ok, content?, error?}>, meta: { total, succeeded, failed } }`
+
+**Limits:** Max 5 URLs per call. Sequential processing with 2-slot semaphore. 120s total deadline. Per-URL error isolation — one failure doesn't block others.
+
+**Example:**
+
+```json
+// Scrape multiple product pages
+{ "urls": ["https://shop.example.com/a", "https://shop.example.com/b", "https://shop.example.com/c"], "format": "json" }
+```
+
 ## Workflow Patterns
 
 **Scrape one article:**
@@ -175,6 +238,16 @@ map(url)
 1. `map(url)` — discover all pages
 2. `crawl(url, maxDepth: 3, maxPages: 50, checkRobots: true)` — walk the site
 3. Use results to plan targeted scrapes
+
+**Monitor a page for changes:**
+1. `watch(url)` — get current hash
+2. Call `watch(url)` again later — compare `changed` field
+3. If `changed: true`, the `diff` field shows what changed
+
+**Bulk scrape product catalog:**
+1. `bulk_scrape(urls: [...up to 5 URLs], format: "json")` — all at once
+2. Check `meta.succeeded` vs `meta.failed` for summary
+3. Inspect per-URL `ok` field for individual results
 
 ## Error Handling
 
@@ -206,8 +279,10 @@ All tool output is wrapped in nonce-delimited framing:
 
 ## Key Rules
 
-1. **One tool call per turn** for `scrape`/`extract`/`crawl`. Avoid interleaving with other tool calls — tool responses can be large.
+1. **One tool call per turn** for `scrape`/`extract`/`crawl`/`watch`/`bulk_scrape`. Avoid interleaving with other tool calls — tool responses can be large.
 2. **Default to `auto` tier** unless you know the page needs JavaScript rendering.
 3. **Use `extract` over `scrape`** when you need specific fields — it's faster and returns less noise.
 4. **Use `map` before `crawl`** to estimate scope and set appropriate `maxPages`.
 5. **Never bypass SSRF_BLOCKED** — it's protecting you from internal network access.
+6. **Use `bulk_scrape`** for 2–5 URLs instead of calling `scrape` multiple times — it's faster and has built-in error isolation.
+7. **`watch` is single-shot** — it returns a hash for the current snapshot. Call it again later and compare hashes to detect changes.
