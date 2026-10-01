@@ -6,6 +6,7 @@
 
 import { execFileSync } from 'node:child_process';
 import { createRequire } from 'node:module';
+import _nodePath from 'node:path';
 import { redactUrlsInText } from './ssrf.mjs';
 
 // ponytail: ESM modules don't have require — create it from import.meta.url
@@ -101,6 +102,35 @@ export async function handleCompletion(cli, args) {
 }
 
 /**
+ * Resolve the patchright-core CLI entrypoint without trusting a subpath.
+ *
+ * `require.resolve('patchright-core/cli.js')` fails on patchright-core >=1.61.1 with
+ * ERR_PACKAGE_PATH_NOT_EXPORTED: the file is on disk and is the package's `bin`, but
+ * `exports` no longer maps the subpath. `./package.json` IS still exported, so the
+ * `bin` field is the authoritative, version-independent way to find the entrypoint —
+ * it is exactly what npm links into `node_modules/.bin`.
+ *
+ * Throws MODULE_NOT_FOUND if the package is genuinely absent, so callers can tell
+ * "not installed" from "installed but unresolvable".
+ *
+ * @param {NodeRequire} req - a `createRequire` instance scoped to this module
+ * @returns {string} absolute path to the patchright-core CLI
+ */
+export function _resolvePatchrightCli(req) {
+  const path = _nodePath;
+  const pkgJsonPath = req.resolve('patchright-core/package.json');
+  const bin = req('patchright-core/package.json').bin;
+  // `bin` is a string when the package has one entry, a name->path map when it has many
+  const rel = typeof bin === 'string' ? bin : bin?.['patchright-core'];
+  if (!rel) {
+    const err = new Error('patchright-core declares no `patchright-core` bin entry');
+    err.code = 'ERR_NO_BIN_ENTRY';
+    throw err;
+  }
+  return path.join(path.dirname(pkgJsonPath), rel);
+}
+
+/**
  * Install Chromium or Firefox via patchright-core CLI.
  * @param {object} cli - Parsed CLI flags (uses cli.browser, cli.help)
  */
@@ -128,9 +158,21 @@ export async function handleBrowserInstall(cli) {
   // SEC: resolve patchright-core CLI directly — never `npx patchright` (unpinned)
   let cliPath;
   try {
-    cliPath = _require.resolve('patchright-core/cli.js');
-  } catch {
-    console.error('patchright-core not found. Install it first: npm install patchright-core');
+    cliPath = _resolvePatchrightCli(_require);
+  } catch (err) {
+    // why two messages: `exports` governs subpath RESOLUTION, not what npm installs.
+    // A package can be present and installed-as-a-bin while `require.resolve` refuses
+    // its subpath — which is exactly patchright-core >=1.61.1 (dropped './cli.js' from
+    // `exports`, file still on disk). The old bare catch called that "not found" and
+    // told users to install a package they already had.
+    if (err?.code === 'MODULE_NOT_FOUND') {
+      console.error('patchright-core not found. Install it first: npm install patchright-core');
+    } else {
+      console.error(
+        `patchright-core is installed but its CLI could not be resolved (${err?.code ?? 'unknown'}). ` +
+          'Reinstall it with: npm install patchright-core',
+      );
+    }
     process.exit(1);
   }
 
