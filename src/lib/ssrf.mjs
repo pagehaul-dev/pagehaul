@@ -78,6 +78,35 @@ for (const [ip, prefix] of [
   BLOCK_LIST_V6.addSubnet(ip, prefix, 'ipv6');
 }
 
+// A dotted quad, shape-checked only. Octet RANGE is checked in normalizeMappedV6 —
+// keeping the two apart means the regex stays a pure syntax test.
+const DOTTED_V4_RE = /^\d{1,3}(\.\d{1,3}){3}$/;
+const HEX_RE = /^[0-9a-f]{1,4}$/i;
+
+/**
+ * Normalise an IPv4-mapped IPv6 tail to dotted quad.
+ * why: the tail arrives in EITHER spelling — `::ffff:127.0.0.1` (dotted) or
+ * `::ffff:7f00:1` (hex). slice(7) leaves both raw, and handing the hex form to
+ * net.SocketAddress({family:'ipv4'}) THROWS ERR_INVALID_ADDRESS instead of
+ * answering. A security primitive that throws is not fail-closed.
+ * Returns null when unparseable so the caller can fail CLOSED.
+ * @param {string} tail - everything after `::ffff:`
+ * @returns {string|null} dotted quad, or null if the tail is not a mapped IPv4
+ */
+function normalizeMappedV6(tail) {
+  const parts = tail.split(':');
+  if (parts.length === 1) {
+    if (!DOTTED_V4_RE.test(tail)) return null;
+    // Range check here, not in the regex: `999.1.1.1` matches the shape but still
+    // throws inside net.SocketAddress, which is the same defect one step later.
+    return tail.split('.').every((o) => Number(o) <= 255) ? tail : null;
+  }
+  if (parts.length !== 2 || !HEX_RE.test(parts[0]) || !HEX_RE.test(parts[1])) return null;
+  const hi = parseInt(parts[0], 16);
+  const lo = parseInt(parts[1], 16);
+  return [hi >> 8, hi & 255, lo >> 8, lo & 255].join('.');
+}
+
 /**
  * Check if an IP address is blocked (private/internal/reserved).
  * Handles IPv4, IPv6, and IPv4-mapped IPv6 (::ffff:x.x.x.x) correctly.
@@ -90,7 +119,11 @@ export function isBlocked(ip, family) {
   // why: net.BlockList with ::ffff:0.0.0.0/96 incorrectly blocks ALL IPv4
   // SocketAddresses, so we extract the embedded address and check explicitly.
   if (family === 6 && ip.toLowerCase().startsWith('::ffff:')) {
-    const embeddedV4 = ip.slice(7);
+    const embeddedV4 = normalizeMappedV6(ip.slice(7)); // dotted OR hex -> dotted
+    // Fail CLOSED: an address we cannot parse is an address we cannot vouch for.
+    // Throwing here would be read by config.mjs's catch{} as "not SSRF risk — keep
+    // the proxy", which is the fail-open direction.
+    if (!embeddedV4) return true;
     return BLOCK_LIST_V4.check(new net.SocketAddress({ address: embeddedV4, family: 'ipv4' }));
   }
   if (family === 4) {
