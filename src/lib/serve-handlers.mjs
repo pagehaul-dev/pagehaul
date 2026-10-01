@@ -31,6 +31,7 @@ import {
   parseQuery,
   createSemaphore,
   resolveTenantId,
+  checkAuth,
 } from './serve-helpers.mjs';
 
 // ─── SSRF GUARD ──────────────────────────────────────────────────────────
@@ -182,7 +183,14 @@ export function handleRoot(_req, res) {
 export function handleHealth(req, res) {
   // Rate limiting is enforced by the global guard in serve.mjs — single chokepoint (F27)
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
-  if (url.searchParams.get('deep') === 'true') return handleHealthDeep(req, res);
+  if (url.searchParams.get('deep') === 'true') {
+    // why: /health is dispatched BEFORE checkAuth (serve.mjs:84 vs :86) so the shallow
+    // probe stays public — load balancers depend on it. The deep probe must not inherit
+    // that exemption: it reports live DNS state and memory headroom.
+    // Body matches serve.mjs:87 so both auth gates answer identically.
+    if (!checkAuth(req)) return jsonRes(res, 401, { ok: false, error: 'unauthorized' });
+    return handleHealthDeep(req, res);
+  }
 
   jsonRes(res, 200, { ok: true });
 }
