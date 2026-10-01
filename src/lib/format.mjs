@@ -38,7 +38,13 @@ let _nextId = 0;
 function _getWorker() {
   if (_worker && _worker.threadId > 0) return _worker;
   _worker = new Worker(join(__dirname, 'readability-worker.mjs'), {
-    execArgv: ['--max-old-space-size=128'],
+    // why not execArgv: `--max-old-space-size` is REJECTED in a worker's execArgv on
+    // Node >= 24 (ERR_WORKER_INVALID_EXEC_ARGV). The throw is SYNCHRONOUS, so it
+    // escaped _dispatchWorker's Promise entirely and landed in the bare catch in
+    // extractReadable — every page >= 50KB silently took the cheerio fallback, the
+    // 10s timeout below became unreachable, and the event loop blocked instead.
+    // resourceLimits is the supported equivalent and costs the same 128MB cap.
+    resourceLimits: { maxOldGenerationSizeMb: 128 },
   });
   _worker.unref(); // don't keep event loop alive after tests/CLI exit
   _worker.on('message', ({ id, article, error }) => {
