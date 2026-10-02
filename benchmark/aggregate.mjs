@@ -31,9 +31,49 @@ const CLI_ARGS = process.argv.slice(2);
 const EXPORT_CSV = CLI_ARGS.includes("--csv") || CLI_ARGS.includes("--all");
 const EXPORT_GAP_MATRIX =
   CLI_ARGS.includes("--gap-matrix") || CLI_ARGS.includes("--all");
-const NODE_DIRS = CLI_ARGS.filter((a) => a.startsWith("--node-dir=")).map((a) =>
-  a.slice("--node-dir=".length),
-);
+// Accept BOTH `--node-dir <p>` and `--node-dir=<p>`.
+//
+// The old filter matched only the `=` form. CI (benchmark.yml:120) passes the
+// SPACE form, so NODE_DIRS came back empty and loadResults() silently fell back
+// to the local results dir — the aggregate then reported success over zero
+// downloaded node directories. Fixing the fabricated action SHA alone would have
+// turned a red job into a green one that measures nothing.
+//
+// Why the guard below is intent-vs-parsed and NOT a `>= 2` minimum: a single
+// `--node-dir` is a supported, documented invocation — `node aggregate.mjs` with
+// no arguments aggregates benchmark/results (BENCHMARK-REPORT.md:323), and four
+// existing cases in tests/distributed-benchmark.test.mjs pass one `--node-dir`
+// (the parent holding the node subdirs). Requiring >= 2 would break all of them.
+// The hazard the guard must close is narrower and specific: flags the caller
+// passed that the parser did not understand, which is what turns "aggregate
+// nothing" into "aggregate successfully". Comparing parsed count against the
+// count of `--node-dir` tokens actually present catches both the original
+// zero-parse case and a trailing `--node-dir` with no value.
+function collectNodeDirs(argv) {
+  const dirs = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith("--node-dir=")) {
+      dirs.push(a.slice("--node-dir=".length));
+    } else if (a === "--node-dir" && argv[i + 1]) {
+      dirs.push(argv[++i]);
+    }
+  }
+  return dirs;
+}
+
+const NODE_DIRS = collectNodeDirs(CLI_ARGS);
+const NODE_DIR_FLAGS = CLI_ARGS.filter(
+  (a) => a === "--node-dir" || a.startsWith("--node-dir="),
+).length;
+// A green run over zero directories is worse than a red one — fail closed.
+if (NODE_DIR_FLAGS > 0 && NODE_DIRS.length !== NODE_DIR_FLAGS) {
+  throw new Error(
+    `--node-dir: parsed ${NODE_DIRS.length} of ${NODE_DIR_FLAGS} flag(s). ` +
+      `Every --node-dir needs a directory (--node-dir <p> or --node-dir=<p>); ` +
+      `refusing to aggregate over zero directories.`,
+  );
+}
 
 // ─── Helpers ───────────────────────────────────────────────────────────────
 
