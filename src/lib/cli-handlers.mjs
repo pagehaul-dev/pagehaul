@@ -101,7 +101,22 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
   ) {
     throw new PagehaulError(
       TIER_EXCEEDED,
-      `Tier '${tier}' exceeds profile cap (max: ${TIER_ORDER[opts.maxTierIdx]}). Use --tier=auto.`,
+      // why name the source: "max: light" alone leaves the user guessing which knob to turn.
+      // The cap comes from `tierCap` (CLI flag or scrape.config.json) or `PROFILE=lite`
+      // (installer-set) — only the caller knows, and only the caller can say.
+      `Tier '${tier}' exceeds profile cap (max: ${TIER_ORDER[opts.maxTierIdx]}, from ${
+        opts.tierCapSource || 'tier cap'
+      }). Use --tier=auto.`,
+      {
+        // why a DYNAMIC suggestion: errors.mjs's static fallback said "--tier=light or lower",
+        // which is wrong for every cap stricter than `light` — with a `ultralight` cap it
+        // names the exact tier the user just had rejected. The cap is known here, so name the
+        // tier the user can actually pick. Same defect class as the old "Increase maxTierIdx":
+        // advice that cannot be followed.
+        suggestion: `Use --tier=${TIER_ORDER[opts.maxTierIdx]} or lower, or raise '${
+          opts.tierCapSource === 'PROFILE=lite' ? 'tierCap' : opts.tierCapSource
+        }'`,
+      },
     );
   }
 
@@ -705,7 +720,7 @@ async function runCrawl(merged) {
 // Proxy/rotator differs per path — caller adds it.
 function buildScrapeOpts(
   merged,
-  { maxTierIdx, hasCustomHeaders, customHeaders, screenshot, noRotateUA },
+  { maxTierIdx, tierCapSource, hasCustomHeaders, customHeaders, screenshot, noRotateUA },
 ) {
   return {
     tier: merged.tier || 'auto',
@@ -715,6 +730,7 @@ function buildScrapeOpts(
     timeout: normalizeTimeout(merged.timeout),
     waitUntil: merged['wait-until'] || merged.waitUntil,
     maxTierIdx,
+    tierCapSource,
     selector: merged.selector,
     showMetadata: merged.metadata,
     customHeaders: hasCustomHeaders ? customHeaders : undefined,

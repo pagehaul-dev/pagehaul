@@ -106,7 +106,11 @@ describe('PagehaulError', () => {
     [INVALID_URL, 'Provide a valid http(s) URL'],
     [SSRF_BLOCKED, 'Check the URL or use a proxy — the target IP/host is blocked'],
     [INVALID_TIER, 'Use one of: ultralight, light, balanced, heavy, auto'],
-    [TIER_EXCEEDED, 'Increase maxTierIdx or use a simpler page'],
+    // TIER_EXCEEDED is deliberately NOT in the literal table. It read "Increase maxTierIdx",
+    // naming an internal opts field with no CLI flag and no config key — advice no user can
+    // follow (Task 19). Asserting the literal here re-froze that string; the live cap-aware
+    // suggestion is built per-throw in cli-handlers, so the fallback's claims are asserted
+    // structurally in tests/tier-cap-warning.test.mjs instead.
     [BROWSER_TIMEOUT, 'Increase timeout or retry with a lighter tier'],
     [BROWSER_CRASH, 'Retry or use an HTTP tier (ultralight/light)'],
     [BROWSER_UNAVAILABLE, 'Install patchright-core or set CHROMIUM_PATH'],

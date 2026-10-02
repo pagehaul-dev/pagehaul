@@ -236,6 +236,23 @@ async function main() {
   // 'lite' = only HTTP tiers (0-1), 'full' or unset = all tiers (0-3).
   const tierCap = merged.tierCap || (process.env.PROFILE === 'lite' ? 'light' : null);
   const maxTierIdx = tierCap ? TIER_ORDER.indexOf(tierCap) : 3;
+  // why name the knob: `maxTierIdx` is a bare index — from the outside it is impossible to
+  // tell whether PROFILE, --tierCap, or a config file set the cap, so the user cannot act on
+  // the error. Precedence above puts merged.tierCap first, so mirror that order here rather
+  // than assuming PROFILE.
+  const tierCapSource = merged.tierCap ? 'tierCap' : 'PROFILE=lite';
+  // why warn ONLY for auto: an explicit `--tier=balanced` over the cap already throws
+  // TIER_EXCEEDED in cli-handlers (loud, exit non-zero). `auto` is the path the throw cannot
+  // catch — and the error message itself tells users to "use --tier=auto", so auto is the
+  // DOCUMENTED way to run under the cap. Without this line, auto is a silent capability
+  // downgrade: a benchmark or support repro returns light-tier results for reasons nothing
+  // in the output explains. One line, on stderr, so stdout stays clean for JSON/Markdown.
+  if (tierCap && (!merged.tier || merged.tier === 'auto')) {
+    log(
+      `[config] ${tierCapSource} caps tiers at '${tierCap}' — --tier=auto will not reach ` +
+        `${TIER_ORDER.slice(maxTierIdx + 1).join('/') || 'higher tiers'}`,
+    );
+  }
 
   // why: --proxy-list creates a rotator; each URL gets the next proxy
   const proxyStrategy = merged['proxy-strategy'] || 'round-robin';
@@ -346,6 +363,7 @@ async function main() {
         await _DISPATCH.runBatch(batchFile, {
           ...buildScrapeOpts(merged, {
             maxTierIdx,
+            tierCapSource,
             hasCustomHeaders,
             customHeaders,
             screenshot,
@@ -372,6 +390,7 @@ async function main() {
         {
           ...buildScrapeOpts(merged, {
             maxTierIdx,
+            tierCapSource,
             hasCustomHeaders,
             customHeaders,
             screenshot,

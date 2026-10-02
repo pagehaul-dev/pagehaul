@@ -54,7 +54,11 @@ function defaultSuggestion(code) {
     INVALID_URL: 'Provide a valid http(s) URL',
     SSRF_BLOCKED: 'Check the URL or use a proxy — the target IP/host is blocked',
     INVALID_TIER: 'Use one of: ultralight, light, balanced, heavy, auto',
-    TIER_EXCEEDED: 'Increase maxTierIdx or use a simpler page',
+    // ponytail: this used to say "Increase maxTierIdx" — an internal opts field with no CLI
+    // flag and no config key. `rg maxTierIdx lib/args.mjs scrape.config.json.example` returns
+    // nothing: advice a user cannot act on is the same defect class as the silent cap itself,
+    // so both were fixed together in Task 19. `tierCap` IS the knob (KNOWN_FLAGS + config).
+    TIER_EXCEEDED: "Use --tier=light or lower, or raise 'tierCap' in scrape.config.json",
     BROWSER_TIMEOUT: 'Increase timeout or retry with a lighter tier',
     BROWSER_CRASH: 'Retry or use an HTTP tier (ultralight/light)',
     BROWSER_UNAVAILABLE: 'Install patchright-core or set CHROMIUM_PATH',
