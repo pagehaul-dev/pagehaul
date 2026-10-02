@@ -205,7 +205,7 @@ export async function createBrowserPool(opts = {}) {
   // why: balanced base flags — pool supports both balanced and heavy tiers via extractFromContext opts
   const baseFlags = [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS];
 
-  const { engines } = _buildBrowserEngines(baseFlags, proxy || null);
+  const { engines } = await _buildBrowserEngines(baseFlags, proxy || null);
   const mutex = _createMutex();
   let _urlCount = 0;
   let _lastRestartAttempt = 0;
