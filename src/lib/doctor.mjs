@@ -4,7 +4,8 @@
 import * as os from 'node:os';
 import { loadConfig } from './config.mjs';
 import { selectBrowser } from './detect.mjs';
-import { validateUrl } from './ssrf.mjs';
+import { validateUrl, redactUrlsInText } from './ssrf.mjs';
+import { SSRF_BLOCKED } from './errors.mjs';
 import { VERSION } from './version.mjs';
 
 function compareVersions(actual, required) {
@@ -68,13 +69,49 @@ async function checkNetwork({ online, probeUrl } = {}) {
   const target = probeUrl || DEFAULT_PROBE_URL;
   try {
     const start = Date.now();
-    await fetch(target, { signal: AbortSignal.timeout(5000) });
+    // SEC: followRedirects, NOT a bare fetch. `fetch` follows redirects automatically, so
+    // validating only the entry URL left a one-hop bypass: a public host answers 302 with
+    // Location: http://169.254.169.254/ and the guard the CLI applied is silently undone by
+    // the transport. followRedirects validates EVERY hop (validateRedirectUrl) and re-checks
+    // the final URL, which is what makes the entry-URL check meaningful. Reused rather than
+    // re-implemented — a hand-rolled `redirect: 'manual'` loop here is the vault's
+    // "never define ad-hoc logic where a canonical helper exists" rule, and it would be a
+    // fourth redirect implementation to keep in sync.
+    const { followRedirects } = await import('./fetch.mjs');
+    // One signal for the WHOLE chain, created before the first hop. AbortSignal.timeout is an
+    // absolute deadline, not a per-request budget — so sharing it across hops keeps the probe
+    // bounded at 5s total. A fresh signal per hop would make the ceiling 5s × MAX_HOPS.
+    const signal = AbortSignal.timeout(5000);
+    await followRedirects(target, (u) => fetch(u, { redirect: 'manual', signal }));
     const ms = Date.now() - start;
     if (ms > 5000) {
       return { label: `Network: slow (${ms}ms)`, ok: true, hint: null, warn: true };
     }
     return { label: `Network: reachable (${ms}ms)`, ok: true, hint: null };
-  } catch {
+  } catch (err) {
+    // followRedirects throws on any non-2xx, but for a REACHABILITY probe an HTTP status is
+    // the answer, not a failure — a 403 proves the host answered. Every status-carrying throw
+    // in followRedirects attaches meta.status; SSRF blocks and transport errors do not. So
+    // this discriminates "reached it, it said no" from "never reached it" without
+    // re-parsing messages. (Reporting a 403 as "unreachable" would be a lie about the network.)
+    if (err?.meta?.status) {
+      return {
+        label: `Network: reachable (HTTP ${err.meta.status})`,
+        ok: true,
+        hint: 'The host answered — connectivity confirmed, though the request was refused.',
+        warn: true,
+      };
+    }
+    // An SSRF block is NOT connectivity information — reporting it as "unreachable" would
+    // send the user off to debug their firewall when the real answer is the URL they passed.
+    if (err?.code === SSRF_BLOCKED) {
+      return {
+        label: 'Network: probe blocked',
+        ok: true,
+        hint: `${redactUrlsInText(err.message)} — a redirect hop left the public internet.`,
+        warn: true,
+      };
+    }
     return {
       label: 'Network: unreachable',
       ok: true,
