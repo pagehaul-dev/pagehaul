@@ -168,7 +168,15 @@ test('distributed benchmark: aggregate.mjs --node-dir merges results', async () 
   );
   writeFileSync(join(node2Dir, 'pagehaul-phase1-1-light-456.json'), JSON.stringify(mockResult2));
 
-  const result = runAggregate(['--node-dir', TEST_OUT_DIR]);
+  // One --node-dir per node, never the parent. `loadResults` (aggregate.mjs:125)
+  // reads each dir NON-recursively, so a parent whose result files sit in
+  // `node1/` and `node2/` yields "Loaded 0 result files". This call site passed
+  // the parent and only appeared to work: the unfixed parser read zero
+  // --node-dir values and silently fell back to the local results dir, whose
+  // leftover files happened to satisfy every assertion below. Each node dir is
+  // now named explicitly, which is also what CI does
+  // (benchmark.yml:120 names one downloaded artifact dir per node).
+  const result = runAggregate(['--node-dir', node1Dir, '--node-dir', node2Dir]);
 
   assert.strictEqual(result.code, 0, `aggregate failed: ${result.stderr}`);
   // aggregate.mjs outputs "Cross-node stats computed for N tools" not "Cross-Node Aggregation"
@@ -270,8 +278,11 @@ test('distributed benchmark: end-to-end flow with multiple tiers', async () => {
     `node2 bench unexpected: ${node2Result.stderr}`,
   );
 
-  // Aggregate across both nodes
-  const aggResult = runAggregate(['--node-dir', TEST_OUT_DIR]);
+  // Aggregate across both nodes. One --node-dir per node — see the note on the
+  // sibling call site above: loadResults reads each dir non-recursively, so
+  // naming the parent loaded nothing and the run only passed because the
+  // unfixed parser fell back to the local results dir.
+  const aggResult = runAggregate(['--node-dir', node1Dir, '--node-dir', node2Dir]);
   assert.strictEqual(aggResult.code, 0, `aggregate failed: ${aggResult.stderr}`);
 
   // Should produce aggregate.json
@@ -400,9 +411,161 @@ test('distributed benchmark: aggregate handles missing/corrupt node dirs gracefu
     JSON.stringify(mockResult),
   );
 
-  const result = runAggregate(['--node-dir', TEST_OUT_DIR]);
+  // Both node dirs named explicitly, including the empty one — that is the
+  // shape this test is about. Naming the parent loaded nothing (loadResults is
+  // non-recursive) and passed only via the pre-fix fallback.
+  const result = runAggregate(['--node-dir', node1Dir, '--node-dir', node2Dir]);
   // Should not crash, even with empty node2
   assert.strictEqual(result.code, 0, `aggregate failed with empty node dir: ${result.stderr}`);
+
+  cleanup();
+});
+
+// ─── --node-dir flag-form family ──────────────────────────────────────────────
+//
+// why this file: aggregate.mjs parsed `--node-dir=<p>` only. CI passes the
+// SPACE form (benchmark.yml:120), so NODE_DIRS came back EMPTY, loadResults()
+// fell back to the local results dir, and the job exited 0 while aggregating
+// zero downloaded node directories. Fixing the fabricated action SHA alone
+// would have turned a red job into a green one that measures nothing.
+//
+// why the loop: the defect is a parser that understood one of two spellings of
+// the same flag. A pin naming only the newly-added spelling leaves the other
+// unproven, so the arms below are generated from the same table the fix was
+// written against.
+//
+// why two DISTINCT tools in two dirs, not two copies of one file: `Loaded N`
+// alone cannot tell "read both dirs" from "read one dir twice" — a parser bug
+// that duplicated an argument would satisfy a count assertion. `crossNodeStats`
+// is keyed by tool, so two tools present means two directories were read.
+
+const FIXTURE_BASE = {
+  timing: { median_ms: 100, mad_ms: 10, min_ms: 90, max_ms: 110, individual: [90, 100, 110] },
+  rss: { before_kb: 50000, after_kb: 55000, delta_kb: 5000, peak_kb: 55000 },
+  rusage: { ru_maxrss_kb: 55000, ru_minflt: 0, ru_majflt: 0 },
+  page_faults: { minor: 0, major: 0 },
+  output: { chars: 5000, bytes: 5000, estimated_tokens: 1250 },
+  success: true,
+  exit_code: 0,
+  error: null,
+  retried: false,
+  iterations_total: 3,
+  iterations_used: 3,
+  fingerprint: { node_version: 'v20.0.0', cpu_model: 'test', mem_total_kb: 8000000 },
+  tool: 'pagehaul',
+  phase: 1,
+  url_index: 1,
+  url: 'https://example.com',
+  tier: 'ultralight',
+  network_type: 'mock',
+  content_recall: { expected_heading: 'Test', expected_strings: ['test'] },
+};
+
+/**
+ * Writes one result file per node dir. Dirs must sit under `benchmark/`;
+ * loadResults enforces containment with a realpath prefix check.
+ *
+ * `competitor` is the only non-pagehaul tool name aggregate.mjs accepts —
+ * `timingProfiles` indexes a literal `{ pagehaul, competitor }` map and throws
+ * on anything else. Both names below are read off real result files, not
+ * invented, so the fixture cannot drift into that crash.
+ */
+function writeNodeDirs(root) {
+  const dirs = [
+    ['nodeA', 'pagehaul'],
+    ['nodeB', 'competitor'],
+  ];
+  for (const [name, tool] of dirs) {
+    const dir = join(root, name);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(
+      join(dir, `pagehaul-phase1-1-ultralight-${name}.json`),
+      JSON.stringify({
+        ...FIXTURE_BASE,
+        tool,
+      }),
+    );
+  }
+  return Object.fromEntries(dirs.map(([name]) => [name, join(root, name)]));
+}
+
+// Every spelling of --node-dir the parser must accept, and the argv each
+// produces. `crossNodeStats` is keyed by the raw tool name, so the two arms
+// below assert `['competitor','pagehaul']` by name — a rename on either side
+// goes RED rather than silently passing on a prefix match.
+const FLAG_FORMS = [
+  ['space form', (a, b) => ['--node-dir', a, '--node-dir', b]],
+  ['equals form', (a, b) => [`--node-dir=${a}`, `--node-dir=${b}`]],
+  ['mixed forms', (a, b) => ['--node-dir', a, `--node-dir=${b}`]],
+];
+
+for (const [label, argvFor] of FLAG_FORMS) {
+  test(`aggregate.mjs reads every --node-dir passed in ${label}`, () => {
+    cleanup();
+    const root = join(TEST_OUT_DIR, 'flagforms');
+    mkdirSync(root, { recursive: true });
+    const dirs = writeNodeDirs(root);
+
+    const result = runAggregate(argvFor(dirs.nodeA, dirs.nodeB));
+    assert.strictEqual(result.code, 0, `${label}: aggregate failed: ${result.stderr}`);
+    assert.match(
+      result.stdout,
+      /Loaded 2 result files/,
+      `${label}: aggregate did not load one file from each dir: ${result.stdout}`,
+    );
+
+    const agg = JSON.parse(readFileSync(join(BENCH_DIR, 'results', 'aggregate.json'), 'utf8'));
+    const tools = Object.keys(agg.crossNodeStats || {}).sort();
+    assert.deepEqual(
+      tools,
+      ['competitor', 'pagehaul'],
+      `${label}: crossNodeStats covers ${JSON.stringify(tools)} — at least one --node-dir was not read`,
+    );
+
+    cleanup();
+  });
+}
+
+test('aggregate.mjs fails closed when a --node-dir flag has no directory', () => {
+  // The hazard is a GREEN run over ZERO directories, which is what the space-
+  // form bug produced. A trailing `--node-dir` with no value is the same shape
+  // arriving at the fixed parser, and must be refused rather than ignored.
+  cleanup();
+  const root = join(TEST_OUT_DIR, 'dangling');
+  mkdirSync(root, { recursive: true });
+  const dirs = writeNodeDirs(root);
+
+  const result = runAggregate(['--node-dir', dirs.nodeA, '--node-dir']);
+  assert.notStrictEqual(result.code, 0, 'a dangling --node-dir aggregated successfully');
+  assert.match(
+    result.stderr,
+    /--node-dir: parsed 1 of 2 flag\(s\)/,
+    `expected the fail-closed guard, got: ${result.stderr}`,
+  );
+
+  cleanup();
+});
+
+test('aggregate.mjs with no --node-dir does not trip the fail-closed guard', () => {
+  // Control for the two arms above. The documented zero-argument invocation
+  // (BENCHMARK-REPORT.md) and four existing cases in this file pass a single
+  // --node-dir, so a "NODE_DIRS.length < 2 throws" guard would break all of
+  // them. This arm is what distinguishes that rule from the one implemented:
+  // refuse flags the parser did not understand, not a low directory count.
+  //
+  // No count assertion. With no --node-dir the fallback is `benchmark/results`,
+  // which is gitignored and holds whatever earlier runs left behind — the number
+  // of files there is ambient, so only the exit status and the absence of the
+  // guard are this arm's evidence.
+  cleanup();
+
+  const result = runAggregate([]);
+  assert.strictEqual(result.code, 0, `no-arg aggregate failed: ${result.stderr}`);
+  assert.doesNotMatch(
+    result.stderr,
+    /--node-dir: parsed/,
+    'the fail-closed guard fired with no --node-dir flags at all',
+  );
 
   cleanup();
 });
