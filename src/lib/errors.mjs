@@ -1,4 +1,10 @@
 // SPDX-License-Identifier: MIT
+// why: the FORMAT_INVALID suggestion is DERIVED from this list, not hardcoded. It shipped
+// naming four formats while VALID_FORMATS held five (jsonl was missing) — a hardcoded copy
+// of a list that lives somewhere else drifts the moment the other one changes. Deriving it
+// means adding a format updates the error message for free.
+import { VALID_FORMATS } from './constants.mjs';
+
 export const SSRF_BLOCKED = 'SSRF_BLOCKED';
 export const INVALID_URL = 'INVALID_URL';
 export const INVALID_TIER = 'INVALID_TIER';
@@ -60,14 +66,15 @@ function defaultSuggestion(code) {
     EXTRACTION_FAILED: 'Check the --extract spec format and selectors',
     PATH_TRAVERSAL: 'Use a path within the current, home, or temp directory',
     MISSING_FIELD: 'Provide the required parameter',
-    FORMAT_INVALID: 'Use one of: markdown, html, json, citation',
+    FORMAT_INVALID: `Use one of: ${VALID_FORMATS.join(', ')}`,
     DNS_LOOKUP_FAILED: 'Check the URL spelling and network connectivity',
     HEADER_INVALID: 'Use valid ASCII header names without CRLF characters',
     BROWSER_POOL_EXHAUSTED: 'Install Chromium: npx patchright install chromium',
     BROWSER_POOL_RESTART_FAILED: 'Check available memory (2.7GB min) and try again',
     BROWSER_POOL_CRASHED:
       'Browser crashed — memory may be exhausted. Try --tier=light for HTTP-only mode',
-    ROBOTS_BODY_TOO_LARGE: 'Robots.txt too large — site may be misconfigured. Try --no-robots',
+    ROBOTS_BODY_TOO_LARGE:
+      'Robots.txt too large — site may be misconfigured. Drop the --check-robots flag to skip it',
     PROXY_UNKNOWN_STRATEGY: 'Use round-robin, random, weighted, or adaptive',
     BROWSER_NOT_FOUND:
       'Install Chromium: npx patchright install chromium. Use --tier=light for no-browser mode',

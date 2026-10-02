@@ -565,11 +565,23 @@ export async function handleWatch(req, res, reqUrl) {
     });
   }
   if (await requireValidUrl(url, res)) return;
+  // why: /watch read `query.format` and handed it straight to watchUrl with no check, so
+  // `?format=bogus` surfaced as a 500 ("Watch failed") instead of the 400 every other
+  // handler returns for the identical mistake. Same input, same message, same status as
+  // parseScrapeQuery — one shape, so the two endpoints cannot drift apart again.
+  const format = (query.format || 'markdown').toLowerCase();
+  if (!VALID_FORMATS.includes(format)) {
+    return jsonRes(res, 400, {
+      ok: false,
+      error: `invalid format '${query.format}' — use: ${VALID_FORMATS.join(', ')}`,
+      code: FORMAT_INVALID,
+    });
+  }
   const tenantId = resolveTenantId(req);
   try {
     const { watchUrl } = await import('./watch.mjs');
     const result = await watchUrl(url, {
-      format: query.format || 'markdown',
+      format,
       selector: query.selector,
       tenantId,
     });

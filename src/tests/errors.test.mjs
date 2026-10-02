@@ -118,7 +118,6 @@ describe('PagehaulError', () => {
     [EXTRACTION_FAILED, 'Check the --extract spec format and selectors'],
     [PATH_TRAVERSAL, 'Use a path within the current, home, or temp directory'],
     [MISSING_FIELD, 'Provide the required parameter'],
-    [FORMAT_INVALID, 'Use one of: markdown, html, json, citation'],
     [HEADER_INVALID, 'Use valid ASCII header names without CRLF characters'],
   ];
 
@@ -128,6 +127,20 @@ describe('PagehaulError', () => {
       assert.equal(err.suggestion, expected);
     });
   }
+
+  // FORMAT_INVALID is deliberately NOT in the literal table above. It was, and the row read
+  // `Use one of: markdown, html, json, citation` — a frozen copy of VALID_FORMATS that shipped
+  // missing `jsonl` while VALID_FORMATS held five formats. Asserting the literal here would
+  // re-freeze it, and the failure would be read as "update the test", which is precisely how
+  // the drift survived the first time. Derived assertion instead: the structural claim
+  // ("names every valid format") plus the derivation claim live in tests/error-suggestions.test.mjs.
+  it('FORMAT_INVALID suggestion is derived from VALID_FORMATS', async () => {
+    const { VALID_FORMATS } = await import('../lib/constants.mjs');
+    const suggestion = new PagehaulError(FORMAT_INVALID, 'test').suggestion;
+    for (const fmt of VALID_FORMATS) {
+      assert.ok(suggestion.includes(fmt), `omits valid format '${fmt}': ${suggestion}`);
+    }
+  });
 });
 
 describe('consumer error codes', () => {
