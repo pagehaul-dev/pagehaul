@@ -338,11 +338,11 @@ async function main() {
       // why: --batch stays as a flag within scrape subcommand
       const batchFile = merged.batch && merged.batch !== true ? merged.batch : null;
       if (batchFile) {
-        // ponytail: --out with --batch overwrites same file per URL — warn on data loss
-        if (merged.out)
-          console.error(
-            'Warning: --out with --batch overwrites the file for each URL. Use --out with a directory or omit for stdout.',
-          );
+        // why: the old warning here claimed --out "overwrites the file for each URL".
+        // Nothing was overwritten — `out` was never destructured in runBatch, so NO
+        // file was written at all. It warned about a bug it did not cause, while the
+        // actual bug (silent data loss) went unmentioned. Now that --out works, the
+        // warning is gone; a non-directory target is rejected in runBatch instead.
         await _DISPATCH.runBatch(batchFile, {
           ...buildScrapeOpts(merged, {
             maxTierIdx,
@@ -353,6 +353,13 @@ async function main() {
           }),
           proxy: merged.proxy || envProxy,
           concurrency: merged.concurrency,
+          // why: `out` is threaded HERE, not via buildScrapeOpts — same as the
+          // single-scrape call at :373. buildScrapeOpts deliberately omits it, so the
+          // batch path was receiving an options object with no `out` key at all and
+          // destructuring it yielded undefined. Adding it to buildScrapeOpts instead
+          // would have started passing it to runCrawl/runExtract too, which are
+          // different functions with different --out semantics.
+          out: merged.out,
           rotator,
         });
         process.exit(0);
