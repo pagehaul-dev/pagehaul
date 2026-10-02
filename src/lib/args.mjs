@@ -106,6 +106,8 @@ const KNOWN_FLAGS = new Set([
   'cdp-ca-file',
   'preset',
   'impersonate',
+  'online',
+  'probe',
 ]);
 
 function parseArgs(args) {
@@ -269,7 +271,13 @@ ${color.bold('Endpoints:')}
     doctor: `pagehaul doctor — Check environment and diagnose issues
 
 ${color.bold('Checks:')} Node.js version, config file, browser availability,
-        network connectivity, RAM, SSRF protection`,
+        network connectivity, RAM, SSRF protection
+
+${color.bold('Network:')}
+  ${color.cyan('--online')}           Test internet reachability ${color.dim('(default: no request made)')}
+  ${color.cyan('--probe=<url>')}      Test reachability of a specific URL
+
+${color.dim('No outbound request is made unless --online or --probe is passed.')}`,
     config: `pagehaul config [options] — Show resolved configuration
 
   ${color.cyan('--raw')}         Show raw config file contents
@@ -447,7 +455,7 @@ export const SUBCOMMAND_FLAGS = {
   ],
   map: ['proxy', 'timeout', 'check-robots', 'verbose', 'quiet'],
   serve: ['host', 'port'],
-  doctor: [],
+  doctor: ['online', 'probe'],
   config: ['raw', 'path'],
   completion: [],
   init: [],

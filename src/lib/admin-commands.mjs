@@ -17,11 +17,39 @@ const INSTALLABLE = new Set(['chromium', 'chromium-headless-shell', 'firefox', '
 
 /**
  * Run system diagnostics.
- * @param {object} cli - Parsed CLI flags
+ * @param {object} cli - Parsed CLI flags (uses cli.online, cli.probe)
  */
-export async function handleDoctor(_cli) {
+export async function handleDoctor(cli) {
   const { runDoctor } = await import('./doctor.mjs');
-  await runDoctor();
+  // SEC: --probe is a user-supplied URL that doctor will fetch. It crosses the same trust
+  // boundary as any other outbound request in this codebase, so it goes through validateUrl —
+  // otherwise `pagehaul doctor --probe http://169.254.169.254/` turns a diagnostic into an
+  // SSRF probe of the host's metadata service.
+  //
+  // why `if (!(await validateUrl(...)))` and not a try/catch: validateUrl returns FALSE for a
+  // blocked host — it only THROWS on DNS failure. An earlier draft wrapped the call in
+  // try/catch and therefore passed every blocked host straight through to fetch; the guard
+  // looked present in review and did nothing at runtime. This is the codebase-wide pattern
+  // (browser-extract, bulk, serve-handlers' requireValidUrl); follow it.
+  let probeUrl;
+  if (cli.probe) {
+    const { validateUrl, ssrfBlockedError } = await import('./ssrf.mjs');
+    try {
+      if (!(await validateUrl(cli.probe))) {
+        // ssrfBlockedError returns a redacted STRING (not an Error), and already routes the
+        // URL through redactUrl — wrapping it in redactUrlsInText is unnecessary, and an
+        // earlier draft appended `.message` to it, printing "undefined" to the user.
+        console.error(`--probe rejected: ${ssrfBlockedError(cli.probe)}`);
+        process.exit(1);
+      }
+    } catch (err) {
+      // DNS_LOOKUP_FAILED throws rather than returning false — fail closed, same as validateUrl.
+      console.error(`--probe rejected: ${redactUrlsInText(err.message)}`);
+      process.exit(1);
+    }
+    probeUrl = cli.probe;
+  }
+  await runDoctor({ online: !!cli.online, probeUrl });
 }
 
 /**
