@@ -21,6 +21,20 @@ permissions:
 
 jobs:
   release-please:
+    # The `gate`, `publish` and `podman` jobs all test
+    # `needs.release-please.outputs.release_created`. Without this block the
+    # job declares no outputs at all, that expression is empty under any name,
+    # and all three jobs are skipped unconditionally.
+    #
+    # `src--release_created`, not `release_created`: release-please-action
+    # sets per-package outputs through setPathOutput(), which prefixes the
+    # package path unless it is `.`. The manifest key here is `src`
+    # (.release-please-manifest.json), so the emitted name is prefixed. The
+    # action declares no `outputs:` in its own action.yml — these are set at
+    # runtime — so the name cannot be read from the action's metadata and was
+    # read from its source instead (src/index.ts, outputReleases()).
+    outputs:
+      release_created: ${{ steps.release.outputs['src--release_created'] }}
     runs-on: ubuntu-latest
     environment: release
     steps:
