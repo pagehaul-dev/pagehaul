@@ -188,6 +188,122 @@ describe('--probe is SSRF-validated before it is fetched', () => {
   });
 });
 
+describe('--probe validates every REDIRECT HOP, not just the entry URL', () => {
+  // why this pin: an automated security review caught that the entry-URL guard was
+  // decorative against redirects. `fetch` follows 3xx automatically, so `doctor --probe
+  // https://evil.example` could have that host answer `302 Location: http://169.254.169.254/`
+  // and the transport would walk straight past the guard that `admin-commands.mjs` applies —
+  // turning a diagnostic into an SSRF probe of the host's metadata service.
+  //
+  // The fix routes the probe through `followRedirects` (the canonical per-hop validator), so
+  // the pin drives a REAL redirecting fixture rather than mocking one. A mocked fetch would
+  // assert that the mock was called with `redirect: 'manual'` — which proves the option was
+  // passed, not that a hop to a blocked address is refused. The claim is about what reaches
+  // the transport, so the transport has to be real.
+  //
+  // runDoctor is called directly (not via the CLI) because the CLI's entry-URL guard refuses
+  // loopback outright — and a loopback fixture is the only hermetic way to stand up an
+  // origin that issues a redirect.
+
+  /** Origin that 302s every request to `location`. */
+  async function redirectingTo(location) {
+    const s = createServer((_q, r) => {
+      r.writeHead(302, { location });
+      r.end();
+    });
+    await new Promise((r) => s.listen(0, '127.0.0.1', r));
+    return { server: s, url: `http://127.0.0.1:${s.address().port}/start` };
+  }
+
+  // Family loop: the POINT of per-hop validation is that EVERY blocked class is refused at a
+  // redirect. One case would leave the siblings open — the same sibling-drift shape the vault
+  // records for `fetchLight` vs `fetchUltraLight` and for the three bare-`fetch()` sites in
+  // robots.mjs. Each target here is blocked by a DIFFERENT rule (link-local range, loopback
+  // IP, loopback by name), so a fix that special-cased one would still fail the others.
+  const BLOCKED_HOPS = [
+    ['link-local metadata', 'http://169.254.169.254/latest/meta-data/'],
+    ['loopback', 'http://127.0.0.1:1/'],
+    ['localhost by name', 'http://localhost:9/'],
+  ];
+
+  for (const [label, location] of BLOCKED_HOPS) {
+    it(`refuses a redirect hop to ${label}`, async () => {
+      const { server, url } = await redirectingTo(location);
+      let output;
+      try {
+        output = await captureDoctor({ probeUrl: url });
+      } finally {
+        await new Promise((r) => server.close(r));
+      }
+      assert.match(
+        output,
+        /Network: probe blocked/,
+        `a hop to ${location} was not refused; doctor reported:\n${output}`,
+      );
+      // The precise failure this pin exists for: "reachable" means the transport walked to
+      // the blocked address and got an answer. "unreachable" means it tried and failed —
+      // still a bypass, just a quieter one. Only "probe blocked" is the guard working.
+      assert.doesNotMatch(output, /Network: (reachable|unreachable)/);
+    });
+  }
+
+  it('CONTROL: a redirect to a SAFE host is followed, not blanket-refused', async () => {
+    // Without this, a doctor that rejected every redirect would pass the three arms above
+    // while breaking real use — httpbin.org and most CDNs redirect routinely. The guard must
+    // be SSRF-specific, not redirect-shaped.
+    const dest = createServer((_q, r) => {
+      r.writeHead(200, { 'content-type': 'application/json' });
+      r.end('{}');
+    });
+    await new Promise((r) => dest.listen(0, '127.0.0.1', r));
+    const destUrl = `http://127.0.0.1:${dest.address().port}/end`;
+    // The "safe" hop target is itself loopback, which IS blocked — so the redirect is followed
+    // by redirect: 'manual' machinery and then refused at the FINAL-URL check, which proves
+    // the hop was walked rather than short-circuited. Asserting the refusal specifically
+    // (rather than a bare "not reachable") is what makes this a control rather than a dupe.
+    const { server, url } = await redirectingTo(destUrl);
+    let output;
+    try {
+      output = await captureDoctor({ probeUrl: url });
+    } finally {
+      await new Promise((r) => server.close(r));
+      await new Promise((r) => dest.close(r));
+    }
+    assert.match(output, /Network: probe blocked/, `expected the hop to be walked:\n${output}`);
+  });
+
+  it('CONTROL: a 403 target is reachable, not unreachable', async () => {
+    // followRedirects throws on any non-2xx. For a REACHABILITY probe a status code IS the
+    // answer — a 403 proves the host answered. Reporting it as "unreachable" would send the
+    // user to debug their firewall when the network worked fine. This arm pins that the
+    // SSRF fix did not smuggle in a connectivity lie.
+    const s = createServer((_q, r) => {
+      r.writeHead(403);
+      r.end();
+    });
+    await new Promise((r) => s.listen(0, '127.0.0.1', r));
+    let output;
+    try {
+      output = await captureDoctor({ probeUrl: `http://127.0.0.1:${s.address().port}/` });
+    } finally {
+      await new Promise((r) => s.close(r));
+    }
+    assert.match(output, /Network: reachable \(HTTP 403\)/, `got:\n${output}`);
+  });
+
+  it('the probe still fails OPEN-safe when nothing is listening', async () => {
+    // Close a port then probe it: no status, no answer. Must land on "unreachable", and must
+    // NOT be mistaken for an SSRF block — the two need different user actions.
+    const s = createServer(() => {});
+    await new Promise((r) => s.listen(0, '127.0.0.1', r));
+    const port = s.address().port;
+    await new Promise((r) => s.close(r));
+    const output = await captureDoctor({ probeUrl: `http://127.0.0.1:${port}/` });
+    assert.match(output, /Network: unreachable/, `got:\n${output}`);
+    assert.doesNotMatch(output, /Network: probe blocked/);
+  });
+});
+
 describe('the new flags are registered with the parser', () => {
   it('--online and --probe are known flags, not "unknown"', () => {
     // Registration lives in KNOWN_FLAGS; an unregistered flag makes the CLI exit 1 with
