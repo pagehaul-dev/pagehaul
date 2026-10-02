@@ -140,12 +140,27 @@ function parseArgs(args) {
     startIdx = 1;
   }
 
-  const url = startIdx < args.length && !args[startIdx].startsWith('--') ? args[startIdx] : null;
+  // why `let`, not `const`: a URL may sit AFTER a flag (`--tier=light https://x`), in
+  // which case it is not at args[startIdx] and is picked up by the loop below instead.
+  let url = startIdx < args.length && !args[startIdx].startsWith('--') ? args[startIdx] : null;
   const remaining = url ? args.slice(startIdx + 1) : args.slice(startIdx);
   const out = {};
   const headers = [];
   const unknown = [];
   for (const arg of remaining) {
+    // why: only `--`-prefixed tokens are flags. A bare positional is the URL, and this
+    // loop used to `slice(2)` it into a phantom flag: `pagehaul --tier=light https://x`
+    // became the unknown flag `tps://x`, so the URL was not just misspelled — it was
+    // DESTROYED, and the CLI exited 1 on a perfectly valid command. This is not specific
+    // to the deprecated --crawl/--extract/--sitemap forms; ANY flag before the URL did it.
+    if (!arg.startsWith('--')) {
+      if (!url) url = arg;
+      // A second positional is genuinely ambiguous input. Report it rather than dropping
+      // it silently — quietly ignoring an argument is the same failure class as the bug
+      // this branch fixes.
+      else unknown.push(arg);
+      continue;
+    }
     // why: --header is repeatable — each occurrence adds to the array
     if (arg.startsWith('--header=')) {
       headers.push(arg.slice(9));
