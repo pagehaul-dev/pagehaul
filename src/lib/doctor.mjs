@@ -48,10 +48,27 @@ function checkBrowser() {
   return { label: `Browser: ${browser.name}`, ok: true, hint: null };
 }
 
-async function checkNetwork() {
+// why a default of "not probed": this command used to fire an UNPROMPTED fetch at
+// httpbin.org on every run. For a tool whose pitch is "runs on your $5 VPS, no phones home",
+// an unannounced third-party request on a diagnostic command is a positioning defect, not just
+// a technical one — and on a locked-down or air-gapped host it cost a guaranteed 5s stall.
+// The check is NOT removed (scope boundary); it is opt-in, and the default says so plainly
+// rather than reporting a result nobody asked for.
+const DEFAULT_PROBE_URL = 'https://httpbin.org/get';
+
+async function checkNetwork({ online, probeUrl } = {}) {
+  if (!online && !probeUrl) {
+    return {
+      label: 'Network: not probed',
+      ok: true,
+      hint: 'No request made — pagehaul does not phone home. Pass --online to test reachability.',
+      warn: true,
+    };
+  }
+  const target = probeUrl || DEFAULT_PROBE_URL;
   try {
     const start = Date.now();
-    await fetch('https://httpbin.org/get', { signal: AbortSignal.timeout(5000) });
+    await fetch(target, { signal: AbortSignal.timeout(5000) });
     const ms = Date.now() - start;
     if (ms > 5000) {
       return { label: `Network: slow (${ms}ms)`, ok: true, hint: null, warn: true };
@@ -98,14 +115,20 @@ async function checkSSRF() {
   }
 }
 
-export async function runDoctor() {
+/**
+ * Run environment diagnostics.
+ * @param {object} [opts]
+ * @param {boolean} [opts.online] - Opt in to the remote reachability probe.
+ * @param {string} [opts.probeUrl] - Probe this URL instead of the default target.
+ */
+export async function runDoctor(opts = {}) {
   console.log(`pagehaul doctor v${VERSION}\n`);
 
   const checks = [
     checkNodeVersion(),
     checkConfig(),
     checkBrowser(),
-    await checkNetwork(),
+    await checkNetwork(opts),
     checkRAM(),
     await checkSSRF(),
   ];
