@@ -5,6 +5,7 @@
 // _DISPATCH lives here to avoid circular dependency with runBatch.
 
 import * as fs from 'node:fs';
+import { join } from 'node:path';
 import { validateUrl, redactUrl, validatePath, assertUrlSafe } from './ssrf.mjs';
 import { sanitizeForLog } from './logger.mjs';
 // ponytail: old tier/format-keyed cache removed — caching moved to extract.mjs (URL-only key)
@@ -17,6 +18,7 @@ import { redactProxy } from './proxy.mjs';
 import { createBrowserPool } from './browser-pool.mjs';
 import { fetchAndExtract } from './extract.mjs';
 import { log, logVerbose, logError, formatCliError, isQuiet } from './cli-utils.mjs';
+import { extractDomain } from './url-utils.mjs';
 import {
   PagehaulError,
   INVALID_URL,
@@ -250,6 +252,31 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
 
 // ─── BATCH MODE ───────────────────────────────────────────────────────────────
 
+/**
+ * Filename-safe slug for a batch output file: `<index>-<slug>.<ext>`.
+ * Host alone is not enough — a batch of 20 URLs from one site produced 20 files all
+ * named `1-example.com.txt` … `20-example.com.txt`, distinguishable only by index. The
+ * path is the part that identifies the page, so it goes in too.
+ * Falls back to `page` when the URL cannot be parsed (it is already validated by
+ * validateUrl before reaching here, but a slug is never a reason to fail a run).
+ */
+function _outSlug(url) {
+  const host = extractDomain(url);
+  if (!host) return 'page';
+  let path = '';
+  try {
+    const { port, pathname } = new URL(url);
+    path = port ? `${port}${pathname}` : pathname;
+  } catch {
+    // extractDomain parsed it a moment ago, so this is near-unreachable; a host-only
+    // slug is a poor name, not a reason to lose the result.
+  }
+  const slug = `${host}${path}`.replace(/[^a-z0-9.-]+/gi, '-').replace(/^[-.]+|[-.]+$/g, '');
+  // why: 255-byte filename limit — a deep path would otherwise ENAMETOOLONG and lose
+  // the result at the write step, which is the exact data loss this path exists to stop.
+  return slug ? slug.slice(0, 200) : 'page';
+}
+
 // why: chunked parallelism — processes URLs in waves of `concurrency` size.
 // Maintains output order, prevents memory spikes on 2.7GB RAM devices.
 // Concurrency=1 (default) preserves the original sequential streaming behavior.
@@ -263,6 +290,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
 async function runBatch(
   file,
   {
+    out,
     tier,
     format,
     noCache,
@@ -294,6 +322,20 @@ async function runBatch(
 
   // SEC-AUDIT: validate file path against traversal (MED-7)
   const realFile = validatePath(file);
+
+  // why: --out in batch mode names a DIRECTORY (one file per URL). Fail loudly and
+  // early if it is not one — silently writing N results into a single file is the
+  // overwrite this path exists to prevent, and creating a directory named after a
+  // stray path would be worse still.
+  let outDir = null;
+  if (out) {
+    if (!fs.existsSync(out)) fs.mkdirSync(out, { recursive: true });
+    if (!fs.statSync(out).isDirectory()) {
+      logError(`--out in batch mode must be a directory (one file per URL): ${out}`);
+      process.exit(1);
+    }
+    outDir = validatePath(out);
+  }
 
   const urls = fs
     .readFileSync(realFile, 'utf8')
@@ -411,6 +453,22 @@ async function runBatch(
         // why: index check preserves \n separator between outputs (no leading separator)
         const isFirst = i === 0 && j === 0;
         process.stdout.write(isFirst ? r.value : '\n---\n' + r.value);
+
+        // why: --out in batch mode was silently DROPPED — `out` was never destructured
+        // from the options, so every URL's output went to stdout and no file was ever
+        // written, while the CLI printed a warning about "overwriting the file for each
+        // URL" that described behaviour which never ran. Silent data loss behind a
+        // confident-sounding message.
+        // One file per URL: `--out` names a DIRECTORY here, and each result lands in
+        // `<index>-<slug>.<ext>`. Writing every URL to one path is the overwrite the old
+        // warning described — losing N-1 results silently is the same bug wearing a hat.
+        if (out) {
+          const slug = _outSlug(urls[i + j]);
+          const ext = format === 'json' ? 'json' : format === 'html' ? 'html' : 'txt';
+          const target = validatePath(join(outDir, `${doneCount}-${slug}.${ext}`));
+          fs.writeFileSync(target, r.value, 'utf8');
+          log(`[saved to: ${target}]`);
+        }
 
         // why: progress with ETA only shown under verbose, not --quiet
         const elapsed = (Date.now() - batchStart) / 1000;
