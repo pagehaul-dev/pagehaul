@@ -17,7 +17,11 @@ concurrency:
 permissions:
   contents: write
   pull-requests: write
-  id-token: write # SLSA provenance
+  # why no `id-token: write` here: a top-level grant is inherited by every job that
+  # declares no `permissions:` of its own — here that is `release-please`, which mints
+  # no attestation. Only `publish` (`npm publish --provenance`) and `podman` need OIDC,
+  # and both declare it at job level already. Removing it here narrows the default
+  # without changing either job that actually uses it.
 
 jobs:
   release-please:
@@ -36,6 +40,7 @@ jobs:
     outputs:
       release_created: ${{ steps.release.outputs['src--release_created'] }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     environment: release
     steps:
       - uses: googleapis/release-please-action@8b8fd2cc23b2e18957157a9d923d75aa0c6f6ad5
@@ -47,6 +52,7 @@ jobs:
     needs: [release-please]
     if: ${{ needs.release-please.outputs.release_created || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'release') }}
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     permissions:
       contents: read
     steps:
@@ -90,6 +96,8 @@ jobs:
     needs: [gate]
     if: ${{ needs.release-please.outputs.release_created || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'release') }}
     runs-on: ubuntu-latest
+    # Four multi-arch builds plus manifest create/add/push per variant.
+    timeout-minutes: 45
     permissions:
       contents: read
       packages: write
@@ -99,7 +107,13 @@ jobs:
       - name: Register QEMU for multi-arch builds
         run: podman run --rm --privileged multiarch/qemu-user-static --reset -p yes
       - name: Log in to GHCR
-        run: echo "${{ secrets.GITHUB_TOKEN }}" | podman login ghcr.io -u ${{ github.actor }} --password-stdin
+        # why: a `${{ secrets.* }}` interpolated into `run:` is substituted into the
+        # shell command line, where it is visible in the process argument list for the
+        # lifetime of the step. Passing it through `env:` keeps it out of argv.
+        # The `publish` job's NODE_AUTH_TOKEN below already did this correctly.
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GHCR_TOKEN" | podman login ghcr.io -u ${{ github.actor }} --password-stdin
       - name: Build and push lite image (multi-arch)
         run: |
           podman build --platform linux/amd64 -f Dockerfile.lite -t ghcr.io/${{ github.repository }}:lite-amd64 .

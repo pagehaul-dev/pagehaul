@@ -12,6 +12,9 @@ permissions: read-all
 jobs:
   scorecard:
     runs-on: ubuntu-latest
+    # The action clones the repo and runs every Scorecard check, several of which
+    # shell out to external services.
+    timeout-minutes: 30
     permissions:
       security-events: write
       id-token: write

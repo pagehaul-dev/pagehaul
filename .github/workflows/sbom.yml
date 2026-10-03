@@ -11,6 +11,8 @@ permissions:
 jobs:
   sbom:
     runs-on: ubuntu-latest
+    # npm ci --ignore-scripts plus a cdxgen run over the dependency tree.
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
