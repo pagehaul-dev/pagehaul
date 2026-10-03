@@ -307,7 +307,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | `src/lib/constants.mjs`    | Shared constants: MAX_HOPS, MAX_BODY_SIZE (~21 lines)                |
 | `src/lib/stealth.mjs`      | Browser stealth: canvas noise, WebGL randomization, fingerprint spoofing |
 | `src/lib/xhr-capture.mjs`  | XHR/fetch response capture during browser scraping (~50 cap, 1MB limit) |
-| `src/lib/ad-blocklist.mjs` | Ad/tracker blocking: 16k domains, O(depth) suffix matching          |
+| `src/lib/ad-blocklist.mjs` | Ad/tracker blocking: optional, user-supplied hosts file, O(depth) suffix matching (~109 lines) |
 | `src/lib/bulk.mjs`          | Bulk scrape: sequential processing, 2-slot semaphore (~84 lines)                        |
 | `src/lib/cdp.mjs`           | CDP connection: localhost-only, SSRF route, endpoint validation (~85 lines)              |
 | `src/lib/doh.mjs`           | DNS-over-HTTPS resolution via Cloudflare/Google (~64 lines)                              |
