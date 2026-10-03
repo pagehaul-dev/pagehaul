@@ -71,7 +71,8 @@ All environment variables recognized by pagehaul:
 | `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT` | — | Allow session sweep in root-owned directories |
 | `PAGEHAUL_COOKIE_JAR_ENABLE` | `1` | Set to `0` to disable the light-tier cookie jar (recommended for multi-user servers) |
 | `PAGEHAUL_SSRF_BYPASS` | — | For development/testing only. Disables SSRF validation. Never use in production. |
-| `PAGEHAUL_AD_BLOCK_DISABLE` | — | Set to `1` to disable the 16k domain ad-blocklist. |
+| `PAGEHAUL_BLOCKLIST_FILE` | — | Path to a hosts file of ad/tracker domains to block. Ad blocking is **off unless this is set** — pagehaul ships no domain list. |
+| `PAGEHAUL_AD_BLOCK_DISABLE` | — | Set to `1` to force ad blocking off, overriding `PAGEHAUL_BLOCKLIST_FILE`. |
 | `PAGEHAUL_CACHE_DISABLE` | — | Set to `1` to disable the in-memory cache. Useful for multi-user servers where cached content from one user could leak to another. |
 | `PAGEHAUL_DNS_OVER_HTTPS` | — | Set to `1` to enable DNS-over-HTTPS resolution via Cloudflare (1.1.1.1). All resolved addresses pass through SSRF validation. |
 | `CHROMIUM_PATH` | auto | Override auto-detected Chromium/Chrome binary path |
