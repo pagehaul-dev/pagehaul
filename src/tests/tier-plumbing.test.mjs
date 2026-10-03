@@ -13,8 +13,10 @@
 // drift this repo has hit before. All three are asserted below.
 //
 // why this is a static pin: extractFromContext is a direct import with no
-// injection seam, and mock.module is unavailable on this box (Node 24.16, so
-// hasMockModule is false and mock-gated suites vacuously skip). The only
+// injection seam, and mock.module is unavailable in a BARE shell on this box
+// (Node v25.0.0 without --experimental-test-module-mocks). Under the
+// sanctioned runner the flag IS passed and hasMockModule is true, so this
+// pin's static form is a belt-and-braces choice, not a necessity. The only
 // mock-free way to assert the option plumbing is to read the LOADED module's
 // source via Function.prototype.toString — stronger than reading the file,
 // because it cannot drift from the code that actually executes.
