@@ -5,6 +5,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { randomUA } from '../lib/ua.mjs';
 import { loadProxyList, createRotator, redactProxy } from '../lib/proxy.mjs';
+import { redactUrl, redactUrlsInText } from '../lib/ssrf.mjs';
 
 // ─── UA Rotation ─────────────────────────────────────────────────────────────
 
@@ -81,8 +82,45 @@ describe('redactProxy', () => {
     assert.equal(redactProxy('http://user:pass@host:8080'), 'http://***:***@host:8080/');
   });
 
-  it('returns URL unchanged when no credentials', () => {
-    assert.equal(redactProxy('http://host:8080'), 'http://host:8080');
+  it('strips query secrets even when there are no credentials', () => {
+    // why this replaced "returns URL unchanged when no credentials": that test
+    // PINNED THE LEAK. Its name asserted the bypass as intended behaviour — a
+    // credential-free proxy used to skip redaction entirely and come back
+    // verbatim, query string and all. Normalising through `new URL` also means
+    // the no-credential path now agrees with the credentialed one.
+    assert.equal(redactProxy('http://host:8080'), 'http://host:8080/');
+    assert.equal(redactProxy('http://host:8080?token=SECRET'), 'http://host:8080/');
+    // non-special schemes keep an empty path as-is — no trailing slash is added
+    assert.equal(redactProxy('socks5://host:1080#access_token=SECRET'), 'socks5://host:1080');
+  });
+
+  it('never emits a query string or fragment, on any redaction helper', () => {
+    // why a FAMILY loop and not a redactProxy-only case: redactProxy drifted
+    // precisely by being the one helper in the family not held to the shared
+    // rule. `redactUrl` (ssrf.mjs) has always cleared search and hash; this one
+    // never did, and nothing asserted they agreed. Pin the rule, loop the
+    // implementations that must satisfy it — a fix that only pins the reported
+    // call-site lets the sibling drift again, which is how this shipped.
+    const IMPLS = [
+      ['redactProxy', redactProxy],
+      ['redactUrl', redactUrl],
+      ['redactUrlsInText', redactUrlsInText],
+    ];
+    const INPUTS = [
+      'http://user:pass@host:8080?token=SECRET&api_key=AKIA',
+      'http://host:8080?token=SECRET',
+      'socks5://host:1080#access_token=SECRET',
+      'https://host/path?sig=SECRET#frag=SECRET',
+    ];
+    for (const [name, fn] of IMPLS) {
+      for (const input of INPUTS) {
+        const out = fn(input);
+        assert.ok(
+          !out.includes('SECRET') && !out.includes('AKIA'),
+          `${name} leaked a secret: ${input} -> ${out}`,
+        );
+      }
+    }
   });
 
   it('returns "none" for null/undefined', () => {
