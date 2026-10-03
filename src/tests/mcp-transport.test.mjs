@@ -23,6 +23,25 @@ function startServer() {
   child.unref();
 
   const responses = [];
+  // Event-driven, not polled. The old loop `while (responses.length === 0) await
+  // sleep(20)` charged the FULL Node boot (~119ms measured, far more under
+  // parallel-suite load) against the read timeout, because read() is entered
+  // immediately after spawn — before the child can possibly answer. It then
+  // quantized to 20ms steps and could exit the loop one tick past the deadline.
+  //
+  // Measured flake 2026-10-03: ~1 run in 6, a DIFFERENT test each time (A3, C3,
+  // A7). Instrumented capture proved the cause — `Error: Timeout waiting for
+  // response` firing at **66ms**, not 3000ms, with `buffered=""`,
+  // `childExit=null`, `stderr=[]`. The child was alive and silent; the deadline
+  // was simply already spent on startup it could not control.
+  let waiter = null;
+  const signalResponse = () => {
+    if (waiter && responses.length > 0) {
+      const { resolve } = waiter;
+      waiter = null;
+      resolve();
+    }
+  };
 
   // why: buffer stdout lines as they arrive — readline on child.stdout works
   // but a simple line accumulator is more test-friendly
@@ -35,6 +54,7 @@ function startServer() {
     for (const line of lines) {
       if (line.trim()) responses.push(line.trim());
     }
+    signalResponse();
   });
 
   return {
@@ -42,11 +62,25 @@ function startServer() {
       child.stdin.write(JSON.stringify(obj) + '\n');
     },
     async read(timeout = 3000) {
-      const start = Date.now();
-      while (responses.length === 0 && Date.now() - start < timeout) {
-        await new Promise((r) => setTimeout(r, 20));
-      }
-      if (responses.length === 0) throw new Error('Timeout waiting for response');
+      if (responses.length > 0) return responses.shift();
+      await new Promise((resolve, reject) => {
+        const timer = setTimeout(() => {
+          waiter = null;
+          reject(
+            new Error(
+              `Timeout waiting for response after ${timeout}ms ` +
+                `(exit=${child.exitCode} signal=${child.signalCode})`,
+            ),
+          );
+        }, timeout);
+        waiter = {
+          resolve: () => {
+            clearTimeout(timer);
+            resolve();
+          },
+        };
+        signalResponse(); // catch a response that landed before we armed
+      });
       return responses.shift();
     },
     close() {
