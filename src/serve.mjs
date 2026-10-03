@@ -113,7 +113,11 @@ async function handleRequest(req, res) {
  */
 export async function startServer({ port = 7717, host } = {}) {
   host = host || '127.0.0.1';
-  // SEC-042: PAGEHAUL_API_KEY required on non-loopback binds — checked inside _setAuthRequired
+  // SEC-042: PAGEHAUL_API_KEY required on non-loopback binds. This call only SETS
+  // the flag — enforcement is per-request in checkAuth (see the guard in handleRequest),
+  // NOT at bind time. So a non-loopback bind with no key starts normally and then
+  // 401s every functional route; the warning at bind time below is what tells the
+  // operator that is the expected state rather than a broken install.
   _setAuthRequired(_isNonLoopback(host));
 
   const server = createServer(async (req, res) => {
@@ -206,6 +210,15 @@ export async function startServer({ port = 7717, host } = {}) {
         ),
       );
     });
+    // why warn instead of throwing: the request layer already fails closed (checkAuth
+    // returns 401), so this is a DIAGNOSTIC, not a guard. Throwing would change the exit
+    // code for a configuration that is safe — bind loopback-only, inspect, then set the
+    // key. Never stdout: this file shares stdout with MCP JSON-RPC framing.
+    if (_isNonLoopback(host) && !process.env.PAGEHAUL_API_KEY) {
+      console.error(
+        `  ⚠ WARNING: Binding to ${host} with no PAGEHAUL_API_KEY — every endpoint except / and /health will return 401 (SEC-042). Set PAGEHAUL_API_KEY, or bind 127.0.0.1.`,
+      );
+    }
     server.listen(port, host, () => {
       listening = true;
       log.info(`server v${VERSION} listening on http://${host}:${port}`);
