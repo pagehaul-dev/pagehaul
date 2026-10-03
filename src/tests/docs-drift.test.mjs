@@ -168,32 +168,48 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
     // survived in comparisons/ for weeks because nothing checked link targets.
     // Anchors (#foo) are NOT validated — GitHub regenerates them from
     // headings and only the file existence is statically checkable here.
+    //
+    // why `git ls-files` and not readdirSync: readdirSync is a FILESYSTEM glob, so
+    // it also picked up gitignored scratch (plan.md, .gitignore:11) — files absent
+    // on every clone, which is exactly the condition this check's name promises.
+    // Its prose (`handlers[subcommand](cli, args)`, `[text](target)`) matched the
+    // link regex below and produced a false positive that grew with each plan.md
+    // append. Enumerating TRACKED files matches the stated intent: what a clone
+    // actually contains.
+    const tracked = execFileSync('git', ['ls-files', '--', '*.md'], {
+      cwd: REPO_ROOT,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+      .split('\n')
+      .filter(Boolean);
     const docDirs = ['', 'docs', 'docs/recipes', 'docs/migration', 'docs/comparisons'];
+    // `d === ''` means "top level only" — NOT "everything". Without the
+    // segment check, '' prefixes every path and pulls in src/, whose links are
+    // relative to src/ and resolve against a different root.
+    const inDocDirs = (p) =>
+      docDirs.some((d) => (d === '' ? !p.includes('/') : p.startsWith(`${d}/`)));
     const broken = [];
-    for (const dir of docDirs) {
-      const dirPath = join(REPO_ROOT, dir);
-      for (const entry of readdirSync(dirPath, { withFileTypes: true })) {
-        if (!entry.name.endsWith('.md')) continue;
-        const doc = join(dirPath, entry.name);
-        // Strip fenced code blocks, then inline-code spans: documented
-        // examples like `[text](url)` and template placeholders inside
-        // ``` blocks are prose, not links. Fences first — the inline-span
-        // regex alone can pair a fence's backticks across a whole block
-        // and swallow real links outside it.
-        const text = readFileSync(doc, 'utf8')
-          .replace(/```[\s\S]*?```/g, '')
-          .replace(/`[^`]*`/g, '');
-        // [text](target) — relative links only; http(s)://, mailto:, and
-        // bare-anchor links are out of scope. Strip anchors before checking.
-        for (const m of text.matchAll(/\]\(([^)]+)\)/g)) {
-          const raw = m[1].trim();
-          if (/^(?:[a-z]+:)?\/\/|^mailto:|^#/.test(raw)) continue;
-          const target = raw.split('#')[0];
-          if (!target) continue; // bare anchor, covered by the # case above
-          const resolved = resolve(dirname(doc), target);
-          if (!existsSync(resolved)) {
-            broken.push(`${relative(REPO_ROOT, doc)}: ${raw} not found`);
-          }
+    for (const relPath of tracked.filter(inDocDirs)) {
+      const doc = join(REPO_ROOT, relPath);
+      // Strip fenced code blocks, then inline-code spans: documented
+      // examples like `[text](url)` and template placeholders inside
+      // ``` blocks are prose, not links. Fences first — the inline-span
+      // regex alone can pair a fence's backticks across a whole block
+      // and swallow real links outside it.
+      const text = readFileSync(doc, 'utf8')
+        .replace(/```[\s\S]*?```/g, '')
+        .replace(/`[^`]*`/g, '');
+      // [text](target) — relative links only; http(s)://, mailto:, and
+      // bare-anchor links are out of scope. Strip anchors before checking.
+      for (const m of text.matchAll(/\]\(([^)]+)\)/g)) {
+        const raw = m[1].trim();
+        if (/^(?:[a-z]+:)?\/\/|^mailto:|^#/.test(raw)) continue;
+        const target = raw.split('#')[0];
+        if (!target) continue; // bare anchor, covered by the # case above
+        const resolved = resolve(dirname(doc), target);
+        if (!existsSync(resolved)) {
+          broken.push(`${relative(REPO_ROOT, doc)}: ${raw} not found`);
         }
       }
     }
