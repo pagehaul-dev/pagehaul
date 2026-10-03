@@ -633,7 +633,8 @@ function featureMatrix() {
     },
     {
       feature: "Ad-block / tracker blocking",
-      pagehaul: "Yes (16k domain blocklist, Peter Lowe's List)",
+      pagehaul:
+        "Yes (optional, user-supplied hosts file via PAGEHAUL_BLOCKLIST_FILE)",
       competitor: "No",
       category: "content",
     },

@@ -86,6 +86,45 @@ describe('T8 — shipped docs are generated, not forked', () => {
     );
   });
 
+  it('README token-savings claim matches the measured corpus (T35)', () => {
+    // why this is not covered by parity or docs-drift: byte-parity copies whatever
+    // root says, and docs-drift only checks counts and links. A number that no
+    // longer matches the code is exactly the drift both miss — the previous claim
+    // ("58-71%, median ~65%, citation + Readability + ad-blocklist") named ad-blocking
+    // as a contributor, and 5a6b346 turned ad-blocking off by default.
+    //
+    // The table lives in benchmark/corpus/README.md, measured 2026-10-03 on Node
+    // v25.0.0 over 5 pages. When the corpus is re-captured, update BOTH files.
+    const corpus = readFileSync(path.join(ROOT, 'benchmark', 'corpus', 'README.md'), 'utf8');
+    const citationRow = corpus.match(
+      /^\|\s*citation\s*\|\s*\*\*(\d+)-(\d+)%\*\*\s*\|\s*\*\*(\d+)%\*\*/m,
+    );
+    assert.ok(citationRow, 'benchmark/corpus/README.md lost its measured citation row');
+
+    const [lo, hi, median] = citationRow.slice(1).map(Number);
+    const readme = readFileSync(path.join(ROOT, 'README.md'), 'utf8');
+
+    // the positive control: a real measured range, not a placeholder. A blank or a
+    // TBD satisfies "README has no number" — this asserts the number IS present
+    // and IS the measured one.
+    const claimed = readme.match(/(\d+)-(\d+)% vs raw HTML, median (\d+)%/);
+    assert.ok(claimed, 'README.md no longer states a token-savings range/median — update this pin');
+    assert.deepEqual(
+      claimed.slice(1).map(Number),
+      [lo, hi, median],
+      `README claims ${claimed[0]}, but the measured corpus says ${lo}-${hi}%, median ${median}%`,
+    );
+
+    // the parenthetical must not credit a component a default install never runs.
+    // Kept as its own assert so the failure names WHICH claim rotted.
+    const savingsLine = readme.split('\n').find((l) => l.includes('vs raw HTML'));
+    assert.doesNotMatch(
+      savingsLine,
+      /ad-blocklist/i,
+      'README credits ad-blocking for the token saving, but it is off by default since 5a6b346',
+    );
+  });
+
   it('CHANGELOG is NOT generated — release-please owns it', () => {
     // why pin the exclusion: adding CHANGELOG to the generator would overwrite the
     // release bot's output on every release. This asserts the exclusion holds.
