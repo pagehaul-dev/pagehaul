@@ -107,7 +107,7 @@ refactor: rename _yv to _escapeYamlValue
 ### Running Tests
 
 ```bash
-cd src && npm test                    # Full test suite (~1,472 it() calls)
+cd src && npm test                    # Full test suite (~1,889 it() calls)
 cd src && npm run test:compat         # Backward compat tests (66 cases)
 cd src && npx eslint lib/ serve.mjs scrape.mjs  # Lint
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore  # Format check
