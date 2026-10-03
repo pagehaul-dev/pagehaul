@@ -50,13 +50,42 @@ function countItCalls(dir = TESTS_DIR, total = 0) {
   return total;
 }
 
-// Authority docs that carry test-count claims. Vault is the source of truth
-// (gitignored); TESTING.md is the tracked public face.
+// Tracked markdown, from git rather than the filesystem — the same reason as
+// the link check below: readdirSync also returns gitignored scratch that no
+// clone has.
+function trackedMarkdown() {
+  return execFileSync('git', ['ls-files', '--', '*.md'], {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  })
+    .split('\n')
+    .filter(Boolean);
+}
+
+// Dated records are excluded from count checks because their numbers were
+// TRUE at publication — rewriting them falsifies history. (Same judgement
+// Task 25 applied to `~1,180 tests` under `## [0.1.0] — 2026-08-30`.)
+//
+// This exclusion list is the load-bearing half of the design. The previous
+// hardcoded COUNT_DOCS was a closed list of 4 files, which fails OPEN: a new
+// doc carrying a count was never scanned. Measured 2026-10-03 — of 13 count
+// claims across tracked docs, that canary read exactly ONE (TESTING.md), while
+// 5 stale claims sat unread in README.md, AGENTS.md, CLAUDE.md,
+// docs/ARCHITECTURE.md and CONTRIBUTING.md. Deriving the scanned set from
+// `git ls-files` inverts it: a new doc is covered the day it lands, and only
+// escapes if someone adds it HERE, with a stated reason.
+const DATED_RECORDS = new Set(['CHANGELOG.md', 'src/CHANGELOG.md', 'BENCHMARK-REPORT.md']);
+
+// Docs carrying test-count claims. Two sources: tracked markdown (derived), plus
+// the vault trio — gitignored, so `git ls-files` never returns them.
 const COUNT_DOCS = [
+  ...trackedMarkdown()
+    .filter((p) => !DATED_RECORDS.has(p))
+    .map((p) => join(REPO_ROOT, p)),
   join(VAULT, 'CLAUDE.md'),
   join(VAULT, 'AGENTS.md'),
   join(VAULT, 'TODO.md'),
-  join(REPO_ROOT, 'TESTING.md'),
 ];
 
 let liveIts = 0;
@@ -70,8 +99,16 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
     for (const doc of COUNT_DOCS) {
       if (!existsSync(doc)) continue;
       const text = readFileSync(doc, 'utf8');
-      // ~1,305 it() calls / 1,404 tests / badge ~1400 — count claims tied to
+      // ~1,305 it() calls / 1,404 tests / badge ~1889 — count claims tied to
       // the test suite. Negative lookbehind keeps "$3,120/mo savings" out.
+      //
+      // `{1,2},?[0-9]{3}` requires FOUR digits, so 3-digit claims are invisible.
+      // That looks like a gap worth closing. It is not — widening to `{0,2}`
+      // was measured 2026-10-03 and matches `208 test files` (a FILE count) as
+      // a test count: 208 vs live 1889 is 89% off, failing a correct doc on the
+      // first run. The 4-digit floor is what keeps file/case counts out. If a
+      // 3-digit TEST-count claim ever appears, fix it with a narrower unit
+      // token (`it\(\)` only), not by widening the digits.
       const claims = [
         ...text.matchAll(/(?<!\$)~?([0-9]{1,2},?[0-9]{3})\s*(?:it\(\)\s*calls?|tests?\b|-blue)/g),
       ].map((m) => Number(m[1].replace(',', '')));
