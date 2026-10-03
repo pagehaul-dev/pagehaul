@@ -200,25 +200,34 @@ export function createRotator(proxies, opts = {}) {
 }
 
 /**
- * Redact credentials from a proxy URL for safe logging.
- * "http://user:pass@host:port" → "http://***:***@host:port"
+ * Redact credentials and query secrets from a proxy URL for safe logging.
+ * "http://user:pass@host:port?token=X" → "http://***:***@host:port/?"
  * SEC-063: ALWAYS use this function when logging proxy URLs. Never log raw proxy URLs.
- * @param {string} proxyUrl - Proxy URL that may contain credentials
+ *
+ * Query and fragment are stripped even when there are no userinfo credentials. A
+ * proxy URL is still a URL, and `redactUrl` (ssrf.mjs) has always cleared both —
+ * this helper did not, which left two live leaks: every credentialed proxy leaked
+ * its query string, and a credential-free proxy skipped redaction entirely and was
+ * returned verbatim. Verified 2026-10-03 before the fix:
+ *   http://user:pass@host:8080?token=SECRET -> http://***:***@host:8080/?token=SECRET
+ *   http://host:8080?token=SECRET           -> http://host:8080?token=SECRET
+ * @param {string} proxyUrl - Proxy URL that may contain credentials or query secrets
  * @returns {string} Redacted URL safe for log output
  */
 export function redactProxy(proxyUrl) {
   if (!proxyUrl) return 'none';
   try {
     const u = new URL(proxyUrl);
+    u.search = '';
+    u.hash = '';
     if (u.username || u.password) {
       u.username = '***';
       u.password = '***';
-      return u.href;
     }
+    return u.href;
   } catch {
     return '[invalid proxy URL]';
   }
-  return proxyUrl;
 }
 
 /**
