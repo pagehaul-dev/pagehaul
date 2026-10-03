@@ -11,7 +11,8 @@
 // fetch-abort-timeout.test.mjs, which covers the V1 timeout-wrap drift this header used to
 // misattribute here.
 //
-// Mock-free: exercises real race logic with recorded fixtures, no mock.module needed (Node 24.16).
+// Mock-free: exercises real race logic with recorded fixtures, no mock.module needed
+// (a deliberate choice — mock.module IS available under the sanctioned runner).
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
