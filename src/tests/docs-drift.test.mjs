@@ -256,4 +256,69 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
       `broken relative links in tracked docs:\n${broken.join('\n')}`,
     );
   });
+
+  // Shared by the next two tests: a line that still advertises the removed
+  // bundled list, vs. one that correctly explains why it is gone. Both can
+  // contain "16k" — the discriminator is the REMOVAL MARKER, never the token.
+  const BLOCKLIST_CLAIM = /\b16[,.]?000\b|\b16k\b/i;
+  const REMOVAL_MARKER = /\b(removed|deleted|no longer|ships no|no bundled|not shipped)\b/i;
+
+  it('no live doc still claims pagehaul ships a bundled domain list', () => {
+    // why: Task 26 deleted the vendored 16k-domain blocklist — it carried no
+    // author, URL or licence. FU-35-1 was filed naming THREE sites that still
+    // advertised it; running the sweep myself found three MORE the entry had
+    // missed. A scan that reported 3 of 6 was the entire failure, so this walks
+    // every TRACKED markdown file rather than a list somebody chose — the same
+    // closed-list trap FU-25-1 just removed from the count claims.
+    //
+    // Dated records are exempt: their numbers were TRUE at publication and
+    // rewriting them falsifies history (same rule as the count canary above).
+    const offenders = [];
+    for (const relPath of trackedMarkdown()) {
+      if (DATED_RECORDS.has(relPath)) continue;
+      readFileSync(join(REPO_ROOT, relPath), 'utf8')
+        .split('\n')
+        .forEach((line, i) => {
+          if (BLOCKLIST_CLAIM.test(line) && !REMOVAL_MARKER.test(line)) {
+            offenders.push(`${relPath}:${i + 1}: ${line.trim().slice(0, 140)}`);
+          }
+        });
+    }
+    assert.deepStrictEqual(
+      offenders,
+      [],
+      `docs still advertise the bundled domain list Task 26 removed. Either the ` +
+        `claim is stale (rewrite it: pagehaul ships NO domain list; supply one via ` +
+        `PAGEHAUL_BLOCKLIST_FILE) or it is a genuine removal note that needs the ` +
+        `marker word removed/deleted/no longer/ships no:\n${offenders.join('\n')}`,
+    );
+  });
+
+  it('the removal-note exemption still holds for the docs that legitimately say 16k', () => {
+    // Control, and the reason the scan above is safe to keep. Two tracked docs
+    // MUST keep saying "16k" — CLAUDE.md and the benchmark corpus note both use
+    // it to explain why the list was deleted. A scan that flagged those would be
+    // "fixed" by deleting true documentation, which is strictly worse than the
+    // stale claims it replaced. So the exemption is pinned, not incidental.
+    //
+    // The premise assertion is load-bearing: if someone legitimately removes the
+    // line, this fails with "premise changed" instead of passing vacuously.
+    for (const relPath of ['CLAUDE.md', 'benchmark/corpus/README.md']) {
+      const claims = readFileSync(join(REPO_ROOT, relPath), 'utf8')
+        .split('\n')
+        .filter((l) => BLOCKLIST_CLAIM.test(l));
+      assert.ok(
+        claims.length > 0,
+        `${relPath} no longer mentions the removed list — this control's premise ` +
+          'changed. Update it deliberately; do not delete the assertion.',
+      );
+      for (const line of claims) {
+        assert.ok(
+          REMOVAL_MARKER.test(line),
+          `${relPath} mentions the removed list with no removal marker, so the ` +
+            `claim scan flags it: ${line.trim().slice(0, 140)}`,
+        );
+      }
+    }
+  });
 });
