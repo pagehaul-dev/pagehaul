@@ -105,7 +105,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **WAF detection**                 | Detects Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5 BIG-IP, Sucuri, Barracuda. Informational, no false-positive escalation. |
 | 🆕 **Quality scoring**               | Content quality score 0–100, SPA detection, login wall detection, CAPTCHA/Turnstile detection. (Verified by `src/tests/quality.test.mjs`)      |
 | 🆕 **Doctor diagnostics**            | `pagehaul doctor` — checks Chromium, dependencies, environment health.                                                                         |
-| 🆕 **Ad-blocklist**                  | 16k domains (Peter Lowe + Dan Pollock). O(depth) suffix matching. Disable: `PAGEHAUL_AD_BLOCK_DISABLE=1`.                                      |
+| **Optional ad-blocklist**           | Off by default — pagehaul ships no domain list. Point `PAGEHAUL_BLOCKLIST_FILE` at your own hosts file to enable O(depth) suffix matching.  |
 | 🆕 **Turnstile solving**             | `--solve-cf` — automatically solves Cloudflare Turnstile challenges on browser-tier pages.                                                     |
 | 🆕 **Robots.txt compliance**         | Opt-in via `--check-robots`. Sitemap discovery via `map` subcommand. Rules applied per RFC 9309 group semantics (`tests/regression/robots-groups.test.mjs`). |
 | 🆕 **HTTP caching**                  | Conditional revalidation via ETag and Last-Modified headers. Reduces bandwidth and respects server cache policies.                             |
@@ -157,7 +157,7 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 - **Runs anywhere.** $5 VPS, laptop, Android/Termux. 2.7GB RAM minimum — scrape from the device in your pocket.
 - **MCP built in.** One config line — no Docker, no extra server. An MCP server for Claude Code and Cursor that feeds clean web content to any AI agent.
 - **Security first.** SSRF-safe URL fetching for untrusted input — per-hop redirect validation, private IP blocking, built for AI agents from day one.
-- **Clean output by default.** Markdown, HTML, JSON, or citation format. 16k domain ad-blocklist. Readability extraction — token-efficient output your LLM can actually use.
+- **Clean output by default.** Markdown, HTML, JSON, or citation format. Readability extraction — token-efficient output your LLM can actually use.
 
 Built as a self-hosted web scraper for AI agents, privacy-sensitive scraping, and resource-constrained environments. Your data never leaves your device.
 
@@ -297,10 +297,10 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 | **Idle RAM**             | ~70-120MB                                                               |
 | **Minimum RAM**          | 2.7GB (including OS)                                                    |
 | **Tests**                | ~1,472                                                                  |
-| **Token savings**        | 58-71% vs raw HTML, median ~65% (citation + Readability + ad-blocklist) |
+| **Token savings**        | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) |
 | **License**              | MIT                                                                     |
 
-> **Token-efficient web scraping for LLMs:** Citation format (`text⟨n⟩` with deduplicated references) and Readability extraction reduce token count by 58-71% (median ~65%) compared to raw HTML scraping. See [docs/ARCHITECTURE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ARCHITECTURE.md) for extraction pipeline details.
+> **Token-efficient web scraping for LLMs:** Citation format (`text⟨n⟩` with deduplicated references) and Readability extraction reduce token count by 65-82% (median 73%) compared to raw HTML scraping. Measured across a 5-page corpus (1.61M chars of raw HTML: two Wikipedia articles, MDN, Node.js and Python docs) with ad-blocking off, which is the default. Tokens estimated at chars ÷ 4; the corpus and exact reproduction commands are in [benchmark/corpus/README.md](benchmark/corpus/README.md). See [docs/ARCHITECTURE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ARCHITECTURE.md) for extraction pipeline details.
 
 ---
 
