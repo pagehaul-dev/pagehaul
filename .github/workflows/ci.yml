@@ -17,6 +17,10 @@ permissions:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
+    # Ceiling, not a target. The matrix runs 5 legs; each runs the full suite with
+    # coverage thresholds, and the browser-tier tests dominate. Without a bound a
+    # hung runner holds the concurrency group open until GitHub's 6h job cap.
+    timeout-minutes: 45
     strategy:
       matrix:
         # Node 22 (maintenance LTS) + 24 (Current) + 25: engines requires >=22.12.0
@@ -41,7 +45,13 @@ jobs:
         with:
           fail-on-severity: moderate
       - name: Shell script lint
-        if: runner.os != 'Windows'
+        # why `== 'Linux'` and not `!= 'Windows'`: the macOS runner image ships no
+        # shellcheck, so this step exited 127 on every macOS leg. Narrowing to Linux
+        # loses no coverage — ubuntu-latest is in the matrix three times (node 22/24/25),
+        # so the same check still runs on every push and PR. Left as-is deliberately:
+        # the `bash -n` syntax check below and the redactUrl grep both keep the wider
+        # `!= 'Windows'` gate, because macOS has bash and BSD grep and both work there.
+        if: runner.os == 'Linux'
         run: shellcheck -S warning scripts/*.sh
       - name: Shell syntax check
         if: runner.os != 'Windows'
@@ -80,8 +90,14 @@ jobs:
 
   secret-scan:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          # why: gitleaks scans COMMIT HISTORY, not just the working tree. The
+          # default shallow checkout hands it a single commit, so a secret that was
+          # committed and later removed passed this gate. Requires the full clone.
+          fetch-depth: 0
       - name: Secret scanning
         uses: gitleaks/gitleaks-action@dcedce43c6f43de0b836d1fe38946645c9c638dc
         env:
@@ -96,6 +112,8 @@ jobs:
 
   container:
     runs-on: ubuntu-24.04
+    # Two podman builds plus two Trivy CVE scans; the scans dominate.
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - name: Build lite image
@@ -121,6 +139,8 @@ jobs:
 
   codeql:
     runs-on: ubuntu-latest
+    # autobuild on a large JS tree plus analysis upload.
+    timeout-minutes: 30
     permissions:
       contents: read
       security-events: write
