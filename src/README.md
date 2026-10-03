@@ -5,7 +5,7 @@
   <img src="assets/cover/pagehaul-readme-cover.png" alt="pagehaul — lightweight web scraper CLI" width="600" loading="lazy">
 </p>
 
-**8 dependencies. 2.7GB. ~1,472 tests. One scraper.**
+**8 dependencies. 2.7GB. ~1,889 tests. One scraper.**
 
 Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys, no Docker. pagehaul is a lightweight web scraping CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
 
@@ -125,7 +125,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **Watch mode**                    | Single-shot content change detection with hash-based diff. CLI loop, HTTP `/watch`, MCP `watch` tool.                                         |
 | 🆕 **Streaming JSONL**               | Crawl outputs newline-delimited JSON for streaming consumers — no wait for full completion.                                                    |
 | 🆕 **Docker images**                 | Lite (~80MB, HTTP-only) and full (~450MB, with Chromium) container images. Podman Compose support.                                            |
-| 🆕 **CDP connection**                | Connect to existing Chrome/Chromium via `--cdp-url` for remote debugging or pre-authenticated sessions.                                       |
+| 🆕 **CDP connection**                | Connect to existing Chrome/Chromium via `--cdp-endpoint` for remote debugging or pre-authenticated sessions.                                   |
 | 🆕 **DNS-over-HTTPS**                | `PAGEHAUL_DNS_OVER_HTTPS=1` — resolves via Cloudflare DoH to prevent DNS manipulation attacks.                                                |
 | 🆕 **Bulk scrape**                   | `bulk_scrape` MCP tool and `--batch` CLI flag — scrape up to 5 URLs with sequential processing and per-URL error isolation.                   |
 | 🆕 **Pause/resume**                  | SIGINT saves checkpoint; `--checkpoint` resumes from saved state. Works across CLI restarts.                                                   |
@@ -203,7 +203,7 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 | **Watch mode**           | ✅ Single-shot change detection + CLI loop                                                       | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **Streaming JSONL**      | ✅ Crawl output streams as newline-delimited JSON                                                | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **Docker images**        | ✅ Lite (~80MB) + Full (~450MB)                                                                  | ✅                                 | ✅                                                | ❌                                               | ❌                                   |
-| **CDP connection**       | ✅ `--cdp-url` to existing Chrome                                                                | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
+| **CDP connection**       | ✅ `--cdp-endpoint` to existing Chrome                                                            | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **DNS-over-HTTPS**       | ✅ `PAGEHAUL_DNS_OVER_HTTPS=1` via Cloudflare                                                    | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **Bulk scrape**          | ✅ `bulk_scrape` MCP tool, up to 5 URLs                                                          | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 

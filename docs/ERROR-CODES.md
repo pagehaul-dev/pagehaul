@@ -30,7 +30,7 @@
 | `BROWSER_POOL_EXHAUSTED` | Yes | Install Chromium: `npx patchright install chromium` |
 | `BROWSER_POOL_RESTART_FAILED` | Yes | Check available memory (2.7GB min) and try again |
 | `BROWSER_POOL_CRASHED` | Yes | Browser crashed — memory may be exhausted. Try `--tier=light` for HTTP-only mode |
-| `ROBOTS_BODY_TOO_LARGE` | No | Robots.txt too large — site may be misconfigured. Try `--no-robots` |
+| `ROBOTS_BODY_TOO_LARGE` | No | Robots.txt too large — site may be misconfigured. Drop `--check-robots` to skip it |
 | `PROXY_UNKNOWN_STRATEGY` | No | Use round-robin, random, weighted, or adaptive |
 | `BROWSER_NOT_FOUND` | No | Install Chromium: `npx patchright install chromium`. Use `--tier=light` for no-browser mode |
 | `CRAWL_TIER_HINT_FAILED` | Yes | Tier hint fetch failed — using default tier. Check network connection |
@@ -74,8 +74,8 @@
 ## Retry Strategy for AI Agents
 
 1. **Check `code` first** — not all errors are retriable
-2. **Transient codes** (`NETWORK_ERROR`, `DNS_LOOKUP_FAILED`, `TIMEOUT_ERROR`, `BROWSER_TIMEOUT`, `BROWSER_CRASH`) → safe to retry with the same or a different tier
-3. **Input-error codes** (`INVALID_URL`, `INVALID_TIER`, `INVALID_FORMAT`, `INVALID_SPEC`, `SSRF_BLOCKED`) → fix the input before retrying
+2. **Transient codes** (`DNS_LOOKUP_FAILED`, `TIMEOUT_ERROR`, `BROWSER_TIMEOUT`, `BROWSER_CRASH`) → safe to retry with the same or a different tier
+3. **Input-error codes** (`INVALID_URL`, `INVALID_TIER`, `FORMAT_INVALID`, `SSRF_BLOCKED`) → fix the input before retrying
 4. **`BROWSER_TIMEOUT`/`BROWSER_CRASH`** → retry with HTTP tier (ultralight/light)
 5. **`WAF_BLOCKED`** → try a higher tier or different proxy
 6. **`TIER_EXCEEDED`** → all tiers failed, page may be inaccessible

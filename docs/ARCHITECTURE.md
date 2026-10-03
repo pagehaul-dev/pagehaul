@@ -82,7 +82,7 @@ src/
 │   ├── robots.mjs          Robots.txt: fetchRobotsTxt, isAllowed (~235 lines)
 │   ├── proxy.mjs           Proxy rotation: loadProxyList, createRotator (~258 lines)
 │   ├── ua.mjs              User-Agent rotation: 33 real browser UAs (~96 lines)
-│   ├── ad-blocklist.mjs    Ad/tracker blocking: 16k domains, O(depth) suffix matching (~39 lines)
+│   ├── ad-blocklist.mjs    Ad/tracker blocking: matches a user-supplied hosts file, O(depth) suffix matching (~109 lines)
 │   ├── waf.mjs             WAF detection: 9 vendors (~95 lines)
 │   ├── captcha.mjs         CAPTCHA detection: reCAPTCHA, hCaptcha, Turnstile (~44 lines)
 │   ├── turnstile.mjs       Cloudflare Turnstile solver (~244 lines)
@@ -102,7 +102,7 @@ src/
 │   ├── version.mjs         VERSION constant (~2 lines)
 │   ├── index.mjs           Public API re-exports (~45 lines)
 │   └── index.d.ts          TypeScript type declarations (~392 lines)
-├── tests/                  ~1,380 tests across unit, regression, adversarial, integration, security, compat, edge-cases, performance, reliability, E2E (+6 E2E with PAGEHAUL_E2E=1)
+├── tests/                  ~1,889 tests across unit, regression, adversarial, integration, security, compat, edge-cases, performance, reliability, E2E (+6 E2E with PAGEHAUL_E2E=1)
 └── package.json
 ```
 
