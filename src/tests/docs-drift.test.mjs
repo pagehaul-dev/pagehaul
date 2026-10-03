@@ -263,6 +263,23 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
   const BLOCKLIST_CLAIM = /\b16[,.]?000\b|\b16k\b/i;
   const REMOVAL_MARKER = /\b(removed|deleted|no longer|ships no|no bundled|not shipped)\b/i;
 
+  // Clause scope, not line scope. A whole-LINE marker check fails OPEN on a line
+  // that both explains the removal and keeps asserting the list — mutation-proven
+  // 2026-10-03: planting `pagehaul has a 16k-domain blocklist; it was removed
+  // last month and still blocks 16k domains.` into a tracked doc stayed GREEN,
+  // because the marker and the stale claim shared a line.
+  //
+  // The marker exempts the CLAIM IT SITS WITH, so the unit is the clause: every
+  // clause carrying a claim must carry its own marker. Note the direction — an
+  // "any clause has both" rule does NOT work, because the planted line carries a
+  // claim in BOTH clauses and the marked second clause would exempt the unmarked
+  // first. Boundaries are sentence terminators, the em dash, and the pipe that
+  // separates markdown table cells (the shape a stale CONTRIBUTING row takes).
+  const claimClauses = (line) => line.split(/(?<=[.;!?])\s+|\s+—\s+|\|/);
+  const advertisesList = (line) =>
+    BLOCKLIST_CLAIM.test(line) &&
+    claimClauses(line).some((c) => BLOCKLIST_CLAIM.test(c) && !REMOVAL_MARKER.test(c));
+
   it('no live doc still claims pagehaul ships a bundled domain list', () => {
     // why: Task 26 deleted the vendored 16k-domain blocklist — it carried no
     // author, URL or licence. FU-35-1 was filed naming THREE sites that still
@@ -279,7 +296,7 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
       readFileSync(join(REPO_ROOT, relPath), 'utf8')
         .split('\n')
         .forEach((line, i) => {
-          if (BLOCKLIST_CLAIM.test(line) && !REMOVAL_MARKER.test(line)) {
+          if (advertisesList(line)) {
             offenders.push(`${relPath}:${i + 1}: ${line.trim().slice(0, 140)}`);
           }
         });
@@ -313,9 +330,12 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
           'changed. Update it deliberately; do not delete the assertion.',
       );
       for (const line of claims) {
+        // Same predicate the scan uses, so this is a control of THAT scan. A
+        // control that re-implemented the rule would drift from it silently and
+        // keep passing while the scan it guards changed underneath.
         assert.ok(
-          REMOVAL_MARKER.test(line),
-          `${relPath} mentions the removed list with no removal marker, so the ` +
+          !advertisesList(line),
+          `${relPath} mentions the removed list as a live capability, so the ` +
             `claim scan flags it: ${line.trim().slice(0, 140)}`,
         );
       }
