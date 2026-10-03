@@ -6,7 +6,8 @@
 // gate in fetchRaw changes no existing test's outcome — which is exactly why it
 // needs its own pin. A security gate with no test that can fail is a comment.
 //
-// Mock-free (this box runs Node 24.16 — hasMockModule is false): 127.0.0.1 is
+// Mock-free (deliberately so, not because mock.module is unavailable — it IS
+// available under the sanctioned runner): 127.0.0.1 is
 // blocked by isBlocked() with no DNS lookup and no socket, so both branches
 // below run with no network at all.
 

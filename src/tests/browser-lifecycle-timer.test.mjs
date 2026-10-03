@@ -6,9 +6,10 @@
 // ref'd timer holds the event loop open, so the process could not exit until it
 // fired: every CLI scrape paid the full timeoutMs after its last browser died.
 //
-// This box runs Node 24.16, where mock.module is unavailable (hasMockModule is
-// false), so these tests are mock-free: they drive forceKillChromium with a fake
-// browser object and read the process's own timer table.
+// These tests are mock-free by design: they drive forceKillChromium with a fake
+// browser object and read the process's own timer table. (mock.module IS available
+// under the sanctioned runner — the mock-free choice here is about avoiding a
+// module mock for a plain function call, not a capability limit.)
 
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';

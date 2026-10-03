@@ -3,14 +3,20 @@
  * Scrape dispatch tests — covers runScrape, runBatch, runCrawl, runExtract.
  * Separate file because scrape.test.mjs has static import of ssrf.mjs (breaks mock.module).
  *
- * GAP: every test below is gated on `hasMockModule`, so on Node <24.17 (this box runs
- * 24.16) the bodies never execute — they are registered but vacuous. The runBatch cases
- * assert a no-throw contract only; they previously carried `assert.ok(true)` placeholders
- * that could never fail while the test names promised behavioral verification. Writing
- * real assertions here is blocked until a Node with `mock.module` can run them: an
- * assertion nobody can execute is unverified code, which is worse than an honest
- * no-throw test. Upgrade path: on Node >=24.17, assert against `mock.fn` `.mock.calls`
- * (e.g. that the loopback URL in the SSRF case never reached the fetch layer).
+ * why these run: every test below is gated on `hasMockModule`, which is true under the
+ * sanctioned runner (`node scripts/test-runner.mjs` passes --experimental-test-module-mocks
+ * on Node >=24.17; this box runs v25.0.0). Measured 2026-10-03: 27 tests, 27 pass, 0 skipped.
+ *
+ * CORRECTED 2026-10-03. This header previously claimed the bodies "never execute — they are
+ * registered but vacuous", that the box runs Node 24.16, and that writing real assertions
+ * was "blocked until a Node with `mock.module` can run them". All three were false, and the
+ * error had a real cost: the three runBatch cases carried EMPTY bodies with no `assert` call
+ * at all, so they passed unconditionally while their names promised behavioral verification.
+ * An empty body is not a no-throw contract — it passes even if the batch loop aborts on the
+ * first failure, which is the opposite of what "handles rejected results" claims.
+ *
+ * All three now assert against `mock.fn().mock.calls`. Each was mutation-proven: a stubbed
+ * call list makes it RED, so none is decorative.
  */
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
@@ -319,7 +325,16 @@ describe('runBatch', () => {
     try {
       await runBatch(tmpFile, { tier: 'light', format: 'markdown' });
       // runBatch writes to stdout via process.stdout.write; the contract is
-      // that it completes without throwing.
+      // that it completes without throwing AND that it actually visited every
+      // line of the file. Asserting the call count is what makes this a
+      // behavioral test rather than a no-throw placeholder — see the `why:`
+      // on the describe block above for why that distinction matters.
+      const fetched = _mockFetchLight.mock.calls.map((c) => c.arguments[0]);
+      assert.ok(
+        fetched.some((u) => u.includes('example.com')) &&
+          fetched.some((u) => u.includes('example.org')),
+        `runBatch did not fetch both file URLs; saw: ${JSON.stringify(fetched)}`,
+      );
     } finally {
       try {
         fs.unlinkSync(tmpFile);
@@ -339,6 +354,18 @@ describe('runBatch', () => {
     fs.writeFileSync(tmpFile, 'https://example.com\nhttp://127.0.0.1/admin\n');
     try {
       await runBatch(tmpFile, { tier: 'light', format: 'markdown' });
+      // why assert both directions: a batch loop that ignored the SSRF result
+      // entirely would also complete without throwing. The regression this
+      // pins is the loopback URL reaching the fetch layer.
+      const blocked = _mockValidateUrl.mock.calls.filter((c) =>
+        String(c.arguments[0]).includes('127.0.0.1'),
+      );
+      assert.equal(blocked.length > 0, true, 'SSRF-blocked URL was never validated');
+      const fetched = _mockFetchLight.mock.calls.map((c) => String(c.arguments[0]));
+      assert.ok(
+        !fetched.some((u) => u.includes('127.0.0.1')),
+        `SSRF-blocked URL reached the fetch layer: ${JSON.stringify(fetched)}`,
+      );
     } finally {
       try {
         fs.unlinkSync(tmpFile);
@@ -366,6 +393,11 @@ describe('runBatch', () => {
     fs.writeFileSync(tmpFile, 'https://example.com\nhttps://fail.example.com\n');
     try {
       await runBatch(tmpFile, { tier: 'light', format: 'markdown' });
+      // why this needs an assertion: "handles rejected results" is a claim
+      // about batch CONTINUING past one failure. An empty body passes even if
+      // the loop aborts on the first throw, which is the opposite contract.
+      // The second URL must still have been attempted.
+      assert.equal(callIdx, 2, `expected both URLs attempted, saw ${callIdx} fetch call(s)`);
     } finally {
       try {
         fs.unlinkSync(tmpFile);

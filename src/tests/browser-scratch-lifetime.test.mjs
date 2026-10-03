@@ -7,7 +7,8 @@
 // site would leave the sibling kill paths (TTL sweep, page-count cap, duplicate retire,
 // closeWarmPool) reaping nothing, so the family is looped below.
 // Mock-free: exercises the real forceKillChromium against real temp dirs on a fake browser
-// object — no Chromium launch, no mock.module (Node 24.16 has none).
+// object — no Chromium launch, no mock.module (mock-free by design; mock.module
+// IS available under the sanctioned runner).
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';

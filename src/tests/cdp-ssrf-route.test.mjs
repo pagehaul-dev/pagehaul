@@ -3,8 +3,9 @@
 // from browser.mjs, which has NO default export, so browserModule was undefined and
 // browserModule._setupSsrfRoute(ctx) threw TypeError on the SSRF-route line for any
 // CDP connection with ≥1 existing context — the security feature crashed instead of
-// applying. Source-text asserts are the mock-free surrogate on this Node (24.16, no
-// mock.module): they pin the import shape the route behavior depends on.
+// applying. Source-text asserts are the mock-free surrogate chosen for this file
+// (deliberately, not because mock.module is unavailable — it IS available under
+// the sanctioned runner): they pin the import shape the route behavior depends on.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';

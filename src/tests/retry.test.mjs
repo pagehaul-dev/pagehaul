@@ -190,8 +190,8 @@ describe('rateLimit', () => {
   // a limiter that wrongly sleeps loses the race and fails with a named value; a
   // correct one wins no matter how long the process was parked.
   //
-  // `t.mock.timers` is deliberately unused — overriding `t.mock.timers.setTimeout` is a
-  // no-op on Node 24.16 (verified: the promise never resolves and the test hangs).
+  // `t.mock.timers` is deliberately unused — verified on Node v25.0.0: `t.mock.timers.setTimeout`
+  // is not a function at all (TypeError), so any use of it would throw rather than stub.
   const SENTINEL = Symbol('limiter-slept');
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const raceSentinel = (call, ms) =>
@@ -222,8 +222,8 @@ describe('rateLimit', () => {
   // why: race against a sentinel timer instead of measuring. A limiter that wrongly sleeps
   // loses the race and the assertion fails with a named value; a correctly-fast limiter
   // wins regardless of how long the process was descheduled. `t.mock.timers` is NOT used:
-  // overriding `t.mock.timers.setTimeout` is a no-op on Node 24.16 (verified — the promise
-  // never resolves and the test hangs).
+  // `t.mock.timers.setTimeout` is not a function on Node v25.0.0 (verified — TypeError), so
+  // the race sentinel below is the only portable option.
   it('calls spaced >1500ms apart return immediately', async () => {
     const SENTINEL = Symbol('limiter-slept');
     const sleep = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -2,7 +2,8 @@
 // Family pin: TLS profile selection in strategy-advisor — loops sibling code paths.
 // why: getStrategy() selects profile via workingProfile → weighted profileWins → random.
 // A fix to one path must pin all or sibling silently drifts.
-// Mock-free: exercises real selection logic, no mock.module needed (Node 24.16).
+// Mock-free: exercises real selection logic, no mock.module needed (a deliberate
+// choice — mock.module IS available under the sanctioned runner).
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { writeFileSync, unlinkSync } from 'node:fs';
