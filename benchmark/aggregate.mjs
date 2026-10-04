@@ -87,12 +87,6 @@ function mean(arr) {
   return arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0;
 }
 
-function _mad(arr) {
-  const med = median(arr);
-  const deviations = arr.map((x) => Math.abs(x - med));
-  return median(deviations);
-}
-
 function ci95(arr) {
   // 95% CI using t-distribution approximation for small n
   if (arr.length < 2) return 0;
@@ -424,7 +418,6 @@ function timingProfiles(phase1) {
 
     const tool = r.tool;
     const net = r.network_type || "live";
-    const key = `${tool}|${net}`;
     if (!profiles[tool][net]) profiles[tool][net] = [];
     profiles[tool][net].push(r.timing.median_ms);
   }
@@ -787,7 +780,7 @@ function featureMatrix() {
 
 // ─── CVE verification ─────────────────────────────────────────────────────
 
-function cveVerification(results) {
+function cveVerification(_results) {
   // From Task 2: curl_cffi 0.16.2 installed, CVE-2026-33752 fixed in >= 0.15.0
   // Competitor C pins: "curl_cffi>=0.8.58b17,<1.0.0"
   // Installed: 0.16.2
@@ -1122,55 +1115,6 @@ function exportCveCsv(cve) {
   ];
 
   writeCsv(resolve(RESULTS_DIR, "aggregate_cve.csv"), headers, rows);
-}
-
-function exportCrossNodeStatsCsv(crossNodeStats) {
-  const rows = [];
-  for (const [tool, tiers] of Object.entries(crossNodeStats)) {
-    for (const [tier, urls] of Object.entries(tiers)) {
-      for (const [urlKey, stats] of Object.entries(urls)) {
-        const urlIdx = urlKey.replace("url_", "");
-        rows.push({
-          tool,
-          tier,
-          url_index: urlIdx,
-          nodes: stats.nodes,
-          median_ms: stats.median_ms.join(";"),
-          crossNodeMedian: stats.crossNodeMedian,
-          crossNodeMean: stats.crossNodeMean,
-          crossNodeCI95: stats.crossNodeCI95,
-          crossNodeCV: stats.crossNodeCV,
-          outlierNodes: stats.outlierNodes.join(";"),
-        });
-      }
-    }
-  }
-
-  if (rows.length === 0) {
-    console.log(
-      "  CSV: aggregate_cross_node_stats.csv (0 rows - no cross-node data)",
-    );
-    return;
-  }
-
-  const headers = [
-    "tool",
-    "tier",
-    "url_index",
-    "nodes",
-    "median_ms",
-    "crossNodeMedian",
-    "crossNodeMean",
-    "crossNodeCI95",
-    "crossNodeCV",
-    "outlierNodes",
-  ];
-
-  writeCsv(
-    resolve(RESULTS_DIR, "aggregate_cross_node_stats.csv"),
-    headers,
-    rows,
-  );
 }
 
 // ─── Gap Matrix ─────────────────────────────────────────────────────────────

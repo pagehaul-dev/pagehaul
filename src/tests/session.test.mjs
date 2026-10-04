@@ -23,7 +23,6 @@ import {
   isSessionActive,
   _listRemainingSessions,
   _dirSize,
-  _ensureParentDirs,
   sweepSessions,
   listSessions,
 } from '../lib/session.mjs';
@@ -406,7 +405,7 @@ describe('sweepSessions', () => {
     fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'f.txt'), '{}');
 
-    const r = sweepSessions({ dir: sweepDir });
+    sweepSessions({ dir: sweepDir });
     assert.ok(fs.existsSync(dir), 'fresh dir should remain');
   });
 
@@ -418,7 +417,7 @@ describe('sweepSessions', () => {
     markSessionActive('active-expired');
 
     try {
-      const r = sweepSessions({ dir: sweepDir });
+      sweepSessions({ dir: sweepDir });
       // M1: active sessions are skipped by TTL — aligns with markSessionActive contract
       assert.ok(fs.existsSync(dir), 'active expired dir should NOT be removed by TTL');
     } finally {

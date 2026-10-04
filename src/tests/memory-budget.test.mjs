@@ -9,7 +9,7 @@ import { createMockServer } from './helpers/mock-server.mjs';
 process.env.NODE_ENV = 'test';
 process.env.PAGEHAUL_SSRF_BYPASS = '1';
 
-const { fetchLight, fetchUltraLight, fetchRaw } = await import('../lib/fetch.mjs');
+const { fetchLight } = await import('../lib/fetch.mjs');
 const { canAdmitBrowser, closeWarmPool } = await import('../lib/browser.mjs');
 
 let mock;

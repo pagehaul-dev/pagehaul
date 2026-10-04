@@ -28,11 +28,6 @@ const HTML_WITH_TAGS = `
 <p>safe content</p>
 </body></html>`;
 
-const HTML_WITH_TABLE = `
-<html><body>
-<table><tr><th>Name</th><th>Value</th></tr><tr><td>A</td><td>1</td></tr></table>
-</body></html>`;
-
 describe('Output Format Compat', () => {
   // --- JSON output ---
 

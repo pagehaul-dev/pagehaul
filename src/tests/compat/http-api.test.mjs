@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { describe, it, mock } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   SSRF_BLOCKED,

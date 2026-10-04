@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: MIT
-import { describe, it, beforeEach, afterEach } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import * as os from 'node:os';
 
 // ─── Test helpers ─────────────────────────────────────────────────────────────
 
@@ -177,8 +176,6 @@ describe('integration: per-domain throttling', () => {
 // ─── Session creation and listing ─────────────────────────────────────────────
 
 describe('integration: session directory operations', () => {
-  const testSessionDir = path.join(os.homedir(), '.pagehaul', 'sessions');
-
   it('creates session dir with 0o700 permissions', async () => {
     const { getSessionDir, clearSession } = await import('../lib/session.mjs');
     const name = `integ-test-${Date.now()}`;

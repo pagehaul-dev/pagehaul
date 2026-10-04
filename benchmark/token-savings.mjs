@@ -49,7 +49,7 @@ if (urlArgs.length === 0 && htmlArgs.length === 0) {
 async function fetchRaw(url) {
   try {
     return await fetchLight(url, { noRotateUA: true, timeout: 20000 });
-  } catch (err) {
+  } catch {
     // why: light crashes on HTTPS in some environments (undici assert) — ultralight is the fallback
     return fetchUltraLight(url, { noRotateUA: true, timeout: 20000 });
   }
