@@ -4,6 +4,14 @@ import assert from 'node:assert/strict';
 import { withRetry, createRateLimiter } from '../lib/retry.mjs';
 import { PagehaulError, BROWSER_TIMEOUT, SSRF_BLOCKED, FETCH_FAILED } from '../lib/errors.mjs';
 
+// why this constant, and why it lives here (the family's canonical measurement): a
+// setTimeout can fire fractionally EARLY against a monotonic clock. Measured 2026-10-04
+// over 1500 sleeps (5 intervals x 300 iterations): worst -0.74ms, consistent at every
+// interval. 5ms clears that by ~6.8x while still demanding a real sleep — a "returned
+// immediately" bug measures ~0-5ms and fails against it. Every minimum-wait pin in this
+// family asserts `interval - EARLY_FIRE_SLACK_MS`, never a fraction of the interval.
+const EARLY_FIRE_SLACK_MS = 5;
+
 describe('withRetry', () => {
   it('returns result on first success (0 retries)', async () => {
     const fn = mock.fn(async () => 'ok');
@@ -248,12 +256,31 @@ describe('rateLimit', () => {
   // test above would pass vacuously if `limiter()` never slept at all. The '~1500ms' test
   // covers the shipped interval; this covers the injected one.
   it('still sleeps when the window has NOT elapsed (injected interval)', async () => {
-    const limiter = createRateLimiter({ intervalMs: 200 });
-    await limiter();
-    const start = Date.now();
-    await limiter();
-    // ponytail: 150ms floor vs a 200ms interval — the gap absorbs scheduling jitter;
-    // a much lower bound would flake under load the same way the old <1000ms pin did.
-    assert.ok(Date.now() - start >= 150, 'a rapid second call must wait out the interval');
+    const INTERVAL_MS = 200;
+    // why performance.now() and not Date.now(): Date.now() is not monotonic, and on this
+    // box (WSL2) it STEPS across an awaited timer. Measured 2026-10-04 with a pure-stdlib
+    // control — 120 x `setTimeout(200)`, no pagehaul code in the loop: 8 jumps, min
+    // -10066ms / max +10467ms, one of them stepping BACKWARD by a full 10s. A backward step
+    // makes `elapsed` negative, so a MINIMUM-wait assertion fails on the clock rather than
+    // on the behaviour. The same 120 iterations under performance.now() gave 0 jumps
+    // (min 199.6 / max 217.4); process.hrtime.bigint() gave 0 as well.
+    const limiter = createRateLimiter({ intervalMs: INTERVAL_MS });
+    // why `start` is taken BEFORE the first call: that call is what sets nextAllowedTime =
+    // now + INTERVAL_MS, so measuring from here puts the structural FLOOR at the full
+    // interval — a stall between the two calls is absorbed by the limiter's own arithmetic
+    // rather than subtracted from the result. Captured after the first call (as this pin
+    // did), the measurement was `interval - drift`, which is why the old `>= 150` floor went
+    // red at 50ms of stall: the pin could no longer tell a stalled limiter from a working one.
+    // Proven at 7 stall levels (0/25/50/75/100/250/600ms) — placed-start stays >=200 every
+    // time, while the old placement returned 200/175/149/126/101/0/0 and failed from 50ms on.
+    const start = performance.now();
+    await limiter(); // opens the window
+    await limiter(); // must wait it out
+    const elapsed = performance.now() - start;
+    assert.ok(
+      elapsed >= INTERVAL_MS - EARLY_FIRE_SLACK_MS,
+      `a rapid second call must wait out the interval — got ${elapsed.toFixed(1)}ms, ` +
+        `want >= ${INTERVAL_MS - EARLY_FIRE_SLACK_MS}ms`,
+    );
   });
 });

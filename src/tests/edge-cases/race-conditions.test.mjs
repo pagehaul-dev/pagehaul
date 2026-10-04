@@ -51,16 +51,24 @@ describe('RACE-003: rate limiter enforces delay', () => {
     });
 
     await limiter.throttle('http://example.com/a');
-    const t1 = Date.now();
+    // why performance.now(): Date.now() is not monotonic and steps ±10s on this box across an
+    // awaited timer; a backward step makes `gap` negative. Measured; see tests/retry.test.mjs.
+    const t1 = performance.now();
     limiter.release();
 
     await limiter.throttle('http://example.com/b');
-    const t2 = Date.now();
+    const t2 = performance.now();
     limiter.release();
 
     const gap = t2 - t1;
-    // ponytail: allow generous tolerance for CI timing jitter
-    assert.ok(gap >= 80, `Same-domain gap should be ~${delay}ms, got ${gap}ms`);
+    // why the full interval, not 80% of it: the old `>= 80` bound sat inside the margin it was
+    // supposed to police, so a limiter enforcing only 85% of its configured delay passed.
+    // Measured 2026-10-04: the real code path delivers exactly 100ms for sameDomainDelay:100,
+    // so asserting the interval is safe. 5ms is early-fire slack (worst -0.74ms / 1500 sleeps).
+    assert.ok(
+      gap >= delay - 5,
+      `Same-domain gap should be >= ${delay - 5}ms, got ${gap.toFixed(1)}ms`,
+    );
   });
 
   it('different domains pass through quickly', async () => {
@@ -73,12 +81,12 @@ describe('RACE-003: rate limiter enforces delay', () => {
     await limiter.throttle('http://domain-a.com/page');
     limiter.release();
 
-    const start = Date.now();
+    const start = performance.now();
     await limiter.throttle('http://domain-b.com/page');
-    const elapsed = Date.now() - start;
+    const elapsed = performance.now() - start;
     limiter.release();
 
-    assert.ok(elapsed < 100, `Cross-domain should be fast, got ${elapsed}ms`);
+    assert.ok(elapsed < 100, `Cross-domain should be fast, got ${elapsed.toFixed(1)}ms`);
   });
 });
 

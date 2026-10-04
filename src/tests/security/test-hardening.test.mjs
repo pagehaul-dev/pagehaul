@@ -111,19 +111,35 @@ describe('security hardening', () => {
   describe('request throttling', () => {
     it('skipThrottle resolves instantly', async () => {
       clearCookieJar();
-      const t1 = Date.now();
+      // why performance.now(): Date.now() is not monotonic and steps ±10s on this box across
+      // an awaited timer — a FORWARD step here pushes a fast path past the 50ms ceiling and
+      // fails the test on the clock. Measured; see tests/retry.test.mjs for the control arm.
+      const t1 = performance.now();
       await throttleRequest('test.com', true);
-      assert.ok(Date.now() - t1 < 50, 'skipThrottle should resolve in <50ms');
+      const elapsed = performance.now() - t1;
+      assert.ok(elapsed < 50, `skipThrottle should resolve in <50ms, got ${elapsed.toFixed(1)}ms`);
     });
 
+    // why 200 is a literal here and NOT imported from lib/fetch.mjs: THROTTLE_MIN_MS is
+    // module-private, and importing it would make the assertion track whatever the product
+    // constant becomes — a pin that follows the value it is meant to police. A hardcoded 200
+    // is the contract, and a change to the product constant must turn this RED on purpose.
     it('base delay is at least 200ms', async () => {
       clearCookieJar();
       // Seed the domain so _lastRequestTime is recent
+      // why `start` precedes BOTH calls: the first call is what seeds _lastRequestTime, so the
+      // second call's delay is measured from it. Captured after — as this pin did — the result
+      // was `THROTTLE_MIN_MS - drift`, and drift up to the threshold was invisible. Same defect
+      // as the limiter pin in tests/retry.test.mjs.
+      const start = performance.now();
       await throttleRequest('throttle-test.com');
-      // Second call immediately enforces THROTTLE_MIN_MS
-      const t2 = Date.now();
       await throttleRequest('throttle-test.com');
-      assert.ok(Date.now() - t2 >= 200, 'base delay should be >=200ms');
+      const elapsed = performance.now() - start;
+      // Measured 2026-10-04: the real code path delivers 458ms for this pair — throttleRequest
+      // enforces the window since the previous request STARTED, so the observed delay exceeds
+      // THROTTLE_MIN_MS comfortably and the full-interval bound is safe. 5ms is early-fire
+      // slack (worst -0.74ms across 1500 sleeps).
+      assert.ok(elapsed >= 200 - 5, `base delay should be >= 195ms, got ${elapsed.toFixed(1)}ms`);
     });
   });
 

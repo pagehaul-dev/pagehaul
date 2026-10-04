@@ -155,12 +155,15 @@ describe('ReDoS protection in robots.txt wildcard matching', () => {
     const maliciousPattern = '/*' + '*a'.repeat(20);
     const rules = { disallow: [maliciousPattern], allow: [], sitemap: null };
 
-    const start = Date.now();
+    // why performance.now() even though this call is synchronous: Date.now() is not monotonic,
+    // and this is a REGRESSION BOUND — a 10s forward step reads as catastrophic backtracking
+    // that never happened. Cheap to make immune. Measured; see tests/retry.test.mjs.
+    const start = performance.now();
     // This should complete in < 100ms with the fix; without it, would hang for 53s+
     const result = isAllowed('https://evil.com/some/path/page.html', rules);
-    const elapsed = Date.now() - start;
+    const elapsed = performance.now() - start;
 
-    assert.ok(elapsed < 100, `ReDoS took ${elapsed}ms — should be < 100ms`);
+    assert.ok(elapsed < 100, `ReDoS took ${elapsed.toFixed(1)}ms — should be < 100ms`);
     assert.equal(typeof result, 'boolean');
   });
 
