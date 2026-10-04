@@ -65,17 +65,24 @@ async function main() {
   const { parseArgs, printHelp, printSubcommandHelp, SUBCOMMANDS, DEPRECATED_FLAGS } =
     await import('./lib/args.mjs');
   const { VERSION } = await import('./lib/version.mjs');
-  const { log, setVerbosity } = await import('./lib/cli-utils.mjs');
+  const { log, setVerbosity, formatCliError } = await import('./lib/cli-utils.mjs');
   const { handleDoctor, handleConfig, handleCompletion, handleInit, handleBrowserInstall } =
     await import('./lib/admin-commands.mjs');
   const { _DISPATCH, buildScrapeOpts } = await import('./lib/cli-handlers.mjs');
 
   process.on('unhandledRejection', (err) => {
-    console.error('[fatal] unhandled rejection:', err);
+    // why formatCliError and not `err`: passing the Error OBJECT makes
+    // console.error print "Error: <message>", and a transport error's message
+    // embeds the request URL, query string and userinfo included. The
+    // source-scan pin missed both lines because it matches `, ident.message)`
+    // and neither passed `.message`. formatCliError's own docblock already
+    // claimed "scrape.mjs fatal" as one of its 4 call sites — that claim was
+    // false until now.
+    console.error('[fatal] unhandled rejection:', formatCliError(err));
     process.exitCode = 1;
   });
   process.on('uncaughtException', async (err) => {
-    console.error('[fatal] uncaught exception:', err);
+    console.error('[fatal] uncaught exception:', formatCliError(err));
     // ponytail: crash-fast — orphaned Chromium holds event loop, exitCode alone hangs
     try {
       const { closeWarmPool } = await import('./lib/browser.mjs');
