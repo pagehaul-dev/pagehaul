@@ -6,8 +6,6 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { validateUrl, assertUrlSafe, redactUrl, ssrfBlockedError } from '../lib/ssrf.mjs';
-import { PagehaulError, SSRF_BLOCKED, DNS_LOOKUP_FAILED } from '../lib/errors.mjs';
-
 describe('SSRF Edge Cases E5-E9: all blocked with proper contracts', () => {
   // E5: SSRF IPv4 loopback (127.0.0.1)
   it('E5: validateUrl blocks 127.0.0.1 (IPv4 loopback)', async () => {

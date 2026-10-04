@@ -8,7 +8,6 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { assessFinalOutput } from '../lib/engine.mjs';
-import { assessContentQuality } from '../lib/quality.mjs';
 
 const TIERS = ['ultralight', 'light', 'balanced', 'heavy', 'auto'];
 

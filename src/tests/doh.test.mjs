@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { describe, it, beforeEach, afterEach } from 'node:test';
+import { describe, it, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { resolveViaDoH, isDoHEnabled, DOH_ENDPOINTS } from '../lib/doh.mjs';
 

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { describe, it, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFile, readFile, rm, mkdir } from 'node:fs/promises';
+import { rm, mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
-import { WATCH_HASH_DIR, WATCH_INTERVAL_DEFAULT, computeDiff } from '../lib/watch.mjs';
+import { WATCH_INTERVAL_DEFAULT, computeDiff } from '../lib/watch.mjs';
 import { VALID_FORMATS } from '../lib/constants.mjs';
 
 describe('watch module', () => {

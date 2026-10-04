@@ -186,6 +186,7 @@ describe('crawl BFS engine', () => {
       delay: 1,
     });
     await assert.rejects(async () => {
+      // eslint-disable-next-line no-unused-vars -- for-await must bind; the value is discarded
       for await (const _r of gen) {
         /* drain generator */
       }
@@ -233,6 +234,7 @@ describe('crawl BFS engine', () => {
       maxPages: 2,
       delay: DELAY_MS,
     });
+    // eslint-disable-next-line no-unused-vars -- for-await must bind; the value is discarded
     for await (const _ of gen) {
       /* consume all */
     }

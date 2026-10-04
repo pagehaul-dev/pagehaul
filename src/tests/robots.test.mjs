@@ -15,7 +15,7 @@ describe('SSRF redirect validation in robots.mjs', () => {
 
   it('blocks redirect to 169.254.169.254 (SSRF) — returns empty', async () => {
     let callCount = 0;
-    globalThis.fetch = async (url, opts) => {
+    globalThis.fetch = async (_url, _opts) => {
       callCount++;
       if (callCount === 1) {
         // First call: redirect to cloud metadata endpoint
@@ -36,7 +36,7 @@ describe('SSRF redirect validation in robots.mjs', () => {
 
   it('follows valid redirect and returns content', async () => {
     let callCount = 0;
-    globalThis.fetch = async (url, opts) => {
+    globalThis.fetch = async (_url, _opts) => {
       callCount++;
       if (callCount === 1) {
         // First call: redirect to valid public URL
@@ -63,7 +63,7 @@ describe('SSRF redirect validation in robots.mjs', () => {
 
   it('throws on too many redirects (>10)', async () => {
     let callCount = 0;
-    globalThis.fetch = async (url, opts) => {
+    globalThis.fetch = async (_url, _opts) => {
       callCount++;
       // Always redirect to a new valid URL
       return {

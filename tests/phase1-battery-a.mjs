@@ -3,7 +3,6 @@
 // Run: PAGEHAUL_BIN=<installed> node tests/live-harness.mjs phase1 battery-a tests/phase1-battery-a.mjs
 // Oracle = content substrings per site (strong oracle, not char counts).
 // Tier matrix per site: auto, ultralight, light, balanced, heavy (sequential).
-const B = "scrape";
 const S = (name, url, tier, extra = [], expect = {}) => ({
   name,
   feature: "scrape",
