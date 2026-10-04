@@ -49,14 +49,6 @@ async function primePoolWithBrowser(engineName) {
   return browser;
 }
 
-// Helper: wait for pool to be empty
-async function waitForPoolEmpty() {
-  for (let i = 0; i < 50; i++) {
-    if (_getPoolSize() === 0) return;
-    await new Promise((r) => setTimeout(r, 100));
-  }
-}
-
 describe('T17: warm-pool liveness probe (newContext before handout)', () => {
   before(async () => {
     await _clearPool();
