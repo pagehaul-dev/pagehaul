@@ -41,12 +41,21 @@ import { formatCliError } from './lib/cli-utils.mjs';
 
 const log = createLogger({ module: 'serve' });
 
+// why `formatCliError(err)` interpolated, not `log.error('...', err)`: the logger's
+// second parameter is a CONTEXT OBJECT rendered with JSON.stringify, and
+// `Object.keys(new Error(...))` is empty — an Error passed there is silently dropped.
+// Measured 2026-10-04: `log.error('unhandled rejection', err)` prints exactly
+// `[serve] ERROR: unhandled rejection`, discarding the message, the PagehaulError
+// code, the suggestion, and the stack. A server crashing on an unhandled rejection
+// told the operator nothing. Interpolating through formatCliError both restores the
+// diagnostic and runs it past redactUrlsInText, so a transport error's embedded
+// request URL cannot leak into the crash log.
 process.on('unhandledRejection', (err) => {
-  log.error('unhandled rejection', err);
+  log.error(`unhandled rejection: ${formatCliError(err)}`);
   process.exitCode = 1;
 });
 process.on('uncaughtException', async (err) => {
-  log.error('uncaught exception', err);
+  log.error(`uncaught exception: ${formatCliError(err)}`);
   // ponytail: crash-fast on unrecoverable state — torn server is worse than a supervised restart
   try {
     const { closeWarmPool } = await import('./lib/browser.mjs');

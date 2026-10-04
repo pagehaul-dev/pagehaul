@@ -514,8 +514,18 @@ const _redact = (url) => {
 
 const _mcpError = (action, redacted, err) => {
   // SEC-AUDIT (CLI-4/MCP-5): sanitize err.message — attacker-controlled HTTP status
-  // reason-phrase can embed ANSI/OSC sequences that bypass the logger
-  console.error(`[mcp] ${action} failed (url: ${redacted}): ${sanitizeForLog(err.message)}`);
+  // reason-phrase can embed ANSI/OSC sequences that bypass the logger.
+  //
+  // why redactUrlsInText UNDER sanitizeForLog: sanitizeForLog strips ANSI and control
+  // chars but has never touched URLs, so a transport error's embedded request URL —
+  // query string and userinfo included — went to stderr verbatim. The two concerns
+  // are orthogonal, not competing: redact first, then strip the escape sequences a
+  // hostile page could ride in on the reason-phrase. The MCP RESPONSE below is built
+  // from `redacted`, not from err.message, so it was always clean; this is the stderr
+  // twin of the bulk.mjs fix in e437b18.
+  console.error(
+    `[mcp] ${action} failed (url: ${redacted}): ${sanitizeForLog(redactUrlsInText(err.message))}`,
+  );
   const code = err instanceof PagehaulError ? err.code : undefined;
   const codePrefix = code ? `${code}: ` : '';
   const safeMsg = `${codePrefix}Error: ${action} failed — ${redacted}`;
