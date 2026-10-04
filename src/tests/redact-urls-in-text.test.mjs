@@ -256,6 +256,39 @@ describe('redactUrlsInText — family-parametrized pin', () => {
 
     for (const file of files) {
       const lines = readFileSync(file, 'utf8').split('\n');
+      // Match against CODE, report against SOURCE. A comment is not a sink, but the
+      // scan is a regex over raw lines, so documenting this very guard made it fire:
+      // the `//` comments explaining the leak in bulk.mjs and scrape.mjs quoted the
+      // literal patterns and were flagged as leaks. The wrong fix is to delete those
+      // comments — the next author then re-adds the leak with no note explaining why.
+      // A scan that punishes documentation gets its documentation removed.
+      //
+      // Only LINE-INITIAL comments are blanked. A full `//`-anywhere strip is unsafe
+      // here: this codebase is dense with `https://` string literals, and blanking
+      // from the first `//` would gut every URL line and could hide a real leak.
+      // Trailing comments stay in scope — mark them `// SEC: raw-error` if intended.
+      //
+      // Block comments need STATE, not a one-line regex: `/^\s*(?:\/\/|\/\*)/` matches
+      // only the `/*` opener, so body lines (` * see ${err.message}`) would still be
+      // scanned and a future doc-comment quoting a leak pattern would be flagged —
+      // the same "punishes documentation" failure as the `//` case above, one level
+      // deeper. `inBlock` carries an unterminated `/*` forward until its `*/`.
+      const code = [];
+      let inBlock = false;
+      for (const l of lines) {
+        const t = l.trimStart();
+        if (inBlock) {
+          code.push('');
+          if (t.includes('*/')) inBlock = false;
+        } else if (t.startsWith('/*')) {
+          code.push('');
+          if (!t.includes('*/', 2)) inBlock = true;
+        } else if (t.startsWith('//')) {
+          code.push('');
+        } else {
+          code.push(l);
+        }
+      }
 
       for (let i = 0; i < lines.length; i++) {
         // The interpolated thing: ANY `<ident>.message` inside a template hole, plus a
@@ -266,7 +299,7 @@ describe('redactUrlsInText — family-parametrized pin', () => {
         // `${routeErr.message}` in cdp.mjs and `${inner.message}` in crawl.mjs — because
         // both names sit outside a hardcoded allowlist. Any error in this codebase can
         // be called anything; the scan must not care what it was called.
-        const token = lines[i].match(/\$\{\s*(\w+\??\.message|msg)\s*\}/);
+        const token = code[i].match(/\$\{\s*(\w+\??\.message|msg)\s*\}/);
         if (!token) {
           // Comma-form: console.error('...', err.message) — the payload is a plain
           // argument, not a template hole, so the match above never fires. Five real
@@ -274,17 +307,20 @@ describe('redactUrlsInText — family-parametrized pin', () => {
           // over all of them. Same reasoning as the template-hole pass: match ANY
           // identifier, not a hardcoded err/e list — a narrower list is what let the
           // previous two versions of this scan ship green over real leaks.
-          const comma = lines[i].match(/,\s*(\w+\??\.message|msg)\s*\)/);
+          const comma = code[i].match(/,\s*(\w+\??\.message|msg)\s*\)/);
           if (comma) {
             const cName = comma[1];
             const cEsc = cName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const cInline = new RegExp(
               `redactUrlsInText\\(\\s*${cEsc.replace(/[.\\]/g, '\\$&')}`,
-            ).test(lines[i]);
+            ).test(code[i]);
             const cAssigned = new RegExp(
               `(const|let|var)\\s+${cEsc}\\b[^\\n]*redactUrlsInText\\(`,
-            ).test(lines[i]);
+            ).test(code[i]);
             if (!cInline && !cAssigned) {
+              // Escape hatch reads the ORIGINAL lines: a `// SEC: raw-error` marker
+              // IS a comment, so blanking comments for matching must not blind the
+              // scan to its own opt-out. errors.mjs:fullMessage is the live case.
               const cWin = lines.slice(Math.max(0, i - WINDOW), i + WINDOW + 1).join('\n');
               if (!/SEC:\s*raw-error/.test(cWin)) {
                 offenders.push(`${basename(file)}:${i + 1}  ${lines[i].trim().slice(0, 72)}`);
@@ -295,6 +331,7 @@ describe('redactUrlsInText — family-parametrized pin', () => {
         }
 
         const name = token[1];
+        // Escape hatch reads the ORIGINAL lines — see the note in the comma-form pass.
         const win = lines.slice(Math.max(0, i - WINDOW), i + WINDOW + 1).join('\n');
 
         // Redaction counts ONLY if it is attached to THIS token — inline
@@ -309,7 +346,7 @@ describe('redactUrlsInText — family-parametrized pin', () => {
         const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
         const inline = new RegExp(
           `redactUrlsInText\\(\\s*${escaped.replace(/[.\\]/g, '\\$&')}`,
-        ).test(lines[i]);
+        ).test(code[i]);
         const viaVarDef = new RegExp(`\\b${escaped}\\b[^\\n]*redactUrlsInText\\(`).test(win);
         // The definition must be a real assignment of this name, not an unrelated mention.
         const assignedThenUsed =
@@ -330,6 +367,20 @@ describe('redactUrlsInText — family-parametrized pin', () => {
     // construction in practice: `formatCliError` redacts at the universal terminal sink,
     // and any intermediate variable that holds an error message should be assigned FROM
     // redactUrlsInText, which `assignedThenUsed` above does catch.
+    //
+    // GAP (measured, NOT fixed here): the scan is also blind to a PROPERTY-VALUE
+    // position — `results.push({ ok: false, error: err?.message })`. That is neither a
+    // template hole nor a comma-form argument, so it matches nothing. Mutation-proven
+    // 2026-10-03: restoring the raw `bulk.mjs` leak left this scan GREEN.
+    //
+    // It is recorded rather than closed because the obvious fix is much wider than it
+    // looks. A property-value pass matches 11 sites in the scan's scope, and most are
+    // NOT output sinks: `failure-classifier.mjs` (7 sites) is the documented INTERNAL
+    // view — CLAUDE.md's store boundary says `raw` never enters any store — and
+    // `readability-worker.mjs` is worker IPC. Only a few reach output. Closing this
+    // properly means judging each site and either fixing or `SEC:`-marking it, which is
+    // a project-wide policy change to what this pin enforces, not a drive-by. Registered
+    // as FU-SEC-4 for an owner decision rather than shipped unasked.
 
     assert.deepStrictEqual(
       offenders,

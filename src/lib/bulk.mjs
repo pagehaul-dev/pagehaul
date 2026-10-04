@@ -5,7 +5,7 @@
 // Sequential processing (not Promise.all) to respect memory and stdio budget.
 
 import { scrapeUrl } from './scrape.mjs';
-import { validateUrl, redactUrl } from './ssrf.mjs';
+import { validateUrl, redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { PagehaulError, BULK_LIMIT, DNS_LOOKUP_FAILED } from './errors.mjs';
 
 const MAX_BULK_URLS = 5;
@@ -73,7 +73,19 @@ export async function bulkScrape(urls, opts = {}) {
       });
       results.push({ url: entry.url, ok: true, content: result.content });
     } catch (err) {
-      results.push({ url: entry.url, ok: false, error: err?.message || 'Scrape failed' });
+      // why redact here: a transport error (undici fetch, Playwright page.goto)
+      // embeds the full request URL — query string and userinfo included — in
+      // err.message. This result is JSON-framed and returned straight to an MCP
+      // client, so an unredacted message is a credential leak into the LLM's
+      // context. The source-scan pin could not see this line: it matches
+      // `${...message}` template holes and `, ident.message)` comma-form
+      // arguments, and a property-VALUE position (`error: err?.message`) is
+      // neither.
+      results.push({
+        url: entry.url,
+        ok: false,
+        error: err?.message ? redactUrlsInText(err.message) : 'Scrape failed',
+      });
     }
   }
 
