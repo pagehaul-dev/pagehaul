@@ -14,8 +14,6 @@ import {
   _getTtlMs,
   _getMaxSessions,
   _getSweepDisabled,
-  _isRoot,
-  SESSION_SWEEP_ALLOW_ROOT,
   SESSION_SWEEP_INTERVAL_MS,
   _activeSessions,
   markSessionActive,
