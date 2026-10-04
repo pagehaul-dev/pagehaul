@@ -299,7 +299,7 @@ describe('redactUrlsInText — family-parametrized pin', () => {
         // `${routeErr.message}` in cdp.mjs and `${inner.message}` in crawl.mjs — because
         // both names sit outside a hardcoded allowlist. Any error in this codebase can
         // be called anything; the scan must not care what it was called.
-        const token = code[i].match(/\$\{\s*(\w+\??\.message|msg)\s*\}/);
+        const token = code[i].match(/\$\{\s*(?:[\w.$]+\(\s*)?(\w+\??\.message|msg)\s*\)?\s*\}/);
         if (!token) {
           // Comma-form: console.error('...', err.message) — the payload is a plain
           // argument, not a template hole, so the match above never fires. Five real
@@ -311,9 +311,9 @@ describe('redactUrlsInText — family-parametrized pin', () => {
           if (comma) {
             const cName = comma[1];
             const cEsc = cName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const cInline = new RegExp(
-              `redactUrlsInText\\(\\s*${cEsc.replace(/[.\\]/g, '\\$&')}`,
-            ).test(code[i]);
+            // No second escape pass — see the template-hole pass below for why the
+            // previous double-escape here was wrong.
+            const cInline = new RegExp(`redactUrlsInText\\(\\s*${cEsc}`).test(code[i]);
             const cAssigned = new RegExp(
               `(const|let|var)\\s+${cEsc}\\b[^\\n]*redactUrlsInText\\(`,
             ).test(code[i]);
@@ -344,9 +344,15 @@ describe('redactUrlsInText — family-parametrized pin', () => {
         // scan saw the word "redactUrlsInText" nearby, and passed. The unrelated
         // redaction 10 lines away said nothing about line 324.
         const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-        const inline = new RegExp(
-          `redactUrlsInText\\(\\s*${escaped.replace(/[.\\]/g, '\\$&')}`,
-        ).test(code[i]);
+        // `escaped` is ALREADY regex-safe — the replace above escaped the dot. A second
+        // `.replace(/[.\\]/g, ...)` turned `err\.message` into `err\\\.message`, which as a
+        // regex demands a LITERAL BACKSLASH before the dot and so never matched anything.
+        // That bug stayed invisible because the redacted form `${redactUrlsInText(
+        // err.message)}` never reached this code path: the token regex required the error
+        // identifier to be the first thing after `${`, so it did not match. Widening the
+        // token regex to see through a wrapped helper put those lines HERE for the first
+        // time, and 12 correctly-redacted sites immediately went red. Fixed here.
+        const inline = new RegExp(`redactUrlsInText\\(\\s*${escaped}`).test(code[i]);
         const viaVarDef = new RegExp(`\\b${escaped}\\b[^\\n]*redactUrlsInText\\(`).test(win);
         // The definition must be a real assignment of this name, not an unrelated mention.
         const assignedThenUsed =
