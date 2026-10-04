@@ -129,17 +129,21 @@ describe('integration: per-domain throttling', () => {
     const { crawl } = await import('../lib/crawl.mjs');
     const timestamps = [];
     const timingAutoEscalate = async (url) => {
-      timestamps.push({ url, time: Date.now() });
+      // why performance.now(): Date.now() is not monotonic and steps ±10s on this box across
+      // an awaited timer — a backward step makes the gap below negative and fails the
+      // throttle assertion on the clock. Measured; see tests/retry.test.mjs for the control arm.
+      timestamps.push({ url, time: performance.now() });
       return `<html><body><h1>${new URL(url).pathname}</h1>
         <a href="https://example.com${timestamps.length === 1 ? '/b' : '/c'}">link</a>
       </body></html>`;
     };
 
+    const THROTTLE_MS = 150;
     const gen = crawl('https://example.com/a', {
       maxDepth: 1,
       maxPages: 2,
       delay: 0,
-      throttle: 150,
+      throttle: THROTTLE_MS,
       _autoEscalate: timingAutoEscalate,
       log: () => {},
     });
@@ -147,12 +151,26 @@ describe('integration: per-domain throttling', () => {
     const pages = [];
     for await (const p of gen) pages.push(p);
 
-    if (timestamps.length >= 2) {
-      const elapsed = timestamps[1].time - timestamps[0].time;
-      // Throttle should enforce at least 150ms between same-domain requests
-      // Allow 100ms tolerance for timer imprecision
-      assert.ok(elapsed >= 50, `elapsed ${elapsed}ms >= 50ms (throttle active)`);
-    }
+    // why this was previously an `if (timestamps.length >= 2)` and is not any more: a
+    // conditional assertion is a pin that can silently stop testing anything. If link
+    // extraction ever stops yielding a second page, the throttle check vanishes and the
+    // test still reports green. The precondition is asserted instead, so "the crawl never
+    // fetched a second page" fails by name rather than skipping.
+    assert.ok(
+      timestamps.length >= 2,
+      `crawl must fetch 2 pages for the throttle gap to mean anything — got ${timestamps.length}`,
+    );
+
+    const elapsed = timestamps[1].time - timestamps[0].time;
+    // Throttle should enforce the full interval between same-domain requests.
+    // why the full interval and not a fraction: the old `>= 50` bound sat a third of the way
+    // through the configured delay, so a throttle cut to 60% of its setting still passed.
+    // Measured 2026-10-04: the real code path delivers 151ms for throttle:150, so asserting
+    // the interval is safe. The 5ms is early-fire slack (worst -0.74ms over 1500 sleeps).
+    assert.ok(
+      elapsed >= THROTTLE_MS - 5,
+      `elapsed ${elapsed.toFixed(1)}ms >= ${THROTTLE_MS - 5}ms (throttle active)`,
+    );
   });
 });
 

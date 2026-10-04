@@ -222,17 +222,25 @@ describe('crawl BFS engine', () => {
   });
 
   it('delays between requests with custom delay', async () => {
-    const start = Date.now();
+    const DELAY_MS = 50;
+    // why performance.now(): Date.now() is not monotonic and steps ±10s on this box across
+    // an awaited timer (measurement and control arms in tests/retry.test.mjs). `start` is
+    // already taken before any work here, so the floor is structural — the change is the
+    // clock, not the placement. Assert the FULL interval: a fraction hides real stalls.
+    const start = performance.now();
     const gen = crawl('https://example.com/page-a', {
       _autoEscalate: mockAutoEscalate({ '/page-a': PAGE_A, '/page-b': PAGE_B }),
       maxPages: 2,
-      delay: 50,
+      delay: DELAY_MS,
     });
     for await (const _ of gen) {
       /* consume all */
     }
-    const elapsed = Date.now() - start;
-    assert.ok(elapsed >= 50, 'Should have delayed between fetches');
+    const elapsed = performance.now() - start;
+    assert.ok(
+      elapsed >= DELAY_MS - 5,
+      `Should have delayed between fetches — got ${elapsed.toFixed(1)}ms, want >= ${DELAY_MS - 5}ms`,
+    );
   });
 
   it('validates tierHint values at startup', async () => {

@@ -12,7 +12,10 @@ const { normalizeUrl } = await import('../../lib/cache.mjs');
 
 describe('ERR-RET-003: 404 throws immediately without retry', () => {
   it('404 error is thrown without retry delay', async () => {
-    const start = Date.now();
+    // why performance.now(): Date.now() is not monotonic and steps ±10s on this box across an
+    // awaited timer — a forward step pushes this "fail fast" bound past 1000ms and fails on
+    // the clock, not the behaviour. Measured; see tests/retry.test.mjs for the control arm.
+    const start = performance.now();
     try {
       await withRetry(
         async () => {
@@ -25,12 +28,14 @@ describe('ERR-RET-003: 404 throws immediately without retry', () => {
     } catch (err) {
       assert.ok(err.message.includes('404'), 'Error should reference 404');
     }
-    const elapsed = Date.now() - start;
-    assert.ok(elapsed < 1000, `404 should fail fast (${elapsed}ms), no retry delay`);
+    const elapsed = performance.now() - start;
+    assert.ok(elapsed < 1000, `404 should fail fast (${elapsed.toFixed(1)}ms), no retry delay`);
   });
 
   it('other 4xx errors also throw immediately without retry', async () => {
-    const start = Date.now();
+    // why performance.now(): see the sibling case above — Date.now() is not monotonic and
+    // steps ±10s on this box across an awaited timer, failing a fail-fast bound on the clock.
+    const start = performance.now();
     try {
       await withRetry(
         async () => {
@@ -43,8 +48,8 @@ describe('ERR-RET-003: 404 throws immediately without retry', () => {
     } catch (err) {
       assert.ok(err.message.includes('403'), 'Error should reference 403');
     }
-    const elapsed = Date.now() - start;
-    assert.ok(elapsed < 1000, `4xx should fail fast (${elapsed}ms), no retry delay`);
+    const elapsed = performance.now() - start;
+    assert.ok(elapsed < 1000, `4xx should fail fast (${elapsed.toFixed(1)}ms), no retry delay`);
   });
 });
 

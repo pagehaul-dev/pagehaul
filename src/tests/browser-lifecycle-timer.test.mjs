@@ -77,11 +77,15 @@ describe('forceKillChromium must not leave the close timeout armed', () => {
     // A hanging close must still fall through to the catch branch. With
     // timeoutMs=20 the race rejects and the (pid-less) fallback is a no-op,
     // but the function must return rather than hang.
-    const started = Date.now();
+    // why performance.now(): Date.now() is not monotonic and steps ±10s on this box across an
+    // awaited timer — and the 5000ms ceiling here sits UNDER one full step, so a forward jump
+    // reads as a broken close race that never broke. Measured; see tests/retry.test.mjs.
+    const started = performance.now();
     await forceKillChromium(fakeBrowser(null), 20);
+    const elapsed = performance.now() - started;
     assert.ok(
-      Date.now() - started < 5_000,
-      'a hanging close did not fall through to the timeout — the race is broken',
+      elapsed < 5_000,
+      `a hanging close did not fall through to the timeout — the race is broken (took ${elapsed.toFixed(1)}ms)`,
     );
   });
 });

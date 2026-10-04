@@ -425,11 +425,14 @@ describe('Readability timeout', () => {
     // Test: craft HTML that causes deep scoring heuristics
     const malicious =
       '<div>' + '<p>'.repeat(10000) + 'x'.repeat(100000) + '</p>'.repeat(10000) + '</div>';
-    const start = Date.now();
+    // why performance.now(): Date.now() is not monotonic and steps ±10s on this box across an
+    // awaited timer, so the 30s ceiling silently absorbed real clock jumps. Measured; see
+    // tests/retry.test.mjs for the control arm.
+    const start = performance.now();
     await extractReadable(malicious, 'https://example.com');
-    const elapsed = Date.now() - start;
+    const elapsed = performance.now() - start;
     // Should complete within reasonable time (not hang)
-    assert.ok(elapsed < 30000, `Parse took ${elapsed}ms — should be under 30s`);
+    assert.ok(elapsed < 30000, `Parse took ${elapsed.toFixed(1)}ms — should be under 30s`);
   });
 });
 
