@@ -369,11 +369,56 @@ describe('URL fuzz: DNS cache and rebind defenses', () => {
 // ─── 12. validateFinalUrl / validateRedirectUrl edge cases ────────────────────
 
 describe('URL fuzz: redirect validation edge cases', () => {
-  it('validateFinalUrl allows data: for browser interceptor', async () => {
-    // ponytail: validateFinalUrl drops protocol check for browser route interceptor
-    const result = await validateFinalUrl('data:text/html,<h1>ok</h1>');
-    // data: URIs have no hostname → URL parser may throw or return empty
-    assert.equal(typeof result, 'boolean');
+  it('validateFinalUrl THROWS DNS_LOOKUP_FAILED for a hostless URI (fail-closed)', async () => {
+    // why this replaces the old "allows data: for browser interceptor" test: that test
+    // asserted `typeof result === 'boolean'` for a `data:` URI, i.e. that the function
+    // RETURNS rather than throws. validateUrl propagates DNS_LOOKUP_FAILED for every
+    // unresolvable host, and a hostless URI is exactly that. It went RED when DNS
+    // failures became throwing (fail-closed) and was left failing — the assertion was
+    // checking a contract the function deliberately does not have, and its comment
+    // ("drops protocol check for browser route interceptor") named a consumer that no
+    // longer exists: SECURITY.md:91 records all browser-tier SSRF checks migrated to
+    // validateUrl(checkProtocol: true). Both real callers are in fetch.mjs, on http(s)
+    // redirect targets, and both already wrap in try/catch and treat a throw as blocked.
+    //
+    // The correct security posture is the THROW: a `data:` URI has no host, so there is
+    // no IP to verify. Returning `true` would fail OPEN on precisely the input with no
+    // verifiable target. This pin locks that in.
+    //
+    // The loop is the SIBLING FAMILY: every hostless / unresolvable shape, not just
+    // this one reported call-site. A fix that special-cased only `data:` would still
+    // fail OPEN on `blob:`, `about:`, and a bare `file:///etc/passwd`.
+    const HOSTLESS = [
+      'data:text/html,<h1>ok</h1>',
+      'data:text/html;base64,PGgxPm9rPC9oMT4=',
+      'blob:https://example.com/550e8400',
+      'about:blank',
+      'file:///etc/passwd',
+      'javascript:alert(1)',
+    ];
+    for (const url of HOSTLESS) {
+      await assert.rejects(
+        () => validateFinalUrl(url),
+        (err) => {
+          assert.equal(
+            err?.code,
+            'DNS_LOOKUP_FAILED',
+            `${url}: expected DNS_LOOKUP_FAILED (fail-closed), got ${err?.code}: ${err?.message}`,
+          );
+          return true;
+        },
+        `${url} must be REFUSED. A hostless URI has no IP to verify — returning true ` +
+          `here would fail OPEN on the one input with no verifiable target.`,
+      );
+    }
+
+    // CONTROL: a blocked-by-IP host returns false (not a throw) — proving the loop above
+    // asserts the DNS-failure path specifically, not that EVERY input throws. 127.0.0.1
+    // is blocked by isBlocked() BEFORE any lookup, so this is deterministic and needs
+    // no network — a real DNS query here would make the test flaky and offline-hostile.
+    assert.equal(await validateFinalUrl('http://127.0.0.1/'), false);
+    // CONTROL: a malformed URL returns false via the fail-closed catch, not a throw.
+    assert.equal(await validateFinalUrl('not-a-url'), false);
   });
 
   it('validateRedirectUrl blocks ftp redirect', async () => {

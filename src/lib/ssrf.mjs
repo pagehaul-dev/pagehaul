@@ -396,8 +396,25 @@ export async function assertUrlSafe(url) {
 
 /**
  * Validate a URL after redirect (no protocol enforcement).
+ *
+ * Throws `PagehaulError(DNS_LOOKUP_FAILED)` when the host cannot be resolved, exactly
+ * like `validateUrl`. That is deliberate and fail-closed: an unresolvable host means the
+ * target IP cannot be verified, so the request is refused rather than allowed.
+ * Callers MUST wrap in try/catch and treat a throw as blocked — both call sites
+ * (fetch.mjs, post-redirect and post-connect checks) do.
+ *
+ * why no special case for empty hostnames: a `data:`/`blob:` URI has no host, so it
+ * reaches `resolveAndCheck('')` and throws DNS_LOOKUP_FAILED. That is the correct
+ * outcome here. The JSDoc once described this function as serving a "browser route
+ * interceptor" that "needs to pass data:, blob:" — that consumer no longer exists
+ * (SECURITY.md:91: all browser-tier SSRF checks migrated to `validateUrl` with
+ * checkProtocol: true). `validateFinalUrl` now has exactly two callers, both on
+ * http(s) redirect targets. Do NOT add a bypass for schemeless URIs to satisfy the
+ * old contract — it would fail OPEN on the one input that has no verifiable target.
+ *
  * @param {string} url - The redirected URL
  * @returns {Promise<boolean>} True if safe, false if blocked
+ * @throws {PagehaulError} DNS_LOOKUP_FAILED if the host cannot be resolved
  */
 export const validateFinalUrl = (url) => validateUrl(url, { checkProtocol: false });
 
