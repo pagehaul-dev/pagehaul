@@ -23,7 +23,7 @@ describe('SEC-200 to SEC-205: XSS/Injection advanced', () => {
     assert.ok(!result.includes('alert'), 'Alert should not appear in output');
   });
 
-  it('SEC-202: CSS expression injection via style attribute', async () => {
+  it('SEC-202: allowlist vectors are stripped at production depth', async () => {
     // why NESTED: this payload used to sit at depth 1 (body > div) and passed for the
     // wrong reason. Under happy-dom, DOMPurify enforces NEITHER ALLOWED_TAGS NOR
     // ALLOWED_ATTR — it unwraps a LONE top-level node to its text (depth 1) and
@@ -50,6 +50,39 @@ describe('SEC-200 to SEC-205: XSS/Injection advanced', () => {
       ['data-* attribute (ALLOW_DATA_ATTR:false)', '<p data-x="1">t</p>', /data-x/i],
       ['non-allowlisted tag <marquee>', '<marquee>t</marquee>', /<marquee/i],
       ['non-allowlisted tag <blink>', '<blink>t</blink>', /<blink/i],
+      // URL-bearing attributes the allowlist ADMITS. The scheme filter used to be a
+      // per-attribute selector list ([href*=":"],[src*=":"],…) that never mentioned
+      // `cite`, so every vector below shipped verbatim. These are the sibling family of
+      // the `ping=` case above — same class (allowlisted attr, unchecked value), and the
+      // loop that once covered href/src but not the rest.
+      [
+        'cite javascript: (URL attr, was unchecked)',
+        '<q cite="javascript:alert(1)">t</q>',
+        /javascript:/i,
+      ],
+      ['cite vbscript:', '<q cite="vbscript:msgbox(1)">t</q>', /vbscript:/i],
+      ['cite data:text/html', '<q cite="data:text/html,<b>x">t</q>', /data:/i],
+      [
+        'cite URL-encoded scheme (CRIT-1 class)',
+        '<q cite="java%73cript:alert(1)">t</q>',
+        /javascript:|java%73/i,
+      ],
+      [
+        'cite scheme with leading whitespace',
+        '<q cite="  javascript:alert(1)">t</q>',
+        /javascript:/i,
+      ],
+      ['cite scheme, mixed case', '<q cite="JaVaScRiPt:alert(1)">t</q>', /javascript:/i],
+      [
+        'href URL-encoded scheme (CONTROL — was already covered)',
+        '<a href="java%73cript:alert(1)">t</a>',
+        /javascript:|java%73/i,
+      ],
+      [
+        'blockquote cite= (second cite-bearing tag)',
+        '<blockquote cite="javascript:alert(1)">t</blockquote>',
+        /javascript:/i,
+      ],
     ];
     for (const [label, payload, forbidden] of CASES) {
       const result = await formatOutput(wrap(payload), 'https://example.com', 'html');
@@ -99,6 +132,68 @@ describe('SEC-200 to SEC-205: XSS/Injection advanced', () => {
     assert.ok(!/style=/i.test(result), 'style= must be removed');
     assert.ok(!/ping=/i.test(result), 'ping= must be removed');
     assert.ok(!/<marquee/i.test(result), '<marquee> must be unwrapped');
+  });
+
+  it('SEC-202c: target="_blank" forces noopener (reverse tabnabbing)', async () => {
+    // why this arm exists: `target` is an allowlisted attribute, and reverse tabnabbing
+    // is the one hazard it carries — an opened document with a live `window.opener` can
+    // navigate the opener tab. Browsers from ~2019 imply noopener, but the artifact is a
+    // file a HUMAN opens, so safety must not depend on their browser vintage.
+    //
+    // The loop is the sibling family of `target`, not this one call-site: every value that
+    // could open a new browsing context, plus the controls that must NOT be rewritten.
+    // Controls are load-bearing — without them a fix that blanket-stripped `rel` or
+    // mangled `target="_self"` would pass.
+    const wrap = (payload) =>
+      `<html><head><title>t</title></head><body><div id="content"><main>${payload}</main></div></body></html>`;
+    const MUST_BE_NOOPSAFE = [
+      ['target=_blank', '<a href="/x" target="_blank">t</a>'],
+      ['target=_blank uppercase', '<a href="/x" target="_BLANK">t</a>'],
+      ['target=_blank padded', '<a href="/x" target=" _blank ">t</a>'],
+    ];
+    for (const [label, payload] of MUST_BE_NOOPSAFE) {
+      const result = await formatOutput(wrap(payload), 'https://example.com', 'html');
+      assert.ok(
+        /rel="[^"]*noopener/.test(result),
+        `${label}: rel=noopener must be forced — a live window.opener lets the opened page ` +
+          `redirect the opener tab.\n  output: ${result}`,
+      );
+    }
+
+    // A page-supplied rel="opener" must NOT survive next to ours and win a precedence
+    // fight — the fix OVERWRITES rel rather than merging into it.
+    const adversarial = await formatOutput(
+      wrap('<a href="/x" target="_blank" rel="opener">t</a>'),
+      'https://example.com',
+      'html',
+    );
+    assert.ok(
+      !/rel="[^"]*\bopener\b(?!")/.test(adversarial.replace(/rel="[^"]*noopener[^"]*"/, '')),
+      `page-supplied rel="opener" must not survive the overwrite.\n  output: ${adversarial}`,
+    );
+
+    // Controls: non-new-context targets keep their own semantics and gain no forced rel.
+    for (const [label, payload] of [
+      ['target=_self', '<a href="/x" target="_self">t</a>'],
+      ['target=frame (named)', '<a href="/x" target="myframe">t</a>'],
+      ['no target', '<a href="/x">t</a>'],
+    ]) {
+      const result = await formatOutput(wrap(payload), 'https://example.com', 'html');
+      assert.ok(
+        !/noopener/.test(result),
+        `${label}: rel=noopener must only be forced for _blank, not every target value.\n  output: ${result}`,
+      );
+    }
+    // Control: an ordinary link's author-supplied rel must survive untouched.
+    const relKept = await formatOutput(
+      wrap('<a href="/x" rel="nofollow">t</a>'),
+      'https://example.com',
+      'html',
+    );
+    assert.ok(
+      /nofollow/.test(relKept),
+      `author rel="nofollow" must survive.\n  output: ${relKept}`,
+    );
   });
 
   it('SEC-203: data: URI XSS in img src', () => {
