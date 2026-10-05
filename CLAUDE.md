@@ -100,7 +100,7 @@ pagehaul session-list                              # List session directories
 ```
 
 ## Critical Gotchas
-- `happy-dom` replaces jsdom — DOMPurify `<script>` strip doesn't work with it. cheerio `cleanHtml` strips `<script>, <style>, <noscript>, <iframe>, <object>, <embed>` tags plus `on*` handlers and `javascript:` URIs.
+- `happy-dom` replaces jsdom — DOMPurify does **not** work under it, and the degradation is broader than `<script>`. Measured 2026-10-05 against dompurify 3.4.13 AND 3.4.16 (byte-identical both): `<script>` tags survive, and so do `on*` handlers (`<img onerror=...>` is kept) and `javascript:` URIs (`<a href="javascript:x">` is kept). `onclick` IS stripped. cheerio `cleanHtml` strips `<script>, <style>, <noscript>, <iframe>, <object>, <embed>` tags plus `on*` handlers and `javascript:` URIs — so `cleanHtml`, not DOMPurify, is what actually removes those under happy-dom. **Note the tension with the Hard Rule above** ("HTML output MUST use DOMPurify. `cleanHtml` is defense-in-depth only"), which claims DOMPurify is the primary control. Which layer is load-bearing for `--format=html` is an OPEN owner decision — see `plan.md` "FU-SEC-AUDIT". Verified against the code, which is authoritative.
 - `--no-sandbox` is mandatory on Android/Termux (no workaround).
 - MCP server runs over **stdio only** — no HTTP port, no network listener.
 - impit proxy fallback: retry without proxy on failure (dual try/catch). Errors throw original proxy error.
