@@ -267,15 +267,21 @@ export function htmlToMarkdown(html) {
  * @param {string} html - Raw HTML to clean
  * @returns {string} Cleaned HTML with only content elements
  */
-// Allowlist for --format=html output. Enforced by the cheerio pass in cleanHtmlFrom$ —
+// Allowlist for sanitized output. Enforced by the cheerio pass in cleanHtmlFrom$ —
 // DOMPurify's copy of these lists is inert under happy-dom (see the note in that function).
 // Kept as module-level Sets so both the sanitize() call and the enforcement loop read one
 // source of truth.
+// Scope: NOT html-only. `cleanHtmlFrom$` also runs on the markdown path (formatMarkdown
+// calls it before htmlToMarkdown), so editing these lists changes markdown output too —
+// these Sets are module-local and not exported; markdown reaches them only via that call.
 //
 // The structural entries (html/head/body/title/main/nav/…) are load-bearing, not cosmetic:
 // without them the enforcement pass unwraps the document skeleton into bare text.
-// `iframe`, `script`, `style`, `meta` and `link` are deliberately ABSENT — they are removed
-// outright by the denylist above, which drops the subtree rather than unwrapping it.
+// `iframe`, `script`, `style`, `meta` and `link` are deliberately ABSENT: an explicit
+// removal selector in cleanHtmlFrom$ drops those subtrees outright, which is stricter than
+// unwrapping them would be. The allowlist is the SECOND line here, not the only one —
+// if that removal selector is ever deleted, `<script>` would unwrap to its text content
+// instead of vanishing. Do not treat allowlist enforcement as covering them.
 const _ALLOWED_TAGS = new Set([
   // structure
   'html',
@@ -375,7 +381,6 @@ const _ALLOWED_ATTR = new Set([
   'target',
   'rel',
   'open',
-  'colspan',
   'headers',
   'scope',
   'abbr',
@@ -383,6 +388,13 @@ const _ALLOWED_ATTR = new Set([
   'valign',
   'span',
 ]);
+
+// The subset of _ALLOWED_ATTR whose VALUE is a URL, and so must be scheme-checked.
+// Deliberately narrower than the allowlist: see the `title`/`alt` note in the loop below.
+// `cite` is here because it is semantically a URL on <q>/<blockquote> — its absence from
+// this set was the hole that let `<q cite="javascript:…">` ship. `datetime` is NOT here:
+// it is a date string with no fetch or navigation semantics.
+const _URL_ATTR = new Set(['href', 'src', 'cite']);
 
 function cleanHtmlFrom$({ html }) {
   // why: DOMPurify (cure53, OpenSSF certified) is retained for the DOM-parsing half of
@@ -421,8 +433,39 @@ function cleanHtmlFrom$({ html }) {
   $parsed(_MATHML_SVG_ELEMENTS).remove();
   $parsed('*').each((_, el) => {
     for (const attr of Object.keys(el.attribs || {})) {
-      if (attr.startsWith('on')) $parsed(el).removeAttr(attr);
-      else if (!_ALLOWED_ATTR.has(attr)) $parsed(el).removeAttr(attr);
+      if (attr.startsWith('on') || !_ALLOWED_ATTR.has(attr)) {
+        $parsed(el).removeAttr(attr);
+        continue;
+      }
+      // SEC-AUDIT: scheme-check every URL-bearing attribute HERE, inside the loop that
+      // already visits each one. The previous per-attribute SELECTOR list
+      // (`[href*=":"]`, `[src*=":"]`, …) silently missed `cite`, and a hand-maintained
+      // selector list is exactly the second-copy-of-the-rules drift that hoisting these
+      // lists was meant to remove.
+      // why _URL_ATTR and not "check every attribute": `title`/`alt` legitimately hold
+      // prose that mentions a scheme ("what javascript: does"). Stripping those is
+      // content loss in a text scraper — the same mistake as removing instead of
+      // unwrapping non-allowed tags.
+      if (!_URL_ATTR.has(attr)) continue;
+      // decode before checking (CRIT-1) — `java%73cript:` and double-encoding defeat a
+      // naive read; leading/interior whitespace and case defeat a naive prefix match.
+      let val;
+      try {
+        val = decodeURIComponent(el.attribs[attr]);
+      } catch {
+        val = el.attribs[attr];
+      }
+      if (/^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val) || /^\s*data\s*:/i.test(val)) {
+        $parsed(el).removeAttr(attr);
+      }
+    }
+    // SEC: `target="_blank"` hands the opened document a live `window.opener`, which it
+    // can navigate to redirect the opener tab (reverse tabnabbing). Browsers from ~2019
+    // imply noopener, but this artifact is a file a human opens — do not make safety
+    // depend on their browser's vintage. OVERWRITE rather than merge: a page-supplied
+    // rel="opener" must not survive next to ours and win a precedence fight.
+    if (el.attribs?.target && /^\s*_blank\s*$/i.test(el.attribs.target)) {
+      $parsed(el).attr('rel', 'noopener noreferrer');
     }
   });
   // SEC: enforce the tag allowlist here, where it is actually enforced.
@@ -436,25 +479,6 @@ function cleanHtmlFrom$({ html }) {
     const tag = el.tagName?.toLowerCase();
     if (tag && !_ALLOWED_TAGS.has(tag)) $parsed(el).replaceWith($parsed(el).contents());
   });
-  // why: defense-in-depth — DOMPurify doesn't strip javascript: URIs when using happy-dom backend.
-  // cheerio catches what DOMPurify misses.
-  // SEC-AUDIT: decode before checking (CRIT-1), check dangerous schemes not just javascript: (HIGH-5),
-  // cover src/action/formaction/xlink:href (MED-13, MED-14).
-  $parsed('[href*=":"],[src*=":"],[action*=":"],[formaction*=":"],[xlink\\:href*=":"]').each(
-    (_, el) => {
-      for (const attr of Object.keys(el.attribs || {})) {
-        let val;
-        try {
-          val = decodeURIComponent(el.attribs[attr]);
-        } catch {
-          val = el.attribs[attr];
-        }
-        if (/^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val) || /^\s*data\s*:/i.test(val)) {
-          $parsed(el).removeAttr(attr);
-        }
-      }
-    },
-  );
   $parsed(
     'nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement, ' +
       '.cookie-consent, .popup, .modal, #cookie-notice, [role="navigation"]',
