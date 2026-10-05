@@ -162,15 +162,30 @@ describe('SEC-200 to SEC-205: XSS/Injection advanced', () => {
 
     // A page-supplied rel="opener" must NOT survive next to ours and win a precedence
     // fight — the fix OVERWRITES rel rather than merging into it.
+    //
+    // why token-parse instead of a regex over the string: the first version of this arm
+    // was `/rel="[^"]*\bopener\b(?!")/` after stripping our own rel. The lookahead means
+    // "opener is NOT the last token", so a bare surviving `rel="opener"` never matched
+    // and the assertion PASSED on exactly the mutant it claimed to catch. Verified
+    // 2026-10-05 against all three shapes:
+    //   rel="noopener noreferrer" (fixed)  -> pass
+    //   rel="opener"              (absent) -> pass  <-- VACUOUS, caught nothing
+    //   rel="opener noreferrer"   (merge)  -> fail
+    // Only the merge shape failed, and the overwrite fix can never produce it. Parsing
+    // the attribute's tokens catches every shape, including the bare one.
     const adversarial = await formatOutput(
       wrap('<a href="/x" target="_blank" rel="opener">t</a>'),
       'https://example.com',
       'html',
     );
-    assert.ok(
-      !/rel="[^"]*\bopener\b(?!")/.test(adversarial.replace(/rel="[^"]*noopener[^"]*"/, '')),
-      `page-supplied rel="opener" must not survive the overwrite.\n  output: ${adversarial}`,
-    );
+    for (const [, value] of adversarial.matchAll(/rel="([^"]*)"/g)) {
+      const tokens = value.split(/\s+/).filter(Boolean);
+      assert.ok(
+        !tokens.includes('opener'),
+        `page-supplied rel="opener" must not survive the overwrite — got rel="${value}".\n` +
+          `  output: ${adversarial}`,
+      );
+    }
 
     // Controls: non-new-context targets keep their own semantics and gain no forced rel.
     for (const [label, payload] of [
