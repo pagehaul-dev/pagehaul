@@ -76,6 +76,47 @@ const ATTACKS = [
     payload: '<form action="http://evil.test"><input name="pw"></form>text',
     mustNotMatch: /<input/i,
   },
+  // SEC parity with format.mjs (a452f16). The scrub here was a hand-maintained
+  // `[href],[src],[action],[formaction]` SELECTOR list paired with a SEPARATE
+  // attribute-name array — two copies of one rule that had already drifted.
+  // `cite` was in neither, so every vector below shipped verbatim through
+  // extractStructured. The loop is the SIBLING FAMILY of URL-bearing attributes:
+  // a fix that added only `cite` would still leave `xlink:href`-only elements
+  // unvisited by the old selector.
+  {
+    name: 'neutralizes javascript: URIs in cite (URL attr, was unchecked)',
+    payload: '<q cite="javascript:alert(1)">quoted</q>',
+    mustNotMatch: /javascript:/i,
+    mustMatch: /quoted/,
+  },
+  {
+    name: 'neutralizes vbscript: URIs in cite',
+    payload: '<q cite="vbscript:msgbox(1)">quoted</q>',
+    mustNotMatch: /vbscript:/i,
+  },
+  {
+    name: 'neutralizes cite scheme, mixed case',
+    payload: '<q cite="JaVaScRiPt:alert(1)">quoted</q>',
+    mustNotMatch: /javascript:/i,
+  },
+  {
+    name: 'neutralizes cite scheme with leading whitespace',
+    payload: '<q cite="  javascript:alert(1)">quoted</q>',
+    mustNotMatch: /javascript:/i,
+  },
+  {
+    // CRIT-1 class, same as format.mjs: decode before the scheme test, or a
+    // percent-encoded first byte defeats a naive prefix read.
+    name: 'neutralizes URL-encoded javascript: in href',
+    payload: '<a href="java%73cript:alert(1)">encoded</a>',
+    mustNotMatch: /javascript:|java%73/i,
+    mustMatch: /encoded/,
+  },
+  {
+    name: 'neutralizes URL-encoded javascript: in cite',
+    payload: '<q cite="java%73cript:alert(1)">quoted</q>',
+    mustNotMatch: /javascript:|java%73/i,
+  },
 ];
 
 describe('_sanitizeFragment XSS defense (every selector path to the call site)', () => {
