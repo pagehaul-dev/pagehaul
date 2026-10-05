@@ -6,7 +6,10 @@
  * Runs when Chromium is available. Falls back to skip with explanation.
  * Measures: latency, RSS delta, output quality across tiers.
  *
- * Usage: node benchmark/browser-comparison.mjs [--urls=1-10] [--iterations=5]
+ * Usage: node benchmark/browser-comparison.mjs [--urls=1-3] [--iterations=5]
+ *
+ * --urls     index range into urls-audit.json (default "1-3")
+ * --iterations  benchmark iterations per tier×URL (default 5)
  */
 
 import { readFileSync, existsSync } from "node:fs";
@@ -14,12 +17,28 @@ import { resolve, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import harness from "./harness.mjs";
-const { measureRun, benchRun, writeResult, RESULTS_DIR } = harness;
+const { benchRun, writeResult, RESULTS_DIR } = harness;
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const urls = JSON.parse(
   readFileSync(resolve(__dirname, "urls-audit.json"), "utf8"),
 );
+
+// ─── CLI ──────────────────────────────────────────────────────────────────────
+
+const args = process.argv.slice(2);
+const flagVal = (name) =>
+  args.find((a) => a.startsWith(`--${name}=`))?.split("=")[1];
+
+const URLS_RANGE = flagVal("urls") || "1-3";
+const ITERATIONS = parseInt(flagVal("iterations") || "5", 10);
+
+// Parse URL range (e.g. "1-10" → [1,2,...,10])
+const [startStr, endStr] = URLS_RANGE.split("-");
+const urlStart = parseInt(startStr, 10);
+const urlEnd = parseInt(endStr || startStr, 10);
+const urlIndices = [];
+for (let i = urlStart; i <= urlEnd; i++) urlIndices.push(i);
 
 // ─── Browser detection ────────────────────────────────────────────────────
 
@@ -91,15 +110,40 @@ async function main() {
   console.log(`Browser: ${browser}`);
   console.log(`Testing: ${[...httpTiers, ...browserTiers].join(", ")} tiers\n`);
 
-  const testUrls = [
-    { idx: 1, url: "https://httpbin.org/html", desc: "Simple HTML" },
-    {
-      idx: 2,
-      url: "https://en.wikipedia.org/wiki/Web_scraping",
-      desc: "Wikipedia",
-    },
-    { idx: 3, url: "https://news.ycombinator.com", desc: "Hacker News" },
-  ];
+  // The corpus is the single source of truth for benchmark URLs. Mock entries
+  // point at 127.0.0.1:38117, where no server ships with the benchmark, and this
+  // script passes no SSRF bypass — so a mock URL fails validation before the
+  // browser launches. Skip them loudly rather than silently dropping a site.
+  const testUrls = [];
+  for (const idx of urlIndices) {
+    const entry = urls[idx - 1]; // 0-indexed
+    if (!entry) {
+      console.warn(`URL index ${idx} not found in urls-audit.json, skipping`);
+      continue;
+    }
+    if (entry.network_type === "mock") {
+      console.warn(
+        `SKIP URL${idx} (${entry.description}) — mock URL ${entry.url}, ` +
+          `no mock server at 127.0.0.1:38117`,
+      );
+      continue;
+    }
+    testUrls.push({
+      idx,
+      url: entry.url,
+      desc: entry.description,
+      network_type: entry.network_type,
+    });
+  }
+
+  if (!testUrls.length) {
+    console.error(
+      `No live URLs in range ${URLS_RANGE} — nothing to benchmark.`,
+    );
+    process.exit(1);
+  }
+  console.log(`URLs: ${testUrls.map((u) => u.idx).join(", ")}`);
+  console.log(`Iterations: ${ITERATIONS}\n`);
 
   const results = [];
 
@@ -111,7 +155,7 @@ async function main() {
 
       const { command, args } = pagehaulCommand(tier, u.url);
       const result = await benchRun(command, args, {
-        iterations: 5,
+        iterations: ITERATIONS,
         discardWarmup: 1,
         timeout: tier === "heavy" ? 120_000 : 60_000,
       });
@@ -121,7 +165,7 @@ async function main() {
       result.url_index = u.idx;
       result.url = u.url;
       result.description = u.desc;
-      result.network_type = "live";
+      result.network_type = u.network_type;
 
       writeResult("pagehaul", `browser-${tier}`, u.idx, tier, result);
       results.push(result);
