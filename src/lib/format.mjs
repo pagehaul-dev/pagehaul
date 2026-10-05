@@ -267,78 +267,149 @@ export function htmlToMarkdown(html) {
  * @param {string} html - Raw HTML to clean
  * @returns {string} Cleaned HTML with only content elements
  */
+// Allowlist for --format=html output. Enforced by the cheerio pass in cleanHtmlFrom$ —
+// DOMPurify's copy of these lists is inert under happy-dom (see the note in that function).
+// Kept as module-level Sets so both the sanitize() call and the enforcement loop read one
+// source of truth.
+//
+// The structural entries (html/head/body/title/main/nav/…) are load-bearing, not cosmetic:
+// without them the enforcement pass unwraps the document skeleton into bare text.
+// `iframe`, `script`, `style`, `meta` and `link` are deliberately ABSENT — they are removed
+// outright by the denylist above, which drops the subtree rather than unwrapping it.
+const _ALLOWED_TAGS = new Set([
+  // structure
+  'html',
+  'head',
+  'body',
+  'title',
+  'main',
+  'nav',
+  'header',
+  'footer',
+  'aside',
+  // headings + text
+  'h1',
+  'h2',
+  'h3',
+  'h4',
+  'h5',
+  'h6',
+  'p',
+  'a',
+  'img',
+  'picture',
+  'source',
+  'blockquote',
+  'pre',
+  'code',
+  'em',
+  'strong',
+  'span',
+  'div',
+  'section',
+  'article',
+  'figure',
+  'figcaption',
+  'details',
+  'summary',
+  // lists
+  'ul',
+  'ol',
+  'li',
+  'dl',
+  'dt',
+  'dd',
+  // tables
+  'table',
+  'thead',
+  'tbody',
+  'tfoot',
+  'tr',
+  'th',
+  'td',
+  'caption',
+  'colgroup',
+  'col',
+  // inline + misc
+  'br',
+  'hr',
+  'sup',
+  'sub',
+  'small',
+  'del',
+  'ins',
+  'mark',
+  'time',
+  'abbr',
+  'cite',
+  'q',
+  'kbd',
+  'samp',
+  'var',
+  'b',
+  'i',
+  'u',
+  's',
+  'wbr',
+]);
+
+const _ALLOWED_ATTR = new Set([
+  'href',
+  'src',
+  'alt',
+  'title',
+  'width',
+  'height',
+  'class',
+  'id',
+  'colspan',
+  'rowspan',
+  'start',
+  'type',
+  'value',
+  // structural/semantic attrs that carry no scripting or navigation primitive
+  'datetime',
+  'cite',
+  'lang',
+  'dir',
+  'target',
+  'rel',
+  'open',
+  'colspan',
+  'headers',
+  'scope',
+  'abbr',
+  'align',
+  'valign',
+  'span',
+]);
+
 function cleanHtmlFrom$({ html }) {
-  // why: DOMPurify (cure53, OpenSSF certified) strips event handlers, javascript: URIs,
-  // DOM clobbering, and mXSS — classes of XSS that regex-based cleaning missed.
+  // why: DOMPurify (cure53, OpenSSF certified) is retained for the DOM-parsing half of
+  // the job (mXSS, DOM clobbering) but its allowlist is NOT load-bearing here.
+  // Measured 2026-10-05 against happy-dom 20.14.0 + dompurify 3.4.16: DOMPurify enforces
+  // NEITHER ALLOWED_TAGS NOR ALLOWED_ATTR NOR ALLOW_DATA_ATTR on any input nested >=2
+  // deep. It unwraps a LONE top-level node to its text (depth 1) and returns anything
+  // deeper completely untouched. Real pages are always nested, so the allowlist below
+  // did nothing on the shipped path — `<marquee>`, `<base href>`, `style=`, `ping=` and
+  // `data-*` all reached output. The cheerio pass at the end of this function is the
+  // load-bearing control, and it now enforces the SAME lists via _ALLOWED_*. One source
+  // of truth: a second copy of these lists is how the two drifted apart in the first place.
   const cleaned = getDomPurify().sanitize(html, {
-    ALLOWED_TAGS: [
-      'h1',
-      'h2',
-      'h3',
-      'h4',
-      'h5',
-      'h6',
-      'p',
-      'a',
-      'img',
-      'ul',
-      'ol',
-      'li',
-      'table',
-      'thead',
-      'tbody',
-      'tr',
-      'th',
-      'td',
-      'blockquote',
-      'pre',
-      'code',
-      'em',
-      'strong',
-      'span',
-      'div',
-      'section',
-      'article',
-      'figure',
-      'figcaption',
-      'details',
-      'summary',
-      'br',
-      'hr',
-      'sup',
-      'sub',
-      'small',
-      'del',
-      'ins',
-      'mark',
-    ],
-    ALLOWED_ATTR: [
-      'href',
-      'src',
-      'alt',
-      'title',
-      'width',
-      'height',
-      'class',
-      'id',
-      'colspan',
-      'rowspan',
-      'start',
-      'type',
-      'value',
-    ],
+    ALLOWED_TAGS: [..._ALLOWED_TAGS],
+    ALLOWED_ATTR: [..._ALLOWED_ATTR],
     ALLOW_DATA_ATTR: false,
   });
   // why: cheerio content cleanup removes non-semantic elements DOMPurify keeps.
-  // DOMPurify handles security; cheerio handles content filtering (ads, cookies, nav).
-  // on* event handler strip is defense-in-depth — DOMPurify handles this, but
-  // happy-dom backend has edge cases where on* attrs leak through on multi-element docs.
+  // The on* strip below is the PRIMARY XSS control for --format=html, not defense-in-depth —
+  // see the measurement note above. Deleting it on the strength of a stale comment would
+  // open a real hole.
   // ponytail: universal strip — covers all ~100+ on* handlers, not just the 9 common ones.
   const $parsed = getCheerio().load(cleaned);
   // why: strip dangerous tags DOMPurify+happy-dom may not fully remove — same set as _preCleanHtml()
   // but _preCleanHtml() only runs before Readability, not in the cleanHtml() HTML-output pipeline.
-  // SEC: form elements added as defense-in-depth — DOMPurify allowlist excludes them, but
-  // happy-dom backend has edge cases where non-allowed tags survive sanitization.
+  // SEC: form elements — removed outright because a form in scraped output has no legitimate
+  // use here and `action=` is a navigation primitive.
   $parsed(
     'script, style, noscript, iframe, object, embed, meta, ' +
       'form, input, select, option, button, label, fieldset, legend, link, template',
@@ -351,7 +422,19 @@ function cleanHtmlFrom$({ html }) {
   $parsed('*').each((_, el) => {
     for (const attr of Object.keys(el.attribs || {})) {
       if (attr.startsWith('on')) $parsed(el).removeAttr(attr);
+      else if (!_ALLOWED_ATTR.has(attr)) $parsed(el).removeAttr(attr);
     }
+  });
+  // SEC: enforce the tag allowlist here, where it is actually enforced.
+  // why UNWRAP and not remove: <html>/<head>/<body>/<title> are structural and are listed in
+  // _ALLOWED_TAGS, but the general case still bites — removing a non-allowed element deletes
+  // its subtree, so an unknown/custom element silently swallows its own text. Removing instead
+  // of unwrapping was measured returning the EMPTY STRING for whole pages before the
+  // structural tags were added. Unwrapping keeps every scrapable byte and still drops the
+  // element itself. Pin: tests/adversarial/xss-advanced.test.mjs SEC-202 / SEC-202b.
+  $parsed('*').each((_, el) => {
+    const tag = el.tagName?.toLowerCase();
+    if (tag && !_ALLOWED_TAGS.has(tag)) $parsed(el).replaceWith($parsed(el).contents());
   });
   // why: defense-in-depth — DOMPurify doesn't strip javascript: URIs when using happy-dom backend.
   // cheerio catches what DOMPurify misses.
