@@ -113,7 +113,20 @@ jobs:
         # The `publish` job's NODE_AUTH_TOKEN below already did this correctly.
         env:
           GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: echo "$GHCR_TOKEN" | podman login ghcr.io -u ${{ github.actor }} --password-stdin
+        # why: unquoted `${{ }}` in a `run:` line is subject to word splitting and
+        # pathname expansion. `${{ github.actor }}` is GitHub-authenticated so it
+        # cannot carry whitespace, but a bot actor like `github-actions[bot]` does
+        # contain glob metacharacters — unquoted, bash would expand it against the
+        # step's cwd and hand `podman login` whatever filename matched. Quoting
+        # suppresses both expansions; the value is passed through byte-identical.
+        #
+        # The other unquoted `${{ github.repository }}` in this file are NOT quoted
+        # on purpose: GitHub validates owner and repository names to
+        # `[A-Za-z0-9._-]`, so no value reachable there can contain a glob
+        # character, and quoting them would be a 15-line no-op diff implying a
+        # hazard that cannot occur. `src/tests/security/workflow-interpolation.test.mjs`
+        # pins the hazard, not a blanket style rule.
+        run: echo "$GHCR_TOKEN" | podman login ghcr.io -u "${{ github.actor }}" --password-stdin
       - name: Build and push lite image (multi-arch)
         run: |
           podman build --platform linux/amd64 -f Dockerfile.lite -t ghcr.io/${{ github.repository }}:lite-amd64 .
