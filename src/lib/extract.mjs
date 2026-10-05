@@ -13,6 +13,20 @@ import { getCached, setCache } from './cache.mjs';
 
 const MAX_FIELDS = 37;
 
+// The URL-bearing attributes whose VALUE must be scheme-checked in extracted HTML.
+// why this replaced a hand-maintained CSS selector list: the previous scrub was
+// `$('[href],[src],[action],[formaction]')` paired with a SEPARATE
+// `['href','src','action','formaction','xlink:href']` array — two copies of one rule,
+// already drifted. `cite` was in neither, so `<q cite="javascript:…">` shipped; and the
+// inner loop tested `xlink:href` while no selector could ever select an element carrying
+// ONLY that attribute, so that entry was dead. Doing the check inside the loop that
+// already walks every element's attributes removes the second copy of the rule — the
+// same shape format.mjs uses (`_URL_ATTR`, a452f16).
+// `cite` is semantically a URL on <q>/<blockquote>. Kept deliberately narrow: `title`
+// and `alt` legitimately hold prose that mentions a scheme, and blanking those is
+// content loss in a scraper.
+const _URL_ATTR = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'cite']);
+
 // ponytail: shared XSS sanitization — used by extractStructured.
 // Cheerio is primary sanitizer (strips dangerous tags, on* handlers, javascript: URIs).
 // DOMPurify is defense-in-depth for mXSS and DOM clobbering — but happy-dom backend
@@ -29,15 +43,24 @@ function _sanitizeFragment(raw) {
   ).remove();
   $('form, input, select, option, button, label, fieldset, legend').remove();
   $('*').each((_, e) => {
-    for (const a of Object.keys(e.attribs || {})) {
-      if (/^on/i.test(a)) $(e).removeAttr(a);
-    }
-  });
-  $('[href],[src],[action],[formaction]').each((_, el) => {
-    for (const attr of ['href', 'src', 'action', 'formaction', 'xlink:href']) {
-      const val = el.attribs?.[attr];
-      if (val && /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val)) {
-        el.attribs[attr] = '';
+    for (const attr of Object.keys(e.attribs || {})) {
+      if (/^on/i.test(attr)) {
+        $(e).removeAttr(attr);
+        continue;
+      }
+      if (!_URL_ATTR.has(attr)) continue;
+      const raw = e.attribs[attr];
+      // decode before the scheme test (CRIT-1, same class as format.mjs) —
+      // `java%73cript:` defeats a naive prefix read. Leading/interior whitespace
+      // and case defeat a naive read too; the regex below handles both.
+      let val;
+      try {
+        val = decodeURIComponent(raw);
+      } catch {
+        val = raw; // malformed %-sequence: test the raw value, do not throw
+      }
+      if (/^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val)) {
+        e.attribs[attr] = '';
       }
     }
   });
