@@ -27,6 +27,22 @@ const BENCHMARK_DIR = resolve(__dirname);
 const BASELINE_HISTORY_PATH = resolve(__dirname, ".baselines.history.json");
 const BENCHMARK_DIR_REAL = realpathSync(BENCHMARK_DIR);
 
+// Keys that must never be used to index a plain object. A result file's `tool`,
+// `tier` and `network_type` are DATA read from JSON on disk (loadResults parses
+// every *.json in the results dir), and a plain `{}` accumulator treats these
+// three specially: `obj["__proto__"]` does not create an own property, it
+// RESOLVES to Object.prototype, so the usual `if (!obj[k]) obj[k] = …` guard is
+// always truthy and the following `obj[k][sub] = x` writes onto the global
+// prototype. Verified: a result file with tool "__proto__" and network_type
+// "live" leaves Object.prototype.live set for the whole process.
+//
+// Rejecting the keys outright matches the house rule already used for
+// untrusted field names in extract.mjs:324. Fail-closed beats a null-prototype
+// object here — these keys can only ever be malicious, and silently bucketing
+// them under an "undefined"-ish name would hide the tampering.
+const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+const isSafeKey = (key) => !FORBIDDEN_KEYS.has(key);
+
 const CLI_ARGS = process.argv.slice(2);
 const EXPORT_CSV = CLI_ARGS.includes("--csv") || CLI_ARGS.includes("--all");
 const EXPORT_GAP_MATRIX =
@@ -123,6 +139,26 @@ function loadResults(nodeDirs = NODE_DIRS) {
       for (const f of files) {
         try {
           const data = JSON.parse(readFileSync(resolve(absDir, f), "utf8"));
+          // Reject prototype-polluting key names HERE, at the single point every
+          // result object enters the program. Six downstream aggregators bucket
+          // by these fields into plain `{}` accumulators (crossNodeStats :221,
+          // entry.tools :280, byTool :327, profiles :440, analysis :469), and on a
+          // plain object "__proto__" resolves to Object.prototype rather than
+          // creating an own key — so the `if (!obj[k]) obj[k] = …` guard never
+          // fires and the assignment lands on the global prototype. Guarding at
+          // load is the whole fix: no aggregator can be reached with a hostile
+          // key, so there is no sibling left to patch.
+          if (
+            !isSafeKey(data.tool) ||
+            !isSafeKey(data.tier) ||
+            !isSafeKey(data.mode) ||
+            !isSafeKey(data.network_type)
+          ) {
+            console.error(
+              `Skipping ${f}: prototype-polluting key name in tool/tier/mode/network_type`,
+            );
+            continue;
+          }
           data._filename = f;
           data._nodeDir = dir; // Track which node directory this came from
           results.push(data);

@@ -665,3 +665,96 @@ for (const c of KNOWN_TOOL_CASES) {
     cleanup();
   });
 }
+
+// ─── Prototype pollution via a result file's `tool` / `network_type` ─────────
+//
+// Six sites in aggregate.mjs bucket results by a key read straight out of a
+// result JSON file:
+//
+//   :205/:219  crossNodeStats[tool][tier]
+//   :264       entry.tools[tool][tier]
+//   :311       byTool[r.tool]
+//   :424-426   profiles[tool][net]
+//   :453       analysis[tool]
+//
+// With a plain `{}` accumulator, a key of "__proto__" does not create an own
+// property — it RESOLVES to Object.prototype, so the `if (!obj[k]) obj[k] = …`
+// guard is always truthy, the assignment never happens, and the following
+// `obj[k][sub] = x` writes straight onto the global prototype. Verified
+// directly: profiles["__proto__"]["live"] = [] leaves Object.prototype.live set.
+//
+// extract.mjs:324 already establishes the house rule for this — reject
+// ['__proto__','constructor','prototype'] outright. This pin holds all six sites
+// to it.
+//
+// why the family: fixing only timingProfiles (the site a scanner flagged) leaves
+// five siblings with the identical flaw. The CASES loop covers every key position
+// and every polluting key name.
+const POLLUTING_KEYS = ['__proto__', 'constructor', 'prototype'];
+
+// A result that reaches every bucketing site: phase 1, successful, timed, and
+// carrying both the tool key and the network_type key.
+function writePollutionFixture(dir, filename, tool, networkType) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, filename),
+    JSON.stringify({
+      timing: { median_ms: 100, mad_ms: 10, min_ms: 90, max_ms: 110, individual: [90, 100, 110] },
+      rss: { before_kb: 50000, after_kb: 55000, delta_kb: 5000, peak_kb: 55000 },
+      rusage: { ru_maxrss_kb: 55000, ru_minflt: 0, ru_majflt: 0 },
+      page_faults: { minor: 0, major: 0 },
+      output: { chars: 5000, bytes: 5000, estimated_tokens: 1250 },
+      success: true,
+      exit_code: 0,
+      error: null,
+      retried: false,
+      iterations_total: 3,
+      iterations_used: 3,
+      fingerprint: { node_version: 'v20.0.0', cpu_model: 'test', mem_total_kb: 8000000 },
+      tool,
+      phase: 1,
+      url_index: 1,
+      url: 'https://example.com',
+      tier: 'ultralight',
+      network_type: networkType,
+    }),
+  );
+}
+
+for (const key of POLLUTING_KEYS) {
+  test(`distributed benchmark: aggregate.mjs does not pollute Object.prototype via tool="${key}"`, () => {
+    cleanup();
+    // Snapshot the prototype so a leak is detectable even if the aggregator's own
+    // error handling swallows the symptom.
+    const before = Object.getOwnPropertyNames(Object.prototype).slice();
+    const nodeDir = join(TEST_OUT_DIR, `node-proto-${key}`);
+    writePollutionFixture(nodeDir, `proto-${Date.now()}.json`, key, 'live');
+
+    runAggregate(['--node-dir', nodeDir]);
+
+    const leaked = Object.getOwnPropertyNames(Object.prototype).filter((p) => !before.includes(p));
+    assert.deepStrictEqual(
+      leaked,
+      [],
+      `a result file with tool="${key}" added ${JSON.stringify(leaked)} to Object.prototype`,
+    );
+    cleanup();
+  });
+
+  test(`distributed benchmark: aggregate.mjs does not pollute Object.prototype via network_type="${key}"`, () => {
+    cleanup();
+    const before = Object.getOwnPropertyNames(Object.prototype).slice();
+    const nodeDir = join(TEST_OUT_DIR, `node-proto-net-${key}`);
+    writePollutionFixture(nodeDir, `protonet-${Date.now()}.json`, 'pagehaul', key);
+
+    runAggregate(['--node-dir', nodeDir]);
+
+    const leaked = Object.getOwnPropertyNames(Object.prototype).filter((p) => !before.includes(p));
+    assert.deepStrictEqual(
+      leaked,
+      [],
+      `a result file with network_type="${key}" added ${JSON.stringify(leaked)} to Object.prototype`,
+    );
+    cleanup();
+  });
+}
