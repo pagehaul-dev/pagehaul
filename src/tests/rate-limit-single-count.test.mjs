@@ -4,7 +4,7 @@
 // global guard at serve.mjs:73 — so each request burned TWO slots,
 // halving the effective limit. Deleting the four handler guards makes
 // the global guard the single chokepoint (F27, v4 campaign).
-import { describe, it, before, after, beforeEach } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
@@ -15,10 +15,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const SERVE_MJS = join(__dirname, '..', 'serve.mjs');
 
 let fixture;
-let fixtureUrl;
-let serveProc;
-let servePort;
-let serveUrl;
+const serveProcs = [];
 
 function waitForLine(proc, pattern, timeoutMs = 10000) {
   return new Promise((resolve, reject) => {
@@ -42,6 +39,45 @@ function waitForLine(proc, pattern, timeoutMs = 10000) {
   });
 }
 
+// Task 15-FU (corrected). ONE serve.mjs child PER TEST.
+//
+// why: both limiters are module-level state INSIDE the child process —
+// `_domainLastScrape` (serve-handlers.mjs:128) and the per-minute `_ipHits` map.
+// Nothing in this test process can reach either one. An earlier fix (45d1af7) added
+// `beforeEach(() => _resetDomainRate())` and it was inert: measured with
+// /tmp/prove-reset.mjs, calling it between rounds still returned
+// `429 Rate limit exceeded — 2 requests/minute` from round 2 onward, because the
+// per-minute quota had already been spent by the previous round in that same child.
+//
+// Why not a sleep: `SCRAPE_DOMAIN_MIN_MS = 500` is a hardcoded const with no env
+// override, and the second test's premise is that the FIRST test spent the quota —
+// so the two were coupled by construction, and any stall under load reorders them.
+//
+// A fresh child per test removes that coupling by construction rather than racing
+// it: neither test can be denied by the other's traffic, and test 2 spends its own
+// quota instead of inheriting test 1's.
+//
+// This is defence in depth, NOT the fix for the observed failure — measured: with
+// per-test children but both requests on one hostname, the failure still reproduces
+// at 1/20 (see the r1/r2 comment below). The hostname split is what carries the fix.
+async function startServer() {
+  const port = 10000 + Math.floor(Math.random() * 50000);
+  const proc = spawn(process.execPath, [SERVE_MJS], {
+    env: {
+      ...process.env,
+      PAGEHAUL_RATE_MAX: '2',
+      PAGEHAUL_HOST: '127.0.0.1',
+      PAGEHAUL_PORT: String(port),
+      PAGEHAUL_SSRF_BYPASS: '1',
+      NODE_ENV: 'test',
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  serveProcs.push(proc);
+  await waitForLine(proc, /listening/);
+  return `http://127.0.0.1:${port}`;
+}
+
 before(async () => {
   // Local fixture: returns minimal HTML so /scrape has something to fetch
   fixture = createServer((_req, res) => {
@@ -49,93 +85,68 @@ before(async () => {
     res.end('<html><body><p>fixture</p></body></html>');
   });
   await new Promise((r) => fixture.listen(0, '127.0.0.1', r));
-  fixtureUrl = `http://127.0.0.1:${fixture.address().port}`;
-
-  // Start serve.mjs with PAGEHAUL_RATE_MAX=2
-  servePort = 10000 + Math.floor(Math.random() * 50000);
-  serveProc = spawn(process.execPath, [SERVE_MJS], {
-    env: {
-      ...process.env,
-      PAGEHAUL_RATE_MAX: '2',
-      PAGEHAUL_HOST: '127.0.0.1',
-      PAGEHAUL_PORT: String(servePort),
-      PAGEHAUL_SSRF_BYPASS: '1',
-      NODE_ENV: 'test',
-    },
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  serveUrl = `http://127.0.0.1:${servePort}`;
-  await waitForLine(serveProc, /listening/);
 });
 
 after(async () => {
-  serveProc?.kill();
+  for (const p of serveProcs) p?.kill();
   fixture?.close();
-  // give process time to exit
+  // give processes time to exit
   await new Promise((r) => setTimeout(r, 200));
 });
 
 describe('rate limiter: single count per request (F27)', () => {
-  // Task 15-FU. `handleScrape` enforces a SECOND, independent limiter before the
-  // per-minute one ever sees the request: `SCRAPE_DOMAIN_MIN_MS = 500`
-  // (serve-handlers.mjs:129, checked at :248). It keys on the TARGET domain, not
-  // the client, and returns its own 429 —
-  //   "Rate limit: 127.0.0.1 — wait 500ms between scrapes"
-  // — which is a different message from the per-minute limiter's
-  //   "Rate limit exceeded — 2 requests/minute".
+  // `handleScrape` enforces a SECOND, independent limiter before the per-minute one
+  // ever sees the request: `SCRAPE_DOMAIN_MIN_MS = 500` (serve-handlers.mjs:129,
+  // checked at :251). It keys on the TARGET domain, not the client, and returns its
+  // own 429 — "Rate limit: 127.0.0.1 — wait 500ms between scrapes" — a different
+  // message from the per-minute limiter's "Rate limit exceeded — 2 requests/minute".
   //
-  // Three back-to-back scrapes of the same fixture cross the 500ms boundary
-  // whenever the first scrape returns fast (tiny local HTML body, ultralight
-  // tier). The second request then gets a DOMAIN 429 while the per-minute
-  // limiter has counted only one hit — so the assertion below failed on `r2`
-  // with 429 even though the F27 single-count contract held perfectly.
-  //
-  // Measured before the fix: 3 failures in 30 isolated runs (~10%). The
-  // per-minute limiter was correct in every instrumented run — the request
-  // counter advanced exactly 0,1,2 and the third request was the one denied.
-  //
-  // why reset rather than sleep: `_resetDomainRate` is the module's own test
-  // seam (serve-handlers.mjs:147). Sleeping SCRAPE_DOMAIN_MIN_MS per test would
-  // make this file slower and would still race on a loaded box. Resetting
-  // isolates the limiter UNDER TEST — the per-minute one, whose state lives in
-  // the child process and is untouched by this.
-  //
-  // why the family, not one case: both tests in this file hit /scrape or /health
-  // against the same domain. Resetting per-test is what keeps them independent
-  // of each other's ordering, not a spot fix for the first `it`.
-  beforeEach(async () => {
-    // Dynamic import inside the hook: the module reads env at load, and importing
-    // it at file scope would freeze that before the child sets its own.
-    const { _resetDomainRate } = await import('../lib/serve-handlers.mjs');
-    _resetDomainRate();
-  });
+  // That second limiter is why the request count below is asserted against a child
+  // that has never served anything: a shared child already holds a domain timestamp
+  // for this fixture from a previous test, and r2 would be refused before the
+  // per-minute counter ever saw it.
 
   it('/scrape: RATE_MAX=2 → 200, 200, then 429', async () => {
-    const url = `${serveUrl}/scrape?url=${encodeURIComponent(fixtureUrl + '/')}&tier=ultralight&format=markdown`;
-    const r1 = await fetch(url);
+    const serveUrl = await startServer();
+    // r1 and r2 MUST use different hostnames. `extractDomain` (url-utils.mjs:10)
+    // keys on hostname only, so `127.0.0.1:P` and `localhost:P` are distinct domain
+    // keys for `_domainLastScrape` while both resolving to the same fixture. Same
+    // hostname twice means r2 races `SCRAPE_DOMAIN_MIN_MS = 500` whenever r1 returns
+    // faster than that — which for a ~40-byte local body at ultralight tier it does,
+    // so r2 came back as a DOMAIN 429 and the single-count contract looked broken
+    // when it held. Measured flake rate before the split: see plan.md (Task 15-FU).
+    const port = fixture.address().port;
+    const url = (host) =>
+      `${serveUrl}/scrape?url=${encodeURIComponent(`http://${host}:${port}/`)}&tier=ultralight&format=markdown`;
+
+    const r1 = await fetch(url('127.0.0.1'));
     assert.equal(r1.status, 200, `first request should be 200, got ${r1.status}`);
     await r1.text(); // consume body
 
-    const r2 = await fetch(url);
+    const r2 = await fetch(url('localhost'));
     assert.equal(r2.status, 200, `second request should be 200, got ${r2.status}`);
     await r2.text();
 
-    const r3 = await fetch(url);
+    // Third request is refused by the PER-MINUTE guard, which runs at serve.mjs:86
+    // before the domain check at serve-handlers.mjs:247 — so reusing r1's hostname
+    // here cannot turn this into a domain-limiter 429.
+    const r3 = await fetch(url('127.0.0.1'));
     assert.equal(r3.status, 429, `third request should be 429, got ${r3.status}`);
     const body3 = await r3.json();
-    // Names the per-minute limiter specifically — see the 500ms domain-limiter note above.
+    // Names the per-minute limiter specifically — a domain-limiter 429 would be a
+    // false pass here, and that confusion is what misdiagnosed this file twice.
     assert.match(body3.error, /2 requests\/minute/, '429 body should name the effective limit');
   });
 
   it('/health also counts against the same limit — not exempt', async () => {
-    // Quota from the test above is gone: RATE_MAX=2 and both slots were spent, so
-    // this request is refused by the PER-MINUTE limiter. `/health` returns before
-    // the domain limiter is reachable, so this one cannot be a 500ms race.
+    // Spend the quota on this child's own server first, so the assertion below does
+    // not depend on the previous test having run. `/health` returns before the
+    // domain limiter is reachable, so it cannot be a 500ms race either way.
+    const serveUrl = await startServer();
+    for (let i = 0; i < 2; i++) await (await fetch(`${serveUrl}/health`)).text();
+
     const r1 = await fetch(`${serveUrl}/health`);
     assert.equal(r1.status, 429, `/health should be 429 after quota exhausted, got ${r1.status}`);
-    // Assert the message names the limiter under test. A bare status check would
-    // pass just as happily on the 500ms domain 429, which is what made this file
-    // misdiagnose itself for two campaigns.
     const body = await r1.json();
     assert.match(
       body.error,
