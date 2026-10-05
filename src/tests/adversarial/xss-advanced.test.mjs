@@ -23,13 +23,82 @@ describe('SEC-200 to SEC-205: XSS/Injection advanced', () => {
     assert.ok(!result.includes('alert'), 'Alert should not appear in output');
   });
 
-  it('SEC-202: CSS expression injection via style attribute', () => {
+  it('SEC-202: CSS expression injection via style attribute', async () => {
+    // why NESTED: this payload used to sit at depth 1 (body > div) and passed for the
+    // wrong reason. Under happy-dom, DOMPurify enforces NEITHER ALLOWED_TAGS NOR
+    // ALLOWED_ATTR — it unwraps a LONE top-level node to its text (depth 1) and
+    // returns anything nested >=2 deep completely untouched. So a depth-1 payload is
+    // discarded by happy-dom, not sanitized, and the assertion below was green while
+    // proving nothing about the shape a real page has. Real scraped pages are always
+    // nested; this is depth 3. Verified 2026-10-05: at depth 1 the assertion passed,
+    // at depth 3 the identical vector shipped `style="background:expression(...)"`
+    // intact through the real formatOutput() path.
+    //
+    // The loop is the SIBLING FAMILY, not this one call-site: every vector that only
+    // the (previously inert) allowlist could have removed, at production depth.
+    const wrap = (payload) =>
+      `<html><head><title>t</title></head><body><div id="content"><main>${payload}</main></div></body></html>`;
+    const CASES = [
+      [
+        '<base> retargets every relative URL (the live defect)',
+        '<base href="https://evil.example/">',
+        /<base/i,
+      ],
+      ['style attribute', '<p style="background:expression(alert(1))">t</p>', /style=/i],
+      ['CSS expression() payload', '<p style="width:expression(alert(1))">t</p>', /expression/i],
+      ['ping= beacon', '<a href="/x" ping="https://track.example/">t</a>', /ping=/i],
+      ['data-* attribute (ALLOW_DATA_ATTR:false)', '<p data-x="1">t</p>', /data-x/i],
+      ['non-allowlisted tag <marquee>', '<marquee>t</marquee>', /<marquee/i],
+      ['non-allowlisted tag <blink>', '<blink>t</blink>', /<blink/i],
+    ];
+    for (const [label, payload, forbidden] of CASES) {
+      const result = await formatOutput(wrap(payload), 'https://example.com', 'html');
+      assert.ok(
+        !forbidden.test(result),
+        `${label}: ${forbidden} survived --format=html output at production depth.\n  output: ${result}`,
+      );
+    }
+  });
+
+  it('SEC-202b: allowlist enforcement must PRESERVE content, not delete it', async () => {
+    // why this arm exists: the first implementation of the fix removed every element not
+    // in ALLOWED_TAGS — and <html>/<head>/<body>/<title> are NOT in that list, so it
+    // returned the EMPTY STRING for every realistic page. A security fix that silently
+    // destroys all scraped content is worse than the defect it closes. Enforcement must
+    // UNWRAP a non-allowed element (keep its children), never remove the subtree.
+    //
+    // This is the control arm for SEC-202: if the forbidden-token assertions pass because
+    // output is empty, they pass for the wrong reason.
     const html =
-      '<html><body><div style="background:expression(alert(1))">test</div></body></html>';
-    const result = cleanHtml(html);
-    // ponytail: style attr not in ALLOWED_ATTR — DOMPurify strips it entirely
-    assert.ok(!result.includes('expression'), 'CSS expression should be stripped');
-    assert.ok(!result.includes('alert'), 'Alert inside expression should not appear');
+      '<html><head><title>t</title></head><body><div id="content"><main>' +
+      '<h1>Head</h1><p>Body <a href="/rel">link</a></p>' +
+      '<marquee>inner text</marquee><base href="https://evil.example/">' +
+      '<p style="color:red" ping="https://track.example/">styled</p>' +
+      '</main></div></body></html>';
+    const result = await formatOutput(html, 'https://example.com', 'html');
+
+    // content preserved
+    assert.ok(result.includes('Head'), 'heading text must survive');
+    assert.ok(result.includes('Body'), 'paragraph text must survive');
+    assert.ok(result.includes('link'), 'anchor text must survive');
+    assert.ok(
+      /<a[^>]*href="\/rel"/.test(result),
+      'relative href must survive — this is what <base> would hijack',
+    );
+    assert.ok(
+      result.includes('inner text'),
+      'text inside a non-allowed tag must survive via unwrap',
+    );
+    assert.ok(result.includes('styled'), 'text inside an attribute-stripped tag must survive');
+    // structure preserved
+    assert.ok(result.includes('<h1>'), 'allowlisted structural tags must survive');
+    assert.ok(result.includes('<p>'), 'allowlisted <p> must survive');
+    assert.ok(result.includes('<main'), '<main> is structural and must survive');
+    // vectors gone
+    assert.ok(!/<base/i.test(result), '<base> must be removed');
+    assert.ok(!/style=/i.test(result), 'style= must be removed');
+    assert.ok(!/ping=/i.test(result), 'ping= must be removed');
+    assert.ok(!/<marquee/i.test(result), '<marquee> must be unwrapped');
   });
 
   it('SEC-203: data: URI XSS in img src', () => {
