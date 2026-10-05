@@ -115,6 +115,29 @@ describe('SEC-305: security headers on all responses', () => {
     assert.ok(pp.includes('microphone=()'), 'Permissions-Policy should restrict microphone');
     assert.ok(pp.includes('geolocation=()'), 'Permissions-Policy should restrict geolocation');
   });
+
+  // why: SECURITY.md listed "Non-loopback responses include
+  // Strict-Transport-Security: max-age=31536000; includeSubDomains" among the
+  // IMPLEMENTED mitigations — every sibling bullet in that list is real. No
+  // source file has ever contained the string, so an operator reading the doc
+  // would believe HSTS was handled when nothing sends it.
+  //
+  // The fix is to the DOC, not to serve.mjs: pagehaul serves plain HTTP and
+  // browsers ignore HSTS received over plain HTTP, so the header is meaningless
+  // here and belongs at the TLS terminator the non-loopback warning already
+  // tells operators to put in front. So the contract pinned here is the
+  // ABSENCE — deliberate, and loud if someone later adds it to the app without
+  // updating the doc to say why it moved.
+  it('Strict-Transport-Security is deliberately NOT set by the app', async () => {
+    const res = await fetch(`${BASE}/health`);
+    assert.equal(
+      res.headers.get('strict-transport-security'),
+      null,
+      'pagehaul serves plain HTTP and never terminates TLS — HSTS belongs in the ' +
+        'reverse proxy. If this now fails, HSTS was added deliberately: update ' +
+        'SECURITY.md in the same change and say where TLS is terminated.',
+    );
+  });
 });
 
 // ─── SEC-300: Auth on non-loopback ────────────────────────────────────────
