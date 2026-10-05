@@ -410,7 +410,10 @@ function aggregateFormats(results) {
 // ─── Timing profiles ──────────────────────────────────────────────────────
 
 function timingProfiles(phase1) {
-  const profiles = { pagehaul: {}, competitor: {} };
+  // `tool` is a field in a result JSON file, not a code-level enum, so the key
+  // set cannot be hardcoded — an unknown tool made `profiles[tool]` undefined
+  // and the indexing below threw. Seed on demand instead.
+  const profiles = {};
 
   for (const r of phase1) {
     if (r.phase !== 1 || r.edge_case) continue;
@@ -418,6 +421,7 @@ function timingProfiles(phase1) {
 
     const tool = r.tool;
     const net = r.network_type || "live";
+    profiles[tool] ??= {};
     if (!profiles[tool][net]) profiles[tool][net] = [];
     profiles[tool][net].push(r.timing.median_ms);
   }

@@ -569,3 +569,99 @@ test('aggregate.mjs with no --node-dir does not trip the fail-closed guard', () 
 
   cleanup();
 });
+
+// ─── Task 22-FU-2: timingProfiles crashes on an unrecognised `tool` ──────────
+//
+// `timingProfiles` (aggregate.mjs:413) built `profiles` as a hardcoded
+// `{ pagehaul: {}, competitor: {} }` and then indexed it with whatever `r.tool`
+// said:
+//
+//     if (!profiles[tool][net]) profiles[tool][net] = [];
+//
+// Any third tool made `profiles[tool]` undefined and the line threw
+// `TypeError: Cannot read properties of undefined`. `loadResults` parses EVERY
+// `*.json` in the results dir and hands it to this function, so a single result
+// file carrying an unknown tool name crashed the whole aggregation — the tool
+// field is data in a JSON file, not a code-level enum.
+//
+// Found by this file's own fixture, which used `tool: "scrapling"`.
+//
+// why the family, not the one reported call-site: the reported shape was a
+// single unknown tool name. The defect is the hardcoded key set, so a fix that
+// only special-cases "scrapling" leaves every other tool crashing. The CASES loop
+// below covers the reported name, a different unknown name, and — as controls —
+// the two known tools, which must keep working unchanged.
+const UNKNOWN_TOOL_CASES = [
+  { name: 'the reported fixture tool', tool: 'scrapling' },
+  { name: 'a different unknown tool', tool: 'totally-not-a-real-tool' },
+];
+const KNOWN_TOOL_CASES = [
+  { name: 'pagehaul (known tool)', tool: 'pagehaul' },
+  { name: 'competitor (known tool)', tool: 'competitor' },
+];
+
+function writeResultFixture(dir, filename, tool, tier) {
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(
+    join(dir, filename),
+    JSON.stringify({
+      timing: { median_ms: 100, mad_ms: 10, min_ms: 90, max_ms: 110, individual: [90, 100, 110] },
+      rss: { before_kb: 50000, after_kb: 55000, delta_kb: 5000, peak_kb: 55000 },
+      rusage: { ru_maxrss_kb: 55000, ru_minflt: 0, ru_majflt: 0 },
+      page_faults: { minor: 0, major: 0 },
+      output: { chars: 5000, bytes: 5000, estimated_tokens: 1250 },
+      success: true,
+      exit_code: 0,
+      error: null,
+      retried: false,
+      iterations_total: 3,
+      iterations_used: 3,
+      fingerprint: { node_version: 'v20.0.0', cpu_model: 'test', mem_total_kb: 8000000 },
+      tool,
+      phase: 1,
+      url_index: 1,
+      url: 'https://example.com',
+      tier,
+      network_type: 'mock',
+    }),
+  );
+}
+
+for (const c of UNKNOWN_TOOL_CASES) {
+  test(`distributed benchmark: aggregate.mjs tolerates unknown tool "${c.tool}" (${c.name})`, () => {
+    cleanup();
+    const nodeDir = join(TEST_OUT_DIR, 'node-unknown-tool');
+    writeResultFixture(nodeDir, `unknown-${Date.now()}.json`, c.tool, 'ultralight');
+
+    const result = runAggregate(['--node-dir', nodeDir]);
+
+    assert.strictEqual(
+      result.code,
+      0,
+      `aggregate crashed on an unknown tool "${c.tool}": ${result.stderr || result.stdout}`,
+    );
+    assert.doesNotMatch(
+      result.stderr,
+      /Cannot read properties of undefined/,
+      'timingProfiles indexed a hardcoded tool map and threw',
+    );
+    cleanup();
+  });
+}
+
+for (const c of KNOWN_TOOL_CASES) {
+  test(`distributed benchmark: aggregate.mjs still aggregates "${c.tool}" (${c.name})`, () => {
+    cleanup();
+    const nodeDir = join(TEST_OUT_DIR, 'node-known-tool');
+    writeResultFixture(nodeDir, `known-${Date.now()}.json`, c.tool, 'ultralight');
+
+    const result = runAggregate(['--node-dir', nodeDir]);
+
+    assert.strictEqual(
+      result.code,
+      0,
+      `aggregate failed on the known tool "${c.tool}": ${result.stderr}`,
+    );
+    cleanup();
+  });
+}
