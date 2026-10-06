@@ -6,6 +6,7 @@
 // Format: --extract 'title=h1|text,price=.price|text'
 
 import { getCheerio, getDomPurify } from './lazy-deps.mjs';
+import { sanitizeHtml$, ALLOWED_TAGS, ALLOWED_ATTR } from './sanitize-html.mjs';
 import { PagehaulError, EXTRACTION_FAILED, CONTENT_BLOCKED } from './errors.mjs';
 import { detectWaf } from './waf.mjs';
 import { MAX_EXTRACT_VALUE_BYTES } from './constants.mjs';
@@ -13,27 +14,15 @@ import { getCached, setCache } from './cache.mjs';
 
 const MAX_FIELDS = 37;
 
-// The URL-bearing attributes whose VALUE must be scheme-checked in extracted HTML.
-// why this replaced a hand-maintained CSS selector list: the previous scrub was
-// `$('[href],[src],[action],[formaction]')` paired with a SEPARATE
-// `['href','src','action','formaction','xlink:href']` array — two copies of one rule,
-// already drifted. `cite` was in neither, so `<q cite="javascript:…">` shipped; and the
-// inner loop tested `xlink:href` while no selector could ever select an element carrying
-// ONLY that attribute, so that entry was dead. Doing the check inside the loop that
-// already walks every element's attributes removes the second copy of the rule — the
-// same shape format.mjs uses (`_URL_ATTR`, a452f16).
-// `cite` is semantically a URL on <q>/<blockquote>. Kept deliberately narrow: `title`
-// and `alt` legitimately hold prose that mentions a scheme, and blanking those is
-// content loss in a scraper.
-const _URL_ATTR = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 'cite']);
-
 // ponytail: shared XSS sanitization — used by extractStructured.
 // Cheerio is primary sanitizer (strips dangerous tags, on* handlers, javascript: URIs).
 // DOMPurify is defense-in-depth for mXSS and DOM clobbering — but happy-dom backend
 // strips outermost <div> wrappers and fails to strip <script>, so we guard against
 // corruption: if DOMPurify output is shorter (structure lost), fall back to cheerio.
 function _sanitizeFragment(raw) {
-  // Cheerio primary: strip dangerous tags, on* handlers, javascript: URIs
+  // Shared sanitizer: attribute strip, scheme-check, noopener, tag unwrap.
+  // Why allowDataUri:true — extract's job is content capture; stripping data: URIs
+  // silently deletes inline images, base64 QR codes, and inline SVG from every page.
   const $ = getCheerio().load(raw);
   $('script, style, noscript, iframe, object, embed, meta').remove();
   $(
@@ -42,78 +31,19 @@ function _sanitizeFragment(raw) {
       'svg, foreignObject, textarea, xmp, plaintext',
   ).remove();
   $('form, input, select, option, button, label, fieldset, legend').remove();
-  $('*').each((_, e) => {
-    for (const attr of Object.keys(e.attribs || {})) {
-      if (/^on/i.test(attr)) {
-        $(e).removeAttr(attr);
-        continue;
-      }
-      if (!_URL_ATTR.has(attr)) continue;
-      const raw = e.attribs[attr];
-      // decode before the scheme test (CRIT-1, same class as format.mjs) —
-      // `java%73cript:` defeats a naive prefix read. Leading/interior whitespace
-      // and case defeat a naive read too; the regex below handles both.
-      let val;
-      try {
-        val = decodeURIComponent(raw);
-      } catch {
-        val = raw; // malformed %-sequence: test the raw value, do not throw
-      }
-      if (/^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val)) {
-        e.attribs[attr] = '';
-      }
-    }
-  });
   const cheerioOut = $('body').html() || $.html();
+  const $frag = getCheerio().load(cheerioOut);
+  sanitizeHtml$($frag, undefined, { allowDataUri: true });
+  const sanitized = $frag('body').html() || $frag.html();
   // DOMPurify defense-in-depth: mXSS, DOM clobbering — guarded against happy-dom
   // corruption (strips outermost <div> wrapper). If output is shorter, DOMPurify
   // removed structure it shouldn't have → fall back to cheerio output.
-  const dpCleaned = getDomPurify().sanitize(cheerioOut, {
-    ALLOWED_TAGS: [
-      'h1',
-      'h2',
-      'h3',
-      'h4',
-      'h5',
-      'h6',
-      'p',
-      'a',
-      'img',
-      'ul',
-      'ol',
-      'li',
-      'table',
-      'thead',
-      'tbody',
-      'tr',
-      'th',
-      'td',
-      'blockquote',
-      'pre',
-      'code',
-      'em',
-      'strong',
-      'span',
-      'div',
-      'section',
-      'article',
-      'figure',
-      'figcaption',
-      'details',
-      'summary',
-      'br',
-      'hr',
-      'sup',
-      'sub',
-      'small',
-      'del',
-      'ins',
-      'mark',
-    ],
-    ALLOWED_ATTR: ['href', 'src', 'alt', 'title', 'width', 'height', 'class', 'id'],
+  const dpCleaned = getDomPurify().sanitize(sanitized, {
+    ALLOWED_TAGS: [...ALLOWED_TAGS],
+    ALLOWED_ATTR: [...ALLOWED_ATTR],
     ALLOW_DATA_ATTR: false,
   });
-  return dpCleaned.length >= cheerioOut.length ? dpCleaned : cheerioOut;
+  return dpCleaned.length >= sanitized.length ? dpCleaned : sanitized;
 }
 
 // ─── Adaptive Element Relocation ────────────────────────────────────────────
