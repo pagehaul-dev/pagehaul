@@ -55,15 +55,17 @@ describe('parseExtractSpec — field name validation (C4-007)', () => {
 });
 
 // C2-005: DOMPurify sanitization on html-attr fields
+// Input is a full HTML document (what the scrape pipeline produces), not a bare
+// fragment — _sanitizeFragment returns document-wrapped output for both shapes.
 describe('extractStructured — DOMPurify html fields (C2-005)', () => {
   it('strips script tags from html attribute fields', () => {
-    const html = '<div><script>alert(1)</script>safe content</div>';
+    const html = '<html><body><div><script>alert(1)</script>safe content</div></body></html>';
     const result = extractStructured(html, 'content=div|html', 'http://example.com');
     assert.equal(result.fields.content.value, '<div>safe content</div>');
   });
 
   it('strips on* event handlers from html attribute fields', () => {
-    const html = '<div onclick="alert(1)">click me</div>';
+    const html = '<html><body><div onclick="alert(1)">click me</div></body></html>';
     const result = extractStructured(html, 'content=div|html', 'http://example.com');
     assert.equal(result.fields.content.value, '<div>click me</div>');
   });
