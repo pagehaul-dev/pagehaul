@@ -32,12 +32,6 @@ function restoreEnv() {
   else process.env.PAGEHAUL_BLOCKLIST_FILE = ORIG_PATH;
 }
 
-async function writeHosts(dir, content) {
-  const file = join(dir, 'hosts');
-  await writeFile(file, content);
-  return file;
-}
-
 describe('ad-blocklist loader — state family', () => {
   // ── State family: every configuration the loader must absorb ──────────────────
   it('unset env → off by default, no throw, nothing blocked', async () => {
