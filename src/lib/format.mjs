@@ -6,6 +6,7 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { getCheerio, getDomPurify } from './lazy-deps.mjs';
+import { sanitizeHtml$, ALLOWED_TAGS, ALLOWED_ATTR } from './sanitize-html.mjs';
 // ponytail: lazy turndown — ~100KB saved on import, loaded on first use
 let _TurndownModule = null;
 function _getTurndown() {
@@ -267,134 +268,9 @@ export function htmlToMarkdown(html) {
  * @param {string} html - Raw HTML to clean
  * @returns {string} Cleaned HTML with only content elements
  */
-// Allowlist for sanitized output. Enforced by the cheerio pass in cleanHtmlFrom$ —
-// DOMPurify's copy of these lists is inert under happy-dom (see the note in that function).
-// Kept as module-level Sets so both the sanitize() call and the enforcement loop read one
-// source of truth.
-// Scope: NOT html-only. `cleanHtmlFrom$` also runs on the markdown path (formatMarkdown
-// calls it before htmlToMarkdown), so editing these lists changes markdown output too —
-// these Sets are module-local and not exported; markdown reaches them only via that call.
-//
-// The structural entries (html/head/body/title/main/nav/…) are load-bearing, not cosmetic:
-// without them the enforcement pass unwraps the document skeleton into bare text.
-// `iframe`, `script`, `style`, `meta` and `link` are deliberately ABSENT: an explicit
-// removal selector in cleanHtmlFrom$ drops those subtrees outright, which is stricter than
-// unwrapping them would be. The allowlist is the SECOND line here, not the only one —
-// if that removal selector is ever deleted, `<script>` would unwrap to its text content
-// instead of vanishing. Do not treat allowlist enforcement as covering them.
-const _ALLOWED_TAGS = new Set([
-  // structure
-  'html',
-  'head',
-  'body',
-  'title',
-  'main',
-  'nav',
-  'header',
-  'footer',
-  'aside',
-  // headings + text
-  'h1',
-  'h2',
-  'h3',
-  'h4',
-  'h5',
-  'h6',
-  'p',
-  'a',
-  'img',
-  'picture',
-  'source',
-  'blockquote',
-  'pre',
-  'code',
-  'em',
-  'strong',
-  'span',
-  'div',
-  'section',
-  'article',
-  'figure',
-  'figcaption',
-  'details',
-  'summary',
-  // lists
-  'ul',
-  'ol',
-  'li',
-  'dl',
-  'dt',
-  'dd',
-  // tables
-  'table',
-  'thead',
-  'tbody',
-  'tfoot',
-  'tr',
-  'th',
-  'td',
-  'caption',
-  'colgroup',
-  'col',
-  // inline + misc
-  'br',
-  'hr',
-  'sup',
-  'sub',
-  'small',
-  'del',
-  'ins',
-  'mark',
-  'time',
-  'abbr',
-  'cite',
-  'q',
-  'kbd',
-  'samp',
-  'var',
-  'b',
-  'i',
-  'u',
-  's',
-  'wbr',
-]);
-
-const _ALLOWED_ATTR = new Set([
-  'href',
-  'src',
-  'alt',
-  'title',
-  'width',
-  'height',
-  'class',
-  'id',
-  'colspan',
-  'rowspan',
-  'start',
-  'type',
-  'value',
-  // structural/semantic attrs that carry no scripting or navigation primitive
-  'datetime',
-  'cite',
-  'lang',
-  'dir',
-  'target',
-  'rel',
-  'open',
-  'headers',
-  'scope',
-  'abbr',
-  'align',
-  'valign',
-  'span',
-]);
-
-// The subset of _ALLOWED_ATTR whose VALUE is a URL, and so must be scheme-checked.
-// Deliberately narrower than the allowlist: see the `title`/`alt` note in the loop below.
-// `cite` is here because it is semantically a URL on <q>/<blockquote> — its absence from
-// this set was the hole that let `<q cite="javascript:…">` ship. `datetime` is NOT here:
-// it is a date string with no fetch or navigation semantics.
-const _URL_ATTR = new Set(['href', 'src', 'cite']);
+// Keep local aliases so existing references (_ALLOWED_TAGS etc.) in this module
+// and any importing test continue to resolve without a wider sweep.
+export { ALLOWED_TAGS as _ALLOWED_TAGS, ALLOWED_ATTR as _ALLOWED_ATTR };
 
 function cleanHtmlFrom$({ html }) {
   // why: DOMPurify (cure53, OpenSSF certified) is retained for the DOM-parsing half of
@@ -408,94 +284,39 @@ function cleanHtmlFrom$({ html }) {
   // load-bearing control, and it now enforces the SAME lists via _ALLOWED_*. One source
   // of truth: a second copy of these lists is how the two drifted apart in the first place.
   const cleaned = getDomPurify().sanitize(html, {
-    ALLOWED_TAGS: [..._ALLOWED_TAGS],
-    ALLOWED_ATTR: [..._ALLOWED_ATTR],
+    ALLOWED_TAGS: [...ALLOWED_TAGS],
+    ALLOWED_ATTR: [...ALLOWED_ATTR],
     ALLOW_DATA_ATTR: false,
   });
-  // why: cheerio content cleanup removes non-semantic elements DOMPurify keeps.
-  // The on* strip below is the PRIMARY XSS control for --format=html, not defense-in-depth —
-  // see the measurement note above. Deleting it on the strength of a stale comment would
-  // open a real hole.
-  // ponytail: universal strip — covers all ~100+ on* handlers, not just the 9 common ones.
+  // The enforcement loop is shared via sanitizeHtml$ in sanitize-html.mjs.
+  // format.mjs's URI normalization relies on DOMPurify above, so that call stays.
+  // sanitizeHtml$ handles: on* strip, non-allowed attr strip, scheme-check, noopener
+  // force, tag allowlist unwrap, and caller-specified subtree removal.
   const $parsed = getCheerio().load(cleaned);
-  // why: strip dangerous tags DOMPurify+happy-dom may not fully remove — same set as _preCleanHtml()
-  // but _preCleanHtml() only runs before Readability, not in the cleanHtml() HTML-output pipeline.
-  // SEC: form elements — removed outright because a form in scraped output has no legitimate
-  // use here and `action=` is a navigation primitive.
+  // Strip dangerous tags outright (stricter than unwrapping).
+  // These are NOT in ALLOWED_TAGS and would unwrap if reached by the shared loop,
+  // but removing them here is stricter: a <script>'s text content is never meaningful
+  // scraped output, and <link> carries a navigation primitive (href).
+  $parsed(_MATHML_SVG_ELEMENTS).remove();
   $parsed(
     'script, style, noscript, iframe, object, embed, meta, ' +
       'form, input, select, option, button, label, fieldset, legend, link, template',
   ).remove();
-  // SEC: strip MathML/SVG foreign-content elements — DOMPurify + happy-dom do not fully
-  // sanitize these (mXSS bypass: math/mtext/svg nesting mutates textarea content such
-  // that <a href="javascript:"> survives to output). pagehaul is a text scraper; these
-  // elements are never needed in markdown/HTML output.
-  $parsed(_MATHML_SVG_ELEMENTS).remove();
-  $parsed('*').each((_, el) => {
-    for (const attr of Object.keys(el.attribs || {})) {
-      if (attr.startsWith('on') || !_ALLOWED_ATTR.has(attr)) {
-        $parsed(el).removeAttr(attr);
-        continue;
-      }
-      // SEC-AUDIT: scheme-check every URL-bearing attribute HERE, inside the loop that
-      // already visits each one. The previous per-attribute SELECTOR list
-      // (`[href*=":"]`, `[src*=":"]`, …) silently missed `cite`, and a hand-maintained
-      // selector list is exactly the second-copy-of-the-rules drift that hoisting these
-      // lists was meant to remove.
-      // why _URL_ATTR and not "check every attribute": `title`/`alt` legitimately hold
-      // prose that mentions a scheme ("what javascript: does"). Stripping those is
-      // content loss in a text scraper — the same mistake as removing instead of
-      // unwrapping non-allowed tags.
-      if (!_URL_ATTR.has(attr)) continue;
-      // decode before checking (CRIT-1) — `java%73cript:` and double-encoding defeat a
-      // naive read; leading/interior whitespace and case defeat a naive prefix match.
-      let val;
-      try {
-        val = decodeURIComponent(el.attribs[attr]);
-      } catch {
-        val = el.attribs[attr];
-      }
-      if (/^\s*(?:javascript|vbscript|livescript)\s*:/i.test(val) || /^\s*data\s*:/i.test(val)) {
-        $parsed(el).removeAttr(attr);
-      }
-    }
-    // SEC: `target="_blank"` hands the opened document a live `window.opener`, which it
-    // can navigate to redirect the opener tab (reverse tabnabbing). Browsers from ~2019
-    // imply noopener, but this artifact is a file a human opens — do not make safety
-    // depend on their browser's vintage. OVERWRITE rather than merge: a page-supplied
-    // rel="opener" must not survive next to ours and win a precedence fight.
-    if (el.attribs?.target && /^\s*_blank\s*$/i.test(el.attribs.target)) {
-      $parsed(el).attr('rel', 'noopener noreferrer');
-    }
-  });
-  // SEC: enforce the tag allowlist here, where it is actually enforced.
-  // why UNWRAP and not remove: <html>/<head>/<body>/<title> are structural and are listed in
-  // _ALLOWED_TAGS, but the general case still bites — removing a non-allowed element deletes
-  // its subtree, so an unknown/custom element silently swallows its own text. Removing instead
-  // of unwrapping was measured returning the EMPTY STRING for whole pages before the
-  // structural tags were added. Unwrapping keeps every scrapable byte and still drops the
-  // element itself. Pin: tests/adversarial/xss-advanced.test.mjs SEC-202 / SEC-202b.
-  $parsed('*').each((_, el) => {
-    const tag = el.tagName?.toLowerCase();
-    if (tag && !_ALLOWED_TAGS.has(tag)) $parsed(el).replaceWith($parsed(el).contents());
-  });
-  $parsed(
-    'nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement, ' +
+  // Shared enforcement: attribute strip, scheme-check, noopener, tag unwrap,
+  // nav/ad/cookie-consent removal.
+  sanitizeHtml$($parsed, undefined, {
+    allowDataUri: false,
+    removeSelector:
+      'nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement, ' +
       '.cookie-consent, .popup, .modal, #cookie-notice, [role="navigation"]',
-  ).remove();
+  });
   return $parsed.html();
 }
 
-/**
- * Extract structured metadata from HTML.
- * Pulls JSON-LD scripts, OpenGraph meta tags, and Twitter Card meta tags.
- * @param {string} html - Raw HTML content
- * @returns {Object} Metadata object with jsonLd, openGraph, twitterCard arrays/maps
- */
 function extractMetadataFrom$({ $ }) {
   const jsonLd = [];
-  // ponytail: rate-limited warning — JSON-LD parse errors are common on malformed sites,
-  // logging every one would flood stderr in batch mode
+  const openGraph = {};
+  const twitterCard = {};
   let _jsonLdWarnCount = 0;
   $('script[type="application/ld+json"]').each((_, el) => {
     try {
@@ -514,15 +335,12 @@ function extractMetadataFrom$({ $ }) {
       }
     }
   });
-
-  const openGraph = {};
   $('meta[property^="og:"]').each((_, el) => {
     const prop = $(el).attr('property')?.replace('og:', '') || '';
     if (prop && !Object.hasOwn(Object.prototype, prop))
       openGraph[prop] = $(el).attr('content') || '';
   });
 
-  const twitterCard = {};
   $('meta[name^="twitter:"]').each((_, el) => {
     const name = $(el).attr('name')?.replace('twitter:', '') || '';
     if (name && !Object.hasOwn(Object.prototype, name))
@@ -629,8 +447,8 @@ const _escapeMarkdownUrl = (u) => u.replace(/[()<>|\]]/g, (c) => _MD_URL_ENCODE[
 // VULN-2 FIX: added \x7f (DEL) and \x80-\x9f (C1 controls) to match cli-utils.mjs
 const _stripControlChars = (s) =>
   s.replace(
-    // eslint-disable-next-line no-control-regex -- SEC-AUDIT: intentional control char strip (MED-11)
-    /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\x85\u200b\u200c\u200e\u200f\u2028\u2029\u202a-\u202e\u2060\u2066\u2067\u2068\u2069\ufeff\u00ad\u200d]/g,
+    // eslint-disable-next-line no-control-regex, no-irregular-whitespace -- SEC-AUDIT: intentional control char strip (MED-11)
+    /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\x9f\x85​‌‎‏\u2028\u2029‪-‮⁠⁦⁧⁨⁩﻿­‍]/g,
     ' ',
   );
 
