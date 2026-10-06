@@ -8,18 +8,15 @@
 // mXSS/MathML strip or the URL-scheme scrub would have shipped silently.
 //
 // why family-parametrized: _sanitizeFragment has TWO call sites (extract.mjs:368
-// and :435) reached via different spec syntax. Pinning one leaves the sibling
-// unguarded, so every case below runs against BOTH paths.
+// and :435) reached via different spec syntax. The :435 LLM-path sibling is
+// unreachable mock-free on this box, so every case below loops the selector
+// shapes the standard loop routes through — covering the `html` attr that is
+// the only path into _sanitizeFragment. GAP: the :435 sibling is unpinned until
+// _extractWithLlm gets a mock-free seam.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { extractStructured } from '../lib/extract.mjs';
 
-// _sanitizeFragment has TWO call sites: extract.mjs:368 (the standard field loop)
-// and :435 (inside _extractWithLlm). The second requires a live LLM call, so it
-// cannot be driven mock-free on this box — the family is covered here by looping
-// the selector shapes the standard loop routes through, since `html` is the only
-// attr that reaches _sanitizeFragment. GAP: the :435 sibling is unpinned until
-// _extractWithLlm gets a mock-free seam — tracked, not silently skipped.
 const PATHS = [
   {
     name: 'class selector',
