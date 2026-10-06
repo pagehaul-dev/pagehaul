@@ -102,7 +102,7 @@ src/
 │   ├── version.mjs         VERSION constant (~2 lines)
 │   ├── index.mjs           Public API re-exports (~45 lines)
 │   └── index.d.ts          TypeScript type declarations (~392 lines)
-├── tests/                  ~1,889 tests across unit, regression, adversarial, integration, security, compat, edge-cases, performance, reliability, E2E (+6 E2E with PAGEHAUL_E2E=1)
+├── tests/                  ~3,100 tests across unit, regression, adversarial, integration, security, compat, edge-cases, performance, reliability, E2E (+6 E2E with PAGEHAUL_E2E=1)
 └── package.json
 ```
 
