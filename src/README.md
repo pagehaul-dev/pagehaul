@@ -5,7 +5,7 @@
   <img src="assets/cover/pagehaul-readme-cover.png" alt="pagehaul — lightweight web scraper CLI" width="600" loading="lazy">
 </p>
 
-**8 dependencies. 2.7GB. ~3,100 tests. One scraper.**
+**8 dependencies. 2.7GB. ~1,900 tests. One scraper.**
 
 Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys, no Docker. pagehaul is a lightweight web scraping CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
 
@@ -116,7 +116,6 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **Stealth fingerprints**          | Canvas noise, WebGL randomization, AudioContext noise, navigator spoofing via `addInitScript`.                                                 |
 | 🆕 **Speculative tier racing**       | Races HTTP and headless browser in parallel when HTTP is slow (>2s) — returns whichever finishes first.                                        |
 | 🆕 **TLS fingerprint rotation**      | 21 JA3/TLS profiles across 5 families (Chrome, Firefox, Safari, iOS, Edge), selected per-request by the strategy advisor — learned from each domain's outcomes, not a fixed rotation. |
-| 🆕 **LLM extraction**                | `\|llm:prompt` and `\|json:schema` in extract specs. CSS→LLM fallback chain. Works with OpenAI, Anthropic, Ollama. No new deps. SSRF-validated outbound endpoints. |
 | 🆕 **Stealth enhancements**          | `navigator.webdriver` removal, randomized plugins, `chrome.runtime` spoofing, `Permissions.query` override, `navigator.languages` consistency. |
 | 🆕 **LLM token budgeting**           | `SCRAPER_MAX_TOKENS` env var truncates output to an exact token count — guaranteed context-window-safe.                                        |
 | 🆕 **JSON with CSV tables**          | JSON output auto-converts HTML tables to CSV, includes full link graph, metadata, and formula-injection neutralization.                        |
@@ -199,7 +198,6 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 | **XHR capture**          | ✅ `--capture-xhr`                                                                               | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **UA rotation**          | ✅ Fingerprint-matched                                                                           | ❌                                 | ❌                                                | ❌                                               | N/A                                  |
 | **Stealth fingerprints** | ✅ Canvas/WebGL/AudioContext                                                                     | ✅                                 | ❌                                                | ❌                                               | N/A                                  |
-| **LLM extraction**       | ✅ CSS→LLM fallback, OpenAI + Anthropic                                                          | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **Watch mode**           | ✅ Single-shot change detection + CLI loop                                                       | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **Streaming JSONL**      | ✅ Crawl output streams as newline-delimited JSON                                                | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **Docker images**        | ✅ Lite (~80MB) + Full (~450MB)                                                                  | ✅                                 | ✅                                                | ❌                                               | ❌                                   |
@@ -296,7 +294,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 | **Runtime dependencies** | 8                                                                       |
 | **Idle RAM**             | ~70-120MB                                                               |
 | **Minimum RAM**          | 2.7GB (including OS)                                                    |
-| **Tests**                | ~1,472                                                                  |
+| **Tests**                | ~1,900                                                                  |
 | **Token savings**        | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) |
 | **License**              | MIT                                                                     |
 
@@ -358,8 +356,6 @@ pagehaul session-list                              # List session directories
 | `--solve-cf`          | Solve Cloudflare Turnstile challenges (browser tiers)                |
 | `--capture-xhr`       | Capture XHR/fetch responses during browser scraping                  |
 | `--check-robots`      | Opt-in to robots.txt compliance (crawl and map)                      |
-| `--llm-extract`       | Enable LLM extraction for extract specs (requires `PAGEHAUL_LLM_KEY`) |
-| `--llm-model=<model>` | Override LLM model (default: `gpt-4o-mini`)                          |
 
 Full options: `pagehaul --help` | See [CONFIGURATION.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/CONFIGURATION.md) for config file options.
 

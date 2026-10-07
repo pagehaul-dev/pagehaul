@@ -236,18 +236,13 @@ const TOOLS = [
         spec: {
           type: 'string',
           description:
-            'Extraction spec in field=selector|attr format, comma-separated (e.g. "title=h1|text,price=.price|text"). Use |llm:prompt or |json:schema for LLM extraction.',
+            'Extraction spec in field=selector|attr format, comma-separated (e.g. "title=h1|text,price=.price|text")',
         },
         preset: {
           type: 'string',
           description:
             'Named preset: "article", "product", or "metadata". Overrides spec if provided.',
           enum: ['article', 'product', 'metadata'],
-        },
-        llmPrompt: {
-          type: 'string',
-          description:
-            'LLM extraction prompt (requires PAGEHAUL_LLM_KEY env var). When provided, extracts data via LLM instead of CSS selectors.',
         },
       },
       // ponytail: either spec or preset is required — validated at runtime in handler
@@ -661,38 +656,38 @@ const TOOL_HANDLERS = {
 
   extract: async (args, id) => {
     const spec = args.preset || args.spec;
-    // llmPrompt is an alternative extraction path — no spec required
-    if (!spec && !args.llmPrompt) {
+    if (!spec) {
       return rpcResult(id, {
         content: [
           {
             type: 'text',
-            text: 'Error: provide either spec (field=selector|attr), preset (article|product|metadata), or llmPrompt',
+            text: 'Error: provide either spec (field=selector|attr) or preset (article|product|metadata)',
+          },
+        ],
+        isError: true,
+      });
+    }
+    // Explicit error for removed LLM extraction feature
+    if (args.llmPrompt) {
+      return rpcResult(id, {
+        content: [
+          {
+            type: 'text',
+            text: 'LLM_REMOVED: LLM extraction removed. Use CSS selectors with spec or preset.',
           },
         ],
         isError: true,
       });
     }
     try {
-      const { fetchAndExtract, llmExtract } = await import('./extract.mjs');
+      const { fetchAndExtract } = await import('./extract.mjs');
       const blocked = await _ssrfGuard(args.url, id);
       if (blocked) return blocked;
 
-      let result;
-      if (args.llmPrompt && !spec) {
-        // Pure LLM extraction — fetch page, then extract via prompt
-        const { fetchLight } = await import('./fetch.mjs');
-        const html = await fetchLight(args.url, { timeout: 15000, _jar: new Map() });
-        result = await llmExtract(html, args.llmPrompt, { url: args.url });
-      } else {
-        // CSS extraction with optional LLM fields
-        const hasLlmFields = spec.includes('|llm:') || spec.includes('|json:');
-        result = await fetchAndExtract(args.url, spec, {
-          llmExtract: hasLlmFields,
-          _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
-          tenantId: MCP_TENANT_ID,
-        });
-      }
+      const result = await fetchAndExtract(args.url, spec, {
+        _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
+        tenantId: MCP_TENANT_ID,
+      });
 
       return rpcResult(id, {
         content: [{ type: 'text', text: _frameContent(JSON.stringify(result)) }],

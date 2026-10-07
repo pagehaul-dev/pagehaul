@@ -76,6 +76,32 @@ export async function extractSitekey(page) {
 const SOLVE_TIMEOUT_MS = 60_000;
 const POLL_INTERVAL_MS = 5_000;
 
+// why: new env var names (2captcha-specific) with deterministic precedence over legacy
+function _getCaptchaCredentials() {
+  const newKey = process.env.PAGEHAUL_2CAPTCHA_KEY;
+  const legacyKey = process.env.PAGEHAUL_CAPTCHA_KEY;
+  const newUrl = process.env.PAGEHAUL_2CAPTCHA_URL;
+  const legacyUrl = process.env.PAGEHAUL_CAPTCHA_URL;
+
+  let apiKey = newKey;
+  if (!apiKey && legacyKey) {
+    process.stderr.write(
+      '[deprecation] PAGEHAUL_CAPTCHA_KEY is deprecated, use PAGEHAUL_2CAPTCHA_KEY\n',
+    );
+    apiKey = legacyKey;
+  }
+
+  let serviceUrl = newUrl;
+  if (!serviceUrl && legacyUrl) {
+    process.stderr.write(
+      '[deprecation] PAGEHAUL_CAPTCHA_URL is deprecated, use PAGEHAUL_2CAPTCHA_URL\n',
+    );
+    serviceUrl = legacyUrl;
+  }
+
+  return { apiKey, serviceUrl: (serviceUrl || 'https://2captcha.com').replace(/\/+$/, '') };
+}
+
 // why: per-type submit params — the only difference between the 3 providers
 function _submitParams(type) {
   if (type === 'reCAPTCHA v3') {
@@ -95,13 +121,14 @@ function _submitParams(type) {
  */
 async function _solveViaTokenService(input, deps = {}) {
   const _fetch = deps._fetch || globalThis.fetch;
-  const apiKey = process.env.PAGEHAUL_CAPTCHA_KEY;
+  const { apiKey, serviceUrl } = _getCaptchaCredentials();
+
   if (!apiKey) {
     return {
       token: null,
       success: false,
       reason:
-        'no solver service configured — set PAGEHAUL_CAPTCHA_KEY (2captcha-compatible API key) to enable',
+        'no solver service configured — set PAGEHAUL_2CAPTCHA_KEY (2captcha-compatible API key) to enable',
     };
   }
   if (!input.sitekey) {
@@ -110,11 +137,6 @@ async function _solveViaTokenService(input, deps = {}) {
   if (!input.pageurl) {
     return { token: null, success: false, reason: 'no pageurl available for solver service' };
   }
-
-  const serviceUrl = (process.env.PAGEHAUL_CAPTCHA_URL || 'https://2captcha.com').replace(
-    /\/+$/,
-    '',
-  );
   const params = _submitParams(input.type);
   const submitUrl = new URL(`${serviceUrl}/in.php`);
   // SEC (review): the API key travels in the POST body, never the query string —

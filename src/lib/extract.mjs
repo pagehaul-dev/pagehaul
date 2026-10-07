@@ -166,21 +166,18 @@ function resolvePreset(specOrPreset) {
 /**
  * Fetch a URL via HTTP tiers (light → ultralight fallback) and extract structured data.
  * Deduplicates the identical fetch+extract pattern across CLI, HTTP, and MCP entry points.
- * Handles LLM extraction for |llm: and |json: attr fields after CSS extraction.
  * @param {string} url - URL to fetch and extract from
  * @param {string} spec - Extraction spec string (e.g. "title=h1|text")
  * @param {Object} [opts] - Options
  * @param {number} [opts.timeout] - Fetch timeout in ms (default: 15000)
- * @param {boolean} [opts.llmExtract] - Enable LLM extraction for |llm: and |json: fields
  * @returns {Promise<Object>} Extracted data with source attribution
  */
-export async function fetchAndExtract(url, spec, { timeout, llmExtract: llmEnabled, _jar } = {}) {
+export async function fetchAndExtract(url, spec, { timeout, _jar } = {}) {
   const { fetchLight, fetchUltraLight } = await import('./fetch.mjs');
   const resolved = resolvePreset(spec);
   const cached = getCached(url);
   if (cached !== null) {
-    if (!llmEnabled) return extractStructured(cached, resolved, url);
-    return await _extractWithLlm(cached, resolved, url);
+    return extractStructured(cached, resolved, url);
   }
   let html;
   try {
@@ -195,8 +192,7 @@ export async function fetchAndExtract(url, spec, { timeout, llmExtract: llmEnabl
   if (waf?.detected && html.length < 1000) {
     throw new PagehaulError(CONTENT_BLOCKED, `Outcome gate: waf-challenge (extract)`);
   }
-  if (!llmEnabled) return extractStructured(html, resolved, url);
-  return await _extractWithLlm(html, resolved, url);
+  return extractStructured(html, resolved, url);
 }
 
 /**
@@ -339,176 +335,5 @@ export function extractStructured(html, spec, url) {
   return {
     fields,
     meta: { url, fieldCount: plan.length },
-  };
-}
-
-// ─── Schema-Driven Extraction ───────────────────────────────────────────────
-// Source: Firecrawl extract endpoint, ScrapeGraphAI schema-based extraction.
-// JSON schema defines fields with fallback selectors, defaults, and type coercion.
-// Schema: { fields: [{ name, selectors: ['h1', '.title'], attr, default, type }] }
-
-// ─── LLM Extraction ───────────────────────────────────────────────────────
-// Fields with |llm:<prompt> or |json:<schema> attrs are extracted via LLM.
-// extractStructured stays sync — LLM routing happens here in fetchAndExtract.
-
-/**
- * Run CSS extraction then route LLM fields through the LLM client.
- * @param {string} html - Raw HTML
- * @param {string} spec - Extraction spec
- * @param {string} url - Source URL
- * @returns {Promise<Object>} Extraction result
- */
-async function _extractWithLlm(html, spec, url) {
-  const plan = parseExtractSpec(spec);
-  const llmFields = plan.filter((p) => p.attr.startsWith('llm:') || p.attr.startsWith('json:'));
-
-  if (llmFields.length === 0) {
-    return extractStructured(html, spec, url);
-  }
-
-  // CSS extraction first (sync) — skip LLM fields to avoid wasted work
-  const $ = getCheerio().load(html);
-  const fields = {};
-  for (const { field, selector, attr } of plan) {
-    if (attr.startsWith('llm:') || attr.startsWith('json:')) continue;
-
-    let el = $(selector).first();
-    if (el.length === 0) {
-      const { el: best } = adaptiveRelocate(selector, $);
-      if (best) el = best;
-    }
-    if (el.length === 0) {
-      fields[field] = { value: null, selector, offset: -1 };
-      continue;
-    }
-    let value;
-    if (attr === 'text') {
-      value = el.text().replace(/\s+/g, ' ').trim();
-    } else if (attr === 'html') {
-      value = _sanitizeFragment($.html(el).trim());
-    } else {
-      value = el.attr(attr) || null;
-    }
-    const outer = $.html(el);
-    const offset = html.indexOf(outer);
-    // why F26: cap field values to prevent container-matched selectors from exploding output
-    const capped =
-      typeof value === 'string' && value.length > MAX_EXTRACT_VALUE_BYTES
-        ? value.slice(0, MAX_EXTRACT_VALUE_BYTES) + ' [truncated]'
-        : value;
-    fields[field] = { value: capped, selector, offset };
-  }
-
-  // LLM extraction — batch all LLM fields into a single call
-  const { getLlmConfig, callLlm } = await import('./llm-client.mjs');
-  const config = getLlmConfig();
-
-  const promptParts = llmFields.map((p) => {
-    if (p.attr.startsWith('json:')) {
-      try {
-        const schema = JSON.parse(p.attr.slice(5));
-        return `Field "${p.field}" — extract using this JSON schema: ${JSON.stringify(schema)}`;
-      } catch {
-        return `Field "${p.field}" — extract as JSON object from selector "${p.selector}"`;
-      }
-    }
-    return `Field "${p.field}" — ${p.attr.slice(4)} (from selector "${p.selector}")`;
-  });
-
-  // Use first json: schema for structured output if available
-  const firstJson = llmFields.find((p) => p.attr.startsWith('json:'));
-  let schema;
-  if (firstJson) {
-    try {
-      schema = JSON.parse(firstJson.attr.slice(5));
-    } catch {
-      /* no schema */
-    }
-  }
-
-  // Build schema from llmFields if no explicit json: schema provided
-  if (!schema && llmFields.length > 0) {
-    schema = {
-      type: 'object',
-      properties: {},
-      required: llmFields.map((p) => p.field),
-    };
-    for (const p of llmFields) {
-      const desc = p.attr.startsWith('llm:')
-        ? p.attr.slice(4)
-        : `Extract from selector "${p.selector}"`;
-      schema.properties[p.field] = { type: 'string', description: desc };
-    }
-  }
-
-  const result = await callLlm({
-    ...config,
-    prompt: promptParts.join('\n'),
-    html,
-    schema,
-  });
-
-  // Parse LLM response
-  let parsed;
-  try {
-    parsed = JSON.parse(result.text);
-  } catch {
-    // Freeform text response — assign to first LLM field
-    if (llmFields.length === 1) {
-      fields[llmFields[0].field] = {
-        value: result.text.trim(),
-        selector: llmFields[0].selector,
-        offset: -1,
-        llm: true,
-      };
-      return { fields, meta: { url, fieldCount: plan.length } };
-    }
-    // Multiple fields but non-JSON — best effort split by newlines
-    const lines = result.text.split('\n').filter(Boolean);
-    for (let i = 0; i < llmFields.length; i++) {
-      const val = lines[i] || null;
-      fields[llmFields[i].field] = {
-        value: val,
-        selector: llmFields[i].selector,
-        offset: -1,
-        llm: true,
-      };
-    }
-    return { fields, meta: { url, fieldCount: plan.length } };
-  }
-
-  // Structured response — map JSON keys to fields
-  for (const p of llmFields) {
-    const val = parsed[p.field] ?? parsed[p.selector] ?? null;
-    fields[p.field] = { value: val, selector: p.selector, offset: -1, llm: true };
-  }
-
-  return { fields, meta: { url, fieldCount: plan.length } };
-}
-
-/**
- * High-level LLM extraction — called by MCP server with llmPrompt parameter.
- * @param {string} html - HTML content
- * @param {string} prompt - LLM extraction prompt
- * @param {Object} [opts]
- * @param {string} [opts.url] - Source URL
- * @param {Object} [opts.schema] - JSON Schema for structured output
- * @returns {Promise<Object>}
- */
-export async function llmExtract(html, prompt, { url = '', schema } = {}) {
-  const { getLlmConfig, callLlm } = await import('./llm-client.mjs');
-  const config = getLlmConfig();
-  const result = await callLlm({ ...config, prompt, html, schema });
-
-  let data;
-  try {
-    data = JSON.parse(result.text);
-  } catch {
-    data = { answer: result.text.trim() };
-  }
-
-  return {
-    fields: { result: { value: data, selector: 'llm', offset: -1, llm: true } },
-    meta: { url, fieldCount: 1 },
   };
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Pin-test for captcha-solver.mjs — registry mapping, honest no-key no-ops,
 // and the 2captcha-compatible token-service API shape (submit → poll → token).
-// Regression it prevents: (1) providers silently no-oping when PAGEHAUL_CAPTCHA_KEY
+// Regression it prevents: (1) providers silently no-oping when PAGEHAUL_2CAPTCHA_KEY
 // is set but the API shape is wrong; (2) registry losing a provider's failure
 // reason; (3) Turnstile solve firing without a selector (always-fails bug).
 // Mock-free except the token-service tests (real http server on 127.0.0.1).
@@ -44,12 +44,12 @@ describe('captcha-solver registry', () => {
 });
 
 describe('token-service solvers — honest no-key no-op', () => {
-  const savedKey = process.env.PAGEHAUL_CAPTCHA_KEY;
+  const savedKey = process.env.PAGEHAUL_2CAPTCHA_KEY;
 
   // family-parametrized: all 3 token-service providers, not just one call-site
   for (const solver of [RecaptchaV2Solver, RecaptchaV3Solver, HCaptchaSolver]) {
-    it(`${solver.name} reports honestly without PAGEHAUL_CAPTCHA_KEY`, async () => {
-      delete process.env.PAGEHAUL_CAPTCHA_KEY;
+    it(`${solver.name} reports honestly without PAGEHAUL_2CAPTCHA_KEY`, async () => {
+      delete process.env.PAGEHAUL_2CAPTCHA_KEY;
       const result = await solver.solve({
         page: {},
         type: solver.types[0],
@@ -58,20 +58,20 @@ describe('token-service solvers — honest no-key no-op', () => {
       });
       assert.equal(result.success, false);
       assert.equal(result.token, null);
-      assert.match(result.reason, /PAGEHAUL_CAPTCHA_KEY/);
+      assert.match(result.reason, /PAGEHAUL_2CAPTCHA_KEY/);
     });
 
     it(`${solver.name} reports missing sitekey honestly`, async () => {
-      process.env.PAGEHAUL_CAPTCHA_KEY = 'test-key';
+      process.env.PAGEHAUL_2CAPTCHA_KEY = 'test-key';
       const result = await solver.solve({ page: {}, type: solver.types[0], sitekey: null });
       assert.equal(result.success, false);
       assert.match(result.reason, /sitekey/);
     });
   }
 
-  it('restores PAGEHAUL_CAPTCHA_KEY after no-key tests', () => {
+  it('restores PAGEHAUL_2CAPTCHA_KEY after no-key tests', () => {
     // why: the mock-server tests below need the key set
-    if (savedKey !== undefined) process.env.PAGEHAUL_CAPTCHA_KEY = savedKey;
+    if (savedKey !== undefined) process.env.PAGEHAUL_2CAPTCHA_KEY = savedKey;
   });
 });
 
@@ -82,9 +82,9 @@ describe('token-service solvers — 2captcha-compatible API shape', () => {
   let savedUrl;
 
   before(async () => {
-    savedKey = process.env.PAGEHAUL_CAPTCHA_KEY;
-    savedUrl = process.env.PAGEHAUL_CAPTCHA_URL;
-    process.env.PAGEHAUL_CAPTCHA_KEY = 'test-key';
+    savedKey = process.env.PAGEHAUL_2CAPTCHA_KEY;
+    savedUrl = process.env.PAGEHAUL_2CAPTCHA_URL;
+    process.env.PAGEHAUL_2CAPTCHA_KEY = 'test-key';
     // why: fake 2captcha — submit OK|123, poll CAPCHA_NOT_READY once then OK|tok
     let polls = 0;
     server = http.createServer((req, res) => {
@@ -119,16 +119,16 @@ describe('token-service solvers — 2captcha-compatible API shape', () => {
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     server.unref();
     base = `http://127.0.0.1:${server.address().port}`;
-    process.env.PAGEHAUL_CAPTCHA_URL = base;
+    process.env.PAGEHAUL_2CAPTCHA_URL = base;
   });
 
   after(async () => {
     server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
-    if (savedKey !== undefined) process.env.PAGEHAUL_CAPTCHA_KEY = savedKey;
-    else delete process.env.PAGEHAUL_CAPTCHA_KEY;
-    if (savedUrl !== undefined) process.env.PAGEHAUL_CAPTCHA_URL = savedUrl;
-    else delete process.env.PAGEHAUL_CAPTCHA_URL;
+    if (savedKey !== undefined) process.env.PAGEHAUL_2CAPTCHA_KEY = savedKey;
+    else delete process.env.PAGEHAUL_2CAPTCHA_KEY;
+    if (savedUrl !== undefined) process.env.PAGEHAUL_2CAPTCHA_URL = savedUrl;
+    else delete process.env.PAGEHAUL_2CAPTCHA_URL;
   });
 
   // family-parametrized over the 3 providers — one fix to the shared submit/poll
@@ -153,7 +153,7 @@ describe('token-service solvers — 2captcha-compatible API shape', () => {
     await new Promise((resolve) => errServer.listen(0, '127.0.0.1', resolve));
     errServer.unref();
     try {
-      process.env.PAGEHAUL_CAPTCHA_URL = `http://127.0.0.1:${errServer.address().port}`;
+      process.env.PAGEHAUL_2CAPTCHA_URL = `http://127.0.0.1:${errServer.address().port}`;
       const result = await RecaptchaV2Solver.solve({
         page: {},
         type: 'reCAPTCHA',
@@ -163,7 +163,7 @@ describe('token-service solvers — 2captcha-compatible API shape', () => {
       assert.equal(result.success, false);
       assert.match(result.reason, /ERROR_WRONG_USER_KEY/);
     } finally {
-      process.env.PAGEHAUL_CAPTCHA_URL = base;
+      process.env.PAGEHAUL_2CAPTCHA_URL = base;
       errServer.closeAllConnections?.();
       await new Promise((resolve) => errServer.close(resolve));
     }
