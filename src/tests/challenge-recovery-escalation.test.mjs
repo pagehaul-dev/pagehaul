@@ -46,9 +46,9 @@ describe('challenge recovery — strategies escalate instead of returning the ch
   let savedUrl;
 
   before(async () => {
-    savedKey = process.env.PAGEHAUL_CAPTCHA_KEY;
-    savedUrl = process.env.PAGEHAUL_CAPTCHA_URL;
-    process.env.PAGEHAUL_CAPTCHA_KEY = 'test-key';
+    savedKey = process.env.PAGEHAUL_2CAPTCHA_KEY;
+    savedUrl = process.env.PAGEHAUL_2CAPTCHA_URL;
+    process.env.PAGEHAUL_2CAPTCHA_KEY = 'test-key';
     // 2captcha shape: in.php → OK|123, res.php → OK|tok on the first poll
     server = http.createServer((req, res) => {
       req.resume();
@@ -59,16 +59,16 @@ describe('challenge recovery — strategies escalate instead of returning the ch
     });
     await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
     server.unref();
-    process.env.PAGEHAUL_CAPTCHA_URL = `http://127.0.0.1:${server.address().port}`;
+    process.env.PAGEHAUL_2CAPTCHA_URL = `http://127.0.0.1:${server.address().port}`;
   });
 
   after(async () => {
     server.closeAllConnections?.();
     await new Promise((resolve) => server.close(resolve));
-    if (savedKey !== undefined) process.env.PAGEHAUL_CAPTCHA_KEY = savedKey;
-    else delete process.env.PAGEHAUL_CAPTCHA_KEY;
-    if (savedUrl !== undefined) process.env.PAGEHAUL_CAPTCHA_URL = savedUrl;
-    else delete process.env.PAGEHAUL_CAPTCHA_URL;
+    if (savedKey !== undefined) process.env.PAGEHAUL_2CAPTCHA_KEY = savedKey;
+    else delete process.env.PAGEHAUL_2CAPTCHA_KEY;
+    if (savedUrl !== undefined) process.env.PAGEHAUL_2CAPTCHA_URL = savedUrl;
+    else delete process.env.PAGEHAUL_2CAPTCHA_URL;
   });
 
   // CASES = the strategy families, each paired with the escalation strategy

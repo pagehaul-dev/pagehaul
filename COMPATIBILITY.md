@@ -94,8 +94,6 @@ Environment variables are part of the public contract. Renaming or removing an e
 | `PAGEHAUL_SESSION_MAX` | Max session count | `10` |
 | `PAGEHAUL_RATE_MAX` | Max requests per window | `30` |
 | `PAGEHAUL_DNS_OVER_HTTPS` | Enable DNS-over-HTTPS resolution | `0` (disabled) |
-| `PAGEHAUL_LLM_PROVIDER` | LLM provider selection | `openai` |
-| `PAGEHAUL_LLM_URL` | LLM API endpoint URL | (none) |
-| `PAGEHAUL_LLM_KEY` | LLM API key | (none) |
-| `PAGEHAUL_LLM_MODEL` | LLM model name | (provider default) |
+| `PAGEHAUL_2CAPTCHA_KEY` | 2captcha-compatible CAPTCHA token service API key | (none) |
+| `PAGEHAUL_2CAPTCHA_URL` | 2captcha-compatible token service base URL | `https://2captcha.com` |
 | `PAGEHAUL_SSRF_BYPASS` | Bypass SSRF checks (dev/test only) | `0` (disabled) |
