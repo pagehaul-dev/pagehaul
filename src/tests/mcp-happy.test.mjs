@@ -324,16 +324,11 @@ describe('MCP extract tool (happy path)', () => {
     });
     const parsed = JSON.parse(res);
     assert.ok(parsed.result.isError);
-    // The message changed in 3f46a0b (2026-08-21) when `preset` and `llmPrompt`
-    // became valid spec alternatives; this assertion kept the pre-change wording.
-    // It had never run, so nothing caught the drift. Asserting the alternatives
-    // by name — not the whole sentence — keeps it honest if the wording is
-    // reworded again, while still failing if the guard stops firing.
     const text = parsed.result.content[0].text;
     assert.ok(text.includes('spec'), `expected the missing-spec error to name spec: ${text}`);
     assert.ok(
-      text.includes('llmPrompt'),
-      `expected the missing-spec error to name llmPrompt as an alternative: ${text}`,
+      text.includes('preset'),
+      `expected the missing-spec error to name preset as an alternative: ${text}`,
     );
   });
 

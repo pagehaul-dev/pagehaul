@@ -10,6 +10,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking Changes
+- **CAPTCHA env vars renamed** — `PAGEHAUL_CAPTCHA_KEY` → `PAGEHAUL_2CAPTCHA_KEY`, `PAGEHAUL_CAPTCHA_URL` → `PAGEHAUL_2CAPTCHA_URL`. The old names implied generic CAPTCHA support but only 2captcha-compatible token services (2captcha, rucaptcha, anti-captcha) are supported. The new names make this constraint explicit.
+- **LLM extraction removed entirely** — Multi-provider LLM extraction (`PAGEHAUL_LLM_KEY`, `PAGEHAUL_LLM_PROVIDER`, `PAGEHAUL_LLM_MODEL`, `PAGEHAUL_LLM_URL`, `--llm-extract`, `llmExtract`, `llmPrompt`) was untested, SSRF-blocked (Ollama), and speculative. CSS selector extraction (`--extract`, `--preset`) remains the supported path. All three entry points (CLI, HTTP, MCP) now return explicit errors when LLM extraction is requested: `LLM_REMOVED: LLM extraction removed. Use CSS selectors with --extract`.
+
+### Deprecated
+- **Legacy CAPTCHA env vars** — `PAGEHAUL_CAPTCHA_KEY` and `PAGEHAUL_CAPTCHA_URL` are still read if the new vars are unset, but emit a deprecation warning to stderr: `[deprecation] PAGEHAUL_CAPTCHA_KEY is deprecated, use PAGEHAUL_2CAPTCHA_KEY`. Deterministic precedence: new vars always win when set; old vars only consulted when new vars absent. Removal planned for v2.0.
+
 ## [0.1.1] — 2026-09-22
 
 ### Added
