@@ -98,25 +98,10 @@ Try tiers in order (ultralight → heavy), stop at first that passes the quality
 ## fetchAndExtract
 
 ```js
-const data = await fetchAndExtract(url, spec, { timeout?, llmExtract? })
+const data = await fetchAndExtract(url, spec, { timeout? })
 ```
 
-Fetch URL via HTTP tiers + extract structured fields. Returns `{ fields, meta }`. When `llmExtract: true`, CSS extraction runs first; if no fields matched, falls back to LLM extraction using `PAGEHAUL_LLM_KEY`.
-
-## llmExtract
-
-```js
-const data = await llmExtract(html, prompt, { url?, schema? })
-```
-
-Direct LLM extraction — sends HTML + prompt to the configured LLM provider. Returns `{ fields, meta }` with `llm: true` on each extracted field. Requires `PAGEHAUL_LLM_KEY` env var.
-
-| Param      | Type     | Description |
-|------------|----------|-------------|
-| `html`     | `string` | Raw HTML to extract from |
-| `prompt`   | `string` | Natural-language extraction instruction |
-| `url`      | `string` | Optional source URL (for logging) |
-| `schema`   | `object` | Optional JSON Schema for structured output |
+Fetch URL via HTTP tiers + extract structured fields. Returns `{ fields, meta }`.
 
 ## extractStructured / parseExtractSpec
 
@@ -125,7 +110,7 @@ const plan = parseExtractSpec("title=h1|text, price=.price|text");
 const data = extractStructured(html, "title=h1|text", url);
 ```
 
-Parse a spec string into field definitions, then extract from HTML via CSS selectors. Supports `|llm:<prompt>` and `|json:<schema>` attrs for LLM and schema extraction respectively.
+Parse a spec string into field definitions, then extract from HTML via CSS selectors.
 
 ## formatOutput
 
