@@ -59,11 +59,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pagehaul/browsers
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
-RUN node node_modules/.bin/patchright-core install chromium
+RUN node node_modules/.bin/patchright-core install chromium chromium-headless-shell
 # why V6: belt-and-braces — give launch a stable literal path to the installed binary
 # even if cache-scan detection ever regresses. ENV can't glob, so pin the symlink RUN
 # creates (the glob expands in /bin/sh — one chromium-<revision> dir exists post-install).
-RUN ln -sf /opt/pagehaul/browsers/chromium-*/chrome-linux64/chrome /usr/local/bin/pagehaul-chromium
+# why shell: detection's two-pass scan (detect.mjs) PREFERS chromium_headless_shell (underscores,
+# ~50-100MB lighter); the full `chromium` install above is kept only as fallback when the shell is
+# absent, so point CHROMIUM_PATH at the shell too — otherwise the fallback silently picks the
+# heavier build the whole optimization exists to avoid.
+RUN ln -sf /opt/pagehaul/browsers/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell /usr/local/bin/pagehaul-chromium
 ENV CHROMIUM_PATH=/usr/local/bin/pagehaul-chromium
 
 COPY --from=builder /app/ ./src/
