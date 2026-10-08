@@ -162,8 +162,6 @@ export interface ExtractedField {
   value: string | null;
   selector: string;
   offset: number;
-  /** Set to true when this field was extracted via LLM */
-  llm?: boolean;
 }
 
 export interface ExtractResult {
@@ -173,12 +171,12 @@ export interface ExtractResult {
 
 /**
  * Fetch a URL and extract structured data using a spec string.
- * Spec format: "field=selector|attr" or "field=selector|llm:description"
+ * Spec format: "field=selector|attr"
  */
 export function fetchAndExtract(
   url: string,
   spec: string,
-  opts?: { timeout?: number; llmExtract?: boolean },
+  opts?: { timeout?: number },
 ): Promise<ExtractResult>;
 
 /**

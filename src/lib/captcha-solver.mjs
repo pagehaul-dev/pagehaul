@@ -70,7 +70,7 @@ export async function extractSitekey(page) {
 //            POST {service}/res.php (form-encoded: key, action=get, id) → "OK|<token>"
 //            "CAPCHA_NOT_READY" while pending, "ERROR_<slug>" on failure.
 // 2captcha, rucaptcha, and anti-captcha all serve this shape.
-// Security: endpoint validated via assertUrlSafe (same contract as llm-client).
+// Security: endpoint validated via assertUrlSafe.
 
 // how long to wait for the service to solve, and how often to poll (ms)
 const SOLVE_TIMEOUT_MS = 60_000;

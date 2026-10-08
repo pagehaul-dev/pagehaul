@@ -93,7 +93,7 @@ extract(url, spec | preset)
 
 **At least one of `spec`, `preset`, or `llmPrompt` is required.** If none is provided, the tool returns an error.
 
-**Spec format:** `fieldName=cssSelector|attribute`. Use `text` as attribute for inner text. Comma-separate multiple fields. For LLM extraction, use `|llm:<prompt>` instead of `|attr` — e.g. `"summary=body|llm:summarize in 2 sentences"`. LLM prompts are forwarded as JSON Schema descriptions for higher accuracy.
+**Spec format:** `fieldName=cssSelector|attribute`. Use `text` as attribute for inner text. Comma-separate multiple fields.
 
 **Output:** `fields` (keyed by field name, each with value/selector/offset), `meta` (url, fieldCount).
 

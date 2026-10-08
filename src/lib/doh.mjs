@@ -29,7 +29,7 @@ export async function resolveViaDoH(hostname, provider = 'cloudflare') {
   const url = `${endpoint}?name=${encodeURIComponent(hostname)}&type=A`;
 
   try {
-    // why: use globalThis.fetch — injection seam for testing (same pattern as llm-client.mjs)
+    // why: use globalThis.fetch — injection seam for testing
     const resp = await globalThis.fetch(url, {
       headers: { Accept: 'application/dns-json' },
       signal: AbortSignal.timeout(5000),
