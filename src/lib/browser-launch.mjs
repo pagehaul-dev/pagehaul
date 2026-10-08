@@ -214,6 +214,10 @@ export async function buildBrowserEngines(launchFlags = [], proxyUrl = null, env
       launchPersistentContext: async (userDataDir) => {
         const { chromium } = require('patchright-core');
         return chromium.launchPersistentContext(userDataDir, {
+          // why: match launch() above and Firefox's launchPersistentContext — session mode
+          // must use the same detected headless-shell binary, not patchright-core's default
+          // (full chromium), or --session silently runs the heavier build.
+          executablePath: chromiumPath,
           headless: true,
           proxy: proxyOption,
           args: chromiumFlags,
