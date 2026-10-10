@@ -133,11 +133,9 @@ export async function autoEscalate(
     log(`[auto] strategy delay ${advisorResult.delayMs}ms — ${advisorResult.reasoning}`);
     await new Promise((r) => setTimeout(r, advisorResult.delayMs));
   }
-  // Adaptive TLS profile — the advisor's pick rides in the fetch opts
-  // (transport.mjs reads options.tlsProfile at 3 sites). Without this the
-  // learned profileWins never reach the transport: it stays chrome131 forever
-  // and getStrategy's profile selection is inert. Copy, never mutate `options`
-  // — it is the caller's object.
+  // Adaptive TLS profile — the advisor's pick rides in the fetch opts. The real consumer is
+  // _fetchUltraLightImpl → getTlsProfile(tlsProfile).impitProfile → impit `browser`. Copy,
+  // never mutate `options` — it is the caller's object.
   const advisorProfile = advisorResult.profile || null;
   const fetchOpts = advisorProfile ? { ...options, tlsProfile: advisorProfile } : options;
 
