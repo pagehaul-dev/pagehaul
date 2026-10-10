@@ -314,7 +314,11 @@ export async function autoEscalate(
         retryAfter: err?.meta?.retryAfter,
       });
       try {
-        const signal = recordFetchOutcome(err, { url, tier, tenantId }, { latencyMs: elapsed });
+        const signal = recordFetchOutcome(
+          err,
+          { url, tier, tenantId },
+          { latencyMs: elapsed, profile: fetchOpts.tlsProfile },
+        );
         // Tier-skip intelligence: waf-block/rate-limit/content-block → jump to browser tier.
         // why: classifyError's typed result instead of the isHttpBlock regex below —
         // more comprehensive (covers Rust-transport shapes, 401/404 honesty codes stay

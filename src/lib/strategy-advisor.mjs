@@ -133,6 +133,10 @@ export function recordFetchOutcome(err, context, meta) {
         success: false,
         latencyMs: meta?.latencyMs ?? 0,
         penalize: meta?.penalize ?? true,
+        // why: which fingerprint the advisor picked for this attempt. Without it a failed
+        // outcome can't be attributed to a profile, so a poisoned workingProfile never
+        // decays — exactly the field the decay policy reads back.
+        profile: meta?.profile,
       },
       tenantId,
     );

@@ -19,6 +19,12 @@ const CONSECUTIVE_WINS_THRESHOLD = 3;
 const EMA_ALPHA = 0.3;
 const DEFAULT_TENANT = 'default';
 
+// why: only the HTTP tiers present a TLS fingerprint. A balanced/heavy failure carries the
+// advisor's pick in `profile` but never sent it, so it must not decay the HTTP profile.
+// The filter lives here rather than at the engine.mjs caller: this function never reads
+// `tier` for any other purpose, so a caller-side gate would guard nothing observable.
+const HTTP_TIERS = new Set(['ultralight', 'light']);
+
 /**
  * @typedef {{
  *   domain: string,
@@ -167,6 +173,9 @@ export function recordOutcome(
     // why: failure-classifier.mjs emits `status`, not `httpStatus` — accept
     // both so classifier signals wire through without losing the code.
     httpStatus: signal?.httpStatus ?? signal?.status,
+    // why: the profile actually tried. Without it a reloaded workingProfile can't decay —
+    // history has no record of which fingerprint each attempt presented.
+    profile,
   });
   if (state.outcomes.length > RING_BUFFER_SIZE) state.outcomes.shift();
 
@@ -191,6 +200,25 @@ export function recordOutcome(
 
   state.lastSeen = Date.now();
   _recalcWorkingTier(state);
+  _recalcWorkingProfile(state);
+}
+
+// why: workingProfile was only ever SET on success and never cleared, so a profile that
+// once worked and is now rejected was selected forever — getStrategy prefers it
+// unconditionally. Decay only fires on a FULL window of HTTP-tier failures at that exact
+// profile: the ring buffer is checked first (mirroring _recalcWorkingTier), then filtered,
+// so decay never fires on mixed-profile or thin traffic.
+function _recalcWorkingProfile(state) {
+  if (!state.workingProfile) return;
+  const recent = state.outcomes.slice(-RING_BUFFER_SIZE);
+  if (recent.length < CONSECUTIVE_WINS_THRESHOLD) return;
+  const atProfile = recent.filter(
+    (o) => o.profile === state.workingProfile && HTTP_TIERS.has(o.tier),
+  );
+  const lastN = atProfile.slice(-CONSECUTIVE_WINS_THRESHOLD);
+  if (lastN.length === CONSECUTIVE_WINS_THRESHOLD && lastN.every((o) => !o.success)) {
+    state.workingProfile = null; // poisoned → forget, let the selector re-learn
+  }
 }
 
 function _recalcWorkingTier(state) {
