@@ -428,6 +428,14 @@ async function _fetchUltraLightImpl(url, options = {}) {
       console.error('[pagehaul] Unknown impersonate profile — using default');
       impersonateProfile = 'chrome124';
     }
+  } else if (options.tlsProfile) {
+    // why: engine.mjs sets options.tlsProfile from the advisor's learned per-domain pick,
+    // but nothing in tier 0 read it — the learned fingerprint was computed and discarded.
+    // Dynamic import because a static one closes the
+    // fetch → tls-fingerprint → transport → fetch cycle (transport.mjs uses 7 of these).
+    const { getTlsProfile } = await import('./tls-fingerprint.mjs');
+    const learned = getTlsProfile(options.tlsProfile);
+    if (learned?.impitProfile) impersonateProfile = learned.impitProfile;
   } else if (options.randomizeProfile) {
     impersonateProfile = _nextImpitProfile();
   }
