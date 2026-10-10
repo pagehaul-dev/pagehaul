@@ -13,6 +13,7 @@ process.env.PAGEHAUL_SSRF_BYPASS = '1';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
+import { readFileSync } from 'node:fs';
 import {
   SOLVERS,
   TurnstileSolver,
@@ -167,6 +168,69 @@ describe('token-service solvers — 2captcha-compatible API shape', () => {
       errServer.closeAllConnections?.();
       await new Promise((resolve) => errServer.close(resolve));
     }
+  });
+});
+
+// WHY a source-scan and not a behavioural pin (measured, not assumed): the poll guard is
+// unreachable in a live call — the submit guard runs OUTSIDE the try/catch and throws before
+// the poll loop is entered, and both URLs derive from one const `serviceUrl`, so there is no
+// test-controllable input where submit validates and poll does not. A live blocked-URL case
+// proves only the submit guard. The poll guard exists solely in the source, so its only
+// observable proof is the source.
+describe('both CAPTCHA fetch sites validate their URL (source-scan)', () => {
+  const stripComments = (src) => {
+    // state machine lifted from redact-urls-in-text.test.mjs — blank LINE-INITIAL comments
+    // only, carry `/*` forward with inBlock, leave trailing comments in scope. A blanket
+    // strip would gut the https:// literals this codebase is dense with.
+    const code = [];
+    let inBlock = false;
+    for (const l of src.split('\n')) {
+      const t = l.trimStart();
+      if (inBlock) {
+        code.push('');
+        if (t.includes('*/')) inBlock = false;
+      } else if (t.startsWith('/*')) {
+        code.push('');
+        if (!t.includes('*/', 2)) inBlock = true;
+      } else if (t.startsWith('//')) {
+        code.push('');
+      } else {
+        code.push(l);
+      }
+    }
+    return code.join('\n');
+  };
+
+  it('assertUrlSafe guards BOTH the submit and the poll fetch site', () => {
+    const src = readFileSync(new URL('../lib/captcha-solver.mjs', import.meta.url), 'utf8');
+    const code = stripComments(src);
+
+    // Premise axis 1 — name-anchoring: each regex matches its own variable name and NOT the
+    // other's, so the two scans below cannot both be satisfied by the bare substring
+    // `assertUrlSafe(` — a single guard on either site must fail one of them.
+    const submitRe = /assertUrlSafe\(\s*submitUrl\.toString\(\)\s*\)/;
+    const pollRe = /assertUrlSafe\(\s*pollUrl\.toString\(\)\s*\)/;
+    const submitOnly = 'await assertUrlSafe(submitUrl.toString());';
+    assert.match(submitOnly, submitRe);
+    assert.doesNotMatch(submitOnly, pollRe, 'premise broken: poll regex matches the submit name');
+    const pollOnly = 'await assertUrlSafe(pollUrl.toString());';
+    assert.match(pollOnly, pollRe);
+    assert.doesNotMatch(pollOnly, submitRe, 'premise broken: submit regex matches the poll name');
+
+    // Premise axis 2 — comment-stripping: a line-initial `//` carrying the exact literal
+    // matches BEFORE stripping and must NOT survive it. This is what makes a refactor that
+    // "documents" the guard instead of coding it fail the scan below.
+    const commentedOut = '  // await assertUrlSafe(pollUrl.toString());';
+    assert.match(commentedOut, pollRe, 'premise broken: pre-strip literal must match');
+    assert.doesNotMatch(stripComments(commentedOut), pollRe, 'comment survived the strip');
+    assert.match(stripComments('    await assertUrlSafe(pollUrl.toString());'), pollRe);
+
+    // The scan. A scan that passes green over a real defect is worse than no pin, so both
+    // premise axes are checked above before this runs. Red on either site losing its guard:
+    // submit is the cold-start block, poll is the 5s DNS-rebind window (POLL_INTERVAL_MS
+    // === DNS_CACHE_TTL === 5000, and the poll POST carries the API key in its body).
+    assert.match(code, submitRe, 'submit fetch site lost its assertUrlSafe (cold-start block)');
+    assert.match(code, pollRe, 'poll fetch site lost its assertUrlSafe (rebind window reopens)');
   });
 });
 

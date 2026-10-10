@@ -176,6 +176,12 @@ async function _solveViaTokenService(input, deps = {}) {
     const jobId = submitText.slice(3);
 
     const pollUrl = new URL(`${serviceUrl}/res.php`);
+    // why: same per-fetch-site rule the submit path follows, and the poll is the one that
+    // matters more — it carries the API key in its body and fires POLL_INTERVAL_MS (5s) after
+    // submit, i.e. exactly one DNS_CACHE_TTL (5s) later, so a rebind in that window would ship
+    // the key to the new address with no validateUrl in between. Guarding only the submit
+    // site leaves this window open.
+    await assertUrlSafe(pollUrl.toString());
     const pollBody = new URLSearchParams();
     pollBody.set('key', apiKey);
     pollBody.set('action', 'get');
