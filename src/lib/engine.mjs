@@ -309,7 +309,12 @@ export async function autoEscalate(
       // ("all tiers failed" would itself be a dishonest code for "challenge served").
       if (err?.code === CONTENT_BLOCKED) throw err;
       const elapsed = Date.now() - tierStart;
-      tierErrors.push({ tier, message: redactUrlsInText(err.message), elapsed });
+      tierErrors.push({
+        tier,
+        message: redactUrlsInText(err.message),
+        elapsed,
+        retryAfter: err?.meta?.retryAfter,
+      });
       try {
         const signal = recordFetchOutcome(err, { url, tier, tenantId }, { latencyMs: elapsed });
         // Tier-skip intelligence: waf-block/rate-limit/content-block → jump to browser tier.
