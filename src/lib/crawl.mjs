@@ -623,8 +623,15 @@ export async function* crawl(seedUrl, opts = {}) {
       // makes backoff exponent increment 2× faster. See F1 in final review.
     } catch (err) {
       fetchFailures++;
+      // why: crawl's 429 arrives wrapped as TIER_EXCEEDED ("All tiers failed for …"),
+      // which recordResult's message regexes never match. Pull the header the HTTP tier
+      // actually saw off the per-tier trail (last occurrence = most recent signal) so the
+      // limiter honors it instead of blind-doubling.
+      const _lastRetryAfter = [...(err?.meta?.tierErrors || [])]
+        .reverse()
+        .find((t) => t?.retryAfter != null)?.retryAfter;
       if (limiter?.recordResult) {
-        limiter.recordResult(url, Date.now() - _fetchStart, err);
+        limiter.recordResult(url, Date.now() - _fetchStart, err, _lastRetryAfter);
       }
       // why: do NOT recordFetchOutcome here — autoEscalate already records
       // outcomes internally. Double-recording inflates failure counts.

@@ -152,9 +152,14 @@ export function createDomainRateLimiter(options = {}) {
     if (!state) return;
 
     if (err) {
-      const is429 = RATE_LIMIT_RE.test(err?.message || '');
-      const is503 = /503|service.?unavailable/i.test(err?.message || '');
-      if (is429 || is503) {
+      // why: an explicit Retry-After is itself a rate-limit signal. The crawl path calls
+      // this with TIER_EXCEEDED ("All tiers failed for …"), which no message regex matches —
+      // without the header widening the gate below never opens and the delay never adapts.
+      const isRateLimited =
+        RATE_LIMIT_RE.test(err?.message || '') ||
+        /503|service.?unavailable/i.test(err?.message || '') ||
+        retryAfterHeader != null;
+      if (isRateLimited) {
         // ponytail: honor Retry-After before doubling — cleanest signal the server gives
         const retryMs = _parseRetryAfter(retryAfterHeader);
         if (retryMs && retryMs > state.delay) {
@@ -189,7 +194,10 @@ export function createDomainRateLimiter(options = {}) {
     return state?.consecutiveBlocks >= MAX_CONSECUTIVE_BLOCKS;
   }
 
-  return { throttle, release, recordResult, isAbandoned };
+  // why: _parseRetryAfter has four real branches (delay-seconds, Retry-After: 0, future
+  // HTTP-date, past/garbage date) whose only observable is `state.delay`, which no getter
+  // exposes — exporting the pure function turns a wall-clock pin into a deterministic one.
+  return { throttle, release, recordResult, isAbandoned, _parseRetryAfter };
 }
 
 // why: max 2 retries default — on a 2.7GB RAM device, 3+ retries risk OOM
@@ -211,37 +219,26 @@ export async function withRetry(fn, label, maxRetries = 2) {
     try {
       return await fn();
     } catch (err) {
-      // Code-first classification for PagehaulError — avoids false positives from message regex
-      if (err instanceof PagehaulError) {
-        const { code } = err;
-        if (
-          code === 'BROWSER_TIMEOUT' ||
-          code === 'BROWSER_CRASH' ||
-          code === 'WAF_BLOCKED' ||
-          code === 'SSRF_BLOCKED'
-        ) {
-          console.error(
-            `[retry] ${label} non-retryable (${code}): ${redactUrlsInText(err.message)}`,
-          );
-          throw err;
-        }
-        if (code === 'FETCH_FAILED') {
-          if (attempt < maxRetries) {
-            const delay = (attempt + 1) * 1000;
-            console.error(`[retry] ${label} ${code}, retrying in ${delay}ms...`);
-            await new Promise((r) => setTimeout(r, delay));
-            continue;
-          }
-          throw err;
-        }
-      }
+      // hoisted above the classification below so the rate-limit branch can test the
+      // message text before FETCH_FAILED claims it
       const msg = err?.message ?? String(err);
-      // SSL/DNS errors — don't retry, they won't self-heal
-      if (NON_RETRYABLE_RE.test(msg)) {
-        console.error(`[retry] ${label} non-retryable: ${redactUrlsInText(msg)}`);
+      const code = err instanceof PagehaulError ? err.code : undefined;
+      // Code-first classification for PagehaulError — avoids false positives from message regex.
+      // Stays FIRST so a browser timeout/OOM/block/SSRF can never be diverted into a
+      // rate-limit retry by an incidental "429" in its message.
+      if (
+        code === 'BROWSER_TIMEOUT' ||
+        code === 'BROWSER_CRASH' ||
+        code === 'WAF_BLOCKED' ||
+        code === 'SSRF_BLOCKED'
+      ) {
+        console.error(`[retry] ${label} non-retryable (${code}): ${redactUrlsInText(err.message)}`);
         throw err;
       }
       // Rate limit — exponential backoff. Throw on last attempt to avoid silent undefined return.
+      // why: ordered BEFORE the FETCH_FAILED branch. Every HTTP-tier 429 is wrapped
+      // FETCH_FAILED by followRedirects, so with FETCH_FAILED first this branch was dead
+      // code for exactly the errors it targets — 429s backed off 1s/2s instead of 2s/4s.
       if (RATE_LIMIT_RE.test(msg)) {
         if (attempt >= maxRetries) {
           console.error(`[retry] ${label} rate limited after ${attempt + 1} attempts, giving up`);
@@ -251,6 +248,20 @@ export async function withRetry(fn, label, maxRetries = 2) {
         console.error(`[retry] ${label} rate limited, backing off ${delay}ms...`);
         await new Promise((r) => setTimeout(r, delay));
         continue;
+      }
+      if (code === 'FETCH_FAILED') {
+        if (attempt < maxRetries) {
+          const delay = (attempt + 1) * 1000;
+          console.error(`[retry] ${label} ${code}, retrying in ${delay}ms...`);
+          await new Promise((r) => setTimeout(r, delay));
+          continue;
+        }
+        throw err;
+      }
+      // SSL/DNS errors — don't retry, they won't self-heal
+      if (NON_RETRYABLE_RE.test(msg)) {
+        console.error(`[retry] ${label} non-retryable: ${redactUrlsInText(msg)}`);
+        throw err;
       }
       // 4xx client errors (except 429) — deterministic, won't succeed on retry
       if (CLIENT_ERROR_RE.test(msg) && !RATE_LIMIT_RE.test(msg)) {

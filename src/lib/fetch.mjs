@@ -335,6 +335,8 @@ export async function followRedirects(startUrl, fetchFn) {
         throw new PagehaulError(NOT_FOUND, `HTTP 404: ${response.statusText}`, { meta: _meta });
       }
       if (response.status === 429) {
+        // why: capture the raw header so the rate limiter can honor it instead of blind-doubling
+        _meta.retryAfter = response.headers.get('retry-after') || undefined;
         throw new PagehaulError(
           FETCH_FAILED,
           `HTTP 429: rate-limited by target (${redactUrl(currentUrl)})`,
