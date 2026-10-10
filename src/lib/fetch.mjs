@@ -652,19 +652,17 @@ async function _fetchLightImpl(url, options = {}) {
     // Map impersonate profile to appropriate UA
     if (profile.startsWith('firefox')) {
       // Use a Firefox UA for firefox profiles
-      const firefoxUas = [
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:128.0) Gecko/20100101 Firefox/128.0',
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10.15; rv:128.0) Gecko/20100101 Firefox/128.0',
-        'Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0',
-      ];
-      ua = firefoxUas[Math.floor(Math.random() * firefoxUas.length)];
+      // why: drawn from the shared UAS pool, not an inline list — 9 Firefox UAs spanning
+      // 4 Android + 5 desktop across rv 125–128, instead of 3 desktop-only strings pinned
+      // to 128.0. One UA source of truth.
+      ua = UAS.filter((u) => /Firefox/i.test(u));
+      ua = ua[Math.floor(Math.random() * ua.length)];
     } else if (profile.startsWith('safari') || profile === 'ios') {
       // Use Safari UA for safari/ios profiles
-      const safariUas = [
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Safari/605.1.15',
-        'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Safari/605.1.15',
-      ];
-      ua = safariUas[Math.floor(Math.random() * safariUas.length)];
+      // why: the Safari filter MUST exclude Chrome (Chrome UAs embed "Safari/537.36") and
+      // Firefox, or a Safari-impersonation request sends a Chromium UA.
+      ua = UAS.filter((u) => /Safari/i.test(u) && !/Chrome/i.test(u) && !/Firefox/i.test(u));
+      ua = ua[Math.floor(Math.random() * ua.length)];
     } else {
       // Default to Chrome UA for chrome profiles - filter to Chrome UAs only
       const chromeUas = UAS.filter((u) => u.includes('Chrome') && !u.includes('Edg/'));
