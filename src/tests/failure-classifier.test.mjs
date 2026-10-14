@@ -11,7 +11,6 @@ describe('classifyError', () => {
     ['SSRF_BLOCKED', 'ssrf-blocked', false],
     ['INVALID_URL', 'ssrf-blocked', false],
     ['TIMEOUT_ERROR', 'timeout', true],
-    ['NETWORK_ERROR', 'transport', true],
     ['FETCH_FAILED', 'transport', true],
     ['SSL_ERROR', 'transport', true],
     ['RATE_LIMITED', 'rate-limit', true],

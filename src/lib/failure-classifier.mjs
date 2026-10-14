@@ -18,7 +18,6 @@ const _CODE_MAP = new Map([
   ['SSRF_BLOCKED', { type: 'ssrf-blocked', retryable: false }],
   ['INVALID_URL', { type: 'ssrf-blocked', retryable: false }],
   ['TIMEOUT_ERROR', { type: 'timeout', retryable: true }],
-  ['NETWORK_ERROR', { type: 'transport', retryable: true }],
   ['FETCH_FAILED', { type: 'transport', retryable: true }],
   ['SSL_ERROR', { type: 'transport', retryable: true }],
   ['RATE_LIMITED', { type: 'rate-limit', retryable: true }],
