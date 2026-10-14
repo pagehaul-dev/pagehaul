@@ -91,7 +91,7 @@ Agents MUST follow these rules for all git operations. No exceptions.
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + ~1,889 it() calls across 208 test files (add PAGEHAUL_E2E=1 for +6 E2E)
+cd src && npm test                    # Lint + format + ~1,917 it() calls across 208 test files (add PAGEHAUL_E2E=1 for +6 E2E)
 cd src && npx eslint lib/ serve.mjs scrape.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
