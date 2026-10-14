@@ -83,8 +83,15 @@ const CASES = [
 // process-wide) and needs stdin closed for the MCP EOF case. `stdio: ['pipe',
 // 'pipe', 'pipe']` keeps stdout/stderr separable so a coded error on the right
 // stream is distinguishable from a crash dump on the wrong one.
+// why .flat(): CASES encodes argv as [script, argsArray]. Handing that nested
+// shape straight to spawn() stringifies the inner array — Array.prototype.toString
+// joins with a comma, so ['--version'] happens to become "--version" and works by
+// accident, while [] becomes "" and is passed as a real empty-string argument.
+// That made `CLI bare` take the scrape path (args.length 1) and print config
+// banners + a coded [SSRF_BLOCKED] instead of usage. Flat() makes the shape mean
+// what it looks like it means for every case, not just the single-element ones.
 function run(argv, { stdin = '', keepAliveMs = 0 } = {}) {
-  const child = spawn(process.execPath, argv, {
+  const child = spawn(process.execPath, argv.flat(), {
     cwd: SRC,
     env: { ...process.env, NAPI_RS_NATIVE_LIBRARY_PATH: PROBE },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -200,6 +207,11 @@ describe('impit missing native binding — fetch.mjs loads and falls through', (
     // binding error; it must hand off to tier 1, which then fails for a network
     // reason (or succeeds). A binding leak surfaces as a message about native
     // bindings; any network-shaped error proves the fall-through happened.
+    // why: a purely negative assertion is vacuous — if the fall-through returned
+    // null/undefined, the test would pass while tier 1 never ran. The positive
+    // proof is that tier 1's resolveAndPin rejects 127.0.0.1:9 with SSRF_BLOCKED,
+    // a code ONLY tier 1 produces (fetch.mjs:728). This also pins the exact
+    // error shape so a silent `return null` mutation goes RED.
     let err = null;
     try {
       await mod.fetchUltraLight('http://127.0.0.1:9/nope', {
@@ -210,12 +222,46 @@ describe('impit missing native binding — fetch.mjs loads and falls through', (
     } catch (e) {
       err = e;
     }
+    assert.ok(
+      err !== null,
+      'tier 0 resolved without error against 127.0.0.1:9 — the fall-through is not actually fetching',
+    );
     const msg = String(err?.message || '');
     assert.ok(
       !/native binding|NODE_MODULE_VERSION|was compiled against a different Node|impit couldn't load/i.test(
         msg,
       ),
       `tier 0 leaked the binding failure instead of falling through: ${msg.slice(0, 300)}`,
+    );
+    assert.equal(
+      err.code,
+      'SSRF_BLOCKED',
+      `expected tier-1 SSRF_BLOCKED proving fall-through ran, got code ${err.code}: ${msg.slice(0, 200)}`,
+    );
+  });
+
+  // why: a module that throws during evaluation is NOT retained in Node's require
+  // cache (measured 2026-10-12: 4 failed requires entered the factory 4 times), so
+  // without the latch every tier-0 request re-resolves impit and re-throws. The
+  // delta is asserted, not the absolute count, because Harness B's earlier tests
+  // already loaded impit in this same process — counting from zero would depend on
+  // test order. If the latch's early-return is deleted, the count climbs by 6 here.
+  it('a failed impit load is latched, not retried per request', async () => {
+    const lazy = await import('../lib/lazy-deps.mjs');
+    const mod = await import('../lib/fetch.mjs');
+
+    await mod._getImpitClient({ browser: 'chrome' });
+    const before = lazy._getImpitLoadCount();
+    assert.ok(before >= 1, `expected at least one real load attempt, got ${before}`);
+
+    for (let i = 0; i < 6; i++) {
+      await mod._getImpitClient({ browser: 'chrome' });
+      await mod._getImpitClient({ browser: 'firefox' });
+    }
+    assert.equal(
+      lazy._getImpitLoadCount(),
+      before,
+      'impit load is not latched — every tier-0 request re-resolves the broken module',
     );
   });
 });

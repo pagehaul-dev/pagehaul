@@ -4,7 +4,6 @@
 // Tier 1: native fetch() (instant, ~0 RAM, for static HTML)
 // Tier 2/3: see browser.mjs
 
-import { Impit } from 'impit';
 import {
   validateUrl,
   validateFinalUrl,
@@ -12,7 +11,7 @@ import {
   redactUrl,
   resolveAndPin,
 } from './ssrf.mjs';
-import { getUndiciAgent, getUndiciProxyAgent } from './lazy-deps.mjs';
+import { getUndiciAgent, getUndiciProxyAgent, getImpit } from './lazy-deps.mjs';
 import { randomUA, DEFAULT_USER_AGENT, matchUAVersion, UAS } from './ua.mjs';
 import {
   MAX_HOPS,
@@ -37,7 +36,15 @@ import {
 // TLS connection pooling and cookie continuity across requests (Crawlee pattern).
 export const _impitClients = new Map(); // key → { client, lastUsed } — exported for test verification
 const IMPIT_CLIENT_MAX = 10;
-export const _getImpitClient = (opts) => {
+// why: warn once per process on the first tier-0 degrade, so a 100-page crawl
+// prints the signal once instead of silently poisoning domain-intel on every hit.
+let _warnedImpitMissing = false;
+// why async: impit is now loaded on demand (no static import — see lazy-deps.getImpit),
+// and every caller must await the null-client case. Returning null means tier 0 is
+// unavailable; callers fall through to tier 1 instead of crashing at module load.
+export const _getImpitClient = async (opts) => {
+  const Impit = getImpit();
+  if (!Impit) return null;
   const key = `${opts.browser}:${opts.proxyUrl || ''}`;
   const cached = _impitClients.get(key);
   if (cached) {
@@ -449,7 +456,23 @@ async function _fetchUltraLightImpl(url, options = {}) {
   // SEC-AUDIT: DNS rebinding TOCTOU — impit resolves DNS independently.
   // No custom resolver API available in impit (v0.14.3). Accept no fix until
   // upstream adds DNS pinning or custom lookup support. See SECURITY.md § DNS Rebinding.
-  const impit = _getImpitClient(opts);
+  const impit = await _getImpitClient(opts);
+  // why: tier 0 is optional — impit has no Android prebuild, so on those installs
+  // getImpit() returns null. Fall through to tier 1 (fetchLight) rather than
+  // crashing at module load. The PUBLIC fetchLight is called, not _fetchLightImpl,
+  // because fetchLight = _withProxyFallback(_fetchLightImpl, …) — calling the private
+  // impl directly would drop the proxy retry this URL has already paid for.
+  if (!impit) {
+    if (!_warnedImpitMissing) {
+      _warnedImpitMissing = true;
+      console.error(
+        '[pagehaul] impit native bindings unavailable — tier 0 (anti-detection ' +
+          'TLS fingerprint) is degraded to tier 1 (plain fetch). Targets see your ' +
+          'real TLS fingerprint.',
+      );
+    }
+    return _fetchLightImpl(url, options);
+  }
 
   // why V1: wrap impit's abort/timeout in TIMEOUT_ERROR — the light tier wraps
   // its fetches; without this, tier 0 leaks impit's raw "Request timeout (N ms)

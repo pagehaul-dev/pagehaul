@@ -6,7 +6,7 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 import { assertUrlSafe } from './ssrf.mjs';
-import { PagehaulError, TIMEOUT_ERROR } from './errors.mjs';
+import { PagehaulError, TIMEOUT_ERROR, FETCH_FAILED } from './errors.mjs';
 import {
   _getImpitClient,
   _getProxyAgent,
@@ -122,12 +122,18 @@ export const ImpitTransport = {
     const { buildCoherentHeaders } = await import('./tls-fingerprint.mjs');
     const headers = buildCoherentHeaders(profileKey, options.headers);
     const timeout = Number(options.timeout) || 20000;
-    const client = _getImpitClient({
+    const client = await _getImpitClient({
       browser: profile.impitProfile,
       timeout,
       followRedirects: false, // per-hop SSRF + taxonomy via followRedirects()
       ...(options.proxy ? { proxyUrl: options.proxy } : {}),
     });
+    if (!client) {
+      throw new PagehaulError(
+        FETCH_FAILED,
+        'impit transport unavailable: native bindings not installed',
+      );
+    }
     return _runTransport(url, options, (u) =>
       client.fetch(u, {
         method: options.method || 'GET',
