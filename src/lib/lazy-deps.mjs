@@ -45,3 +45,37 @@ let _undiciProxyAgent = null;
 export function getUndiciProxyAgent() {
   return (_undiciProxyAgent ??= require('undici').ProxyAgent);
 }
+
+// why lazy: impit is a native module and its prebuilds are per-platform. impit's own
+// optionalDependencies cover 8 napi targets — darwin/win32/linux x4 — and ZERO android,
+// but npm SKIPS a missing optional dep instead of failing, so a Termux `npm install`
+// succeeds and the failure only surfaces at import time. A static `import { Impit }` in
+// fetch.mjs made that a process-wide startup death: all three entry points (CLI, HTTP,
+// MCP) died at module load, `pagehaul --version` included. Loading on use keeps every
+// entry point alive; fetch.mjs degrades to tier 1 when this returns null.
+// why null-on-failure, not throw-on-use: the whole point is that tier 0 is optional. A
+// throw here would reintroduce the crash one layer down. Pin:
+// src/tests/impit-missing-binding.test.mjs (family loop over all 5 process shapes).
+// why a `_impit !== undefined` sentinel, and not `??=` on a null: measured
+// 2026-10-12, a module that THROWS during evaluation is never retained in
+// Node's require cache — 4 failed `require()` calls entered the factory 4 times
+// (/tmp counter probe). So without this latch a Termux user pays impit's full
+// resolution cost on EVERY tier-0 request, and a 100-page crawl re-throws it 100
+// times. `null` is a legitimately cached value here, so a falsy check cannot
+// distinguish "not attempted yet" from "attempted and failed" — `undefined` can.
+// `_impitLoadCount` exists only for the latch pin; it counts require ATTEMPTS,
+// not factory entries, so the pin can prove the early-return holds.
+let _impit;
+let _impitLoadCount = 0;
+export function getImpit() {
+  if (_impit === undefined) {
+    _impitLoadCount++;
+    try {
+      _impit = require('impit').Impit;
+    } catch {
+      _impit = null;
+    }
+  }
+  return _impit;
+}
+export const _getImpitLoadCount = () => _impitLoadCount;
