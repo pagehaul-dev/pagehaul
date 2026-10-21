@@ -6,7 +6,7 @@ import { resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   PagehaulError,
-  SCORING_METHOD_UNKNOWN,
+  INVALID_SCORING_METHOD,
   INVALID_SITE_ID,
   PATH_TRAVERSAL,
 } from './errors.mjs';
@@ -185,7 +185,7 @@ function scoreContentRecall(actual, expected, method = 'jaccard', recallThreshol
       score = levenshtein(actual, expected);
       break;
     default:
-      throw new PagehaulError(SCORING_METHOD_UNKNOWN, `Unknown scoring method: ${method}`);
+      throw new PagehaulError(INVALID_SCORING_METHOD, `Unknown scoring method: ${method}`);
   }
 
   return {
@@ -237,12 +237,9 @@ async function getGoldenPath(siteId, tier) {
     }
   } catch (err) {
     if (err.code !== 'ENOENT') throw err;
-    // If path doesn't exist yet, verify the resolved path is still within GOLDEN_DIR
     const realGoldenDir = await realpath(GOLDEN_DIR);
     if (!path.startsWith(realGoldenDir + sep)) {
-      const error = new PagehaulError(PATH_TRAVERSAL, 'Path traversal attempt detected');
-      error.cause = err;
-      throw error;
+      throw new PagehaulError(PATH_TRAVERSAL, 'Path traversal attempt detected', { cause: err });
     }
   }
   return path;
