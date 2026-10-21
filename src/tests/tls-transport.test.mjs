@@ -14,7 +14,7 @@ process.env.PAGEHAUL_SSRF_BYPASS = '1';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { fetchUltraLight, fetchLight } from '../lib/fetch.mjs';
+import { fetchUltraLight, fetchLight, TRANSPORTS, getBestTransport } from '../lib/fetch.mjs';
 import { TLS_PROFILES, buildCoherentHeaders } from '../lib/tls-fingerprint.mjs';
 import { NOT_FOUND } from '../lib/errors.mjs';
 
