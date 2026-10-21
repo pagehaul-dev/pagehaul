@@ -71,6 +71,7 @@ test('pin: getGoldenPath uses PATH_TRAVERSAL code for path traversal throws', as
     fs.readFile(new URL('../lib/scoring.mjs', import.meta.url), 'utf8'),
   );
   // Both throw sites in getGoldenPath should use PATH_TRAVERSAL
-  const traversalThrows = source.match(/throw new PagehaulError\(PATH_TRAVERSAL/g) || [];
+  const pattern = `throw new PagehaulError\\(${PATH_TRAVERSAL}`;
+  const traversalThrows = source.match(new RegExp(pattern, 'g')) || [];
   assert.equal(traversalThrows.length, 2, 'getGoldenPath must have 2 PATH_TRAVERSAL throw sites');
 });
