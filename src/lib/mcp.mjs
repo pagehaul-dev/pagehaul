@@ -49,6 +49,11 @@ try {
 // Tenant resolution for MCP — derive from session/client identity or use default
 const MCP_TENANT_ID = process.env.PAGEHAUL_TENANT_ID || 'mcp';
 
+// why: cache hints on the tools/list result. The tool registry is static and
+// identical for every user, so it is public; ttlMs is a CLIENT-side freshness hint for
+// the registry, NOT the HTML cache TTL (do not confuse the two).
+const _STATIC_RESULT_TTL_MS = 300_000; // why: 5 min — the spec's own tools/list example value
+
 const TOOLS = [
   {
     name: 'scrape',
@@ -412,8 +417,17 @@ function safeId(id) {
   return null;
 }
 
+// why: resultType is injected at the ONE choke point every result passes through
+// (rpcResult, :415 — all 19 result sites route through it). Every result response MUST
+// carry it; a per-tool value would be an unrecognized ResultType and clients MUST treat
+// that as invalid. Spreading `...result` AFTER the default lets a future interim
+// (`input_required`) result override it.
 function rpcResult(id, result) {
-  return JSON.stringify({ jsonrpc: '2.0', id: safeId(id), result });
+  return JSON.stringify({
+    jsonrpc: '2.0',
+    id: safeId(id),
+    result: { resultType: 'complete', ...result },
+  });
 }
 
 function rpcError(id, code, message) {
@@ -439,7 +453,20 @@ async function handleRequest(msg) {
 
   // why: tool discovery — client calls this to list available tools
   if (method === 'tools/list') {
-    return rpcResult(id, { tools: TOOLS });
+    return rpcResult(id, { tools: TOOLS, ttlMs: _STATIC_RESULT_TTL_MS, cacheScope: 'public' });
+  }
+
+  // why: server/discover is a JSON-RPC METHOD (sibling of tools/list), not a tool.
+  // DiscoverResult per spec 2026-07-28: supportedVersions is an ARRAY; capabilities uses
+  // the standard capability names; serverInfo lives in the reserved _meta namespace.
+  if (method === 'server/discover') {
+    return rpcResult(id, {
+      supportedVersions: ['2026-07-28'],
+      capabilities: { tools: {} },
+      _meta: { 'io.modelcontextprotocol/serverInfo': { name: 'pagehaul', version: VERSION } },
+      ttlMs: _STATIC_RESULT_TTL_MS,
+      cacheScope: 'public',
+    });
   }
 
   // why: tool execution — the core entry point

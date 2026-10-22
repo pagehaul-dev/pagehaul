@@ -167,6 +167,35 @@ Scrape multiple URLs in a single call. Returns per-URL results with success/erro
 
 **Limits:** Max 5 URLs per call. Sequential processing with 2-slot semaphore to prevent memory exhaustion. 120s total deadline.
 
+## Protocol
+
+pagehaul's MCP server implements the [Model Context Protocol](https://modelcontextprotocol.io/specification/2026-07-28) revision `2026-07-28`.
+
+### `server/discover`
+
+The server exposes a `server/discover` JSON-RPC method (sibling of `tools/list`, not a tool). Call it to learn the server's supported protocol versions, capabilities, and server info:
+
+```json
+→ {"jsonrpc":"2.0","method":"server/discover","id":1}
+← {"jsonrpc":"2.0","result":{"resultType":"complete","supportedVersions":["2026-07-28"],"capabilities":{"tools":{}},"_meta":{"io.modelcontextprotocol/serverInfo":{"name":"pagehaul","version":"<VERSION>"}},"ttlMs":300000,"cacheScope":"public"},"id":1}
+```
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `supportedVersions` | array[string] | Protocol versions this server supports |
+| `capabilities` | object | Server capabilities (currently `{ tools: {} }`) |
+| `_meta.io.modelcontextprotocol/serverInfo` | object | Server identity: `{ name, version }` |
+| `ttlMs` | integer | Cache freshness hint in milliseconds (5 min) |
+| `cacheScope` | string | `"public"` — registry is identical for all clients |
+
+### `resultType`
+
+Every JSON-RPC **result** response (including `initialize`, `tools/list`, `server/discover`, and `tools/call`) carries a `resultType: "complete"` field. This is the only valid value for pagehaul — the server never returns interim (`input_required`) results. Clients MUST treat any unrecognized `resultType` as invalid.
+
+### Cache hints
+
+The `tools/list` and `server/discover` results include `ttlMs` (5 min) and `cacheScope: "public"` cache hints per the spec. These are **server-emitted hints on result responses**, not client-supplied request parameters. They indicate how long a client may cache the tool registry / server discovery response. They are unrelated to the HTML/content cache used by the scrape/crawl pipeline.
+
 ## Security
 
 - All URLs pass through SSRF protection before any network call
