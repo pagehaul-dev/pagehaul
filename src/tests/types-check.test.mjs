@@ -51,16 +51,16 @@ describe('index.d.ts completeness', () => {
   });
 
   it('has no orphaned declarations not in index.mjs', () => {
-    // Check that every export const in index.d.ts has a matching export in index.mjs
-    // (Type-only exports like interfaces, types, classes are allowed to be dts-only)
-    const dtsConstExports = [...dts.matchAll(/export\s+const\s+(\w+)\s*:/g)].map((m) => m[1]);
-    const mjsExports = getMjsExports(mjs);
-
-    for (const code of dtsConstExports) {
-      if (!mjsExports.has(code)) {
-        assert.fail(`Orphaned declaration in index.d.ts not in index.mjs: ${code}`);
-      }
-    }
+    // type-only declarations (interface/type) have NO runtime export BY DESIGN —
+    // only runtime-value declarations must pair up (this is what the empty body meant:
+    // the file's own comment says "Orphaned type-only declarations are fine").
+    const typeOnly = new Set(
+      [...dts.matchAll(/export\s+(?:interface|type)\s+(\w+)/g)].map((m) => m[1]),
+    );
+    const orphans = [...dtsExports].filter((n) => !typeOnly.has(n) && !mjsExports.has(n));
+    const untyped = [...mjsExports].filter((n) => !dtsExports.has(n));
+    assert.deepEqual(orphans, [], 'index.d.ts must not declare unexported runtime values');
+    assert.deepEqual(untyped, [], 'index.mjs must not export undeclared codes');
   });
 
   it('declares Tier type alias', () => {

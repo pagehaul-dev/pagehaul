@@ -385,7 +385,7 @@ describe('printSubcommandHelp', () => {
     try {
       printSubcommandHelp('crawl');
       const output = logs.join('\n');
-      assert.ok(output.includes('BFS'), 'mentions BFS');
+      assert.ok(output.includes('Best-first'), 'mentions Best-first');
       assert.ok(output.includes('depth'), 'includes depth option');
       assert.ok(output.includes('max-pages'), 'includes max-pages option');
     } finally {

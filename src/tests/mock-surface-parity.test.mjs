@@ -113,6 +113,7 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // exactly 1. `CENSUS.targets` did NOT change (ssrf.mjs was already a target via
 // robots-group-merge), so the two counters moved apart by design: this asserts a
 // site was ADDED, not one that migrated.
+<<<<<<< HEAD
 // 94 at FL-16 (2026-10-23): browser-pool.test.mjs adds mockLib for browser-lifecycle.mjs
 // at top level to spy on forceKillChromium for the bound-close pin tests. This is a
 // new project module being mocked through the factory.
@@ -219,9 +220,13 @@ test('the census is not vacuous: it sees the whole family, exactly', () => {
     // factory. Each was added because a hand-written surface there omitted a
     // name the module's own consumer destructures — the exact partial-surface
     // failure the factory exists to make impossible. Re-measured, not relaxed.
+<<<<<<< HEAD
     // FL-16 (2026-10-23): browser-lifecycle.mjs added for forceKillChromium spy
-    // in browser-pool.test.mjs bound-close pin tests.
+    // FL-16 (2026-10-23): browser-lifecycle.mjs added for forceKillChromium spy
+// in browser-pool.test.mjs bound-close pin tests.
     [
+      'browser-admission.mjs',
+      'browser-launch.mjs',
       'browser-pool.mjs',
       'browser.mjs',
       'cache.mjs',
@@ -257,15 +262,25 @@ test('a derived surface covers every real export, family-wide', async () => {
   // extraction, no supplied-name list, immune to the object-spread mocks.
   assert.ok(CENSUS.targets.length > 0, 'nothing to check — the census found no targets');
 
+  // PHASE 1: Import ALL real modules BEFORE any mocking.
+  // This ensures transitive dependencies are loaded as real modules, not mocks.
+  // (e.g., browser-tiers.mjs imports _getEffectiveBaseFlags from browser-launch.mjs
+  // at module evaluation time; if browser-launch.mjs was already mocked, the stub
+  // returns a Promise and spreading it throws. By importing all targets first,
+  // we capture real exports while all dependencies are still real.)
+  const realExportsMap = new Map();
   for (const name of CENSUS.targets) {
-    // Import the REAL module BEFORE mocking: after mockLib runs, any further
-    // import of the same href resolves to the stub, so the comparison would be
-    // a module against itself.
     const href = pathToFileURL(join(SRC, 'lib', name)).href;
     const realModule = await import(href);
     const realNames = Object.keys(realModule)
       .filter((k) => k !== 'default')
       .sort();
+    realExportsMap.set(name, realNames);
+  }
+
+  // PHASE 2: Mock each module and verify its surface matches the pre-captured real exports.
+  for (const name of CENSUS.targets) {
+    const realNames = realExportsMap.get(name);
 
     const surface = await mockLib(name);
     const built = Object.keys(surface)
