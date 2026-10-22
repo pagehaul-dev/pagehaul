@@ -7,7 +7,6 @@
 | Surface | Examples | Stability |
 |---------|----------|-----------|
 | CLI flags (documented in `--help`) | `--tier`, `--format`, `--proxy` | Stable within 0.x |
-| CLI flags (deprecated) | `--crawl` → `crawl` subcommand | Warning + redirect, removed in next minor |
 | MCP tool names + required params | `scrape`, `crawl`, `extract`, `map` | Stable |
 | MCP `outputSchema` fields | `content`, `tier`, `waf` | Stable |
 | HTTP endpoint paths | `/scrape`, `/crawl`, `/extract`, `/map`, `/health`, `/metrics` | Stable |
@@ -27,7 +26,7 @@
 ### Within 0.x (same minor version, e.g., 0.3.1 → 0.3.2)
 
 **Guaranteed stable:**
-- **CLI flags:** All documented flags remain functional. Deprecated flags (`--crawl`, `--extract`, `--sitemap`) emit a warning but continue to work.
+- **CLI flags:** All documented flags remain functional.
 - **MCP tool schemas:** Tool names (`scrape`, `crawl`, `extract`, `map`, `watch`, `bulk_scrape`), required parameters, and the JSON-RPC 2.0 response envelope structure are stable. New optional parameters may be added without notice. Existing parameters are never removed or renamed.
 - **HTTP API:** All endpoint paths (`/`, `/health`, `/scrape`, `/crawl`, `/extract`, `/map`, `/metrics`), query parameter names, and response envelope structure (`{ok, error, code}`) are stable. New optional response fields may be added. Existing fields are never removed or renamed.
 - **Output format:** JSON keys (`url`, `title`, `description`, `content`, `textContent`, `excerpt`, `htmlLength`, `textLength`, `linkCount`, `links`, `metadata`, `tables`), Markdown structure (H1 title, body, Links section), and HTML sanitization behavior are stable. New optional keys may be added.
@@ -38,8 +37,7 @@
 Breaking changes require:
 1. **Deprecation warning** in at least one prior minor version (e.g., deprecate in 0.2.x, remove in 0.3.x)
 2. **Migration guide** in CHANGELOG.md with before/after examples
-3. **Minimum 1 minor version of overlap** (deprecate → remove cycle). Matches existing precedent: `--crawl`/`--extract`/`--sitemap` used single-cycle deprecation.
-
+3. **Minimum 1 minor version of overlap** (deprecate → remove cycle). 
 Breaking changes include: removing a CLI flag, renaming an MCP tool or parameter, removing an HTTP response field, changing the JSON output structure, removing a config key.
 
 ### MCP Protocol Version
