@@ -62,8 +62,7 @@ async function main() {
   const { loadConfig } = await import('./lib/config.mjs');
   const { loadProxyList, createRotator, redactProxy, getEnvProxy } =
     await import('./lib/proxy.mjs');
-  const { parseArgs, printHelp, printSubcommandHelp, SUBCOMMANDS, DEPRECATED_FLAGS } =
-    await import('./lib/args.mjs');
+  const { parseArgs, printHelp, printSubcommandHelp, SUBCOMMANDS } = await import('./lib/args.mjs');
   const { VERSION } = await import('./lib/version.mjs');
   const { log, setVerbosity, formatCliError } = await import('./lib/cli-utils.mjs');
   const { handleDoctor, handleConfig, handleCompletion, handleInit, handleBrowserInstall } =
@@ -121,20 +120,8 @@ async function main() {
   // the merge below — nothing in between reads `config`.
   const cli = parseArgs(args);
 
-  // why: backward compat — deprecated modal flags map to subcommands with warnings
-  let subcommand = cli.subcommand;
-  if (!subcommand) {
-    for (const [flag, mapping] of Object.entries(DEPRECATED_FLAGS)) {
-      if (cli[flag]) {
-        subcommand = mapping.subcommand;
-        console.error(
-          `DEPRECATED: --${flag} is deprecated. Use 'pagehaul ${mapping.subcommand} <url>' instead.`,
-        );
-        break;
-      }
-    }
-  }
   // why: bare "pagehaul <url>" defaults to scrape — no deprecation warning
+  let subcommand = cli.subcommand;
   if (!subcommand && cli.url) subcommand = 'scrape';
 
   // why: warn on unknown flags (e.g. --tiem instead of --tier) — silent typos break scraping
@@ -143,10 +130,6 @@ async function main() {
     console.error(`Unknown flags: ${flags}`);
     console.error('Run with --help to see valid options');
     process.exit(1);
-  }
-  // ponytail: --block-webrtc is always enabled; flag is a no-op, warn once on use
-  if (cli['block-webrtc']) {
-    console.error('DEPRECATED: --block-webrtc is now always enabled. Flag can be removed.');
   }
   // why: admin subcommands dispatch before scrape setup — they don't need browser, proxy, or URL validation
   const ADMIN_SUBCOMMANDS = new Set([
