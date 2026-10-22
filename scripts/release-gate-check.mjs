@@ -10,6 +10,7 @@ import { checkActionPinEntropy } from "./action-pin-entropy.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const SRC = join(ROOT, "src");
+const _WORKFLOW_GLOB = ".github/workflows/*.{yml,yaml}"; // eslint-disable-line no-unused-vars -- reserved for T43
 const results = [];
 
 function check(name, fn) {

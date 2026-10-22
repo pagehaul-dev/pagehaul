@@ -7,7 +7,6 @@
 // its own, and the two are NOT interchangeable — see the note on SOURCES.
 // Usage: node scripts/build-blocklist.mjs
 
-import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -144,23 +143,15 @@ async function main() {
   // generate sorted array for deterministic output
   const sorted = [...allDomains].sort();
 
-  // Emit JSON ONLY. The ad-blocklist module is HAND-MAINTAINED (T26, 5a6b346):
-  // it matches a user-supplied hosts file and ships no vendored dataset.
-  //
-  // This block used to regenerate that module from a template. Re-running the
-  // script therefore silently reverted three later commits at once — it
-  // resurrected the dead inline-Set domain export (55607cb), re-inlined the
-  // 3-5s sync Set parse at import (9942ce3), and emitted a matcher with no
-  // PAGEHAUL_BLOCKLIST_FILE support, i.e. the whole of T26. DO NOT re-add it.
-  // The shas above are the authoritative record of what was removed.
-  //
-  // Known gap, tracked not fixed: nothing imports ad-blocklist.json today — the
-  // loader reads PAGEHAUL_BLOCKLIST_FILE. The write is kept because the plan
-  // specifies it as this script's remaining product (Task 36); see FU-36-1.
-  const jsonPath = join(__dirname, "..", "src", "lib", "ad-blocklist.json");
-  writeFileSync(jsonPath, JSON.stringify(sorted), "utf8");
+  // Report fetched/deduped domain counts. The ad-blocklist module is
+  // HAND-MAINTAINED (T26, 5a6b346): it matches a user-supplied hosts file and
+  // ships no vendored dataset. This script is a what-would-change reporter — it
+  // fetches, diffs, and REPORTS, but writes NOTHING (FL-46). The write was
+  // removed because nothing imports ad-blocklist.json; the loader reads
+  // PAGEHAUL_BLOCKLIST_FILE. Resurrecting the unlicensed artifact on every run
+  // was the defect.
   console.error(
-    `[blocklist] wrote ${sorted.length} domains to src/lib/ad-blocklist.json`,
+    `[blocklist] fetched ${sorted.length} domains (license: none — user-supplied hosts file required via PAGEHAUL_BLOCKLIST_FILE)`,
   );
 }
 
