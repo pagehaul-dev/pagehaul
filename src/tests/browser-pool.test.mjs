@@ -14,7 +14,7 @@ let _mockBrowser;
 let createBrowserPool, closeBrowserPool, POOL_CONTEXT_TIMEOUT_MS, _POOL_CLOSE_TIMEOUT_MS;
 let forceKillChromiumSpy;
 
-// Factory to create a fresh mock browser for each test run
+// Factory to create a fresh mock browser for each test file run
 function createMockBrowser() {
   return {
     close: mock.fn(() => Promise.resolve()),
@@ -28,6 +28,7 @@ if (hasMockModule) {
   _mockBrowser = createMockBrowser();
 
   await mockLib('browser-launch.mjs', {
+    _getEffectiveBaseFlags: () => [],
     buildBrowserEngines: async () => ({
       engines: [
         {
@@ -157,9 +158,12 @@ describe('browser-pool', () => {
     // why: fake timers, not a real 120s wait. The contract IS the clock, so the
     // pin has to advance it; waiting 120s per run would make the suite unusable
     // and would only ever pass on the one machine nobody reviews CI on.
-    it('an unreturned context is auto-closed by the timeout (GAP-7)', async (t) => {
+    // why: use global mock.timers (not t.mock.timers) — the ctx.close mocks are
+    // created with global mock.fn() at module load time, so they share the global
+    // mock context. t.mock.timers creates a separate context that doesn't track them.
+    it('an unreturned context is auto-closed by the timeout (GAP-7)', async () => {
       if (!hasMockModule) return;
-      t.mock.timers.enable({ apis: ['setTimeout'] });
+      mock.timers.enable({ apis: ['setTimeout'] });
       try {
         const pool = await createBrowserPool();
         const ctx = await pool.borrow();
@@ -172,7 +176,7 @@ describe('browser-pool', () => {
           0,
           'borrow must not close the context it just handed out',
         );
-        t.mock.timers.tick(POOL_CONTEXT_TIMEOUT_MS);
+        mock.timers.tick(POOL_CONTEXT_TIMEOUT_MS);
         await Promise.resolve();
         assert.equal(
           closeMock.mock.callCount(),
@@ -182,13 +186,13 @@ describe('browser-pool', () => {
         await pool.return(ctx);
         await closeBrowserPool();
       } finally {
-        t.mock.timers.reset();
+        mock.timers.reset();
       }
     });
 
-    it('return closes once and disarms the timer (GAP-7)', async (t) => {
+    it('return closes once and disarms the timer (GAP-7)', async () => {
       if (!hasMockModule) return;
-      t.mock.timers.enable({ apis: ['setTimeout'] });
+      mock.timers.enable({ apis: ['setTimeout'] });
       try {
         const pool = await createBrowserPool();
         const ctx = await pool.borrow();
@@ -199,7 +203,7 @@ describe('browser-pool', () => {
         await pool.return(ctx);
         const afterReturn = closeMock.mock.callCount();
         assert.equal(afterReturn, 1, 'return must close the context exactly once');
-        t.mock.timers.tick(POOL_CONTEXT_TIMEOUT_MS * 2);
+        mock.timers.tick(POOL_CONTEXT_TIMEOUT_MS * 2);
         await Promise.resolve();
         assert.equal(
           closeMock.mock.callCount(),
@@ -208,7 +212,7 @@ describe('browser-pool', () => {
         );
         await closeBrowserPool();
       } finally {
-        t.mock.timers.reset();
+        mock.timers.reset();
       }
     });
 
@@ -219,9 +223,13 @@ describe('browser-pool', () => {
     // a shared handle actually creates is the reverse: return() clears whatever is
     // current, disarming a context that is still in use and orphaning the one that
     // was just handed back. Only the first-borrow ordering can see that.
+<<<<<<< HEAD
     it("returning one context does not disarm another's timer", async (t) => {
+=======
+    it("returning one context does not disarm another's timer", async () => {
+>>>>>>> 655329a (test: update existing test files)
       if (!hasMockModule) return;
-      t.mock.timers.enable({ apis: ['setTimeout'] });
+      mock.timers.enable({ apis: ['setTimeout'] });
       try {
         const pool = await createBrowserPool();
         const first = await pool.borrow();
@@ -233,7 +241,7 @@ describe('browser-pool', () => {
         second.close = secondCloseMock;
 
         await pool.return(first);
-        t.mock.timers.tick(POOL_CONTEXT_TIMEOUT_MS);
+        mock.timers.tick(POOL_CONTEXT_TIMEOUT_MS);
         await Promise.resolve();
         assert.equal(
           firstCloseMock.mock.callCount(),
@@ -248,7 +256,7 @@ describe('browser-pool', () => {
         await pool.return(second);
         await closeBrowserPool();
       } finally {
-        t.mock.timers.reset();
+        mock.timers.reset();
       }
     });
   });

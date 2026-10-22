@@ -157,12 +157,13 @@ describe('autoEscalate', () => {
   // challenge HTML. That is the exact behaviour the V2r invariant forbids: a
   // challenge page is never emitted as content. The reversed contract has two
   // halves, and both are pinned here — HTTP tiers CONTINUE the walk (a browser
-  // may pass the challenge the fetcher could not), and the BROWSER tier refuses
-  // with CONTENT_BLOCKED rather than degrading into a TIER_EXCEEDED "all tiers
-  // failed", which would be a dishonest code for "the site served a challenge".
-  it('continues past a CAPTCHA on HTTP tiers and refuses on the browser tier', async () => {
+  // V2r: CAPTCHA detected on ANY tier → immediate CONTENT_BLOCKED refusal.
+  // No escalation to browser tier — browser cannot solve reCAPTCHA/hCaptcha/Turnstile.
+  // Cloudflare Turnstile on HTTP tiers gets ONE retry before refusing.
+  it('refuses immediately on CAPTCHA detection (V2r behavior)', async () => {
     if (!hasMockModule) return;
     reset();
+    // reCAPTCHA (non-CF) → immediate refusal on first tier (ultralight)
     assessContentQuality.mock.mockImplementation(() => ({
       qualityPassed: false,
       hasRealContent: false,
@@ -175,13 +176,34 @@ describe('autoEscalate', () => {
     await assert.rejects(() => autoEscalate('https://example.com'), {
       code: 'CONTENT_BLOCKED',
     });
-    // half 1: the HTTP tiers did NOT stop at the captcha — light was tried.
-    assert.ok(fetchLight.mock.callCount() >= 1, 'HTTP tiers must continue the walk on a captcha');
-    // half 2: the refusal came from the browser tier, not from giving up.
-    assert.ok(
-      launchBrowser.mock.callCount() >= 1,
-      'the browser tier must be reached — it is the one that refuses',
-    );
+    // No HTTP escalation — ultralight refuses immediately
+    assert.equal(fetchLight.mock.callCount(), 0, 'light must not be tried on CAPTCHA');
+    assert.equal(launchBrowser.mock.callCount(), 0, 'browser tier must not be reached for CAPTCHA');
+  });
+
+  it('retries once for Cloudflare Turnstile on HTTP tier, then refuses', async () => {
+    if (!hasMockModule) return;
+    reset();
+    // CF Turnstile on ultralight → one retry, then CONTENT_BLOCKED
+    assessContentQuality.mock.mockImplementation(() => {
+      return {
+        qualityPassed: false,
+        hasRealContent: false,
+        captchaDetected: true,
+        captchaType: 'Cloudflare Turnstile',
+        loginWall: false,
+        likelySPA: false,
+        contentScore: 5,
+      };
+    });
+    _withRetry.mock.mockImplementation((fn) => fn());
+    await assert.rejects(() => autoEscalate('https://example.com'), {
+      code: 'CONTENT_BLOCKED',
+    });
+    // Exactly one CF retry on ultralight
+    assert.equal(fetchUltraLight.mock.callCount(), 2, 'exactly one CF retry on ultralight');
+    assert.equal(fetchLight.mock.callCount(), 0, 'light must not be tried after CF retry failure');
+    assert.equal(launchBrowser.mock.callCount(), 0, 'browser tier must not be reached for CAPTCHA');
   });
 
   it('escalates on login wall', async () => {

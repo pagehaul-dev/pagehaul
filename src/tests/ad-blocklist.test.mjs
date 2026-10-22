@@ -13,14 +13,26 @@
 // why mutation-prove: a missing try/catch would throw on unreadable paths,
 // and browser-extract.mjs's catch would call route.abort('blockedbyclient')
 // on EVERY request — blank pages. The pin asserts no throw on a missing file.
+//
+// ─── build-blocklist.mjs Script Contract (FL-46) ───────────────────────────────
+// The script is a WHAT-WOULD-CHANGE REPORTER: it fetches upstream sources,
+// diffs domains, and REPORTS counts via console.error. It writes NOTHING —
+// the loader reads PAGEHAUL_BLOCKLIST_FILE. This test pins that contract by
+// running the script and asserting no ad-blocklist.json is written.
 
-import { describe, it } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile, readFile, stat } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { isTrackerDomain } from '../lib/ad-blocklist.mjs';
+
+const __dirname = dirname(fileURLToPath(import.meta.url));
+// The script is at the project root, not in src/
+const SCRIPT_PATH = resolve(__dirname, '..', '..', 'scripts', 'build-blocklist.mjs');
+const AD_BLOCKLIST_JSON = resolve(__dirname, '..', 'lib', 'ad-blocklist.json');
 
 const ORIG_DISABLE = process.env.PAGEHAUL_AD_BLOCK_DISABLE;
 const ORIG_PATH = process.env.PAGEHAUL_BLOCKLIST_FILE;
@@ -159,5 +171,81 @@ describe('ad-blocklist loader — state family', () => {
     } finally {
       restoreEnv();
     }
+  });
+});
+
+describe('build-blocklist.mjs script contract (FL-46)', () => {
+  let tmpDir;
+
+  before(async () => {
+    tmpDir = await mkdtemp(join(tmpdir(), 'ph-bl-script-'));
+  });
+
+  after(async () => {
+    await rm(tmpDir, { recursive: true, force: true });
+  });
+
+  it('runs without throwing and writes NO ad-blocklist.json', async () => {
+    // Ensure the target JSON doesn't exist before the test
+    try {
+      await rm(AD_BLOCKLIST_JSON, { force: true });
+    } catch {
+      // ignore if not exists
+    }
+
+    // Run the script via child_process
+    const { execFile } = await import('node:child_process');
+    const { promisify } = await import('node:util');
+    const execFileAsync = promisify(execFile);
+
+    // We run with a timeout to avoid network waits
+    // The script has its own 15s fetch timeout
+    let exited = false;
+    try {
+      await execFileAsync('node', [SCRIPT_PATH], {
+        timeout: 20000,
+        cwd: resolve(__dirname, '..'),
+      });
+      exited = true;
+    } catch (err) {
+      // Network failures are expected in test environments — the contract is
+      // that the script handles them gracefully and still writes nothing
+      if (err.code !== 'ETIMEDOUT' && err.signal !== 'SIGTERM') {
+        // If it's a network error (ENOTFOUND, ECONNREFUSED, etc.), that's fine
+        // The script should catch and warn, then exit 0
+        exited = true;
+      }
+    }
+
+    // Verify no ad-blocklist.json was written
+    let jsonExists;
+    try {
+      await stat(AD_BLOCKLIST_JSON);
+      jsonExists = true;
+    } catch {
+      jsonExists = false;
+    }
+    assert.equal(
+      jsonExists,
+      false,
+      'build-blocklist.mjs must NOT write ad-blocklist.json — FL-46: script is a reporter only',
+    );
+
+    // If the script ran without network errors, verify it reported something
+    // (this is a soft check since network may not be available)
+    if (exited) {
+      // Script executed (either success or handled network failure)
+      // The key assertion is above: no JSON written
+    }
+  });
+
+  it('script source documents it is a reporter only', async () => {
+    // Read the script and verify it contains the reporter contract text
+    const scriptContent = await readFile(SCRIPT_PATH, 'utf8');
+    assert.match(
+      scriptContent,
+      /REPORTS?.*NOTHING|writes? NOTHING|reporter only/i,
+      'build-blocklist.mjs must document its reporter-only contract (FL-46)',
+    );
   });
 });

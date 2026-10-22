@@ -1,37 +1,16 @@
 // SPDX-License-Identifier: MIT
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { parseArgs, SUBCOMMANDS, DEPRECATED_FLAGS } from '../../lib/args.mjs';
+import { parseArgs, SUBCOMMANDS } from '../../lib/args.mjs';
 
 // Test categories:
-// 1. Deprecated flags parsed as regular flags by parseArgs (3 tests)
-// 2. Bare URL backward compat (2 tests)
-// 3. Unknown flags silently ignored (2 tests)
-// 4. Special parse flags: no-rotate-ua, header array (3 tests)
-// 5. Flag value parsing: tier, format (2 tests)
-// 6. Subcommand routing (2 tests)
+// 1. Bare URL backward compat (2 tests)
+// 2. Unknown flags silently ignored (2 tests)
+// 3. Special parse flags: no-rotate-ua, header array (3 tests)
+// 4. Flag value parsing: tier, format (2 tests)
+// 5. Subcommand routing (2 tests)
 
 describe('CLI Flags Compat', () => {
-  // --- Deprecated flags: parsed as regular flags (not subcommands) ---
-  it('--crawl is parsed as a flag, not a subcommand', () => {
-    const result = parseArgs(['https://example.com', '--crawl']);
-    assert.equal(result.subcommand, null);
-    assert.equal(result.crawl, true);
-    assert.equal(result.url, 'https://example.com');
-  });
-
-  it('--extract is parsed as a flag, not a subcommand', () => {
-    const result = parseArgs(['https://example.com', '--extract']);
-    assert.equal(result.subcommand, null);
-    assert.equal(result.extract, true);
-  });
-
-  it('--sitemap is parsed as a flag, not a subcommand', () => {
-    const result = parseArgs(['https://example.com', '--sitemap']);
-    assert.equal(result.subcommand, null);
-    assert.equal(result.sitemap, true);
-  });
-
   // --- Bare URL backward compat ---
   it('bare URL without subcommand works', () => {
     const result = parseArgs(['https://example.com']);
@@ -107,13 +86,5 @@ describe('CLI Flags Compat', () => {
     for (const sub of expected) {
       assert.ok(SUBCOMMANDS.has(sub), `SUBCOMMANDS should contain "${sub}"`);
     }
-  });
-
-  it('DEPRECATED_FLAGS has exactly 3 entries', () => {
-    const keys = Object.keys(DEPRECATED_FLAGS);
-    assert.equal(keys.length, 3);
-    assert.ok(keys.includes('crawl'));
-    assert.ok(keys.includes('extract'));
-    assert.ok(keys.includes('sitemap'));
   });
 });

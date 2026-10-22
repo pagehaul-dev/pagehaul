@@ -30,11 +30,8 @@ describe('a URL after a flag survives parseArgs (flag-position URL regression)',
   // `unknown` must stay empty because a mangled URL surfaces as a phantom flag name, and
   // the url must come back byte-identical.
   const CASES = [
-    ['the reported shape: --crawl then url', ['--crawl', 'https://example.invalid/']],
     ['a normal flag then url', ['--tier=light', 'https://example.invalid/']],
     ['a space-separated flag then url', ['--tier', 'light', 'https://example.invalid/']],
-    ['deprecated --extract with a value', ['--extract', 'title', 'https://example.invalid/']],
-    ['deprecated --sitemap on a sitemap url', ['--sitemap', 'https://example.invalid/sitemap.xml']],
     [
       'several flags before the url',
       ['--tier=light', '--format=markdown', '--no-cache', 'https://example.invalid/'],
@@ -57,7 +54,7 @@ describe('a URL after a flag survives parseArgs (flag-position URL regression)',
   for (const [label, argv] of CASES) {
     it(label, () => {
       const r = parseArgs(argv);
-      const url = argv.filter((a) => !a.startsWith('--') && a !== 'light' && a !== 'title').pop();
+      const url = argv.filter((a) => !a.startsWith('--') && a !== 'light').pop();
       assert.equal(
         r.url,
         url,
@@ -74,7 +71,7 @@ describe('a URL after a flag survives parseArgs (flag-position URL regression)',
   it('CONTROL: the trailing and leading forms that always worked still work', () => {
     // If this fails, the fix broke the working shapes rather than adding to them.
     assert.equal(
-      parseArgs(['https://example.invalid/', '--crawl']).url,
+      parseArgs(['https://example.invalid/', '--tier=light']).url,
       'https://example.invalid/',
     );
     assert.equal(parseArgs(['crawl', 'https://example.invalid/']).url, 'https://example.invalid/');
@@ -89,11 +86,11 @@ describe('a URL after a flag survives parseArgs (flag-position URL regression)',
   });
 
   it('CONTROL: a flag carrying its own value leaves no positional url', () => {
-    // `--crawl=<url>` has no bare positional, so url must stay null. Asserting this stops a
+    // `--tier=<mode>` has no bare positional, so url must stay null. Asserting this stops a
     // future "fix" from inventing a url out of a flag's value.
-    const r = parseArgs(['--crawl=https://example.invalid/']);
+    const r = parseArgs(['--tier=light']);
     assert.equal(r.url, null);
-    assert.equal(r.crawl, 'https://example.invalid/');
+    assert.equal(r.tier, 'light');
     assert.deepEqual(r._unknown ?? [], []);
   });
 

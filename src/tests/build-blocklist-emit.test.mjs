@@ -17,10 +17,12 @@
 //     Verify greps for them across scripts/ and src/, and documenting the
 //     regression must not make that gate fail.
 //
+// FL-46 (Task 36 follow-up): The generator is now a REPORTER ONLY — it fetches,
+// diffs, and REPORTS domain counts but writes NOTHING. The ad-blocklist module
+// is hand-maintained and matches a user-supplied hosts file via PAGEHAUL_BLOCKLIST_FILE.
 // These are source-shape pins, so every assertion is family-parametrized: the
 // export is checked in BOTH files that could carry it, licence labels are
-// checked across ALL sources rather than the two named ones, and write targets
-// are enumerated from the source instead of asserting one known path.
+// checked across ALL sources rather than the two named ones.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -54,15 +56,10 @@ describe('T36 — blocklist generator is honest about what it emits', () => {
     }
   });
 
-  it('writes ad-blocklist.json and never the hand-maintained module', () => {
-    // Enumerated, not asserted on one remembered literal: a second write target
-    // added later is covered without editing this pin.
-    //
-    // Targets are resolved through their const bindings rather than read raw. The
-    // generator writes `writeFileSync(jsonPath, ...)`, so a raw capture sees the
-    // identifier `jsonPath` and every path assertion silently passes on the wrong
-    // string. That is not hypothetical — it is how the first version of this pin
-    // reported "no longer writes ad-blocklist.json" against a generator that does.
+  it('writes NO ad-blocklist.json and never the hand-maintained module (FL-46: reporter only)', () => {
+    // FL-46: the generator is a reporter — it fetches, diffs, reports, but writes NOTHING.
+    // The ad-blocklist module is hand-maintained; the loader reads PAGEHAUL_BLOCKLIST_FILE.
+    // This test asserts NO writeFileSync calls to ad-blocklist.json or ad-blocklist.mjs.
     const bindings = new Map(
       [...gen.matchAll(/const\s+(\w+)\s*=\s*join\(([^;]*)\);/g)].map((m) => [m[1], m[2]]),
     );
@@ -73,21 +70,20 @@ describe('T36 — blocklist generator is honest about what it emits', () => {
         bindings.get(m[1].trim()) ?? m[1].trim(),
     );
 
-    assert.ok(
-      targets.length > 0,
-      'generator writes nothing — this pin must not pass on an empty emit',
-    );
-
+    // The generator must not write ad-blocklist.json or ad-blocklist.mjs
+    // It may have NO writeFileSync calls at all (reporter only)
     for (const t of targets) {
       assert.ok(
         !t.includes('ad-blocklist.mjs'),
         `generator still writes the hand-maintained module (${t}) — re-running it reverts T26`,
       );
+      assert.ok(
+        !t.includes('ad-blocklist.json'),
+        `generator writes ad-blocklist.json (${t}) — FL-46 requires reporter-only, no writes`,
+      );
     }
-    assert.ok(
-      targets.some((t) => t.includes('ad-blocklist.json')),
-      "generator no longer writes ad-blocklist.json — the plan names it this script's remaining product",
-    );
+    // It's valid for targets to be empty (reporter writes nothing)
+    // but if there ARE writes, they must not be to the blocklist files
   });
 
   it('every source carries a licence label, and no label asserts a grant we cannot verify', () => {
