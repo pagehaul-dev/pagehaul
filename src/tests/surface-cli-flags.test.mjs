@@ -1,0 +1,278 @@
+// SPDX-License-Identifier: MIT
+// Surface contract: post-PATH-A CLI flag surface (FL-36b/c)
+// why: pins the exact CLI surface after PATH A removals (T36) and KNOWN_FLAGS export (T37)
+// Any future addition that misses a surface fails a pin instead of drifting silently.
+
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  KNOWN_FLAGS,
+  SUBCOMMANDS,
+  SUBCOMMAND_FLAGS,
+  parseArgs,
+  printSubcommandHelp,
+} from '../lib/args.mjs';
+
+describe('Surface: CLI flags (post-PATH-A)', () => {
+  // ---- Exact-set pins ----
+
+  it('SUBCOMMANDS is exactly the ratified 13', () => {
+    const expected = [
+      'browser-install',
+      'completion',
+      'config',
+      'crawl',
+      'doctor',
+      'extract',
+      'init',
+      'map',
+      'scrape',
+      'serve',
+      'session-list',
+      'session-sweep',
+      'watch',
+    ];
+    assert.deepEqual([...SUBCOMMANDS].sort(), expected);
+  });
+
+  it('KNOWN_FLAGS is exactly the post-PATH-A set (52 flags)', () => {
+    const expected = [
+      'all',
+      'batch',
+      'browser',
+      'canvas-noise',
+      'capture-xhr',
+      'cdp-ca-file',
+      'cdp-endpoint',
+      'check-robots',
+      'checkpoint',
+      'checkpoint-cleanup',
+      'checkpoint-interval',
+      'checkpoint-path',
+      'concurrency',
+      'crawl-depth',
+      'crawl-max-pages',
+      'delay',
+      'dry-run',
+      'extract',
+      'format',
+      'google-search',
+      'header',
+      'host',
+      'impersonate',
+      'interval',
+      'max-concurrent',
+      'metadata',
+      'no-cache',
+      'no-rate-limit',
+      'online',
+      'out',
+      'path',
+      'port',
+      'preset',
+      'probe',
+      'proxy',
+      'proxy-list',
+      'proxy-strategy',
+      'quiet',
+      'raw',
+      'screenshot',
+      'selector',
+      'session',
+      'session-clear',
+      'solve-cf',
+      'throttle',
+      'tier',
+      'tier-hint',
+      'tierCap',
+      'timeout',
+      'verbose',
+      'version',
+      'wait-until',
+    ];
+    assert.deepEqual([...KNOWN_FLAGS].sort(), expected);
+  });
+
+  it('SUBCOMMAND_FLAGS covers every subcommand with exact flag sets', () => {
+    // scrape
+    assert.deepEqual(SUBCOMMAND_FLAGS.scrape.sort(), [
+      'batch',
+      'browser',
+      'canvas-noise',
+      'cdp-ca-file',
+      'cdp-endpoint',
+      'concurrency',
+      'format',
+      'google-search',
+      'header',
+      'impersonate',
+      'metadata',
+      'no-cache',
+      'no-rate-limit',
+      'no-rotate-ua',
+      'out',
+      'proxy',
+      'proxy-list',
+      'proxy-strategy',
+      'quiet',
+      'screenshot',
+      'selector',
+      'session',
+      'solve-cf',
+      'tier',
+      'timeout',
+      'verbose',
+      'wait-until',
+    ]);
+    // crawl
+    assert.deepEqual(SUBCOMMAND_FLAGS.crawl.sort(), [
+      'browser',
+      'checkpoint',
+      'checkpoint-interval',
+      'checkpoint-path',
+      'crawl-depth',
+      'crawl-max-pages',
+      'format',
+      'no-cache',
+      'no-rate-limit',
+      'proxy',
+      'proxy-list',
+      'proxy-strategy',
+      'quiet',
+      'session',
+      'session-clear',
+      'throttle',
+      'tier',
+      'timeout',
+      'verbose',
+      'wait-until',
+    ]);
+    // extract
+    assert.deepEqual(SUBCOMMAND_FLAGS.extract.sort(), [
+      'browser',
+      'extract',
+      'format',
+      'no-cache',
+      'no-rate-limit',
+      'preset',
+      'proxy',
+      'quiet',
+      'screenshot',
+      'selector',
+      'tier',
+      'timeout',
+      'verbose',
+      'wait-until',
+    ]);
+    // map
+    assert.deepEqual(SUBCOMMAND_FLAGS.map.sort(), [
+      'check-robots',
+      'proxy',
+      'quiet',
+      'timeout',
+      'verbose',
+    ]);
+    // serve
+    assert.deepEqual(SUBCOMMAND_FLAGS.serve.sort(), ['host', 'port']);
+    // doctor
+    assert.deepEqual(SUBCOMMAND_FLAGS.doctor.sort(), ['online', 'probe']);
+    // config
+    assert.deepEqual(SUBCOMMAND_FLAGS.config.sort(), ['path', 'raw']);
+    // completion
+    assert.deepEqual(SUBCOMMAND_FLAGS.completion, []);
+    // init
+    assert.deepEqual(SUBCOMMAND_FLAGS.init, []);
+    // session-sweep
+    assert.deepEqual(SUBCOMMAND_FLAGS['session-sweep'].sort(), ['dry-run']);
+    // session-list
+    assert.deepEqual(SUBCOMMAND_FLAGS['session-list'].sort(), ['all']);
+    // watch
+    assert.deepEqual(SUBCOMMAND_FLAGS.watch.sort(), [
+      'format',
+      'interval',
+      'proxy',
+      'quiet',
+      'selector',
+      'tier',
+      'timeout',
+      'verbose',
+    ]);
+  });
+
+  // ---- Absence pins (post-PATH-A removals) ----
+
+  it('DEPRECATED_FLAGS no longer exists on args.mjs', async () => {
+    const m = await import('../lib/args.mjs');
+    assert.equal(m.DEPRECATED_FLAGS, undefined);
+  });
+
+  it('the 3 removed modal flags are absent from KNOWN_FLAGS', () => {
+    // 'extract' is still a valid flag (--extract=spec for extract subcommand)
+    const removed = ['crawl', 'sitemap', 'block-webrtc'];
+    for (const f of removed) {
+      assert.equal(KNOWN_FLAGS.has(f), false, `Removed flag "${f}" must not be in KNOWN_FLAGS`);
+    }
+  });
+
+  it('crawl-delay alias is absent from KNOWN_FLAGS', () => {
+    assert.equal(KNOWN_FLAGS.has('crawl-delay'), false);
+  });
+
+  // ---- Parse behavior pins ----
+
+  it('every known flag is accepted by parseArgs (no unknown)', () => {
+    for (const flag of KNOWN_FLAGS) {
+      const res = parseArgs([`--${flag}=test`]);
+      assert.equal(res._unknown, undefined, `Flag --${flag} should not be unknown`);
+    }
+  });
+
+  it('unknown flags trigger fatal exit 1 via _unknown', () => {
+    const res = parseArgs(['--totally-bogus-flag=123']);
+    assert.ok(res._unknown?.includes('totally-bogus-flag'));
+  });
+
+  it('--format=bogus fails fast at validation (not in parseArgs)', () => {
+    // parseArgs only does syntactic acceptance; format validation is in scrapeUrl
+    const res = parseArgs(['scrape', 'https://example.com', '--format=bogus']);
+    assert.equal(res.format, 'bogus'); // accepted syntactically
+    assert.ok(!res._unknown?.includes('format'));
+  });
+
+  // ---- Help text pins ----
+
+  it('scrape help lists every VALID_FORMATS value incl. jsonl', () => {
+    // Capture stdout
+    const origLog = console.log;
+    let output = '';
+    console.log = (...args) => {
+      output += args.join(' ') + '\n';
+    };
+    try {
+      printSubcommandHelp('scrape');
+    } finally {
+      console.log = origLog;
+    }
+    for (const fmt of ['markdown', 'html', 'json', 'citation', 'jsonl']) {
+      assert.ok(output.includes(fmt), `Help must mention format: ${fmt}`);
+    }
+  });
+
+  it('serve help lists all 7 HTTP routes incl. /watch with no BFS wording', () => {
+    const origLog = console.log;
+    let output = '';
+    console.log = (...args) => {
+      output += args.join(' ') + '\n';
+    };
+    try {
+      printSubcommandHelp('serve');
+    } finally {
+      console.log = origLog;
+    }
+    const routes = ['/health', '/scrape', '/crawl', '/extract', '/map', '/metrics', '/watch'];
+    for (const route of routes) {
+      assert.ok(output.includes(route), `Help must mention route: ${route}`);
+    }
+    assert.ok(!output.includes('BFS'), 'Help must not use BFS wording for crawl');
+  });
+});
