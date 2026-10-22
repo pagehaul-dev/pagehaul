@@ -24,6 +24,12 @@ export function isBrowserTier(tier) {
 // Matches patchright's default 30s; explicit so fallback engine iteration is bounded.
 export const BROWSER_LAUNCH_TIMEOUT_MS = 30_000;
 
+// Browser tier boundary constants — single source of truth for "is this a browser tier?"
+export const BROWSER_TIER_START_IDX = TIER_ORDER.indexOf('balanced'); // 2
+export function isBrowserTier(tier) {
+  return tier === 'balanced' || tier === 'heavy';
+}
+
 // ponytail: normalize timeout at entry points — prevents user-supplied string/NaN/Infinity
 // from reaching fetch or browser timeouts. Floor 100ms (avoids F3 FATAL on --timeout=10);
 // clamps to 120s max (browser tiers worst case).

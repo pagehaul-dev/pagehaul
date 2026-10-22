@@ -383,20 +383,55 @@ export async function autoEscalate(
         }
         return html;
       }
-
-      // CAPTCHA handling
-      const captchaResult = await _handleCaptcha(
-        url,
-        tier,
-        quality,
-        fetchFn,
-        fetchOpts,
-        cfRetriedRef,
-        log,
-      );
-      if (!captchaResult.shouldContinue) {
-        if (captchaResult.html) return captchaResult.html;
-        if (captchaResult.error) throw captchaResult.error;
+// why: CAPTCHA detected — Cloudflare Turnstile sometimes serves challenge first, real page on retry.
+      // Other CAPTCHAs (reCAPTCHA, hCaptcha, Generic) require user interaction — browser won't solve them.
+      // V2r: a captchaDetected tier result is NEVER emitted as content — refuse immediately.
+      if (quality.captchaDetected) {
+        if (
+          quality.captchaType === 'Cloudflare Turnstile' &&
+          !cfRetriedRef.current &&
+          (tier === 'ultralight' || tier === 'light')
+        ) {
+          log(`[auto] CF challenge on ${tier}, retrying in 5s...`);
+          cfRetriedRef.current = true;
+          await new Promise((r) => setTimeout(r, 5000));
+          try {
+            // fetchOpts, not options — the CF retry is a real fetch, so it must
+            // carry the advisor's learned TLS profile like every other path.
+            const retryHtml = await withRetry(() => fetchFn(url, fetchOpts), tier, 1);
+            const retryQuality = assessContentQuality(retryHtml);
+            if (retryQuality.qualityPassed) {
+              log(
+                `[auto] CF retry OK — ${retryHtml.length} chars, score ${retryQuality.contentScore}`,
+              );
+              return retryHtml;
+            }
+          } catch {
+            // ponytail: retry failure is non-fatal — fall through to refusal
+          }
+        }
+        // V2r: ALL CAPTCHA types (including CF after retry failure) refuse immediately.
+        // Never escalate to browser tier for CAPTCHA — browser cannot solve reCAPTCHA/hCaptcha/Turnstile.
+        log(`[auto] CAPTCHA detected (${quality.captchaType}) on ${tier} — refusing`);
+        throw new PagehaulError(
+          CONTENT_BLOCKED,
+          `captcha challenge (${quality.captchaType}) on ${tier} tier — refusing instead of returning the challenge page as content`,
+          {
+            suggestion:
+              'the site is challenging this client — retry later, use a proxy, or solve the challenge manually',
+          },
+        );
+      }
+      // why: SPA detected by HTTP tier — next HTTP tier can't render it either,
+      // skip to first browser tier (balanced) to avoid a wasted roundtrip.
+      if (quality.likelySPA) {
+        const nextBrowserIdx = tiers.findIndex((t) => t === 'balanced');
+        if (nextBrowserIdx > idx) {
+          log(`[auto] ${tier} SPA detected, skipping to browser tier...`);
+          idx = nextBrowserIdx - 1; // -1 because the loop will increment
+          continue;
+        }
+      }
       }
 
       // Log escalation reason

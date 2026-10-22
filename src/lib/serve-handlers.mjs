@@ -180,7 +180,7 @@ export function handleRoot(_req, res) {
       'GET /': 'Server info (this page)',
       'GET /health': 'Health check',
       'GET /scrape?url=<url>&tier=<tier>&format=<format>&selector=<css>': 'Scrape a URL',
-      'GET /crawl?url=<url>&depth=<n>&maxPages=<n>': 'BFS deep crawl (streaming JSONL)',
+      'GET /crawl?url=<url>&depth=<n>&maxPages=<n>': 'Best-first deep crawl (streaming JSONL)',
       'GET /extract?url=<url>&extract=<spec>': 'Structured extraction (e.g. extract=title=h1|text)',
       'GET /map?url=<url>': 'Fetch sitemap.xml URLs',
       'GET /metrics': 'Prometheus metrics (text format)',

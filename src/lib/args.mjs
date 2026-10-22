@@ -40,13 +40,6 @@ const SUBCOMMANDS = new Set([
   'watch',
 ]);
 
-// why: backward compat — old modal flags mapped to subcommands with deprecation warnings
-const DEPRECATED_FLAGS = {
-  crawl: { subcommand: 'crawl', flag: '--crawl' },
-  extract: { subcommand: 'extract', flag: '--extract' },
-  sitemap: { subcommand: 'map', flag: '--sitemap' },
-};
-
 // why: every valid --flag the CLI accepts — unknown flags silently fail (e.g. typo --tiem=ultralight)
 const KNOWN_FLAGS = new Set([
   'all',
@@ -72,9 +65,7 @@ const KNOWN_FLAGS = new Set([
   'no-cache',
   'no-rate-limit',
   'check-robots',
-  'sitemap',
   'tierCap',
-  'crawl',
   'crawl-depth',
   'crawl-max-pages',
   'checkpoint',
@@ -83,14 +74,12 @@ const KNOWN_FLAGS = new Set([
   'checkpoint-cleanup',
   'session',
   'session-clear',
-  'block-webrtc',
   'canvas-noise',
   'google-search',
   'solve-cf',
   'capture-xhr',
   'tier-hint',
   'throttle',
-  'crawl-delay',
   'max-concurrent',
   'host',
   'port',
@@ -189,11 +178,6 @@ function parseArgs(args) {
     }
   }
   if (headers.length > 0) out.headers = headers;
-  // L1: --crawl-delay is an alias for --throttle (backward compat with test harness)
-  if (out['crawl-delay'] && !out.throttle) {
-    out.throttle = out['crawl-delay'];
-    delete out['crawl-delay'];
-  }
   if (unknown.length > 0) out._unknown = unknown;
   return { subcommand, url, ...out };
 }
@@ -206,7 +190,6 @@ function printSubcommandHelp(subcommand) {
   ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}`;
   const stealthSection = `${color.bold('Stealth:')}
   ${color.cyan('--solve-cf')}          Solve Cloudflare Turnstile challenges
-  ${color.cyan('--block-webrtc')}      ${color.dim('(deprecated, always on)')}
   ${color.cyan('--canvas-noise')}      Inject canvas fingerprint noise
   ${color.cyan('--google-search')}     Spoof Google referer header
   ${color.cyan('--capture-xhr')}      Capture XHR/fetch responses (SPA scraping)
@@ -217,7 +200,7 @@ function printSubcommandHelp(subcommand) {
 
 ${fetchSection}
 ${color.bold('Output:')}
-  ${color.cyan('--format=<fmt>')}      markdown|html|json|citation ${color.dim('(default: markdown)')}
+  ${color.cyan('--format=<fmt>')}      markdown|html|json|citation|jsonl ${color.dim('(default: markdown)')}
   ${color.cyan('--out=<file>')}        Save output to file
   ${color.cyan('--selector=<css>')}    Scope extraction to CSS selector
   ${color.cyan('--screenshot[=dir]')}  Save full-page PNG (Chromium tiers)
@@ -232,7 +215,7 @@ ${color.bold('Advanced:')}
   ${color.cyan('--session-clear=<n>')} Clear a named session's data
   ${color.cyan('--no-rate-limit')}     Disable rate limiting ${color.dim('(dev/testing)')}
   ${color.cyan('--wait-until=<evt>')}  Load event: load|domcontentloaded|networkidle`,
-    crawl: `pagehaul crawl <url> [options] — BFS deep crawl (JSONL to stdout)
+    crawl: `pagehaul crawl <url> [options] — Best-first deep crawl (JSONL to stdout)
 
 ${fetchSection}
 ${color.bold('Crawl:')}
@@ -245,7 +228,6 @@ ${color.bold('Crawl:')}
   ${color.cyan('--checkpoint-interval=<n>')}  Pages between checkpoints
   ${color.cyan('--checkpoint-cleanup')}  Delete checkpoint after successful crawl
   ${color.cyan('--throttle=<ms>')}     Per-domain crawl delay ${color.dim('(default: 0 = disabled)')}
-  ${color.cyan('--crawl-delay=<ms>')}  Alias for --throttle
 ${stealthSection}`,
     extract: `pagehaul extract <url> [options] — Multi-field CSS extraction
 
@@ -265,9 +247,10 @@ ${stealthSection}`,
 ${color.bold('Endpoints:')}
   GET /health         Health check
   GET /scrape         Scrape a URL (?url=&tier=&format=)
-  GET /crawl          BFS deep crawl (?url=&depth=&maxPages=)
+  GET /crawl          Best-first deep crawl (?url=&depth=&maxPages=)
   GET /extract        Structured extraction (?url=&extract=)
   GET /map             Fetch sitemap.xml URLs (?url=)
+  GET /watch          Watch a URL for changes (?url=&selector=&interval=)
   GET /metrics        Prometheus metrics`,
     doctor: `pagehaul doctor — Check environment and diagnose issues
 
@@ -347,7 +330,7 @@ Usage: pagehaul <subcommand> [options]
 
 ${color.bold('Subcommands:')}
   ${color.bold('scrape')} <url>     Scrape a single URL (default)
-  ${color.bold('crawl')} <url>      BFS deep crawl
+  ${color.bold('crawl')} <url>      Best-first deep crawl
   ${color.bold('extract')} <url>    Multi-field CSS extraction
   ${color.bold('map')} <url>        Fetch sitemap URLs
   ${color.bold('serve')}            Start HTTP server
@@ -380,9 +363,7 @@ ${color.bold('Examples:')}
 Docs: https://github.com/pagehaul-dev/pagehaul`);
 }
 
-export { parseArgs, printHelp, printSubcommandHelp, SUBCOMMANDS, DEPRECATED_FLAGS, color };
-
-export const SUBCOMMAND_FLAGS = {
+const SUBCOMMAND_FLAGS = {
   scrape: [
     'tier',
     'format',
@@ -393,7 +374,6 @@ export const SUBCOMMAND_FLAGS = {
     'selector',
     'screenshot',
     'solve-cf',
-    'block-webrtc',
     'canvas-noise',
     'google-search',
     'no-rotate-ua',
@@ -460,4 +440,14 @@ export const SUBCOMMAND_FLAGS = {
   'session-sweep': ['dry-run'],
   'session-list': ['all'],
   watch: ['tier', 'format', 'timeout', 'proxy', 'interval', 'selector', 'verbose', 'quiet'],
+};
+
+export {
+  parseArgs,
+  printHelp,
+  printSubcommandHelp,
+  SUBCOMMANDS,
+  KNOWN_FLAGS,
+  color,
+  SUBCOMMAND_FLAGS,
 };

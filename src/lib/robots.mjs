@@ -100,11 +100,11 @@ export async function fetchRobotsTxt(baseUrl, options = {}) {
         // RFC 9309 §2.2.2: rules before the first User-agent line are ignored.
         // Promoting them to an implicit `*` group shadows a later real `*`
         // group (groups.find() returns the first match) — a robots bypass.
-        // FL-02: Parse-time cap — drop rules with pattern > 1000 chars (fail-open)
-        if (seenAgent && value.length <= MAX_GLOB_PATTERN_LENGTH) currentGroup.disallow.push(value);
+// FL-02: Parse-time cap — drop rules with pattern > 1000 chars (fail-open)
+        if (seenAgent && value.length <= 1000) currentGroup.disallow.push(value);
       } else if (d === 'allow' && value) {
         // FL-02: Parse-time cap — drop rules with pattern > 1000 chars (fail-open)
-        if (seenAgent && value.length <= MAX_GLOB_PATTERN_LENGTH) currentGroup.allow.push(value);
+        if (seenAgent && value.length <= 1000) currentGroup.allow.push(value);
       } else if (d === 'sitemap' && value) {
         sitemap = value;
       } else if (d === 'crawl-delay' && value) {
@@ -320,6 +320,10 @@ export function isAllowed(url, rules) {
     return true;
   }
 
+  // Cap evaluated path at ~8 KB — bound the match loop; over-long paths
+  // are allowed (fail-open) so a hostile robots.txt can never widen into a DoS (FL-02).
+  const cappedPath = path.length > 8192 ? path.slice(0, 8192) : path;
+
   // Group-scoped evaluation (RFC 9309 §2.2.2):
   // Select the applicable group — pagehaul-specific groups win over *, otherwise
   // fall back to * groups. Longest-prefix-wins within the selection.
@@ -379,15 +383,21 @@ export function isAllowed(url, rules) {
   // deep path) the match length is the full path, which is the RFC answer but
   // is coarser than counting per-expansion octets. That is the known ceiling;
   // upgrade only if a real robots.txt depends on the finer measure.
+  // Defense-in-depth: also cap rule pattern length at 1000 chars in isAllowed
+  // (parse-time cap in fetchRobotsTxt is the primary; this catches manually
+  // constructed rules objects). Fail-open: skip over-long rules.
+  const MAX_RULE_LENGTH = 1000;
   for (const rule of evalAllow) {
-    const len = _globMatchLength(rule, path);
+    if (rule.length > MAX_RULE_LENGTH) continue;
+    const len = _globMatchLength(rule, cappedPath);
     if (len > bestLen) {
       bestLen = len;
       bestType = 'allow';
     }
   }
   for (const rule of evalDisallow) {
-    const len = _globMatchLength(rule, path);
+    if (rule.length > MAX_RULE_LENGTH) continue;
+    const len = _globMatchLength(rule, cappedPath);
     if (len > bestLen) {
       bestLen = len;
       bestType = 'disallow';

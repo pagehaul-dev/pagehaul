@@ -145,9 +145,10 @@ export function sanitizeHtml$($, root, { allowDataUri = false, removeSelector = 
       } catch {
         val = el.attribs[attr];
       }
-      // SEC-AUDIT: strip tab/LF/CR before scheme test (FL-01 + FL-33)
-      const probe = _stripSchemeProbe(val);
-      if (_BAD_SCHEME_RE.test(probe) || (!allowDataUri && /^\s*data\s*:/i.test(probe))) {
+// Strip leading control chars (tab, LF, CR, etc.) that could bypass scheme check
+      // eslint-disable-next-line no-control-regex
+      val = val.replace(/^[\u0000-\u001f\u007f]+/, '');
+      if (_BAD_SCHEME_RE.test(val) || (!allowDataUri && /^\s*data\s*:/i.test(val))) {
         $(el).removeAttr(attr);
       }
     }

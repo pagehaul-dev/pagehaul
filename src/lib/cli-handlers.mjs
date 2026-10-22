@@ -123,7 +123,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
   if (!opts.noRateLimit) await rateLimit();
 
   logVerbose(
-    `[config] tier=${tier}, format=${format}, timeout=${opts.timeout || 'default'}, waitUntil=${opts.waitUntil || 'default'}, proxy=${redactProxy(proxy)}`,
+    `[config] tier=${sanitizeForLog(tier)}, format=${sanitizeForLog(format)}, timeout=${sanitizeForLog(opts.timeout || 'default')}, waitUntil=${sanitizeForLog(opts.waitUntil || 'default')}, proxy=${sanitizeForLog(redactProxy(proxy))}`,
   );
 
   // why: clig.dev — "print something in <100ms, before any network request."
@@ -760,7 +760,6 @@ function buildScrapeOpts(
     noRotateUA,
     checkRobots: merged['check-robots'],
     session: merged.session,
-    blockWebrtc: merged['block-webrtc'],
     canvasNoise: merged['canvas-noise'],
     googleSearch: merged['google-search'],
     solveCf: merged['solve-cf'],
