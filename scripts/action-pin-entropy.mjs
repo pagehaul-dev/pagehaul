@@ -4,14 +4,59 @@
 // Rejects: short SHAs (<40 chars), branch names (main, master), mutable tags.
 // Accepts: full 40-char SHAs (high entropy), semantic version tags (warn only).
 
-import { readFileSync, readdirSync } from "node:fs";
+import { readFileSync, readdirSync, existsSync } from "node:fs";
 import { join } from "node:path";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const WORKFLOWS_DIR = join(ROOT, ".github", "workflows");
 
 /**
- * Checks a single action reference for entropy.
+ * Find action pins with low SHA entropy (less than 12 distinct hex characters).
+ * This is the pure, import-safe function used by the release gate.
+ * @param {string} workflowText - The workflow file content
+ * @param {string} _fileName - The workflow file name (for reporting; reserved)
+ * @returns {Array<{line: number, ref: string, distinctChars: number}>}
+ */
+export function findLowEntropyPins(workflowText, _fileName) {
+  const results = [];
+  const lines = workflowText.split("\n");
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    // Match `- uses: owner/repo@sha` or `uses: owner/repo@tag` patterns
+    // YAML list items start with `- ` followed by the key
+    const usesMatch = line.match(/^\s*(?:-\s*)?uses:\s*([^\s#]+)/);
+    if (!usesMatch) continue;
+
+    const ref = usesMatch[1];
+    // Extract the part after @ (the version/ref)
+    const atIndex = ref.lastIndexOf("@");
+    if (atIndex === -1) continue; // No version pin
+
+    const versionPart = ref.slice(atIndex + 1);
+
+    // Check if it looks like a SHA (40 hex chars for full SHA, or shorter prefix)
+    const shaMatch = versionPart.match(/^([a-f0-9]{7,40})$/i);
+    if (!shaMatch) continue; // Not a SHA-shaped ref (branch/tag handled elsewhere)
+
+    const sha = shaMatch[1].toLowerCase();
+    // Count distinct hex characters
+    const distinctChars = new Set(sha.split("")).size;
+
+    if (distinctChars < 12) {
+      results.push({
+        line: i + 1,
+        ref,
+        distinctChars,
+      });
+    }
+  }
+
+  return results;
+}
+
+/**
+ * Comprehensive check for a single action reference (CLI/standalone use).
  * @param {string} ref - The action reference (e.g., "actions/checkout@abc123...")
  * @returns {{ ok: boolean, reason?: string, warn?: string }}
  */
@@ -65,7 +110,7 @@ function checkPinEntropy(ref) {
 }
 
 /**
- * Checks all workflow files for action pin entropy.
+ * Checks all workflow files for action pin entropy (comprehensive).
  * @returns {{ pass: boolean, results: Array<{ file: string, ref: string, ok: boolean, reason?: string, warn?: string }> }}
  */
 export function checkActionPinEntropy() {
@@ -102,17 +147,6 @@ export function checkActionPinEntropy() {
   }
 
   return { pass: !hasFail, results };
-}
-
-/**
- * Checks if a path exists (sync).
- */
-function existsSync(path) {
-  try {
-    return require("node:fs").existsSync(path);
-  } catch {
-    return false;
-  }
 }
 
 /**
