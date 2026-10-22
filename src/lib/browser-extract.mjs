@@ -22,6 +22,7 @@ import { checkAndRecoverChallenge } from './challenge-recovery.mjs';
  * Setup SSRF route interceptor on a Playwright browser context.
  * Uses context.route() so the interceptor covers ALL pages including popups
  * created via window.open() or target=_blank links.
+ * Uses context.routeWebSocket() to block WebSocket connections at the context level.
  * @param {import('playwright-core').BrowserContext} context
  */
 export async function setupSsrfRoute(context) {
@@ -51,21 +52,13 @@ export async function setupSsrfRoute(context) {
     return route.continue();
   });
 
-  // why: context-level routeWebSocket blocks WebSockets on current and ALL future pages.
-  // This covers pre-existing CDP pages that context.on('page') would miss (FL-03)
-  // routeWebSocket may not be available in all Playwright/Patchright versions — guard defensively
+// Block WebSocket connections at context level (not per-page) — covers all pages
+  // including popups. context.routeWebSocket() available in Playwright 1.30+.
+  // why: routeWebSocket may not be available in all Playwright/Patchright versions — guard defensively
   // routeWebSocket returns a Promise; await to catch rejections (e.g., "this.doExposeBinding is not a function")
   if (typeof context.routeWebSocket === 'function') {
     try {
-      await context.routeWebSocket('**', (route) => {
-        const wsUrl = route.request().url;
-        // Block non-ws/wss WebSocket schemes. The no-op handler blocks all by
-        // not calling connectToServer. For ws:// and wss://, we still don't
-        // call connectToServer — effectively blocking all WebSocket tunnels.
-        if (!wsUrl.startsWith('ws://') && !wsUrl.startsWith('wss://')) {
-          return route.abort('blockedbyclient');
-        }
-      });
+      await context.routeWebSocket('**', (ws) => ws.abort('blockedbyclient'));
     } catch {
       // routeWebSocket not supported in this version — continue without WebSocket blocking
     }

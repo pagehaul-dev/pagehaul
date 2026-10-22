@@ -10,7 +10,7 @@ import { getAbortSignal, _trackBrowser, _untrackBrowser } from './browser-admiss
 import {
   _getEffectiveBaseFlags,
   CHROMIUM_COMMON_FLAGS,
-  buildBrowserEngines as _buildBrowserEngines,
+buildBrowserEngines,
 } from './browser-launch.mjs';
 import {
   PagehaulError,
@@ -230,7 +230,7 @@ export async function createBrowserPool(opts = {}) {
   // why: balanced base flags — pool supports both balanced and heavy tiers via extractFromContext opts
   const baseFlags = [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS];
 
-  const { engines } = await _buildBrowserEngines(baseFlags, proxy || null);
+  const { engines } = await buildBrowserEngines(baseFlags, proxy || null);
   const mutex = _createMutex();
   let _urlCount = 0;
   let _lastRestartAttempt = 0;

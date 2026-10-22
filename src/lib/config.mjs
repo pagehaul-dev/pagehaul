@@ -10,6 +10,9 @@ import dns from 'node:dns';
 import { TIER_ORDER, VALID_TIERS } from './constants.mjs';
 import { isBlocked, redactUrlsInText } from './ssrf.mjs';
 import { PagehaulError, CONFIG_INVALID } from './errors.mjs';
+import { sanitizeForLog } from './logger.mjs';
+
+const BROWSER_ENUM = ['auto', 'chromium', 'chrome', 'firefox', 'edge'];
 
 /** Name the shape that failed, so the operator knows what to delete. */
 function describe(v) {
@@ -56,14 +59,18 @@ export function loadConfig(startDir = process.cwd()) {
       );
       // SEC-AUDIT: validate config values against allowed ranges (GAP-6)
       if (parsed.tier && !VALID_TIERS.includes(parsed.tier)) {
-        console.warn(`[config] WARNING: invalid tier '${parsed.tier}' in config — ignoring`);
+        console.warn(
+          `[config] WARNING: invalid tier '${sanitizeForLog(parsed.tier)}' in config — ignoring`,
+        );
         delete parsed.tier; // fall back to default
       }
       if (parsed.proxy) {
         try {
           new URL(parsed.proxy);
         } catch {
-          console.warn('[config] WARNING: invalid proxy URL in config — ignoring');
+          console.warn(
+            `[config] WARNING: invalid proxy URL '${sanitizeForLog(parsed.proxy)}' in config — ignoring`,
+          );
           delete parsed.proxy;
         }
         // SEC: SSRF validation — reject proxy hosts resolving to blocked IPs
@@ -76,7 +83,9 @@ export function loadConfig(startDir = process.cwd()) {
               // If proxy config validation becomes a hot path, switch to dns.promises.lookup.
               const { address, family } = dns.lookupSync(hostname);
               if (isBlocked(address, family)) {
-                console.warn('[config] Proxy URL resolves to blocked IP, ignoring proxy');
+                console.warn(
+                  `[config] Proxy URL '${sanitizeForLog(parsed.proxy)}' resolves to blocked IP, ignoring proxy`,
+                );
                 delete parsed.proxy;
               }
             }
@@ -96,10 +105,17 @@ export function loadConfig(startDir = process.cwd()) {
       if (parsed.tierCap != null && !TIER_ORDER.includes(parsed.tierCap)) {
         delete parsed.tierCap;
       }
-      // SEC: validate browser path (must be absolute path string if set)
-      if (parsed.browser != null && parsed.browser !== 'auto') {
+      // SEC: validate browser (must be enum value or absolute path string if set)
+      if (parsed.browser != null) {
         const b = String(parsed.browser);
-        parsed.browser = b.startsWith('/') ? b : DEFAULTS.browser;
+        if (!BROWSER_ENUM.includes(b) && !b.startsWith('/')) {
+          console.warn(
+            `[config] WARNING: browser '${sanitizeForLog(b)}' is not a known browser or absolute path — ignoring`,
+          );
+          parsed.browser = DEFAULTS.browser;
+        } else {
+          parsed.browser = b;
+        }
       }
       // SEC-AUDIT: a config file that parses but is not an OBJECT silently
       // downgrades to defaults below — `[]` and `"string"` spread into DEFAULTS

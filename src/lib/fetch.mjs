@@ -160,7 +160,7 @@ const _isTimeoutErr = (err) =>
  */
 export async function _runTransport(url, options, oneHopFn, defaultTimeout = 20000) {
   const { assertUrlSafe } = await import('./ssrf.mjs');
-  const { PagehaulError, TIMEOUT_ERROR, FETCH_FAILED } = await import('./errors.mjs');
+  const { PagehaulError, TIMEOUT_ERROR } = await import('./errors.mjs');
   const { _wrapTransportError, _readBodyWithLimit, followRedirects } = await import('./fetch.mjs');
   // SSRF: entry validation — throws SSRF_BLOCKED / DNS_LOOKUP_FAILED (fail-closed)
   await assertUrlSafe(url);

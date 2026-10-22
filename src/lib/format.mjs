@@ -247,14 +247,16 @@ function _getTurndownInstance() {
     _turndownInstance.addRule('stripDangerousUri', {
       filter: (node) => {
         const tag = node.tagName;
-        if (tag === 'A')
-          return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(
-            _stripSchemeProbe(node.getAttribute('href') || ''),
-          );
-        if (tag === 'IMG')
-          return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(
-            _stripSchemeProbe(node.getAttribute('src') || ''),
-          );
+if (tag === 'A') {
+          // eslint-disable-next-line no-control-regex
+          const href = (node.getAttribute('href') || '').replace(/^[\u0000-\u001f\u007f]+/, '');
+          return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(href);
+        }
+        if (tag === 'IMG') {
+          // eslint-disable-next-line no-control-regex
+          const src = (node.getAttribute('src') || '').replace(/^[\u0000-\u001f\u007f]+/, '');
+          return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(src);
+        }
         return false;
       },
       replacement: () => '',
@@ -507,10 +509,9 @@ async function formatJson({ $, html, url, metadata, scrapeMeta }) {
   const links = [];
   let linkCount = 0;
   $('a[href]').each((i, el) => {
-    const href = $(el).attr('href');
-    // SEC-AUDIT: strip tab/LF/CR before scheme test (FL-01 + FL-33)
-    const probe = String(href).replace(/[\t\n\r]/g, '');
-    if (href && !href.startsWith('#') && !/^javascript:/i.test(probe)) {
+// eslint-disable-next-line no-control-regex
+    const href = ($(el).attr('href') || '').replace(/^[\u0000-\u001f\u007f]+/, '');
+    if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
       let resolvedHref = href;
       try {
         resolvedHref = new URL(href, url).href;
@@ -618,10 +619,9 @@ function _buildMarkdown({ article, $, html, url, metadata, showMetadata }) {
   const seen = new Set();
   const urlList = [];
   $('a[href]').each((i, el) => {
-    const href = $(el).attr('href');
-    // SEC-AUDIT: strip tab/LF/CR before scheme test (FL-01 + FL-33)
-    const probe = String(href).replace(/[\t\n\r]/g, '');
-    if (!href || href.startsWith('#') || /^javascript:/i.test(probe)) return;
+// eslint-disable-next-line no-control-regex
+    const href = ($(el).attr('href') || '').replace(/^[\u0000-\u001f\u007f]+/, '');
+    if (!href || href.startsWith('#') || /^javascript:/i.test(href)) return;
     // ponytail: compute resolved BEFORE dedup check — raw hrefs like /path vs /path/ miss each other
     let resolved;
     try {

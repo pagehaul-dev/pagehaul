@@ -364,7 +364,7 @@ export async function checkAndRecoverChallenge({ html, tier, url, page, options 
   const { log = () => {} } = options;
 
   // Only attempt recovery on browser tiers (need Playwright page)
-  const isBrowserTierLocal = isBrowserTier(tier);
+const isBrowserTierLocal = isBrowserTier(tier);
   if (!isBrowserTierLocal || !page) {
     return {
       recovered: false,

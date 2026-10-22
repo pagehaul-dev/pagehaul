@@ -100,9 +100,9 @@ async function scrapeUrl(
     const code = gate.reason === 'too-short' ? CONTENT_TOO_SHORT : CONTENT_BLOCKED;
     // M1: override default suggestion when already on browser tier —
     // "try --tier=balanced" is dishonest on balanced/heavy
-    const isBrowserTierLocal = isBrowserTier(tier);
+const isBrowser = isBrowserTier(tier);
     throw new PagehaulError(code, `Outcome gate: ${gate.reason}`, {
-      suggestion: isBrowserTierLocal
+      suggestion: isBrowser
         ? "already on browser tier — the site may be blocking this client or the page needs JS that didn't render; retry later, use a proxy, or try a different URL"
         : undefined,
     });

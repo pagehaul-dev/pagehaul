@@ -18,6 +18,7 @@ import {
   isBrowserTier,
   BROWSER_TIER_START_IDX,
 } from './constants.mjs';
+import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
 import { createLogger } from './logger.mjs';
 import { readFileSync } from 'node:fs';
@@ -382,15 +383,38 @@ export async function* crawl(seedUrl, opts = {}) {
         log(`[crawl] skipping abandoned domain: ${redactUrl(url)}`);
         continue;
       }
-      if (limiter) await limiter.throttle(url);
-      let html;
-      const _fetchStart = Date.now();
-      // SEC: track browser-tier fetches for cross-crawl memory estimation
-      const isBrowserTierLocal = isBrowserTier(maxTierIdx);
-      // ponytail: memory gate — cap to HTTP tiers when RSS is critical
-      const effectiveMaxTier = canAdmitBrowser() ? maxTierIdx : Math.min(maxTierIdx, 1);
-      if (isBrowserTierLocal && effectiveMaxTier < maxTierIdx) {
-        log(`[crawl] memory pressure — capping to HTTP tiers for ${redactUrl(url)}`);
+} catch {
+      /* advisor error — proceed normally */
+    }
+
+    // Fetch the page via autoEscalate (routes through all tiers up to maxTierIdx)
+    const requestedTierIdx = resolveTier(url, tierHint);
+    const maxTierIdx = Math.min(requestedTierIdx, effectiveMaxTierIdx);
+    // ponytail: skip abandoned domains — too many consecutive 429/503s
+    if (limiter?.isAbandoned?.(url)) {
+      log(`[crawl] skipping abandoned domain: ${redactUrl(url)}`);
+      continue;
+    }
+    if (limiter) await limiter.throttle(url);
+    let html;
+    const _fetchStart = Date.now();
+    // SEC: track browser-tier fetches for cross-crawl memory estimation
+    const isBrowserTierLocal = isBrowserTier(maxTierIdx);
+    // ponytail: memory gate — cap to HTTP tiers when RSS is critical
+    const effectiveMaxTier = canAdmitBrowser() ? maxTierIdx : Math.min(maxTierIdx, 1);
+    if (isBrowserTierLocal && effectiveMaxTier < maxTierIdx) {
+      log(`[crawl] memory pressure — capping to HTTP tiers for ${redactUrl(url)}`);
+    }
+    if (isBrowserTierLocal && effectiveMaxTier >= BROWSER_TIER_START_IDX) activeBrowserCrawls++;
+    try {
+      html = await _autoEscalate(
+        url,
+        { skipThrottle: true, _jar, timeout, signal },
+        { log, maxTierIdx: effectiveMaxTier, tenantId },
+      );
+      if (limiter?.recordResult) {
+        limiter.recordResult(url, Date.now() - _fetchStart);
+      }
       }
       // Track whether we actually incremented — decrement must match increment condition
       // to avoid negative counter when memory pressure caps browser tier to HTTP.
