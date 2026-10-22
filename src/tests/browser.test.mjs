@@ -143,6 +143,7 @@ function createMockPage() {
 
 /** Build a mock browser context that returns our mock page */
 function createMockContext(mockPage) {
+  const wsHandlers = [];
   return {
     newPage: mock.fn(async () => mockPage),
     // why: _setupSsrfRoute registers the **/* interceptor on the CONTEXT (covers base
@@ -152,10 +153,17 @@ function createMockContext(mockPage) {
     route: mock.fn(async (pattern, handler) => {
       if (Array.isArray(mockPage._routes)) mockPage._routes.push({ pattern, handler });
     }),
+<<<<<<< HEAD
     // why: _setupSsrfRoute registers context.routeWebSocket to block WebSockets on
     // current context. The mock captures the handler for WebSocket tests to inspect.
     routeWebSocket: mock.fn(async (pattern, handler) => {
       if (Array.isArray(mockPage._routes)) mockPage._routes.push({ pattern, handler });
+=======
+    // why: FL-03 — context-level WebSocket blocking uses context.routeWebSocket()
+    // directly. Track handlers so tests can verify they're registered at context level.
+    routeWebSocket: mock.fn(async (pattern, handler) => {
+      wsHandlers.push({ pattern, handler });
+>>>>>>> 9a920ca (test: add browser-launch-contracts mock-free source assertions (6 tests))
     }),
     // why: _setupSsrfRoute registers context.on('page', ...) to block WebSockets on
     // popups. Invoke the handler with the mock page so routeWebSocket lands on the
@@ -163,6 +171,7 @@ function createMockContext(mockPage) {
     on: mock.fn(async (event, handler) => {
       if (event === 'page') handler(mockPage);
     }),
+    _wsHandlers: wsHandlers,
   };
 }
 
@@ -281,7 +290,7 @@ describe('extractFromContext SSRF route interceptor', () => {
 // The no-op handler blocks by never calling connectToServer()
 // FL-03: context-level only, no per-page registration via context.on('page')
 describe('browser SSRF — WebSocket (HIGH-1)', () => {
-  it('registers routeWebSocket handler at context level for SSRF interception', async () => {
+  it('registers routeWebSocket handler for SSRF interception on context (FL-03)', async () => {
     if (!hasMockModule) return;
     const page = createMockPage();
     const ctx = createMockContext(page);
@@ -294,6 +303,7 @@ describe('browser SSRF — WebSocket (HIGH-1)', () => {
     assert.equal(
       ctx.routeWebSocket.mock.callCount(),
       1,
+<<<<<<< HEAD
       'context.routeWebSocket must be registered for SSRF interception',
     );
     // Verify the handler is a no-op (blocks by not calling connectToServer)
@@ -352,6 +362,13 @@ describe('browser SSRF — WebSocket (HIGH-1)', () => {
   });
 
   it('does NOT register per-page routeWebSocket listeners (FL-03: context-level only)', async () => {
+=======
+      'context.routeWebSocket must be registered for SSRF interception (FL-03)',
+    );
+  });
+
+  it('blocks WebSocket to internal IPs via context routeWebSocket (FL-03)', async () => {
+>>>>>>> 9a920ca (test: add browser-launch-contracts mock-free source assertions (6 tests))
     if (!hasMockModule) return;
     const page = createMockPage();
     const ctx = createMockContext(page);
@@ -359,6 +376,7 @@ describe('browser SSRF — WebSocket (HIGH-1)', () => {
 
     await extractFromContext(ctx, 'https://safe.example.com');
 
+<<<<<<< HEAD
     // FL-03: context.on('page') with routeWebSocket was removed as redundant
     // The context-level handler covers all pages including future ones
     // Verify no page-level routeWebSocket was registered via context.on('page')
@@ -367,6 +385,39 @@ describe('browser SSRF — WebSocket (HIGH-1)', () => {
       0,
       'no per-page routeWebSocket should be registered',
     );
+=======
+    assert.equal(ctx.routeWebSocket.mock.callCount(), 1, 'context.routeWebSocket must be called');
+    // Capture the handler that was registered
+    const handler = ctx.routeWebSocket.mock.calls[0].arguments[1];
+    // Simulate a WebSocket connection to cloud metadata
+    const mockWs = {
+      url: () => 'ws://169.254.169.254/latest/meta-data/',
+      abort: mock.fn(async () => {}),
+    };
+    // routeWebSocket handler is sync but calls async validate — wait for microtask
+    handler(mockWs);
+    await new Promise((r) => setTimeout(r, 10));
+
+    assert.equal(mockWs.abort.mock.callCount(), 1, 'must abort WebSocket to internal IP');
+  });
+
+  it('unconditionally blocks all WebSockets (pagehaul is HTTP-only) via context (FL-03)', async () => {
+    if (!hasMockModule) return;
+    const page = createMockPage();
+    const ctx = createMockContext(page);
+
+    await extractFromContext(ctx, 'https://safe.example.com');
+
+    const handler = ctx.routeWebSocket.mock.calls[0].arguments[1];
+    const mockWs = {
+      url: () => 'wss://chat.example.com/ws',
+      abort: mock.fn(async () => {}),
+    };
+    handler(mockWs);
+    await new Promise((r) => setTimeout(r, 10));
+
+    assert.equal(mockWs.abort.mock.callCount(), 1, 'must abort all WebSockets');
+>>>>>>> 9a920ca (test: add browser-launch-contracts mock-free source assertions (6 tests))
   });
 });
 
