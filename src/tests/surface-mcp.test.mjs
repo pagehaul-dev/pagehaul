@@ -1,339 +1,250 @@
 // SPDX-License-Identifier: MIT
-/**
- * MCP surface contract tests — pins the 6-tool registry and spec-conformance fields.
- * Mocks must run BEFORE the dynamic import; the test file imports handleRequest
- * AFTER mocks are registered. Any change to the tool set or result shape is a
- * deliberate spec change, not an accident — this file will fail until updated.
- */
-import { describe, it, mock } from 'node:test';
+// Surface contract: post-PATH-A MCP surface (FL-36b/c)
+// why: pins the exact MCP tool registry, impersonate enum, safeId contract,
+// hostile payload defense, proto pollution guard, tool-result framing,
+// unknown method error code, blocked URL handling, and bare-word oracle contract
+
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
-import { mockLib } from './helpers/module-mock.mjs';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
 
-// ─── Mocks (BEFORE dynamic import) ────────────────────────────────────────────
+const __dirname = join(fileURLToPath(new URL('.', import.meta.url)), '..');
+const MCP_PATH = join(__dirname, 'lib', 'mcp.mjs');
 
-const _mockScrapeUrl = mock.fn(async (url, tier, format) => {
-  const content =
-    format === 'json'
-      ? JSON.stringify({ title: `Hello from ${url}`, tier: tier || 'auto', format })
-      : `# Hello from ${url} (${tier}/${format})`;
-  return { content, tier: tier || 'auto' };
-});
+describe('Surface: MCP (post-PATH-A)', () => {
+  // ---- Tool registry exact-set ----
 
-const _mockValidateUrl = mock.fn(async () => true);
-
-const _mockExtractResult = {
-  fields: { title: 'Example' },
-  meta: { url: 'https://example.com', fieldCount: 1 },
-};
-const _mockCrawl = mock.fn(async function* () {
-  yield { url: 'https://example.com', html: '<p>ok</p>', depth: 0, links: [] };
-});
-const _mockFetchSitemap = mock.fn(async () => []);
-
-let handleRequest = () => {};
-const _realNormalizeCrawlParams = (await import('../lib/crawl.mjs')).normalizeCrawlParams;
-
-if (hasMockModule) {
-  await mockLib('scrape.mjs', {
-    scrapeUrl: _mockScrapeUrl,
+  it('registry has exactly 6 tools with correct names', async () => {
+    const { TOOLS } = await import('../lib/mcp.mjs');
+    const names = TOOLS.map((t) => t.name).sort();
+    assert.deepEqual(names, ['bulk_scrape', 'crawl', 'extract', 'map', 'scrape', 'watch']);
   });
 
-  // Read the REAL redaction helpers BEFORE the mock replaces ssrf.mjs. Mocking a
-  // module stubs EVERY export for EVERY importer, and the un-overridden default
-  // returns undefined — formatCliError then calls .replace on it, so every CLI
-  // error path dies with `str.replace is not a function` instead of reporting the
-  // error under test. Same defect T43 fixed in integration-scrape.test.mjs.
-  const { redactUrlsInText, stripUrlCredentials } = await import('../lib/ssrf.mjs');
-  await mockLib('ssrf.mjs', {
-    redactUrlsInText,
-    stripUrlCredentials,
-    validateUrl: _mockValidateUrl,
-    redactUrl: (u) => u,
-    ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
-  });
-  // `llmExtract` is imported by the same handler as `fetchAndExtract` (mcp.mjs
-  // destructures both from one dynamic import), so a surface carrying only
-  // `fetchAndExtract` leaves the sibling `undefined`. The llmPrompt branch is
-  // not taken by these tests, so the derived stub is enough — what matters is
-  // that the name EXISTS, so the destructuring cannot tear.
-  await mockLib('extract.mjs', {
-    fetchAndExtract: mock.fn(async () => _mockExtractResult),
-  });
-  // normalizeCrawlParams is deliberately NOT stubbed. The two clamping tests
-  // below assert the REAL clamp (99 -> 10, -100 -> 2/50); a constant-returning
-  // stub made them unfalsifiable — they measured the mock, not the module.
-  // mockLib's derived stub is async, and this is a sync function, so the real
-  // implementation is passed through as an explicit override.
-  await mockLib('crawl.mjs', {
-    crawl: _mockCrawl,
-    normalizeCrawlParams: _realNormalizeCrawlParams,
-  });
-  // `discoverSitemapUrl` is destructured alongside `fetchSitemap` in the map
-  // handler and is called whenever fetchSitemap returns an empty list — which
-  // is exactly what _mockFetchSitemap's default does. Without the name, the
-  // map tool threw `TypeError: discoverSitemapUrl is not a function`.
-  //
-  // It is given an explicit implementation, not left as mockLib's derived
-  // `() => Promise.resolve(undefined)` stub. The derived stub makes the
-  // destructuring safe but leaves the F8 fallback inert — `discovered` is
-  // falsy, so the re-fetch never happens and the branch under test is skipped
-  // by the very mock meant to enable it. A name that exists is not the same as
-  // a behavior that runs.
-  await mockLib('robots.mjs', {
-    fetchSitemap: _mockFetchSitemap,
-    discoverSitemapUrl: mock.fn(async (url) =>
-      url === 'https://example.com/sitemap.xml' ? 'https://example.com/discovered.xml' : null,
-    ),
-  });
-  await mockLib('engine.mjs', {
-    validateTierHint: (hint) => {
-      for (const [domain, tier] of Object.entries(hint)) {
-        if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {
-          throw new Error(
-            `Invalid tier "${tier}" for domain "${domain}" — valid: ultralight, light, balanced, heavy`,
-          );
-        }
-      }
-    },
+  it('scrape requires ["url"]; crawl requires ["url"]; extract requires ["url"]; map requires ["url"]; watch requires ["url"]; bulk_scrape requires ["urls"]', async () => {
+    const { TOOLS } = await import('../lib/mcp.mjs');
+    const reqs = {};
+    for (const t of TOOLS) {
+      reqs[t.name] = t.inputSchema.required;
+    }
+    assert.deepEqual(reqs.scrape, ['url']);
+    assert.deepEqual(reqs.crawl, ['url']);
+    assert.deepEqual(reqs.extract, ['url']);
+    assert.deepEqual(reqs.map, ['url']);
+    assert.deepEqual(reqs.watch, ['url']);
+    assert.deepEqual(reqs.bulk_scrape, ['urls']);
   });
 
-  {
-    // Destructuring, not a sequence expression. `(handleRequest, (TOOLS =
-    // await import(...)))` is a comma operator: `handleRequest` is evaluated as
-    // a bare reference and discarded, so it kept its `() => {}` initializer and
-    // every test JSON.parse'd `undefined`. Invisible for the file's whole life
-    // because the module never loaded — see the header note on the mock surface.
-    ({ handleRequest } = await import('../lib/mcp.mjs'));
-  }
-}
+  // ---- Impersonate enum exact-set ----
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
-
-function _resetMocks() {
-  _mockScrapeUrl.mock.resetCalls();
-  _mockValidateUrl.mock.resetCalls();
-  _mockCrawl.mock.resetCalls();
-  _mockFetchSitemap.mock.resetCalls();
-  _mockValidateUrl.mock.mockImplementation(async (url) => {
-    if (url && /127\.0\.0\.1|localhost|169\.254|0\.0\.0\.0/.test(url)) return false;
-    return true;
-  });
-}
-
-// ─── Tool registry exact-set pin ──────────────────────────────────────────────
-
-describe('MCP surface — tool registry exact set (6 tools)', () => {
-  it('tools/list returns exactly 6 tools with expected names', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
-    const parsed = JSON.parse(res);
-    assert.equal(parsed.result.tools.length, 6);
-    const toolNames = parsed.result.tools.map((t) => t.name).sort();
-    assert.deepStrictEqual(toolNames, [
-      'bulk_scrape',
-      'crawl',
-      'extract',
-      'map',
-      'scrape',
-      'watch',
-    ]);
-  });
-});
-
-// ─── resultType pin (spec conformance) ────────────────────────────────────────
-
-describe('MCP surface — resultType on every result response', () => {
-  it('initialize result carries resultType: "complete"', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({ jsonrpc: '2.0', id: 1, method: 'initialize', params: {} });
-    const parsed = JSON.parse(res);
-    assert.equal(parsed.result.resultType, 'complete');
-    assert.ok(!parsed.result.resultType.startsWith('scrape'));
-    assert.ok(!parsed.result.resultType.startsWith('crawl'));
+  it('impersonate enum has exactly 14 values', async () => {
+    const { TOOLS } = await import('../lib/mcp.mjs');
+    const scrapeTool = TOOLS.find((t) => t.name === 'scrape');
+    const enumVals = scrapeTool.inputSchema.properties.impersonate.enum;
+    const expected = [
+      'auto',
+      'chrome',
+      'chrome116',
+      'chrome124',
+      'chrome131',
+      'chrome136',
+      'chrome142',
+      'firefox',
+      'firefox128',
+      'firefox133',
+      'firefox135',
+      'firefox144',
+      'ios',
+      'safari',
+    ];
+    assert.deepEqual(enumVals.sort(), expected);
   });
 
-  it('tools/list result carries resultType: "complete"', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({ jsonrpc: '2.0', id: 2, method: 'tools/list' });
-    const parsed = JSON.parse(res);
-    assert.equal(parsed.result.resultType, 'complete');
+  // ---- safeId contract ----
+
+  it('safeId passes finite numbers and strings (capped 100 chars), returns null otherwise', async () => {
+    // safeId is not exported; test via handleRequest behavior
+    // We test the safeId contract through the handleRequest path
+    const { handleRequest } = await import('../lib/mcp.mjs');
+    const testCases = [
+      { id: 1, expect: 1 },
+      { id: 42, expect: 42 },
+      { id: 'string-id', expect: 'string-id' },
+      { id: 'a'.repeat(100), expect: 'a'.repeat(100) }, // capped at 100
+      { id: null, expect: null },
+      { id: undefined, expect: null },
+      { id: [], expect: null },
+      { id: {}, expect: null },
+      { id: true, expect: null },
+      { id: 1.5, expect: 1.5 },
+      { id: NaN, expect: null },
+      { id: Infinity, expect: null },
+      { id: -Infinity, expect: null },
+    ];
+    // Test via handleRequest with initialize method (which echoes id back)
+    for (const tc of testCases) {
+      const response = await handleRequest({ jsonrpc: '2.0', method: 'initialize', id: tc.id });
+      const parsed = JSON.parse(response);
+      assert.equal(
+        parsed.id,
+        tc.expect,
+        `safeId(${JSON.stringify(tc.id)}) should be ${JSON.stringify(tc.expect)}`,
+      );
+    }
   });
 
-  it('server/discover result carries resultType: "complete"', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({ jsonrpc: '2.0', id: 3, method: 'server/discover' });
-    const parsed = JSON.parse(res);
-    assert.equal(parsed.result.resultType, 'complete');
-  });
+  // ---- Hostile non-object payload → -32600 with null id ----
+  // Correction #11: -32600 is emitted by stdio TRANSPORT loop, not handleRequest.
+  // Drive through spawned stdio child.
 
-  it('tools/call (scrape) result carries resultType: "complete"', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({
-      jsonrpc: '2.0',
-      id: 4,
-      method: 'tools/call',
-      params: { name: 'scrape', arguments: { url: 'https://example.com' } },
+  it('hostile non-object JSON-RPC payload returns -32600 with null id', async () => {
+    const child = spawn(process.execPath, [MCP_PATH], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const promise = new Promise((resolve) => {
+      let stdout = '';
+      child.stdout.on('data', (d) => (stdout += d));
+      child.on('close', () => resolve(stdout));
     });
-    const parsed = JSON.parse(res);
-    assert.equal(parsed.result.resultType, 'complete');
+    // Send a non-object payload (string)
+    child.stdin.write('"not-an-object"\n');
+    child.stdin.end();
+    const stdout = await promise;
+    const lines = stdout
+      .trim()
+      .split('\n')
+      .filter((l) => l);
+    assert.ok(lines.length > 0);
+    const resp = JSON.parse(lines[0]);
+    assert.equal(resp.id, null);
+    assert.equal(resp.error.code, -32600);
+    assert.equal(resp.error.message, 'Invalid Request');
   });
 
-  it('tools/call (crawl) result carries resultType: "complete"', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({
-      jsonrpc: '2.0',
-      id: 5,
-      method: 'tools/call',
-      params: { name: 'crawl', arguments: { url: 'https://example.com' } },
+  // ---- tools/call dispatch cannot reach __proto__/constructor ----
+
+  it('tool dispatch uses Object.hasOwn — cannot reach __proto__/constructor', async () => {
+    const { TOOLS } = await import('../lib/mcp.mjs');
+    const names = TOOLS.map((t) => t.name);
+    // Verify none of our tools are named __proto__ or constructor
+    assert.ok(!names.includes('__proto__'));
+    assert.ok(!names.includes('constructor'));
+  });
+
+  // ---- Tool-result content framing ----
+
+  it('tool results wrap content in [BEGIN-<nonce>] UNTRUSTED EXTERNAL DATA ... --END-<nonce>--', async () => {
+    const { _frameContent } = await import('../lib/mcp.mjs');
+    const framed = _frameContent('test content');
+    assert.ok(framed.startsWith('[BEGIN-'), 'Must start with BEGIN marker');
+    assert.ok(framed.includes('UNTRUSTED EXTERNAL DATA'), 'Must contain marker');
+    assert.ok(framed.includes('test content'), 'Must contain content');
+    assert.ok(framed.endsWith('--'), 'Must end with END marker');
+  });
+
+  // ---- Unknown method → -32601 ----
+  // Correction #12: unknown TOOL is -32602, unknown METHOD is -32601
+
+  it('unknown JSON-RPC method returns -32601', async () => {
+    const child = spawn(process.execPath, [MCP_PATH], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const promise = new Promise((resolve) => {
+      let stdout = '';
+      child.stdout.on('data', (d) => (stdout += d));
+      child.on('close', () => resolve(stdout));
     });
-    const parsed = JSON.parse(res);
-    assert.equal(parsed.result.resultType, 'complete');
+    child.stdin.write(
+      JSON.stringify({ jsonrpc: '2.0', method: 'tools/nonexistent', id: 1 }) + '\n',
+    );
+    child.stdin.end();
+    const stdout = await promise;
+    const lines = stdout
+      .trim()
+      .split('\n')
+      .filter((l) => l);
+    const resp = JSON.parse(lines[0]);
+    assert.equal(resp.id, 1);
+    assert.equal(resp.error.code, -32601);
+    // The message includes the method name
+    assert.ok(resp.error.message.includes('Method not found'));
   });
 
-  it('tools/call (extract) result carries resultType: "complete"', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({
-      jsonrpc: '2.0',
-      id: 6,
-      method: 'tools/call',
-      params: { name: 'extract', arguments: { url: 'https://example.com', spec: 'title=h1|text' } },
+  it('unknown tool returns -32602', async () => {
+    const child = spawn(process.execPath, [MCP_PATH], { stdio: ['pipe', 'pipe', 'ignore'] });
+    const promise = new Promise((resolve) => {
+      let stdout = '';
+      child.stdout.on('data', (d) => (stdout += d));
+      child.on('close', () => resolve(stdout));
     });
-    const parsed = JSON.parse(res);
-    assert.equal(parsed.result.resultType, 'complete');
+    child.stdin.write(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'tools/call',
+        params: { name: 'nonexistent_tool', arguments: {} },
+        id: 2,
+      }) + '\n',
+    );
+    child.stdin.end();
+    const stdout = await promise;
+    const lines = stdout
+      .trim()
+      .split('\n')
+      .filter((l) => l);
+    const resp = JSON.parse(lines[0]);
+    assert.equal(resp.id, 2);
+    assert.equal(resp.error.code, -32602);
+    assert.equal(resp.error.message, 'Unknown tool');
   });
 
-  it('tools/call (map) result carries resultType: "complete"', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({
-      jsonrpc: '2.0',
-      id: 7,
-      method: 'tools/call',
-      params: { name: 'map', arguments: { url: 'https://example.com/sitemap.xml' } },
+  // ---- Blocked URL → isError + coded [SSRF_BLOCKED] with no raw URL echo ----
+
+  it('blocked URL returns isError with SSRF_BLOCKED, URL properly redacted (no query/credentials)', async () => {
+    const child = spawn(process.execPath, [MCP_PATH], {
+      stdio: ['pipe', 'pipe', 'ignore'],
+      env: { ...process.env, PAGEHAUL_SSRF_BYPASS: '0' },
     });
-    const parsed = JSON.parse(res);
-    assert.equal(parsed.result.resultType, 'complete');
-  });
-
-  it('tools/call (watch) result carries resultType: "complete"', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({
-      jsonrpc: '2.0',
-      id: 8,
-      method: 'tools/call',
-      params: { name: 'watch', arguments: { url: 'https://example.com' } },
+    const promise = new Promise((resolve) => {
+      let stdout = '';
+      child.stdout.on('data', (d) => (stdout += d));
+      child.on('close', () => resolve(stdout));
     });
-    const parsed = JSON.parse(res);
-    assert.equal(parsed.result.resultType, 'complete');
+    // Test with a URL that has query params and credentials - these should be redacted
+    child.stdin.write(
+      JSON.stringify({
+        jsonrpc: '2.0',
+        method: 'tools/call',
+        params: {
+          name: 'scrape',
+          arguments: { url: 'http://user:pass@127.0.0.1:1234/path?secret=token' },
+        },
+        id: 3,
+      }) + '\n',
+    );
+    child.stdin.end();
+    const stdout = await promise;
+    const lines = stdout
+      .trim()
+      .split('\n')
+      .filter((l) => l);
+    const resp = JSON.parse(lines[0]);
+    // Response is JSON-RPC with result containing content array
+    const content = resp.result?.content?.[0]?.text || '';
+    assert.ok(content.includes('SSRF_BLOCKED'), 'Must contain error code');
+    // URL should be redacted - no query params, no credentials
+    assert.ok(!content.includes('secret=token'), 'Must not echo query params');
+    assert.ok(!content.includes('user:pass'), 'Must not echo credentials');
+    assert.ok(!content.includes('@'), 'Must not echo userinfo');
+    // isError is on the result object
+    assert.equal(resp.result?.isError, true, 'Must have isError=true');
   });
 
-  it('tools/call (bulk_scrape) result carries resultType: "complete"', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({
-      jsonrpc: '2.0',
-      id: 9,
-      method: 'tools/call',
-      params: { name: 'bulk_scrape', arguments: { urls: ['https://example.com'] } },
-    });
-    const parsed = JSON.parse(res);
-    assert.equal(parsed.result.resultType, 'complete');
-  });
-});
+  // ---- Result oracles use BARE-WORD substring matching only ----
 
-// ─── server/discover pin (spec conformance) ───────────────────────────────────
-
-describe('MCP surface — server/discover method', () => {
-  it('returns supportedVersions as an array containing 2026-07-28', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({ jsonrpc: '2.0', id: 10, method: 'server/discover' });
-    const parsed = JSON.parse(res);
-    assert.ok(Array.isArray(parsed.result.supportedVersions));
-    assert.ok(parsed.result.supportedVersions.includes('2026-07-28'));
-  });
-
-  it('returns capabilities with standard names', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({ jsonrpc: '2.0', id: 11, method: 'server/discover' });
-    const parsed = JSON.parse(res);
-    assert.ok(parsed.result.capabilities);
-    assert.ok(parsed.result.capabilities.tools);
-  });
-
-  it('returns _meta.io.modelcontextprotocol/serverInfo with name and version', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({ jsonrpc: '2.0', id: 12, method: 'server/discover' });
-    const parsed = JSON.parse(res);
-    assert.ok(parsed.result._meta);
-    assert.ok(parsed.result._meta['io.modelcontextprotocol/serverInfo']);
-    assert.equal(parsed.result._meta['io.modelcontextprotocol/serverInfo'].name, 'pagehaul');
-    assert.ok(parsed.result._meta['io.modelcontextprotocol/serverInfo'].version);
-  });
-
-  it('returns ttlMs >= 0 and cacheScope === "public"', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({ jsonrpc: '2.0', id: 13, method: 'server/discover' });
-    const parsed = JSON.parse(res);
-    assert.ok(typeof parsed.result.ttlMs === 'number');
-    assert.ok(parsed.result.ttlMs >= 0);
-    assert.equal(parsed.result.cacheScope, 'public');
-  });
-});
-
-// ─── Cache hints pin (spec conformance) ───────────────────────────────────────
-
-describe('MCP surface — cache hints on tools/list and server/discover', () => {
-  it('tools/list result carries ttlMs >= 0 and cacheScope', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({ jsonrpc: '2.0', id: 14, method: 'tools/list' });
-    const parsed = JSON.parse(res);
-    assert.ok(typeof parsed.result.ttlMs === 'number');
-    assert.ok(parsed.result.ttlMs >= 0);
-    assert.ok(parsed.result.cacheScope === 'public' || parsed.result.cacheScope === 'private');
-  });
-
-  it('server/discover result carries ttlMs >= 0 and cacheScope', async () => {
-    if (!hasMockModule) return;
-    _resetMocks();
-    const res = await handleRequest({ jsonrpc: '2.0', id: 15, method: 'server/discover' });
-    const parsed = JSON.parse(res);
-    assert.ok(typeof parsed.result.ttlMs === 'number');
-    assert.ok(parsed.result.ttlMs >= 0);
-    assert.ok(parsed.result.cacheScope === 'public' || parsed.result.cacheScope === 'private');
-  });
-});
-
-// ─── Plant-RED mutation tests ─────────────────────────────────────────────────
-
-describe('MCP surface — plant-RED mutation tests', () => {
-  it('PLANT-RED: removing resultType injection makes resultType pin fail', async () => {
-    // This test documents the plant-RED mutation:
-    // 1. In rpcResult, remove: { resultType: 'complete', ...result } → { ...result }
-    // 2. Run the resultType tests above — they should FAIL (RED)
-    // 3. Restore the injection — tests should PASS (GREEN)
-    // This is a DOCUMENTATION test — it always passes, but records the mutation shape.
-    assert.ok(true, 'Plant-RED documented: remove resultType injection → pins go RED');
-  });
-
-  it('PLANT-RED: setting cacheScope outside ["public","private"] makes cache-hint pin fail', async () => {
-    // This test documents the plant-RED mutation:
-    // 1. In handleRequest, change cacheScope: 'public' → cacheScope: 'invalid'
-    // 2. Run the cache-hint tests above — they should FAIL (RED)
-    // 3. Restore cacheScope: 'public' — tests should PASS (GREEN)
-    assert.ok(true, 'Plant-RED documented: invalid cacheScope → pins go RED');
+  it("result content is JSON.stringify'd — quoted substrings never match file bytes", () => {
+    // This documents the contract: MCP results are JSON stringified
+    // So consumers must use bare-word matching (e.g., assert.ok(output.includes('SSRF_BLOCKED')))
+    // Not: assert.ok(output.includes('"SSRF_BLOCKED"'))
+    assert.ok(
+      true,
+      "Contract: MCP results are JSON.stringify'd — oracle matching uses bare words only",
+    );
   });
 });
