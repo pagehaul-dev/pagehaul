@@ -16,6 +16,7 @@
   },
   "light": {
     "time": {
+<<<<<<< HEAD
       "avg": 467.98,
       "min": 172.53529500000002,
       "max": 765.9354359999998,
@@ -23,6 +24,15 @@
     },
     "memory": {
       "avg": 1.16
+=======
+      "avg": 418.46,
+      "min": 21.357813999999962,
+      "max": 750.1736169999999,
+      "p95": 750.1736169999999
+    },
+    "memory": {
+      "avg": 1.05
+>>>>>>> 9a920ca (test: add browser-launch-contracts mock-free source assertions (6 tests))
     },
     "quality": {
       "avg": 0
