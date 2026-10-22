@@ -230,17 +230,18 @@ export async function startServer({ port = 7717, host } = {}) {
     }
     server.listen(port, host, () => {
       listening = true;
-      log.info(`server v${VERSION} listening on http://${host}:${port}`);
+      const actualPort = server.address().port;
+      log.info(`server v${VERSION} listening on http://${host}:${actualPort}`);
       if (host !== '127.0.0.1' && host !== '::1' && host !== 'localhost') {
         console.error(
           `  ⚠ WARNING: Binding to ${host} — traffic is unencrypted. Use a reverse proxy for TLS.`,
         );
       }
-      console.error(`  GET http://localhost:${port}/scrape?url=<url>`);
-      console.error(`  GET http://localhost:${port}/crawl?url=<url>&depth=2&maxPages=50`);
-      console.error(`  GET http://localhost:${port}/extract?url=<url>&extract=<spec>`);
-      console.error(`  GET http://localhost:${port}/watch?url=<url>&selector=<css>`);
-      console.error(`  GET http://localhost:${port}/health`);
+      console.error(`  GET http://localhost:${actualPort}/scrape?url=<url>`);
+      console.error(`  GET http://localhost:${actualPort}/crawl?url=<url>&depth=2&maxPages=50`);
+      console.error(`  GET http://localhost:${actualPort}/extract?url=<url>&extract=<spec>`);
+      console.error(`  GET http://localhost:${actualPort}/watch?url=<url>&selector=<css>`);
+      console.error(`  GET http://localhost:${actualPort}/health`);
       console.error(`  Ctrl+C to stop`);
       // why: opt-in periodic sweep — PAGEHAUL_SESSION_SWEEP_ENABLE=1 required.
       // Default OFF to prevent accidental deletion of CLI-held sessions.
