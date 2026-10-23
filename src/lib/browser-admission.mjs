@@ -102,7 +102,7 @@ export async function withBrowserAdmission(fn) {
  * @returns {boolean} true if admission is allowed
  */
 export function canAdmitBrowser(totalMB = 2765, state = {}) {
-  const activeBrowsers = state.activeBrowsers ?? 0;
+  const activeBrowsers = state.activeBrowsers ?? _activeBrowsers.size; // why: the census lives in THIS module (Set at :16) — a defaulted 0 admits browsers the RAM budget cannot hold (FL-15); the explicit override still wins for tests
   const pendingLaunches = state.pendingLaunches ?? _pendingLaunches;
   // Chromium children ~300MB each (conservative, heavy tier ≈350MB)
   const rssMB = process.memoryUsage().rss / 1024 / 1024 + (activeBrowsers + pendingLaunches) * 300;
