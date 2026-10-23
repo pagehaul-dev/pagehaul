@@ -474,7 +474,7 @@ async function _raceWithBalanced(url, options, lightFetchFn, log, tierStart, max
     }, _RACE_THRESHOLD_MS);
     // cancel timer if light finishes first
     lightPromise.then((r) => {
-      if (r === null && !balancedLaunched) {
+      if (!balancedLaunched) {
         clearTimeout(timer);
         // CRITICAL-4: the timer callback is the only other resolver of
         // balancedPromise — cancelling it without resolving leaves
