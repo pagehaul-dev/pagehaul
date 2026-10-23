@@ -9,6 +9,7 @@ import {
   validateFinalUrl,
   validateRedirectUrl,
   redactUrl,
+  redactUrlsInText,
   resolveAndPin,
 } from './ssrf.mjs';
 import { getUndiciAgent, getUndiciProxyAgent, getImpit } from './lazy-deps.mjs';
@@ -16,6 +17,7 @@ import { randomUA, DEFAULT_USER_AGENT, matchUAVersion, UAS } from './ua.mjs';
 import {
   MAX_HOPS,
   MAX_BODY_SIZE,
+  MAX_HTTP_BODY_SIZE,
   HTTP_ULTRALIGHT_TIMEOUT_MS,
   HTTP_LIGHT_TIMEOUT_MS,
   IMPERSONATE_PROFILES,
@@ -172,7 +174,8 @@ const _RUST_KIND_ERRNOS = {
  *  code is null for non-transport errors (caller rethrows as-is, never masks). */
 export function _normalizeTransportError(err) {
   if (!err || typeof err !== 'object') return { code: null, message: String(err) };
-  const message = err.message ?? String(err);
+  const rawMessage = err.message ?? String(err);
+  const message = redactUrlsInText(rawMessage);
   const direct = err.code ?? err.cause?.code;
   if (typeof direct === 'string') {
     if (_TRANSPORT_ERRNO_RE.test(direct)) return { code: direct, message };
@@ -190,7 +193,7 @@ export function _normalizeTransportError(err) {
   // proxy gate classify T4-wrapped FETCH_FAILEDs (message carries the errno) so
   // the F22 fallback fires; HTTP-status messages carry no transport signature,
   // so 403/404 PagehaulErrors stay non-transport (SEC-047 holds).
-  const msgText = `${message} ${err.cause?.message ?? ''}`;
+  const msgText = `${rawMessage} ${err.cause?.message ?? ''}`;
   const errnoMatch = msgText.match(_TRANSPORT_ERRNO_RE);
   if (errnoMatch) return { code: errnoMatch[0], message };
   // impit reqwest body-decode timeout embeds no standard name (V1 precedent)
@@ -219,7 +222,8 @@ export function _wrapTransportError(err) {
   // the real diagnostic ("connect ECONNREFUSED …", "bad port", "other side closed")
   // lives one cause deep. impit errors carry the full Rust dump in .message and
   // have no cause, so they are unaffected by the ?? fallback.
-  return new PagehaulError(FETCH_FAILED, `${code}: ${err.cause?.message ?? err.message}`, {
+  const rawMessage = `${code}: ${err.cause?.message ?? err.message}`;
+  return new PagehaulError(FETCH_FAILED, redactUrlsInText(rawMessage), {
     cause: err,
   });
 }
@@ -263,9 +267,10 @@ function assertNotBinary(response) {
 // ponytail: shared streaming body read — enforces size limit on actual bytes, not Content-Length.
 // Used by both fetchUltraLight (impit) and fetchLight (native fetch).
 // Stream into a chunk array, then decode once after a single Buffer.concat.
-export async function _readBodyWithLimit(response) {
+// limit defaults to MAX_BODY_SIZE (50MB) for browser tiers; HTTP tiers pass MAX_HTTP_BODY_SIZE (10MB).
+export async function _readBodyWithLimit(response, limit = MAX_BODY_SIZE) {
   const cl = parseInt(response.headers.get('content-length') || '0', 10);
-  if (cl > MAX_BODY_SIZE) throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
+  if (cl > limit) throw new PagehaulError(FETCH_FAILED, `Response body exceeds ${limit} limit`);
   assertNotBinary(response);
   const reader = response.body?.getReader?.();
   if (reader) {
@@ -276,16 +281,16 @@ export async function _readBodyWithLimit(response) {
       const { done, value } = await reader.read();
       if (done) break;
       totalBytes += value.length;
-      if (totalBytes > MAX_BODY_SIZE)
-        throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
+      if (totalBytes > limit)
+        throw new PagehaulError(FETCH_FAILED, `Response body exceeds ${limit} limit`);
       chunks.push(value);
     }
     // Single concat + decode — avoids incremental decoder overhead and chunk array join
     return decoder.decode(Buffer.concat(chunks));
   }
   const text = await response.text();
-  if (text.length > MAX_BODY_SIZE)
-    throw new PagehaulError(FETCH_FAILED, `Response body exceeds 50MB limit`);
+  if (text.length > limit)
+    throw new PagehaulError(FETCH_FAILED, `Response body exceeds ${limit} limit`);
   return text;
 }
 
@@ -325,6 +330,8 @@ export async function followRedirects(startUrl, fetchFn) {
 
     if (!response.ok) {
       const _meta = { status: response.status, statusText: response.statusText };
+      // FL-07: cap hostile statusText at 100 chars — family rule: all four sites
+      const _capStatusText = (s) => String(s ?? '').slice(0, 100);
       if (response.status === 401) {
         throw new PagehaulError(
           FETCH_FAILED,
@@ -336,10 +343,14 @@ export async function followRedirects(startUrl, fetchFn) {
         );
       }
       if (response.status === 403) {
-        throw new PagehaulError(WAF_BLOCKED, `HTTP 403: ${response.statusText}`, { meta: _meta });
+        throw new PagehaulError(WAF_BLOCKED, `HTTP 403: ${_capStatusText(response.statusText)}`, {
+          meta: _meta,
+        });
       }
       if (response.status === 404) {
-        throw new PagehaulError(NOT_FOUND, `HTTP 404: ${response.statusText}`, { meta: _meta });
+        throw new PagehaulError(NOT_FOUND, `HTTP 404: ${_capStatusText(response.statusText)}`, {
+          meta: _meta,
+        });
       }
       if (response.status === 429) {
         // why: capture the raw header so the rate limiter can honor it instead of blind-doubling
@@ -354,13 +365,21 @@ export async function followRedirects(startUrl, fetchFn) {
         );
       }
       if (response.status >= 500) {
-        throw new PagehaulError(UPSTREAM_ERROR, `HTTP ${response.status}: ${response.statusText}`, {
-          meta: _meta,
-        });
+        throw new PagehaulError(
+          UPSTREAM_ERROR,
+          `HTTP ${response.status}: ${_capStatusText(response.statusText)}`,
+          {
+            meta: _meta,
+          },
+        );
       }
-      throw new PagehaulError(FETCH_FAILED, `HTTP ${response.status}: ${response.statusText}`, {
-        meta: _meta,
-      });
+      throw new PagehaulError(
+        FETCH_FAILED,
+        `HTTP ${response.status}: ${_capStatusText(response.statusText)}`,
+        {
+          meta: _meta,
+        },
+      );
     }
 
     // SSRF: final URL check — catch DNS failures (treat as blocked redirect)
@@ -399,9 +418,9 @@ export async function followRedirects(startUrl, fetchFn) {
  */
 export function buildProxyFetchOpts(proxy, timeout = 10_000) {
   const fetchOpts = {
-    signal: AbortSignal.timeout(timeout),
     headers: { 'User-Agent': DEFAULT_USER_AGENT },
     redirect: 'manual',
+    signal: AbortSignal.timeout(timeout), // why: signal last — a later spread must never override the timeout (FL-12)
   };
   // why no `&& ProxyAgent` guard: undici is a pinned hard dependency, so the guard could
   // only ever be false in an install we do not support — and there it silently dropped the
@@ -519,7 +538,7 @@ async function _fetchUltraLightImpl(url, options = {}) {
   // why V1 (cont): body read inside try — same trickle-body rationale as the
   // light tier's wrap; impit timeouts can fire mid-body too.
   try {
-    const body = await _readBodyWithLimit(response);
+    const body = await _readBodyWithLimit(response, _maxBytes(options));
     return body;
   } catch (err) {
     if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
@@ -715,10 +734,10 @@ async function _fetchLightImpl(url, options = {}) {
   const timeout = Number(options.timeout) || HTTP_LIGHT_TIMEOUT_MS;
   const fetchOpts = {
     headers: { ...baseHeaders, ...options.customHeaders },
-    signal: AbortSignal.timeout(timeout),
     redirect: 'manual',
     // Performance: enable keepalive for connection reuse (Task 2)
     keepalive: true,
+    signal: AbortSignal.timeout(timeout), // why: signal last — a later spread must never override the timeout (FL-12)
   };
   // why no `&& ProxyAgent` guard: undici is a pinned hard dependency — see the note at
   // buildProxyFetchOpts. There, a false guard meant the request went out with the real IP.
@@ -804,7 +823,7 @@ async function _fetchLightImpl(url, options = {}) {
   // Without this, a server that sends headers quickly then trickles body would leak a raw AbortError.
   let text;
   try {
-    text = await _readBodyWithLimit(response);
+    text = await _readBodyWithLimit(response, _maxBytes(options));
   } catch (err) {
     if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
       const timeout = Number(options.timeout) || HTTP_LIGHT_TIMEOUT_MS;
@@ -828,6 +847,11 @@ async function _fetchLightImpl(url, options = {}) {
     return '\x00JS:' + text;
   }
   return text;
+}
+
+// Helper: maxBytes option with MAX_HTTP_BODY_SIZE default — used by HTTP tiers
+function _maxBytes(opts) {
+  return Number(opts.maxBytes) || MAX_HTTP_BODY_SIZE;
 }
 
 // ─── Shared raw fetch (non-HTML resources) ────────────────────────────────────
