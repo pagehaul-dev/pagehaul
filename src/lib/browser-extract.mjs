@@ -51,8 +51,13 @@ export async function setupSsrfRoute(context) {
     return route.continue();
   });
 
+  // why: no-op handler = tunnel blocked (connectToServer never called);
+  // Context-level routeWebSocket blocks WebSockets on current and ALL future pages.
+  // context.on('page') is redundant but kept for defense-in-depth; CDP path in cdp.mjs
+  // calls setupSsrfRoute on pre-existing contexts (FL-03)
+  context.routeWebSocket('**', () => {});
   context.on('page', (newPage) => {
-    newPage.routeWebSocket('**', (ws) => ws.abort('blockedbyclient'));
+    newPage.routeWebSocket('**', () => {});
   });
 }
 
