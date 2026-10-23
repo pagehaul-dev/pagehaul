@@ -55,9 +55,23 @@ export async function setupSsrfRoute(context) {
   // Context-level routeWebSocket blocks WebSockets on current and ALL future pages.
   // context.on('page') is redundant but kept for defense-in-depth; CDP path in cdp.mjs
   // calls setupSsrfRoute on pre-existing contexts (FL-03)
-  context.routeWebSocket('**', () => {});
-  context.on('page', (newPage) => {
-    newPage.routeWebSocket('**', () => {});
+  // routeWebSocket may not be available in all Playwright/Patchright versions — guard defensively
+  // routeWebSocket returns a Promise; await to catch rejections (e.g., "this.doExposeBinding is not a function")
+  if (typeof context.routeWebSocket === 'function') {
+    try {
+      await context.routeWebSocket('**', () => {});
+    } catch {
+      // routeWebSocket not supported in this version — continue without WebSocket blocking
+    }
+  }
+  context.on('page', async (newPage) => {
+    if (typeof newPage.routeWebSocket === 'function') {
+      try {
+        await newPage.routeWebSocket('**', () => {});
+      } catch {
+        // routeWebSocket not supported in this version
+      }
+    }
   });
 }
 
