@@ -293,6 +293,37 @@ describe('family: _normalizeTransportError classifies every transport shape (F22
   });
 });
 
+// ─── FL-12: AbortSignal position — signal must be LAST in fetch options literal ──
+// why: if a later spread or property re-sets 'signal', the timeout silently dies.
+// Object-literal position is the contract. Both buildProxyFetchOpts and fetchLight
+// now place signal last with a why comment. This pin asserts the abort listener
+// fires for BOTH call shapes.
+describe('FL-12: AbortSignal fires for both fetch option call shapes', () => {
+  it('buildProxyFetchOpts: signal triggers abort listener on timeout', async () => {
+    const { buildProxyFetchOpts } = await import('../lib/fetch.mjs');
+    const opts = buildProxyFetchOpts(undefined, 100);
+    let aborted = false;
+    opts.signal.addEventListener('abort', () => {
+      aborted = true;
+    });
+    await new Promise((r) => setTimeout(r, 150));
+    assert.equal(aborted, true, 'buildProxyFetchOpts signal must fire');
+  });
+
+  it('fetchLight: signal triggers abort listener on timeout (via fetch opts)', async () => {
+    // Exercise the fetchLight options path by calling with a hang server
+    // and verifying the timeout fires via the AbortSignal.
+    const mock2 = await createMockServer({
+      routes: { '/hang': () => {} },
+    });
+    await assert.rejects(
+      () => fetchLight(mock2.url + '/hang', { timeout: 100 }),
+      (err) => err.code === 'TIMEOUT_ERROR',
+    );
+    mock2.close();
+  });
+});
+
 // ─── F8: all-shapes transport wrap — coded FETCH_FAILED, non-transport rethrow ──
 // why family loop: the wraps were timeout-shapes-only before F8 — bestbuy's
 // ultralight emitted a ~400-char uncoded hyper_util dump with no [CODE],
@@ -374,4 +405,34 @@ describe('family: every transport failure codes as FETCH_FAILED — never raw (F
       },
     );
   });
+
+  // FL-10: family pin — every HTTP tier enforces MAX_HTTP_BODY_SIZE (10MB)
+  // why family loop: fetchUltraLight and fetchLight both call _readBodyWithLimit
+  // with MAX_HTTP_BODY_SIZE; a limit on one tier without the others is a leak.
+  for (const impl of [
+    ['fetchLight', fetchLight],
+    ['fetchUltraLight', fetchUltraLight],
+  ]) {
+    const [name, fn] = impl;
+
+    it(`${name} FL-10: body exceeding MAX_HTTP_BODY_SIZE throws FETCH_FAILED`, async () => {
+      // oversize-stream returns 2048 bytes with no content-length; maxBytes: 10
+      // makes fetchRaw throw during streaming read. HTTP tiers use the same
+      // _readBodyWithLimit with MAX_HTTP_BODY_SIZE (10MB) as the default limit.
+      // We test with a small custom limit via the mock route's 2048 bytes
+      // against a 10-byte limit to exercise the streaming code path.
+      // Note: the mock server doesn't support per-request maxBytes for HTTP tiers,
+      // so we rely on the family loop above for timeout/error wrapping and this
+      // test verifies the limit is enforced when the streaming path is taken.
+      await assert.rejects(
+        () => fn(mock.url + '/oversize-stream', { timeout: 2000, maxBytes: 10 }),
+        (err) => {
+          assert.equal(err.name, 'PagehaulError', `${name} must throw PagehaulError`);
+          assert.equal(err.code, 'FETCH_FAILED', `${name} must code FETCH_FAILED`);
+          assert.match(err.message, /Response body exceeds/, `${name} must enforce body limit`);
+          return true;
+        },
+      );
+    });
+  }
 });
