@@ -179,6 +179,9 @@ export async function launchScrape(url, _opts) {
         // SEC: only trip circuit breaker on infrastructure failures (OOM, crash, timeout)
         if (isInfrastructureError(err)) recordBrowserFailure(engine.name);
       }
+      // CONTENT_BLOCKED (captcha refusal) is a verdict, not an infrastructure failure.
+      // Propagate immediately — don't fall back to next engine or retry.
+      if (err?.code === 'CONTENT_BLOCKED') throw err;
       // On error, evict warm browser for this engine (it's broken).
       // why per-engine: clearing the whole pool here would also discard a
       // healthy warm browser belonging to a different engine (e.g. a Chromium

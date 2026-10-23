@@ -224,13 +224,14 @@ export async function withRetry(fn, label, maxRetries = 2) {
       const msg = err?.message ?? String(err);
       const code = err instanceof PagehaulError ? err.code : undefined;
       // Code-first classification for PagehaulError — avoids false positives from message regex.
-      // Stays FIRST so a browser timeout/OOM/block/SSRF can never be diverted into a
-      // rate-limit retry by an incidental "429" in its message.
+      // Stays FIRST so a browser timeout/OOM/block/SSRF/captcha-refusal can never be
+      // diverted into a rate-limit retry by an incidental "429" in its message.
       if (
         code === 'BROWSER_TIMEOUT' ||
         code === 'BROWSER_CRASH' ||
         code === 'WAF_BLOCKED' ||
-        code === 'SSRF_BLOCKED'
+        code === 'SSRF_BLOCKED' ||
+        code === 'CONTENT_BLOCKED'
       ) {
         console.error(`[retry] ${label} non-retryable (${code}): ${redactUrlsInText(err.message)}`);
         throw err;

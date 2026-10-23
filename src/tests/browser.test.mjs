@@ -152,6 +152,11 @@ function createMockContext(mockPage) {
     route: mock.fn(async (pattern, handler) => {
       if (Array.isArray(mockPage._routes)) mockPage._routes.push({ pattern, handler });
     }),
+    // why: _setupSsrfRoute registers context.routeWebSocket to block WebSockets on
+    // current context. The mock captures the handler for WebSocket tests to inspect.
+    routeWebSocket: mock.fn(async (pattern, handler) => {
+      if (Array.isArray(mockPage._routes)) mockPage._routes.push({ pattern, handler });
+    }),
     // why: _setupSsrfRoute registers context.on('page', ...) to block WebSockets on
     // popups. Invoke the handler with the mock page so routeWebSocket lands on the
     // same mock the WebSocket tests inspect.
@@ -624,6 +629,7 @@ describe('launchScrape', () => {
     const _mockCtx = {
       newPage: mock.fn(async () => _mockPage),
       route: mock.fn(async () => {}),
+      routeWebSocket: mock.fn(async () => {}),
       on: mock.fn(async () => {}),
       close: mock.fn(async () => {}),
     };
@@ -675,6 +681,7 @@ describe('launchScrape', () => {
         content: mock.fn(async () => '<html>ok</html>'),
       })),
       route: mock.fn(async () => {}),
+      routeWebSocket: mock.fn(async () => {}),
       on: mock.fn(async () => {}),
       close: mock.fn(async () => {}),
     };
@@ -742,6 +749,7 @@ describe('launchScrape', () => {
         content: mock.fn(async () => '<html>ok</html>'),
       })),
       route: mock.fn(async () => {}),
+      routeWebSocket: mock.fn(async () => {}),
       on: mock.fn(async () => {}),
       close: mock.fn(async () => {}),
     };
