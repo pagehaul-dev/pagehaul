@@ -175,6 +175,8 @@ function resolvePreset(specOrPreset) {
 export async function fetchAndExtract(url, spec, { timeout, _jar } = {}) {
   const { fetchLight, fetchUltraLight } = await import('./fetch.mjs');
   const resolved = resolvePreset(spec);
+  // FL-09: validate extraction spec BEFORE network fetch — fail fast on invalid specs
+  parseExtractSpec(resolved);
   const cached = getCached(url);
   if (cached !== null) {
     return extractStructured(cached, resolved, url);
