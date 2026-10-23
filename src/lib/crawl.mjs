@@ -10,7 +10,7 @@ import { getStrategy } from './strategy-advisor.mjs';
 import { canAdmitBrowser } from './browser.mjs';
 import { detectWaf } from './waf.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
-import { TIER_ORDER, normalizeTimeout } from './constants.mjs';
+import { TIER_ORDER, normalizeTimeout, MAX_HTTP_BODY_SIZE, MAX_BODY_SIZE } from './constants.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
 import { createLogger } from './logger.mjs';
@@ -482,7 +482,8 @@ export async function* crawl(seedUrl, opts = {}) {
   /** @type {object[]} */
   const results = [];
   const MAX_URL_RETRIES = 2; // ponytail: per-URL reclaim cap — prevents infinite retry loops
-  const MAX_CRAWL_BYTES = 10 * 1024 * 1024; // 10MB total crawl output cap
+  // FL-10: use shared MAX_HTTP_BODY_SIZE (10MB) constant instead of local definition
+  const MAX_CRAWL_BYTES = MAX_HTTP_BODY_SIZE;
   let totalBytes = 0;
 
   // Checkpoint restore: if a valid checkpoint exists, resume from saved state
