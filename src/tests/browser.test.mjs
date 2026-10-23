@@ -272,8 +272,10 @@ describe('extractFromContext SSRF route interceptor', () => {
 });
 
 // HIGH-1: WebSocket SSRF — page.route() doesn't intercept WebSocket upgrades
+// Implementation: context.on('page') + page.routeWebSocket('**', () => {})
+// The no-op handler blocks by never calling connectToServer()
 describe('browser SSRF — WebSocket (HIGH-1)', () => {
-  it('registers routeWebSocket handler for SSRF interception', async () => {
+  it('registers routeWebSocket handler for SSRF interception via context.on(page)', async () => {
     if (!hasMockModule) return;
     const page = createMockPage();
     const ctx = createMockContext(page);
@@ -281,40 +283,47 @@ describe('browser SSRF — WebSocket (HIGH-1)', () => {
 
     await extractFromContext(ctx, 'https://safe.example.com');
 
+    // context.on('page') invokes the callback which registers routeWebSocket on the page
     assert.equal(
       page.routeWebSocket.mock.callCount(),
       1,
       'routeWebSocket must be registered for SSRF interception',
     );
+    // Verify the handler is a no-op (blocks by not calling connectToServer)
+    const handler = page.routeWebSocket.mock.calls[0].arguments[1];
+    assert.equal(typeof handler, 'function', 'handler must be a function');
+    // No-op handler: does not throw, does not call connectToServer
+    assert.doesNotThrow(() => handler({ url: () => 'wss://example.com/ws' }));
   });
 
-  it('blocks WebSocket to internal IPs via routeWebSocket', async () => {
+  it('blocks all WebSockets via no-op handler (pagehaul is HTTP-only)', async () => {
     if (!hasMockModule) return;
     const page = createMockPage();
     const ctx = createMockContext(page);
-    // allow safe URLs, block internal/metadata URLs
-    validateFinalUrl.mock.mockImplementation(async (url) => {
-      return !url.includes('169.254.169.254');
-    });
 
     await extractFromContext(ctx, 'https://safe.example.com');
 
-    assert.equal(page.routeWebSocket.mock.callCount(), 1, 'routeWebSocket must be called');
-    // Capture the handler that was registered
     const handler = page.routeWebSocket.mock.calls[0].arguments[1];
-    // Simulate a WebSocket connection to cloud metadata
-    const mockWs = {
-      url: () => 'ws://169.254.169.254/latest/meta-data/',
-      abort: mock.fn(async () => {}),
-    };
-    // routeWebSocket handler is sync but calls async validate — wait for microtask
-    handler(mockWs);
-    await new Promise((r) => setTimeout(r, 10));
-
-    assert.equal(mockWs.abort.mock.callCount(), 1, 'must abort WebSocket to internal IP');
+    // The no-op handler blocks by never calling connectToServer()
+    // Verify it's a no-op for any WebSocket URL
+    const testUrls = [
+      'ws://169.254.169.254/latest/meta-data/',
+      'wss://chat.example.com/ws',
+      'ws://internal.service/ws',
+    ];
+    for (const wsUrl of testUrls) {
+      const mockWs = { url: () => wsUrl, connectToServer: mock.fn(async () => {}) };
+      handler(mockWs);
+      // connectToServer must NOT be called (no-op = blocked)
+      assert.equal(
+        mockWs.connectToServer.mock.callCount(),
+        0,
+        `must not call connectToServer for ${wsUrl}`,
+      );
+    }
   });
 
-  it('unconditionally blocks all WebSockets (pagehaul is HTTP-only)', async () => {
+  it('unconditionally blocks all WebSockets via no-op handler', async () => {
     if (!hasMockModule) return;
     const page = createMockPage();
     const ctx = createMockContext(page);
@@ -324,12 +333,15 @@ describe('browser SSRF — WebSocket (HIGH-1)', () => {
     const handler = page.routeWebSocket.mock.calls[0].arguments[1];
     const mockWs = {
       url: () => 'wss://chat.example.com/ws',
-      abort: mock.fn(async () => {}),
+      connectToServer: mock.fn(async () => {}),
     };
     handler(mockWs);
-    await new Promise((r) => setTimeout(r, 10));
 
-    assert.equal(mockWs.abort.mock.callCount(), 1, 'must abort all WebSockets');
+    assert.equal(
+      mockWs.connectToServer.mock.callCount(),
+      0,
+      'no-op handler must not call connectToServer',
+    );
   });
 });
 
