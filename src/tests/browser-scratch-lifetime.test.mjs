@@ -246,9 +246,11 @@ describe('the runner must not reap a scratch its pooled browser is still using',
 // browser — accumulates dead Browser objects for the life of the process and then
 // force-kills every one of them at shutdown.
 //
-// The leak is invisible to canAdmitBrowser: it takes `state.activeBrowsers ?? 0`,
-// and no production call site passes `state`, so the estimator always reads 0. The
-// cost is the Set itself and the shutdown fan-out, not admission pressure.
+// Before FL-15, the leak was invisible to canAdmitBrowser: it took `state.activeBrowsers ?? 0`,
+// and no production call site passed `state`, so the estimator always read 0.
+// FL-15 made the default the live census (_activeBrowsers.size), so the leak now
+// DOES affect admission pressure — each leaked entry inflates the RSS estimate.
+// The cost is now both the Set itself and admission pressure (throttling launches).
 describe('forceKillChromium deregisters the browser it kills', () => {
   it('a killed browser stops being counted as active', async () => {
     const before = _getActiveBrowserCount();

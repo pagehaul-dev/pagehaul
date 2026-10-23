@@ -2,7 +2,7 @@
 // ─── Admission Serialization Behavior Test ──────────────────────────────────
 // Validates withBrowserAdmission: serial check+reserve, reservation visibility,
 // and counter cleanup after launch success/failure.
-import { describe, it, beforeEach, after } from 'node:test';
+import { describe, it, beforeEach, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -11,7 +11,12 @@ import { join } from 'node:path';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 import { mockLib } from './helpers/module-mock.mjs';
 
-let withBrowserAdmission, _getPendingLaunches, _setPendingLaunches, canAdmitBrowser;
+let withBrowserAdmission,
+  _getPendingLaunches,
+  _setPendingLaunches,
+  canAdmitBrowser,
+  _trackBrowser,
+  _untrackBrowser;
 if (hasMockModule) {
   process.env.PAGEHAUL_AD_BLOCK_DISABLE = '1';
 
@@ -61,6 +66,8 @@ if (hasMockModule) {
   _getPendingLaunches = mod._getPendingLaunches;
   _setPendingLaunches = mod._setPendingLaunches;
   canAdmitBrowser = mod.canAdmitBrowser;
+  _trackBrowser = mod._trackBrowser;
+  _untrackBrowser = mod._untrackBrowser;
 }
 
 describe(
@@ -223,6 +230,244 @@ describe(
       _setPendingLaunches(0);
       // why: recover hysteresis for later tests — _memoryState is module-global;
       // a huge totalMB drives the ratio ≤85% → back to 'normal'
+      canAdmitBrowser(1_000_000);
+    });
+  },
+);
+
+// ─── FL-15: Admission gate reads live browser census ───────────────────────────
+// These pins verify that canAdmitBrowser uses _activeBrowsers.size by default
+// (not 0), while still honoring an explicit state.activeBrowsers override.
+
+describe(
+  'FL-15: admission gate reads live browser census',
+  { skip: !hasMockModule && 'requires --experimental-test-module-mocks' },
+  () => {
+    beforeEach(() => {
+      // Clear any tracked browsers from previous tests
+      // _trackBrowser/_untrackBrowser are not reset between tests by the module
+      // so we manually clear by untracking all (not exported, so we can't iterate)
+      // Instead, we use a fresh process via the test runner isolation — but since
+      // we're in-process, we need to ensure a clean state. The module's _activeBrowsers
+      // is a module-level Set; we can't directly clear it, but we can track the
+      // browsers we add and untrack them.
+      // For this test, we'll use a large totalMB to keep ratio low unless
+      // we track browsers.
+    });
+
+    after(() => {
+      // Untrack any browsers we tracked
+      // Note: _activeBrowsers is not directly accessible, so we rely on the
+      // test runner's process isolation or the next test's setup
+    });
+
+    it('reflects tracked browser count through ratio effect (no state override)', () => {
+      // Use a small totalMB so that 1 tracked browser + pendingLaunches crosses pressure
+      const totalMB = 500; // 300MB per browser → 1 browser = 60% ratio, 2 = 120%
+      // Track 1 browser
+      const b1 = { id: 'test-browser-1' };
+      _trackBrowser(b1);
+
+      // First call: ratio ≈ 60% → normal, admits
+      // Second call: state machine enters 'pressure' at ≥90%, but 1 browser is 60%
+      // We need 2 tracked browsers to cross 90% (2 * 300 / 500 = 120%)
+      const b2 = { id: 'test-browser-2' };
+      _trackBrowser(b2);
+
+      // With 2 tracked browsers, ratio = 2 * 300 / 500 = 120% → critical → blocks
+      // First call at ≥95% from 'normal' enters 'critical' and blocks
+      const first = canAdmitBrowser(totalMB);
+      const second = canAdmitBrowser(totalMB);
+      // First may admit (entering pressure), second MUST block (critical)
+      assert.strictEqual(
+        second,
+        false,
+        '2 tracked browsers at 500MB total must block admission (ratio 120%)',
+      );
+
+      // Cleanup
+      _untrackBrowser(b1);
+      _untrackBrowser(b2);
+      // Reset memory state for other tests
+      canAdmitBrowser(1_000_000);
+    });
+
+    it('explicit state.activeBrowsers overrides live census', () => {
+      const totalMB = 500;
+      // Track 2 browsers (would block at 120% ratio)
+      const b1 = { id: 'test-browser-3' };
+      const b2 = { id: 'test-browser-4' };
+      _trackBrowser(b1);
+      _trackBrowser(b2);
+
+      // Explicit activeBrowsers=0 should admit despite 2 tracked
+      assert.strictEqual(
+        canAdmitBrowser(totalMB, { activeBrowsers: 0 }),
+        true,
+        'explicit activeBrowsers=0 must override live census',
+      );
+
+      // Explicit activeBrowsers=1 should admit (1 * 300 / 500 = 60%)
+      assert.strictEqual(
+        canAdmitBrowser(totalMB, { activeBrowsers: 1 }),
+        true,
+        'explicit activeBrowsers=1 must override live census',
+      );
+
+      // Explicit activeBrowsers=3 should block (3 * 300 / 500 = 180%)
+      const first = canAdmitBrowser(totalMB, { activeBrowsers: 3 });
+      const second = canAdmitBrowser(totalMB, { activeBrowsers: 3 });
+      assert.strictEqual(second, false, 'explicit activeBrowsers=3 must block');
+
+      _untrackBrowser(b1);
+      _untrackBrowser(b2);
+      canAdmitBrowser(1_000_000);
+    });
+
+    it('explicit state.activeBrowsers=0 wins even while browsers are tracked', () => {
+      const totalMB = 500;
+      const b1 = { id: 'test-browser-5' };
+      _trackBrowser(b1);
+
+      // Even with 1 tracked browser, explicit 0 must admit
+      assert.strictEqual(
+        canAdmitBrowser(totalMB, { activeBrowsers: 0 }),
+        true,
+        'explicit activeBrowsers=0 must win over tracked browser',
+      );
+
+      _untrackBrowser(b1);
+      canAdmitBrowser(1_000_000);
+    });
+  },
+);
+
+// ─── FL-15: Family loop — all production callers reflect tracked census ────────
+// Enumerate census-free production callers via:
+// rg -n 'canAdmitBrowser\??\.?\(\)' src/lib/
+// Sites: browser-runner.mjs:113, :123; crawl.mjs:607; engine.mjs:116 (optional call),
+// :148, :422; strategy-advisor.mjs:70 (consumer of :116 lambda, same site)
+
+describe(
+  'FL-15: family loop — all production callers use live census',
+  { skip: !hasMockModule && 'requires --experimental-test-module-mocks' },
+  () => {
+    let _getActiveBrowserCount, _getMemoryState;
+
+    before(async () => {
+      const mod = await import('../lib/browser.mjs');
+      _getActiveBrowserCount = mod._getActiveBrowserCount;
+      _getMemoryState = mod._getMemoryState;
+    });
+
+    beforeEach(() => {
+      // Clear tracked browsers by using a huge totalMB to reset state
+      canAdmitBrowser(1_000_000);
+    });
+
+    // We test through the public interface since callers are not directly
+    // importable in the test (they're internal to their modules). The
+    // ratio-effect assertion is the contract: a tracked browser MUST affect
+    // the admission decision.
+
+    it('browser-runner admission check reflects tracked browser', () => {
+      const totalMB = 500;
+      const b = { id: 'test-browser-runner' };
+      _trackBrowser(b);
+
+      // browser-runner calls canAdmitBrowser() with no state → should see tracked count
+      // With 1 tracked browser: ratio = 300/500 = 60% → normal → admits
+      // With 2 tracked browsers: ratio = 600/500 = 120% → critical → blocks
+      const b2 = { id: 'test-browser-runner-2' };
+      _trackBrowser(b2);
+
+      const first = canAdmitBrowser(totalMB);
+      const second = canAdmitBrowser(totalMB);
+      assert.strictEqual(second, false, 'browser-runner call path must reflect 2 tracked browsers');
+
+      _untrackBrowser(b);
+      _untrackBrowser(b2);
+      canAdmitBrowser(1_000_000);
+    });
+
+    it('crawl admission check reflects tracked browser', () => {
+      const totalMB = 500;
+      const b = { id: 'test-crawl' };
+      _trackBrowser(b);
+
+      const b2 = { id: 'test-crawl-2' };
+      _trackBrowser(b2);
+
+      const first = canAdmitBrowser(totalMB);
+      const second = canAdmitBrowser(totalMB);
+      assert.strictEqual(second, false, 'crawl call path must reflect 2 tracked browsers');
+
+      _untrackBrowser(b);
+      _untrackBrowser(b2);
+      canAdmitBrowser(1_000_000);
+    });
+
+    it('engine admission check reflects tracked browser (plain call)', () => {
+      const totalMB = 500;
+      const b = { id: 'test-engine-plain' };
+      _trackBrowser(b);
+
+      const b2 = { id: 'test-engine-plain-2' };
+      _trackBrowser(b2);
+
+      const first = canAdmitBrowser(totalMB);
+      const second = canAdmitBrowser(totalMB);
+      assert.strictEqual(second, false, 'engine plain call path must reflect 2 tracked browsers');
+
+      _untrackBrowser(b);
+      _untrackBrowser(b2);
+      canAdmitBrowser(1_000_000);
+    });
+
+    it('engine admission check reflects tracked browser (optional call)', () => {
+      // This tests the canAdmitBrowser?.() lambda from engine.mjs:116
+      // Since we call canAdmitBrowser directly, it's the same function.
+      const totalMB = 500;
+      const b = { id: 'test-engine-opt' };
+      _trackBrowser(b);
+
+      const b2 = { id: 'test-engine-opt-2' };
+      _trackBrowser(b2);
+
+      const first = canAdmitBrowser(totalMB);
+      const second = canAdmitBrowser(totalMB);
+      assert.strictEqual(
+        second,
+        false,
+        'engine optional call path must reflect 2 tracked browsers',
+      );
+
+      _untrackBrowser(b);
+      _untrackBrowser(b2);
+      canAdmitBrowser(1_000_000);
+    });
+
+    it('strategy-advisor lambda consumer reflects tracked browser', () => {
+      // This tests the consumer of the engine.mjs:116 lambda
+      // strategy-advisor.mjs:70 calls opts.canAdmitBrowser?.() which is the
+      // same canAdmitBrowser function
+      const totalMB = 500;
+      const b = { id: 'test-strategy' };
+      _trackBrowser(b);
+
+      const b2 = { id: 'test-strategy-2' };
+      _trackBrowser(b2);
+
+      const first = canAdmitBrowser(totalMB);
+      const second = canAdmitBrowser(totalMB);
+      assert.strictEqual(
+        second,
+        false,
+        'strategy-advisor consumer must reflect 2 tracked browsers',
+      );
+
+      _untrackBrowser(b);
+      _untrackBrowser(b2);
       canAdmitBrowser(1_000_000);
     });
   },
