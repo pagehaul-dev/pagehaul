@@ -5,6 +5,7 @@
 
 import { fetchUltraLight, fetchLight } from './fetch.mjs';
 import { assessContentQuality, detectSoftBlock } from './quality.mjs';
+import { detectCaptcha } from './captcha.mjs';
 import { detectWaf } from './waf.mjs';
 import { withRetry } from './retry.mjs';
 import { redactUrl, redactUrlsInText } from './ssrf.mjs';
@@ -182,7 +183,9 @@ export async function autoEscalate(
       const elapsed = Date.now() - tierStart;
 
       // track best HTTP-tier result for graceful degradation under memory pressure
-      if ((tier === 'ultralight' || tier === 'light') && html) bestHttpHtml = html;
+      // FL-22: skip CAPTCHA pages — they must not be emitted as graceful degradation
+      if ((tier === 'ultralight' || tier === 'light') && html && !detectCaptcha(html).detected)
+        bestHttpHtml = html;
 
       const quality = assessContentQuality(html);
       // ponytail: WAF detection — skip wasting browser launch on known WAF-blocked pages
