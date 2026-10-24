@@ -56,7 +56,9 @@ const _MSG_PATTERNS = [
   // `reqwest::Error { kind: Body, source: TimedOut }` — match bare `TimedOut`
   // so both the full envelope and cause-chain shapes classify as timeout.
   [/TimedOut/, { type: 'timeout', retryable: true }],
-  [/SIGKILL|OOM/i, { type: 'oom', retryable: false }],
+  // why: word-bound OOM/SIGKILL — substring /OOM/i ate 'boom', 'vroom' (FL-18)
+  // /TimedOut/ above stays substring — impit envelope matches both full and cause-chain
+  [/\bOOM\b|\bSIGKILL\b/i, { type: 'oom', retryable: false }],
 ];
 
 export function classifyError(err, context) {
