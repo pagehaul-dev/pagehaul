@@ -157,9 +157,9 @@ export const TLS_PROFILES = {
     version: 136,
   },
 
-  // Safari iOS family — native impit profiles (ios17, ios18)
+  // Safari iOS family — native impit profiles (ios18 only; ios17 absent in impit 0.14.3)
   safari17_ios: {
-    impitProfile: 'ios17',
+    impitProfile: 'ios18', // why: installed impit 0.14.3 has no 'ios17' — absent keys throw at cold start (FL-17)
     userAgent:
       'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
     secChUa: '',
