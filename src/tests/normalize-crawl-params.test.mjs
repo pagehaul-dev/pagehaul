@@ -71,6 +71,14 @@ describe('normalizeCrawlParams', () => {
     it('respects custom minDelay', () => {
       assert.equal(normalizeCrawlParams({ delay: 50 }, { minDelay: 100 }).delay, 100);
     });
+
+    it('caps delay at MAX_CRAWL_DELAY_MS (10 min)', () => {
+      assert.equal(normalizeCrawlParams({ delay: 999999999999 }).delay, 600000);
+      // also at the exact cap
+      assert.equal(normalizeCrawlParams({ delay: 600000 }).delay, 600000);
+      // and above cap
+      assert.equal(normalizeCrawlParams({ delay: 600001 }).delay, 600000);
+    });
   });
 
   describe('throttle clamping', () => {

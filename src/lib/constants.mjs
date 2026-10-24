@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // why: shared constants — single source of truth to prevent drift
 export const MAX_HOPS = 10;
-export const MAX_BODY_SIZE = 50 * 1024 * 1024; // 50 MB — OOM prevention
+export const MAX_BODY_SIZE = 50 * 1024 * 1024; // 50 MB — OOM prevention (browser tiers)
+export const MAX_HTTP_BODY_SIZE = 10 * 1024 * 1024; // 10 MB — HTTP tiers (ultralight/light)
 export const TIER_ORDER = ['ultralight', 'light', 'balanced', 'heavy'];
 export const VALID_TIERS = [...TIER_ORDER, 'auto'];
 export const VALID_FORMATS = ['markdown', 'html', 'json', 'citation', 'jsonl'];
@@ -26,6 +27,9 @@ export function normalizeTimeout(v, fallback = 15_000) {
 // Browser tiers keep 15s/30s.
 export const HTTP_ULTRALIGHT_TIMEOUT_MS = 10_000; // was 20s
 export const HTTP_LIGHT_TIMEOUT_MS = 8_000; // was 15s
+
+// why: Node clamps setTimeout over 2^31-1ms to 1ms — a huge delay becomes a hot loop (FL-19)
+export const MAX_CRAWL_DELAY_MS = 600_000; // 10 min max
 
 // TLS Impersonation profiles for impit (Task 1)
 // impit Browser type: chrome, chrome100-142, firefox, firefox128/133/135/144, okhttp, okhttp3-5, ios18

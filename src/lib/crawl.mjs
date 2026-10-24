@@ -10,7 +10,12 @@ import { getStrategy } from './strategy-advisor.mjs';
 import { canAdmitBrowser } from './browser.mjs';
 import { detectWaf } from './waf.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
-import { TIER_ORDER, normalizeTimeout, MAX_HTTP_BODY_SIZE, MAX_BODY_SIZE } from './constants.mjs';
+import {
+  TIER_ORDER,
+  normalizeTimeout,
+  MAX_HTTP_BODY_SIZE,
+  MAX_CRAWL_DELAY_MS,
+} from './constants.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
 import { createLogger } from './logger.mjs';
@@ -100,12 +105,13 @@ export function normalizeCrawlParams(raw = {}, caps = {}) {
   maxPages = Math.min(maxPages, maxPagesCap);
   let delay = Number(raw?.delay) || 1000;
   if (isNaN(delay) || delay < minDelay) delay = minDelay;
+  delay = Math.min(delay, MAX_CRAWL_DELAY_MS); // why: Node clamps setTimeout over 2^31-1ms to 1ms — a huge delay becomes a hot loop (FL-19)
 
   // ponytail: unified crawl param normalization — CLI uses kebab keys, HTTP/MCP use camelCase.
   const rawThrottle = raw?.throttle ?? raw?.['throttle-delay'];
   let throttle = parseInt(rawThrottle || '0', 10) || 0;
   if (isNaN(throttle) || throttle < 0) throttle = 0;
-  throttle = Math.min(throttle, 600000); // 10 min max — DoS vector
+  throttle = Math.min(throttle, MAX_CRAWL_DELAY_MS); // 10 min max — DoS vector
 
   const rawConcurrent = raw?.maxConcurrent ?? raw?.['max-concurrent'];
   let maxConcurrent = parseInt(rawConcurrent || '3', 10) || 3;
