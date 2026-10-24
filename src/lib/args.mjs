@@ -120,11 +120,17 @@ function parseArgs(args) {
       arg !== '--no-rotate-ua' &&
       i + 1 < args.length &&
       !args[i + 1].startsWith('--') &&
-      !SUBCOMMANDS.has(args[i + 1]) &&
-      !/^https?:\/\//.test(args[i + 1])
+      !SUBCOMMANDS.has(args[i + 1])
     ) {
-      _normalized.push(`${arg}=${args[i + 1]}`);
-      i++; // skip value — consumed as part of --flag=value
+      const v = args[i + 1];
+      const looksLikeUrl =
+        /^[a-z][a-z0-9+.-]*:\/\//i.test(v) || /^[\w.-]+\.[a-z]{2,}(?:[/?#]|$)/i.test(v); // why: scheme-less URLs must not be eaten as flag values (FL-21)
+      if (!looksLikeUrl) {
+        _normalized.push(`${arg}=${args[i + 1]}`);
+        i++; // skip value — consumed as part of --flag=value
+      } else {
+        _normalized.push(arg);
+      }
     } else {
       _normalized.push(arg);
     }
