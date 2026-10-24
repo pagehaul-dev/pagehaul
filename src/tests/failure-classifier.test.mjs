@@ -73,6 +73,33 @@ describe('classifyError', () => {
     assert.equal(classifyError(err).type, 'timeout');
   });
 
+  // FL-18: word-bound OOM classifier — substring /OOM/i ate 'boom', 'vroom'
+  it('word-bound OOM: does NOT classify "boom" as oom', () => {
+    assert.equal(classifyError(new Error('boom')).type, 'unknown');
+  });
+
+  it('word-bound OOM: does NOT classify "vroom" as oom', () => {
+    assert.equal(classifyError(new Error('vroom')).type, 'unknown');
+  });
+
+  it('word-bound OOM: classifies "Killed — OOM" as oom', () => {
+    assert.equal(classifyError(new Error('Killed — OOM')).type, 'oom');
+  });
+
+  it('word-bound OOM: classifies "SIGKILL" as oom', () => {
+    assert.equal(classifyError(new Error('SIGKILL')).type, 'oom');
+  });
+
+  it('word-bound OOM: classifies "Process killed by SIGKILL" as oom', () => {
+    assert.equal(classifyError(new Error('Process killed by SIGKILL')).type, 'oom');
+  });
+
+  // regression guard: impit TimedOut envelope must still classify as timeout
+  it('impit TimedOut in cause chain still maps to timeout (FL-18 regression guard)', () => {
+    const err = new Error('reqwest::Error { kind: Body, source: TimedOut }');
+    assert.equal(classifyError(err).type, 'timeout');
+  });
+
   it('returns unknown for unrecognized errors', () => {
     const result = classifyError(new Error('something weird'));
     assert.equal(result.type, 'unknown');
