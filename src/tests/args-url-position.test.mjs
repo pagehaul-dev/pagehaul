@@ -43,6 +43,15 @@ describe('a URL after a flag survives parseArgs (flag-position URL regression)',
       'flag after a subcommand, url after the flag',
       ['scrape', '--tier=light', 'https://example.invalid/'],
     ],
+    // FL-21: scheme-less URLs must not be eaten as flag values
+    ['scheme-less url after flag', ['--tier=light', 'example.invalid/']],
+    ['scheme-less url with path after flag', ['--format=markdown', 'example.invalid/path']],
+    ['scheme-less url with query after flag', ['--no-cache', 'example.invalid?foo=bar']],
+    [
+      'several flags before scheme-less url',
+      ['--tier=light', '--format=markdown', '--no-cache', 'example.invalid/'],
+    ],
+    ['subcommand then flag then scheme-less url', ['scrape', '--tier=light', 'example.invalid/']],
   ];
 
   for (const [label, argv] of CASES) {
