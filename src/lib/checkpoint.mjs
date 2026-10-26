@@ -40,6 +40,15 @@ const MAX_CHECKPOINT_QUEUE = 20_000;
  * @param {object} [state.meta] - Optional metadata (seedUrl, maxDepth, etc.)
  */
 export function saveCheckpoint(checkpointPath, state) {
+  // M2: validate checkpoint path against traversal (defense-in-depth)
+  try {
+    checkpointPath = validatePath(checkpointPath);
+  } catch {
+    // Invalid path (traversal, outside safe boundary) — throw to caller
+    const err = new Error('Invalid checkpoint path');
+    err.code = 'PATH_TRAVERSAL';
+    throw err;
+  }
   // why: cap queue to unprocessed entries only (slice from head) — saves ~60% on large crawls.
   // why: cap visited to last 10K — prevents 20MB+ JSON from 50K+ visited URLs.
   const data = {

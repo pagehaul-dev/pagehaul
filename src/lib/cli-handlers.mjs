@@ -704,9 +704,12 @@ async function runCrawl(merged) {
     })) {
       // SEC: strip raw HTML from output — matches serve-handlers.mjs:379
       const { html: _html, ...output } = result; // eslint-disable-line no-unused-vars
-      // M1: strip bidi override chars from discovered links
+      // M1: strip bidi override chars from discovered links AND the result url
       if (Array.isArray(output.links)) {
         output.links = output.links.map(stripBidiChars);
+      }
+      if (typeof output.url === 'string') {
+        output.url = stripBidiChars(output.url);
       }
       // why: apply formatOutput when --format is explicitly set (not default)
       // Preserves raw `html` field for backward compat; adds `content` field with formatted output.
