@@ -253,3 +253,53 @@ describe('robots glob matcher — does not stall the event loop', () => {
     assert.doesNotMatch(out, /TIMEOUT|ABORT/);
   });
 });
+
+// FL-02: Pin tests for glob pattern and path length caps
+// Module: src/lib/robots.mjs — _globParts, _globMatchLength, isAllowed
+// Behaviour: Enforces MAX_GLOB_PATTERN_LENGTH (2048) on patterns from robots.txt
+// and MAX_GLOB_PATH_LENGTH (8192) on URL paths to prevent memory-DoS
+describe('robots glob matcher — FL-02 length caps', () => {
+  it('throws RangeError when pattern exceeds MAX_GLOB_PATTERN_LENGTH', () => {
+    const longPattern = '/admin/' + 'a'.repeat(2050); // exceeds 2048
+    assert.throws(() => _globMatchLength(longPattern, '/admin/test'), {
+      name: 'RangeError',
+      message: 'glob pattern exceeds 2048 chars',
+    });
+  });
+
+  it('throws RangeError when path exceeds MAX_GLOB_PATH_LENGTH', () => {
+    const longPath = '/admin/' + 'a'.repeat(8200); // exceeds 8192
+    assert.throws(() => _globMatchLength('/admin/*', longPath), {
+      name: 'RangeError',
+      message: 'URL path exceeds 8192 chars',
+    });
+  });
+
+  it('allows pattern at exactly MAX_GLOB_PATTERN_LENGTH', () => {
+    const maxPattern = '/admin/' + 'a'.repeat(2041); // exactly 2048 chars
+    assert.equal(_globMatchLength(maxPattern, '/admin/test'), -1);
+  });
+
+  it('allows path at exactly MAX_GLOB_PATH_LENGTH', () => {
+    const maxPath = '/admin/' + 'a'.repeat(8185); // exactly 8192 chars
+    assert.equal(_globMatchLength('/admin/*', maxPath), 8192);
+  });
+
+  it('pattern cap works through isAllowed (disallow)', () => {
+    const longPattern = '/admin/' + 'a'.repeat(2050);
+    const rules = { disallow: [longPattern], allow: [], sitemap: null };
+    assert.throws(() => isAllowed('https://example.com/admin/test', rules), {
+      name: 'RangeError',
+      message: 'glob pattern exceeds 2048 chars',
+    });
+  });
+
+  it('path cap works through isAllowed', () => {
+    const longPath = 'https://example.com/admin/' + 'a'.repeat(8200);
+    const rules = { disallow: ['/admin/*'], allow: [], sitemap: null };
+    assert.throws(() => isAllowed(longPath, rules), {
+      name: 'RangeError',
+      message: 'URL path exceeds 8192 chars',
+    });
+  });
+});

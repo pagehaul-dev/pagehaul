@@ -1,4 +1,7 @@
 // SPDX-License-Identifier: MIT
+// why: binary content throws UNSUPPORTED_CONTENT_TYPE (FL-24) — not FETCH_FAILED.
+// Agents parse error codes programmatically and retry FETCH_FAILED; they should
+// NOT retry an UNSUPPORTED_CONTENT_TYPE.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createMockServer } from '../helpers/mock-server.mjs';
@@ -29,7 +32,7 @@ if (hasMockModule) {
   });
 }
 
-describe('C1 regression: Binary content detection', () => {
+describe('C1 regression: Binary content detection (FL-24)', () => {
   let mock;
 
   before(async () => {
@@ -41,17 +44,20 @@ describe('C1 regression: Binary content detection', () => {
     mock?.close();
   });
 
-  it('throws on binary content instead of dumping raw bytes to stdout', async () => {
+  it('throws UNSUPPORTED_CONTENT_TYPE on binary content, not FETCH_FAILED', async () => {
     if (!hasMockModule) return;
     // ponytail: test fetch layer directly — scrapeUrl adds SSRF which blocks localhost
     const { fetchUltraLight } = await import('../../lib/fetch.mjs');
     await assert.rejects(
       () => fetchUltraLight(`${mock.url}/image`),
       (err) => {
-        assert.ok(
-          err.message.includes('Binary content detected'),
-          `Unexpected error: ${err.message}`,
+        assert.equal(
+          err.code,
+          'UNSUPPORTED_CONTENT_TYPE',
+          'should throw UNSUPPORTED_CONTENT_TYPE, not FETCH_FAILED',
         );
+        assert.match(err.message, /^Unsupported content-type: image\/png/);
+        assert.match(err.fullMessage, /Suggestion: Pagehaul is an HTML scraper/);
         return true;
       },
     );

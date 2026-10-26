@@ -564,12 +564,17 @@ export async function* crawl(seedUrl, opts = {}) {
     }
 
     // Robots.txt check (opt-in)
+    let robotsCrawlDelay = 0;
     if (checkRobots) {
       try {
         const rules = await fetchRobotsTxt(url);
         if (!isAllowed(url, rules)) {
           log(`[crawl] robots.txt blocked: ${redactUrl(url)}`);
           continue;
+        }
+        // Honor robots.txt Crawl-delay directive (RFC 9309) when no explicit throttle is set
+        if (rules.crawlDelay && !throttleDelay) {
+          robotsCrawlDelay = Math.min(rules.crawlDelay, MAX_CRAWL_DELAY_MS);
         }
       } catch {
         // ponytail: robots.txt failure is non-fatal — continue crawling
@@ -762,8 +767,10 @@ export async function* crawl(seedUrl, opts = {}) {
     yield result;
 
     // Delay between requests (not after the last page)
+    // Use robots.txt Crawl-delay when checkRobots is enabled and no explicit throttle
+    const effectiveDelay = robotsCrawlDelay > 0 ? Math.max(delay, robotsCrawlDelay) : delay;
     if (frontier.length > 0 && pagesFetched < maxPages) {
-      await new Promise((r) => setTimeout(r, delay));
+      await new Promise((r) => setTimeout(r, effectiveDelay));
     }
   }
 

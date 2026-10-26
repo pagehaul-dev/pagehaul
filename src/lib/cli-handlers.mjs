@@ -6,7 +6,7 @@
 
 import * as fs from 'node:fs';
 import { join } from 'node:path';
-import { validateUrl, redactUrl, validatePath, assertUrlSafe } from './ssrf.mjs';
+import { validateUrl, redactUrl, validatePath, assertUrlSafe, stripBidiChars } from './ssrf.mjs';
 import { sanitizeForLog } from './logger.mjs';
 // ponytail: old tier/format-keyed cache removed — caching moved to extract.mjs (URL-only key)
 import { rateLimit, withRetry } from './retry.mjs';
@@ -139,14 +139,17 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     // CDP endpoint bypass — connect to external browser, scrape, and return
     if (opts.cdpEndpoint) {
       const { connectCdp } = await import('./cdp.mjs');
-      const { extractFromContext, BROWSER_TIER_CONFIG } = await import('./browser.mjs');
+      const { extractFromContext, BROWSER_TIER_CONFIG, _setupSsrfRoute } =
+        await import('./browser.mjs');
       const cdp = await connectCdp(opts.cdpEndpoint, {
         canvasNoise: opts.canvasNoise,
         caFile: opts.cdpCaFile,
       });
       try {
-        const contexts = cdp.contexts();
-        const context = contexts[0] || (await cdp.browser.newContext());
+        // FL-04: always create a fresh context — never reuse existing CDP contexts
+        const context = await cdp.browser.newContext();
+        // FL-04: arm SSRF interceptor BEFORE navigation — cdp.mjs:100–103 is fire-and-forget
+        await _setupSsrfRoute(context);
         const result = await extractFromContext(context, url, {
           waitUntil: opts.waitUntil ?? undefined,
           timeout: opts.timeout,
@@ -629,6 +632,14 @@ async function runExtract(merged) {
     timeout: normalizeTimeout(merged.timeout),
   });
   log(`[extract] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
+  // M1: strip bidi override chars from extract field values
+  if (result && typeof result === 'object' && result.fields) {
+    for (const [key, value] of Object.entries(result.fields)) {
+      if (typeof value === 'string') {
+        result.fields[key] = stripBidiChars(value);
+      }
+    }
+  }
   const json = JSON.stringify(result, null, 2);
   process.stdout.write(json);
 }
@@ -693,6 +704,10 @@ async function runCrawl(merged) {
     })) {
       // SEC: strip raw HTML from output — matches serve-handlers.mjs:379
       const { html: _html, ...output } = result; // eslint-disable-line no-unused-vars
+      // M1: strip bidi override chars from discovered links
+      if (Array.isArray(output.links)) {
+        output.links = output.links.map(stripBidiChars);
+      }
       // why: apply formatOutput when --format is explicitly set (not default)
       // Preserves raw `html` field for backward compat; adds `content` field with formatted output.
       if (merged.format && merged.format !== 'html' && merged.format !== 'jsonl') {

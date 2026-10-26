@@ -40,9 +40,12 @@ export const CDP_ENDPOINT = 'CDP_ENDPOINT';
 export const BULK_LIMIT = 'BULK_LIMIT';
 export const TIMEOUT_ERROR = 'TIMEOUT_ERROR';
 export const CONTENT_BLOCKED = 'CONTENT_BLOCKED';
+export const UNSUPPORTED_CONTENT_TYPE = 'UNSUPPORTED_CONTENT_TYPE';
 export const CONTENT_TOO_SHORT = 'CONTENT_TOO_SHORT';
 export const PORT_UNAVAILABLE = 'PORT_UNAVAILABLE';
 export const CONFIG_INVALID = 'CONFIG_INVALID';
+export const SCRAPE_TIMEOUT = 'SCRAPE_TIMEOUT';
+export const CONCURRENCY_LIMIT = 'CONCURRENCY_LIMIT';
 
 /**
  * Error message template: [CODE] message. Suggestion: action
@@ -94,10 +97,13 @@ function defaultSuggestion(code) {
     BULK_LIMIT: 'Reduce the number of URLs (max 5 per bulk call)',
     TIMEOUT_ERROR: 'Increase --timeout or try a simpler page',
     CONTENT_BLOCKED: 'Site served a challenge/login page — try --tier=balanced or a different URL',
+    UNSUPPORTED_CONTENT_TYPE: 'Pagehaul is an HTML scraper — download the file directly',
     CONTENT_TOO_SHORT:
       'Converted output is nearly empty — the page may require JS rendering (--tier=balanced)',
     PORT_UNAVAILABLE: 'Set PAGEHAUL_PORT or pass --port with a free port',
     CONFIG_INVALID: 'Fix the JSON in scrape.config.json — it must be a JSON object',
+    SCRAPE_TIMEOUT: 'Increase --timeout or narrow the watch interval',
+    CONCURRENCY_LIMIT: 'Retry after in-flight requests drain',
   };
   return map[code];
 }

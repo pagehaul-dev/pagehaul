@@ -3,7 +3,13 @@
 // why: extracted from serve.mjs to keep entry point under 200 lines.
 
 import { randomUUID } from 'node:crypto';
-import { validateUrl, redactUrl, redactUrlsInText, ssrfBlockedError } from './ssrf.mjs';
+import {
+  validateUrl,
+  redactUrl,
+  redactUrlsInText,
+  ssrfBlockedError,
+  stripBidiChars,
+} from './ssrf.mjs';
 import {
   VALID_TIERS,
   VALID_FORMATS,
@@ -228,7 +234,7 @@ export async function handleScrape(req, res) {
     return jsonRes(res, 429, {
       ok: false,
       error: 'Too many concurrent scrapes — try again shortly.',
-      code: 'SCRAPE_TIMEOUT',
+      code: 'CONCURRENCY_LIMIT',
     });
   }
   let params;
@@ -365,7 +371,7 @@ export async function handleExtract(req, res) {
     return jsonRes(res, 429, {
       ok: false,
       error: 'Too many concurrent requests — try again shortly.',
-      code: 'SCRAPE_TIMEOUT',
+      code: 'CONCURRENCY_LIMIT',
     });
   }
   try {
@@ -384,6 +390,14 @@ export async function handleExtract(req, res) {
         ),
       ),
     ]);
+    // M1: strip bidi override chars from extract field values
+    if (result && typeof result === 'object' && result.fields) {
+      for (const [key, value] of Object.entries(result.fields)) {
+        if (typeof value === 'string') {
+          result.fields[key] = stripBidiChars(value);
+        }
+      }
+    }
     jsonRes(res, 200, { ok: true, content: result });
     recordScrape('ok');
   } catch (err) {
@@ -472,7 +486,7 @@ export async function handleCrawl(req, res) {
     return jsonRes(res, 429, {
       ok: false,
       error: 'Too many concurrent crawls — try again shortly.',
-      code: 'SCRAPE_TIMEOUT',
+      code: 'CONCURRENCY_LIMIT',
     });
   }
 
@@ -522,6 +536,10 @@ export async function handleCrawl(req, res) {
         break;
       }
       const { html: _html, ...safeResult } = result; // eslint-disable-line no-unused-vars -- strip html for XSS safety
+      // M1: strip bidi override chars from discovered links
+      if (Array.isArray(safeResult.links)) {
+        safeResult.links = safeResult.links.map(stripBidiChars);
+      }
       res.write(JSON.stringify(safeResult) + '\n');
     }
   } catch (err) {
