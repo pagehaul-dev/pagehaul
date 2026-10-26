@@ -435,7 +435,9 @@ export async function handleMap(req, res) {
         // DNS lookup failed for this URL — skip, don't abort the whole sitemap
       }
     }
-    jsonRes(res, 200, { ok: true, urls, count: urls.length });
+    // M1: strip bidi override chars from map endpoint URLs
+    const strippedUrls = urls.map(stripBidiChars);
+    jsonRes(res, 200, { ok: true, urls: strippedUrls, count: strippedUrls.length });
   } catch (err) {
     const log = createLogger({ module: 'serve' });
     log.error('sitemap fetch failed', { url: redactUrl(url) });
@@ -536,9 +538,12 @@ export async function handleCrawl(req, res) {
         break;
       }
       const { html: _html, ...safeResult } = result; // eslint-disable-line no-unused-vars -- strip html for XSS safety
-      // M1: strip bidi override chars from discovered links
+      // M1: strip bidi override chars from discovered links AND the result url
       if (Array.isArray(safeResult.links)) {
         safeResult.links = safeResult.links.map(stripBidiChars);
+      }
+      if (typeof safeResult.url === 'string') {
+        safeResult.url = stripBidiChars(safeResult.url);
       }
       res.write(JSON.stringify(safeResult) + '\n');
     }

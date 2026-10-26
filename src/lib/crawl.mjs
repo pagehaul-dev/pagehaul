@@ -385,6 +385,8 @@ export async function* crawl(seedUrl, opts = {}) {
     _jar,
     // ponytail: test injection override — callers don't set this
     _autoEscalate = autoEscalate,
+    // test injection for robots.txt fetching — used by tests to mock fetchRobotsTxt
+    _fetchRobotsTxt = fetchRobotsTxt,
     tenantId = 'default',
   } = opts;
 
@@ -567,7 +569,7 @@ export async function* crawl(seedUrl, opts = {}) {
     let robotsCrawlDelay = 0;
     if (checkRobots) {
       try {
-        const rules = await fetchRobotsTxt(url);
+        const rules = await _fetchRobotsTxt(url);
         if (!isAllowed(url, rules)) {
           log(`[crawl] robots.txt blocked: ${redactUrl(url)}`);
           continue;

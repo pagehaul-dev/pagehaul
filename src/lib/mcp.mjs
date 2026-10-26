@@ -671,9 +671,12 @@ const TOOL_HANDLERS = {
         // SEC-044: strip html field from crawl results to reduce memory
         const stripped = { ...page };
         delete stripped.html;
-        // M1: strip bidi override chars from discovered links
+        // M1: strip bidi override chars from discovered links AND the result url
         if (Array.isArray(stripped.links)) {
           stripped.links = stripped.links.map(stripBidiChars);
+        }
+        if (typeof stripped.url === 'string') {
+          stripped.url = stripBidiChars(stripped.url);
         }
         const json = JSON.stringify(stripped);
         totalBytes += json.length;
@@ -763,8 +766,10 @@ const TOOL_HANDLERS = {
           // DNS lookup failed for this URL — skip, don't abort the whole sitemap
         }
       }
+      // M1: strip bidi override chars from map endpoint URLs
+      const stripped = validated.map(stripBidiChars);
       return rpcResult(id, {
-        content: [{ type: 'text', text: _frameContent(JSON.stringify(validated)) }],
+        content: [{ type: 'text', text: _frameContent(JSON.stringify(stripped)) }],
       });
     } catch (err) {
       return rpcResult(id, _mcpError('map', _redact(args.url), err));

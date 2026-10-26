@@ -50,6 +50,7 @@ if (hasMockModule) {
     ssrfBlockedError: (u) => `blocked: ${u}`,
     validatePath: (p) => p,
     stripUrlCredentials: (u) => u,
+    stripBidiChars: (s) => s,
   });
   await mockLib('engine.mjs', {
     validateTierHint: (h) => {

@@ -792,19 +792,9 @@ export async function formatOutput(html, url, format, { selector, showMetadata, 
     showMetadata,
     scrapeMeta,
   });
-  // DEBUG FL-20
-  console.error('[DEBUG] formatOutput after formatMap:', {
-    format,
-    outputLen: output.length,
-    outputStart: output.slice(0, 200),
-  });
   // H3 guard: large page + empty output = worker OOM or Readability failure.
   // Return degraded body text instead of empty string to avoid silent data loss.
   const stripped = _stripControlChars(output); // _buildMarkdown already stripped ANSI; just strip remaining control chars
-  console.error('[DEBUG] formatOutput after strip:', {
-    strippedLen: stripped.length,
-    strippedStart: stripped.slice(0, 200),
-  });
   if (stripped.length < 50 && _origLen > 500_000) {
     const degraded = $('body').text().replace(/\s+/g, ' ').trim().slice(0, 5000);
     return _stripControlChars(_stripAnsi(degraded)) || stripped; // degraded path: raw body needs both (ANSI first)
