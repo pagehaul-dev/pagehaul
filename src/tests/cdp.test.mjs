@@ -180,4 +180,48 @@ describe('CDP extract contract (cli-handlers --cdp-endpoint branch)', () => {
       'opts.behavioralFingerprint is never assigned anywhere in runScrape',
     );
   });
+
+  // FL-04: Pin test for "CDP always creates a fresh context"
+  // Module: src/lib/cli-handlers.mjs — runScrape CDP branch
+  // Behaviour: must always call cdp.browser.newContext(), never reuse cdp.contexts()[0]
+  // AND must call _setupSsrfRoute(context) BEFORE extractFromContext to arm the
+  // SSRF interceptor on the fresh context before any navigation.
+  // Existing test file: src/tests/cdp.test.mjs (this file) — CDP extract contract describe block
+  // User instruction: FL-04 from audit-suite remediation plan
+  it('FL-04: always creates a fresh context via cdp.browser.newContext(), never reuses existing', () => {
+    // Regression: the CDP branch used `contexts[0] || newContext()` which reused
+    // an existing context if available. This is a security/leakage risk — the
+    // external browser's existing contexts may contain cookies, storage, or auth
+    // state from other sessions. FL-04 requires always creating a fresh context.
+    assert.match(
+      HANDLERS_SRC,
+      /const context = await cdp\.browser\.newContext\(\);/,
+      'the CDP branch must always create a fresh context via newContext()',
+    );
+    assert.doesNotMatch(
+      HANDLERS_SRC,
+      /cdp\.contexts\(\)/,
+      'the CDP branch must not read existing contexts — reuse is forbidden by FL-04',
+    );
+    assert.doesNotMatch(HANDLERS_SRC, /contexts\[0\]/, 'must not reuse the first existing context');
+  });
+
+  it('FL-04: _setupSsrfRoute is called before extractFromContext on the fresh context', () => {
+    // Regression: the fresh context must have the SSRF route armed BEFORE any
+    // navigation. extractFromContext navigates inside, so the route must be set
+    // up on the context passed to it. cdp.mjs's setupSsrfRoute on pre-existing
+    // contexts is fire-and-forget (context.on('page')), so explicit await on the
+    // fresh context is required here.
+    assert.match(
+      HANDLERS_SRC,
+      /await _setupSsrfRoute\(context\);/,
+      'must call _setupSsrfRoute on the fresh context before extractFromContext',
+    );
+    // Verify the order: _setupSsrfRoute call appears before extractFromContext
+    const setupIdx = HANDLERS_SRC.indexOf('await _setupSsrfRoute(context);');
+    const extractIdx = HANDLERS_SRC.indexOf('extractFromContext(context, url,');
+    assert.ok(setupIdx !== -1, '_setupSsrfRoute(context) call must exist');
+    assert.ok(extractIdx !== -1, 'extractFromContext call must exist');
+    assert.ok(setupIdx < extractIdx, '_setupSsrfRoute must be called before extractFromContext');
+  });
 });

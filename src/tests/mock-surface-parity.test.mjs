@@ -107,7 +107,10 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // exactly 1. `CENSUS.targets` did NOT change (ssrf.mjs was already a target via
 // robots-group-merge), so the two counters moved apart by design: this asserts a
 // site was ADDED, not one that migrated.
-const EXPECTED_FACTORY = 84;
+// 94 at FL-16 (2026-10-23): browser-pool.test.mjs adds mockLib for browser-lifecycle.mjs
+// at top level to spy on forceKillChromium for the bound-close pin tests. This is
+// a new project module being mocked through the factory.
+const EXPECTED_FACTORY = 94;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.
@@ -206,7 +209,10 @@ test('the census is not vacuous: it sees the whole family, exactly', () => {
     // factory. Each was added because a hand-written surface there omitted a
     // name the module's own consumer destructures — the exact partial-surface
     // failure the factory exists to make impossible. Re-measured, not relaxed.
+    // FL-16 (2026-10-23): browser-lifecycle.mjs added for forceKillChromium spy
+    // in browser-pool.test.mjs bound-close pin tests.
     [
+      'browser-lifecycle.mjs',
       'browser-pool.mjs',
       'browser.mjs',
       'cache.mjs',

@@ -241,15 +241,19 @@ function _getTurndownInstance() {
     });
 
     // SEC: strip javascript:/vbscript:/livescript: URIs from links and images in Markdown output
+    // SEC-AUDIT: strip tab/LF/CR before scheme test (FL-01 + FL-33)
+    const _stripSchemeProbe = (val) => String(val).replace(/[\t\n\r]/g, '');
     _turndownInstance.addRule('stripDangerousUri', {
       filter: (node) => {
         const tag = node.tagName;
         if (tag === 'A')
           return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(
-            node.getAttribute('href') || '',
+            _stripSchemeProbe(node.getAttribute('href') || ''),
           );
         if (tag === 'IMG')
-          return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(node.getAttribute('src') || '');
+          return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(
+            _stripSchemeProbe(node.getAttribute('src') || ''),
+          );
         return false;
       },
       replacement: () => '',
@@ -454,9 +458,10 @@ const _stripControlChars = (s) =>
 
 // ponytail: strip ANSI escape codes to prevent terminal injection from crafted page content
 // VULN-1 FIX: comprehensive strip covering CSI, OSC, DCS, APC, PM, SS2/SS3 — not just CSI
+// why: first alt matched ] (0x5d) as single-char, but ] after ESC starts OSC — must exclude ] from first alt
 const _ANSI_REGEX =
   // eslint-disable-next-line no-control-regex -- intentional ANSI escape detection
-  /\x1B(?:[\x40-\x5a\x5c-\x5f]|\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[P\\^_].*?(?:\x1b\\|\x07))/g;
+  /\x1B(?:[\x40-\x5a\x5c\x5e\x5f]|\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[P\\^_].*?(?:\x1b\\|\x07))/g;
 const _stripAnsi = (s) => s.replace(_ANSI_REGEX, '');
 
 function buildFrontMatter(article, metadata) {
@@ -508,7 +513,9 @@ async function formatJson({ $, html, url, metadata, scrapeMeta }) {
   let linkCount = 0;
   $('a[href]').each((i, el) => {
     const href = $(el).attr('href');
-    if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
+    // SEC-AUDIT: strip tab/LF/CR before scheme test (FL-01 + FL-33)
+    const probe = String(href).replace(/[\t\n\r]/g, '');
+    if (href && !href.startsWith('#') && !/^javascript:/i.test(probe)) {
       let resolvedHref = href;
       try {
         resolvedHref = new URL(href, url).href;
@@ -522,8 +529,10 @@ async function formatJson({ $, html, url, metadata, scrapeMeta }) {
   const tables = extractTablesFrom$({ $ });
   // why: content = turndown markdown (preserves headings, lists, links for LLM consumption)
   // textContent = flat text (backward compat for consumers that parsed the old plain-text content)
-  const flatText = article?.textContent || $('body').text().replace(/\s+/g, ' ').trim();
-  const markdownContent = article?.content ? htmlToMarkdown(cleanHtml(article.content)) : flatText;
+  const flatText = _stripAnsi(article?.textContent || $('body').text().replace(/\s+/g, ' ').trim());
+  const markdownContent = article?.content
+    ? htmlToMarkdown(_stripAnsi(cleanHtml(article.content)))
+    : flatText;
   return JSON.stringify(
     {
       url,
@@ -594,7 +603,8 @@ function _buildMarkdown({ article, $, html, url, metadata, showMetadata }) {
         .replace(/`/g, '\\`') // escape backticks
         .replace(/[()[\]]/g, '\\$&'); // escape brackets
     };
-    let body = _stripControlChars(htmlToMarkdown(cleanHtmlFrom$({ html: article.content })));
+    const cleanedHtml = cleanHtmlFrom$({ html: article.content });
+    let body = _stripControlChars(htmlToMarkdown(_stripAnsi(cleanedHtml)));
     const header = `# ${_sanitizeMd(article.title || '')}\n\n`;
     // ponytail: strip leading H1 from body if it duplicates the title header
     if (article.title) {
@@ -604,14 +614,17 @@ function _buildMarkdown({ article, $, html, url, metadata, showMetadata }) {
     const meta = article.byline ? `*By ${_sanitizeMd(article.byline)}*\n\n` : '';
     markdown += header + meta + body;
   } else {
-    markdown += _stripControlChars(htmlToMarkdown(cleanHtmlFrom$({ html })));
+    const cleanedHtml = cleanHtmlFrom$({ html });
+    markdown += _stripControlChars(htmlToMarkdown(_stripAnsi(cleanedHtml)));
   }
   // Link footer: deduplicated URLs (like Jina Reader's X-With-Links-Summary)
   const seen = new Set();
   const urlList = [];
   $('a[href]').each((i, el) => {
     const href = $(el).attr('href');
-    if (!href || href.startsWith('#') || /^javascript:/i.test(href)) return;
+    // SEC-AUDIT: strip tab/LF/CR before scheme test (FL-01 + FL-33)
+    const probe = String(href).replace(/[\t\n\r]/g, '');
+    if (!href || href.startsWith('#') || /^javascript:/i.test(probe)) return;
     // ponytail: compute resolved BEFORE dedup check — raw hrefs like /path vs /path/ miss each other
     let resolved;
     try {
@@ -779,12 +792,22 @@ export async function formatOutput(html, url, format, { selector, showMetadata, 
     showMetadata,
     scrapeMeta,
   });
+  // DEBUG FL-20
+  console.error('[DEBUG] formatOutput after formatMap:', {
+    format,
+    outputLen: output.length,
+    outputStart: output.slice(0, 200),
+  });
   // H3 guard: large page + empty output = worker OOM or Readability failure.
   // Return degraded body text instead of empty string to avoid silent data loss.
-  const stripped = _stripControlChars(_stripAnsi(output));
+  const stripped = _stripControlChars(output); // _buildMarkdown already stripped ANSI; just strip remaining control chars
+  console.error('[DEBUG] formatOutput after strip:', {
+    strippedLen: stripped.length,
+    strippedStart: stripped.slice(0, 200),
+  });
   if (stripped.length < 50 && _origLen > 500_000) {
     const degraded = $('body').text().replace(/\s+/g, ' ').trim().slice(0, 5000);
-    return degraded || stripped;
+    return _stripControlChars(_stripAnsi(degraded)) || stripped; // degraded path: raw body needs both (ANSI first)
   }
   return stripped;
 }

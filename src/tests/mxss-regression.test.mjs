@@ -89,4 +89,78 @@ describe('mXSS regression — full formatOutput pipeline', () => {
     );
     assertClean(out, 'data URI img');
   });
+
+  // SEC-AUDIT: SITES×CHARS family loop for FL-01 + FL-33
+  // Tests the tab/LF/CR scheme-probe bypass across all 4 guard sites:
+  // 1. sanitize-html.mjs:149  (sanitizeHtml$ pass 1)
+  // 2. format.mjs:_getTurndownInstance() stripDangerousUri for A.href
+  // 3. format.mjs:_getTurndownInstance() stripDangerousUri for IMG.src
+  // 4. format.mjs:formatJson() line 513
+  // 5. format.mjs:_buildMarkdown() line 618
+  // Each format output path exercises a different subset of these guards.
+  const SCHEME_PROBE_CHARS = ['\t', '\n', '\r'];
+  const SITES = [
+    {
+      name: 'A.href in markdown',
+      html: '<a href="java{char}script:alert(1)">click</a>',
+      check: (out) => out.includes('click') && !out.toLowerCase().includes('javascript:'),
+    },
+    {
+      name: 'IMG.src in markdown',
+      html: '<img src="java{char}script:alert(1)">',
+      check: (out) => !out.toLowerCase().includes('javascript:'),
+    },
+    {
+      name: 'A.href in JSON',
+      html: '<a href="java{char}script:alert(1)">click</a>',
+      format: 'json',
+      check: (out) => out.includes('click') && !out.toLowerCase().includes('javascript:'),
+    },
+    {
+      name: 'IMG.src in JSON',
+      html: '<img src="java{char}script:alert(1)">',
+      format: 'json',
+      check: (out) => !out.toLowerCase().includes('javascript:'),
+    },
+    {
+      name: 'A.href in HTML',
+      html: '<a href="java{char}script:alert(1)">click</a>',
+      format: 'html',
+      check: (out) => out.includes('click') && !out.toLowerCase().includes('javascript:'),
+    },
+    {
+      name: 'IMG.src in HTML',
+      html: '<img src="java{char}script:alert(1)">',
+      format: 'html',
+      check: (out) => !out.toLowerCase().includes('javascript:'),
+    },
+    {
+      name: 'A.href in citation',
+      html: '<a href="java{char}script:alert(1)">click</a>',
+      format: 'citation',
+      check: (out) => out.includes('click') && !out.toLowerCase().includes('javascript:'),
+    },
+    {
+      name: 'IMG.src in citation',
+      html: '<img src="java{char}script:alert(1)">',
+      format: 'citation',
+      check: (out) => !out.toLowerCase().includes('javascript:'),
+    },
+  ];
+
+  describe('SITES×CHARS family loop: scheme-probe tab/LF/CR bypass (FL-01 + FL-33)', () => {
+    for (const site of SITES) {
+      for (const char of SCHEME_PROBE_CHARS) {
+        const charLabel = char === '\t' ? 'TAB' : char === '\n' ? 'LF' : 'CR';
+        it(`strips javascript: with ${charLabel} in ${site.name}`, async () => {
+          const html = `<html><body>${site.html.replace('{char}', char)}</body></html>`;
+          const out = await formatOutput(html, URL, site.format || 'markdown');
+          assert.ok(
+            site.check(out),
+            `${site.name} with ${charLabel}: dangerous scheme not stripped`,
+          );
+        });
+      }
+    }
+  });
 });

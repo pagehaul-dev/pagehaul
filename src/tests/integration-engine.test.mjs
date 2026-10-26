@@ -49,9 +49,12 @@ describe('integration: tier escalation via mock server', () => {
     },
   );
 
-  it('rejects binary content', async () => {
+  it('rejects binary content with UNSUPPORTED_CONTENT_TYPE', async () => {
     const { fetchUltraLight } = await import('../lib/fetch.mjs');
-    await assert.rejects(() => fetchUltraLight(`${baseUrl}/image`), /Binary content detected/);
+    await assert.rejects(
+      () => fetchUltraLight(`${baseUrl}/image`),
+      /Unsupported content-type: image\/png/,
+    );
   });
 
   it('getRetryCount matches tier expectations', async () => {

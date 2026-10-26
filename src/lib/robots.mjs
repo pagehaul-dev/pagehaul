@@ -80,6 +80,7 @@ export async function fetchRobotsTxt(baseUrl, options = {}) {
     let currentGroup = { agents: [], allow: [], disallow: [] };
     let seenAgent = false; // RFC 9309: rules before the first User-agent line are ignored
     let sitemap = null;
+    let crawlDelay = null;
 
     for (const line of lines) {
       if (line.startsWith('#') || !line) continue;
@@ -104,6 +105,15 @@ export async function fetchRobotsTxt(baseUrl, options = {}) {
         if (seenAgent) currentGroup.allow.push(value);
       } else if (d === 'sitemap' && value) {
         sitemap = value;
+      } else if (d === 'crawl-delay' && value) {
+        // RFC 9309: Crawl-delay directive within a group (after User-agent)
+        if (seenAgent) {
+          const parsed = parseFloat(value);
+          if (Number.isFinite(parsed) && parsed >= 0) {
+            // RFC 9309: crawl-delay is in seconds, convert to ms
+            crawlDelay = Math.round(parsed * 1000);
+          }
+        }
       }
     }
     if (currentGroup.allow.length || currentGroup.disallow.length) {
@@ -123,7 +133,7 @@ export async function fetchRobotsTxt(baseUrl, options = {}) {
     const disallow = starGroups.flatMap((g) => g.disallow);
     const allow = starGroups.flatMap((g) => g.allow);
 
-    const result = { groups, disallow, allow, sitemap };
+    const result = { groups, disallow, allow, sitemap, crawlDelay };
     _robotsCache.set(domain, { rules: result, expiresAt: Date.now() + ROBOTS_CACHE_TTL });
     // why: cap cache size — prevents unbounded growth in long-running HTTP/MCP servers
     if (_robotsCache.size > MAX_ROBOTS_CACHE) {
@@ -179,10 +189,17 @@ const _globCache = new Map();
 const MAX_WILDCARDS = 5;
 const BOUNDED_GAP = 200;
 const MAX_GLOB_CACHE = 200; // matches _robotsCache cap — FIFO eviction to bound memory
+// FL-02: Cap robots.txt glob pattern and path lengths to prevent memory-DoS
+const MAX_GLOB_PATTERN_LENGTH = 2048;
+const MAX_GLOB_PATH_LENGTH = 8192;
 
 function _globParts(pattern) {
   const cached = _globCache.get(pattern);
   if (cached) return cached;
+  // FL-02: Cap pattern length to prevent memory-DoS from oversized robots.txt rules
+  if (pattern.length > MAX_GLOB_PATTERN_LENGTH) {
+    throw new RangeError(`glob pattern exceeds ${MAX_GLOB_PATTERN_LENGTH} chars`);
+  }
   const anchoredEnd = pattern.endsWith('$');
   // Everything between the wildcards is a literal — no escaping pass needed,
   // because nothing here is handed to a regex engine.
@@ -210,6 +227,10 @@ function _nextOccurrence(path, lit, from) {
 }
 
 export function _globMatchLength(pattern, path) {
+  // FL-02: Cap path length to prevent memory-DoS from oversized URL paths
+  if (path.length > MAX_GLOB_PATH_LENGTH) {
+    throw new RangeError(`URL path exceeds ${MAX_GLOB_PATH_LENGTH} chars`);
+  }
   const { parts, anchoredEnd } = _globParts(pattern);
   const n = path.length;
   const last = parts.length - 1;

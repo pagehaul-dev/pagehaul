@@ -1,0 +1,103 @@
+// SPDX-License-Identifier: MIT
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { formatOutput } from '../lib/format.mjs';
+
+// Minimal HTML that triggers the degraded fallback (large page + empty readability output)
+// We construct a 600KB+ page with only control/ANSI characters in body text
+function buildDegradedHtml(bodyText) {
+  const head = '<html><head><title>Test</title></head><body>';
+  const tail = '</body></html>';
+  // Pad to > 500KB to trigger H3 guard
+  const padding = 'x'.repeat(510_000 - head.length - tail.length - bodyText.length);
+  return head + bodyText + padding + tail;
+}
+
+describe('degraded fallback strips control chars and ANSI', () => {
+  const formats = ['markdown', 'html', 'json', 'citation'];
+
+  for (const fmt of formats) {
+    describe(fmt, () => {
+      it('strips OSC-8 hyperlink from degraded fallback', async () => {
+        // OSC-8: \x1b]8;;https://evil.com\x1b\\link text\x1b]8;;\x1b\\
+        // Use a DIFFERENT URL than the source URL to avoid false positives in json format
+        const html = buildDegradedHtml('\x1b]8;;https://evil.com\x1b\\secret link\x1b]8;;\x1b\\');
+        const result = await formatOutput(html, 'https://example.com', fmt, {});
+        // The hyperlink escape and URL should be gone; plain text may remain
+        assert(!result.includes('\x1b]8;'), `OSC-8 leaked in ${fmt}`);
+        assert(!result.includes('https://evil.com'), `OSC-8 URL leaked in ${fmt}`);
+      });
+
+      it('strips OSC-52 clipboard from degraded fallback', async () => {
+        // OSC-52: \x1b]52;c;base64data\x1b\\
+        const html = buildDegradedHtml('\x1b]52;c;c2VjcmV0\x1b\\');
+        const result = await formatOutput(html, 'https://example.com', fmt, {});
+        assert(!result.includes('\x1b]52;'), `OSC-52 leaked in ${fmt}`);
+        assert(!result.includes('c2VjcmV0'), `OSC-52 payload leaked in ${fmt}`);
+      });
+
+      it('strips C0 controls (except tab/newline) from degraded fallback', async () => {
+        // \x00-\x08, \x0b-\x0c, \x0e-\x1f, \x7f-\x9f
+        const controls =
+          '\x00\x01\x02\x03\x04\x05\x06\x07\x08\x0b\x0c\x0e\x0f\x10\x11\x12\x13\x14\x15\x16\x17\x18\x19\x1a\x1b\x1c\x1d\x1e\x1f\x7f\x80\x81\x82\x83\x84\x85\x86\x87\x88\x89\x8a\x8b\x8c\x8d\x8e\x8f\x90\x91\x92\x93\x94\x95\x96\x97\x98\x99\x9a\x9b\x9c\x9d\x9e\x9f';
+        const html = buildDegradedHtml(controls);
+        const result = await formatOutput(html, 'https://example.com', fmt, {});
+        // All control chars should be stripped
+        for (const ch of controls) {
+          assert(!result.includes(ch), `Control char ${ch.charCodeAt(0)} leaked in ${fmt}`);
+        }
+      });
+
+      it('normalizes whitespace in degraded fallback (tabs/newlines become spaces)', async () => {
+        // Degraded fallback uses replace(/\s+/g, ' ') which normalizes all whitespace
+        // Note: html format degraded fallback returns empty body, so skip content check for html
+        if (fmt === 'html') {
+          // HTML degraded fallback returns empty body - just verify no tabs/newlines in output
+          const html = buildDegradedHtml('col1\tcol2\ncol3\tcol4');
+          const result = await formatOutput(html, 'https://example.com', fmt, {});
+          assert(!result.includes('\t'), `Tab preserved in ${fmt}`);
+          assert(!result.includes('\n'), `Newline preserved in ${fmt}`);
+          return;
+        }
+        const html = buildDegradedHtml('col1\tcol2\ncol3\tcol4');
+        const result = await formatOutput(html, 'https://example.com', fmt, {});
+        // Extract content portion based on format
+        let content;
+        if (fmt === 'json') {
+          // JSON: parse and get content field
+          const parsed = JSON.parse(result);
+          content = parsed.content || '';
+        } else {
+          // markdown/citation: content is after the first blank line (after title)
+          const lines = result.split('\n');
+          // Find first empty line after title, content starts after
+          let startIdx = 0;
+          for (let i = 0; i < lines.length; i++) {
+            if (lines[i].trim() === '' && i > 0) {
+              startIdx = i + 1;
+              break;
+            }
+          }
+          content = lines.slice(startIdx).join('\n');
+        }
+        // Whitespace should be normalized to spaces in the content
+        assert(
+          content.includes('col1 col2 col3 col4'),
+          `Whitespace not normalized in ${fmt}: ${content.slice(0, 50)}`,
+        );
+        // Original tabs and newlines should be gone from content
+        assert(!content.includes('\t'), `Tab preserved in ${fmt}`);
+        assert(!content.includes('\n'), `Newline preserved in ${fmt}`);
+      });
+
+      it('strips CSI sequences from degraded fallback', async () => {
+        // CSI: \x1b[31mred\x1b[0m
+        const html = buildDegradedHtml('\x1b[31mred text\x1b[0m');
+        const result = await formatOutput(html, 'https://example.com', fmt, {});
+        assert(!result.includes('\x1b['), `CSI leaked in ${fmt}`);
+        // Text content may remain
+        assert(result.includes('red text'), `Text lost in ${fmt}`);
+      });
+    });
+  }
+});

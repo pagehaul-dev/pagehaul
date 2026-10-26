@@ -621,6 +621,20 @@ export function ssrfBlockedError(url) {
 }
 
 /**
+ * Strip bidi override characters from a string.
+ * Removes LRM (U+200E), RLM (U+200F), LRE (U+202A), RLE (U+202B),
+ * PDF (U+202C), LRO (U+202D), RLO (U+202E).
+ * @param {string} str - String to sanitize
+ * @returns {string} String with bidi override chars removed
+ */
+export function stripBidiChars(str) {
+  if (typeof str !== 'string') return String(str);
+  // Strip bidi override chars: LRM, RLM, LRE, RLE, PDF, LRO, RLO
+  // \u200E (LRM), \u200F (RLM), \u202A-\u202E (LRE-RLO)
+  return str.replace(/[\u200E\u200F\u202A-\u202E]/g, '');
+}
+
+/**
  * Validate an HTTP header name and value for CRLF injection.
  * Validates both name (RFC 7230 token charset) and value (no CR/LF).
  * @param {string} name - Header name

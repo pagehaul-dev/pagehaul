@@ -171,6 +171,33 @@ let _poolInterface = null;
 // tests/browser-pool.test.mjs still pinned it and was the thing that caught it.
 export const POOL_CONTEXT_TIMEOUT_MS = 120_000;
 
+// FL-16: bound pool close with forceKill fallback
+const POOL_CLOSE_TIMEOUT_MS = 10_000;
+const POOL_KILL_GRACE_MS = 1_000; // why: the graceful close already hung 10s — one short grace, not another 5s
+export { POOL_CLOSE_TIMEOUT_MS }; // pin reads this to inject short timeout for deadline branch
+
+// why: both pool close sites need the same bound, and the deadline timer must
+// be cleared or it holds the event loop on the fast-close path (FL-16).
+// timeoutMs is a PARAMETER, not the constant, so the pin can drive the kill
+// branch in milliseconds instead of 10s (see the closeTimeoutMs option above).
+async function _closePoolBrowser(browser, timeoutMs = POOL_CLOSE_TIMEOUT_MS) {
+  let timer;
+  const closed = await Promise.race([
+    browser.close().then(
+      () => true,
+      () => false,
+    ),
+    new Promise((resolve) => {
+      timer = setTimeout(() => resolve(false), timeoutMs);
+    }),
+  ]);
+  clearTimeout(timer); // why: the timeout is armed, not owned — mirroring forceKillChromium's finally
+  if (!closed) {
+    await forceKillChromium(browser, POOL_KILL_GRACE_MS).catch(() => {}); // why: graceful close hung — SIGKILL the process group
+  }
+  return closed;
+}
+
 // why: mutex prevents borrow() race during close+re-launch. Without this,
 // two concurrent borrows could both see a stale _poolBrowser, or one could
 // borrow while the other is closing it.
@@ -198,7 +225,7 @@ function _createMutex() {
  */
 export async function createBrowserPool(opts = {}) {
   if (_poolInterface) return _poolInterface;
-  const { proxy, maxUrls = 50 } = opts;
+  const { proxy, maxUrls = 50, closeTimeoutMs = POOL_CLOSE_TIMEOUT_MS } = opts;
   const signal = getAbortSignal();
   if (signal.aborted) throw new DOMException('Shutdown signal received', 'AbortError');
 
@@ -249,11 +276,7 @@ export async function createBrowserPool(opts = {}) {
           // double-check after acquiring lock — another borrow may have already restarted
           if (_urlCount >= maxUrls && _poolBrowser) {
             _untrackBrowser(_poolBrowser);
-            try {
-              await _poolBrowser.close();
-            } catch {
-              /* intentionally empty: cleanup error non-fatal */
-            }
+            await _closePoolBrowser(_poolBrowser, closeTimeoutMs);
             _poolBrowser = null;
             _urlCount = 0;
             if (!(await _launchBrowser())) {
@@ -314,11 +337,7 @@ export async function createBrowserPool(opts = {}) {
     close: async () => {
       if (_poolBrowser) {
         _untrackBrowser(_poolBrowser);
-        try {
-          await _poolBrowser.close();
-        } catch {
-          /* intentionally empty: cleanup error non-fatal */
-        }
+        await _closePoolBrowser(_poolBrowser, closeTimeoutMs);
         _poolBrowser = null;
       }
       _poolInterface = null;

@@ -161,8 +161,8 @@ describe('proxy fallback — fetchUltraLight', () => {
   });
 });
 
-// C1: Binary content detection — throws before response.text() for non-HTML MIME types
-describe('binary content detection (C1)', () => {
+// C1: Binary content detection — throws UNSUPPORTED_CONTENT_TYPE (FL-24) for non-HTML MIME types
+describe('binary content detection (C1, FL-24)', () => {
   // Save default impl before overriding
   const defaultImpl = async function (_url) {
     return { ok: true, status: 200, text: async () => fakeHTML, url: _url, headers: new Map() };
@@ -172,7 +172,7 @@ describe('binary content detection (C1)', () => {
     fakeFetch.mock.mockImplementation(defaultImpl);
   });
 
-  it('throws on image/png content-type', async () => {
+  it('throws UNSUPPORTED_CONTENT_TYPE on image/png content-type', async () => {
     if (!hasMockModule) return;
     fakeFetch.mock.mockImplementation(async function (_url) {
       return {
@@ -185,11 +185,15 @@ describe('binary content detection (C1)', () => {
     });
     await assert.rejects(
       () => fetchUltraLight('http://example.com/image.png'),
-      /Binary content detected/,
+      (err) => {
+        assert.equal(err.code, 'UNSUPPORTED_CONTENT_TYPE');
+        assert.match(err.message, /^Unsupported content-type: image\/png/);
+        return true;
+      },
     );
   });
 
-  it('throws on application/pdf content-type', async () => {
+  it('throws UNSUPPORTED_CONTENT_TYPE on application/pdf content-type', async () => {
     if (!hasMockModule) return;
     fakeFetch.mock.mockImplementation(async function (_url) {
       return {
@@ -202,11 +206,15 @@ describe('binary content detection (C1)', () => {
     });
     await assert.rejects(
       () => fetchUltraLight('http://example.com/doc.pdf'),
-      /Binary content detected.*application\/pdf/,
+      (err) => {
+        assert.equal(err.code, 'UNSUPPORTED_CONTENT_TYPE');
+        assert.match(err.message, /^Unsupported content-type: application\/pdf/);
+        return true;
+      },
     );
   });
 
-  it('throws on audio/mpeg content-type', async () => {
+  it('throws UNSUPPORTED_CONTENT_TYPE on audio/mpeg content-type', async () => {
     if (!hasMockModule) return;
     fakeFetch.mock.mockImplementation(async function (_url) {
       return {
@@ -219,7 +227,11 @@ describe('binary content detection (C1)', () => {
     });
     await assert.rejects(
       () => fetchUltraLight('http://example.com/song.mp3'),
-      /Binary content detected/,
+      (err) => {
+        assert.equal(err.code, 'UNSUPPORTED_CONTENT_TYPE');
+        assert.match(err.message, /^Unsupported content-type: audio\/mpeg/);
+        return true;
+      },
     );
   });
 
@@ -253,7 +265,7 @@ describe('binary content detection (C1)', () => {
     assert.ok(result.includes('key'), 'application/json should pass through');
   });
 
-  it('throws on application/zip content-type', async () => {
+  it('throws UNSUPPORTED_CONTENT_TYPE on application/zip content-type', async () => {
     if (!hasMockModule) return;
     fakeFetch.mock.mockImplementation(async function (_url) {
       return {
@@ -266,7 +278,11 @@ describe('binary content detection (C1)', () => {
     });
     await assert.rejects(
       () => fetchUltraLight('http://example.com/archive.zip'),
-      /Binary content detected/,
+      (err) => {
+        assert.equal(err.code, 'UNSUPPORTED_CONTENT_TYPE');
+        assert.match(err.message, /^Unsupported content-type: application\/zip/);
+        return true;
+      },
     );
   });
 });

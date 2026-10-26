@@ -73,14 +73,22 @@ describe('integration: scrape pipeline', () => {
     assert.ok(md.includes('formatted'), 'markdown has inline formatting');
   });
 
-  it('detects binary content and throws', async () => {
+  it('detects binary content and throws UNSUPPORTED_CONTENT_TYPE', async () => {
     if (!hasMockModule) return;
     const { fetchUltraLight } = await import('../lib/fetch.mjs');
 
     await assert.rejects(
       () => fetchUltraLight(`${baseUrl}/image`),
-      /Binary content detected/,
-      'rejects image/png responses',
+      (err) => {
+        assert.equal(
+          err.code,
+          'UNSUPPORTED_CONTENT_TYPE',
+          'should throw UNSUPPORTED_CONTENT_TYPE, not FETCH_FAILED',
+        );
+        assert.match(err.message, /^Unsupported content-type: image\/png/);
+        return true;
+      },
+      'rejects image/png responses with correct error code',
     );
   });
 

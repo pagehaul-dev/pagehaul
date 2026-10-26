@@ -76,6 +76,13 @@ export function saveCheckpoint(checkpointPath, state) {
  * @returns {object|null} Parsed state with visited as Set, or null if no valid checkpoint
  */
 export function loadCheckpoint(checkpointPath) {
+  // M2: validate checkpoint path against traversal
+  try {
+    checkpointPath = validatePath(checkpointPath);
+  } catch {
+    // Invalid path (traversal, outside safe boundary) → treat as no checkpoint
+    return null;
+  }
   // why: reject oversized files before readFileSync — prevents OOM on corrupted/pre-cap checkpoints.
   // statSync is <1ms (cached by OS), avoids reading 10MB+ into memory just to JSON.parse it.
   try {
@@ -124,6 +131,13 @@ export function loadCheckpoint(checkpointPath) {
  * @returns {boolean}
  */
 export function hasCheckpoint(checkpointPath) {
+  // M2: validate checkpoint path against traversal
+  try {
+    checkpointPath = validatePath(checkpointPath);
+  } catch {
+    // Invalid path (traversal, outside safe boundary) → treat as no checkpoint
+    return false;
+  }
   return loadCheckpoint(checkpointPath) !== null;
 }
 

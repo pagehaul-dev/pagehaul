@@ -114,6 +114,13 @@ const _URL_ATTR = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 
 const _ON_RE = /^on/i;
 const _BAD_SCHEME_RE = /^\s*(?:javascript|vbscript|livescript)\s*:/i;
 
+// SEC-AUDIT: strip tab/LF/CR before scheme test — adversarial href/src like
+// "java\tscript:alert(1)" bypass the ^\s* guard because \t is not \s in the
+// pattern context (FL-01 + FL-33). The probe must be sanitized before the test.
+function _stripSchemeProbe(val) {
+  return String(val).replace(/[\t\n\r]/g, '');
+}
+
 // ─── Enforcement function ─────────────────────────────────────────────────────
 // Runs the three-pass cheerio sanitization on a loaded cheerio instance.
 // @param {import('cheerio').CheerioAPI} $ - the cheerio API function (getCheerio().load(html))
@@ -122,6 +129,7 @@ const _BAD_SCHEME_RE = /^\s*(?:javascript|vbscript|livescript)\s*:/i;
 // @param {boolean} [opts.allowDataUri=false] - preserve data: URIs in URL attributes
 // @param {string} [opts.removeSelector=''] - CSS selector for subtrees to remove outright
 // @returns {string} the sanitized HTML
+// Callers: format.mjs:cleanHtmlFrom$ (line ~307), extract.mjs:_sanitizeFragment
 export function sanitizeHtml$($, root, { allowDataUri = false, removeSelector = '' } = {}) {
   // Pass 1: strip on* handlers, non-allowed attributes, dangerous URL schemes.
   $(root ? $(root).find('*') : '*').each((_, el) => {
@@ -137,7 +145,9 @@ export function sanitizeHtml$($, root, { allowDataUri = false, removeSelector = 
       } catch {
         val = el.attribs[attr];
       }
-      if (_BAD_SCHEME_RE.test(val) || (!allowDataUri && /^\s*data\s*:/i.test(val))) {
+      // SEC-AUDIT: strip tab/LF/CR before scheme test (FL-01 + FL-33)
+      const probe = _stripSchemeProbe(val);
+      if (_BAD_SCHEME_RE.test(probe) || (!allowDataUri && /^\s*data\s*:/i.test(probe))) {
         $(el).removeAttr(attr);
       }
     }

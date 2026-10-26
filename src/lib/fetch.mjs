@@ -32,6 +32,7 @@ import {
   WAF_BLOCKED,
   NOT_FOUND,
   TIMEOUT_ERROR,
+  UNSUPPORTED_CONTENT_TYPE,
 } from './errors.mjs';
 
 // ponytail: impit client LRU — reuse clients keyed by {browser+proxy} to preserve
@@ -258,8 +259,8 @@ function assertNotBinary(response) {
   const ct = response.headers.get('content-type') || '';
   if (BINARY_CT_RE.test(ct) || BINARY_APP_CT_RE.test(ct)) {
     throw new PagehaulError(
-      FETCH_FAILED,
-      `Binary content detected (${ct.split(';')[0].trim()}) — cannot be formatted as HTML/Markdown`,
+      UNSUPPORTED_CONTENT_TYPE,
+      `Unsupported content-type: ${ct.split(';')[0].trim()}`,
     );
   }
 }
