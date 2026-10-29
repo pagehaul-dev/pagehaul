@@ -46,8 +46,10 @@ const _mockFetchLight = mock.fn(async () => _fixtureHtml('light'));
 const _mockFetchBalanced = mock.fn(async () => _fixtureHtml('balanced'));
 const _mockFetchHeavy = mock.fn(async () => _fixtureHtml('heavy'));
 
-const _mockCrawl = mock.fn(async function* () {
-  yield { url: 'https://example.com', html: '<p>ok</p>', depth: 0, links: [] };
+const _mockCrawl = mock.fn(function () {
+  return (async function* () {
+    yield { url: 'https://example.com', html: '<p>ok</p>', depth: 0, links: [] };
+  })();
 });
 const _mockFetchSitemap = mock.fn(async () => []);
 
@@ -84,10 +86,11 @@ if (hasMockModule) {
   // returns undefined — formatCliError then calls .replace on it, so every CLI
   // error path dies with `str.replace is not a function` instead of reporting the
   // error under test. Same defect T43 fixed in integration-scrape.test.mjs.
-  const { redactUrlsInText, stripUrlCredentials } = await import('../lib/ssrf.mjs');
+  const { redactUrlsInText, stripUrlCredentials, stripBidiChars } = await import('../lib/ssrf.mjs');
   await mockLib('ssrf.mjs', {
     redactUrlsInText,
     stripUrlCredentials,
+    stripBidiChars,
     validateUrl: _mockValidateUrl,
     validateFinalUrl: _mockValidateUrl,
     redactUrl: (u) => u,
@@ -195,8 +198,10 @@ const _resetScrapeMocks = () => {
   _mockFetchBalanced.mock.resetCalls();
   _mockFetchHeavy.mock.resetCalls();
   _mockCrawl.mock.resetCalls();
-  _mockCrawl.mock.mockImplementation(async function* () {
-    yield { url: 'https://example.com', html: '<p>content</p>', depth: 0, links: [] };
+  _mockCrawl.mock.mockImplementation(function () {
+    return (async function* () {
+      yield { url: 'https://example.com', html: '<p>content</p>', depth: 0, links: [] };
+    })();
   });
   _mockFetchSitemap.mock.resetCalls();
   _mockFetchSitemap.mock.mockImplementation(async () => [
@@ -818,9 +823,16 @@ describe('/map SSRF', () => {
 describe('/crawl HTML stripping', () => {
   it('strips html field from crawl JSONL output (HIGH-4)', async () => {
     if (!hasMockModule) return;
-    _mockCrawl.mock.mockImplementation(async function* () {
-      yield { url: 'https://example.com', html: '<script>alert(1)</script>', depth: 0, links: [] };
-      yield { url: 'https://example.com/page2', html: '<p>safe</p>', depth: 1, links: [] };
+    _mockCrawl.mock.mockImplementation(function () {
+      return (async function* () {
+        yield {
+          url: 'https://example.com',
+          html: '<script>alert(1)</script>',
+          depth: 0,
+          links: [],
+        };
+        yield { url: 'https://example.com/page2', html: '<p>safe</p>', depth: 1, links: [] };
+      })();
     });
     const res = fakeRes();
     await handleRequest(
@@ -1112,9 +1124,11 @@ describe('/crawl error path', () => {
   it('returns error JSONL on crawl failure', async () => {
     if (!hasMockModule) return;
     _resetScrapeMocks();
-    _mockCrawl.mock.mockImplementation(async function* () {
-      throw new Error('network error');
-      yield undefined; // eslint-disable-line no-unreachable -- generator must have yield
+    _mockCrawl.mock.mockImplementation(function () {
+      return (async function* () {
+        throw new Error('network error');
+        yield undefined; // eslint-disable-line no-unreachable -- generator must have yield
+      })();
     });
     const res = fakeRes();
     await handleRequest(fakeReq('GET', '/crawl?url=https://example.com', 'ep-crawl-err'), res);

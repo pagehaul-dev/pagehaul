@@ -54,8 +54,10 @@ const _mockExtractResult = {
   fields: { title: 'Example' },
   meta: { url: 'https://example.com', fieldCount: 1 },
 };
-const _mockCrawl = mock.fn(async function* () {
-  yield { url: 'https://example.com', html: '<p>ok</p>', depth: 0, links: [] };
+const _mockCrawl = mock.fn(function () {
+  return (async function* () {
+    yield { url: 'https://example.com', html: '<p>ok</p>', depth: 0, links: [] };
+  })();
 });
 const _mockFetchSitemap = mock.fn(async () => []);
 
@@ -75,10 +77,11 @@ if (hasMockModule) {
   // returns undefined — formatCliError then calls .replace on it, so every CLI
   // error path dies with `str.replace is not a function` instead of reporting the
   // error under test. Same defect T43 fixed in integration-scrape.test.mjs.
-  const { redactUrlsInText, stripUrlCredentials } = await import('../lib/ssrf.mjs');
+  const { redactUrlsInText, stripUrlCredentials, stripBidiChars } = await import('../lib/ssrf.mjs');
   await mockLib('ssrf.mjs', {
     redactUrlsInText,
     stripUrlCredentials,
+    stripBidiChars,
     validateUrl: _mockValidateUrl,
     redactUrl: (u) => u,
     ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
@@ -636,11 +639,13 @@ describe('MCP crawl CRAWL_MAX_RESULTS cap', () => {
     if (!hasMockModule) return;
     _resetMocks();
     let callCount = 0;
-    _mockCrawl.mock.mockImplementation(async function* () {
-      for (let i = 0; i < 60; i++) {
-        callCount++;
-        yield { url: `https://example.com/page${i}`, html: '<p>x</p>', depth: 0 };
-      }
+    _mockCrawl.mock.mockImplementation(function () {
+      return (async function* () {
+        for (let i = 0; i < 60; i++) {
+          callCount++;
+          yield { url: `https://example.com/page${i}`, html: '<p>x</p>', depth: 0 };
+        }
+      })();
     });
     const res = await handleRequest({
       jsonrpc: '2.0',
