@@ -39,7 +39,7 @@ async function _getWarmPoolModule() {
  * Drain the warm browser pool — force-kill all pooled browsers and clear the pool.
  * Called when memory pressure reaches critical state to prevent OOM.
  */
-export async function drainWarmPool() {
+async function drainWarmPool() {
   const warmPoolMod = await _getWarmPoolModule();
   if (warmPoolMod._getPoolSize && warmPoolMod._getPoolSize() > 0) {
     await warmPoolMod.closeWarmPool();

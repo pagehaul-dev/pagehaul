@@ -154,7 +154,7 @@ function createSemaphore(max, timeout, label) {
     acquire() {
       // ponytail: atomicity — Node's event loop guarantees synchronous check+increment
       // within a single turn. No TOCTOU race between `active < max` and `active++`.
-      // maxConnections (20) caps the concurrent window — O(1) memory.
+      // maxConnections (100) caps the concurrent window — O(1) memory.
       if (active < max) {
         active++;
         let released = false;

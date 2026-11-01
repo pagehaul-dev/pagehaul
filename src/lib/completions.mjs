@@ -3,6 +3,7 @@
 // Generates bash/zsh/fish completion scripts from SUBCOMMANDS and SUBCOMMAND_FLAGS in args.mjs.
 
 import { SUBCOMMANDS, SUBCOMMAND_FLAGS } from './args.mjs';
+import { VALID_FORMATS } from './constants.mjs';
 
 // why: derive unique flags from SUBCOMMAND_FLAGS — single source of truth, no drift
 const ALL_FLAGS = [...new Set(Object.values(SUBCOMMAND_FLAGS).flat())].map((f) => `--${f}`);
@@ -27,7 +28,7 @@ _pagehaul() {
   # Complete flag values
   case "\${prev}" in
     --tier)     COMPREPLY=( $(compgen -W "ultralight light balanced heavy auto" -- "\${cur}") ); return 0 ;;
-    --format)   COMPREPLY=( $(compgen -W "markdown html json" -- "\${cur}") ); return 0 ;;
+    --format)   COMPREPLY=( $(compgen -W "${VALID_FORMATS.join(' ')}" -- "\${cur}") ); return 0 ;;
     --browser)  COMPREPLY=( $(compgen -W "auto chromium chrome firefox edge" -- "\${cur}") ); return 0 ;;
     --wait-until) COMPREPLY=( $(compgen -W "domcontentloaded load networkidle" -- "\${cur}") ); return 0 ;;
   esac
@@ -58,7 +59,7 @@ _pagehaul() {
 
   case "\${prev}" in
     --tier)     compadd ultralight light balanced heavy auto ;;
-    --format)   compadd markdown html json ;;
+    --format)   compadd ${VALID_FORMATS.join(' ')} ;;
     --browser)  compadd auto chromium chrome firefox edge ;;
     --wait-until) compadd domcontentloaded load networkidle ;;
     --*)        ;;
@@ -83,7 +84,7 @@ complete -c pagehaul -n "__fish_use_subcommand" ${subList}
 
 # Flag values (subcommand-scoped)
 complete -c pagehaul -n "__fish_seen_subcommand_from scrape crawl extract" -l tier -a "ultralight light balanced heavy auto" -d "Scraping tier"
-complete -c pagehaul -n "__fish_seen_subcommand_from scrape crawl extract" -l format -a "markdown html json" -d "Output format"
+complete -c pagehaul -n "__fish_seen_subcommand_from scrape crawl extract" -l format -a "${VALID_FORMATS.join(' ')}" -d "Output format"
 complete -c pagehaul -n "__fish_seen_subcommand_from scrape crawl extract" -l browser -a "auto chromium chrome firefox edge" -d "Browser engine"
 complete -c pagehaul -n "__fish_seen_subcommand_from scrape crawl extract" -l wait-until -a "domcontentloaded load networkidle" -d "Page load strategy"
 

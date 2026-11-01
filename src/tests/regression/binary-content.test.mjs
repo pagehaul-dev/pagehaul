@@ -13,7 +13,8 @@ import { mockLib } from '../helpers/module-mock.mjs';
 // the real function while every other importer got the mock's stubs. Same fix as
 // integration-scrape.test.mjs: read them explicitly, then hand the real ones to
 // the override so the mock is not a downgrade for the rest of the process.
-const { validatePath, stripUrlCredentials, redactUrlsInText } = await import('../../lib/ssrf.mjs');
+const { validatePath, stripUrlCredentials, redactUrlsInText, resolveAndPin } =
+  await import('../../lib/ssrf.mjs');
 
 // SSRF mock: allow mock server URLs (127.0.0.1) through validation.
 if (hasMockModule) {
@@ -21,6 +22,7 @@ if (hasMockModule) {
     validateUrl: async () => true,
     validateFinalUrl: async () => true,
     validateRedirectUrl: async () => true,
+    resolveAndPin: async () => ({ ok: true, pin: null }),
     redactUrl: (url) => String(url),
     validatePath,
     // format.mjs imports these two; un-overridden they stub to undefined and
@@ -47,19 +49,27 @@ describe('C1 regression: Binary content detection (FL-24)', () => {
   it('throws UNSUPPORTED_CONTENT_TYPE on binary content, not FETCH_FAILED', async () => {
     if (!hasMockModule) return;
     // ponytail: test fetch layer directly — scrapeUrl adds SSRF which blocks localhost
-    const { fetchUltraLight } = await import('../../lib/fetch.mjs');
-    await assert.rejects(
-      () => fetchUltraLight(`${mock.url}/image`),
-      (err) => {
-        assert.equal(
-          err.code,
-          'UNSUPPORTED_CONTENT_TYPE',
-          'should throw UNSUPPORTED_CONTENT_TYPE, not FETCH_FAILED',
-        );
-        assert.match(err.message, /^Unsupported content-type: image\/png/);
-        assert.match(err.fullMessage, /Suggestion: Pagehaul is an HTML scraper/);
-        return true;
-      },
-    );
+    // fetchRaw uses a different body-reading path (streaming reader, no assertNotBinary)
+    // per design for metadata fetches (robots/sitemap), so it's excluded from this family test.
+    const { fetchUltraLight, fetchLight } = await import('../../lib/fetch.mjs');
+    const impls = [
+      { name: 'fetchUltraLight', fn: fetchUltraLight },
+      { name: 'fetchLight', fn: fetchLight },
+    ];
+    for (const { name, fn } of impls) {
+      await assert.rejects(
+        () => fn(`${mock.url}/image`),
+        (err) => {
+          assert.equal(
+            err.code,
+            'UNSUPPORTED_CONTENT_TYPE',
+            `${name} should throw UNSUPPORTED_CONTENT_TYPE, not FETCH_FAILED`,
+          );
+          assert.match(err.message, /^Unsupported content-type: image\/png/);
+          assert.match(err.fullMessage, /Suggestion: Pagehaul is an HTML scraper/);
+          return true;
+        },
+      );
+    }
   });
 });

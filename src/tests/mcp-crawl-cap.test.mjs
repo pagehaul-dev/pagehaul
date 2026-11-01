@@ -150,9 +150,10 @@ describe('the handler keeps its own accumulation cap', () => {
   it('accumulates totalBytes from the stripped payload, not the full page', () => {
     // The byte cap is only meaningful if it measures what actually ships. Accumulating
     // the pre-strip size would make the cap fire ~10x early on html-heavy pages.
+    // M1 bidi stripping was added between delete and totalBytes — allow more slack.
     assert.match(
       MCP_SRC,
-      /delete stripped\.html;[\s\S]{0,200}?totalBytes \+= json\.length;/,
+      /delete stripped\.html;[\s\S]{0,500}?totalBytes \+= json\.length;/,
       'totalBytes must be measured from the stripped JSON — the html field is deleted to ' +
         'save memory, so charging it to the cap makes the 10MB limit fire on far less data',
     );

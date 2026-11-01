@@ -12,6 +12,7 @@ import { attemptCaptchaSolve } from './captcha-solver.mjs';
 import { handleCloudflareChallenge } from './turnstile.mjs';
 import { PagehaulError, CONTENT_BLOCKED } from './errors.mjs';
 import { redactUrl, redactUrlsInText } from './ssrf.mjs';
+import { isBrowserTier } from './constants.mjs';
 
 /**
  * Challenge detection result with recovery metadata.
@@ -363,8 +364,8 @@ export async function checkAndRecoverChallenge({ html, tier, url, page, options 
   const { log = () => {} } = options;
 
   // Only attempt recovery on browser tiers (need Playwright page)
-  const isBrowserTier = tier === 'balanced' || tier === 'heavy';
-  if (!isBrowserTier || !page) {
+  const isBrowserTierLocal = isBrowserTier(tier);
+  if (!isBrowserTierLocal || !page) {
     return {
       recovered: false,
       shouldEscalate: true,

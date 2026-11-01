@@ -7,6 +7,18 @@ export const TIER_ORDER = ['ultralight', 'light', 'balanced', 'heavy'];
 export const VALID_TIERS = [...TIER_ORDER, 'auto'];
 export const VALID_FORMATS = ['markdown', 'html', 'json', 'citation', 'jsonl'];
 
+export const BROWSER_TIER_START_IDX = TIER_ORDER.indexOf('balanced'); // 2 — index-domain boundary (crawl counts in indices)
+
+/**
+ * Check if a tier is a browser tier (balanced or heavy).
+ * @param {string|number} tier - Tier name or index (0=ultralight, 1=light, 2=balanced, 3=heavy)
+ * @returns {boolean} True if browser tier
+ */
+export function isBrowserTier(tier) {
+  if (typeof tier === 'number') return tier >= 2;
+  return tier === 'balanced' || tier === 'heavy';
+}
+
 // why: browser launch timeout — bounds engine.launch() so a hung/broken binary
 // (e.g. wrong executable passed to Firefox) can't stall a scrape for minutes.
 // Matches patchright's default 30s; explicit so fallback engine iteration is bounded.

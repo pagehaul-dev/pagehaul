@@ -3,28 +3,32 @@ import { describe, it, mock, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 
 // why: mock module pattern — Node 22+ experimental-test-module-mocks
-// Mock browser.mjs AND browser-lifecycle.mjs before importing browser-pool.mjs.
+// Mock browser-launch.mjs (which browser-pool.mjs imports directly for _buildBrowserEngines),
+// browser-lifecycle.mjs, and browser-admission.mjs before importing browser-pool.mjs.
 // Mocks are captured at module import time — do NOT recreate in beforeEach.
-// browser-pool.mjs imports forceKillChromium from './browser-lifecycle.mjs' (line 8)
-// so we must mock it before the first import.
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 import { mockLib } from './helpers/module-mock.mjs';
-let _mockLaunchCount = 0;
-const _mockBrowser = {
-  close: mock.fn(() => Promise.resolve()),
-  on: mock.fn(),
-  // why: factory function — each call returns a fresh object, so each context's
-  // close() is its own mock and the per-context close counts are separable.
-  newContext: mock.fn(() => Promise.resolve({ close: mock.fn(() => Promise.resolve()) })),
-};
 
+let _mockLaunchCount = 0;
+let _mockBrowser;
 let createBrowserPool, closeBrowserPool, POOL_CONTEXT_TIMEOUT_MS, _POOL_CLOSE_TIMEOUT_MS;
 let forceKillChromiumSpy;
+
+// Factory to create a fresh mock browser for each test run
+function createMockBrowser() {
+  return {
+    close: mock.fn(() => Promise.resolve()),
+    on: mock.fn(),
+    newContext: mock.fn(() => Promise.resolve({ close: mock.fn(() => Promise.resolve()) })),
+  };
+}
+
 if (hasMockModule) {
-  await mockLib('browser.mjs', {
-    getAbortSignal: () => ({ aborted: false }),
-    _getEffectiveBaseFlags: () => [],
-    _buildBrowserEngines: () => ({
+  // Reset mock browser for each test file run
+  _mockBrowser = createMockBrowser();
+
+  await mockLib('browser-launch.mjs', {
+    buildBrowserEngines: async () => ({
       engines: [
         {
           name: 'mock-chromium',
@@ -36,9 +40,19 @@ if (hasMockModule) {
       ],
       isFirefox: false,
     }),
+    _getEffectiveBaseFlags: () => [],
+    CHROMIUM_COMMON_FLAGS: [],
+    CHROMIUM_BALANCED_EXTRA: [],
+    BALANCED_BLOCK_PATTERNS: [],
+    HEAVY_BLOCK_PATTERNS: [],
+    WEBRTC_FLAGS: ['--disable-webrtc'],
+    DEFAULT_VIEWPORT: { width: 1280, height: 720 },
+  });
+
+  await mockLib('browser-admission.mjs', {
+    getAbortSignal: () => ({ aborted: false }),
     _trackBrowser: () => {},
     _untrackBrowser: () => {},
-    CHROMIUM_COMMON_FLAGS: [],
   });
 
   await mockLib('browser-lifecycle.mjs', {
@@ -149,15 +163,19 @@ describe('browser-pool', () => {
       try {
         const pool = await createBrowserPool();
         const ctx = await pool.borrow();
+        // Replace ctx.close with a test-context mock so callCount works with fake timers
+        const closeMock = t.mock.fn(ctx.close);
+        ctx.close = closeMock;
+
         assert.equal(
-          ctx.close.mock.callCount(),
+          closeMock.mock.callCount(),
           0,
           'borrow must not close the context it just handed out',
         );
         t.mock.timers.tick(POOL_CONTEXT_TIMEOUT_MS);
         await Promise.resolve();
         assert.equal(
-          ctx.close.mock.callCount(),
+          closeMock.mock.callCount(),
           1,
           `a context nobody returned must be closed after ${POOL_CONTEXT_TIMEOUT_MS}ms`,
         );
@@ -174,13 +192,17 @@ describe('browser-pool', () => {
       try {
         const pool = await createBrowserPool();
         const ctx = await pool.borrow();
+        // Replace ctx.close with a test-context mock
+        const closeMock = t.mock.fn(ctx.close);
+        ctx.close = closeMock;
+
         await pool.return(ctx);
-        const afterReturn = ctx.close.mock.callCount();
+        const afterReturn = closeMock.mock.callCount();
         assert.equal(afterReturn, 1, 'return must close the context exactly once');
         t.mock.timers.tick(POOL_CONTEXT_TIMEOUT_MS * 2);
         await Promise.resolve();
         assert.equal(
-          ctx.close.mock.callCount(),
+          closeMock.mock.callCount(),
           afterReturn,
           'a returned context must not be closed again by the timer',
         );
@@ -197,25 +219,31 @@ describe('browser-pool', () => {
     // a shared handle actually creates is the reverse: return() clears whatever is
     // current, disarming a context that is still in use and orphaning the one that
     // was just handed back. Only the first-borrow ordering can see that.
-    it('returning one context does not disarm another’s timer', async (t) => {
+    it("returning one context does not disarm another's timer", async (t) => {
       if (!hasMockModule) return;
       t.mock.timers.enable({ apis: ['setTimeout'] });
       try {
         const pool = await createBrowserPool();
         const first = await pool.borrow();
         const second = await pool.borrow();
+        // Replace close methods with test-context mocks
+        const firstCloseMock = t.mock.fn(first.close);
+        first.close = firstCloseMock;
+        const secondCloseMock = t.mock.fn(second.close);
+        second.close = secondCloseMock;
+
         await pool.return(first);
         t.mock.timers.tick(POOL_CONTEXT_TIMEOUT_MS);
         await Promise.resolve();
         assert.equal(
-          first.close.mock.callCount(),
+          firstCloseMock.mock.callCount(),
           1,
           'the returned context was closed by return(), and only by return()',
         );
         assert.equal(
-          second.close.mock.callCount(),
+          secondCloseMock.mock.callCount(),
           1,
-          'returning the first context must not disarm the second context’s timer',
+          "returning the first context must not disarm the second context's timer",
         );
         await pool.return(second);
         await closeBrowserPool();

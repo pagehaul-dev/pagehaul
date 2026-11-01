@@ -75,9 +75,8 @@ async function main() {
     // console.error print "Error: <message>", and a transport error's message
     // embeds the request URL, query string and userinfo included. The
     // source-scan pin missed both lines because it matches `, ident.message)`
-    // and neither passed `.message`. formatCliError's own docblock already
-    // claimed "scrape.mjs fatal" as one of its 4 call sites — that claim was
-    // false until now.
+    // and neither passed `.message`. formatCliError's own docblock lists
+    // "scrape.mjs fatal" as one of its 4 call sites — now true (FL-26).
     console.error('[fatal] unhandled rejection:', formatCliError(err));
     process.exitCode = 1;
   });

@@ -198,7 +198,7 @@ export const TLS_PROFILES = {
 export const TLS_PROFILE_KEYS = Object.keys(TLS_PROFILES);
 
 /** Default profile when none specified — Chrome 131 (widely supported, modern). */
-export const DEFAULT_TLS_PROFILE = 'chrome131';
+const DEFAULT_TLS_PROFILE = 'chrome131';
 
 /**
  * Get a TLS profile by key with fallback to default.
@@ -271,11 +271,3 @@ export function getRandomTlsProfile(families) {
   const key = keys[Math.floor(Math.random() * keys.length)];
   return TLS_PROFILES[key];
 }
-
-// Re-export transport utilities from transport.mjs for backward compatibility
-export {
-  getTransport,
-  getBestTransport,
-  hasNativeTlsFingerprint,
-  _adaptRawResponse,
-} from './transport.mjs';

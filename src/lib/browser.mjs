@@ -62,12 +62,7 @@ export {
 } from './browser-launch.mjs';
 
 // Extraction
-export {
-  setupSsrfRoute as _setupSsrfRoute,
-  captureScreenshot as _captureScreenshot,
-  cleanupServiceWorkers as _cleanupServiceWorkers,
-  extractFromContext,
-} from './browser-extract.mjs';
+export { setupSsrfRoute as _setupSsrfRoute, extractFromContext } from './browser-extract.mjs';
 
 // Runner (orchestration)
 export { launchScrape, _wrapBrowserError } from './browser-runner.mjs';

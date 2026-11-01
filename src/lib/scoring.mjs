@@ -4,6 +4,12 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir, realpath } from 'node:fs/promises';
 import { resolve, dirname, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import {
+  PagehaulError,
+  SCORING_METHOD_UNKNOWN,
+  INVALID_SITE_ID,
+  PATH_TRAVERSAL,
+} from './errors.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const GOLDEN_DIR = resolve(__dirname, '../../benchmark/golden');
@@ -179,7 +185,7 @@ function scoreContentRecall(actual, expected, method = 'jaccard', recallThreshol
       score = levenshtein(actual, expected);
       break;
     default:
-      throw new Error(`Unknown scoring method: ${method}`);
+      throw new PagehaulError(SCORING_METHOD_UNKNOWN, `Unknown scoring method: ${method}`);
   }
 
   return {
@@ -217,21 +223,24 @@ function computeHash(text) {
 
 async function getGoldenPath(siteId, tier) {
   if (!SITE_ID_PATTERN.test(siteId) || !TIER_PATTERN.test(tier)) {
-    throw new Error('Invalid siteId or tier: only alphanumeric, hyphen, underscore allowed');
+    throw new PagehaulError(
+      INVALID_SITE_ID,
+      'Invalid siteId or tier: only alphanumeric, hyphen, underscore allowed',
+    );
   }
   const path = resolve(GOLDEN_DIR, `${siteId}-${tier}.golden.json`);
   try {
     const realGoldenDir = await realpath(GOLDEN_DIR);
     const realPath = await realpath(path);
     if (!realPath.startsWith(realGoldenDir + sep)) {
-      throw new Error('Path traversal attempt detected');
+      throw new PagehaulError(PATH_TRAVERSAL, 'Path traversal attempt detected');
     }
   } catch (err) {
     if (err.code !== 'ENOENT') throw err;
     // If path doesn't exist yet, verify the resolved path is still within GOLDEN_DIR
     const realGoldenDir = await realpath(GOLDEN_DIR);
     if (!path.startsWith(realGoldenDir + sep)) {
-      const error = new Error('Path traversal attempt detected');
+      const error = new PagehaulError(PATH_TRAVERSAL, 'Path traversal attempt detected');
       error.cause = err;
       throw error;
     }

@@ -95,6 +95,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const SERVE_MJS = join(__dirname, '..', 'serve.mjs');
 let fixture;
 let target;
+let targetSlow;
 let serveProc;
 let base;
 
@@ -127,19 +128,31 @@ before(async () => {
   // non-hermetic, and `.invalid` costs a full ~14s DNS timeout PER REQUEST on the valid
   // path — five formats meant an 84s pin. Loopback needs SSRF bypass, which itself
   // requires NODE_ENV=test (both env vars, not either one).
-  fixture = createServer((_req, res) => {
-    res.writeHead(200, { 'content-type': 'text/html' });
-    // why so much filler: `quality.mjs` scores a page against MIN_VALID_HTML_LENGTH (500).
-    // A thin fixture scores 0 at every tier, `auto` gives up with TIER_EXCEEDED, and the
-    // pin then reports a 500 that reads exactly like the bug it hunts. Same trap that
-    // cost Task 15 a false-positive "product defect". ~4KB is comfortably over the floor.
-    const prose = 'The quick brown fox jumps over the lazy dog near the riverbank. '.repeat(60);
-    res.end(
-      `<html><head><title>watch format fixture</title></head><body><p>${prose}</p></body></html>`,
-    );
+  fixture = createServer((req, res) => {
+    // Support ?delay=ms for concurrency tests that need slow responses
+    const url = new URL(req.url, 'http://localhost');
+    const delay = parseInt(url.searchParams.get('delay') || '0', 10);
+    const respond = () => {
+      res.writeHead(200, { 'content-type': 'text/html' });
+      // why so much filler: `quality.mjs` scores a page against MIN_VALID_HTML_LENGTH (500).
+      // A thin fixture scores 0 at every tier, `auto` gives up with TIER_EXCEEDED, and the
+      // pin then reports a 500 that reads exactly like the bug it hunts. Same trap that
+      // cost Task 15 a false-positive "product defect". ~4KB is comfortably over the floor.
+      const prose = 'The quick brown fox jumps over the lazy dog near the riverbank. '.repeat(60);
+      res.end(
+        `<html><head><title>watch format fixture</title></head><body><p>${prose}</p></body></html>`,
+      );
+    };
+    if (delay > 0) {
+      setTimeout(respond, delay);
+    } else {
+      respond();
+    }
   });
-  await new Promise((r) => fixture.listen(0, '127.0.0.1', r));
-  target = `http://127.0.0.1:${fixture.address().port}/`;
+  // Use fixed port 18599 so the CASES can reference it consistently
+  await new Promise((r) => fixture.listen(18599, '127.0.0.1', r));
+  target = `http://127.0.0.1:18599/`;
+  targetSlow = `http://127.0.0.1:18599/?delay=2000`; // 2s delay for concurrency tests
 
   const port = 18_500 + Math.floor(Math.random() * 1_000);
   base = `http://127.0.0.1:${port}`;
@@ -152,6 +165,10 @@ before(async () => {
       NODE_ENV: 'test',
       // No rate limiting: this suite makes several requests from one IP.
       PAGEHAUL_RATE_MAX: '1000',
+      // Disable domain rate limiter so concurrency tests can exercise semaphore.
+      PAGEHAUL_DISABLE_DOMAIN_RATE: '1',
+      // Disable cache so concurrency tests exercise the semaphore properly.
+      PAGEHAUL_CACHE_DISABLE: '1',
     },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
@@ -223,9 +240,9 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
       name: 'serve-handlers/handleScrape concurrency limit',
       type: 'http',
       // Sends >RATE_MAX concurrent /scrape requests; the (RATE_MAX+1)th gets 429
-      makeReq: async (baseUrl) => {
+      makeReq: async (baseUrl, targetUrl) => {
         const promises = Array.from({ length: 35 }, () =>
-          fetch(`${baseUrl}/scrape?url=http://127.0.0.1:18599/`).then((r) => r.json()),
+          fetch(`${baseUrl}/scrape?url=${encodeURIComponent(targetUrl)}`).then((r) => r.json()),
         );
         const results = await Promise.all(promises);
         // At least one should be the concurrency limit error
@@ -233,33 +250,97 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
         return limited;
       },
       expectCode: 'CONCURRENCY_LIMIT',
+      useSlowTarget: true,
     },
     {
       name: 'serve-handlers/handleExtract concurrency limit',
       type: 'http',
       // handleExtract has its own semaphore; same pattern
-      makeReq: async (baseUrl) => {
+      makeReq: async (baseUrl, targetUrl) => {
         const promises = Array.from({ length: 35 }, () =>
-          fetch(`${baseUrl}/extract?url=http://127.0.0.1:18599/&spec={}`).then((r) => r.json()),
+          fetch(
+            `${baseUrl}/extract?url=${encodeURIComponent(targetUrl)}&extract=title=h1|text`,
+          ).then((r) => r.json()),
         );
         const results = await Promise.all(promises);
         const limited = results.find((r) => r.code === 'CONCURRENCY_LIMIT');
         return limited;
       },
       expectCode: 'CONCURRENCY_LIMIT',
+      useSlowTarget: true,
     },
     {
       name: 'serve-handlers/handleCrawl concurrency limit',
       type: 'http',
-      makeReq: async (baseUrl) => {
-        const promises = Array.from({ length: 35 }, () =>
-          fetch(`${baseUrl}/crawl?url=http://127.0.0.1:18599/`).then((r) => r.json()),
-        );
+      makeReq: async (baseUrl, targetUrl) => {
+        const promises = Array.from({ length: 35 }, async () => {
+          const res = await fetch(`${baseUrl}/crawl?url=${encodeURIComponent(targetUrl)}`);
+          const text = await res.text();
+          // Concurrency limit returns JSON; successful crawls return NDJSON.
+          // Try JSON first, then check text for CONCURRENCY_LIMIT.
+          try {
+            return JSON.parse(text);
+          } catch {
+            // NDJSON or other - check if it contains the error code
+            if (text.includes('CONCURRENCY_LIMIT')) {
+              return { code: 'CONCURRENCY_LIMIT' };
+            }
+            return null;
+          }
+        });
         const results = await Promise.all(promises);
-        const limited = results.find((r) => r.code === 'CONCURRENCY_LIMIT');
+        const limited = results.find((r) => r && r.code === 'CONCURRENCY_LIMIT');
         return limited;
       },
       expectCode: 'CONCURRENCY_LIMIT',
+      // Use 15s delay so semaphore timeout (30s) is exceeded for queued requests
+      // With 3 concurrent slots: batch 1-3 (0s), 4-6 (15s), 7-9 (30s) -> 7-9 timeout at 30s
+      // 35 requests = 12 batches, batches 4+ exceed 30s queue wait
+      customTarget: 'http://127.0.0.1:18599/?delay=15000',
+    },
+    {
+      name: 'serve-handlers/crawl NDJSON TIMEOUT_ERROR emission (per-page timeout)',
+      type: 'http',
+      // Crawl retries failed pages; when all pages fail, it throws TIER_EXCEEDED
+      // (wrapping the inner tier errors). The stream receives the final error.
+      // Per-page timeout causes all HTTP tiers to fail → TIER_EXCEEDED.
+      // Use tier=light to avoid slow browser launches — HTTP tiers fail fast.
+      makeReq: async (baseUrl, targetUrl) => {
+        // Use a very short timeout to trigger per-page TIMEOUT_ERROR on HTTP tiers
+        const res = await fetch(
+          `${baseUrl}/crawl?url=${encodeURIComponent(targetUrl)}&timeout=1&tier=light`,
+        );
+        const text = await res.text();
+        // Parse NDJSON - the final error should be in the stream
+        const lines = text.trim().split('\n');
+        const errorLine = lines.find((l) => l.includes('$error'));
+        if (!errorLine) return { code: 'NO_ERROR_FOUND' };
+        const parsed = JSON.parse(errorLine).$error;
+        const match = parsed.match(/^\[([A-Z_]+)\]/);
+        return match ? { code: match[1] } : { code: 'NO_CODE_IN_ERROR' };
+      },
+      expectCode: 'TIER_EXCEEDED',
+      customTarget: 'http://127.0.0.1:18599/?delay=2000',
+    },
+    {
+      name: 'serve-handlers/crawl NDJSON FETCH_FAILED emission (fetch failure)',
+      type: 'http',
+      // Crawl retries failed pages; when all pages fail, it throws TIER_EXCEEDED
+      // (wrapping the inner tier errors). The stream receives the final error.
+      // Connection refused causes FETCH_FAILED on all tiers → TIER_EXCEEDED.
+      makeReq: async (baseUrl, targetUrl) => {
+        // Use a connection-refused URL (public IP, closed port) to trigger FETCH_FAILED
+        const res = await fetch(`${baseUrl}/crawl?url=http://1.2.3.4:9/`);
+        const text = await res.text();
+        // Parse NDJSON - the final error should be in the stream
+        const lines = text.trim().split('\n');
+        const errorLine = lines.find((l) => l.includes('$error'));
+        if (!errorLine) return { code: 'NO_ERROR_FOUND' };
+        const parsed = JSON.parse(errorLine).$error;
+        const match = parsed.match(/^\[([A-Z_]+)\]/);
+        return match ? { code: match[1] } : { code: 'NO_CODE_IN_ERROR' };
+      },
+      expectCode: 'TIER_EXCEEDED',
     },
     {
       name: 'mcp _withTimeout throws SCRAPE_TIMEOUT PagehaulError',
@@ -280,21 +361,28 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
       name: 'crawl seed URL DNS failure converts to SSRF_BLOCKED',
       type: 'import',
       makeReq: async () => {
-        const { crawl } = await import('../lib/crawl.mjs');
-        // Seed URL that passes protocol check but fails DNS — crawl intentionally
-        // converts DNS_LOOKUP_FAILED to SSRF_BLOCKED for the seed URL.
-        const gen = crawl('http://this-domain-does-not-exist-12345.invalid', {
-          maxPages: 1,
-          maxDepth: 0,
-          timeout: 1000,
-        });
+        // Must run without PAGEHAUL_SSRF_BYPASS to test DNS validation
+        const wasBypass = process.env.PAGEHAUL_SSRF_BYPASS;
+        delete process.env.PAGEHAUL_SSRF_BYPASS;
         try {
-          for await (const __ of gen) {
-            // should not yield
+          const { crawl } = await import('../lib/crawl.mjs');
+          // Seed URL that passes protocol check but fails DNS — crawl intentionally
+          // converts DNS_LOOKUP_FAILED to SSRF_BLOCKED for the seed URL.
+          const gen = crawl('http://this-domain-does-not-exist-12345.invalid', {
+            maxPages: 1,
+            maxDepth: 0,
+            timeout: 1000,
+          });
+          try {
+            for await (const __ of gen) {
+              // should not yield
+            }
+            return { code: 'NO_ERROR_THROWN' };
+          } catch (err) {
+            return err;
           }
-          return { code: 'NO_ERROR_THROWN' };
-        } catch (err) {
-          return err;
+        } finally {
+          if (wasBypass) process.env.PAGEHAUL_SSRF_BYPASS = wasBypass;
         }
       },
       expectCode: 'SSRF_BLOCKED',
@@ -322,18 +410,19 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
     },
   ];
 
-  // We need a test server for the HTTP cases. Reuse the fixture from above.
-  // The fixture server runs on port 18599 (see before block).
-  // But the before block uses a random port. Let's create a dedicated one.
-
-  // For now, skip the HTTP cases in this test file and test them in integration tests.
-  // Focus on the MCP and import cases which are fast and hermetic.
-  for (const c of CASES.filter((x) => x.type !== 'http')) {
+  // All cases (HTTP, MCP, import) run here. HTTP cases use the serve.mjs child process
+  // and the fixture server on port 18599. Concurrency tests use targetSlow with 2s delay.
+  // Some cases use customTarget to override the URL.
+  for (const c of CASES) {
     it(c.name, async () => {
-      const result = await c.makeReq();
+      const targetUrl = c.customTarget || (c.useSlowTarget ? targetSlow : target);
+      const result = await c.makeReq(base, targetUrl);
       assert.ok(result, `no error returned for ${c.name}`);
       assert.equal(result.code, c.expectCode, `expected ${c.expectCode}, got ${result.code}`);
-      assert.ok(result instanceof Error, `expected PagehaulError, got ${typeof result}`);
+      // HTTP cases return parsed error objects, MCP/import return Error instances
+      if (c.type !== 'http') {
+        assert.ok(result instanceof Error, `expected PagehaulError, got ${typeof result}`);
+      }
     });
   }
 

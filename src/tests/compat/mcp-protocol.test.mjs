@@ -118,17 +118,21 @@ describe('MCP Protocol Compat', () => {
 
   // --- Field truncation ---
 
-  it('title truncated to 500 chars', () => {
+  it('title truncated to 500 chars + marker', () => {
     const longTitle = 'x'.repeat(600);
     const json = JSON.stringify({ title: longTitle, description: 'ok' });
     const result = JSON.parse(_truncateJsonFields(json));
-    assert.equal(result.title.length, 500);
+    // Title content (500) + truncation marker '…[TRUNCATED]' (12) = 512
+    assert.equal(result.title.length, 512);
+    assert.ok(result.title.endsWith('…[TRUNCATED]'));
   });
 
-  it('description truncated to 1000 chars', () => {
+  it('description truncated to 1000 chars + marker', () => {
     const longDesc = 'y'.repeat(1200);
     const json = JSON.stringify({ title: 'ok', description: longDesc });
     const result = JSON.parse(_truncateJsonFields(json));
-    assert.equal(result.description.length, 1000);
+    // Description content (1000) + truncation marker '…[TRUNCATED]' (12) = 1012
+    assert.equal(result.description.length, 1012);
+    assert.ok(result.description.endsWith('…[TRUNCATED]'));
   });
 });

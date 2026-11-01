@@ -217,21 +217,23 @@ describe('speculative race: gate pins', () => {
   });
 });
 
-// Timer cleanup pin: Promise.all must not hang if light resolves null before timer fires
+// Timer cleanup pin: Promise.all must not hang if light resolves before timer fires
 // CRITICAL-4: lightPromise.then clears timer AND resolves balancedPromise
 // Without the double-resolve guard, Promise.all hangs forever
+// FL-14: resolves with the light result (HTML if won, null if lost) so a fast
+// light win pays no launch floor — the race settles immediately.
 describe('speculative race: timer cleanup (CRITICAL-4)', () => {
-  it('balancedPromise resolves even if light resolves null before timer fires', async () => {
+  it('balancedPromise resolves with light result when light finishes before timer', async () => {
     // The timer callback is the ONLY resolver of balancedPromise. If light
-    // resolves null first, lightPromise.then must BOTH clearTimeout and
-    // resolve(null) — clearTimeout alone leaves Promise.all awaiting forever.
+    // finishes first, lightPromise.then must BOTH clearTimeout and
+    // resolve (with the light result) — clearTimeout alone leaves Promise.all awaiting forever.
     const src = _raceSrc();
     const clearIdx = src.indexOf('clearTimeout(timer)');
-    const resolveIdx = src.indexOf('resolve(null)', clearIdx);
-    assert.ok(clearIdx > -1, 'timer is never cleared on the light-wins path');
+    const resolveIdx = src.indexOf('resolve(r)', clearIdx);
+    assert.ok(clearIdx > -1, 'timer is never cleared on the light-finishes-first path');
     assert.ok(
       resolveIdx > clearIdx,
-      'lightPromise.then must resolve(null) after clearTimeout — otherwise Promise.all hangs forever',
+      'lightPromise.then must resolve(r) after clearTimeout — otherwise Promise.all hangs forever',
     );
   });
 });

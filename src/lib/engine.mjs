@@ -484,7 +484,9 @@ async function _raceWithBalanced(url, options, lightFetchFn, log, tierStart, max
         // Promise.all awaited forever below (Node exits 0, empty output).
         // Double-resolve is a no-op per Promise spec, so this cannot conflict
         // with a concurrently firing timer callback.
-        resolve(null);
+        // FL-14: resolve with the light result (HTML if won, null if lost) so
+        // a fast light win pays no launch floor — the race settles immediately.
+        resolve(r);
       }
     });
   });
