@@ -218,7 +218,7 @@ export function assessContentQuality(html) {
  * @param {string} html - Raw HTML to check
  * @returns {{ detected: boolean, reason?: string, unclosedRatio?: number }}
  */
-export function detectMalformedHTML(html) {
+function detectMalformedHTML(html) {
   const lower = html.toLowerCase();
   // Quick structural checks
   const hasDoctype = lower.includes('<!doctype');

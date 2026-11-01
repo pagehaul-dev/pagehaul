@@ -51,28 +51,25 @@ export async function setupSsrfRoute(context) {
     return route.continue();
   });
 
-  // why: no-op handler = tunnel blocked (connectToServer never called);
-  // Context-level routeWebSocket blocks WebSockets on current and ALL future pages.
-  // context.on('page') is redundant but kept for defense-in-depth; CDP path in cdp.mjs
-  // calls setupSsrfRoute on pre-existing contexts (FL-03)
+  // why: context-level routeWebSocket blocks WebSockets on current and ALL future pages.
+  // This covers pre-existing CDP pages that context.on('page') would miss (FL-03)
   // routeWebSocket may not be available in all Playwright/Patchright versions — guard defensively
   // routeWebSocket returns a Promise; await to catch rejections (e.g., "this.doExposeBinding is not a function")
   if (typeof context.routeWebSocket === 'function') {
     try {
-      await context.routeWebSocket('**', () => {});
+      await context.routeWebSocket('**', (route) => {
+        const wsUrl = route.request().url;
+        // Block non-ws/wss WebSocket schemes. The no-op handler blocks all by
+        // not calling connectToServer. For ws:// and wss://, we still don't
+        // call connectToServer — effectively blocking all WebSocket tunnels.
+        if (!wsUrl.startsWith('ws://') && !wsUrl.startsWith('wss://')) {
+          return route.abort('blockedbyclient');
+        }
+      });
     } catch {
       // routeWebSocket not supported in this version — continue without WebSocket blocking
     }
   }
-  context.on('page', async (newPage) => {
-    if (typeof newPage.routeWebSocket === 'function') {
-      try {
-        await newPage.routeWebSocket('**', () => {});
-      } catch {
-        // routeWebSocket not supported in this version
-      }
-    }
-  });
 }
 
 /**
@@ -180,6 +177,8 @@ export async function extractFromContext(context, url, opts = {}) {
     signal,
     tier,
   } = opts;
+  // DEBUG
+  console.error('[DEBUG] extractFromContext received timeout:', timeout);
   // null-coalesce, NOT destructure default — config.mjs defaults waitUntil to null
   const waitUntil = opts.waitUntil ?? 'domcontentloaded';
 
@@ -227,6 +226,14 @@ export async function extractFromContext(context, url, opts = {}) {
       }
       await page.goto(url, { waitUntil, timeout });
     } catch (err) {
+      // If the error is a timeout/abort, don't recover partial content — re-throw
+      // so the tier escalation logic can handle it properly.
+      const isTimeout =
+        err?.name === 'TimeoutError' || err?.name === 'AbortError' || /timeout/i.test(err?.message);
+      if (isTimeout) {
+        throw err;
+      }
+      // For other errors (e.g., network errors), attempt to recover partial content
       const content = await Promise.race([
         page.content(),
         new Promise((_, reject) =>

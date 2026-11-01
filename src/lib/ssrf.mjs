@@ -163,21 +163,45 @@ function dnsCacheGet(hostname) {
 }
 
 /**
+ * Two-pass DNS cache eviction:
+ * 1. Evict EXPIRED records first (both live and failed) — re-resolution is what dnsCacheGet would do anyway
+ * 2. Evict oldest LIVE record (addresses.length > 0) — never a fresh blocked/failed record (GAP-9)
+ * 3. If every record is fresh blocked/failed, evict nothing — the rebinding guard wins over the cap
+ * @returns {boolean} True if an entry was evicted
+ */
+function _evictDnsEntry() {
+  const now = Date.now();
+  // Pass 1: evict expired records (both live and failed)
+  for (const [key, val] of DNS_CACHE) {
+    const ttl = val.failed ? DNS_FAIL_TTL : DNS_CACHE_TTL;
+    if (now - val.timestamp > ttl) {
+      DNS_CACHE.delete(key);
+      return true;
+    }
+  }
+  // Pass 2: evict oldest LIVE record (never a blocked/failed one — GAP-9)
+  for (const [key, val] of DNS_CACHE) {
+    if (val.addresses.length > 0) {
+      DNS_CACHE.delete(key);
+      return true;
+    }
+  }
+  // Every record is fresh blocked/failed — evict nothing; GAP-9 wins over the cap
+  return false;
+}
+
+/**
  * Cache DNS result for a hostname.
  * @param {string} hostname
  * @param {string[]} addresses - Resolved addresses (empty = failure)
  */
 function dnsCacheSet(hostname, addresses) {
   if (DNS_CACHE.has(hostname)) DNS_CACHE.delete(hostname);
-  // SEC-AUDIT: don't evict blocked entries — they're security-critical (GAP-9)
-  if (addresses.length > 0 && DNS_CACHE.size >= DNS_CACHE_MAX) {
-    for (const [key, val] of DNS_CACHE) {
-      if (val.addresses.length > 0) {
-        DNS_CACHE.delete(key);
-        break;
-      }
-    }
-  }
+  // SEC-AUDIT: evict on EVERY insert at the cap, so a blocked-heavy workload cannot grow the map
+  // The GAP-9 guard holds in BOTH passes — a fresh blocked/failed record is never evicted.
+  // Trade-off: when EVERY record is fresh-blocked, nothing is evictable and the map temporarily
+  // exceeds DNS_CACHE_MAX — the rebinding guard wins over the cap.
+  if (DNS_CACHE.size >= DNS_CACHE_MAX) _evictDnsEntry();
   DNS_CACHE.set(hostname, { addresses, timestamp: Date.now(), failed: addresses.length === 0 });
 }
 

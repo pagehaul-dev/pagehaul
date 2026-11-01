@@ -138,7 +138,7 @@ export async function startServer({ port = 7717, host } = {}) {
     }
   });
 
-  server.maxConnections = 20;
+  server.maxConnections = 100;
 
   let shuttingDown = false;
   const shutdown = async () => {

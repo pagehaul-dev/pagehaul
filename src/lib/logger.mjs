@@ -7,9 +7,13 @@
 // VULN-9 FIX: comprehensive control char + ANSI strip matching cli-utils.mjs and format.mjs
 // eslint-disable-next-line no-control-regex
 const _LOG_SANITIZE_RE = /[\x00-\x1f\x7f-\x9f]/g;
-const _ANSI_RE =
-  // eslint-disable-next-line no-control-regex
-  /\x1B(?:[\x40-\x5a\x5c-\x5f]|\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[P\\^_].*?(?:\x1b\\|\x07))/g;
+// ANSI escape sequences: CSI, OSC, DCS, PM, APC, ST, and single-byte ESC @-Z
+// Order matters: sequence introducers (CSI, OSC, DCS, PM, APC) MUST come before
+// the single-byte pattern, otherwise ESC ], ESC \, ESC ^, ESC _, ESC P are
+// incorrectly matched as single-byte controls and their parameters leak through.
+// eslint-disable-next-line no-control-regex
+export const _ANSI_RE =
+  /\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|P.*?(?:\x1b\\|\x07)|\^.*?(?:\x1b\\|\x07)|_.*?(?:\x1b\\|\x07)|[\x40-\x5a])/g;
 
 export function sanitizeForLog(msg) {
   if (typeof msg !== 'string') return String(msg);

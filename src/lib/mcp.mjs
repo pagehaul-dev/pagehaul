@@ -26,6 +26,7 @@ import { sanitizeForLog } from './logger.mjs';
 import { PagehaulError, SCRAPE_TIMEOUT } from './errors.mjs';
 import { loadConfig } from './config.mjs';
 import { formatCliError } from './cli-utils.mjs';
+import { VALID_FORMATS } from './constants.mjs';
 
 // why: lazy imports in each handler — crawl, fetch, extract, robots modules
 // are imported dynamically when first called, not at module load time. This avoids
@@ -311,7 +312,7 @@ const TOOLS = [
         },
         format: {
           type: 'string',
-          enum: ['markdown', 'html', 'json'],
+          enum: VALID_FORMATS,
           description: 'Content format for hashing (default: markdown)',
         },
       },
@@ -364,7 +365,7 @@ const TOOLS = [
         },
         format: {
           type: 'string',
-          enum: ['markdown', 'html', 'json'],
+          enum: VALID_FORMATS,
           description: 'Output format for all URLs (default: markdown)',
         },
         selector: {
@@ -514,14 +515,25 @@ const _frameContent = (text) => {
 /**
  * Truncate title and description fields in a JSON-formatted scrape result.
  * Title capped at 500 chars, description at 1000 chars.
+ * Adds truncation marker when fields are truncated.
  * @param {string} jsonStr - JSON string from formatJson
  * @returns {string} JSON string with truncated fields
  */
 const _truncateJsonFields = (jsonStr) => {
   const parsed = JSON.parse(jsonStr);
-  if (typeof parsed.title === 'string') parsed.title = parsed.title.slice(0, 500);
-  if (typeof parsed.description === 'string')
-    parsed.description = parsed.description.slice(0, 1000);
+  let truncated = false;
+  if (typeof parsed.title === 'string' && parsed.title.length > 500) {
+    parsed.title = parsed.title.slice(0, 500) + '…[TRUNCATED]';
+    truncated = true;
+  }
+  if (typeof parsed.description === 'string' && parsed.description.length > 1000) {
+    parsed.description = parsed.description.slice(0, 1000) + '…[TRUNCATED]';
+    truncated = true;
+  }
+  // If we truncated anything, add a top-level marker
+  if (truncated) {
+    parsed._truncated = true;
+  }
   return JSON.stringify(parsed, null, 2);
 };
 

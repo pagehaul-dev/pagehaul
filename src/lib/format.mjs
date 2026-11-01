@@ -22,6 +22,7 @@ const MAX_TOKENS = Number.isFinite(_parsed) && _parsed >= 0 ? _parsed : 0; // 0 
 
 import { stripUrlCredentials as stripCredentials, redactUrlsInText } from './ssrf.mjs';
 import { PagehaulError, FORMAT_INVALID } from './errors.mjs';
+import { _ANSI_RE } from './logger.mjs';
 
 // Shared MathML/SVG elements to strip (union of both strip lists)
 const _MATHML_SVG_ELEMENTS =
@@ -272,9 +273,6 @@ export function htmlToMarkdown(html) {
  * @param {string} html - Raw HTML to clean
  * @returns {string} Cleaned HTML with only content elements
  */
-// Keep local aliases so existing references (_ALLOWED_TAGS etc.) in this module
-// and any importing test continue to resolve without a wider sweep.
-export { ALLOWED_TAGS as _ALLOWED_TAGS, ALLOWED_ATTR as _ALLOWED_ATTR };
 
 function cleanHtmlFrom$({ html }) {
   // why: DOMPurify (cure53, OpenSSF certified) is retained for the DOM-parsing half of
@@ -459,10 +457,7 @@ const _stripControlChars = (s) =>
 // ponytail: strip ANSI escape codes to prevent terminal injection from crafted page content
 // VULN-1 FIX: comprehensive strip covering CSI, OSC, DCS, APC, PM, SS2/SS3 — not just CSI
 // why: first alt matched ] (0x5d) as single-char, but ] after ESC starts OSC — must exclude ] from first alt
-const _ANSI_REGEX =
-  // eslint-disable-next-line no-control-regex -- intentional ANSI escape detection
-  /\x1B(?:[\x40-\x5a\x5c\x5e\x5f]|\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[P\\^_].*?(?:\x1b\\|\x07))/g;
-const _stripAnsi = (s) => s.replace(_ANSI_REGEX, '');
+const _stripAnsi = (s) => s.replace(_ANSI_RE, '');
 
 function buildFrontMatter(article, metadata) {
   const MAX_TITLE_LEN = 500;
@@ -533,6 +528,8 @@ async function formatJson({ $, html, url, metadata, scrapeMeta }) {
   const markdownContent = article?.content
     ? htmlToMarkdown(_stripAnsi(cleanHtml(article.content)))
     : flatText;
+  // excerpt may contain ANSI from extractReadable — strip it before JSON encoding
+  const excerpt = _stripAnsi(article?.excerpt || flatText.slice(0, 300));
   return JSON.stringify(
     {
       url,
@@ -540,7 +537,7 @@ async function formatJson({ $, html, url, metadata, scrapeMeta }) {
       description,
       content: markdownContent,
       textContent: flatText,
-      excerpt: article?.excerpt || flatText.slice(0, 300),
+      excerpt,
       htmlLength: html.length,
       textLength: flatText.length,
       linkCount: links.length,
@@ -673,8 +670,13 @@ const _INLINE_CODE_RE = /(`[^`\n]+`)/g;
  * of becoming References entries. (A separate `^(#|/)` guard is redundant: the
  * scheme check already rejects every string that guard would match.)
  */
+// SEC-AUDIT: strip tab/LF/CR before scheme test (FL-01 + FL-33)
+function _stripSchemeProbe(val) {
+  return String(val).replace(/[\t\n\r]/g, '');
+}
+
 function _citationKey(href) {
-  const url = href.trim();
+  const url = _stripSchemeProbe(href).trim();
   if (!/^https?:\/\//i.test(url)) return null;
   return url.replace(/\s+"[^"]*"\s*$/, '');
 }
@@ -794,7 +796,7 @@ export async function formatOutput(html, url, format, { selector, showMetadata, 
   });
   // H3 guard: large page + empty output = worker OOM or Readability failure.
   // Return degraded body text instead of empty string to avoid silent data loss.
-  const stripped = _stripControlChars(output); // _buildMarkdown already stripped ANSI; just strip remaining control chars
+  const stripped = _stripControlChars(_stripAnsi(output)); // strip ANSI then control chars for all formats
   if (stripped.length < 50 && _origLen > 500_000) {
     const degraded = $('body').text().replace(/\s+/g, ' ').trim().slice(0, 5000);
     return _stripControlChars(_stripAnsi(degraded)) || stripped; // degraded path: raw body needs both (ANSI first)

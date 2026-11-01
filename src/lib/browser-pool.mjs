@@ -6,14 +6,12 @@
 //     Kept for backward compatibility with cli-handlers.mjs batch path.
 
 import { forceKillChromium } from './browser-lifecycle.mjs';
+import { getAbortSignal, _trackBrowser, _untrackBrowser } from './browser-admission.mjs';
 import {
-  getAbortSignal,
   _getEffectiveBaseFlags,
-  _buildBrowserEngines,
-  _trackBrowser,
-  _untrackBrowser,
   CHROMIUM_COMMON_FLAGS,
-} from './browser.mjs';
+  buildBrowserEngines as _buildBrowserEngines,
+} from './browser-launch.mjs';
 import {
   PagehaulError,
   BROWSER_POOL_EXHAUSTED,

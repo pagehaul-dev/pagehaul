@@ -6,7 +6,7 @@
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { getEnvProxy } from './proxy.mjs';
 import { TIER_FETCH, autoEscalate, getRetryCount, assessFinalOutput } from './engine.mjs';
-import { VALID_FORMATS, normalizeTimeout } from './constants.mjs';
+import { VALID_FORMATS, normalizeTimeout, isBrowserTier } from './constants.mjs';
 import { withRetry } from './retry.mjs';
 import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
@@ -99,9 +99,9 @@ async function scrapeUrl(
     const code = gate.reason === 'too-short' ? CONTENT_TOO_SHORT : CONTENT_BLOCKED;
     // M1: override default suggestion when already on browser tier —
     // "try --tier=balanced" is dishonest on balanced/heavy
-    const isBrowserTier = tier === 'balanced' || tier === 'heavy';
+    const isBrowserTierLocal = isBrowserTier(tier);
     throw new PagehaulError(code, `Outcome gate: ${gate.reason}`, {
-      suggestion: isBrowserTier
+      suggestion: isBrowserTierLocal
         ? "already on browser tier — the site may be blocking this client or the page needs JS that didn't render; retry later, use a proxy, or try a different URL"
         : undefined,
     });

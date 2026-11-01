@@ -35,7 +35,7 @@ export const SESSION_SWEEP_DISABLED = 'SESSION_SWEEP_DISABLED';
 export const SESSION_SWEEP_ROOT = 'SESSION_SWEEP_ROOT';
 export const SESSION_IN_USE = 'SESSION_IN_USE';
 export const DNS_LOOKUP_FAILED = 'DNS_LOOKUP_FAILED';
-export const CRAWL_STREAM_ERROR = 'CRAWL_STREAM_ERROR';
+const CRAWL_STREAM_ERROR = 'CRAWL_STREAM_ERROR';
 export const CDP_ENDPOINT = 'CDP_ENDPOINT';
 export const BULK_LIMIT = 'BULK_LIMIT';
 export const TIMEOUT_ERROR = 'TIMEOUT_ERROR';
@@ -46,6 +46,8 @@ export const PORT_UNAVAILABLE = 'PORT_UNAVAILABLE';
 export const CONFIG_INVALID = 'CONFIG_INVALID';
 export const SCRAPE_TIMEOUT = 'SCRAPE_TIMEOUT';
 export const CONCURRENCY_LIMIT = 'CONCURRENCY_LIMIT';
+export const SCORING_METHOD_UNKNOWN = 'SCORING_METHOD_UNKNOWN';
+export const INVALID_SITE_ID = 'INVALID_SITE_ID';
 
 /**
  * Error message template: [CODE] message. Suggestion: action
@@ -104,6 +106,8 @@ function defaultSuggestion(code) {
     CONFIG_INVALID: 'Fix the JSON in scrape.config.json — it must be a JSON object',
     SCRAPE_TIMEOUT: 'Increase --timeout or narrow the watch interval',
     CONCURRENCY_LIMIT: 'Retry after in-flight requests drain',
+    SCORING_METHOD_UNKNOWN: 'Use one of: jaccard, cosine, levenshtein',
+    INVALID_SITE_ID: 'Use only alphanumeric, hyphen, or underscore characters',
   };
   return map[code];
 }

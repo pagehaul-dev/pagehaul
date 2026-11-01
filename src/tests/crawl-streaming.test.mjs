@@ -27,7 +27,7 @@ if (hasMockModule) {
   // returns undefined — formatCliError then calls .replace on it, so every CLI
   // error path dies with `str.replace is not a function` instead of reporting the
   // error under test. Same defect T43 fixed in integration-scrape.test.mjs.
-  const { redactUrlsInText } = await import('../lib/ssrf.mjs');
+  const { redactUrlsInText, stripBidiChars } = await import('../lib/ssrf.mjs');
   await mockLib('ssrf.mjs', {
     redactUrlsInText,
     validateUrl,
@@ -37,6 +37,7 @@ if (hasMockModule) {
     validateRedirectUrl: mock.fn(async () => true),
     stripUrlCredentials: mock.fn((u) => u),
     dnsGetAddresses: mock.fn(() => null),
+    stripBidiChars, // must be synchronous, not a Promise-returning stub
   });
   // ONE registration, and `crawl` delegates to a binding the tests reassign.
   // This file used to re-register crawl.mjs inside every test to vary the

@@ -7,7 +7,7 @@
 import { validateUrl, redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { autoEscalate, resolveTier, validateTierHint } from './engine.mjs';
 import { getStrategy } from './strategy-advisor.mjs';
-import { canAdmitBrowser } from './browser.mjs';
+import { canAdmitBrowser } from './browser-admission.mjs';
 import { detectWaf } from './waf.mjs';
 import { fetchRobotsTxt, isAllowed } from './robots.mjs';
 import {
@@ -15,6 +15,8 @@ import {
   normalizeTimeout,
   MAX_HTTP_BODY_SIZE,
   MAX_CRAWL_DELAY_MS,
+  isBrowserTier,
+  BROWSER_TIER_START_IDX,
 } from './constants.mjs';
 import { saveCheckpoint, loadCheckpoint } from './checkpoint.mjs';
 import { createDomainRateLimiter } from './retry.mjs';
@@ -616,13 +618,13 @@ export async function* crawl(seedUrl, opts = {}) {
     let html;
     const _fetchStart = Date.now();
     // SEC: track browser-tier fetches for cross-crawl memory estimation
-    const isBrowserTier = maxTierIdx >= 2;
+    const isBrowserTierLocal = isBrowserTier(maxTierIdx);
     // ponytail: memory gate — cap to HTTP tiers when RSS is critical
     const effectiveMaxTier = canAdmitBrowser() ? maxTierIdx : Math.min(maxTierIdx, 1);
-    if (isBrowserTier && effectiveMaxTier < maxTierIdx) {
+    if (isBrowserTierLocal && effectiveMaxTier < maxTierIdx) {
       log(`[crawl] memory pressure — capping to HTTP tiers for ${redactUrl(url)}`);
     }
-    if (isBrowserTier && effectiveMaxTier >= 2) activeBrowserCrawls++;
+    if (isBrowserTierLocal && effectiveMaxTier >= BROWSER_TIER_START_IDX) activeBrowserCrawls++;
     try {
       html = await _autoEscalate(
         url,
@@ -666,7 +668,7 @@ export async function* crawl(seedUrl, opts = {}) {
       continue;
     } finally {
       // ponytail: finally catches server-abandoned crawls (deadline kills generator mid-await, skipping catch)
-      if (isBrowserTier) activeBrowserCrawls--;
+      if (isBrowserTierLocal) activeBrowserCrawls--;
       // ponytail: release MUST be in finally — catch does `continue` which skipped the old location,
       // leaking a throttle slot per failure and stalling the crawl after maxConcurrent failures.
       if (limiter) limiter.release();

@@ -377,30 +377,37 @@ describe('MCP content framing', () => {
     assert.ok(match[1].length >= 36, 'nonce should be UUID length');
   });
 
-  it('C2-003: truncates title to 500 chars in JSON', () => {
+  it('C2-003: truncates title to 500 chars + marker in JSON', () => {
     const longTitle = 'A'.repeat(1000);
     const input = JSON.stringify({ title: longTitle, description: 'short desc' });
     const result = _truncateJsonFields(input);
     const parsed = JSON.parse(result);
-    assert.equal(parsed.title.length, 500);
+    // Title truncated to 500 + marker (…[TRUNCATED] = 12 chars)
+    assert.equal(parsed.title.length, 512);
+    assert.ok(parsed.title.endsWith('…[TRUNCATED]'));
     assert.equal(parsed.description, 'short desc');
+    assert.equal(parsed._truncated, true);
   });
 
-  it('C2-003: truncates description to 1000 chars in JSON', () => {
+  it('C2-003: truncates description to 1000 chars + marker in JSON', () => {
     const longDesc = 'B'.repeat(2000);
     const input = JSON.stringify({ title: 'short', description: longDesc });
     const result = _truncateJsonFields(input);
     const parsed = JSON.parse(result);
     assert.equal(parsed.title, 'short');
-    assert.equal(parsed.description.length, 1000);
+    // Description truncated to 1000 + marker
+    assert.equal(parsed.description.length, 1012);
+    assert.ok(parsed.description.endsWith('…[TRUNCATED]'));
+    assert.equal(parsed._truncated, true);
   });
 
-  it('C2-003: handles missing title and description', () => {
+  it('C2-003: handles missing title and description (no truncation, no marker)', () => {
     const input = JSON.stringify({ content: 'body', url: 'https://example.com' });
     const result = _truncateJsonFields(input);
     const parsed = JSON.parse(result);
     assert.equal(parsed.content, 'body');
     assert.equal(parsed.url, 'https://example.com');
+    assert.ok(!parsed._truncated, '_truncated should not be set when no truncation occurs');
   });
 
   it('truncation preserves frame delimiters (no orphaned END)', () => {

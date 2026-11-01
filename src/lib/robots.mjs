@@ -100,9 +100,11 @@ export async function fetchRobotsTxt(baseUrl, options = {}) {
         // RFC 9309 §2.2.2: rules before the first User-agent line are ignored.
         // Promoting them to an implicit `*` group shadows a later real `*`
         // group (groups.find() returns the first match) — a robots bypass.
-        if (seenAgent) currentGroup.disallow.push(value);
+        // FL-02: Parse-time cap — drop rules with pattern > 1000 chars (fail-open)
+        if (seenAgent && value.length <= MAX_GLOB_PATTERN_LENGTH) currentGroup.disallow.push(value);
       } else if (d === 'allow' && value) {
-        if (seenAgent) currentGroup.allow.push(value);
+        // FL-02: Parse-time cap — drop rules with pattern > 1000 chars (fail-open)
+        if (seenAgent && value.length <= MAX_GLOB_PATTERN_LENGTH) currentGroup.allow.push(value);
       } else if (d === 'sitemap' && value) {
         sitemap = value;
       } else if (d === 'crawl-delay' && value) {
@@ -190,15 +192,20 @@ const MAX_WILDCARDS = 5;
 const BOUNDED_GAP = 200;
 const MAX_GLOB_CACHE = 200; // matches _robotsCache cap — FIFO eviction to bound memory
 // FL-02: Cap robots.txt glob pattern and path lengths to prevent memory-DoS
-const MAX_GLOB_PATTERN_LENGTH = 2048;
+// Parse-time: drop rules with pattern > 1000 chars (fail-open)
+const MAX_GLOB_PATTERN_LENGTH = 1000;
+// isAllowed: allow paths beyond 8192 chars (fail-open)
 const MAX_GLOB_PATH_LENGTH = 8192;
 
 function _globParts(pattern) {
   const cached = _globCache.get(pattern);
   if (cached) return cached;
   // FL-02: Cap pattern length to prevent memory-DoS from oversized robots.txt rules
+  // Fail-open: return a parsed pattern that matches nothing (impossible literal)
   if (pattern.length > MAX_GLOB_PATTERN_LENGTH) {
-    throw new RangeError(`glob pattern exceeds ${MAX_GLOB_PATTERN_LENGTH} chars`);
+    const parsed = { parts: ['\0'], anchoredEnd: false };
+    _globCache.set(pattern, parsed);
+    return parsed;
   }
   const anchoredEnd = pattern.endsWith('$');
   // Everything between the wildcards is a literal — no escaping pass needed,
@@ -228,8 +235,9 @@ function _nextOccurrence(path, lit, from) {
 
 export function _globMatchLength(pattern, path) {
   // FL-02: Cap path length to prevent memory-DoS from oversized URL paths
+  // Fail-open: paths beyond the cap are allowed (no match = allowed)
   if (path.length > MAX_GLOB_PATH_LENGTH) {
-    throw new RangeError(`URL path exceeds ${MAX_GLOB_PATH_LENGTH} chars`);
+    return -1;
   }
   const { parts, anchoredEnd } = _globParts(pattern);
   const n = path.length;

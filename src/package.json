@@ -15,6 +15,7 @@
   },
   "files": [
     "lib/",
+    "!lib/scoring.mjs",
     "scrape.mjs",
     "serve.mjs",
     "scrape.config.json.example",

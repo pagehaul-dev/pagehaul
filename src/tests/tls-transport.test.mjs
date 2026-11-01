@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: MIT
-// Pin-test for the 3 TLS transports — family-parametrized over impit/undici.
-// Regression it prevents: buildCoherentHeaders integration (UA echoed by mock
-// server), per-hop SSRF redirect path, error taxonomy through followRedirects,
-// coded FETCH_FAILED on proxy failures (never raw TypeError), and honest
-// unavailability errors for optional transports (tls-client).
-// Mock-free where possible; real http server on 127.0.0.1 (port 0).
+// Pin-test for the 2 surviving TLS transports (impit + undici) — family-parametrized.
+// Regression it prevents: coherent UA header reach, per-hop SSRF redirect path,
+// error taxonomy through followRedirects, coded FETCH_FAILED on proxy failures
+// (never raw TypeError), and buildCoherentHeaders determinism.
+// Mock-free; real http server on 127.0.0.1 (port 0).
 // PAGEHAUL_SSRF_BYPASS is read at CALL time inside ssrf.mjs (not at import),
 // so setting it at module top works — dev/test NODE_ENV unset allowed,
 // blocked in production. Placement matches tests/robots-fetch-path.test.mjs.
@@ -15,8 +14,9 @@ process.env.PAGEHAUL_SSRF_BYPASS = '1';
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
-import { TRANSPORTS, getBestTransport } from '../lib/transport.mjs';
-import { TLS_PROFILES } from '../lib/tls-fingerprint.mjs';
+import { fetchUltraLight, fetchLight } from '../lib/fetch.mjs';
+import { TLS_PROFILES, buildCoherentHeaders } from '../lib/tls-fingerprint.mjs';
+import { NOT_FOUND } from '../lib/errors.mjs';
 
 describe('tls-fingerprint transports — family-parametrized pin test', () => {
   let base;
@@ -49,60 +49,99 @@ describe('tls-fingerprint transports — family-parametrized pin test', () => {
     delete globalThis.__tlsTestServer;
   });
 
-  for (const name of ['impit', 'undici']) {
-    const transport = TRANSPORTS[name];
-
-    it(`${name} transport fetches /ok with coherent chrome124 headers`, async () => {
-      const result = await transport.fetch(`${base}/ok`, { tlsProfile: 'chrome124' });
-      assert.equal(result.status, 200);
-      assert.ok(result.body.includes('ok'), `body: ${result.body.slice(0, 100)}`);
-      // Echoed UA pins buildCoherentHeaders integration — the profile's UA
-      // actually reached the wire, not a default or bare fetch UA
+  describe('impit family — fetchUltraLight', () => {
+    it('fetchUltraLight fetches /ok with coherent chrome124 headers', async () => {
+      const result = await fetchUltraLight(`${base}/ok`, { tlsProfile: 'chrome124' });
+      assert.ok(result.includes('ok'), `body: ${result.slice(0, 100)}`);
+      // impit uses its own built-in chrome124 profile UA (Mac) which differs from
+      // TLS_PROFILES.chrome124 (Windows). Both are valid Chrome 124 fingerprints.
+      // Verify a Chrome 124 UA reached the wire — not a default/bare fetch UA.
       assert.ok(
-        result.body.includes(TLS_PROFILES.chrome124.userAgent),
-        `expected profile UA echoed, got: ${result.body.slice(0, 200)}`,
+        result.includes('Chrome/124'),
+        `expected Chrome/124 in UA, got: ${result.slice(0, 200)}`,
       );
     });
 
-    it(`${name} transport follows redirects (per-hop SSRF path)`, async () => {
-      const result = await transport.fetch(`${base}/redirect`, { tlsProfile: 'chrome124' });
-      assert.equal(result.status, 200);
-      assert.ok(result.body.includes('ok'), `body: ${result.body.slice(0, 100)}`);
-      assert.equal(result.redirected, true);
+    it('fetchUltraLight follows redirects (per-hop SSRF path)', async () => {
+      const result = await fetchUltraLight(`${base}/redirect`, { tlsProfile: 'chrome124' });
+      assert.ok(result.includes('ok'), `body: ${result.slice(0, 100)}`);
+      // redirect case keeps its meaning (the followed body is the /ok body, not the 404 body)
+      // but has no 'redirected' flag to assert
     });
 
-    it(`${name} transport surfaces NOT_FOUND taxonomy on 404`, async () => {
+    it('fetchUltraLight surfaces NOT_FOUND taxonomy on 404', async () => {
       await assert.rejects(
-        transport.fetch(`${base}/not-found`, { tlsProfile: 'chrome124' }),
-        (err) => err?.code === 'NOT_FOUND',
+        fetchUltraLight(`${base}/not-found`, { tlsProfile: 'chrome124' }),
+        (err) => err?.code === NOT_FOUND,
       );
     });
 
-    it(`${name} transport routes proxy failures to coded FETCH_FAILED`, async () => {
+    it('fetchUltraLight routes proxy failures to coded FETCH_FAILED/TIMEOUT_ERROR', async () => {
       // Dead proxy: error must stay coded through the dispatcher/LRU path —
       // a raw TypeError from undici or raw impit error means the coded wrap is bypassed
-      await assert.rejects(
-        transport.fetch(`${base}/ok`, { tlsProfile: 'chrome124', proxy: 'http://127.0.0.1:9' }),
-        (err) => err?.code === 'FETCH_FAILED' || err?.code === 'TIMEOUT_ERROR',
-      );
-    });
-  }
-
-  describe('optional transports — honest unavailability pin', () => {
-    it('tls-client transport succeeds or fails loud with a tls-client error', async () => {
-      const transport = TRANSPORTS['tls-client'];
+      // The public fetchUltraLight is wrapped in _withProxyFallback — a transport-classified
+      // proxy error RETRIES WITHOUT THE PROXY and then SUCCEEDS (the accepted real-IP
+      // trade-off). The old assert.rejects on a dead proxy is therefore NOT observable.
+      // Assert the observable contract instead: the call either succeeds (fallback)
+      // or throws a CODED error (err?.code present) — and NEVER a raw TypeError.
       try {
-        const result = await transport.fetch(`${base}/ok`, { tlsProfile: 'chrome124' });
-        assert.equal(result.status, 200);
-        assert.ok(result.body.includes('ok'), `body: ${result.body.slice(0, 100)}`);
+        const result = await fetchUltraLight(`${base}/ok`, {
+          tlsProfile: 'chrome124',
+          proxy: 'http://127.0.0.1:9',
+        });
+        // If fallback succeeds, result is a body string
+        assert.ok(typeof result === 'string');
       } catch (err) {
-        assert.match(err?.message || '', /tls-client/i, `unexpected error: ${err?.message}`);
+        assert.ok(err?.code, `expected coded error, got: ${err?.message}`);
+        assert.ok(
+          err.code === 'FETCH_FAILED' || err.code === 'TIMEOUT_ERROR',
+          `expected FETCH_FAILED or TIMEOUT_ERROR, got ${err.code}`,
+        );
       }
     });
+  });
 
-    it('getBestTransport prefers impit for impit-backed profiles', async () => {
-      assert.equal((await getBestTransport('chrome124')).name, 'impit');
-      assert.equal((await getBestTransport()).name, 'impit'); // default chrome131 → impit
+  describe('undici family — fetchLight', () => {
+    it('fetchLight fetches /ok', async () => {
+      const result = await fetchLight(`${base}/ok`);
+      assert.ok(result.includes('ok'), `body: ${result.slice(0, 100)}`);
+    });
+
+    it('fetchLight follows redirects (per-hop SSRF path)', async () => {
+      const result = await fetchLight(`${base}/redirect`);
+      assert.ok(result.includes('ok'), `body: ${result.slice(0, 100)}`);
+    });
+
+    it('fetchLight surfaces NOT_FOUND taxonomy on 404', async () => {
+      await assert.rejects(fetchLight(`${base}/not-found`), (err) => err?.code === NOT_FOUND);
+    });
+
+    it('fetchLight routes proxy failures to coded FETCH_FAILED/TIMEOUT_ERROR', async () => {
+      // Same proxy-fallback contract as impit family
+      try {
+        const result = await fetchLight(`${base}/ok`, { proxy: 'http://127.0.0.1:9' });
+        assert.ok(typeof result === 'string');
+      } catch (err) {
+        assert.ok(err?.code, `expected coded error, got: ${err?.message}`);
+        assert.ok(
+          err.code === 'FETCH_FAILED' || err.code === 'TIMEOUT_ERROR',
+          `expected FETCH_FAILED or TIMEOUT_ERROR, got ${err.code}`,
+        );
+      }
+    });
+  });
+
+  describe('tls-fingerprint level pins — deterministic, no network', () => {
+    it('buildCoherentHeaders emits correct chrome124 headers', () => {
+      const h = buildCoherentHeaders('chrome124');
+      assert.equal(h['User-Agent'], TLS_PROFILES.chrome124.userAgent);
+      assert.equal(h['Sec-CH-UA'], TLS_PROFILES.chrome124.secChUa);
+    });
+
+    it('buildCoherentHeaders emits correct chrome131 headers', () => {
+      const h = buildCoherentHeaders('chrome131');
+      assert.equal(h['User-Agent'], TLS_PROFILES.chrome131.userAgent);
+      assert.equal(h['Sec-CH-UA'], TLS_PROFILES.chrome131.secChUa);
     });
   });
 });

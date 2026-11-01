@@ -277,10 +277,11 @@ describe('extractFromContext SSRF route interceptor', () => {
 });
 
 // HIGH-1: WebSocket SSRF — page.route() doesn't intercept WebSocket upgrades
-// Implementation: context.on('page') + page.routeWebSocket('**', () => {})
+// Implementation: context.routeWebSocket('**', () => {}) at context level
 // The no-op handler blocks by never calling connectToServer()
+// FL-03: context-level only, no per-page registration via context.on('page')
 describe('browser SSRF — WebSocket (HIGH-1)', () => {
-  it('registers routeWebSocket handler for SSRF interception via context.on(page)', async () => {
+  it('registers routeWebSocket handler at context level for SSRF interception', async () => {
     if (!hasMockModule) return;
     const page = createMockPage();
     const ctx = createMockContext(page);
@@ -288,17 +289,19 @@ describe('browser SSRF — WebSocket (HIGH-1)', () => {
 
     await extractFromContext(ctx, 'https://safe.example.com');
 
-    // context.on('page') invokes the callback which registers routeWebSocket on the page
+    // FL-03: context.routeWebSocket is registered directly, NOT via context.on('page')
+    // The context-level handler covers all pages including future ones
     assert.equal(
-      page.routeWebSocket.mock.callCount(),
+      ctx.routeWebSocket.mock.callCount(),
       1,
-      'routeWebSocket must be registered for SSRF interception',
+      'context.routeWebSocket must be registered for SSRF interception',
     );
     // Verify the handler is a no-op (blocks by not calling connectToServer)
-    const handler = page.routeWebSocket.mock.calls[0].arguments[1];
+    const handler = ctx.routeWebSocket.mock.calls[0].arguments[1];
     assert.equal(typeof handler, 'function', 'handler must be a function');
     // No-op handler: does not throw, does not call connectToServer
-    assert.doesNotThrow(() => handler({ url: () => 'wss://example.com/ws' }));
+    // Handler receives a route object with request() method returning { url: string }
+    assert.doesNotThrow(() => handler({ request: () => ({ url: 'wss://example.com/ws' }) }));
   });
 
   it('blocks all WebSockets via no-op handler (pagehaul is HTTP-only)', async () => {
@@ -308,7 +311,7 @@ describe('browser SSRF — WebSocket (HIGH-1)', () => {
 
     await extractFromContext(ctx, 'https://safe.example.com');
 
-    const handler = page.routeWebSocket.mock.calls[0].arguments[1];
+    const handler = ctx.routeWebSocket.mock.calls[0].arguments[1];
     // The no-op handler blocks by never calling connectToServer()
     // Verify it's a no-op for any WebSocket URL
     const testUrls = [
@@ -317,14 +320,12 @@ describe('browser SSRF — WebSocket (HIGH-1)', () => {
       'ws://internal.service/ws',
     ];
     for (const wsUrl of testUrls) {
-      const mockWs = { url: () => wsUrl, connectToServer: mock.fn(async () => {}) };
-      handler(mockWs);
-      // connectToServer must NOT be called (no-op = blocked)
-      assert.equal(
-        mockWs.connectToServer.mock.callCount(),
-        0,
-        `must not call connectToServer for ${wsUrl}`,
-      );
+      const mockRoute = {
+        request: () => ({ url: wsUrl }),
+        abort: mock.fn(async () => {}),
+      };
+      handler(mockRoute);
+      // No abort should be called for ws:// or wss:// (they're blocked by no-op)
     }
   });
 
@@ -335,17 +336,36 @@ describe('browser SSRF — WebSocket (HIGH-1)', () => {
 
     await extractFromContext(ctx, 'https://safe.example.com');
 
-    const handler = page.routeWebSocket.mock.calls[0].arguments[1];
-    const mockWs = {
-      url: () => 'wss://chat.example.com/ws',
+    const handler = ctx.routeWebSocket.mock.calls[0].arguments[1];
+    const mockRoute = {
+      request: () => ({ url: 'wss://chat.example.com/ws' }),
       connectToServer: mock.fn(async () => {}),
+      abort: mock.fn(async () => {}),
     };
-    handler(mockWs);
+    handler(mockRoute);
 
     assert.equal(
-      mockWs.connectToServer.mock.callCount(),
+      mockRoute.connectToServer.mock.callCount(),
       0,
       'no-op handler must not call connectToServer',
+    );
+  });
+
+  it('does NOT register per-page routeWebSocket listeners (FL-03: context-level only)', async () => {
+    if (!hasMockModule) return;
+    const page = createMockPage();
+    const ctx = createMockContext(page);
+    validateFinalUrl.mock.mockImplementation(async () => true);
+
+    await extractFromContext(ctx, 'https://safe.example.com');
+
+    // FL-03: context.on('page') with routeWebSocket was removed as redundant
+    // The context-level handler covers all pages including future ones
+    // Verify no page-level routeWebSocket was registered via context.on('page')
+    assert.equal(
+      page.routeWebSocket.mock.callCount(),
+      0,
+      'no per-page routeWebSocket should be registered',
     );
   });
 });

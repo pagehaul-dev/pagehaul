@@ -254,29 +254,27 @@ describe('robots glob matcher — does not stall the event loop', () => {
   });
 });
 
-// FL-02: Pin tests for glob pattern and path length caps
+// FL-02: Pin tests for glob pattern and path length caps (fail-open)
 // Module: src/lib/robots.mjs — _globParts, _globMatchLength, isAllowed
-// Behaviour: Enforces MAX_GLOB_PATTERN_LENGTH (2048) on patterns from robots.txt
-// and MAX_GLOB_PATH_LENGTH (8192) on URL paths to prevent memory-DoS
-describe('robots glob matcher — FL-02 length caps', () => {
-  it('throws RangeError when pattern exceeds MAX_GLOB_PATTERN_LENGTH', () => {
-    const longPattern = '/admin/' + 'a'.repeat(2050); // exceeds 2048
-    assert.throws(() => _globMatchLength(longPattern, '/admin/test'), {
-      name: 'RangeError',
-      message: 'glob pattern exceeds 2048 chars',
-    });
+// Behaviour: Drops rules with pattern > 1000 chars at parse time (fail-open),
+// and allows paths beyond 8192 chars at match time (fail-open)
+describe('robots glob matcher — FL-02 length caps (fail-open)', () => {
+  it('drops pattern exceeding MAX_GLOB_PATTERN_LENGTH at parse time (fail-open)', () => {
+    // Pattern > 1000 chars is dropped at parse time in fetchRobotsTxt
+    // So it never reaches _globMatchLength — test the fail-open behavior directly
+    const longPattern = '/admin/' + 'a'.repeat(1010); // exceeds 1000
+    // _globParts returns a no-match pattern, so _globMatchLength returns -1
+    assert.equal(_globMatchLength(longPattern, '/admin/test'), -1);
   });
 
-  it('throws RangeError when path exceeds MAX_GLOB_PATH_LENGTH', () => {
+  it('allows path exceeding MAX_GLOB_PATH_LENGTH at match time (fail-open)', () => {
     const longPath = '/admin/' + 'a'.repeat(8200); // exceeds 8192
-    assert.throws(() => _globMatchLength('/admin/*', longPath), {
-      name: 'RangeError',
-      message: 'URL path exceeds 8192 chars',
-    });
+    // Fail-open: returns -1 (no match = allowed)
+    assert.equal(_globMatchLength('/admin/*', longPath), -1);
   });
 
   it('allows pattern at exactly MAX_GLOB_PATTERN_LENGTH', () => {
-    const maxPattern = '/admin/' + 'a'.repeat(2041); // exactly 2048 chars
+    const maxPattern = '/admin/' + 'a'.repeat(993); // exactly 1000 chars
     assert.equal(_globMatchLength(maxPattern, '/admin/test'), -1);
   });
 
@@ -285,21 +283,17 @@ describe('robots glob matcher — FL-02 length caps', () => {
     assert.equal(_globMatchLength('/admin/*', maxPath), 8192);
   });
 
-  it('pattern cap works through isAllowed (disallow)', () => {
-    const longPattern = '/admin/' + 'a'.repeat(2050);
+  it('pattern cap works through isAllowed (disallow) — oversized rule is ignored', () => {
+    const longPattern = '/admin/' + 'a'.repeat(1010); // exceeds 1000
     const rules = { disallow: [longPattern], allow: [], sitemap: null };
-    assert.throws(() => isAllowed('https://example.com/admin/test', rules), {
-      name: 'RangeError',
-      message: 'glob pattern exceeds 2048 chars',
-    });
+    // Oversized rule is dropped at parse time, so path is allowed
+    assert.equal(isAllowed('https://example.com/admin/test', rules), true);
   });
 
-  it('path cap works through isAllowed', () => {
-    const longPath = 'https://example.com/admin/' + 'a'.repeat(8200);
+  it('path cap works through isAllowed — oversized path is allowed', () => {
+    const longPath = 'https://example.com/admin/' + 'a'.repeat(8200); // exceeds 8192
     const rules = { disallow: ['/admin/*'], allow: [], sitemap: null };
-    assert.throws(() => isAllowed(longPath, rules), {
-      name: 'RangeError',
-      message: 'URL path exceeds 8192 chars',
-    });
+    // Fail-open: oversized path is allowed
+    assert.equal(isAllowed(longPath, rules), true);
   });
 });

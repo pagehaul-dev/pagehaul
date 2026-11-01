@@ -133,7 +133,10 @@ let _active = 0;
 // prevents rapid-fire requests to a single domain (resource exhaustion + target bans)
 const _domainLastScrape = new Map(); // Map<domain, timestamp>
 const SCRAPE_DOMAIN_MIN_MS = 500; // 500ms between scrapes per domain
+// why: allow disabling domain rate limiter for tests that need to exercise concurrency semaphore
+const DISABLE_DOMAIN_RATE = process.env.PAGEHAUL_DISABLE_DOMAIN_RATE === '1';
 function _checkDomainRate(url) {
+  if (DISABLE_DOMAIN_RATE) return true;
   const domain = new URL(url).hostname;
   const now = Date.now();
   const last = _domainLastScrape.get(domain) || 0;
@@ -533,7 +536,10 @@ export async function handleCrawl(req, res) {
       tenantId,
     })) {
       if (Date.now() > deadline) {
-        res.write(JSON.stringify({ $error: 'Crawl timeout — partial results returned' }) + '\n');
+        res.write(
+          JSON.stringify({ $error: `[SCRAPE_TIMEOUT] Crawl timeout — partial results returned` }) +
+            '\n',
+        );
         outcome = 'timeout';
         break;
       }
@@ -551,7 +557,8 @@ export async function handleCrawl(req, res) {
     outcome = 'error';
     const log = createLogger({ module: 'serve' });
     log.error(`crawl error: ${redactUrlsInText(err.message)} (url: ${redactUrl(url)})`);
-    res.write(JSON.stringify({ $error: 'Crawl failed (details logged server-side)' }) + '\n');
+    const code = err.code || 'CRAWL_STREAM_ERROR';
+    res.write(JSON.stringify({ $error: `[${code}] ${redactUrlsInText(err.message)}` }) + '\n');
   } finally {
     if (tierHintFile) {
       try {
