@@ -1,3 +1,4 @@
+/* global console */
 const impit = require('impit');
 const Impit = impit["Impit"];
 console.log('Impit:', Impit);
