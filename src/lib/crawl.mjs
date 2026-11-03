@@ -385,6 +385,7 @@ export async function* crawl(seedUrl, opts = {}) {
     maxConcurrent = 3,
     maxMemoryMB,
     _jar,
+    signal, // AbortSignal for cancellation
     // ponytail: test injection override — callers don't set this
     _autoEscalate = autoEscalate,
     // test injection for robots.txt fetching — used by tests to mock fetchRobotsTxt
@@ -628,7 +629,7 @@ export async function* crawl(seedUrl, opts = {}) {
     try {
       html = await _autoEscalate(
         url,
-        { skipThrottle: true, _jar, timeout },
+        { skipThrottle: true, _jar, timeout, signal },
         { log, maxTierIdx: effectiveMaxTier, tenantId },
       );
       if (limiter?.recordResult) {

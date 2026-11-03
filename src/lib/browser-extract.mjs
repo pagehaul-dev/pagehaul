@@ -177,8 +177,6 @@ export async function extractFromContext(context, url, opts = {}) {
     signal,
     tier,
   } = opts;
-  // DEBUG
-  console.error('[DEBUG] extractFromContext received timeout:', timeout);
   // null-coalesce, NOT destructure default — config.mjs defaults waitUntil to null
   const waitUntil = opts.waitUntil ?? 'domcontentloaded';
 

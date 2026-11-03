@@ -502,10 +502,10 @@ export async function handleCrawl(req, res) {
       const parsed = JSON.parse(query.tierHint);
       const { validateTierHint } = await import('./engine.mjs');
       validateTierHint(parsed);
-      const { writeFileSync } = await import('node:fs');
+      const { writeFile } = await import('node:fs/promises');
       const { join } = await import('node:path');
       tierHintFile = join('/tmp', `pagehaul-tierhint-${randomUUID()}.json`);
-      writeFileSync(tierHintFile, JSON.stringify(parsed), { flag: 'wx', mode: 0o600 });
+      await writeFile(tierHintFile, JSON.stringify(parsed), { flag: 'wx', mode: 0o600 });
     } catch (err) {
       if (err.message.includes('Invalid tier'))
         return jsonRes(res, 400, { ok: false, error: 'Invalid tier configuration' });
