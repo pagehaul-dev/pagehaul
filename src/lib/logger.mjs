@@ -11,9 +11,13 @@ const _LOG_SANITIZE_RE = /[\x00-\x1f\x7f-\x9f]/g;
 // Order matters: sequence introducers (CSI, OSC, DCS, PM, APC) MUST come before
 // the single-byte pattern, otherwise ESC ], ESC \, ESC ^, ESC _, ESC P are
 // incorrectly matched as single-byte controls and their parameters leak through.
-// eslint-disable-next-line no-control-regex
-export const _ANSI_RE =
-  /\x1B(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|P.*?(?:\x1b\\|\x07)|\^.*?(?:\x1b\\|\x07)|_.*?(?:\x1b\\|\x07)|[\x40-\x5a])/g;
+// Build regex from char codes to avoid no-control-regex false positive on string literals
+const _ESC = String.fromCharCode(0x1b);
+const _BEL = String.fromCharCode(0x07);
+export const _ANSI_RE = new RegExp(
+  `${_ESC}(?:\\[[0-?]*[ -/]*[@-~]|\\][^${_BEL}${_ESC}]*(?:${_BEL}|${_ESC}\\\\)|P.*?(?:${_ESC}\\\\|${_BEL})|\\^.*?(?:${_ESC}\\\\|${_BEL})|_.*?(?:${_ESC}\\\\|${_BEL})|[\x40-\x5a])`,
+  'g',
+);
 
 export function sanitizeForLog(msg) {
   if (typeof msg !== 'string') return String(msg);
