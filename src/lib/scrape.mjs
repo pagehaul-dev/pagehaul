@@ -36,7 +36,7 @@ async function scrapeUrl(
   url,
   tier,
   format,
-  { selector, proxy, captureXhr, _jar, skipThrottle, timeout, tenantId } = {},
+  { selector, proxy, captureXhr, _jar, skipThrottle, timeout, tenantId, signal } = {},
 ) {
   const _startMs = Date.now();
   // Normalize scheme-less URLs: 'httpbin.org/html' → 'http://httpbin.org/html'
@@ -77,6 +77,7 @@ async function scrapeUrl(
     _jar,
     skipThrottle,
     timeout: timeout === undefined ? undefined : normalizeTimeout(timeout),
+    signal,
   };
   if (tier === 'auto') {
     html = await autoEscalate(url, fetchOpts, { tenantId });

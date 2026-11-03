@@ -170,9 +170,10 @@ function resolvePreset(specOrPreset) {
  * @param {string} spec - Extraction spec string (e.g. "title=h1|text")
  * @param {Object} [opts] - Options
  * @param {number} [opts.timeout] - Fetch timeout in ms (default: 15000)
+ * @param {AbortSignal} [opts.signal] - AbortSignal for cancellation
  * @returns {Promise<Object>} Extracted data with source attribution
  */
-export async function fetchAndExtract(url, spec, { timeout, _jar } = {}) {
+export async function fetchAndExtract(url, spec, { timeout, _jar, signal } = {}) {
   const { fetchLight, fetchUltraLight } = await import('./fetch.mjs');
   const resolved = resolvePreset(spec);
   // FL-09: validate extraction spec BEFORE network fetch — fail fast on invalid specs
@@ -183,10 +184,10 @@ export async function fetchAndExtract(url, spec, { timeout, _jar } = {}) {
   }
   let html;
   try {
-    html = await fetchLight(url, { timeout: timeout || 15000, _jar });
+    html = await fetchLight(url, { timeout: timeout || 15000, _jar, signal });
   } catch {
     // ponytail: fallback to ultralight if light fails (e.g. anti-bot pages)
-    html = await fetchUltraLight(url, { timeout: timeout || 15000 });
+    html = await fetchUltraLight(url, { timeout: timeout || 15000, signal });
   }
   setCache(url, html);
   // Outcome gate: detectWaf + short HTML → challenge page, don't extract null fields

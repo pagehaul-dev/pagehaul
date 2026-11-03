@@ -26,6 +26,7 @@ const MAX_BULK_CONTENT_BYTES = MAX_HTTP_BODY_SIZE;
  * Scrape multiple URLs sequentially with per-URL error isolation.
  * @param {string[]} urls - URLs to scrape (max 5)
  * @param {object} [opts] - Options forwarded to scrapeUrl (tier, format, selector, proxy)
+ * @param {AbortSignal} [opts.signal] - AbortSignal for cancellation
  * @returns {Promise<{results: Array<{url: string, ok: boolean, content?: string, error?: string}>, meta: {total: number, succeeded: number, failed: number}}>}
  */
 export async function bulkScrape(urls, opts = {}) {
@@ -94,6 +95,7 @@ export async function bulkScrape(urls, opts = {}) {
         _jar: new Map(),
         skipThrottle: false, // bulk = crawl-like politeness
         timeout: Math.min(remaining, opts.timeout || 15_000),
+        signal: opts.signal,
       });
       // FL-09: Cap content length to prevent OOM at bulk sink
       let content = result.content;

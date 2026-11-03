@@ -482,7 +482,7 @@ async function handleRequest(msg) {
     if (!args || typeof args !== 'object') {
       return rpcError(id, -32602, `Invalid arguments for ${name || 'unknown tool'}`);
     }
-    return _withTimeout(handler(args, id));
+    return _withTimeout(handler, args, id);
   }
 
   return rpcError(id, -32601, `Method not found: ${method}`);
@@ -491,14 +491,18 @@ async function handleRequest(msg) {
 // ─── TIMEOUT WRAPPER ──────────────────────────────────────────────────────────
 // why: MCP tool calls run in stdio transport — a stuck handler blocks ALL subsequent
 // requests (readline is sequential). 120s matches the browser tier's default timeout.
-const _withTimeout = (promise, ms = 120000) => {
+// Uses AbortController to cancel underlying operations on timeout, preventing
+// floating promises that consume browser/network resources after client timeout.
+const _withTimeout = (handler, args, id, ms = 120000) => {
+  const controller = new AbortController();
   let timer;
   const timeout = new Promise((_, reject) => {
-    timer = setTimeout(
-      () => reject(new PagehaulError(SCRAPE_TIMEOUT, `Tool timed out after ${ms / 1000}s`)),
-      ms,
-    );
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new PagehaulError(SCRAPE_TIMEOUT, `Tool timed out after ${ms / 1000}s`));
+    }, ms);
   });
+  const promise = handler({ ...args, signal: controller.signal }, id);
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 
@@ -608,6 +612,7 @@ const TOOL_HANDLERS = {
           skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
           tenantId: MCP_TENANT_ID,
           impersonate: args.impersonate,
+          signal: args.signal, // propagate abort signal for timeout cancellation
         },
       );
       let output = content;
@@ -679,6 +684,7 @@ const TOOL_HANDLERS = {
         maxConcurrent,
         _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
         tenantId: MCP_TENANT_ID,
+        signal: args.signal, // propagate abort signal for timeout cancellation
       })) {
         // SEC-044: strip html field from crawl results to reduce memory
         const stripped = { ...page };
@@ -736,6 +742,7 @@ const TOOL_HANDLERS = {
       const result = await fetchAndExtract(args.url, spec, {
         _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
         tenantId: MCP_TENANT_ID,
+        signal: args.signal, // propagate abort signal for timeout cancellation
       });
 
       // M1: strip bidi override chars from extract field values
@@ -760,7 +767,7 @@ const TOOL_HANDLERS = {
       const { fetchSitemap, discoverSitemapUrl } = await import('./robots.mjs');
       const blocked = await _ssrfGuard(args.url, id);
       if (blocked) return blocked;
-      let sitemapUrls = await fetchSitemap(args.url);
+      let sitemapUrls = await fetchSitemap(args.url, { signal: args.signal });
       // F8: if no URLs found, discover sitemap via robots.txt Sitemap: + /sitemap.xml probe
       if (sitemapUrls.length === 0) {
         const discovered = await discoverSitemapUrl(args.url);
@@ -797,6 +804,7 @@ const TOOL_HANDLERS = {
         format: args.format || 'markdown',
         selector: args.selector,
         tenantId: MCP_TENANT_ID,
+        signal: args.signal, // propagate abort signal for timeout cancellation
       });
       return rpcResult(id, {
         content: [{ type: 'text', text: _frameContent(JSON.stringify(result)) }],
@@ -814,6 +822,7 @@ const TOOL_HANDLERS = {
         format: args.format || config.format || 'markdown',
         selector: args.selector,
         tenantId: MCP_TENANT_ID,
+        signal: args.signal, // propagate abort signal for timeout cancellation
       });
       // M2: all-fail batches set isError so MCP clients see the failure —
       // partial success stays success-with-meta (§10 ruling)

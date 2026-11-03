@@ -319,20 +319,23 @@ describe('crawl delay guard', () => {
 // ─── _withTimeout ─────────────────────────────────────────────────────────────
 
 describe('_withTimeout', () => {
-  it('resolves if promise finishes before timeout', async () => {
-    const result = await _withTimeout(Promise.resolve('ok'), 1000);
+  it('resolves if handler promise finishes before timeout', async () => {
+    const handler = () => Promise.resolve('ok');
+    const result = await _withTimeout(handler, {}, null, 1000);
     assert.equal(result, 'ok');
   });
 
-  it('rejects if promise exceeds timeout', async () => {
+  it('rejects if handler promise exceeds timeout', async () => {
     const slow = new Promise(() => {}); // never resolves
-    await assert.rejects(() => _withTimeout(slow, 50), /timed out/);
+    const handler = () => slow;
+    await assert.rejects(() => _withTimeout(handler, {}, null, 50), /timed out/);
   });
 
   it('rejects with timeout message after expiry', async () => {
     const slow = new Promise(() => {});
+    const handler = () => slow;
     await assert.rejects(
-      () => _withTimeout(slow, 30),
+      () => _withTimeout(handler, {}, null, 30),
       (err) => {
         assert.equal(err.message, 'Tool timed out after 0.03s');
         return true;

@@ -348,8 +348,9 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
       makeReq: async () => {
         const { _withTimeout } = await import('../lib/mcp.mjs');
         const neverResolves = new Promise(() => {});
+        const handler = () => neverResolves;
         try {
-          await _withTimeout(neverResolves, 10);
+          await _withTimeout(handler, {}, null, 10);
           return { code: 'NO_ERROR_THROWN' };
         } catch (err) {
           return err;

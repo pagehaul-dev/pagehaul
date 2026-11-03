@@ -444,6 +444,8 @@ async function _fetchUltraLightImpl(url, options = {}) {
   // TLS Impersonation (Task 1): options.impersonate maps to impit profile.
   // Omit browser when unset to preserve impit's native default for backward compatibility.
   const timeout = Number(options.timeout) || HTTP_ULTRALIGHT_TIMEOUT_MS;
+  // Note: impit handles timeouts internally; external signals not yet supported
+  // for tier 0 (impit has no AbortSignal API in v0.14.3).
   let impersonateProfile;
   if (options.impersonate) {
     const mapped = IMPERSONATE_PROFILES[options.impersonate];
@@ -732,12 +734,18 @@ async function _fetchLightImpl(url, options = {}) {
   if (storedCookies) baseHeaders['Cookie'] = storedCookies;
 
   const timeout = Number(options.timeout) || HTTP_LIGHT_TIMEOUT_MS;
+  // Combine external signal (e.g., from MCP timeout) with internal timeout signal
+  const externalSignal = options.signal;
+  const timeoutSignal = AbortSignal.timeout(timeout);
+  const combinedSignal = externalSignal
+    ? AbortSignal.any([externalSignal, timeoutSignal])
+    : timeoutSignal;
   const fetchOpts = {
     headers: { ...baseHeaders, ...options.customHeaders },
     redirect: 'manual',
     // Performance: enable keepalive for connection reuse (Task 2)
     keepalive: true,
-    signal: AbortSignal.timeout(timeout), // why: signal last — a later spread must never override the timeout (FL-12)
+    signal: combinedSignal, // why: signal last — a later spread must never override the timeout (FL-12)
   };
   // why no `&& ProxyAgent` guard: undici is a pinned hard dependency — see the note at
   // buildProxyFetchOpts. There, a false guard meant the request went out with the real IP.
