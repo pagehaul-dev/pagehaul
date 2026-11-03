@@ -1,6 +1,6 @@
 {
   "name": "pagehaul",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "SSRF-safe web scraper with built-in MCP server for AI agents — Markdown/HTML/JSON output. Zero Docker, 8 deps, runs on your $5 VPS.",
   "type": "module",
   "sideEffects": false,
