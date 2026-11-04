@@ -63,15 +63,21 @@ describe('speculative tier racing — _raceWithBalanced', () => {
   // constant was retuned. Read the shipped value instead.
   it('race threshold in engine.mjs is 2000ms', () => {
     const full = readFileSync(join(__dirname, '..', 'lib', 'engine.mjs'), 'utf8');
-    const m = full.match(/^const _RACE_THRESHOLD_MS = (\d+);/m);
-    assert.ok(m, '_RACE_THRESHOLD_MS declaration not found — pin needs updating');
+    // The constant is imported from constants.mjs: `import { RACE_THRESHOLD_MS } from './constants.mjs'`
+    const m = full.match(/^import\s+\{([^}]+)\}\s+from\s+['"].\/constants\.mjs['"]/m);
+    assert.ok(m, 'constants.mjs import not found — pin needs updating');
+    assert.match(m[1], /RACE_THRESHOLD_MS/, 'RACE_THRESHOLD_MS not imported from constants.mjs');
+    // And it must still be what the race timer actually uses.
+    assert.match(full, /}, RACE_THRESHOLD_MS\);/, 'race timer no longer uses RACE_THRESHOLD_MS');
+    // Also verify the constant value in constants.mjs
+    const constantsSrc = readFileSync(join(__dirname, '..', 'lib', 'constants.mjs'), 'utf8');
+    const constMatch = constantsSrc.match(/^export const RACE_THRESHOLD_MS = (\d+);/m);
+    assert.ok(constMatch, 'RACE_THRESHOLD_MS declaration not found in constants.mjs');
     assert.strictEqual(
-      Number(m[1]),
+      Number(constMatch[1]),
       2000,
       'race threshold changed — the speculative balanced launch now fires at a different delay',
     );
-    // And it must still be what the race timer actually uses.
-    assert.match(full, /}, _RACE_THRESHOLD_MS\);/, 'race timer no longer uses _RACE_THRESHOLD_MS');
   });
 
   // The race's light family is a SINGLETON. The race gate is `tier === 'light'`
