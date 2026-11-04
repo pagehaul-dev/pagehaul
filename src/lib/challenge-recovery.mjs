@@ -12,7 +12,7 @@ import { attemptCaptchaSolve } from './captcha-solver.mjs';
 import { handleCloudflareChallenge } from './turnstile.mjs';
 import { PagehaulError, CONTENT_BLOCKED } from './errors.mjs';
 import { redactUrl, redactUrlsInText } from './ssrf.mjs';
-import { isBrowserTier } from './constants.mjs';
+import { isBrowserTier, COOKIE_RETRY_TIMEOUT_MS } from './constants.mjs';
 
 /**
  * Challenge detection result with recovery metadata.
@@ -322,7 +322,7 @@ async function _recoverViaBoundedRetry(page, url, options) {
   try {
     // Wait for network idle to let cookies set
     await page
-      .waitForLoadState('networkidle', { timeout: Math.min(3000, timeBudget) })
+      .waitForLoadState('networkidle', { timeout: Math.min(COOKIE_RETRY_TIMEOUT_MS, timeBudget) })
       .catch(() => {});
 
     // Re-navigate

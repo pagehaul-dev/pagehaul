@@ -51,8 +51,16 @@ describe('index.d.ts completeness', () => {
   });
 
   it('has no orphaned declarations not in index.mjs', () => {
-    // Orphaned type-only declarations are fine — only flag core export mismatches
-    // This test exists to catch stale removals, not type-only additions
+    // Check that every export const in index.d.ts has a matching export in index.mjs
+    // (Type-only exports like interfaces, types, classes are allowed to be dts-only)
+    const dtsConstExports = [...dts.matchAll(/export\s+const\s+(\w+)\s*:/g)].map((m) => m[1]);
+    const mjsExports = getMjsExports(mjs);
+
+    for (const code of dtsConstExports) {
+      if (!mjsExports.has(code)) {
+        assert.fail(`Orphaned declaration in index.d.ts not in index.mjs: ${code}`);
+      }
+    }
   });
 
   it('declares Tier type alias', () => {
@@ -99,7 +107,7 @@ describe('index.d.ts completeness', () => {
     );
   });
 
-  it('declares all 15+1 public error codes', () => {
+  it('declares all 19 public error codes', () => {
     const errorCodes = [
       'SSRF_BLOCKED',
       'INVALID_URL',
@@ -112,10 +120,14 @@ describe('index.d.ts completeness', () => {
       'FETCH_FAILED',
       'UPSTREAM_ERROR',
       'WAF_BLOCKED',
+      'NOT_FOUND',
       'MEMORY_LIMIT',
       'EXTRACTION_FAILED',
       'PATH_TRAVERSAL',
       'BULK_LIMIT',
+      'TIMEOUT_ERROR',
+      'CONTENT_BLOCKED',
+      'CONTENT_TOO_SHORT',
     ];
     for (const code of errorCodes) {
       assert.ok(dts.includes(`export const ${code}: string`), `Missing error code: ${code}`);

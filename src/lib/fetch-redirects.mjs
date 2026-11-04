@@ -1,0 +1,129 @@
+// SPDX-License-Identifier: MIT
+// ─── REDIRECT FOLLOWING WITH SSRF VALIDATION ─────────────────────────────────────
+// Follow redirect chain with per-hop SSRF validation.
+// Shared by fetch tiers and robots/sitemap fetches.
+// Extracted from fetch.mjs per Ponytail decomposition (Task 9).
+
+import { validateRedirectUrl, validateFinalUrl, redactUrl } from './ssrf.mjs';
+import {
+  PagehaulError,
+  SSRF_BLOCKED,
+  FETCH_FAILED,
+  WAF_BLOCKED,
+  NOT_FOUND,
+  UPSTREAM_ERROR,
+  DNS_LOOKUP_FAILED,
+} from './errors.mjs';
+import { MAX_HOPS } from './constants.mjs';
+
+/**
+ * Follow redirect chain with per-hop SSRF validation.
+ * Extracted so fetch.mjs and robots.mjs share the same redirect + SSRF logic.
+ *
+ * @param {string} startUrl
+ * @param {Function} fetchFn - async (url) => Response — performs one HTTP fetch
+ * @returns {Response} final non-redirect response
+ */
+export async function followRedirects(startUrl, fetchFn) {
+  let currentUrl = startUrl;
+  for (let hop = 0; hop < MAX_HOPS; hop++) {
+    const response = await fetchFn(currentUrl);
+
+    // Redirect handling
+    if (response.status >= 300 && response.status < 400) {
+      const location = response.headers.get('location');
+      if (!location)
+        throw new PagehaulError(
+          FETCH_FAILED,
+          `Redirect ${response.status} without Location header`,
+        );
+      const nextUrl = new URL(location, currentUrl).href;
+      if (!(await validateRedirectUrl(nextUrl))) {
+        throw new PagehaulError(
+          SSRF_BLOCKED,
+          `SSRF blocked: redirect hop ${hop + 1} → ${redactUrl(nextUrl)}`,
+        );
+      }
+      // ponytail: cancel redirect body — undici won't close socket until body is consumed/GC'd
+      response.body?.cancel?.();
+      currentUrl = nextUrl;
+      continue;
+    }
+
+    if (!response.ok) {
+      const _meta = { status: response.status, statusText: response.statusText };
+      // FL-07: cap hostile statusText at 100 chars — family rule: all four sites
+      const _capStatusText = (s) => String(s ?? '').slice(0, 100);
+      if (response.status === 401) {
+        throw new PagehaulError(
+          FETCH_FAILED,
+          `HTTP 401: authentication required (${redactUrl(currentUrl)})`,
+          {
+            meta: _meta,
+            suggestion: 'the target requires login credentials — this is not a network problem',
+          },
+        );
+      }
+      if (response.status === 403) {
+        throw new PagehaulError(WAF_BLOCKED, `HTTP 403: ${_capStatusText(response.statusText)}`, {
+          meta: _meta,
+        });
+      }
+      if (response.status === 404) {
+        throw new PagehaulError(NOT_FOUND, `HTTP 404: ${_capStatusText(response.statusText)}`, {
+          meta: _meta,
+        });
+      }
+      if (response.status === 429) {
+        // why: capture the raw header so the rate limiter can honor it instead of blind-doubling
+        _meta.retryAfter = response.headers.get('retry-after') || undefined;
+        throw new PagehaulError(
+          FETCH_FAILED,
+          `HTTP 429: rate-limited by target (${redactUrl(currentUrl)})`,
+          {
+            meta: _meta,
+            suggestion: 'target rate-limited — retry later or reduce request rate',
+          },
+        );
+      }
+      if (response.status >= 500) {
+        throw new PagehaulError(
+          UPSTREAM_ERROR,
+          `HTTP ${response.status}: ${_capStatusText(response.statusText)}`,
+          {
+            meta: _meta,
+          },
+        );
+      }
+      throw new PagehaulError(
+        FETCH_FAILED,
+        `HTTP ${response.status}: ${_capStatusText(response.statusText)}`,
+        {
+          meta: _meta,
+        },
+      );
+    }
+
+    // SSRF: final URL check — catch DNS failures (treat as blocked redirect)
+    try {
+      if (response.url && response.url !== startUrl && !(await validateFinalUrl(response.url))) {
+        throw new PagehaulError(
+          SSRF_BLOCKED,
+          `SSRF blocked: redirected to ${redactUrl(response.url)}`,
+        );
+      }
+    } catch (err) {
+      if (err?.code === 'DNS_LOOKUP_FAILED') {
+        throw new PagehaulError(
+          SSRF_BLOCKED,
+          `SSRF blocked: redirect DNS failed — ${redactUrl(response.url)}`,
+          { cause: err },
+        );
+      }
+      throw err;
+    }
+
+    return response;
+  }
+  throw new PagehaulError(FETCH_FAILED, `Too many redirects (>${MAX_HOPS})`);
+}

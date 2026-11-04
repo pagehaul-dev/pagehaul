@@ -657,7 +657,7 @@ async function runCrawl(merged) {
     );
   }
   const { crawl, normalizeCrawlParams } = await import('./crawl.mjs');
-  const { createCheckpointPath, hasCheckpoint } = await import('./checkpoint.mjs');
+  const { createCheckpointPath, hasCheckpoint } = await import('./crawl-checkpoint.mjs');
   const { depth, maxPages, delay, throttle, maxConcurrent, checkRobots } = normalizeCrawlParams(
     {
       depth: merged['crawl-depth'],

@@ -3,8 +3,8 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { getWatchState, saveActiveCheckpoint } from '../lib/crawl.mjs';
-import { loadCheckpoint } from '../lib/checkpoint.mjs';
+import { getWatchState } from '../lib/crawl.mjs';
+import { saveActiveCheckpoint, loadCheckpoint } from '../lib/crawl-checkpoint.mjs';
 
 const TMP_DIR = path.join(process.cwd(), '.test-pause-resume-tmp');
 const testFiles = [];
@@ -48,37 +48,37 @@ describe('getWatchState', () => {
 });
 
 describe('saveActiveCheckpoint', () => {
-  it('returns false when no crawl is active', () => {
+  it('returns false when no crawl is active', async () => {
     // Ensure _active is false (default state)
     const state = getWatchState();
     state._active = false;
-    assert.equal(saveActiveCheckpoint(), false);
+    assert.equal(await saveActiveCheckpoint(), false);
   });
 
-  it('returns false when checkpoint is disabled', () => {
+  it('returns false when checkpoint is disabled', async () => {
     const state = getWatchState();
     state._active = true;
     state.checkpoint = false;
     state.cpPath = path.join(TMP_DIR, 'test-cp.json');
-    assert.equal(saveActiveCheckpoint(), false);
+    assert.equal(await saveActiveCheckpoint(), false);
     // Cleanup
     state._active = false;
     state.checkpoint = false;
     state.cpPath = null;
   });
 
-  it('returns false when cpPath is null', () => {
+  it('returns false when cpPath is null', async () => {
     const state = getWatchState();
     state._active = true;
     state.checkpoint = true;
     state.cpPath = null;
-    assert.equal(saveActiveCheckpoint(), false);
+    assert.equal(await saveActiveCheckpoint(), false);
     // Cleanup
     state._active = false;
     state.checkpoint = false;
   });
 
-  it('saves checkpoint and returns true when crawl is active with checkpoint enabled', () => {
+  it('saves checkpoint and returns true when crawl is active with checkpoint enabled', async () => {
     const cpPath = path.join(TMP_DIR, 'active-crawl.json');
     trackFile(cpPath);
 
@@ -98,7 +98,7 @@ describe('saveActiveCheckpoint', () => {
     state.visited = new Set(['https://example.com', 'https://example.com/page1']);
     state.results = [{ url: 'https://example.com', html: '<p>home</p>', depth: 0, links: [] }];
 
-    const result = saveActiveCheckpoint();
+    const result = await saveActiveCheckpoint();
     assert.equal(result, true);
 
     // Verify checkpoint file was written and can be loaded

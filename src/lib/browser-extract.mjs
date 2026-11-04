@@ -4,7 +4,7 @@
 
 import { validateUrl, redactUrl, redactUrlsInText, validatePath } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT, matchUAVersion } from './ua.mjs';
-import { MAX_BODY_SIZE } from './constants.mjs';
+import { MAX_BODY_SIZE, COOKIE_RETRY_TIMEOUT_MS } from './constants.mjs';
 import { detectSoftBlock } from './quality.mjs';
 import {
   PagehaulError,
@@ -362,7 +362,9 @@ export async function extractFromContext(context, url, opts = {}) {
     // Checks `finalHtml`, not `html` — if recovery already replaced the content,
     // the soft-block detector should judge the recovered page, not the challenge.
     if (detectSoftBlock(finalHtml).detected) {
-      await page.waitForLoadState('networkidle', { timeout: 3000 }).catch(() => {});
+      await page
+        .waitForLoadState('networkidle', { timeout: COOKIE_RETRY_TIMEOUT_MS })
+        .catch(() => {});
       try {
         await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
         finalHtml = await page.content();

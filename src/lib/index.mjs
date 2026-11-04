@@ -33,7 +33,11 @@ export {
   EXTRACTION_FAILED,
   PATH_TRAVERSAL,
   BULK_LIMIT,
-} from './errors.mjs'; // Public API — 16 of 28 error codes; rest are internal
+  NOT_FOUND,
+  TIMEOUT_ERROR,
+  CONTENT_BLOCKED,
+  CONTENT_TOO_SHORT,
+} from './errors.mjs'; // Public API — 20 of 42 error codes; rest are internal
 export { VERSION } from './version.mjs';
 export { bulkScrape } from './bulk.mjs';
 export { watchUrl } from './watch.mjs';

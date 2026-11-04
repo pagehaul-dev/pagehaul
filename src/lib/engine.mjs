@@ -10,7 +10,21 @@ import { detectWaf } from './waf.mjs';
 import { withRetry } from './retry.mjs';
 import { redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { PagehaulError, CONTENT_BLOCKED, INVALID_TIER, TIER_EXCEEDED } from './errors.mjs';
-import { TIER_ORDER } from './constants.mjs';
+import {
+  TIER_ORDER,
+  VISIBLE_CONTENT_THRESHOLD,
+  TOO_SHORT_THRESHOLD,
+  SMALL_VALID_MIN_CHARS,
+  SMALL_VALID_MAX_CHARS,
+  SMALL_VALID_MIN_SCORE,
+  RACE_THRESHOLD_MS,
+  STRUCTURAL_POOR_LENGTH,
+  STRUCTURAL_LONG_LINE,
+  PARAGRAPH_MIN_CHARS,
+  COOKIE_RETRY_TIMEOUT_MS,
+  DNS_FAIL_TTL_MS,
+  MAX_TIER_HINT_ENTRIES,
+} from './constants.mjs';
 import { getStrategy, recordScrapeResult, recordFetchOutcome } from './strategy-advisor.mjs';
 
 // ponytail: lazy-import browser.mjs — avoids loading patchright-core on HTTP tiers
@@ -29,6 +43,160 @@ function _visibleText(html) {
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
+}
+
+/**
+ * Check if browser tier should be skipped due to memory pressure.
+ * @returns {boolean} true if browser tier should be skipped
+ */
+async function _shouldSkipBrowserTier() {
+  const browserMod = await _loadBrowser();
+  return !browserMod.canAdmitBrowser();
+}
+
+/**
+ * Handle CAPTCHA detection logic for a tier.
+ * @returns {Promise<{shouldContinue: boolean, html?: string, error?: Error}>}
+ */
+async function _handleCaptcha(url, tier, quality, fetchFn, fetchOpts, cfRetriedRef, log) {
+  if (!quality.captchaDetected) {
+    return { shouldContinue: true };
+  }
+
+  // Cloudflare Turnstile retry on HTTP tiers (one-shot)
+  if (
+    quality.captchaType === 'Cloudflare Turnstile' &&
+    !cfRetriedRef.current &&
+    (tier === 'ultralight' || tier === 'light')
+  ) {
+    cfRetriedRef.current = true;
+    log(`[auto] CF challenge on ${tier}, retrying in 5s...`);
+    await new Promise((r) => setTimeout(r, 5000));
+    try {
+      const retryHtml = await withRetry(() => fetchFn(url, fetchOpts), tier, 1);
+      const retryQuality = assessContentQuality(retryHtml);
+      if (retryQuality.qualityPassed) {
+        log(`[auto] CF retry OK — ${retryHtml.length} chars, score ${retryQuality.contentScore}`);
+        return { shouldContinue: false, html: retryHtml };
+      }
+    } catch {
+      // retry failure is non-fatal — fall through to escalation
+    }
+  }
+
+  // Captcha detected — HTTP tiers continue, browser tiers refuse
+  if (tier === 'balanced' || tier === 'heavy') {
+    log(`[auto] CAPTCHA detected (${quality.captchaType}) on ${tier} — refusing`);
+    const error = new PagehaulError(
+      CONTENT_BLOCKED,
+      `captcha challenge (${quality.captchaType}) on ${tier} tier — refusing instead of returning the challenge page as content`,
+      {
+        suggestion:
+          'already on browser tier — the site is blocking this client; retry later, use a proxy, or try a different URL',
+      },
+    );
+    return { shouldContinue: false, error };
+  }
+
+  log(`[auto] CAPTCHA detected (${quality.captchaType}) on ${tier} — continuing walk`);
+  return { shouldContinue: true };
+}
+
+/**
+ * Handle WAF detection and SPA detection tier jumping.
+ * @returns {Promise<{shouldJump: boolean, jumpIdx?: number}>}
+ */
+async function _handleWafAndSpa(tier, idx, quality, html, tiers, log) {
+  // WAF detection — skip to browser tier
+  const waf = detectWaf(html);
+  if (waf?.detected) {
+    log(`[auto] WAF detected: ${waf.vendor} — skipping to browser tier`);
+    const nextBrowserIdx = tiers.findIndex((t) => t === 'balanced');
+    if (nextBrowserIdx > idx) {
+      return { shouldJump: true, jumpIdx: nextBrowserIdx - 1 };
+    }
+  }
+
+  // SPA detection — skip to browser tier
+  if (quality.likelySPA) {
+    const nextBrowserIdx = tiers.findIndex((t) => t === 'balanced');
+    if (nextBrowserIdx > idx) {
+      log(`[auto] ${tier} SPA detected, skipping to browser tier...`);
+      return { shouldJump: true, jumpIdx: nextBrowserIdx - 1 };
+    }
+  }
+
+  return { shouldJump: false };
+}
+
+/**
+ * Check if quality passes the acceptance criteria for a tier.
+ */
+function _qualityPasses(tier, quality, html) {
+  const visibleLen = _visibleText(html).length;
+  return (
+    quality.qualityPassed ||
+    (tier === 'balanced' && visibleLen >= VISIBLE_CONTENT_THRESHOLD && !quality.captchaDetected)
+  );
+}
+
+/**
+ * Check graceful degradation: browser tier passes quality but fails outcome gate.
+ * @returns {string|null} bestHttpHtml if degradation should happen, null otherwise
+ */
+function _checkGracefulDegradation(tier, html, bestHttpHtml) {
+  if ((tier === 'balanced' || tier === 'heavy') && bestHttpHtml) {
+    const visibleHtml = _visibleText(html).length;
+    if (visibleHtml < TOO_SHORT_THRESHOLD) {
+      return bestHttpHtml;
+    }
+  }
+  return null;
+}
+
+/**
+ * Record scrape result with error handling.
+ */
+async function _recordSuccess(url, tier, elapsed, tenantId, profile, log) {
+  try {
+    await recordScrapeResult(url, {
+      tier,
+      success: true,
+      latencyMs: elapsed,
+      tenantId,
+      profile,
+    });
+  } catch (e) {
+    log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
+  }
+}
+
+/**
+ * Handle tier failure: record fetch outcome and check for tier-jump signals.
+ * @returns {Promise<{shouldJump: boolean, jumpIdx?: number}>}
+ */
+async function _handleTierFailure(url, tier, idx, err, elapsed, tiers, fetchOpts, tenantId, log) {
+  // Record fetch outcome for domain intelligence
+  try {
+    const signal = await recordFetchOutcome(
+      err,
+      { url, tier, tenantId },
+      { latencyMs: elapsed, profile: fetchOpts.tlsProfile },
+    );
+    // Tier-skip intelligence: waf-block/rate-limit/content-block → jump to browser tier
+    if (signal && ['waf-block', 'rate-limit', 'content-block'].includes(signal.type)) {
+      const browserIdx = tiers.findIndex((t) => t === 'balanced');
+      if (browserIdx > idx) {
+        log(
+          `[auto] ${tier} ${signal.type} (${redactUrlsInText(err.message)}), jumping to browser tier, ${elapsed}ms`,
+        );
+        return { shouldJump: true, jumpIdx: browserIdx - 1 };
+      }
+    }
+  } catch (e) {
+    log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
+  }
+  return { shouldJump: false };
 }
 
 export const TIER_FETCH = {
@@ -53,10 +221,10 @@ export function validateTierHint(tierHint) {
   if (!tierHint || typeof tierHint !== 'object') return;
   // SEC-AUDIT: cap key count — prevents O(n) memory growth per request from attacker-controlled keys
   const keyCount = Object.keys(tierHint).length;
-  if (keyCount > 1000) {
+  if (keyCount > MAX_TIER_HINT_ENTRIES) {
     throw new PagehaulError(
       INVALID_TIER,
-      `Invalid tier: tierHint has ${keyCount} entries — max 1000`,
+      `Invalid tier: tierHint has ${keyCount} entries — max ${MAX_TIER_HINT_ENTRIES}`,
     );
   }
   for (const [domain, tier] of Object.entries(tierHint)) {
@@ -97,7 +265,7 @@ export async function autoEscalate(
 ) {
   const tiers = TIER_ORDER.slice(0, maxTierIdx + 1);
   const tierErrors = [];
-  let cfRetried = false; // ponytail: one-shot CF retry — prevents infinite loop
+  const cfRetriedRef = { current: false }; // ponytail: one-shot CF retry — prevents infinite loop
   let bestHttpHtml = null; // track best HTTP-tier result for graceful degradation
 
   // ─── Strategy Advisor ───────────────────────────────────────────────────
@@ -145,8 +313,8 @@ export async function autoEscalate(
     const isLast = idx === tiers.length - 1;
     const tierStart = Date.now();
     try {
-      // ponytail: memory gate — skip browser tiers when RSS is critical (≥95%)
-      if ((tier === 'balanced' || tier === 'heavy') && !(await _loadBrowser()).canAdmitBrowser()) {
+      // Memory gate — skip browser tiers when RSS is critical (≥95%)
+      if ((tier === 'balanced' || tier === 'heavy') && (await _shouldSkipBrowserTier())) {
         // graceful degradation: return best HTTP result instead of throwing TIER_EXCEEDED
         if (bestHttpHtml) {
           log(
@@ -188,113 +356,50 @@ export async function autoEscalate(
         bestHttpHtml = html;
 
       const quality = assessContentQuality(html);
-      // ponytail: WAF detection — skip wasting browser launch on known WAF-blocked pages
-      const waf = detectWaf(html);
-      if (waf?.detected) {
-        log(`[auto] WAF detected: ${waf.vendor} — skipping to browser tier`);
-        const nextBrowserIdx = tiers.findIndex((t) => t === 'balanced');
-        if (nextBrowserIdx > idx) {
-          idx = nextBrowserIdx - 1; // -1 because the loop will increment
-          continue;
-        }
+
+      // WAF detection and SPA tier jumping
+      const wafSpaResult = await _handleWafAndSpa(tier, idx, quality, html, tiers, log);
+      if (wafSpaResult.shouldJump) {
+        idx = wafSpaResult.jumpIdx;
+        continue;
       }
-      // why: lower bar for balanced — browser already rendered, hasRealContent (500+ chars) suffices.
-      // why V2r: hasRealContent is raw length — a browser-tier challenge page passes it;
-      // the captchaDetected guard keeps the invariant (captchas never emitted as content).
-      // F6/F19: balanced uses visible text length, not raw HTML — a 1995-char WAF
-      // interstitial or 4167-char JS shell passes raw length but has no visible prose.
-      const visibleLen = _visibleText(html).length;
-      if (
-        quality.qualityPassed ||
-        (tier === 'balanced' && visibleLen >= 500 && !quality.captchaDetected)
-      ) {
+
+      // Quality acceptance check
+      if (_qualityPasses(tier, quality, html)) {
         log(
-          `[auto] ${tier} OK — ${html.length} chars (visible: ${visibleLen}), score ${quality.contentScore}, ${elapsed}ms`,
+          `[auto] ${tier} OK — ${html.length} chars (visible: ${_visibleText(html).length}), score ${quality.contentScore}, ${elapsed}ms`,
         );
-        try {
-          recordScrapeResult(url, {
-            tier,
-            success: true,
-            latencyMs: elapsed,
-            tenantId,
-            profile: advisorProfile ?? undefined,
-          });
-        } catch (e) {
-          // M4: fire-and-forget logging — advisor/store failures must never affect
-          // the tier walk, but silent failures made debugging impossible. Log and continue.
-          log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
-        }
+        await _recordSuccess(url, tier, elapsed, tenantId, advisorProfile, log);
 
         // T3b: Auto-tier outcome gate fix — run assessFinalOutput on browser-tier results.
         // If browser tier passes quality checks but fails outcome gate (e.g., <50 chars),
         // return bestHttpHtml instead if it exists.
-        if ((tier === 'balanced' || tier === 'heavy') && bestHttpHtml) {
-          // Simulate the formatted output to run the gate - we need format/selector
-          // from options. Since we don't have the final format here, we check the
-          // raw HTML length as a proxy for the gate's "too-short" check.
-          // The real gate runs in cli-handlers.mjs after formatOutput.
-          // For now, check if the HTML would likely fail Rule 4 (<50 chars visible).
-          const visibleHtml = _visibleText(html).length;
-          if (visibleHtml < 50) {
-            log(
-              `[auto] ${tier} passes quality but fails outcome gate (${visibleHtml} visible chars) — returning HTTP result (${bestHttpHtml.length} chars)`,
-            );
-            return bestHttpHtml;
-          }
+        const degradationHtml = _checkGracefulDegradation(tier, html, bestHttpHtml);
+        if (degradationHtml) {
+          log(
+            `[auto] ${tier} passes quality but fails outcome gate (${_visibleText(html).length} visible chars) — returning HTTP result (${degradationHtml.length} chars)`,
+          );
+          return degradationHtml;
         }
         return html;
       }
-      // why: CAPTCHA detected — Cloudflare sometimes serves challenge first, real page on retry
-      if (quality.captchaDetected) {
-        if (
-          quality.captchaType === 'Cloudflare Turnstile' &&
-          !cfRetried &&
-          (tier === 'ultralight' || tier === 'light')
-        ) {
-          log(`[auto] CF challenge on ${tier}, retrying in 5s...`);
-          cfRetried = true;
-          await new Promise((r) => setTimeout(r, 5000));
-          try {
-            // fetchOpts, not options — the CF retry is a real fetch, so it must
-            // carry the advisor's learned TLS profile like every other path.
-            const retryHtml = await withRetry(() => fetchFn(url, fetchOpts), tier, 1);
-            const retryQuality = assessContentQuality(retryHtml);
-            if (retryQuality.qualityPassed) {
-              log(
-                `[auto] CF retry OK — ${retryHtml.length} chars, score ${retryQuality.contentScore}`,
-              );
-              return retryHtml;
-            }
-          } catch {
-            // ponytail: retry failure is non-fatal — fall through to escalation
-          }
-        }
-        // why V2r: a captchaDetected tier result is NEVER emitted as final content.
-        // HTTP tiers: continue walk — browser may pass the challenge.
-        // Browser tiers: refuse — invariant (never emit challenge as content).
-        if (tier === 'balanced' || tier === 'heavy') {
-          log(`[auto] CAPTCHA detected (${quality.captchaType}) on ${tier} — refusing`);
-          throw new PagehaulError(
-            CONTENT_BLOCKED,
-            `captcha challenge (${quality.captchaType}) on ${tier} tier — refusing instead of returning the challenge page as content`,
-            {
-              suggestion:
-                'already on browser tier — the site is blocking this client; retry later, use a proxy, or try a different URL',
-            },
-          );
-        }
-        log(`[auto] CAPTCHA detected (${quality.captchaType}) on ${tier} — continuing walk`);
+
+      // CAPTCHA handling
+      const captchaResult = await _handleCaptcha(
+        url,
+        tier,
+        quality,
+        fetchFn,
+        fetchOpts,
+        cfRetriedRef,
+        log,
+      );
+      if (!captchaResult.shouldContinue) {
+        if (captchaResult.html) return captchaResult.html;
+        if (captchaResult.error) throw captchaResult.error;
       }
-      // why: SPA detected by HTTP tier — next HTTP tier can't render it either,
-      // skip to first browser tier (balanced) to avoid a wasted roundtrip.
-      if (quality.likelySPA) {
-        const nextBrowserIdx = tiers.findIndex((t) => t === 'balanced');
-        if (nextBrowserIdx > idx) {
-          log(`[auto] ${tier} SPA detected, skipping to browser tier...`);
-          idx = nextBrowserIdx - 1; // -1 because the loop will increment
-          continue;
-        }
-      }
+
+      // Log escalation reason
       const reason = quality.loginWall
         ? 'login wall'
         : quality.likelySPA
@@ -316,29 +421,24 @@ export async function autoEscalate(
         elapsed,
         retryAfter: err?.meta?.retryAfter,
       });
-      try {
-        const signal = recordFetchOutcome(
-          err,
-          { url, tier, tenantId },
-          { latencyMs: elapsed, profile: fetchOpts.tlsProfile },
-        );
-        // Tier-skip intelligence: waf-block/rate-limit/content-block → jump to browser tier.
-        // why: classifyError's typed result instead of the isHttpBlock regex below —
-        // more comprehensive (covers Rust-transport shapes, 401/404 honesty codes stay
-        // sequential). The isHttpBlock check stays as backstop until Task 10 removes it.
-        if (signal && ['waf-block', 'rate-limit', 'content-block'].includes(signal.type)) {
-          const browserIdx = tiers.findIndex((t) => t === 'balanced');
-          if (browserIdx > idx) {
-            log(
-              `[auto] ${tier} ${signal.type} (${redactUrlsInText(err.message)}), jumping to browser tier, ${elapsed}ms`,
-            );
-            idx = browserIdx - 1;
-            continue; // -1 because loop will increment
-          }
-        }
-      } catch (e) {
-        log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
+
+      // Handle tier failure and check for tier-jump signals
+      const failureResult = await _handleTierFailure(
+        url,
+        tier,
+        idx,
+        err,
+        elapsed,
+        tiers,
+        fetchOpts,
+        tenantId,
+        log,
+      );
+      if (failureResult.shouldJump) {
+        idx = failureResult.jumpIdx;
+        continue;
       }
+
       log(
         `[auto] ${tier} failed (${redactUrlsInText(err.message)}), ${elapsed}ms${isLast ? '' : ', escalating...'}`,
       );
@@ -350,7 +450,7 @@ export async function autoEscalate(
 }
 
 // ─── Speculative Tier Racing Implementation ──────────────────────────────────
-const _RACE_THRESHOLD_MS = 2000; // after this, start balanced speculatively
+// why: imported from constants.mjs — single source of truth for race threshold
 
 /**
  * Race light-tier HTTP against balanced-tier browser. First good result wins.
@@ -474,7 +574,7 @@ async function _raceWithBalanced(url, options, lightFetchFn, log, tierStart, max
         }
         resolve(null);
       }
-    }, _RACE_THRESHOLD_MS);
+    }, RACE_THRESHOLD_MS);
     // cancel timer if light finishes first
     lightPromise.then((r) => {
       if (!balancedLaunched) {
@@ -539,11 +639,11 @@ export function resolveTier(url, tierHint = {}) {
 
 /** Structural poverty: short output with no paragraphs. */
 function _isStructurallyPoor(output) {
-  if (output.length >= 1000) return false;
+  if (output.length >= STRUCTURAL_POOR_LENGTH) return false;
   // Check for at least one real paragraph (line >80 chars with sentence-like content)
   const lines = output.split('\n').filter((l) => l.trim().length > 0);
   if (lines.length < 3) return true;
-  const hasLongLine = lines.some((l) => l.length > 80 && /[.!?]\s/.test(l));
+  const hasLongLine = lines.some((l) => l.length > STRUCTURAL_LONG_LINE && /[.!?]\s/.test(l));
   return !hasLongLine;
 }
 
@@ -551,7 +651,8 @@ function _isStructurallyPoor(output) {
 function _hasParagraphStructure(output) {
   // Look for <p>...</p> with at least 30 chars of real text inside
   // why 30-char floor: short status messages ("Checking connection...") can match loose regexes
-  return /<p[^>]*>\s*[^<\s][^<]{29,}<\/p>/i.test(output);
+  const minChars = PARAGRAPH_MIN_CHARS - 1; // regex uses {n,} which is n+1 chars
+  return new RegExp(`<p[^>]*>\\s*[^<\\s][^<]{${minChars},}</p>`, 'i').test(output);
 }
 
 /**
@@ -636,10 +737,10 @@ export function assessFinalOutput(output, opts = {}) {
     const quality = assessContentQuality(output);
     const visibleLen = _visibleText(output).length;
     if (
-      visibleLen >= 300 &&
-      visibleLen <= 5000 &&
+      visibleLen >= SMALL_VALID_MIN_CHARS &&
+      visibleLen <= SMALL_VALID_MAX_CHARS &&
       _hasParagraphStructure(output) &&
-      quality.contentScore >= 35
+      quality.contentScore >= SMALL_VALID_MIN_SCORE
     ) {
       return { ok: true, reason: null };
     }
@@ -662,7 +763,11 @@ export function assessFinalOutput(output, opts = {}) {
   const visible = _visibleText(output);
   // why H1: test raw `output`, not `visible` — _visibleText strips all tags,
   // so the tag-structure regex can never match stripped text (dead-code before this fix).
-  if (visible.length >= 30 && /<[^>]*>\s*[^<\s][^<]{29,}<\/[a-z]/i.test(output)) {
+  const minChars = PARAGRAPH_MIN_CHARS - 1; // regex uses {n,} which is n+1 chars
+  if (
+    visible.length >= PARAGRAPH_MIN_CHARS &&
+    new RegExp(`<[^>]*>\\s*[^<\\s][^<]{${minChars},}</[a-z]`, 'i').test(output)
+  ) {
     return { ok: true, reason: null };
   }
 
@@ -673,7 +778,11 @@ export function assessFinalOutput(output, opts = {}) {
   // the literal tier check exempted (reuters/etsy: 12-15 chars, exit 0).
   // why V4: use _visibleText(payload).length for browser tiers — a browser-tier
   // challenge page can have large raw HTML but no visible content (JS shell/WAF).
-  if (resolvedTier === 'browser' && _visibleText(payload).length < 50 && !selector) {
+  if (
+    resolvedTier === 'browser' &&
+    _visibleText(payload).length < TOO_SHORT_THRESHOLD &&
+    !selector
+  ) {
     return { ok: false, reason: 'too-short' };
   }
 
