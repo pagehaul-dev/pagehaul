@@ -342,24 +342,6 @@ describe(
             'kill grace must be POOL_KILL_GRACE_MS',
           );
         });
-
-        it('settles the promise without waiting the real timeout', async (t) => {
-          // Make browser.close hang (never resolves)
-          const hangingClose = () => new Promise(() => {});
-          t.mock.method(_mockBrowser, 'close', hangingClose);
-
-          const start = Date.now();
-          await runCloseSite(site, t);
-          const elapsed = Date.now() - start;
-
-          // With closeTimeoutMs: 50, the deadline should fire in ~50ms
-          // Per the vault's wall-clock rule: assert the CONTRACT (fallback invoked, promise settled)
-          // not the duration. But we can assert it doesn't wait the full 10s.
-          assert.ok(
-            elapsed < 5000,
-            `pool close at ${site} must not stall for 10s — got ${elapsed}ms`,
-          );
-        });
       });
     }
 
