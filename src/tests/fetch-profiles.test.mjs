@@ -6,7 +6,7 @@ describe('IMPIT_PROFILES', () => {
   it('has 5 Chrome-only profiles for JA3 diversity', async () => {
     // Read the source file directly to verify the profiles
     const fs = await import('fs');
-    const src = fs.readFileSync(new URL('../lib/fetch.mjs', import.meta.url), 'utf8');
+    const src = fs.readFileSync(new URL('../lib/fetch-agents.mjs', import.meta.url), 'utf8');
     const match = src.match(/IMPIT_PROFILES\s*=\s*(\[.*?\])/s);
     assert.ok(match, 'IMPIT_PROFILES should be defined in fetch.mjs');
     const profiles = JSON.parse(match[1].replace(/'/g, '"'));
@@ -18,7 +18,7 @@ describe('IMPIT_PROFILES', () => {
 
   it('does not include Firefox (TLS↔UA mismatch)', async () => {
     const fs = await import('fs');
-    const src = fs.readFileSync(new URL('../lib/fetch.mjs', import.meta.url), 'utf8');
+    const src = fs.readFileSync(new URL('../lib/fetch-agents.mjs', import.meta.url), 'utf8');
     // Extract IMPIT_PROFILES array specifically - should only contain chrome versions
     const match = src.match(/const IMPIT_PROFILES\s*=\s*(\[.*?\])/s);
     assert.ok(match, 'IMPIT_PROFILES should be defined in fetch.mjs');

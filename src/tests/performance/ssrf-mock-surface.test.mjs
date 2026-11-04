@@ -16,6 +16,13 @@
 //
 // A comment explaining the three mocks does not fail when someone deletes one.
 // This does.
+//
+// After Ponytail decomposition (Task 9), the fetch path is split across multiple
+// modules. The light tier (which the loopback suites exercise) uses:
+//   - fetch-light.mjs: validateUrl, resolveAndPin, redactUrl
+//   - fetch-redirects.mjs: validateRedirectUrl, validateFinalUrl, redactUrl
+//   - fetch-transport.mjs: redactUrlsInText
+// This pin now scans all three to get the complete chokepoint set.
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -31,23 +38,34 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 // that exercise the light tier against a loopback server.
 const LOOPBACK_UNDICI_SUITES = ['memory-budget.test.mjs', 'concurrent-load.test.mjs'];
 
-// Live-derived from the product, not a hardcoded list. fetch.mjs is the only
-// module that both fetches and validates, so its ssrf import list IS the set of
-// chokepoints a loopback fetch has to satisfy. A fifth chokepoint lands here as
-// a name this pin does not find mocked, and the pin goes red.
+// Modules that form the light-tier fetch path and import from ssrf.mjs
+const FETCH_PATH_MODULES = ['fetch-light.mjs', 'fetch-redirects.mjs', 'fetch-transport.mjs'];
+
+// Live-derived from the product. The light-tier fetch path spans multiple modules;
+// their combined ssrf imports ARE the set of chokepoints a loopback fetch has to
+// satisfy. A new chokepoint in any module lands here as a name this pin does not
+// find mocked, and the pin goes red.
 function ssrfChokepoints() {
-  const src = fs.readFileSync(path.join(HERE, '../../lib/fetch.mjs'), 'utf8');
-  const m = src.match(/import\s*\{([^}]*)\}\s*from\s*'\.\/ssrf\.mjs'/);
-  assert.ok(m, 'fetch.mjs must import from ./ssrf.mjs — update this pin if that changes');
-  return m[1]
-    .split(',')
-    .map((s) => s.trim())
-    .filter((s) => s && !/^redact/.test(s) && !/^clear/.test(s) && !/^assert/.test(s))
-    .sort();
+  const names = new Set();
+  for (const mod of FETCH_PATH_MODULES) {
+    const src = fs.readFileSync(path.join(HERE, `../../lib/${mod}`), 'utf8');
+    const m = src.match(/import\s*\{([^}]*)\}\s*from\s*'\.\/ssrf\.mjs'/);
+    if (!m) {
+      // fetch-transport.mjs only imports redactUrlsInText — that's the expected shape
+      if (mod === 'fetch-transport.mjs') continue;
+      throw new Error(`${mod} must import from ./ssrf.mjs — update this pin if that changes`);
+    }
+    for (const name of m[1].split(',').map((s) => s.trim())) {
+      if (name && !/^redact/.test(name) && !/^clear/.test(name) && !/^assert/.test(name)) {
+        names.add(name);
+      }
+    }
+  }
+  return Array.from(names).sort();
 }
 
-describe('T46 class 6 — loopback suites mock every SSRF chokepoint fetch.mjs uses', () => {
-  it('fetch.mjs still imports the chokepoints this pin reasons about', () => {
+describe('T46 class 6 — loopback suites mock every SSRF chokepoint light-tier fetch uses', () => {
+  it('light-tier modules still import the chokepoints this pin reasons about', () => {
     // why: if the import list empties out, every assertion below silently
     // compares [] to [] and passes. A pin that measures nothing is the exact
     // failure this campaign exists to kill, so it has to fail when its own
@@ -60,7 +78,7 @@ describe('T46 class 6 — loopback suites mock every SSRF chokepoint fetch.mjs u
   });
 
   for (const file of LOOPBACK_UNDICI_SUITES) {
-    it(`${file} mocks every chokepoint fetch.mjs reaches`, () => {
+    it(`${file} mocks every chokepoint the light-tier fetch path reaches`, () => {
       const src = fs.readFileSync(path.join(HERE, file), 'utf8');
       const missing = ssrfChokepoints().filter((name) => !new RegExp(`\\b${name}\\s*:`).test(src));
       assert.deepEqual(

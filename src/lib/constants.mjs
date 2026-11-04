@@ -72,3 +72,21 @@ export const IMPERSONATE_PROFILES = {
 const _raw = Number(process.env.PAGEHAUL_EXTRACT_VALUE_MAX);
 export const MAX_EXTRACT_VALUE_BYTES =
   Number.isInteger(_raw) && _raw >= 1024 && _raw <= 10_485_760 ? _raw : 1_048_576;
+
+// Content quality thresholds (Task 10: Replace magic numbers with named constants)
+export const VISIBLE_CONTENT_THRESHOLD = 500; // visible HTML length gate for HTTP tier acceptance
+export const TOO_SHORT_THRESHOLD = 50; // visible text too short — reject at all tiers
+export const SMALL_VALID_MIN_CHARS = 300; // minimum visible chars for small-valid gate (HTTP tier)
+export const SMALL_VALID_MAX_CHARS = 5000; // maximum visible chars for small-valid gate (HTTP tier)
+export const SMALL_VALID_MIN_SCORE = 35; // minimum contentScore for small-valid gate (HTTP tier)
+export const RACE_THRESHOLD_MS = 2000; // speculative tier racing: start balanced after this delay
+export const STRUCTURAL_POOR_LENGTH = 1000; // visible text >= this without structure = poor
+export const STRUCTURAL_LONG_LINE = 80; // line length threshold for structural paragraph detection
+export const PARAGRAPH_MIN_CHARS = 30; // minimum chars in a paragraph for structural detection
+export const COOKIE_RETRY_TIMEOUT_MS = 3000; // bounded retry timeout for cookie-gate challenges (browser tier)
+
+// DNS cache TTL for failed lookups (moved from ssrf.mjs for consistency)
+export const DNS_FAIL_TTL_MS = 500; // 500ms — failed DNS lookups resolve fast
+
+// Tier hint validation — cap key count to prevent O(n) memory growth per request
+export const MAX_TIER_HINT_ENTRIES = 1000;

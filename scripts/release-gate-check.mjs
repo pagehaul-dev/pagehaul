@@ -6,6 +6,7 @@
 import { readFileSync, existsSync, readdirSync } from "node:fs";
 import { execSync } from "node:child_process";
 import { join } from "node:path";
+import { checkActionPinEntropy } from "./action-pin-entropy.mjs";
 
 const ROOT = new URL("..", import.meta.url).pathname;
 const SRC = join(ROOT, "src");
@@ -142,6 +143,25 @@ check("CHANGELOG has version entry", () => {
   );
   if (!pattern.test(changelog)) {
     throw new Error(`No CHANGELOG entry for version ${pkg.version}`);
+  }
+  return true;
+});
+
+// --- 8. Action Pin Entropy (FL-30) ---
+check("Action pin entropy (FL-30)", () => {
+  const { pass, results } = checkActionPinEntropy();
+  if (!pass) {
+    const failures = results.filter((r) => !r.ok);
+    throw new Error(
+      `Action pin entropy failures: ${failures.map((f) => `${f.file}: ${f.ref} — ${f.reason}`).join("; ")}`,
+    );
+  }
+  // Log warnings for semantic version tags
+  const warnings = results.filter((r) => r.warn);
+  if (warnings.length > 0) {
+    for (const w of warnings) {
+      console.log(`  ⚠ ${w.file}: ${w.ref} — ${w.warn}`);
+    }
   }
   return true;
 });

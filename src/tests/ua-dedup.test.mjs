@@ -124,7 +124,7 @@ describe('family: light-tier UA comes from the shared UAS pool', () => {
     // inline lists can still pass the behavioural assertions; this arm is what fails on that
     // regression. Scoped to the _fetchLightImpl body, not the whole file: matching anywhere
     // would hit a literal that merely moved.
-    const src = readFileSync(new URL('../lib/fetch.mjs', import.meta.url), 'utf8');
+    const src = readFileSync(new URL('../lib/fetch-light.mjs', import.meta.url), 'utf8');
     const start = src.indexOf('async function _fetchLightImpl');
     assert.ok(start !== -1, '_fetchLightImpl not found — the scan target moved');
     const end = src.indexOf('\n}\n', src.indexOf('const hostname', start));
