@@ -75,3 +75,4 @@ benchmark/test-distributed-output/
 benchmark/golden/
 *.bak
 .checkpoint-*.json
+.gstack/
