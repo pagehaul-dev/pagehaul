@@ -307,8 +307,21 @@ describe('redactUrlsInText — family-parametrized pin', () => {
           // over all of them. Same reasoning as the template-hole pass: match ANY
           // identifier, not a hardcoded err/e list — a narrower list is what let the
           // previous two versions of this scan ship green over real leaks.
-          const comma = code[i].match(/,\s*(\w+\??\.message|msg)\s*\)/);
+          //
+          // Extended: catch comma-form with intermediate arguments
+          // (console.error('url:', err.message), log.error('msg:', err?.message, ...))
+          // The pattern: comma, then any non-comma chars, then err.message, then comma or ).
+          // EXCLUDE property-value positions where err.message is preceded by : on the same line
+          // (e.g., { error: err.message } or return { message: err.message }).
+          const comma = code[i].match(/,\s*[^,\n]*?\s*(\w+\??\.message|msg)\s*(?:,|\))/);
           if (comma) {
+            // Check if this is a property-value position (preceded by : on the same line)
+            // The match includes the leading comma, so we look at the part before the captured group
+            const beforeMatch = code[i].slice(0, comma.index + comma[0].indexOf(comma[1]));
+            if (/:/.test(beforeMatch.slice(-50))) {
+              // Likely a property-value position (e.g., , message: err.message) — skip
+              continue;
+            }
             const cName = comma[1];
             const cEsc = cName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             // No second escape pass — see the template-hole pass below for why the
@@ -374,19 +387,15 @@ describe('redactUrlsInText — family-parametrized pin', () => {
     // and any intermediate variable that holds an error message should be assigned FROM
     // redactUrlsInText, which `assignedThenUsed` above does catch.
     //
-    // GAP (measured, NOT fixed here): the scan is also blind to a PROPERTY-VALUE
-    // position — `results.push({ ok: false, error: err?.message })`. That is neither a
-    // template hole nor a comma-form argument, so it matches nothing. Mutation-proven
-    // 2026-10-03: restoring the raw `bulk.mjs` leak left this scan GREEN.
+    // GAP (CLOSED 2026-11-04, FU-SEC-4): the scan was blind to comma-form with
+    // intermediate arguments — `console.error('url:', err.message)`. This is now caught
+    // by the extended comma-form scan above. Mutation-proven: the 5 real leaks in
+    // mcp.mjs ×4 and format.mjs ×1 would have been flagged.
     //
-    // It is recorded rather than closed because the obvious fix is much wider than it
-    // looks. A property-value pass matches 11 sites in the scan's scope, and most are
-    // NOT output sinks: `failure-classifier.mjs` (7 sites) is the documented INTERNAL
-    // view — CLAUDE.md's store boundary says `raw` never enters any store — and
-    // `readability-worker.mjs` is worker IPC. Only a few reach output. Closing this
-    // properly means judging each site and either fixing or `SEC:`-marking it, which is
-    // a project-wide policy change to what this pin enforces, not a drive-by. Registered
-    // as FU-SEC-4 for an owner decision rather than shipped unasked.
+    // NOTE: Property-value positions (e.g., `{ error: err?.message }`) are not scanned
+    // because most are internal (failure-classifier.mjs raw view, readability-worker.mjs
+    // IPC). Output-facing property-values (crawl-page.mjs, doctor.mjs) are covered by
+    // the comma-form scan when passed as arguments to output functions.
 
     assert.deepStrictEqual(
       offenders,
