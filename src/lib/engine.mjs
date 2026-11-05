@@ -383,7 +383,7 @@ export async function autoEscalate(
         }
         return html;
       }
-// why: CAPTCHA detected — Cloudflare Turnstile sometimes serves challenge first, real page on retry.
+      // why: CAPTCHA detected — Cloudflare Turnstile sometimes serves challenge first, real page on retry.
       // Other CAPTCHAs (reCAPTCHA, hCaptcha, Generic) require user interaction — browser won't solve them.
       // V2r: a captchaDetected tier result is NEVER emitted as content — refuse immediately.
       if (quality.captchaDetected) {
@@ -410,17 +410,22 @@ export async function autoEscalate(
             // ponytail: retry failure is non-fatal — fall through to refusal
           }
         }
-        // V2r: ALL CAPTCHA types (including CF after retry failure) refuse immediately.
+        // V2r: CAPTCHA contract — HTTP tiers continue walk, browser tiers refuse.
         // Never escalate to browser tier for CAPTCHA — browser cannot solve reCAPTCHA/hCaptcha/Turnstile.
-        log(`[auto] CAPTCHA detected (${quality.captchaType}) on ${tier} — refusing`);
-        throw new PagehaulError(
-          CONTENT_BLOCKED,
-          `captcha challenge (${quality.captchaType}) on ${tier} tier — refusing instead of returning the challenge page as content`,
-          {
-            suggestion:
-              'the site is challenging this client — retry later, use a proxy, or solve the challenge manually',
-          },
-        );
+        if (tier === 'balanced' || tier === 'heavy') {
+          log(`[auto] CAPTCHA detected (${quality.captchaType}) on ${tier} — refusing`);
+          throw new PagehaulError(
+            CONTENT_BLOCKED,
+            `captcha challenge (${quality.captchaType}) on ${tier} tier — refusing instead of returning the challenge page as content`,
+            {
+              suggestion:
+                'already on browser tier — the site is blocking this client; retry later, use a proxy, or try a different URL',
+            },
+          );
+        }
+        // HTTP tiers (ultralight/light): continue walk — escalation may reach browser tier
+        // or end with TIER_EXCEEDED if no browser available
+        log(`[auto] CAPTCHA detected (${quality.captchaType}) on ${tier} — continuing walk`);
       }
       // why: SPA detected by HTTP tier — next HTTP tier can't render it either,
       // skip to first browser tier (balanced) to avoid a wasted roundtrip.
@@ -431,7 +436,6 @@ export async function autoEscalate(
           idx = nextBrowserIdx - 1; // -1 because the loop will increment
           continue;
         }
-      }
       }
 
       // Log escalation reason

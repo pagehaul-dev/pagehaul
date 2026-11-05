@@ -17,8 +17,9 @@ import { createMockServer } from './helpers/mock-server.mjs';
 process.env.NODE_ENV = 'test';
 process.env.PAGEHAUL_SSRF_BYPASS = '1';
 
-const { fetchLight, fetchUltraLight, fetchRaw, _normalizeTransportError, _withProxyFallback } =
+const { fetchLight, fetchUltraLight, fetchRaw, _normalizeTransportError } =
   await import('../lib/fetch.mjs');
+const { _withProxyFallback } = await import('../lib/fetch-transport.mjs');
 
 let mock;
 

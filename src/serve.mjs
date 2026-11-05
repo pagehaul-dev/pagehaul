@@ -214,7 +214,11 @@ export async function startServer({ port = 7717, host } = {}) {
             cause: err,
             meta: { errno: err.code },
             suggestion:
-              err.code === 'EACCES' ? 'Bind a port above 1024, or grant the capability' : undefined,
+              err.code === 'EADDRINUSE'
+                ? 'Set PAGEHAUL_PORT to use a different port'
+                : err.code === 'EACCES'
+                  ? 'Bind a port above 1024, or grant the capability'
+                  : undefined,
           },
         ),
       );
