@@ -143,7 +143,7 @@ describe('proxy fallback — fetchUltraLight', () => {
   // SEC-047: HTTP errors should NOT trigger proxy fallback (only connection errors)
   it('does NOT retry without proxy on non-connection error', async () => {
     if (!hasMockModule) return;
-    const { _withProxyFallback } = await import('../lib/fetch.mjs');
+    const { _withProxyFallback } = await import('../lib/fetch-transport.mjs');
     const sslError = new Error('SSL handshake failed'); // no .code → not in allowlist
     const impl = mock.fn(async () => {
       throw sslError;

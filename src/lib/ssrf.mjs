@@ -197,41 +197,12 @@ function _evictDnsEntry() {
  */
 function dnsCacheSet(hostname, addresses) {
   if (DNS_CACHE.has(hostname)) DNS_CACHE.delete(hostname);
-// SEC-AUDIT: evict on EVERY insert at the cap, so a blocked-heavy workload cannot grow the map
+  // SEC-AUDIT: evict on EVERY insert at the cap, so a blocked-heavy workload cannot grow the map
   // The GAP-9 guard holds in BOTH passes — a fresh blocked/failed record is never evicted.
   // Trade-off: when EVERY record is fresh-blocked, nothing is evictable and the map temporarily
   // exceeds DNS_CACHE_MAX — the rebinding guard wins over the cap.
   if (DNS_CACHE.size >= DNS_CACHE_MAX) _evictDnsEntry();
   DNS_CACHE.set(hostname, { addresses, timestamp: Date.now(), failed: addresses.length === 0 });
-}
-
-/**
- * Evict one DNS cache entry when at capacity.
- * Two-pass strategy:
- *   1. Expired-first pass — evict the oldest expired entry (respects GAP-9 guard for blocked entries)
- *   2. Oldest-live pass — evict the oldest non-expired entry (respects GAP-9 guard)
- * Returns true if an entry was evicted, false if all entries are fresh-blocked (GAP-9 protected).
- * @returns {boolean}
- */
-function _evictDnsEntry() {
-  const now = Date.now();
-  // Pass 1: expired entries (respecting GAP-9 — don't evict blocked entries)
-  for (const [key, val] of DNS_CACHE) {
-    const ttl = val.failed ? DNS_FAIL_TTL : DNS_CACHE_TTL;
-    if (now - val.timestamp > ttl && val.addresses.length > 0) {
-      DNS_CACHE.delete(key);
-      return true;
-    }
-  }
-  // Pass 2: oldest live entry (respecting GAP-9 — don't evict blocked entries)
-  for (const [key, val] of DNS_CACHE) {
-    if (val.addresses.length > 0) {
-      DNS_CACHE.delete(key);
-      return true;
-    }
-  }
-  // All entries are blocked (GAP-9 protected) — cannot evict
-  return false;
 }
 
 // ─── DNS RESOLUTION + VALIDATION ─────────────────────────────────────────────

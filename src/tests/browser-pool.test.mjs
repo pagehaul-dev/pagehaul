@@ -41,7 +41,6 @@ if (hasMockModule) {
       ],
       isFirefox: false,
     }),
-    _getEffectiveBaseFlags: () => [],
     CHROMIUM_COMMON_FLAGS: [],
     CHROMIUM_BALANCED_EXTRA: [],
     BALANCED_BLOCK_PATTERNS: [],
@@ -168,7 +167,7 @@ describe('browser-pool', () => {
         const pool = await createBrowserPool();
         const ctx = await pool.borrow();
         // Replace ctx.close with a test-context mock so callCount works with fake timers
-        const closeMock = t.mock.fn(ctx.close);
+        const closeMock = mock.fn(ctx.close);
         ctx.close = closeMock;
 
         assert.equal(
@@ -197,7 +196,7 @@ describe('browser-pool', () => {
         const pool = await createBrowserPool();
         const ctx = await pool.borrow();
         // Replace ctx.close with a test-context mock
-        const closeMock = t.mock.fn(ctx.close);
+        const closeMock = mock.fn(ctx.close);
         ctx.close = closeMock;
 
         await pool.return(ctx);
@@ -223,11 +222,7 @@ describe('browser-pool', () => {
     // a shared handle actually creates is the reverse: return() clears whatever is
     // current, disarming a context that is still in use and orphaning the one that
     // was just handed back. Only the first-borrow ordering can see that.
-<<<<<<< HEAD
     it("returning one context does not disarm another's timer", async (t) => {
-=======
-    it("returning one context does not disarm another's timer", async () => {
->>>>>>> 655329a (test: update existing test files)
       if (!hasMockModule) return;
       mock.timers.enable({ apis: ['setTimeout'] });
       try {

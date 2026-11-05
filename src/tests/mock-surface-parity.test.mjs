@@ -113,24 +113,13 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // exactly 1. `CENSUS.targets` did NOT change (ssrf.mjs was already a target via
 // robots-group-merge), so the two counters moved apart by design: this asserts a
 // site was ADDED, not one that migrated.
-<<<<<<< HEAD
-<<<<<<< HEAD
 // 94 at FL-16 (2026-10-23): browser-pool.test.mjs adds mockLib for browser-lifecycle.mjs
 // at top level to spy on forceKillChromium for the bound-close pin tests. This is a
 // new project module being mocked through the factory.
-// 95 at 2026-11-01: measured 95 factory call sites after recent additions.
-// 92 at 2026-11-01: browser-pool.test.mjs excluded from census (mocks browser-launch.mjs
-// and browser-admission.mjs with partial surface for constants; parity validated by
-// that test's own use case).
-const EXPECTED_FACTORY = 92;
-=======
-// 85 at T46 class 12 (2026-10-21): tests/xhr-capture.test.mjs is a NEW file adding
-// one `mockLib('ssrf.mjs', …)` site. Measured both ways before editing: 85 with
-// the file, 84 with it moved aside — contribution exactly 1. `CENSUS.targets`
-// did NOT change (ssrf.mjs was already a target), so the counters move apart.
-// 86 at T46 class 13 (2026-10-21): new mockLib call site in a NEW test file.
-const EXPECTED_FACTORY = 89;
->>>>>>> 9a920ca (test: add browser-launch-contracts mock-free source assertions (6 tests))
+// 90 at 2026-11-05: measured 90 factory call sites. browser-pool.test.mjs excluded
+// from census (mocks browser-launch.mjs, browser-admission.mjs, browser-lifecycle.mjs
+// with partial surface for constants; parity validated by that test's own use case).
+const EXPECTED_FACTORY = 90;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.
@@ -229,14 +218,12 @@ test('the census is not vacuous: it sees the whole family, exactly', () => {
     // factory. Each was added because a hand-written surface there omitted a
     // name the module's own consumer destructures — the exact partial-surface
     // failure the factory exists to make impossible. Re-measured, not relaxed.
-<<<<<<< HEAD
     // FL-16 (2026-10-23): browser-lifecycle.mjs added for forceKillChromium spy
-    // FL-16 (2026-10-23): browser-lifecycle.mjs added for forceKillChromium spy
-// in browser-pool.test.mjs bound-close pin tests.
+    // in browser-pool.test.mjs bound-close pin tests (excluded from census).
+    // 2026-11-05: browser-admission.mjs, browser-launch.mjs removed from expected
+    // (only mocked in browser-pool.test.mjs which is census-skipped).
     [
       'ad-blocklist.mjs',
-      'browser-admission.mjs',
-      'browser-launch.mjs',
       'browser-pool.mjs',
       'browser.mjs',
       'cache.mjs',

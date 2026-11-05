@@ -28,109 +28,71 @@ import {
 } from './errors.mjs';
 import { getImpit, getUndiciAgent, getUndiciProxyAgent } from './lazy-deps.mjs';
 import { DEFAULT_USER_AGENT, randomUA, matchUAVersion, UAS } from './ua.mjs';
-import { MAX_HOPS, MAX_BODY_SIZE, HTTP_ULTRALIGHT_TIMEOUT_MS, HTTP_LIGHT_TIMEOUT_MS, IMPERSONATE_PROFILES } from './constants.mjs';
+import {
+  MAX_HOPS,
+  MAX_BODY_SIZE,
+  HTTP_ULTRALIGHT_TIMEOUT_MS,
+  HTTP_LIGHT_TIMEOUT_MS,
+  IMPERSONATE_PROFILES,
+} from './constants.mjs';
 import { validateUrl, validateRedirectUrl, validateFinalUrl, redactUrl } from './ssrf.mjs';
 
-// Transport error handling
+// ─── Re-export from fetch-agents.mjs (agent/pool management) ────────────────────
+export {
+  _impitClients,
+  _getImpitClient,
+  _resetImpitProfileIndex,
+  _nextImpitProfile,
+  _getProxyAgent,
+  _getUndiciAgent,
+  buildProxyFetchOpts,
+  DEFAULT_USER_AGENT,
+  IMPIT_PROFILES,
+} from './fetch-agents.mjs';
+
+// ─── Re-export from fetch-body.mjs (body reading utilities) ─────────────────────
+export {
+  BINARY_CT_RE,
+  BINARY_APP_CT_RE,
+  assertNotBinary,
+  _readBodyWithLimit,
+  _maxBytes,
+  MAX_HTTP_BODY_SIZE,
+} from './fetch-body.mjs';
+
+// ─── Re-export from fetch-redirects.mjs ─────────────────────────────────────────
+export { followRedirects } from './fetch-redirects.mjs';
+
+// ─── Re-export from fetch-raw.mjs ───────────────────────────────────────────────
+export { fetchRaw } from './fetch-raw.mjs';
+
+// ─── Re-export from fetch-transport.mjs ──────────────────────────────────────────
 export {
   _normalizeTransportError,
   _wrapTransportError,
   _withProxyFallback,
-  _readBodyWithLimit,
-  BINARY_CT_RE,
-  BINARY_APP_CT_RE,
-  _maxBytes,
-  MAX_HTTP_BODY_SIZE,
-  assertNotBinary,
-  followRedirects,
-  buildProxyFetchOpts,
-  fetchUltraLight,
-  fetchLight,
-  fetchRaw,
-  _impitClients,
-  _getImpitClient,
-  _getProxyAgent,
-  _getUndiciAgent,
-  _nextImpitProfile,
-  _resetImpitProfileIndex,
-  DEFAULT_USER_AGENT,
-  IMPIT_PROFILES,
-  deriveClientHints,
+} from './fetch-transport.mjs';
+
+// ─── Re-export from fetch-hints.mjs ─────────────────────────────────────────────
+export { deriveClientHints } from './fetch-hints.mjs';
+
+// ─── Re-export from fetch-cookies.mjs ───────────────────────────────────────────
+export {
   DOMAIN_MAP_MAX,
   setCookies,
   getCookies,
   throttleRequest,
   clearCookieJar,
   COOKIE_JAR_ENABLED,
-} from './fetch-agents.mjs';
-export {
-  fetchCookies,
-  fetchHints,
-  fetchLight as fetchLightImport,
-  fetchRaw as fetchRawImport,
-  fetchRedirects,
-  fetchTransport,
-  fetchUltralight,
-  fetchAgents,
-} from './index.mjs';
-
-// ─── Re-export from fetch-body.mjs (for backward compatibility) ───────────────
-import {
-  BINARY_CT_RE as _BINARY_CT_RE,
-  BINARY_APP_CT_RE as _BINARY_APP_CT_RE,
-  _readBodyWithLimit as __readBodyWithLimit,
-  _maxBytes,
-  MAX_HTTP_BODY_SIZE,
-  assertNotBinary as _assertNotBinary,
-} from './fetch-body.mjs';
-export { _BINARY_CT_RE as BINARY_CT_RE, _BINARY_APP_CT_RE as BINARY_APP_CT_RE, __readBodyWithLimit as _readBodyWithLimit, _maxBytes, MAX_HTTP_BODY_SIZE, _assertNotBinary as assertNotBinary };
-
-// ─── Re-export from fetch-redirects.mjs (for backward compatibility) ──────────
-import { followRedirects as _followRedirects } from './fetch-redirects.mjs';
-export { _followRedirects as followRedirects };
-
-// ─── Re-export from fetch-raw.mjs (for backward compatibility) ────────────────
-import { fetchRaw as _fetchRaw } from './fetch-raw.mjs';
-export { _fetchRaw as fetchRaw };
-
-// ─── Re-export from fetch-hints.mjs (for backward compatibility) ──────────────
-import { deriveClientHints as _deriveClientHints } from './fetch-hints.mjs';
-export { _deriveClientHints as deriveClientHints };
-
-// ─── Re-export from fetch-cookies.mjs (for backward compatibility) ────────────
-import {
-  DOMAIN_MAP_MAX as _DOMAIN_MAP_MAX,
-  setCookies as _setCookies,
-  getCookies as _getCookies,
-  throttleRequest as _throttleRequest,
-  clearCookieJar as _clearCookieJar,
-  COOKIE_JAR_ENABLED as _COOKIE_JAR_ENABLED,
 } from './fetch-cookies.mjs';
-export { _DOMAIN_MAP_MAX as DOMAIN_MAP_MAX, _setCookies as setCookies, _getCookies as getCookies, _throttleRequest as throttleRequest, _clearCookieJar as clearCookieJar, _COOKIE_JAR_ENABLED as COOKIE_JAR_ENABLED };
 
-// ─── Re-export from fetch-agents.mjs (for backward compatibility) ─────────────
-import {
-  _impitClients as __impitClients,
-  _getImpitClient as __getImpitClient,
-  _getProxyAgent as __getProxyAgent,
-  _getUndiciAgent as __getUndiciAgent,
-  _nextImpitProfile as __nextImpitProfile,
-  _resetImpitProfileIndex as __resetImpitProfileIndex,
-  buildProxyFetchOpts as _buildProxyFetchOpts,
-  DEFAULT_USER_AGENT as _DEFAULT_USER_AGENT,
-  IMPIT_PROFILES as _IMPIT_PROFILES,
-} from './fetch-agents.mjs';
-export { __impitClients as _impitClients, __getImpitClient as _getImpitClient, __getProxyAgent as _getProxyAgent, __getUndiciAgent as _getUndiciAgent, __nextImpitProfile as _nextImpitProfile, __resetImpitProfileIndex as _resetImpitProfileIndex, _buildProxyFetchOpts as buildProxyFetchOpts, _DEFAULT_USER_AGENT as DEFAULT_USER_AGENT, _IMPIT_PROFILES as IMPIT_PROFILES };
+// ─── Re-export from fetch-ultralight.mjs ────────────────────────────────────────
+export { fetchUltraLight } from './fetch-ultralight.mjs';
 
-// ─── Re-export from fetch-ultralight.mjs (for backward compatibility) ─────────
-import { fetchUltraLight as _fetchUltraLight } from './fetch-ultralight.mjs';
-export { _fetchUltraLight as fetchUltraLight };
+// ─── Re-export from fetch-light.mjs ─────────────────────────────────────────────
+export { fetchLight } from './fetch-light.mjs';
 
-// ─── Re-export from fetch-light.mjs (for backward compatibility) ──────────────
-import { fetchLight as _fetchLight } from './fetch-light.mjs';
-export { _fetchLight as fetchLight };
-
-// ─── Re-export constants ──────────────────────────────────────────────────────
+// ─── Re-export constants ────────────────────────────────────────────────────────
 export {
   MAX_HOPS,
   MAX_BODY_SIZE,
@@ -161,7 +123,9 @@ const _isTimeoutErr = (err) =>
 export async function _runTransport(url, options, oneHopFn, defaultTimeout = 20000) {
   const { assertUrlSafe } = await import('./ssrf.mjs');
   const { PagehaulError, TIMEOUT_ERROR } = await import('./errors.mjs');
-  const { _wrapTransportError, _readBodyWithLimit, followRedirects } = await import('./fetch.mjs');
+  const { _wrapTransportError } = await import('./fetch-transport.mjs');
+  const { _readBodyWithLimit } = await import('./fetch-body.mjs');
+  const { followRedirects } = await import('./fetch-redirects.mjs');
   // SSRF: entry validation — throws SSRF_BLOCKED / DNS_LOOKUP_FAILED (fail-closed)
   await assertUrlSafe(url);
   const timeout = Number(options.timeout) || defaultTimeout;

@@ -24,6 +24,9 @@ import { stripUrlCredentials as stripCredentials, redactUrlsInText } from './ssr
 import { PagehaulError, FORMAT_INVALID } from './errors.mjs';
 import { _ANSI_RE } from './logger.mjs';
 
+// SEC-AUDIT: strip tab/LF/CR before scheme test (FL-01 + FL-33) — module-level for reuse
+const _stripSchemeProbe = (val) => String(val).replace(/[\t\n\r]/g, '');
+
 // Shared MathML/SVG elements to strip (union of both strip lists)
 const _MATHML_SVG_ELEMENTS =
   'math, maction, maligngroup, malignmark, menclose, merror, mfenced, mfrac, mglyph, mi, mlabeledtr, mmultiscripts, mn, mo, mover, mpadded, mphantom, mroot, mrow, ms, mspace, msqrt, mstyle, msub, msup, msubsup, mtable, mtd, mtext, mtr, munder, munderover, none, semantics, annotation, annotation-xml, svg, circle, clipPath, defs, desc, ellipse, feBlend, feColorMatrix, feComponentTransfer, feComposite, feConvolveMatrix, feDiffuseLighting, feDisplacementMap, feDistantLighting, feDropShadow, feFlood, feFuncA, feFuncB, feFuncG, feFuncR, feGaussianBlur, feImage, feMerge, feMergeNode, feMorphology, feOffset, fePointLight, feSpecularLighting, feSpotLight, feTile, feTurbulence, foreignObject, g, glyph, image, line, linearGradient, marker, mask, metadata, path, pattern, polygon, polyline, radialGradient, rect, stop, switch, text, textPath, tref, tspan, use, textarea, xmp, plaintext';
@@ -242,24 +245,24 @@ function _getTurndownInstance() {
     });
 
     // SEC: strip javascript:/vbscript:/livescript: URIs from links and images in Markdown output
-    // SEC-AUDIT: strip tab/LF/CR before scheme test (FL-01 + FL-33)
-    const _stripSchemeProbe = (val) => String(val).replace(/[\t\n\r]/g, '');
+    // SEC-AUDIT: strip tab/LF/CR before scheme test (FL-01 + FL-33) — uses module-level _stripSchemeProbe
     _turndownInstance.addRule('stripDangerousUri', {
       filter: (node) => {
         const tag = node.tagName;
-if (tag === 'A') {
+        if (tag === 'A') {
           // eslint-disable-next-line no-control-regex
-          const href = (node.getAttribute('href') || '').replace(/^[\u0000-\u001f\u007f]+/, '');
+          const href = _stripSchemeProbe(node.getAttribute('href') || '');
           return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(href);
         }
         if (tag === 'IMG') {
           // eslint-disable-next-line no-control-regex
-          const src = (node.getAttribute('src') || '').replace(/^[\u0000-\u001f\u007f]+/, '');
+          const src = _stripSchemeProbe(node.getAttribute('src') || '');
           return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(src);
         }
         return false;
       },
-      replacement: () => '',
+      // Keep link text for A, remove IMG entirely
+      replacement: (content, node) => (node.tagName === 'A' ? content : ''),
     });
   }
   return _turndownInstance;
@@ -509,8 +512,9 @@ async function formatJson({ $, html, url, metadata, scrapeMeta }) {
   const links = [];
   let linkCount = 0;
   $('a[href]').each((i, el) => {
-// eslint-disable-next-line no-control-regex
-    const href = ($(el).attr('href') || '').replace(/^[\u0000-\u001f\u007f]+/, '');
+    // eslint-disable-next-line no-control-regex
+    const rawHref = ($(el).attr('href') || '').replace(/^[\u0000-\u001f\u007f]+/, '');
+    const href = _stripSchemeProbe(rawHref);
     if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
       let resolvedHref = href;
       try {
@@ -619,8 +623,9 @@ function _buildMarkdown({ article, $, html, url, metadata, showMetadata }) {
   const seen = new Set();
   const urlList = [];
   $('a[href]').each((i, el) => {
-// eslint-disable-next-line no-control-regex
-    const href = ($(el).attr('href') || '').replace(/^[\u0000-\u001f\u007f]+/, '');
+    // eslint-disable-next-line no-control-regex
+    const rawHref = ($(el).attr('href') || '').replace(/^[\u0000-\u001f\u007f]+/, '');
+    const href = _stripSchemeProbe(rawHref);
     if (!href || href.startsWith('#') || /^javascript:/i.test(href)) return;
     // ponytail: compute resolved BEFORE dedup check — raw hrefs like /path vs /path/ miss each other
     let resolved;
@@ -670,10 +675,6 @@ const _INLINE_CODE_RE = /(`[^`\n]+`)/g;
  * of becoming References entries. (A separate `^(#|/)` guard is redundant: the
  * scheme check already rejects every string that guard would match.)
  */
-// SEC-AUDIT: strip tab/LF/CR before scheme test (FL-01 + FL-33)
-function _stripSchemeProbe(val) {
-  return String(val).replace(/[\t\n\r]/g, '');
-}
 
 function _citationKey(href) {
   const url = _stripSchemeProbe(href).trim();

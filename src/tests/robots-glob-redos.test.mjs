@@ -254,7 +254,6 @@ describe('robots glob matcher — does not stall the event loop', () => {
   });
 });
 
-<<<<<<< HEAD
 // FL-02: Pin tests for glob pattern and path length caps (fail-open)
 // Module: src/lib/robots.mjs — _globParts, _globMatchLength, isAllowed
 // Behaviour: Drops rules with pattern > 1000 chars at parse time (fail-open),
