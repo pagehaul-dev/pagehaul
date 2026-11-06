@@ -171,6 +171,8 @@ export class PagehaulError extends Error {
   }
 
   get fullMessage() {
+    // SEC: raw-error — internal PagehaulError message, not a transport error with credentials.
+    // Transport errors are redacted at output sinks (formatCliError, per-module log lines).
     if (!this.suggestion || this.suggestion === '') {
       return `[${this.code}] ${this.message}`;
     }
@@ -221,6 +223,7 @@ export const DEFAULT_SUGGESTIONS = {
   CONTENT_TOO_SHORT: 'try --tier=balanced',
   ROBOTS_BODY_TOO_LARGE: 'Reduce robots.txt size or use --check-robots to adjust limits',
   TIER_EXCEEDED: 'Set tierCap in scrape.config.json or unset PROFILE=lite',
+  UNSUPPORTED_CONTENT_TYPE: 'Pagehaul is an HTML scraper — binary content is not supported',
   // FORMAT_INVALID: derived from VALID_FORMATS in format.mjs
 };
 

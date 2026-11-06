@@ -100,7 +100,7 @@ export async function fetchRobotsTxt(baseUrl, options = {}) {
         // RFC 9309 §2.2.2: rules before the first User-agent line are ignored.
         // Promoting them to an implicit `*` group shadows a later real `*`
         // group (groups.find() returns the first match) — a robots bypass.
-// FL-02: Parse-time cap — drop rules with pattern > 1000 chars (fail-open)
+        // FL-02: Parse-time cap — drop rules with pattern > 1000 chars (fail-open)
         if (seenAgent && value.length <= 1000) currentGroup.disallow.push(value);
       } else if (d === 'allow' && value) {
         // FL-02: Parse-time cap — drop rules with pattern > 1000 chars (fail-open)
@@ -322,7 +322,8 @@ export function isAllowed(url, rules) {
 
   // Cap evaluated path at ~8 KB — bound the match loop; over-long paths
   // are allowed (fail-open) so a hostile robots.txt can never widen into a DoS (FL-02).
-  const cappedPath = path.length > 8192 ? path.slice(0, 8192) : path;
+  if (path.length > 8192) return true;
+  const cappedPath = path;
 
   // Group-scoped evaluation (RFC 9309 §2.2.2):
   // Select the applicable group — pagehaul-specific groups win over *, otherwise
