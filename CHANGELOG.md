@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- **Crawl per-fetch timeout enforcement** — `crawl.mjs` now creates a per-fetch `AbortSignal` with `AbortSignal.timeout(timeout)` combined with the caller's signal via `AbortSignal.any()`. This enforces the `--timeout` parameter on every HTTP-tier fetch during crawl, preventing slow responses from stalling the crawl pipeline. Previously the timeout was passed but no `AbortSignal` was created, so HTTP fetches ignored the timeout.
+
 ## [0.2.0] — 2026-11-05
 
 ### Added
