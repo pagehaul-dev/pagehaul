@@ -41,6 +41,7 @@ Observed failure modes this section prevents: stale TODO → redone work; stale 
 2. **Live verification (`rg`, `node`, `npm test`)** — how claims are checked before being trusted. A 30-second grep beats a 30-minute regression hunt.
 3. **`.vault/CLAUDE.md` + `.vault/AGENTS.md`** (this file pair) — config authority, kept live-derived where numbered.
 4. **Dated reports/plans in `.vault/reports/`, `.vault/plans/`** — evidence of what was true on their date. Never authority. `.vault/*/archive/` contents are history — read for context, never as requirements.
+   - `.vault/research/2026-11-06-compliance-architecture-report.md` — compliance architecture instruction report (ingested 2026-11-06)
 5. **TODO.md** — a queue of candidates, not a backlog of truth. Every unchecked item must be verified not-already-done (`rg` the codebase) before starting.
 
 **Rules that bind every session:**
