@@ -396,10 +396,18 @@ export async function* crawl(seedUrl, opts = {}) {
       const didIncrementBrowserCrawl =
         isBrowserTierLocal && effectiveMaxTier >= BROWSER_TIER_START_IDX;
       if (didIncrementBrowserCrawl) activeBrowserCrawls++;
+      // Create per-fetch AbortSignal with timeout enforcement
+      // If caller provided signal, combine with timeout; otherwise create timeout-only signal
+      const fetchSignal =
+        timeout !== undefined
+          ? signal
+            ? AbortSignal.any([signal, AbortSignal.timeout(timeout)])
+            : AbortSignal.timeout(timeout)
+          : signal;
       try {
         html = await _autoEscalate(
           url,
-          { skipThrottle: true, _jar, timeout, signal },
+          { skipThrottle: true, _jar, timeout, signal: fetchSignal },
           { log, maxTierIdx: effectiveMaxTier, tenantId },
         );
         if (limiter?.recordResult) {
