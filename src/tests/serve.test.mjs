@@ -52,6 +52,9 @@ const _mockCrawl = mock.fn(function () {
   })();
 });
 const _mockFetchSitemap = mock.fn(async () => []);
+const _mockFetchRobotsTxt = mock.fn(async () => ({ rules: {} }));
+const _mockIsAllowed = mock.fn(async () => true);
+const _mockFetchAiTxt = mock.fn(async () => ({ rules: {} }));
 
 // Each name is bound from the module that actually DEFINES it. serve.mjs is a thin
 // router (its own header says so): the helpers this suite used to pull out of it
@@ -138,8 +141,20 @@ if (hasMockModule) {
     setCache: () => {},
     normalizeUrl: (u) => u,
   });
+  const _mockCheckRobotsAndAiTxt = mock.fn(async () => ({
+    allowed: true,
+    robotsState: 'not-found',
+    aiTxtState: 'not-found',
+    robotsRules: {},
+    aiTxtRules: {},
+  }));
+
   await mockLib('robots.mjs', {
+    fetchRobotsTxt: _mockFetchRobotsTxt,
+    fetchAiTxt: _mockFetchAiTxt,
+    isAllowed: _mockIsAllowed,
     fetchSitemap: _mockFetchSitemap,
+    checkRobotsAndAiTxt: _mockCheckRobotsAndAiTxt,
   });
   await mockLib('crawl.mjs', {
     crawl: _mockCrawl,

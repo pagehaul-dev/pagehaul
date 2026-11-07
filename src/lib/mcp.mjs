@@ -113,6 +113,11 @@ const TOOLS = [
           description:
             'TLS impersonation profile for anti-bot evasion (requires impit). Chrome profiles also send matching Client Hints headers.',
         },
+        'no-check-robots': {
+          type: 'boolean',
+          default: false,
+          description: 'Disable robots.txt and ai.txt compliance check (enabled by default)',
+        },
       },
       required: ['url'],
     },
@@ -176,10 +181,10 @@ const TOOLS = [
           default: 1000,
           description: 'Delay between requests in milliseconds',
         },
-        checkRobots: {
+        'no-check-robots': {
           type: 'boolean',
           default: false,
-          description: 'Respect robots.txt directives',
+          description: 'Disable robots.txt and ai.txt compliance check (enabled by default)',
         },
         checkpoint: {
           type: 'boolean',
@@ -595,12 +600,14 @@ async function _ssrfGuard(url, id) {
   });
 }
 
-const TOOL_HANDLERS = {
+export const TOOL_HANDLERS = {
   scrape: async (args, id) => {
     try {
       const blocked = await _ssrfGuard(args.url, id);
       if (blocked) return blocked;
       const format = args.format || config.format || 'markdown';
+      // Compliance check: default on, opt-out via no-check-robots
+      const checkRobots = !args['no-check-robots'];
       const { content, tier, waf } = await scrapeUrl(
         args.url,
         args.tier || config.tier || 'auto',
@@ -613,6 +620,7 @@ const TOOL_HANDLERS = {
           tenantId: MCP_TENANT_ID,
           impersonate: args.impersonate,
           signal: args.signal, // propagate abort signal for timeout cancellation
+          checkRobots,
         },
       );
       let output = content;
@@ -658,7 +666,8 @@ const TOOL_HANDLERS = {
         delay: args.delay,
         throttle: args.throttle,
         maxConcurrent: args.maxConcurrent,
-        checkRobots: args.checkRobots,
+        // Default-on: use no-check-robots (inverted flag)
+        'no-check-robots': args['no-check-robots'],
       });
       // SEC-052: prototype guard — reject inherited properties on tierHint
       let tierHint = null;

@@ -69,7 +69,7 @@ for await (const line of rl) {
 
 ```bash
 # Crawl with robots.txt compliance
-pagehaul crawl https://docs.example.com --check-robots --crawl-depth=2
+pagehaul crawl https://docs.example.com --crawl-depth=2
 
 # Scrape single pages with metadata
 pagehaul scrape https://docs.example.com/guide --format=json --metadata

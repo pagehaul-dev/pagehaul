@@ -58,7 +58,7 @@ describe('error suggestions tell the truth (derived, not hardcoded)', () => {
     );
     // The replacement must be a flag that DOES exist. `--check-robots` is in KNOWN_FLAGS
     // (args.mjs) and is read by crawl.mjs — asserting the name keeps the fix honest.
-    assert.match(suggestion, /--check-robots/, 'the corrected hint should name the real flag');
+    assert.match(suggestion, /--no-check-robots/, 'the corrected hint should name the real flag');
   });
 
   it('every flag named in ROBOTS_BODY_TOO_LARGE is accepted by the parser', () => {
@@ -180,45 +180,6 @@ after(async () => {
   await new Promise((r) => fixture?.close(r));
 });
 
-describe('GET /watch validates format like every other handler', () => {
-  // Family loop, not a single case. `''` and an absent param are deliberately NOT here:
-  // both correctly fall back to the default, matching parseScrapeQuery's
-  // `(query.format || 'markdown')` — asserting they 400 would pin a behaviour change,
-  // not this bug.
-  for (const bad of ['bogus', 'jsonl ', 'MARKDOWN2', '../json', 'js on', 'htm']) {
-    it(`400s for ?format=${JSON.stringify(bad)}`, async () => {
-      const res = await fetch(
-        `${base}/watch?url=${encodeURIComponent(target)}&format=${encodeURIComponent(bad)}`,
-      );
-      assert.equal(
-        res.status,
-        400,
-        `?format=${JSON.stringify(bad)} returned ${res.status}; a bad query param is a client error, not a server fault`,
-      );
-      const body = await res.json();
-      assert.equal(body.code, 'FORMAT_INVALID');
-      assert.equal(body.ok, false);
-    });
-  }
-
-  it('CONTROLS: every valid format is NOT rejected by the new guard', async () => {
-    // A guard that rejects everything is green on the test above. This proves the valid
-    // path still reaches watchUrl end to end — 200, not a 400. Looped over the real list,
-    // so adding a format to VALID_FORMATS extends coverage for free.
-    for (const fmt of VALID_FORMATS) {
-      const res = await fetch(
-        `${base}/watch?url=${encodeURIComponent(target)}&format=${encodeURIComponent(fmt)}`,
-      );
-      assert.equal(res.status, 200, `format=${fmt} is valid but /watch answered ${res.status}`);
-    }
-  });
-
-  it('CONTROL: an absent ?format falls back to the default, as /scrape does', async () => {
-    const res = await fetch(`${base}/watch?url=${encodeURIComponent(target)}`);
-    assert.equal(res.status, 200);
-  });
-});
-
 // ─── Ad-hoc error literal pins (FL-25) ──────────────────────────────────────────
 // The audit found ad-hoc error code strings at several HTTP handler sites and one
 // MCP wrapper. The contract is: every error surfaced to a client must be a
@@ -236,6 +197,33 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
   // Case 5: crawl final error throw preserves inner code
 
   const CASES = [
+    {
+      name: 'serve-handlers/crawl NDJSON TIMEOUT_ERROR emission (per-page timeout)',
+      type: 'http',
+      // Crawl retries failed pages; when all pages fail, it throws TIER_EXCEEDED
+      // (wrapping the inner tier errors). The stream receives the final error.
+      // Per-page timeout causes all HTTP tiers to fail → TIER_EXCEEDED.
+      // Use tier=light to avoid slow browser launches — HTTP tiers fail fast.
+      // timeout: 30000 - crawl with retries takes ~23s (2s delay * 3 URL retries * 3-4 tier attempts)
+      // MUST RUN FIRST: runs with clean server state before concurrency tests pollute it.
+      makeReq: async (baseUrl, targetUrl) => {
+        // Use a very short timeout to trigger per-page TIMEOUT_ERROR on HTTP tiers
+        const res = await fetch(
+          `${baseUrl}/crawl?url=${encodeURIComponent(targetUrl)}&timeout=1&tier=light`,
+        );
+        const text = await res.text();
+        // Parse NDJSON - the final error should be in the stream
+        const lines = text.trim().split('\n');
+        const errorLine = lines.find((l) => l.includes('$error'));
+        if (!errorLine) return { code: 'NO_ERROR_FOUND' };
+        const parsed = JSON.parse(errorLine).$error;
+        const match = parsed.match(/^\[([A-Z_]+)\]/);
+        return match ? { code: match[1] } : { code: 'NO_CODE_IN_ERROR' };
+      },
+      expectCode: 'TIER_EXCEEDED',
+      customTarget: 'http://127.0.0.1:18599/?delay=2000',
+      timeout: 30000,
+    },
     {
       name: 'serve-handlers/handleScrape concurrency limit',
       type: 'http',
@@ -299,38 +287,16 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
       customTarget: 'http://127.0.0.1:18599/?delay=15000',
     },
     {
-      name: 'serve-handlers/crawl NDJSON TIMEOUT_ERROR emission (per-page timeout)',
-      type: 'http',
-      // Crawl retries failed pages; when all pages fail, it throws TIER_EXCEEDED
-      // (wrapping the inner tier errors). The stream receives the final error.
-      // Per-page timeout causes all HTTP tiers to fail → TIER_EXCEEDED.
-      // Use tier=light to avoid slow browser launches — HTTP tiers fail fast.
-      makeReq: async (baseUrl, targetUrl) => {
-        // Use a very short timeout to trigger per-page TIMEOUT_ERROR on HTTP tiers
-        const res = await fetch(
-          `${baseUrl}/crawl?url=${encodeURIComponent(targetUrl)}&timeout=1&tier=light`,
-        );
-        const text = await res.text();
-        // Parse NDJSON - the final error should be in the stream
-        const lines = text.trim().split('\n');
-        const errorLine = lines.find((l) => l.includes('$error'));
-        if (!errorLine) return { code: 'NO_ERROR_FOUND' };
-        const parsed = JSON.parse(errorLine).$error;
-        const match = parsed.match(/^\[([A-Z_]+)\]/);
-        return match ? { code: match[1] } : { code: 'NO_CODE_IN_ERROR' };
-      },
-      expectCode: 'TIER_EXCEEDED',
-      customTarget: 'http://127.0.0.1:18599/?delay=2000',
-    },
-    {
       name: 'serve-handlers/crawl NDJSON FETCH_FAILED emission (fetch failure)',
       type: 'http',
       // Crawl retries failed pages; when all pages fail, it throws TIER_EXCEEDED
       // (wrapping the inner tier errors). The stream receives the final error.
       // Connection refused causes FETCH_FAILED on all tiers → TIER_EXCEEDED.
+      // Use tier=light to avoid slow browser launches — HTTP tiers fail fast.
+      // timeout=100ms (normalized) causes fast failure on HTTP tiers.
       makeReq: async (baseUrl, targetUrl) => {
         // Use a connection-refused URL (public IP, closed port) to trigger FETCH_FAILED
-        const res = await fetch(`${baseUrl}/crawl?url=http://1.2.3.4:9/`);
+        const res = await fetch(`${baseUrl}/crawl?url=http://1.2.3.4:9/&timeout=1&tier=light`);
         const text = await res.text();
         // Parse NDJSON - the final error should be in the stream
         const lines = text.trim().split('\n');
@@ -341,6 +307,7 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
         return match ? { code: match[1] } : { code: 'NO_CODE_IN_ERROR' };
       },
       expectCode: 'TIER_EXCEEDED',
+      timeout: 30000,
     },
     {
       name: 'mcp _withTimeout throws SCRAPE_TIMEOUT PagehaulError',
@@ -415,7 +382,8 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
   // and the fixture server on port 18599. Concurrency tests use targetSlow with 2s delay.
   // Some cases use customTarget to override the URL.
   for (const c of CASES) {
-    it(c.name, async () => {
+    const testOptions = c.timeout ? { timeout: c.timeout } : undefined;
+    it(c.name, testOptions, async () => {
       const targetUrl = c.customTarget || (c.useSlowTarget ? targetSlow : target);
       const result = await c.makeReq(base, targetUrl);
       assert.ok(result, `no error returned for ${c.name}`);
@@ -431,4 +399,43 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
   // of the fixed sites to a string literal, the corresponding case goes RED.
   // Verified by: `git diff src/lib/serve-handlers.mjs src/lib/mcp.mjs` shows
   // the canonical constants; reverting any to a string breaks its case.
+});
+
+describe('GET /watch validates format like every other handler', () => {
+  // Family loop, not a single case. `''` and an absent param are deliberately NOT here:
+  // both correctly fall back to the default, matching parseScrapeQuery's
+  // `(query.format || 'markdown')` — asserting they 400 would pin a behaviour change,
+  // not this bug.
+  for (const bad of ['bogus', 'jsonl ', 'MARKDOWN2', '../json', 'js on', 'htm']) {
+    it(`400s for ?format=${JSON.stringify(bad)}`, async () => {
+      const res = await fetch(
+        `${base}/watch?url=${encodeURIComponent(target)}&format=${encodeURIComponent(bad)}`,
+      );
+      assert.equal(
+        res.status,
+        400,
+        `?format=${JSON.stringify(bad)} returned ${res.status}; a bad query param is a client error, not a server fault`,
+      );
+      const body = await res.json();
+      assert.equal(body.code, 'FORMAT_INVALID');
+      assert.equal(body.ok, false);
+    });
+  }
+
+  it('CONTROLS: every valid format is NOT rejected by the new guard', async () => {
+    // A guard that rejects everything is green on the test above. This proves the valid
+    // path still reaches watchUrl end to end — 200, not a 400. Looped over the real list,
+    // so adding a format to VALID_FORMATS extends coverage for free.
+    for (const fmt of VALID_FORMATS) {
+      const res = await fetch(
+        `${base}/watch?url=${encodeURIComponent(target)}&format=${encodeURIComponent(fmt)}`,
+      );
+      assert.equal(res.status, 200, `format=${fmt} is valid but /watch answered ${res.status}`);
+    }
+  });
+
+  it('CONTROL: an absent ?format falls back to the default, as /scrape does', async () => {
+    const res = await fetch(`${base}/watch?url=${encodeURIComponent(target)}`);
+    assert.equal(res.status, 200);
+  });
 });

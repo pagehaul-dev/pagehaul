@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
-// ─── ROBOTS.TXT + SITEMAP.XML ────────────────────────────────────────────────
-// Lightweight robots.txt parser and sitemap.xml fetcher.
+// ─── ROBOTS.TXT + AI.TXT + SITEMAP.XML ────────────────────────────────────────────────
+// Lightweight robots.txt parser, ai.txt parser, and sitemap.xml fetcher.
 // Uses native fetch() — no dependencies.
+// Default-on compliance: robots.txt + ai.txt gate enforced unless explicitly opted out.
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { fetchRaw, followRedirects, buildProxyFetchOpts } from './fetch.mjs';
@@ -15,6 +16,12 @@ import { PagehaulError, WAF_BLOCKED } from './errors.mjs';
 const _robotsCache = new Map();
 const MAX_ROBOTS_CACHE = 200;
 const ROBOTS_CACHE_TTL = 3600_000; // 1 hour — matches DNS cache TTL in ssrf.mjs
+
+// ─── AI.TXT CACHE ──────────────────────────────────────────────────────────────
+// Separate cache for ai.txt to respect different TTL semantics if needed
+const _aiTxtCache = new Map();
+const MAX_AI_TXT_CACHE = 200;
+const AI_TXT_CACHE_TTL = 3600_000; // 1 hour — same as robots.txt for simplicity
 
 // why: the 2MB body cap moved INTO fetchRaw (content-length precheck + streaming
 // reader) when robots/sitemap fetches were routed through the shared machinery —
@@ -148,6 +155,130 @@ export async function fetchRobotsTxt(baseUrl, options = {}) {
     // ponytail: log fetch failure — silent failure makes robots.txt debugging impossible
     console.warn('[robots] fetch failed for', redactUrl(baseUrl));
     return { disallow: [], allow: [], sitemap: null };
+  }
+}
+
+/**
+ * Fetch and parse ai.txt for a given URL.
+ * Similar to robots.txt but for AI training bot directives.
+ * Caches results by domain so batch mode doesn't re-fetch.
+ * @param {string} baseUrl - Full URL of any page on the domain
+ * @param {Object} [options] - { proxy } — forwarded to fetchRaw (CLI --proxy)
+ * @returns {Promise<Object>} { disallow: string[], allow: string[] }
+ */
+export async function fetchAiTxt(baseUrl, options = {}) {
+  try {
+    const url = new URL(baseUrl);
+    const domain = url.host;
+    if (_aiTxtCache.has(domain)) {
+      const cached = _aiTxtCache.get(domain);
+      if (Date.now() < cached.expiresAt) {
+        // LRU promotion with TTL refresh
+        const refreshed = { rules: cached.rules, expiresAt: Date.now() + AI_TXT_CACHE_TTL };
+        _aiTxtCache.delete(domain);
+        _aiTxtCache.set(domain, refreshed);
+        return cached.rules;
+      }
+      _aiTxtCache.delete(domain); // expired — re-fetch
+    }
+    const aiTxtUrl = `${url.protocol}//${domain}/ai.txt`;
+    if (!(await validateUrl(aiTxtUrl))) return { disallow: [], allow: [] };
+    // why V4+V5: fetchRaw routes through the shared proxy/redirect/timeout machinery
+    const text = await fetchRaw(aiTxtUrl, {
+      proxy: options?.proxy,
+      timeout: options?.timeout || 5000,
+      maxBytes: options?.maxBytes || 2_000_000,
+    });
+    const lines = text.split('\n').map((l) => l.trim());
+    const groups = [];
+    let currentGroup = { agents: [], allow: [], disallow: [] };
+    let seenAgent = false;
+
+    for (const line of lines) {
+      if (line.startsWith('#') || !line) continue;
+      const [directive, ...rest] = line.split(':');
+      const value = rest.join(':').trim();
+      const d = directive.trim().toLowerCase();
+      if (d === 'user-agent' && value) {
+        if (currentGroup.allow.length || currentGroup.disallow.length) {
+          groups.push(currentGroup);
+          currentGroup = { agents: [], allow: [], disallow: [] };
+        }
+        currentGroup.agents.push(value.toLowerCase());
+        seenAgent = true;
+      } else if (d === 'disallow' && value) {
+        if (seenAgent && value.length <= 1000) currentGroup.disallow.push(value);
+      } else if (d === 'allow' && value) {
+        if (seenAgent && value.length <= 1000) currentGroup.allow.push(value);
+      }
+    }
+    if (currentGroup.allow.length || currentGroup.disallow.length) {
+      groups.push(currentGroup);
+    }
+    if (groups.length === 0) {
+      groups.push({ agents: ['*'], allow: [], disallow: [] });
+    }
+
+    const starGroups = groups.filter((g) => g.agents.includes('*'));
+    const disallow = starGroups.flatMap((g) => g.disallow);
+    const allow = starGroups.flatMap((g) => g.allow);
+
+    const result = { groups, disallow, allow };
+    _aiTxtCache.set(domain, { rules: result, expiresAt: Date.now() + AI_TXT_CACHE_TTL });
+    if (_aiTxtCache.size > MAX_AI_TXT_CACHE) {
+      _aiTxtCache.delete(_aiTxtCache.keys().next().value);
+    }
+    return result;
+  } catch (err) {
+    // F24: blocked ai.txt must surface — only non-coded failures get the permissive default
+    if (err instanceof PagehaulError && err.code === WAF_BLOCKED) throw err;
+    // ponytail: log fetch failure — silent failure makes ai.txt debugging impossible
+    console.warn('[robots] ai.txt fetch failed for', redactUrl(baseUrl));
+    return { disallow: [], allow: [] };
+  }
+}
+
+/**
+ * Combined check for robots.txt and ai.txt access.
+ * Returns detailed state for both for provenance logging.
+ * @param {string} url - Full URL to check
+ * @param {string} userAgent - User agent string (e.g., 'pagehaul/1.0.0')
+ * @param {Object} [options] - { proxy, timeout, maxBytes }
+ * @returns {Promise<Object>} { allowed: boolean, robotsState: string, aiTxtState: string }
+ */
+export async function checkRobotsAndAiTxt(url, userAgent, options = {}) {
+  try {
+    const [robotsRules, aiTxtRules] = await Promise.all([
+      fetchRobotsTxt(url, options),
+      fetchAiTxt(url, options),
+    ]);
+
+    // Use the same isAllowed logic for both
+    const robotsAllowed = isAllowed(url, robotsRules);
+    const aiTxtAllowed = isAllowed(url, aiTxtRules);
+
+    // For provenance: track state of each check
+    const getState = (rules, allowed) => {
+      if (!rules || (!rules.groups && !rules.disallow && !rules.allow)) return 'not-found';
+      return allowed ? 'allowed' : 'disallowed';
+    };
+
+    return {
+      allowed: robotsAllowed && aiTxtAllowed,
+      robotsState: getState(robotsRules, robotsAllowed),
+      aiTxtState: getState(aiTxtRules, aiTxtAllowed),
+      robotsRules,
+      aiTxtRules,
+    };
+  } catch (err) {
+    if (err instanceof PagehaulError && err.code === WAF_BLOCKED) throw err;
+    // Fail-open: if check fails for any reason other than WAF, allow
+    console.warn('[robots] checkRobotsAndAiTxt failed for', redactUrl(url), ':', err.message);
+    return {
+      allowed: true,
+      robotsState: 'not-found',
+      aiTxtState: 'not-found',
+    };
   }
 }
 

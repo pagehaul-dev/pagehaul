@@ -147,7 +147,7 @@ src/
 - **printBrowserInfo**: Shows detected browser at startup with stealth compatibility info
 
 ### lib/robots.mjs (Robots.txt Compliance)
-- **fetchRobotsTxt**: Fetches and parses robots.txt (cached per domain). Opt-in via `--check-robots`
+- **fetchRobotsTxt**: Fetches and parses robots.txt (cached per domain). Default-on; use `--no-check-robots` to opt out
 - **isAllowed**: Checks if a URL is allowed by robots.txt rules
 
 ### lib/format.mjs (Content Processing)

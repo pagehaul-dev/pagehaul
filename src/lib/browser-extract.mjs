@@ -15,7 +15,6 @@ import {
   BROWSER_UNAVAILABLE,
   CONTENT_BLOCKED,
 } from './errors.mjs';
-import { injectBehavioralFingerprint } from './behavioral-fingerprint.mjs';
 import { checkAndRecoverChallenge } from './challenge-recovery.mjs';
 
 /**
@@ -52,7 +51,7 @@ export async function setupSsrfRoute(context) {
     return route.continue();
   });
 
-// Block WebSocket connections at context level (not per-page) — covers all pages
+  // Block WebSocket connections at context level (not per-page) — covers all pages
   // including popups. context.routeWebSocket() available in Playwright 1.30+.
   // why: routeWebSocket may not be available in all Playwright/Patchright versions — guard defensively
   // routeWebSocket returns a Promise; await to catch rejections (e.g., "this.doExposeBinding is not a function")
@@ -162,9 +161,6 @@ export async function extractFromContext(context, url, opts = {}) {
     customHeaders = {},
     screenshot,
     noRotateUA,
-    canvasNoise,
-    behavioralFingerprint,
-    solveCf,
     session,
     captureXhr,
     signal,
@@ -183,12 +179,6 @@ export async function extractFromContext(context, url, opts = {}) {
   }
   try {
     await page.setViewportSize(DEFAULT_VIEWPORT);
-
-    // Behavioral fingerprinting must be injected before any navigation
-    // Includes base stealth scripts + behavioral enhancements
-    if (behavioralFingerprint || canvasNoise) {
-      await injectBehavioralFingerprint(page);
-    }
 
     const ua = noRotateUA ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomUA());
     const headers = { 'User-Agent': ua, ...customHeaders };
@@ -261,36 +251,6 @@ export async function extractFromContext(context, url, opts = {}) {
     // XHR settle
     if (xhrCapture) {
       await page.waitForLoadState('networkidle', { timeout: 2000 }).catch(() => {});
-    }
-
-    // Cloudflare Turnstile solver (opt-in)
-    if (solveCf) {
-      try {
-        const { handleCloudflareChallenge } = await import('./turnstile.mjs');
-        await handleCloudflareChallenge(page, url, { log: console.error });
-      } catch {
-        /* non-fatal */
-      }
-      // Solver registry (Phase 0.2)
-      try {
-        const { detectCaptcha } = await import('./captcha.mjs');
-        const { attemptCaptchaSolve } = await import('./captcha-solver.mjs');
-        const challenge = detectCaptcha(await page.content());
-        if (challenge.detected) {
-          await attemptCaptchaSolve(page, challenge.type, { pageurl: url, log: console.error });
-        }
-      } catch {
-        /* solver failure is non-fatal — engine refusal covers it */
-      }
-    }
-
-    // Re-validate URL after Turnstile solve
-    const postSolveUrl = page.url();
-    if (postSolveUrl !== url && !(await validateUrl(postSolveUrl))) {
-      throw new PagehaulError(
-        SSRF_BLOCKED,
-        `SSRF blocked after Turnstile: ${redactUrl(postSolveUrl)}`,
-      );
     }
 
     const html = await page.content();

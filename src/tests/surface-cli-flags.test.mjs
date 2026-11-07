@@ -44,7 +44,6 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
       'capture-xhr',
       'cdp-ca-file',
       'cdp-endpoint',
-      'check-robots',
       'checkpoint',
       'checkpoint-cleanup',
       'checkpoint-interval',
@@ -64,6 +63,7 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
       'max-concurrent',
       'metadata',
       'no-cache',
+      'no-check-robots',
       'no-rate-limit',
       'online',
       'out',
@@ -166,7 +166,7 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
     ]);
     // map
     assert.deepEqual(SUBCOMMAND_FLAGS.map.sort(), [
-      'check-robots',
+      'no-check-robots',
       'proxy',
       'quiet',
       'timeout',

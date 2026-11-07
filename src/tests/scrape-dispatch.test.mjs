@@ -610,7 +610,9 @@ describe('runScrape checkRobots', () => {
     _robotsIsAllowed = () => false;
     try {
       // should NOT throw even though robots disallows — checkRobots is false
-      const result = await runScrape('https://example.com/private', 'light', 'markdown');
+      const result = await runScrape('https://example.com/private', 'light', 'markdown', {
+        checkRobots: false,
+      });
       assert.ok(result);
     } finally {
       _robotsIsAllowed = prevIsAllowed;

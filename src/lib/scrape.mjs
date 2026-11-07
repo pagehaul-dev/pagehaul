@@ -10,6 +10,7 @@ import { VALID_FORMATS, normalizeTimeout, isBrowserTier } from './constants.mjs'
 import { withRetry } from './retry.mjs';
 import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
+import { checkRobotsAndAiTxt } from './robots.mjs';
 import {
   PagehaulError,
   SSRF_BLOCKED,
@@ -18,6 +19,7 @@ import {
   DNS_LOOKUP_FAILED,
   CONTENT_BLOCKED,
   CONTENT_TOO_SHORT,
+  ROBOTS_BLOCKED,
 } from './errors.mjs';
 
 /**
@@ -36,7 +38,7 @@ async function scrapeUrl(
   url,
   tier,
   format,
-  { selector, proxy, captureXhr, _jar, skipThrottle, timeout, tenantId, signal } = {},
+  { selector, proxy, captureXhr, _jar, skipThrottle, timeout, tenantId, signal, checkRobots } = {},
 ) {
   const _startMs = Date.now();
   // Normalize scheme-less URLs: 'httpbin.org/html' → 'http://httpbin.org/html'
@@ -62,6 +64,18 @@ async function scrapeUrl(
       FORMAT_INVALID,
       `Invalid format '${validFormat}' — use: ${VALID_FORMATS.join(', ')}`,
     );
+
+  // Compliance check: robots.txt + ai.txt — default on, opt-out via checkRobots: false
+  if (checkRobots !== false) {
+    const result = await checkRobotsAndAiTxt(url);
+    if (!result.allowed) {
+      throw new PagehaulError(
+        ROBOTS_BLOCKED,
+        `Blocked by robots.txt or ai.txt: ${result.robotsState || 'disallowed'}, ${result.aiTxtState || 'disallowed'} — ${redactUrl(url)}`,
+      );
+    }
+  }
+
   const proxyUrl = proxy || getEnvProxy(new URL(url).hostname);
   let html;
   // ponytail: XHR accumulator — populated by extractFromContext when captureXhr is set
@@ -100,7 +114,7 @@ async function scrapeUrl(
     const code = gate.reason === 'too-short' ? CONTENT_TOO_SHORT : CONTENT_BLOCKED;
     // M1: override default suggestion when already on browser tier —
     // "try --tier=balanced" is dishonest on balanced/heavy
-const isBrowser = isBrowserTier(tier);
+    const isBrowser = isBrowserTier(tier);
     throw new PagehaulError(code, `Outcome gate: ${gate.reason}`, {
       suggestion: isBrowser
         ? "already on browser tier — the site may be blocking this client or the page needs JS that didn't render; retry later, use a proxy, or try a different URL"
