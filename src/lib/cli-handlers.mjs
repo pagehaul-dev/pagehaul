@@ -28,6 +28,7 @@ import {
   CRAWL_ABORTED,
   MISSING_FIELD,
   CONTENT_BLOCKED,
+  ROBOTS_BLOCKED,
   CONTENT_TOO_SHORT,
 } from './errors.mjs';
 
@@ -82,14 +83,14 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     _validateSessionName(opts.session);
   }
 
-  // why: --check-robots fetches robots.txt and skips disallowed URLs
-  if (opts.checkRobots) {
+  // why: default-on robots.txt/ai.txt compliance — check unless explicitly opted out (--no-check-robots)
+  if (opts.checkRobots !== false) {
     const { fetchRobotsTxt, isAllowed } = await import('./robots.mjs');
     // why V4+V5: forward --proxy so the robots fetch uses the same network path
     // as the scrape itself — without it, proxy users' robots requests leak their real IP.
     const rules = await fetchRobotsTxt(url, { proxy });
     if (!isAllowed(url, rules)) {
-      throw new PagehaulError(CRAWL_ABORTED, `Blocked by robots.txt — ${redactUrl(url)}`);
+      throw new PagehaulError(ROBOTS_BLOCKED, `Blocked by robots.txt — ${redactUrl(url)}`);
     }
   }
 
@@ -665,7 +666,7 @@ async function runCrawl(merged) {
       delay: merged.delay,
       throttle: merged.throttle,
       'max-concurrent': merged['max-concurrent'],
-      'check-robots': merged['check-robots'],
+      'no-check-robots': merged['no-check-robots'],
     },
     { maxPagesCap: 200 },
   );
@@ -758,7 +759,7 @@ function buildScrapeOpts(
     customHeaders: hasCustomHeaders ? customHeaders : undefined,
     screenshot,
     noRotateUA,
-    checkRobots: merged['check-robots'],
+    checkRobots: !merged['no-check-robots'],
     session: merged.session,
     canvasNoise: merged['canvas-noise'],
     googleSearch: merged['google-search'],

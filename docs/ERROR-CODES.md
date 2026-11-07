@@ -30,7 +30,7 @@
 | `BROWSER_POOL_EXHAUSTED` | Yes | Install Chromium: `npx patchright install chromium` |
 | `BROWSER_POOL_RESTART_FAILED` | Yes | Check available memory (2.7GB min) and try again |
 | `BROWSER_POOL_CRASHED` | Yes | Browser crashed — memory may be exhausted. Try `--tier=light` for HTTP-only mode |
-| `ROBOTS_BODY_TOO_LARGE` | No | Robots.txt too large — site may be misconfigured. Drop `--check-robots` to skip it |
+| `ROBOTS_BODY_TOO_LARGE` | No | Robots.txt too large — site may be misconfigured. Use `--no-check-robots` to skip it |
 | `PROXY_UNKNOWN_STRATEGY` | No | Use round-robin, random, weighted, or adaptive |
 | `BROWSER_NOT_FOUND` | No | Install Chromium: `npx patchright install chromium`. Use `--tier=light` for no-browser mode |
 | `CRAWL_TIER_HINT_FAILED` | Yes | Tier hint fetch failed — using default tier. Check network connection |

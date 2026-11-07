@@ -48,7 +48,7 @@ pagehaul crawl https://example.com \
 pagehaul crawl https://example.com --crawl-depth=3 --crawl-max-pages=100 --checkpoint
 
 # Crawl with robots.txt compliance
-pagehaul crawl https://example.com --check-robots
+pagehaul crawl https://example.com
 
 # Crawl with per-domain throttle (500ms between requests)
 pagehaul crawl https://example.com --throttle=500

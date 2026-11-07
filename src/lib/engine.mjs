@@ -9,7 +9,13 @@ import { detectCaptcha } from './captcha.mjs';
 import { detectWaf } from './waf.mjs';
 import { withRetry } from './retry.mjs';
 import { redactUrl, redactUrlsInText } from './ssrf.mjs';
-import { PagehaulError, CONTENT_BLOCKED, INVALID_TIER, TIER_EXCEEDED } from './errors.mjs';
+import {
+  PagehaulError,
+  CONTENT_BLOCKED,
+  INVALID_TIER,
+  TIER_EXCEEDED,
+  ROBOTS_BLOCKED,
+} from './errors.mjs';
 import {
   TIER_ORDER,
   VISIBLE_CONTENT_THRESHOLD,
@@ -26,6 +32,7 @@ import {
   MAX_TIER_HINT_ENTRIES,
 } from './constants.mjs';
 import { getStrategy, recordScrapeResult, recordFetchOutcome } from './strategy-advisor.mjs';
+import { checkRobotsAndAiTxt } from './robots.mjs';
 
 // ponytail: lazy-import browser.mjs — avoids loading patchright-core on HTTP tiers
 let _browserMod = null;
@@ -261,12 +268,35 @@ export function getRetryCount(tier) {
 export async function autoEscalate(
   url,
   options = {},
-  { log = () => {}, maxTierIdx = 3, tenantId = 'default' } = {},
+  { log = () => {}, maxTierIdx = 3, tenantId = 'default', checkRobots = true } = {},
 ) {
   const tiers = TIER_ORDER.slice(0, maxTierIdx + 1);
   const tierErrors = [];
   const cfRetriedRef = { current: false }; // ponytail: one-shot CF retry — prevents infinite loop
   let bestHttpHtml = null; // track best HTTP-tier result for graceful degradation
+
+  // ─── Compliance check: robots.txt + ai.txt (default-on, opt-out via checkRobots=false) ──────
+  if (checkRobots) {
+    try {
+      const compliance = await checkRobotsAndAiTxt(url);
+      if (!compliance.allowed) {
+        log(
+          `[auto] ${compliance.robotsState || compliance.aiTxtState || 'compliance'} blocked: ${redactUrl(url)}`,
+        );
+        throw new PagehaulError(
+          ROBOTS_BLOCKED,
+          `Request blocked by ${compliance.robotsState === 'disallowed' ? 'robots.txt' : 'ai.txt'} — ${redactUrl(url)}`,
+          { meta: { robotsState: compliance.robotsState, aiTxtState: compliance.aiTxtState } },
+        );
+      }
+    } catch (err) {
+      if (err?.code === ROBOTS_BLOCKED) throw err;
+      // Compliance check failure is non-fatal — log and continue (ponytail: fail-open for compliance)
+      log?.(
+        `[auto] compliance check failed for ${redactUrl(url)}: ${redactUrlsInText(err.message)}, continuing`,
+      );
+    }
+  }
 
   // ─── Strategy Advisor ───────────────────────────────────────────────────
   // why: domain-intel learns the working tier per domain — skip HTTP tiers the

@@ -80,8 +80,10 @@ export function normalizeCrawlParams(raw = {}, caps = {}) {
   if (isNaN(maxConcurrent) || maxConcurrent < 1) maxConcurrent = 3;
   maxConcurrent = Math.min(maxConcurrent, 10);
 
-  const rawRobots = raw?.checkRobots ?? raw?.['check-robots'];
-  const checkRobots = rawRobots === undefined ? undefined : !!rawRobots;
+  const rawRobots = raw?.checkRobots ?? raw?.['check-robots'] ?? raw?.['no-check-robots'];
+  // Default-on: checkRobots is true unless explicitly disabled via no-check-robots
+  const checkRobots =
+    rawRobots === undefined ? true : raw?.['no-check-robots'] ? !rawRobots : !!rawRobots;
 
   return { depth, maxPages, delay, throttle, maxConcurrent, checkRobots };
 }
@@ -121,7 +123,7 @@ export function getWatchState() {
  * @param {number} [opts.maxPages=50] - Maximum pages to fetch
  * @param {number} [opts.delay=1000] - Delay between requests in ms
  * @param {boolean} [opts.sameDomain=true] - Stay on same hostname as seed
- * @param {boolean} [opts.checkRobots=false] - Respect robots.txt
+ * @param {boolean} [opts.checkRobots=true] - Respect robots.txt
  * @param {Function} [opts.log] - Logger function
  * @param {boolean} [opts.checkpoint=false] - Enable checkpoint saves during crawl
  * @param {string} [opts.checkpointPath] - Explicit checkpoint file path
@@ -136,7 +138,7 @@ export async function* crawl(seedUrl, opts = {}) {
     maxPages = 50,
     delay = 1000,
     sameDomain = true,
-    checkRobots = false,
+    checkRobots = true,
     log = _defaultLog,
     checkpoint = false,
     checkpointPath: explicitPath,
@@ -408,7 +410,7 @@ export async function* crawl(seedUrl, opts = {}) {
         html = await _autoEscalate(
           url,
           { skipThrottle: true, _jar, timeout, signal: fetchSignal },
-          { log, maxTierIdx: effectiveMaxTier, tenantId },
+          { log, maxTierIdx: effectiveMaxTier, tenantId, checkRobots },
         );
         if (limiter?.recordResult) {
           limiter.recordResult(url, Date.now() - _fetchStart);

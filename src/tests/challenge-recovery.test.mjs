@@ -106,36 +106,34 @@ const FIXTURES = {
 
 describe('detectChallenge', () => {
   describe('CAPTCHA detection', () => {
-    it('detects Cloudflare Turnstile with high confidence and turnstile-solver strategy', () => {
+    it('detects Cloudflare Turnstile with high confidence and tier-escalation strategy', () => {
       const result = detectChallenge(FIXTURES.cloudflareTurnstile, 'balanced');
       assert.strictEqual(result.detected, true);
       assert.strictEqual(result.type, 'captcha');
       assert.strictEqual(result.subtype, 'Cloudflare Turnstile');
       assert.ok(result.confidence >= 0.9);
-      assert.strictEqual(result.recoverable, true);
-      assert.ok(result.recoveryStrategies.includes('turnstile-solver'));
-      assert.ok(result.recoveryStrategies.includes('tier-escalation'));
+      assert.strictEqual(result.recoverable, false); // Solvers moved to hosted arm
+      assert.deepStrictEqual(result.recoveryStrategies, ['tier-escalation']);
     });
 
-    it('detects reCAPTCHA with token-service-solver strategy', () => {
+    it('detects reCAPTCHA with tier-escalation strategy', () => {
       const result = detectChallenge(FIXTURES.recaptcha, 'light');
       assert.strictEqual(result.detected, true);
       assert.strictEqual(result.type, 'captcha');
       assert.strictEqual(result.subtype, 'reCAPTCHA');
       assert.ok(result.confidence >= 0.8);
-      assert.strictEqual(result.recoverable, true);
-      assert.ok(result.recoveryStrategies.includes('token-service-solver'));
-      assert.ok(result.recoveryStrategies.includes('tier-escalation'));
+      assert.strictEqual(result.recoverable, false); // Solvers moved to hosted arm
+      assert.deepStrictEqual(result.recoveryStrategies, ['tier-escalation']);
     });
 
-    it('detects hCaptcha with token-service-solver strategy', () => {
+    it('detects hCaptcha with tier-escalation strategy', () => {
       const result = detectChallenge(FIXTURES.hcaptcha, 'ultralight');
       assert.strictEqual(result.detected, true);
       assert.strictEqual(result.type, 'captcha');
       assert.strictEqual(result.subtype, 'hCaptcha');
       assert.ok(result.confidence >= 0.8);
-      assert.strictEqual(result.recoverable, true);
-      assert.ok(result.recoveryStrategies.includes('token-service-solver'));
+      assert.strictEqual(result.recoverable, false); // Solvers moved to hosted arm
+      assert.deepStrictEqual(result.recoveryStrategies, ['tier-escalation']);
     });
   });
 
@@ -147,9 +145,7 @@ describe('detectChallenge', () => {
       assert.strictEqual(result.subtype, 'interstitial');
       assert.ok(result.confidence >= 0.9);
       assert.strictEqual(result.recoverable, true);
-      assert.ok(result.recoveryStrategies.includes('turnstile-solver'));
-      assert.ok(result.recoveryStrategies.includes('tier-escalation'));
-      assert.ok(result.recoveryStrategies.includes('bounded-retry'));
+      assert.deepStrictEqual(result.recoveryStrategies, ['tier-escalation', 'bounded-retry']);
     });
   });
 
@@ -160,15 +156,15 @@ describe('detectChallenge', () => {
       assert.strictEqual(result.type, 'cookie-gate');
       assert.ok(result.confidence >= 0.8);
       assert.strictEqual(result.recoverable, true);
-      assert.ok(result.recoveryStrategies.includes('bounded-retry'));
-      assert.ok(result.recoveryStrategies.includes('tier-escalation'));
+      assert.deepStrictEqual(result.recoveryStrategies, ['bounded-retry', 'tier-escalation']);
     });
 
     it('detects "Enable cookies" variant', () => {
       const result = detectChallenge(FIXTURES.cookieGateAlt, 'heavy');
       assert.strictEqual(result.detected, true);
       assert.strictEqual(result.type, 'cookie-gate');
-      assert.ok(result.recoveryStrategies.includes('bounded-retry'));
+      // Cookie gate doesn't check tier - always returns both strategies
+      assert.deepStrictEqual(result.recoveryStrategies, ['bounded-retry', 'tier-escalation']);
     });
   });
 
@@ -177,8 +173,7 @@ describe('detectChallenge', () => {
       const result = detectChallenge(FIXTURES.softBlock, 'light');
       assert.strictEqual(result.detected, true);
       assert.strictEqual(result.type, 'soft-block');
-      assert.ok(result.recoveryStrategies.includes('tier-escalation'));
-      assert.ok(result.recoveryStrategies.includes('proxy-rotation'));
+      assert.deepStrictEqual(result.recoveryStrategies, ['tier-escalation', 'proxy-rotation']);
     });
   });
 
@@ -187,8 +182,7 @@ describe('detectChallenge', () => {
       const result = detectChallenge(FIXTURES.wafBlock, 'light');
       assert.strictEqual(result.detected, true);
       assert.strictEqual(result.type, 'waf');
-      assert.ok(result.recoveryStrategies.includes('tier-escalation'));
-      assert.ok(result.recoveryStrategies.includes('proxy-rotation'));
+      assert.deepStrictEqual(result.recoveryStrategies, ['tier-escalation', 'proxy-rotation']);
     });
 
     it('marks WAF as NOT recoverable on heavy tier', () => {
@@ -229,7 +223,7 @@ describe('detectChallenge', () => {
     // detection must run before the soft-block check. Turnstile fixtures carry
     // `cf-challenge-running`, which is a soft-block marker, so reordering silently
     // downgrades a solvable captcha to a generic 'soft-block' and drops
-    // turnstile-solver from the recovery strategies.
+    // the captcha-specific recovery path.
     it('checks CAPTCHA before soft-block when a fixture carries both markers', () => {
       const both = `<div class="cf-turnstile" data-sitekey="k"></div>
         <script src="https://challenges.cloudflare.com/turnstile/v0/api.js"></script>
@@ -245,11 +239,13 @@ describe('detectChallenge', () => {
         detectChallenge(both, 'balanced').type,
         'captcha',
         'captcha must be checked before soft-block — a Turnstile page carrying soft-block ' +
-          'markers would otherwise be downgraded and lose turnstile-solver',
+          'markers would otherwise be downgraded and lose the captcha recovery path',
       );
-      assert.ok(
-        detectChallenge(both, 'balanced').recoveryStrategies.includes('turnstile-solver'),
-        'the captcha branch must supply the solver strategy the soft-block branch cannot',
+      // CAPTCHA branch returns tier-escalation only (solvers moved to hosted arm)
+      assert.deepStrictEqual(
+        detectChallenge(both, 'balanced').recoveryStrategies,
+        ['tier-escalation'],
+        'the captcha branch must supply the recovery strategy the soft-block branch cannot',
       );
     });
   });
@@ -435,28 +431,32 @@ describe('Family: all challenge types detected with correct recovery metadata', 
       html: FIXTURES.cloudflareTurnstile,
       expectedType: 'captcha',
       expectedSubtype: 'Cloudflare Turnstile',
-      expectedStrategies: ['turnstile-solver', 'tier-escalation'],
+      expectedStrategies: ['tier-escalation'],
+      expectedRecoverable: false,
     },
     {
       name: 'reCAPTCHA',
       html: FIXTURES.recaptcha,
       expectedType: 'captcha',
       expectedSubtype: 'reCAPTCHA',
-      expectedStrategies: ['token-service-solver', 'tier-escalation'],
+      expectedStrategies: ['tier-escalation'],
+      expectedRecoverable: false,
     },
     {
       name: 'hCaptcha',
       html: FIXTURES.hcaptcha,
       expectedType: 'captcha',
       expectedSubtype: 'hCaptcha',
-      expectedStrategies: ['token-service-solver', 'tier-escalation'],
+      expectedStrategies: ['tier-escalation'],
+      expectedRecoverable: false,
     },
     {
       name: 'Cloudflare Interstitial',
       html: FIXTURES.cloudflareInterstitial,
       expectedType: 'cloudflare',
       expectedSubtype: 'interstitial',
-      expectedStrategies: ['turnstile-solver', 'tier-escalation', 'bounded-retry'],
+      expectedStrategies: ['tier-escalation', 'bounded-retry'],
+      expectedRecoverable: true,
     },
     {
       name: 'Cookie Gate (required)',
@@ -464,6 +464,7 @@ describe('Family: all challenge types detected with correct recovery metadata', 
       expectedType: 'cookie-gate',
       expectedSubtype: 'cookie-required',
       expectedStrategies: ['bounded-retry', 'tier-escalation'],
+      expectedRecoverable: true,
     },
     {
       name: 'Cookie Gate (enable)',
@@ -471,6 +472,7 @@ describe('Family: all challenge types detected with correct recovery metadata', 
       expectedType: 'cookie-gate',
       expectedSubtype: 'cookie-required',
       expectedStrategies: ['bounded-retry', 'tier-escalation'],
+      expectedRecoverable: true,
     },
     {
       name: 'Generic Soft Block',
@@ -478,6 +480,7 @@ describe('Family: all challenge types detected with correct recovery metadata', 
       expectedType: 'soft-block',
       expectedSubtype: 'generic-challenge',
       expectedStrategies: ['tier-escalation', 'proxy-rotation'],
+      expectedRecoverable: true,
     },
     {
       name: 'WAF Block',
@@ -485,6 +488,7 @@ describe('Family: all challenge types detected with correct recovery metadata', 
       expectedType: 'waf',
       expectedSubtype: 'AWS WAF',
       expectedStrategies: ['tier-escalation', 'proxy-rotation'],
+      expectedRecoverable: true,
     },
     {
       name: 'Login Wall',

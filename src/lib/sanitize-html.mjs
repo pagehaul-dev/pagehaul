@@ -145,7 +145,7 @@ export function sanitizeHtml$($, root, { allowDataUri = false, removeSelector = 
       } catch {
         val = el.attribs[attr];
       }
-// Strip leading control chars (tab, LF, CR, etc.) that could bypass scheme check
+      // Strip leading control chars (tab, LF, CR, etc.) that could bypass scheme check
       // eslint-disable-next-line no-control-regex
       val = val.replace(/^[\u0000-\u001f\u007f]+/, '');
       if (_BAD_SCHEME_RE.test(val) || (!allowDataUri && /^\s*data\s*:/i.test(val))) {

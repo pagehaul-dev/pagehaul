@@ -276,6 +276,9 @@ export async function handleScrape(req, res) {
       }, INFLIGHT_TTL_MS);
       // SEC-AUDIT: per-request cookie jar isolation — each HTTP request gets its own jar
       // to prevent cross-user cookie leakage in multi-user server mode.
+      // Compliance check: default on, opt-out via ?no-check-robots=true
+      const checkRobots =
+        params['no-check-robots'] !== 'true' && params['no-check-robots'] !== true;
       inflightPromise = scrapeUrl(params.url, params.tier, params.format, {
         selector: params.selector,
         timeout: params.timeout,
@@ -283,6 +286,7 @@ export async function handleScrape(req, res) {
         skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
         tenantId,
         impersonate: params.impersonate,
+        checkRobots,
       })
         .then(({ content, tier, waf, format, contentLength, elapsed }) => {
           return { content, tier, waf, format, contentLength, elapsed };

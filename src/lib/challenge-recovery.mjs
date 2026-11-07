@@ -8,8 +8,6 @@ import { detectCaptcha } from './captcha.mjs';
 import { detectSoftBlock } from './quality.mjs';
 import { detectWaf } from './waf.mjs';
 import { assessContentQuality } from './quality.mjs';
-import { attemptCaptchaSolve } from './captcha-solver.mjs';
-import { handleCloudflareChallenge } from './turnstile.mjs';
 import { PagehaulError, CONTENT_BLOCKED } from './errors.mjs';
 import { redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { isBrowserTier, COOKIE_RETRY_TIMEOUT_MS } from './constants.mjs';
@@ -55,10 +53,8 @@ export function detectChallenge(html, tier) {
       type: 'captcha',
       subtype: captcha.type,
       confidence: isCloudflare ? 0.95 : 0.8,
-      recoverable: isCloudflare || captcha.type === 'reCAPTCHA' || captcha.type === 'hCaptcha',
-      recoveryStrategies: isCloudflare
-        ? ['turnstile-solver', 'tier-escalation']
-        : ['token-service-solver', 'tier-escalation'],
+      recoverable: false, // Solvers moved to hosted arm
+      recoveryStrategies: ['tier-escalation'],
     };
   }
 
@@ -72,7 +68,7 @@ export function detectChallenge(html, tier) {
       subtype: 'interstitial',
       confidence: 0.9,
       recoverable: true,
-      recoveryStrategies: ['turnstile-solver', 'tier-escalation', 'bounded-retry'],
+      recoveryStrategies: ['tier-escalation', 'bounded-retry'],
     };
   }
 
@@ -200,16 +196,6 @@ export async function attemptChallengeRecovery({ page, url, challenge, options =
     try {
       let result;
       switch (strategy) {
-        case 'turnstile-solver':
-          result = await _recoverViaTurnstile(page, url, {
-            log,
-            maxAttempts,
-            timeBudget: timeBudget - (Date.now() - startTime),
-          });
-          break;
-        case 'token-service-solver':
-          result = await _recoverViaTokenService(page, url, challenge.subtype, { log });
-          break;
         case 'bounded-retry':
           result = await _recoverViaBoundedRetry(page, url, {
             log,
@@ -250,67 +236,6 @@ export async function attemptChallengeRecovery({ page, url, challenge, options =
     reason: 'all recovery strategies failed',
     shouldEscalate: true,
   };
-}
-
-/**
- * Recover via Cloudflare Turnstile solver (browser-tier only).
- */
-async function _recoverViaTurnstile(page, url, options) {
-  const { log, maxAttempts = 3, timeBudget = 30000 } = options;
-  const startTime = Date.now();
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    if (Date.now() - startTime >= timeBudget) break;
-
-    try {
-      const html = await handleCloudflareChallenge(page, url, {
-        maxAttempts: 1, // We control the outer loop
-        timeBudget: Math.min(10000, timeBudget - (Date.now() - startTime)),
-        log,
-      });
-
-      // Verify recovery worked
-      const quality = assessContentQuality(html);
-      if (quality.qualityPassed && !quality.captchaDetected) {
-        return { success: true, content: html };
-      }
-
-      log(
-        `[recovery] turnstile solve attempted but quality check failed (score: ${quality.contentScore})`,
-      );
-    } catch (err) {
-      log(`[recovery] turnstile solve error: ${redactUrlsInText(err.message)}`);
-    }
-  }
-
-  return { success: false, reason: 'turnstile solver exhausted' };
-}
-
-/**
- * Recover via token service solver (reCAPTCHA/hCaptcha).
- */
-async function _recoverViaTokenService(page, url, captchaType, options) {
-  const { log } = options;
-
-  try {
-    const result = await attemptCaptchaSolve(page, captchaType, { pageurl: url, log });
-    if (result.success) {
-      const html = await page.content();
-      const quality = assessContentQuality(html);
-      if (quality.qualityPassed && !quality.captchaDetected) {
-        return { success: true, content: html };
-      }
-      // Token obtained but the page still shows the challenge. Returning
-      // success:true here stops the strategy loop before 'tier-escalation'
-      // and reports shouldEscalate:false, so the caller keeps the original
-      // HTML and returns the captcha page as scrape content. Fail the strategy
-      // instead — the loop's next strategy is the escalation that refuses.
-      return { success: false, reason: 'token solved but challenge still present' };
-    }
-    return { success: false, reason: result.reason };
-  } catch (err) {
-    return { success: false, reason: `token service error: ${redactUrlsInText(err.message)}` };
-  }
 }
 
 /**
@@ -364,7 +289,7 @@ export async function checkAndRecoverChallenge({ html, tier, url, page, options 
   const { log = () => {} } = options;
 
   // Only attempt recovery on browser tiers (need Playwright page)
-const isBrowserTierLocal = isBrowserTier(tier);
+  const isBrowserTierLocal = isBrowserTier(tier);
   if (!isBrowserTierLocal || !page) {
     return {
       recovered: false,

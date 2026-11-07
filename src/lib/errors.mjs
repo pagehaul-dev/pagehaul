@@ -15,6 +15,7 @@ export const ERROR_CODES = {
   DNS_LOOKUP_FAILED: 'DNS_LOOKUP_FAILED',
   INVALID_CRAWL_PARAMS: 'INVALID_CRAWL_PARAMS',
   MAX_HOPS_EXCEEDED: 'MAX_HOPS_EXCEEDED',
+  ROBOTS_BLOCKED: 'ROBOTS_BLOCKED',
   SITEMAP_FETCH_FAILED: 'SITEMAP_FETCH_FAILED',
   CRAWL_STREAM_ERROR: 'CRAWL_STREAM_ERROR',
   ROBOTS_BODY_TOO_LARGE: 'ROBOTS_BODY_TOO_LARGE',
@@ -99,6 +100,7 @@ export const ERROR_CODES = {
 
 export const CRAWL_ABORTED = ERROR_CODES.CRAWL_ABORTED;
 export const CRAWL_STREAM_ERROR = ERROR_CODES.CRAWL_STREAM_ERROR;
+export const ROBOTS_BLOCKED = ERROR_CODES.ROBOTS_BLOCKED;
 export const ROBOTS_BODY_TOO_LARGE = ERROR_CODES.ROBOTS_BODY_TOO_LARGE;
 export const DNS_LOOKUP_FAILED = ERROR_CODES.DNS_LOOKUP_FAILED;
 export const PATH_TRAVERSAL = ERROR_CODES.PATH_TRAVERSAL;
@@ -221,7 +223,8 @@ export const DEFAULT_SUGGESTIONS = {
   CONFIG_INVALID: 'Ensure scrape.config.json is a valid JSON object (not an array)',
   CONTENT_BLOCKED: 'try --tier=balanced',
   CONTENT_TOO_SHORT: 'try --tier=balanced',
-  ROBOTS_BODY_TOO_LARGE: 'Reduce robots.txt size or use --check-robots to adjust limits',
+  ROBOTS_BLOCKED: 'Use --no-check-robots to bypass, or check robots.txt/ai.txt at the target',
+  ROBOTS_BODY_TOO_LARGE: 'Reduce robots.txt size or use --no-check-robots to disable checks',
   TIER_EXCEEDED: 'Set tierCap in scrape.config.json or unset PROFILE=lite',
   UNSUPPORTED_CONTENT_TYPE: 'Pagehaul is an HTML scraper — binary content is not supported',
   // FORMAT_INVALID: derived from VALID_FORMATS in format.mjs

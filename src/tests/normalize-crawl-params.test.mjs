@@ -13,7 +13,7 @@ describe('normalizeCrawlParams', () => {
         delay: 1000,
         throttle: 0,
         maxConcurrent: 3,
-        checkRobots: undefined,
+        checkRobots: true,
       });
     });
 

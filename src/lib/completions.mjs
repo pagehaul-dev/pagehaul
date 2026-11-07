@@ -104,7 +104,7 @@ complete -c pagehaul -n "__fish_seen_subcommand_from crawl" -l crawl-depth -d "M
 complete -c pagehaul -n "__fish_seen_subcommand_from crawl" -l crawl-max-pages -d "Max pages to fetch"
 complete -c pagehaul -n "__fish_seen_subcommand_from crawl" -l checkpoint -d "Enable checkpoint saves"
 complete -c pagehaul -n "__fish_seen_subcommand_from crawl" -l throttle -d "Per-domain delay (ms)"
-complete -c pagehaul -n "__fish_seen_subcommand_from crawl" -l check-robots -d "Respect robots.txt"
+complete -c pagehaul -n "__fish_seen_subcommand_from crawl" -l no-check-robots -d "Respect robots.txt"
 
 # Scrape-specific flags
 complete -c pagehaul -n "__fish_seen_subcommand_from scrape" -l screenshot -d "Screenshot output path"

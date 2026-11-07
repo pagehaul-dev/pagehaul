@@ -106,7 +106,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **Doctor diagnostics**            | `pagehaul doctor` — checks Chromium, dependencies, environment health.                                                                         |
 | **Optional ad-blocklist**           | Off by default — pagehaul ships no domain list. Point `PAGEHAUL_BLOCKLIST_FILE` at your own hosts file to enable O(depth) suffix matching.  |
 | 🆕 **Turnstile solving**             | `--solve-cf` — automatically solves Cloudflare Turnstile challenges on browser-tier pages.                                                     |
-| 🆕 **Robots.txt compliance**         | Opt-in via `--check-robots`. Sitemap discovery via `map` subcommand. Rules applied per RFC 9309 group semantics (`tests/regression/robots-groups.test.mjs`). |
+| 🆕 **Robots.txt compliance**         | Default-on via `--no-check-robots` to opt out. Sitemap discovery via `map` subcommand. Rules applied per RFC 9309 group semantics (`tests/regression/robots-groups.test.mjs`). |
 | 🆕 **HTTP caching**                  | Conditional revalidation via ETag and Last-Modified headers. Reduces bandwidth and respects server cache policies.                             |
 | 🆕 **Rate limiting**                 | Built-in retry with adaptive backoff. Configurable per-host delays for crawl politeness.                                                       |
 | 🆕 **Prometheus metrics**            | `GET /metrics` on HTTP server — scrape targets, tier escalations, errors, latency histograms.                                                  |
@@ -190,7 +190,7 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 | **Quality scoring**      | ✅ Score 0–100 + SPA/login/CAPTCHA detection                                                     | ❌                                 | ❌                                                | ❌                                               | N/A                                  |
 | **Citation format**      | ✅ Token-efficient `text⟨n⟩` with deduplicated refs                                              | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **Turnstile solving**    | ✅ `--solve-cf`                                                                                  | ❌                                 | ❌                                                | ❌                                               | N/A                                  |
-| **Robots.txt**           | ✅ Opt-in via `--check-robots` + sitemap via `map`                                               | ✅                                 | ❌                                                | ❌                                               | ❌                                   |
+| **Robots.txt**           | ✅ Default-on via `--no-check-robots` to opt out + sitemap via `map`                                               | ✅                                 | ❌                                                | ❌                                               | ❌                                   |
 | **HTTP caching**         | ✅ ETag + Last-Modified                                                                          | ❌                                 | ❌                                                | ❌                                               | N/A                                  |
 | **Rate limiting**        | ✅ Adaptive backoff                                                                              | ✅                                 | ❌                                                | ❌                                               | N/A                                  |
 | **Prometheus /metrics**  | ✅                                                                                               | ❌                                 | ❌                                                | ❌                                               | N/A                                  |
@@ -354,7 +354,7 @@ pagehaul session-list                              # List session directories
 | `--session-clear`     | Delete session directory before starting                             |
 | `--solve-cf`          | Solve Cloudflare Turnstile challenges (browser tiers)                |
 | `--capture-xhr`       | Capture XHR/fetch responses during browser scraping                  |
-| `--check-robots`      | Opt-in to robots.txt compliance (crawl and map)                      |
+| `--no-check-robots`  | Opt-out of robots.txt + ai.txt compliance (crawl and map)                      |
 
 Full options: `pagehaul --help` | See [CONFIGURATION.md](docs/CONFIGURATION.md) for config file options.
 
