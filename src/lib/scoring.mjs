@@ -1,4 +1,16 @@
 // SPDX-License-Identifier: MIT
+/**
+ * Benchmark Infrastructure — Content Recall Scoring & Golden File Workflow
+ *
+ * This module is NOT part of the public API and is NOT shipped in the npm package.
+ * It is used exclusively by the benchmark suite (benchmark/run-pagehaul-phase1.mjs,
+ * benchmark/harness.mjs) for content recall scoring against golden files.
+ *
+ * Exports:
+ * - Similarity algorithms: jaccard, cosine, levenshtein, tokenize
+ * - Content recall scoring: scoreContentRecall, sanitizeForGolden
+ * - Golden file workflow: saveGolden, loadGolden, compareGolden, rebaselineGolden
+ */
 
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir, realpath } from 'node:fs/promises';

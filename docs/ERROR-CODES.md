@@ -7,6 +7,7 @@
 | Code | Retriable | Suggestion |
 |------|-----------|------------|
 | `SSRF_BLOCKED` | No | Check the URL or use a proxy — the target IP/host is blocked |
+| `ROBOTS_BLOCKED` | No | robots.txt/ai.txt disallowed the request — use `--no-check-robots` to bypass |
 | `INVALID_URL` | No | Provide a valid http(s) URL |
 | `INVALID_TIER` | No | Use one of: ultralight, light, balanced, heavy, auto |
 | `TIER_EXCEEDED` | No | Increase maxTierIdx or use a simpler page |
@@ -41,6 +42,25 @@
 | `SESSION_SWEEP_DISABLED` | No | Session sweep is disabled. Use the `pagehaul session-sweep` command instead |
 | `SESSION_SWEEP_ROOT` | No | Session sweep is blocked when running as root — run as a non-root user |
 | `SESSION_IN_USE` | No | Close the browser using this session first, or use a different session name |
+
+## Common Flags
+
+### `--no-check-robots`
+
+Disables the default-on robots.txt and ai.txt compliance check. When this flag is set, pagehaul will not fetch or respect robots.txt/ai.txt rules for the request.
+
+**Applies to:** CLI, HTTP API, MCP tools
+
+**Error codes that reference this flag:**
+- `ROBOTS_BLOCKED` — robots.txt/ai.txt disallowed the request
+- `ROBOTS_BODY_TOO_LARGE` — robots.txt exceeds size limit
+
+**Usage examples:**
+- CLI: `pagehaul scrape https://example.com --no-check-robots`
+- HTTP: `GET /scrape?url=https://example.com&no-check-robots=true`
+- MCP: `{ "tool": "scrape", "arguments": { "url": "https://example.com", "no-check-robots": true } }`
+
+---
 
 ## Output Formats
 
