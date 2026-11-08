@@ -34,6 +34,29 @@ function _raceSrc() {
   assert.ok(start > -1, '_raceWithBalanced not found — pin needs updating');
   return full.slice(start, full.indexOf('\n}\n', start));
 }
+// to verify the complete race logic including withRetry calls, canAdmitBrowser,
+// etc. that have been moved to helper functions.
+function _raceAllSrc() {
+  const full = readFileSync(join(__dirname, '..', 'lib', 'engine.mjs'), 'utf8');
+  const functions = [
+    'async function _raceWithBalanced',
+    'async function _createLightRaceBranch',
+    'async function _createBalancedRaceBranch',
+    'function _resolveRaceWinner',
+  ];
+  let combined = '';
+  for (const fn of functions) {
+    const start = full.indexOf(fn);
+    if (start > -1) {
+      const end = full.indexOf('\n}\n', start);
+      if (end > -1) {
+        combined += full.slice(start, end + 2) + '\n';
+      }
+    }
+  }
+  assert.ok(combined.length > 0, 'No race functions found — pin needs updating');
+  return combined;
+}
 
 // Race scenarios covering all _raceWithBalanced code paths
 // Tested through autoEscalate with tier: 'auto' which triggers the race
@@ -91,7 +114,7 @@ describe('speculative tier racing — _raceWithBalanced', () => {
   // TIER_FETCH['light'] and nothing else. If a second light implementation is ever
   // raced, this assertion fails and the family has to be reopened deliberately.
   it('races TIER_FETCH.light and no other light implementation', () => {
-    const src = _raceSrc();
+    const src = _raceAllSrc();
     const call = src.match(/withRetry\(\s*\(\)\s*=>\s*(\w+)\(url, raceOptions\)/);
     assert.ok(call, 'racing fetch call not found in _raceWithBalanced — pin needs updating');
     // The parameter is `lightFetchFn`; the race must invoke THAT, not a sibling
@@ -189,7 +212,7 @@ describe('speculative race: gate pins', () => {
     // TIER_FETCH.balanced — otherwise memory pressure launches 200MB Chromium
     // anyway. Asserts ORDER (guard before launch), which is the property that
     // broke — a bare presence check would pass with the gate after the launch.
-    const src = _raceSrc();
+    const src = _raceAllSrc();
     const guardIdx = src.indexOf('canAdmitBrowser()');
     const launchIdx = src.indexOf('TIER_FETCH.balanced(url, raceOptions)');
     assert.ok(guardIdx > -1, 'canAdmitBrowser() guard missing from the race path');
@@ -203,7 +226,7 @@ describe('speculative race: gate pins', () => {
   it('records scrape result on race win (fire-and-forget, never breaks tier walk)', async () => {
     // Advisor calls must be wrapped: a store failure must never abort the race.
     // Assert each record* call sits inside a try block rather than bare.
-    const src = _raceSrc();
+    const src = _raceAllSrc();
     const recordCalls = src.match(/recordScrapeResult\(|recordFetchOutcome\(/g) ?? [];
     assert.ok(recordCalls.length >= 2, 'expected both race-win record calls');
     // Every advisor call must be preceded by a try{ in the same statement block.
@@ -218,7 +241,7 @@ describe('speculative race: gate pins', () => {
   it('records fetch outcome on balanced failure (advisor learns)', async () => {
     // Domain-intel must learn balanced-tier failures to bias away from browser
     // tiers. Guard against the call being deleted outright.
-    const src = _raceSrc();
+    const src = _raceAllSrc();
     assert.match(src, /recordFetchOutcome\(/, 'balanced-failure learning call was removed');
   });
 });
@@ -258,14 +281,16 @@ describe('speculative race: timer cleanup (CRITICAL-4)', () => {
 // terminal globally, short-circuit withRetry on an aborted signal and delete this comment.
 describe('speculative race: cancelled branch does not drain into Promise.all', () => {
   it('every withRetry inside the race is pinned at retries: 0', () => {
-    const src = _raceSrc();
+    const src = _raceAllSrc();
     // Matched by SHAPE, not by the two call sites: a third withRetry added to the race
     // is covered automatically, and renaming a branch cannot slip past.
     // The callback body is matched as `[^)]*` up to its closing paren, NOT `[^,]+`:
     // `(url, raceOptions)` contains a comma, so a comma-delimited body never matches and
     // the scan silently finds 0 calls — a green test asserting nothing. Verified against
     // both real call shapes before use.
-    const calls = [...src.matchAll(/withRetry\(\(\)\s*=>\s*[^)]*\),\s*'([^']+)'\s*,\s*([^)]+)\)/g)];
+    const calls = [
+      ...src.matchAll(/withRetry\(\s*\(\s*\)\s*=>\s*[^)]*\)\s*,\s*'([^']+)'\s*,\s*([^)]+)\)/g),
+    ];
     assert.ok(calls.length >= 2, `expected 2 withRetry calls in the race, found ${calls.length}`);
     for (const [, tier, retries] of calls) {
       assert.strictEqual(
