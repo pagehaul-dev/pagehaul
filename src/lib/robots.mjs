@@ -49,6 +49,80 @@ async function _readSnippet(res, maxBytes = 256) {
 }
 
 /**
+ * Shared parsing logic for robots.txt and ai.txt.
+ * @param {string} text - Raw text content to parse
+ * @param {Object} [options] - { parseSitemap: boolean, parseCrawlDelay: boolean }
+ * @returns {Object} { groups, disallow, allow, sitemap?, crawlDelay? }
+ */
+function _parseRobotsLike(text, options = {}) {
+  const { parseSitemap = false, parseCrawlDelay = false } = options;
+  const lines = text.split('\n').map((l) => l.trim());
+  const groups = []; // [{ agents: string[], allow: string[], disallow: string[] }]
+  let currentGroup = { agents: [], allow: [], disallow: [] };
+  let seenAgent = false; // RFC 9309: rules before the first User-agent line are ignored
+  let sitemap = null;
+  let crawlDelay = null;
+
+  for (const line of lines) {
+    if (line.startsWith('#') || !line) continue;
+    const [directive, ...rest] = line.split(':');
+    const value = rest.join(':').trim();
+    const d = directive.trim().toLowerCase();
+    if (d === 'user-agent' && value) {
+      // RFC 9309 §2.2.2: consecutive User-agent lines form one group.
+      // If current group already has rules, push it before starting a new one.
+      if (currentGroup.allow.length || currentGroup.disallow.length) {
+        groups.push(currentGroup);
+        currentGroup = { agents: [], allow: [], disallow: [] };
+      }
+      currentGroup.agents.push(value.toLowerCase());
+      seenAgent = true;
+    } else if (d === 'disallow' && value) {
+      // RFC 9309 §2.2.2: rules before the first User-agent line are ignored.
+      // Promoting them to an implicit `*` group shadows a later real `*`
+      // group (groups.find() returns the first match) — a robots bypass.
+      // FL-02: Parse-time cap — drop rules with pattern > 1000 chars (fail-open)
+      if (seenAgent && value.length <= 1000) currentGroup.disallow.push(value);
+    } else if (d === 'allow' && value) {
+      // FL-02: Parse-time cap — drop rules with pattern > 1000 chars (fail-open)
+      if (seenAgent && value.length <= 1000) currentGroup.allow.push(value);
+    } else if (parseSitemap && d === 'sitemap' && value) {
+      sitemap = value;
+    } else if (parseCrawlDelay && d === 'crawl-delay' && value) {
+      // RFC 9309: Crawl-delay directive within a group (after User-agent)
+      if (seenAgent) {
+        const parsed = parseFloat(value);
+        if (Number.isFinite(parsed) && parsed >= 0) {
+          // RFC 9309: crawl-delay is in seconds, convert to ms
+          crawlDelay = Math.round(parsed * 1000);
+        }
+      }
+    }
+  }
+  if (currentGroup.allow.length || currentGroup.disallow.length) {
+    groups.push(currentGroup);
+  }
+  // If no groups at all (empty robots.txt or only pre-UA rules), add an implicit * group
+  if (groups.length === 0) {
+    groups.push({ agents: ['*'], allow: [], disallow: [] });
+  }
+
+  // Compat: flat disallow/allow from the * groups only (not the pagehaul
+  // group — this surface predates group selection and stays `*`-scoped).
+  // why union every * group: same §2.2.1 MUST as isAllowed's selection. This
+  // used `.find()`, which left the compat surface reporting only the first
+  // `*` group's rules — a latent trap for any reader that trusts it.
+  const starGroups = groups.filter((g) => g.agents.includes('*'));
+  const disallow = starGroups.flatMap((g) => g.disallow);
+  const allow = starGroups.flatMap((g) => g.allow);
+
+  const result = { groups, disallow, allow };
+  if (parseSitemap) result.sitemap = sitemap;
+  if (parseCrawlDelay) result.crawlDelay = crawlDelay;
+  return result;
+}
+
+/**
  * Fetch and parse robots.txt for a given URL.
  * Caches results by domain so batch mode doesn't re-fetch.
  * @param {string} baseUrl - Full URL of any page on the domain
@@ -82,67 +156,8 @@ export async function fetchRobotsTxt(baseUrl, options = {}) {
       timeout: options?.timeout || 5000,
       maxBytes: options?.maxBytes || 2_000_000,
     });
-    const lines = text.split('\n').map((l) => l.trim());
-    const groups = []; // [{ agents: string[], allow: string[], disallow: string[] }]
-    let currentGroup = { agents: [], allow: [], disallow: [] };
-    let seenAgent = false; // RFC 9309: rules before the first User-agent line are ignored
-    let sitemap = null;
-    let crawlDelay = null;
-
-    for (const line of lines) {
-      if (line.startsWith('#') || !line) continue;
-      const [directive, ...rest] = line.split(':');
-      const value = rest.join(':').trim();
-      const d = directive.trim().toLowerCase();
-      if (d === 'user-agent' && value) {
-        // RFC 9309 §2.2.2: consecutive User-agent lines form one group.
-        // If current group already has rules, push it before starting a new one.
-        if (currentGroup.allow.length || currentGroup.disallow.length) {
-          groups.push(currentGroup);
-          currentGroup = { agents: [], allow: [], disallow: [] };
-        }
-        currentGroup.agents.push(value.toLowerCase());
-        seenAgent = true;
-      } else if (d === 'disallow' && value) {
-        // RFC 9309 §2.2.2: rules before the first User-agent line are ignored.
-        // Promoting them to an implicit `*` group shadows a later real `*`
-        // group (groups.find() returns the first match) — a robots bypass.
-        // FL-02: Parse-time cap — drop rules with pattern > 1000 chars (fail-open)
-        if (seenAgent && value.length <= 1000) currentGroup.disallow.push(value);
-      } else if (d === 'allow' && value) {
-        // FL-02: Parse-time cap — drop rules with pattern > 1000 chars (fail-open)
-        if (seenAgent && value.length <= 1000) currentGroup.allow.push(value);
-      } else if (d === 'sitemap' && value) {
-        sitemap = value;
-      } else if (d === 'crawl-delay' && value) {
-        // RFC 9309: Crawl-delay directive within a group (after User-agent)
-        if (seenAgent) {
-          const parsed = parseFloat(value);
-          if (Number.isFinite(parsed) && parsed >= 0) {
-            // RFC 9309: crawl-delay is in seconds, convert to ms
-            crawlDelay = Math.round(parsed * 1000);
-          }
-        }
-      }
-    }
-    if (currentGroup.allow.length || currentGroup.disallow.length) {
-      groups.push(currentGroup);
-    }
-    // If no groups at all (empty robots.txt or only pre-UA rules), add an implicit * group
-    if (groups.length === 0) {
-      groups.push({ agents: ['*'], allow: [], disallow: [] });
-    }
-
-    // Compat: flat disallow/allow from the * groups only (not the pagehaul
-    // group — this surface predates group selection and stays `*`-scoped).
-    // why union every * group: same §2.2.1 MUST as isAllowed's selection. This
-    // used `.find()`, which left the compat surface reporting only the first
-    // `*` group's rules — a latent trap for any reader that trusts it.
-    const starGroups = groups.filter((g) => g.agents.includes('*'));
-    const disallow = starGroups.flatMap((g) => g.disallow);
-    const allow = starGroups.flatMap((g) => g.allow);
-
-    const result = { groups, disallow, allow, sitemap, crawlDelay };
+    // Use shared parser for robots.txt (includes sitemap and crawl-delay)
+    const result = _parseRobotsLike(text, { parseSitemap: true, parseCrawlDelay: true });
     _robotsCache.set(domain, { rules: result, expiresAt: Date.now() + ROBOTS_CACHE_TTL });
     // why: cap cache size — prevents unbounded growth in long-running HTTP/MCP servers
     if (_robotsCache.size > MAX_ROBOTS_CACHE) {
@@ -189,41 +204,8 @@ export async function fetchAiTxt(baseUrl, options = {}) {
       timeout: options?.timeout || 5000,
       maxBytes: options?.maxBytes || 2_000_000,
     });
-    const lines = text.split('\n').map((l) => l.trim());
-    const groups = [];
-    let currentGroup = { agents: [], allow: [], disallow: [] };
-    let seenAgent = false;
-
-    for (const line of lines) {
-      if (line.startsWith('#') || !line) continue;
-      const [directive, ...rest] = line.split(':');
-      const value = rest.join(':').trim();
-      const d = directive.trim().toLowerCase();
-      if (d === 'user-agent' && value) {
-        if (currentGroup.allow.length || currentGroup.disallow.length) {
-          groups.push(currentGroup);
-          currentGroup = { agents: [], allow: [], disallow: [] };
-        }
-        currentGroup.agents.push(value.toLowerCase());
-        seenAgent = true;
-      } else if (d === 'disallow' && value) {
-        if (seenAgent && value.length <= 1000) currentGroup.disallow.push(value);
-      } else if (d === 'allow' && value) {
-        if (seenAgent && value.length <= 1000) currentGroup.allow.push(value);
-      }
-    }
-    if (currentGroup.allow.length || currentGroup.disallow.length) {
-      groups.push(currentGroup);
-    }
-    if (groups.length === 0) {
-      groups.push({ agents: ['*'], allow: [], disallow: [] });
-    }
-
-    const starGroups = groups.filter((g) => g.agents.includes('*'));
-    const disallow = starGroups.flatMap((g) => g.disallow);
-    const allow = starGroups.flatMap((g) => g.allow);
-
-    const result = { groups, disallow, allow };
+    // Use shared parser for ai.txt (no sitemap or crawl-delay)
+    const result = _parseRobotsLike(text, { parseSitemap: false, parseCrawlDelay: false });
     _aiTxtCache.set(domain, { rules: result, expiresAt: Date.now() + AI_TXT_CACHE_TTL });
     if (_aiTxtCache.size > MAX_AI_TXT_CACHE) {
       _aiTxtCache.delete(_aiTxtCache.keys().next().value);
@@ -325,7 +307,7 @@ const MAX_GLOB_CACHE = 200; // matches _robotsCache cap — FIFO eviction to bou
 // FL-02: Cap robots.txt glob pattern and path lengths to prevent memory-DoS
 // Parse-time: drop rules with pattern > 1000 chars (fail-open)
 const MAX_GLOB_PATTERN_LENGTH = 1000;
-// isAllowed: allow paths beyond 8192 chars (fail-open)
+// isAllowed/_globMatchLength: allow paths beyond 8192 chars (fail-open)
 const MAX_GLOB_PATH_LENGTH = 8192;
 
 function _globParts(pattern) {
@@ -453,7 +435,7 @@ export function isAllowed(url, rules) {
 
   // Cap evaluated path at ~8 KB — bound the match loop; over-long paths
   // are allowed (fail-open) so a hostile robots.txt can never widen into a DoS (FL-02).
-  if (path.length > 8192) return true;
+  if (path.length > MAX_GLOB_PATH_LENGTH) return true;
   const cappedPath = path;
 
   // Group-scoped evaluation (RFC 9309 §2.2.2):
@@ -518,9 +500,8 @@ export function isAllowed(url, rules) {
   // Defense-in-depth: also cap rule pattern length at 1000 chars in isAllowed
   // (parse-time cap in fetchRobotsTxt is the primary; this catches manually
   // constructed rules objects). Fail-open: skip over-long rules.
-  const MAX_RULE_LENGTH = 1000;
   for (const rule of evalAllow) {
-    if (rule.length > MAX_RULE_LENGTH) continue;
+    if (rule.length > MAX_GLOB_PATTERN_LENGTH) continue;
     const len = _globMatchLength(rule, cappedPath);
     if (len > bestLen) {
       bestLen = len;
@@ -528,7 +509,7 @@ export function isAllowed(url, rules) {
     }
   }
   for (const rule of evalDisallow) {
-    if (rule.length > MAX_RULE_LENGTH) continue;
+    if (rule.length > MAX_GLOB_PATTERN_LENGTH) continue;
     const len = _globMatchLength(rule, cappedPath);
     if (len > bestLen) {
       bestLen = len;
