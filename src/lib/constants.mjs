@@ -83,10 +83,16 @@ export const RACE_THRESHOLD_MS = 2000; // speculative tier racing: start balance
 export const STRUCTURAL_POOR_LENGTH = 1000; // visible text >= this without structure = poor
 export const STRUCTURAL_LONG_LINE = 80; // line length threshold for structural paragraph detection
 export const PARAGRAPH_MIN_CHARS = 30; // minimum chars in a paragraph for structural detection
+// regex uses {n,} which is n+1 chars
+export const PARAGRAPH_MIN_CHARS_REGEX = PARAGRAPH_MIN_CHARS - 1;
 export const COOKIE_RETRY_TIMEOUT_MS = 3000; // bounded retry timeout for cookie-gate challenges (browser tier)
+export const CF_RETRY_DELAY_MS = 5000; // CF Turnstile challenge retry delay (ms)
 
 // DNS cache TTL for failed lookups (moved from ssrf.mjs for consistency)
 export const DNS_FAIL_TTL_MS = 500; // 500ms — failed DNS lookups resolve fast
+
+// Memory pressure threshold — skip browser tiers when RSS ≥ this ratio of limit
+export const MEMORY_PRESSURE_RSS_THRESHOLD = 0.95; // 95% RSS → critical
 
 // Tier hint validation — cap key count to prevent O(n) memory growth per request
 export const MAX_TIER_HINT_ENTRIES = 1000;

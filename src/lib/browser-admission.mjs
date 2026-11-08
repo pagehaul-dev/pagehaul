@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: MIT
 // ─── Browser State & Admission Control ────────────────────────────────────────
 // Memory-adaptive admission with hysteresis (90%/95%/85%), active browser tracking, abort signal
+import { MEMORY_PRESSURE_RSS_THRESHOLD } from './constants.mjs';
 
 /** @type {'normal' | 'pressure' | 'critical'} */
 let _memoryState = 'normal';
 
 const _MEM_PRESSURE_RATIO = 0.9; // ≥90% RSS → stop admitting
-const _MEM_CRITICAL_RATIO = 0.95; // ≥95% RSS → critical
+const _MEM_CRITICAL_RATIO = MEMORY_PRESSURE_RSS_THRESHOLD; // ≥95% RSS → critical
 const _MEM_RECOVERY_RATIO = 0.85; // ≤85% RSS → resume admitting
 
 let _admissionLock = Promise.resolve();
