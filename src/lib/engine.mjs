@@ -23,7 +23,6 @@ import {
   SMALL_VALID_MIN_CHARS,
   SMALL_VALID_MAX_CHARS,
   SMALL_VALID_MIN_SCORE,
-  RACE_THRESHOLD_MS,
   STRUCTURAL_POOR_LENGTH,
   STRUCTURAL_LONG_LINE,
   PARAGRAPH_MIN_CHARS,
@@ -476,25 +475,6 @@ async function _walkTiers(tiers, startIdx, url, fetchOpts, log, maxTierIdx, tena
       const fetchFn = TIER_FETCH[tier];
       const retries = getRetryCount(tier);
 
-      // ─── Speculative Tier Racing ──────────────────────────────────────────
-      // Source: Firecrawl scrapeURLLoop, Scrapling fetcher architecture.
-      // When light tier is slow (>2s), start balanced speculatively in parallel.
-      // First success wins. Prevents 5s+ latency on SPA sites that light can't render.
-      if (tier === 'light' && idx + 1 < tiers.length && tiers[idx + 1] === 'balanced') {
-        const html = await _raceWithBalanced(
-          url,
-          fetchOpts,
-          fetchFn,
-          log,
-          tierStart,
-          maxTierIdx,
-          tenantId,
-        );
-        if (html) return html;
-        // racing failed — fall through to sequential escalation
-        continue;
-      }
-
       const html = await withRetry(() => fetchFn(url, fetchOpts), tier, retries);
       const elapsed = Date.now() - tierStart;
 
@@ -591,157 +571,6 @@ export async function autoEscalate(
 }
 
 // ─── Speculative Tier Racing Implementation ──────────────────────────────────
-// why: imported from constants.mjs — single source of truth for race threshold
-
-/**
- * Race light-tier HTTP against balanced-tier browser. First good result wins.
- * @returns {string|null} HTML if race succeeded, null if both failed
- */
-// why no `retries` param: both branches inside call withRetry(..., 0) explicitly —
-// the loser of a race is cancelled, and withRetry's backoff would re-launch a branch
-// that is already dead. The parameter was carried but never read, which invited a
-// future caller to pass getRetryCount('balanced') and silently reintroduce the stall.
-async function _raceWithBalanced(url, options, lightFetchFn, log, tierStart, maxTierIdx, tenantId) {
-  // Gate: skip race if browser tier excluded by user config.
-  // why: without this the race launches balanced Chromium even when the user
-  // capped maxTierIdx to an HTTP tier (flag ignored + 200MB wasted).
-  if ((maxTierIdx ?? TIER_ORDER.length - 1) < 2) return null;
-  // AbortController cancels the loser
-  const ac = new AbortController();
-  const raceOptions = { ...options, signal: ac.signal };
-
-  // retries: 0 — the loser of a race is CANCELLED, and withRetry does not treat an
-  // AbortError as terminal: an aborted fetch falls into the retry branch and burns
-  // 1s + 2s of backoff. Promise.all below waits for BOTH promises, so every successful
-  // race stalled ~3s after the winner's HTML was already in hand — the feature built to
-  // prevent 5s+ latency was adding 3s to it.
-  //
-  // The sequential escalation loop in autoEscalate owns retry policy; a cancelled race
-  // branch is not a failure to retry, and re-running it against the dead signal would
-  // fail anyway. ponytail: if within-tier retry in a race is ever wanted, short-circuit
-  // withRetry on an already-aborted signal rather than raising this back to N.
-  const lightPromise = withRetry(() => lightFetchFn(url, raceOptions), 'light', 0)
-    .then((html) => {
-      const elapsed = Date.now() - tierStart;
-      const quality = assessContentQuality(html);
-      // ponytail: WAF detection in race — don't waste balanced launch on WAF-blocked pages
-      const waf = detectWaf(html);
-      if (waf?.detected || quality.captchaDetected || quality.likelySPA) {
-        log(`[auto] light raced ${elapsed}ms — WAF/SPA/CAPTCHA, yielding to balanced`);
-        return null; // let balanced win
-      }
-      if (quality.qualityPassed) {
-        log(
-          `[auto] light won race — ${html.length} chars, score ${quality.contentScore}, ${elapsed}ms`,
-        );
-        ac.abort(); // cancel balanced
-        try {
-          recordScrapeResult(url, {
-            tier: 'light',
-            success: true,
-            latencyMs: elapsed,
-            tenantId,
-            // read from opts, not the caller's advisorProfile — this is a
-            // separate function and that binding is not in scope here.
-            profile: options.tlsProfile,
-          });
-        } catch (e) {
-          // M4: fire-and-forget logging — advisor/store failures must never affect
-          // the tier walk, but silent failures made debugging impossible. Log and continue.
-          log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
-        }
-        return html;
-      }
-      log(`[auto] light raced ${elapsed}ms — score ${quality.contentScore}, yielding to balanced`);
-      return null;
-    })
-    .catch(() => null);
-
-  // Start balanced after threshold if light hasn't finished
-  let balancedLaunched = false;
-  const balancedPromise = new Promise((resolve) => {
-    const timer = setTimeout(async () => {
-      balancedLaunched = true;
-      // ponytail: abort check — light may have already won; don't spawn 200MB Chromium for nothing
-      if (ac.signal.aborted || !(await _loadBrowser()).canAdmitBrowser()) {
-        resolve(null);
-        return;
-      }
-      try {
-        // retries: 0 — same reason as the light branch above: a cancelled race branch
-        // is not a retryable failure, and retrying it drained ~3s into Promise.all.
-        const html = await withRetry(() => TIER_FETCH.balanced(url, raceOptions), 'balanced', 0);
-        const elapsed = Date.now() - tierStart;
-        const quality = assessContentQuality(html);
-        // why V2r: captchaDetected race result never wins — qualityPassed already suppresses
-        // on captcha (quality.mjs), but hasRealContent is raw length and a browser-tier
-        // challenge page passes it. Losing the race falls through to sequential escalation,
-        // where the CAPTCHA branch refuses honestly.
-        if (quality.qualityPassed || (quality.hasRealContent && !quality.captchaDetected)) {
-          log(
-            `[auto] balanced won race — ${html.length} chars, score ${quality.contentScore}, ${elapsed}ms`,
-          );
-          ac.abort(); // cancel light
-          try {
-            recordScrapeResult(url, {
-              tier: 'balanced',
-              success: true,
-              latencyMs: elapsed,
-              tenantId,
-              profile: options.tlsProfile, // see note on the light-race sibling
-            });
-          } catch (e) {
-            log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
-          }
-          resolve(html);
-        } else {
-          resolve(null);
-        }
-      } catch (err) {
-        // why R1: domain-intel must learn balanced-tier failures — without this
-        // the advisor biases toward browser tiers on repeat requests.
-        try {
-          recordFetchOutcome(
-            err,
-            { url, tier: 'balanced', tenantId },
-            {
-              latencyMs: Date.now() - tierStart,
-            },
-          );
-        } catch (e) {
-          // M4: fire-and-forget logging — advisor/store failures must never affect
-          // the tier walk, but silent failures made debugging impossible. Log and continue.
-          log?.(`[self-heal] record failed: ${redactUrlsInText(e.message)}`);
-        }
-        resolve(null);
-      }
-    }, RACE_THRESHOLD_MS);
-    // cancel timer if light finishes first
-    lightPromise.then((r) => {
-      if (!balancedLaunched) {
-        clearTimeout(timer);
-        // CRITICAL-4: the timer callback is the only other resolver of
-        // balancedPromise — cancelling it without resolving leaves
-        // Promise.all awaited forever below (Node exits 0, empty output).
-        // Double-resolve is a no-op per Promise spec, so this cannot conflict
-        // with a concurrently firing timer callback.
-        // FL-14: resolve with the light result (HTML if won, null if lost) so
-        // a fast light win pays no launch floor — the race settles immediately.
-        resolve(r);
-      }
-    });
-  });
-
-  const [lightResult, balancedResult] = await Promise.all([lightPromise, balancedPromise]);
-  // Unconditional: the winner aborts the loser on its own path, but the
-  // both-failed path (quality reject, throw, WAF) returns without aborting.
-  // Costs nothing once both settled, and keeps the "race always cancels the
-  // loser" invariant total for any future signal consumer.
-  ac.abort();
-  // return whichever won
-  return lightResult || balancedResult || null;
-}
-
 /**
  * Resolve maxTierIdx from a tier hint map for a given URL.
  * Uses exact hostname match — 'example.com' does NOT match 'blog.example.com'.
