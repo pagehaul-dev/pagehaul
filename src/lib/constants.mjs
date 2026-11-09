@@ -79,7 +79,6 @@ export const TOO_SHORT_THRESHOLD = 50; // visible text too short — reject at a
 export const SMALL_VALID_MIN_CHARS = 300; // minimum visible chars for small-valid gate (HTTP tier)
 export const SMALL_VALID_MAX_CHARS = 5000; // maximum visible chars for small-valid gate (HTTP tier)
 export const SMALL_VALID_MIN_SCORE = 35; // minimum contentScore for small-valid gate (HTTP tier)
-export const RACE_THRESHOLD_MS = 2000; // speculative tier racing: start balanced after this delay
 export const STRUCTURAL_POOR_LENGTH = 1000; // visible text >= this without structure = poor
 export const STRUCTURAL_LONG_LINE = 80; // line length threshold for structural paragraph detection
 export const PARAGRAPH_MIN_CHARS = 30; // minimum chars in a paragraph for structural detection

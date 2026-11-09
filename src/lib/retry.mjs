@@ -219,6 +219,11 @@ export async function withRetry(fn, label, maxRetries = 2) {
     try {
       return await fn();
     } catch (err) {
+      // AbortError — cancelled branch, don't retry
+      if (err.name === 'AbortError') {
+        console.error(`[retry] ${label} aborted, not retrying`);
+        throw err;
+      }
       // hoisted above the classification below so the rate-limit branch can test the
       // message text before FETCH_FAILED claims it
       const msg = err?.message ?? String(err);
