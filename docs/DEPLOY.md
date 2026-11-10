@@ -27,17 +27,24 @@ HTTP tiers use ~70-120MB RAM, auto-detects your installed browser, memory-capped
 
 ## Docker
 
-Two variants available:
+Two hardened variants available:
 
 ```bash
-# Lite (~80MB) — HTTP-only tiers, no Chromium
+# Lite (~60MB distroless) — HTTP-only tiers, no Chromium, multi-arch
 docker compose up pagehaul-lite
 
-# Full (~450MB) — all 4 tiers with Chromium
+# Full (~450MB) — all 4 tiers with Chromium, multi-arch
 docker compose up pagehaul-full
 ```
 
-Both images use multi-arch (linux/amd64+arm64), run as non-root `pagehaul` user, and include a `HEALTHCHECK`. The compose file sets a 2G memory limit and `restart: unless-stopped`. See `Dockerfile.lite` and `Dockerfile.full` for build details.
+**Hardening (both images):**
+- Digest-pinned base images for reproducible builds (Renovate-annotated)
+- Read-only root filesystem with bounded tmpfs (`/home/pagehaul/.pagehaul/sessions:128M`, `/tmp/pagehaul:256M`)
+- Non-root user (`nonroot` for lite, `pagehaul` for full)
+- `--no-sandbox` mandatory for Chromium in containers
+- Multi-arch builds (linux/amd64, linux/arm64) — catches arm64 bugs on $5 VPS
+
+Both images include a `HEALTHCHECK`. The compose file sets a 2G memory limit and `restart: unless-stopped`. See `Dockerfile.lite` and `Dockerfile.full` for build details.
 
 ## Release Pipeline Security
 

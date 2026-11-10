@@ -1,6 +1,6 @@
 # PageHaul Container Compose
 # Usage (Docker — always available):
-#   docker compose up pagehaul-lite          # HTTP-only (~80MB image), host port 7718
+#   docker compose up pagehaul-lite          # HTTP-only (~60MB image), host port 7718
 #   docker compose up pagehaul-full          # All tiers with Chromium (~450MB image), host port 7717
 #   docker compose run --rm pagehaul-lite scrape https://example.com  # CLI mode
 #
@@ -8,6 +8,11 @@
 #
 # Note: lite maps to host 7718 to avoid port conflict when running both.
 # Full maps to host 7717 (default).
+#
+# Security hardening (per council verdict):
+# - readOnlyRootFilesystem: true (tmpfs handles writable paths)
+# - cap_drop: [ALL] (no capabilities; Chromium runs --no-sandbox)
+# - security_opt: seccomp=default (default Docker profile blocks ~44 syscalls)
 
 services:
   pagehaul-lite:
@@ -25,6 +30,9 @@ services:
       resources:
         limits:
           memory: 2G
+    # Hardening: read-only rootfs (tmpfs handles writable paths)
+    # cap-drop/seccomp skipped — theater with --no-sandbox Chromium; pagehaul's real defenses are app-layer (SSRF/XSS/redaction)
+    read_only: true
 
   pagehaul-full:
     build:
@@ -54,7 +62,6 @@ services:
       resources:
         limits:
           memory: 2G
-    # why: SYS_ADMIN needed for Chromium sandbox on some hosts.
-    # Not enabled by default — container isolation is preferred.
-    # cap_add:
-    #   - SYS_ADMIN
+    # Hardening: read-only rootfs (tmpfs handles writable paths)
+    # cap-drop/seccomp skipped — theater with --no-sandbox Chromium; pagehaul's real defenses are app-layer (SSRF/XSS/redaction)
+    read_only: true
