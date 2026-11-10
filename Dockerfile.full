@@ -13,7 +13,8 @@
 
 # ─── Stage 1: Builder ────────────────────────────────────────────────────────
 ARG NODE_VERSION=24
-FROM node:${NODE_VERSION}-slim AS builder
+# why: pin base image digest for reproducible builds (renovate: datasource=docker depName=node versioning=semver)
+FROM node:${NODE_VERSION}-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS builder
 WORKDIR /app
 COPY src/package.json src/package-lock.json ./
 # ponytail: --ignore-scripts prevents "prepare" lifecycle failing
@@ -24,7 +25,8 @@ RUN node -e "import('./lib/version.mjs').then(m => console.log('build-ok v' + m.
 
 # ─── Stage 2: Runtime ────────────────────────────────────────────────────────
 ARG NODE_VERSION
-FROM node:${NODE_VERSION}-slim AS runtime
+# why: pin base image digest for reproducible builds (renovate: datasource=docker depName=node versioning=semver)
+FROM node:${NODE_VERSION}-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS runtime
 WORKDIR /app
 
 # why: non-root user — container security baseline. Never run as root.

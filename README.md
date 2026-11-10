@@ -122,7 +122,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **Adversarial crawl resilience**  | Honors Retry-After headers, auto-abandons failing domains, 200MB/400MB memory guard, per-URL retry reclaim.                                    |
 | 🆕 **Watch mode**                    | Single-shot content change detection with hash-based diff. CLI loop, HTTP `/watch`, MCP `watch` tool.                                         |
 | 🆕 **Streaming JSONL**               | Crawl outputs newline-delimited JSON for streaming consumers — no wait for full completion.                                                    |
-| 🆕 **Docker images**                 | Lite (~80MB, HTTP-only) and full (~450MB, with Chromium) container images. Podman Compose support.                                            |
+| 🆕 **Docker images**                 | Lite (~60MB distroless, HTTP-only) and full (~450MB, with Chromium) multi-arch images. Podman Compose support. Digest-pinned bases, read-only rootfs with tmpfs bounds.                                            |
 | 🆕 **CDP connection**                | Connect to existing Chrome/Chromium via `--cdp-endpoint` for remote debugging or pre-authenticated sessions.                                   |
 | 🆕 **DNS-over-HTTPS**                | `PAGEHAUL_DNS_OVER_HTTPS=1` — resolves via Cloudflare DoH to prevent DNS manipulation attacks.                                                |
 | 🆕 **Bulk scrape**                   | `bulk_scrape` MCP tool and `--batch` CLI flag — scrape up to 5 URLs with sequential processing and per-URL error isolation.                   |
@@ -199,7 +199,7 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 | **Stealth fingerprints** | ✅ Canvas/WebGL/AudioContext                                                                     | ✅                                 | ❌                                                | ❌                                               | N/A                                  |
 | **Watch mode**           | ✅ Single-shot change detection + CLI loop                                                       | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **Streaming JSONL**      | ✅ Crawl output streams as newline-delimited JSON                                                | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
-| **Docker images**        | ✅ Lite (~80MB) + Full (~450MB)                                                                  | ✅                                 | ✅                                                | ❌                                               | ❌                                   |
+| **Docker images**        | ✅ Lite (~60MB distroless) + Full (~450MB)                                                       | ✅                                 | ✅                                                | ❌                                               | ❌                                   |
 | **CDP connection**       | ✅ `--cdp-endpoint` to existing Chrome                                                            | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **DNS-over-HTTPS**       | ✅ `PAGEHAUL_DNS_OVER_HTTPS=1` via Cloudflare                                                    | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **Bulk scrape**          | ✅ `bulk_scrape` MCP tool, up to 5 URLs                                                          | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
@@ -419,16 +419,23 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 Pull from GHCR or build locally:
 
 ```bash
-# HTTP-only (~80MB image) — ultralight + light tiers
+# HTTP-only (~60MB distroless image) — ultralight + light tiers, multi-arch (amd64/arm64)
 podman build -f Dockerfile.lite -t pagehaul:lite .
 podman run --rm -p 7718:7717 pagehaul:lite
 
-# Full (~450MB image) — all 4 tiers with Chromium
+# Full (~450MB image) — all 4 tiers with Chromium, multi-arch (amd64/arm64)
 podman build -f Dockerfile.full -t pagehaul:full .
 podman run --rm -p 7717:7717 pagehaul:full
 ```
 
-Or use Podman Compose: `podman compose up pagehaul-lite`
+**Hardening (both images):**
+- Digest-pinned base images for reproducible builds
+- Read-only root filesystem with bounded tmpfs (`/home/pagehaul/.pagehaul/sessions:128M`, `/tmp/pagehaul:256M`)
+- Non-root user (`nonroot` for lite, `pagehaul` for full)
+- `--no-sandbox` mandatory for Chromium in containers
+- Multi-arch builds (linux/amd64, linux/arm64) catch arm64 bugs on $5 VPS
+
+Or use Podman Compose: `podman compose up pagehaul-lite` (maps host 7718) or `podman compose up pagehaul-full` (maps host 7717)
 
 ---
 
