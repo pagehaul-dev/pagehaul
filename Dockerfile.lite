@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: MIT
 # ─── PageHaul Lite ────────────────────────────────────────────────────────────
-# HTTP-only variant — no Chromium. ~80MB final image.
+# HTTP-only variant — no Chromium. ~60MB final image (distroless).
 # Supports ultralight + light tiers only (no balanced/heavy).
 #
 # Build:  docker build -f Dockerfile.lite -t pagehaul/scrape:lite .
@@ -11,7 +11,8 @@
 
 # ─── Stage 1: Builder ────────────────────────────────────────────────────────
 ARG NODE_VERSION=24
-FROM node:${NODE_VERSION}-slim AS builder
+# why: pin base image digest for reproducible builds (renovate: datasource=docker depName=node versioning=semver)
+FROM node:${NODE_VERSION}-slim@sha256:01d566e8d94d8c619591d78652babfccd3c6992a3dffa9ed5ab39e11cf6c70e9 AS builder
 WORKDIR /app
 COPY src/package.json src/package-lock.json ./
 # ponytail: --ignore-scripts prevents "prepare" lifecycle failing
@@ -21,11 +22,13 @@ COPY src/ ./
 RUN node -e "import('./lib/version.mjs').then(m => console.log('build-ok v' + m.VERSION))"
 
 # ─── Stage 2: Runtime ────────────────────────────────────────────────────────
-ARG NODE_VERSION
-FROM node:${NODE_VERSION}-slim AS runtime
+# why: distroless-nodejs24-debian12 — minimal attack surface, no shell, no package manager
+# (renovate: datasource=docker depName=gcr.io/distroless/nodejs24-debian12 versioning=semver)
+FROM gcr.io/distroless/nodejs24-debian12@sha256:61f4f4341db81820c24ce771b83d202eb6452076f58628cd536cc7d94a10978b AS runtime
 WORKDIR /app
 
-RUN groupadd -r pagehaul && useradd -r -g pagehaul -m pagehaul
+# why: non-root user — container security baseline. Distroless provides nonroot user.
+USER nonroot:nonroot
 
 COPY --from=builder /app/package.json ./
 COPY --from=builder /app/ ./src/
@@ -38,7 +41,6 @@ LABEL org.opencontainers.image.title="pagehaul" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.vendor="pagehaul-dev"
 
-USER pagehaul
 EXPOSE 7717
 STOPSIGNAL SIGTERM
 
@@ -46,4 +48,5 @@ HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD node -e "fetch('http://localhost:7717/health').then(r => r.ok ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))"
 
 # why: default to HTTP server. Override for CLI: docker run pagehaul/scrape:lite scrape <url>
-CMD ["node", "src/serve.mjs"]
+# distroless ENTRYPOINT is ["/nodejs/bin/node"], so CMD args only
+CMD ["src/serve.mjs"]
