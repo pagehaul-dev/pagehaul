@@ -1,8 +1,12 @@
 <!-- GENERATED from README.md — do not edit. Edit the root file, then run: node scripts/sync-shipped-docs.mjs -->
+<p align="center">
+  <img src="assets/logo/pagehaul-logo.svg" alt="pagehaul logo" style="width:100%;max-width:180px;height:auto;" loading="lazy">
+</p>
+
 # pagehaul — Open-Source Node.js Web Scraper with MCP Server for LLM Agents
 
 <p align="center">
-  <img src="assets/cover/pagehaul-readme-cover.png" alt="pagehaul — lightweight web scraper CLI" width="600" loading="lazy">
+  <img src="assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
 </p>
 
 **8 dependencies. 2.7GB. ~1,917 tests. One scraper.**
@@ -48,8 +52,6 @@ npx -y pagehaul scrape https://example.com
 npm install -g pagehaul
 ```
 
-> **Pre-release:** the first npm release is pending — if either command 404s, install from source: `git clone https://github.com/pagehaul-dev/pagehaul.git && cd pagehaul/src && npm install && npm link`
-
 **MCP server** — add to your Claude Code or Cursor config:
 
 ```json
@@ -91,7 +93,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | Feature                              | Details                                                                                                                                        |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Scrape any page with one command** | Auto-detects the lightest tier that works. Most pages resolve at plain HTTP — no browser needed.                                               |
-| **8 runtime dependencies**           | Minimal footprint. Installs in seconds, no Docker required.                                                                                    |
+| **9 runtime dependencies**           | Minimal footprint. Installs in seconds, no Docker required.                                                                                    |
 | **Built-in MCP server**              | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map`, `watch`, `bulk_scrape` tools. One config line for AI agents. (Verified by `scripts/pack-bin-smoke.mjs`) |
 | **SSRF protection**                  | [DNS + IP classification](SECURITY.md), per-hop redirect validation, private IP blocking, NUL byte defense.                                    |
 | **Built-in web crawler**             | Best-first crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume.                                                  |
@@ -114,7 +116,6 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **XHR capture**                   | `--capture-xhr` — captures XHR/fetch responses during browser scraping. 50-response cap, 1MB body limit.                                       |
 | 🆕 **UA rotation**                   | User-Agent rotation with fingerprint-matched browser version. Prevents mismatch detection.                                                     |
 | 🆕 **Stealth fingerprints**          | Canvas noise, WebGL randomization, AudioContext noise, navigator spoofing via `addInitScript`.                                                 |
-| 🆕 **Speculative tier racing**       | Races HTTP and headless browser in parallel when HTTP is slow (>2s) — returns whichever finishes first.                                        |
 | 🆕 **TLS fingerprint rotation**      | 21 JA3/TLS profiles across 5 families (Chrome, Firefox, Safari, iOS, Edge), selected per-request by the strategy advisor — learned from each domain's outcomes, not a fixed rotation. |
 | 🆕 **Stealth enhancements**          | `navigator.webdriver` removal, randomized plugins, `chrome.runtime` spoofing, `Permissions.query` override, `navigator.languages` consistency. |
 | 🆕 **LLM token budgeting**           | `SCRAPER_MAX_TOKENS` env var truncates output to an exact token count — guaranteed context-window-safe.                                        |
@@ -123,7 +124,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **Adversarial crawl resilience**  | Honors Retry-After headers, auto-abandons failing domains, 200MB/400MB memory guard, per-URL retry reclaim.                                    |
 | 🆕 **Watch mode**                    | Single-shot content change detection with hash-based diff. CLI loop, HTTP `/watch`, MCP `watch` tool.                                         |
 | 🆕 **Streaming JSONL**               | Crawl outputs newline-delimited JSON for streaming consumers — no wait for full completion.                                                    |
-| 🆕 **Docker images**                 | Lite (~80MB, HTTP-only) and full (~450MB, with Chromium) container images. Podman Compose support.                                            |
+| 🆕 **Docker images**                 | Lite (~60MB distroless, HTTP-only) and full (~450MB, with Chromium) multi-arch images. Podman Compose support. Digest-pinned bases, read-only rootfs with tmpfs bounds.                                            |
 | 🆕 **CDP connection**                | Connect to existing Chrome/Chromium via `--cdp-endpoint` for remote debugging or pre-authenticated sessions.                                   |
 | 🆕 **DNS-over-HTTPS**                | `PAGEHAUL_DNS_OVER_HTTPS=1` — resolves via Cloudflare DoH to prevent DNS manipulation attacks.                                                |
 | 🆕 **Bulk scrape**                   | `bulk_scrape` MCP tool and `--batch` CLI flag — scrape up to 5 URLs with sequential processing and per-URL error isolation.                   |
@@ -136,7 +137,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 
 ## Why pagehaul?
 
-Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 8 dependencies, no Docker, no API key — a self-hosted web scraper that runs on hardware you already own.
+Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 9 dependencies, no Docker, no API key — a self-hosted web scraper that runs on hardware you already own.
 
 **The developer frustrations pagehaul solves:**
 
@@ -173,7 +174,7 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 |                          | pagehaul                                                                                         | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | [scrapling](https://github.com/omaro2/scrapling) | [fastCRW](https://github.com/us/crw) |
 | ------------------------ | ------------------------------------------------------------------------------------------------ | ---------------------------------- | ------------------------------------------------- | ------------------------------------------------ | ------------------------------------ |
 | **Language**             | Node.js                                                                                          | TypeScript/Python                  | Python                                            | Python                                           | Rust                                 |
-| **Runtime deps**         | 8                                                                                                | 76                                 | 34                                                | 6                                                | 0 (binary)                           |
+| **Runtime deps**         | 9                                                                                                | 76                                 | 34                                                | 6                                                | 0 (binary)                           |
 | **Idle RAM**             | ~70-120MB                                                                                        | Cloud / GBs                        | 300MB+                                            | ~200MB+                                          | ~6MB                                 |
 | **License**              | MIT                                                                                              | AGPL-3.0                           | Apache-2.0                                        | BSD-3                                            | AGPL-3.0                             |
 | **Built-in MCP**         | ✅ [stdio](https://modelcontextprotocol.io), 6 tools — verified against the installed bin (`tests/phase3-mcp-regression.mjs`, `scripts/pack-bin-smoke.mjs`) | ✅ SSE/HTTP                        | Manual server code                                | Add-on                                           | ✅ 6 tools                           |
@@ -200,7 +201,7 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 | **Stealth fingerprints** | ✅ Canvas/WebGL/AudioContext                                                                     | ✅                                 | ❌                                                | ❌                                               | N/A                                  |
 | **Watch mode**           | ✅ Single-shot change detection + CLI loop                                                       | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **Streaming JSONL**      | ✅ Crawl output streams as newline-delimited JSON                                                | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
-| **Docker images**        | ✅ Lite (~80MB) + Full (~450MB)                                                                  | ✅                                 | ✅                                                | ❌                                               | ❌                                   |
+| **Docker images**        | ✅ Lite (~60MB distroless) + Full (~450MB)                                                       | ✅                                 | ✅                                                | ❌                                               | ❌                                   |
 | **CDP connection**       | ✅ `--cdp-endpoint` to existing Chrome                                                            | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **DNS-over-HTTPS**       | ✅ `PAGEHAUL_DNS_OVER_HTTPS=1` via Cloudflare                                                    | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **Bulk scrape**          | ✅ `bulk_scrape` MCP tool, up to 5 URLs                                                          | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
@@ -233,17 +234,18 @@ pagehaul is the choice when you need: all three interfaces (CLI + HTTP + MCP), z
 ultralight ──→ light ──→ balanced ──→ heavy
    HTTP          HTTP      headless     full browser
 ~100-120MB   ~100-120MB  ~200-350MB   ~300-450MB
-   <300ms       <300ms     8-15s        15-45s
+   <300ms*      <300ms*     8-15s        15-45s
 ```
 
-`auto` mode starts at ultralight and escalates only when the quality gate fails. Most pages resolve at the HTTP tier — no browser needed. When the HTTP tier is slow (>2s), pagehaul speculatively races a headless browser in parallel and returns whichever passes first.
+`auto` mode starts at ultralight and escalates only when the quality gate fails. Most pages resolve at the HTTP tier — no browser needed.
 
+> *Latency figures are measured against a local mock server; live network latency varies by target, geography, and connection.
 > RAM figures are absolute process RSS (including Node.js runtime ~42MB). Browser-tier numbers include Chromium subprocess.
 
-| Tier         | RAM        | Latency | Best For                            |
-| ------------ | ---------- | ------- | ----------------------------------- |
-| `ultralight` | ~100-120MB | <300ms  | Most pages — static + many JS-heavy |
-| `light`      | ~100-120MB | <300ms  | Simple static HTML                  |
+| Tier         | RAM        | Latency  | Best For                            |
+| ------------ | ---------- | -------- | ----------------------------------- |
+| `ultralight` | ~100-120MB | <300ms*  | Most pages — static + many JS-heavy |
+| `light`      | ~100-120MB | <300ms*  | Simple static HTML                  |
 | `balanced`   | ~200-350MB | 8-15s   | JS-rendered pages, Cloudflare sites |
 | `heavy`      | ~300-450MB | 15-45s  | Complex SPAs, auth pages            |
 
@@ -291,7 +293,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 
 | Metric                   | Value                                                                   |
 | ------------------------ | ----------------------------------------------------------------------- |
-| **Runtime dependencies** | 8                                                                       |
+| **Runtime dependencies** | 9                                                                       |
 | **Idle RAM**             | ~70-120MB                                                               |
 | **Minimum RAM**          | 2.7GB (including OS)                                                    |
 | **Tests**                | ~1,917                                                                  |
@@ -420,16 +422,23 @@ More questions? See [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/
 Pull from GHCR or build locally:
 
 ```bash
-# HTTP-only (~80MB image) — ultralight + light tiers
+# HTTP-only (~60MB distroless image) — ultralight + light tiers, multi-arch (amd64/arm64)
 podman build -f Dockerfile.lite -t pagehaul:lite .
 podman run --rm -p 7718:7717 pagehaul:lite
 
-# Full (~450MB image) — all 4 tiers with Chromium
+# Full (~450MB image) — all 4 tiers with Chromium, multi-arch (amd64/arm64)
 podman build -f Dockerfile.full -t pagehaul:full .
 podman run --rm -p 7717:7717 pagehaul:full
 ```
 
-Or use Podman Compose: `podman compose up pagehaul-lite`
+**Hardening (both images):**
+- Digest-pinned base images for reproducible builds
+- Read-only root filesystem with bounded tmpfs (`/home/pagehaul/.pagehaul/sessions:128M`, `/tmp/pagehaul:256M`)
+- Non-root user (`nonroot` for lite, `pagehaul` for full)
+- `--no-sandbox` mandatory for Chromium in containers
+- Multi-arch builds (linux/amd64, linux/arm64) catch arm64 bugs on $5 VPS
+
+Or use Podman Compose: `podman compose up pagehaul-lite` (maps host 7718) or `podman compose up pagehaul-full` (maps host 7717)
 
 ---
 
@@ -463,7 +472,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architec
   <a href="https://instagram.com/zquare.design">
     <img src="assets/sponsors/zquare-design.png"
          alt="Zquare Design — Cover image and branding design"
-         width="400" loading="lazy">
+         style="width:100%;max-width:800px;height:auto;" loading="lazy">
   </a>
 </p>
 
