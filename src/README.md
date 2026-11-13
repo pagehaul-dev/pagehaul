@@ -495,9 +495,9 @@ This tool fetches URLs you provide. Users are responsible for complying with web
 
 **Enjoying pagehaul? [Give it a star ⭐](https://github.com/pagehaul-dev/pagehaul)** — one click, it's free, and it's how a solo project stays alive.
 
-<p align="center" style="margin-top:32px;opacity:0.85;">
-  <img src="assets/logo/pagehaul-logo.svg" alt="pagehaul logo" style="width:100%;max-width:48px;height:auto;vertical-align:middle;margin-right:8px;" loading="lazy">
-  <span style="font-size:clamp(0.9rem,4vw,1.15rem);font-weight:600;letter-spacing:-0.02em;vertical-align:middle;color:inherit;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">pagehaul — made with care</span>
+<p align="center" style="margin-top:24px;opacity:0.9;">
+  <img src="assets/logo/pagehaul-logo.svg" alt="pagehaul logo" style="width:100%;max-width:30px;height:auto;vertical-align:middle;margin-right:18px;" loading="lazy">
+  <span style="font-size:clamp(0.85rem,3.5vw,1rem);font-weight:500;letter-spacing:-0.03em;vertical-align:middle;color:inherit;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">pagehaul — made with 💛 for the open web</span>
 </p>
 
 ---
