@@ -497,7 +497,7 @@ This tool fetches URLs you provide. Users are responsible for complying with web
 
 <p align="center" style="margin-top:28px;display:flex;align-items:center;justify-content:center;gap:0.5em;">
   <img src="assets/logo/pagehaul-logo.svg" alt="pagehaul logo" style="width:100%;max-width:48px;height:auto;" loading="lazy">
-  <span style="font-size:clamp(0.9rem,3.5vw,1.05rem);font-weight:500;letter-spacing:-0.02em;color:inherit;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">pagehaul — made with 💛 for the open web</span>
+  <span style="font-size:clamp(0.9rem,3.5vw,1.05rem);font-weight:500;letter-spacing:-0.02em;color:inherit;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">pagehaul — made with ❤️ for the open web</span>
 </p>
 
 ---
