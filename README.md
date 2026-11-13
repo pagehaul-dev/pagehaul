@@ -1,7 +1,7 @@
 # pagehaul — Open-Source Node.js Web Scraper with MCP Server for LLM Agents
 
 <p align="center">
-  <img src="assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — lightweight web scraper CLI" width="600" loading="lazy">
+  <img src="assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
 </p>
 
 **8 dependencies. 2.7GB. ~1,917 tests. One scraper.**
