@@ -1,6 +1,7 @@
 <!-- GENERATED from README.md — do not edit. Edit the root file, then run: node scripts/sync-shipped-docs.mjs -->
-<p align="center">
-  <img src="assets/logo/pagehaul-logo.svg" alt="pagehaul logo" style="width:100%;max-width:180px;height:auto;" loading="lazy">
+<p align="center" style="margin:0 0 16px 0;">
+  <img src="assets/logo/pagehaul-logo.svg" alt="pagehaul logo" style="width:100%;max-width:128px;height:auto;vertical-align:middle;margin-right:14px;" loading="lazy">
+  <span style="font-size:clamp(1rem,6vw,80px);font-weight:800;letter-spacing:-0.04em;vertical-align:middle;color:inherit;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">pagehaul</span>
 </p>
 
 # pagehaul — Open-Source Node.js Web Scraper with MCP Server for LLM Agents
