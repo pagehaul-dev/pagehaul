@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/logo/pagehaul-logo.svg" alt="pagehaul logo" style="width:100%;max-width:180px;height:auto;" loading="lazy">
+</p>
+
 # pagehaul — Open-Source Node.js Web Scraper with MCP Server for LLM Agents
 
 <p align="center">
