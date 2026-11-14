@@ -14,7 +14,7 @@ import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { detectSoftBlock } from '../lib/quality.mjs';
-import { assessFinalOutput } from '../lib/engine.mjs';
+import { assessFinalOutput } from '../lib/tier-decision.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const fixtureDir = path.join(__dirname, 'fixtures', 'challenges');

@@ -108,8 +108,8 @@ if (hasMockModule) {
   // the redactUrlsInText passthrough above. This is what the class-1 re-derivation
   // surfaced: with scrapeUrl bound to the real function for the first time, the
   // incomplete mock became visible.
-  const { assessFinalOutput } = await import('../lib/engine.mjs');
-  await mockLib('engine.mjs', {
+  const { assessFinalOutput } = await import('../lib/tier-decision.mjs');
+  await mockLib('tier-decision.mjs', {
     assessFinalOutput,
     TIER_FETCH: {
       ultralight: _mockFetchUltralight,
@@ -183,7 +183,7 @@ if (hasMockModule) {
 
   // Dynamic, AFTER the mocks: mockLib() only replaces a module for importers that
   // load it later, so a static top-level import of serve-handlers.mjs would be
-  // hoisted above the engine.mjs/retry.mjs/ssrf.mjs mocks and would bind the REAL
+  // hoisted above the tier-decision.mjs/retry.mjs/ssrf.mjs mocks and would bind the REAL
   // ones — the exact opposite of what this suite sets up.
   ({ parseQuery, addCors, checkRateLimit, normalizeIp, createSemaphore, RATE_MAX } =
     await import('../lib/serve-helpers.mjs'));

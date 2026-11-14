@@ -58,7 +58,7 @@ describe('integration: tier escalation via mock server', () => {
   });
 
   it('getRetryCount matches tier expectations', async () => {
-    const { getRetryCount } = await import('../lib/engine.mjs');
+    const { getRetryCount } = await import('../lib/tier-decision.mjs');
     assert.equal(getRetryCount('ultralight'), 2);
     assert.equal(getRetryCount('light'), 2);
     assert.equal(getRetryCount('balanced'), 1);
@@ -71,12 +71,12 @@ describe('integration: tier escalation via mock server', () => {
   });
 
   it('resolveTier returns hint tier index', async () => {
-    const { resolveTier } = await import('../lib/engine.mjs');
+    const { resolveTier } = await import('../lib/tier-decision.mjs');
     assert.equal(resolveTier('http://example.com/page', { 'example.com': 'balanced' }), 2);
   });
 
   it('resolveTier returns 3 (all tiers) when no hint matches', async () => {
-    const { resolveTier } = await import('../lib/engine.mjs');
+    const { resolveTier } = await import('../lib/tier-decision.mjs');
     assert.equal(resolveTier('http://other.com/page', {}), 3);
   });
 });

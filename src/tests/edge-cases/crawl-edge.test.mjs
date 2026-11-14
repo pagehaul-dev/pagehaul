@@ -21,6 +21,7 @@ if (hasMockModule) {
     validateRedirectUrl: async () => true,
     stripUrlCredentials: (url) => url,
     redactUrl: (url) => url,
+    redactUrlsInText: (text) => text,
     clearDnsCache: () => {},
     validatePath: (p) => p,
   });

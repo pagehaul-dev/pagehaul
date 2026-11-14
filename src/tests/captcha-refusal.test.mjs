@@ -12,7 +12,7 @@
 // state the walk reaches.
 // Sibling family (same invariant): the hasRealContent arms in the escalation
 // loop (balanced tier) and in _raceWithBalanced pass a captcha-detected browser
-// challenge on raw length alone — both are guarded in engine.mjs; this pin
+// challenge on raw length alone — both are guarded in tier-decision.mjs; this pin
 // exercises the shared end-to-end path (scrapeUrl → autoEscalate → branch).
 // Fixture is deliberately prose-rich (≥3 lines, a >80-char sentence line) so
 // the downstream outcome gate's structural-poverty check does NOT catch it —

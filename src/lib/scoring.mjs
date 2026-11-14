@@ -230,7 +230,7 @@ async function ensureGoldenDir() {
 }
 
 function computeHash(text) {
-  return createHash('sha256').update(text).digest('hex');
+  return `sha256:${createHash('sha256').update(text).digest('hex')}`;
 }
 
 async function getGoldenPath(siteId, tier) {
@@ -334,4 +334,35 @@ export async function rebaselineGolden(siteId, tier, newText, metadata = {}) {
   return golden;
 }
 
-export { tokenize, jaccard, cosine, levenshtein, scoreContentRecall, sanitizeForGolden };
+// LLM-as-Judge integration
+import { scoreSemanticFidelity } from './llm-judge.mjs';
+
+export async function scoreContentRecallWithLLM(
+  actual,
+  expected,
+  method = 'jaccard',
+  recallThreshold = 0.85,
+) {
+  const tokenResult = scoreContentRecall(actual, expected, method, recallThreshold);
+
+  const semanticResult = await scoreSemanticFidelity(actual, expected);
+
+  return {
+    ...tokenResult,
+    semanticFidelity: semanticResult,
+    combinedScore:
+      semanticResult.score !== null
+        ? Number((tokenResult.score * 0.4 + semanticResult.score * 0.6).toFixed(4))
+        : tokenResult.score,
+  };
+}
+
+export {
+  tokenize,
+  jaccard,
+  cosine,
+  levenshtein,
+  scoreContentRecall,
+  sanitizeForGolden,
+  scoreSemanticFidelity,
+};

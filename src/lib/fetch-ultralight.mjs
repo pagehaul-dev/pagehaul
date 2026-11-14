@@ -47,7 +47,7 @@ async function _fetchUltraLightImpl(url, options = {}) {
       impersonateProfile = 'chrome124';
     }
   } else if (options.tlsProfile) {
-    // why: engine.mjs sets options.tlsProfile from the advisor's learned per-domain pick,
+    // why: tier-decision.mjs sets options.tlsProfile from the advisor's learned per-domain pick,
     // but nothing in tier 0 read it — the learned fingerprint was computed and discarded.
     // transport.mjs is deleted, so the cycle is broken — static import is safe now.
     const learned = getTlsProfile(options.tlsProfile);

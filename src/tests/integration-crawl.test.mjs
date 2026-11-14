@@ -74,7 +74,7 @@ describe('integration: checkpoint save/restore', () => {
 
 describe('integration: mixed-mode tier routing', () => {
   it('resolveTier returns correct maxTierIdx from tier hint', async () => {
-    const { resolveTier } = await import('../lib/engine.mjs');
+    const { resolveTier } = await import('../lib/tier-decision.mjs');
 
     // Exact hostname match
     assert.equal(resolveTier('https://example.com/path', { 'example.com': 'balanced' }), 2);

@@ -21,7 +21,7 @@ const DEFAULT_TENANT = 'default';
 
 // why: only the HTTP tiers present a TLS fingerprint. A balanced/heavy failure carries the
 // advisor's pick in `profile` but never sent it, so it must not decay the HTTP profile.
-// The filter lives here rather than at the engine.mjs caller: this function never reads
+// The filter lives here rather than at the tier-decision.mjs caller: this function never reads
 // `tier` for any other purpose, so a caller-side gate would guard nothing observable.
 const HTTP_TIERS = new Set(['ultralight', 'light']);
 

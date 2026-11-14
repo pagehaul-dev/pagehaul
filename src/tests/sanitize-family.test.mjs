@@ -83,6 +83,24 @@ const CASES = [
     /styled/,
   ],
   [
+    'display:none content removed (Pass 4)',
+    '<div style="display:none">Hidden</div><p>Visible</p>',
+    { strip: /display:none/i },
+    /Visible/,
+  ],
+  [
+    'visibility:hidden content removed (Pass 4)',
+    '<div style="visibility:hidden">Hidden</div><p>Visible</p>',
+    { strip: /visibility:hidden/i },
+    /Visible/,
+  ],
+  [
+    'aria-hidden content removed (Pass 4)',
+    '<div aria-hidden="true">Hidden</div><p>Visible</p>',
+    { strip: /aria-hidden/i },
+    /Visible/,
+  ],
+  [
     'data-* attribute stripped (ALLOW_DATA_ATTR:false)',
     '<p data-x="1">data</p>',
     { strip: /data-x/i },

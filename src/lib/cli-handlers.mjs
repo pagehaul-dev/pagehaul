@@ -11,7 +11,7 @@ import { sanitizeForLog } from './logger.mjs';
 // ponytail: old tier/format-keyed cache removed — caching moved to extract.mjs (URL-only key)
 import { rateLimit, withRetry } from './retry.mjs';
 import { TIER_ORDER, normalizeTimeout } from './constants.mjs';
-import { TIER_FETCH, autoEscalate, getRetryCount, assessFinalOutput } from './engine.mjs';
+import { TIER_FETCH, autoEscalate, getRetryCount, assessFinalOutput } from './tier-decision.mjs';
 import { formatOutput } from './format.mjs';
 import { detectWaf } from './waf.mjs';
 import { redactProxy } from './proxy.mjs';
@@ -774,7 +774,7 @@ function buildScrapeOpts(
 
 // ─── CALL-TIME MOCK CHECK ────────────────────────────────────────────────────
 // Tests can replace _DISPATCH.runScrape / runBatch / etc. at call time
-// (similar to engine.mjs TIER_FETCH pattern), then invoke main().
+// (similar to tier-decision.mjs TIER_FETCH pattern), then invoke main().
 // Internal code uses _DISPATCH.X() so replacements are picked up immediately.
 /** @type {{ runScrape: Function, runBatch: Function, runCrawl: Function, runExtract: Function, runServer: Function, runSitemap: Function }} */
 const _DISPATCH = { runScrape, runBatch, runCrawl, runExtract, runServer, runSitemap };

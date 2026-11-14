@@ -149,7 +149,7 @@ describe('PagehaulError', () => {
 
 describe('consumer error codes', () => {
   it('engine validateTierHint throws INVALID_TIER', async () => {
-    const { validateTierHint } = await import('../lib/engine.mjs');
+    const { validateTierHint } = await import('../lib/tier-decision.mjs');
     assert.throws(
       () => validateTierHint({ 'example.com': 'bogus' }),
       (err) => err instanceof PagehaulError && err.code === INVALID_TIER,
@@ -157,7 +157,7 @@ describe('consumer error codes', () => {
   });
 
   it('engine autoEscalate throws TIER_EXCEEDED with no tiers', async () => {
-    const { autoEscalate } = await import('../lib/engine.mjs');
+    const { autoEscalate } = await import('../lib/tier-decision.mjs');
     try {
       await autoEscalate('http://127.0.0.1:1/', {}, { log: () => {}, maxTierIdx: -1 });
       assert.fail('should have thrown');

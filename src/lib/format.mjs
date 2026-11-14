@@ -5,13 +5,8 @@
 
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
-import { getCheerio, getDomPurify } from './lazy-deps.mjs';
+import { getCheerio } from './lazy-deps.mjs';
 import { sanitizeHtml$, ALLOWED_TAGS, ALLOWED_ATTR } from './sanitize-html.mjs';
-// ponytail: lazy turndown — ~100KB saved on import, loaded on first use
-let _TurndownModule = null;
-function _getTurndown() {
-  return _TurndownModule || (_TurndownModule = require('turndown'));
-}
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -23,6 +18,7 @@ const MAX_TOKENS = Number.isFinite(_parsed) && _parsed >= 0 ? _parsed : 0; // 0 
 import { stripUrlCredentials as stripCredentials, redactUrlsInText } from './ssrf.mjs';
 import { PagehaulError, FORMAT_INVALID } from './errors.mjs';
 import { _ANSI_RE } from './logger.mjs';
+import { getTurndownInstance, resetTurndownInstance } from './TurndownRuleRegistry.mjs';
 
 // SEC-AUDIT: strip tab/LF/CR before scheme test (FL-01 + FL-33) — module-level for reuse
 const _stripSchemeProbe = (val) => String(val).replace(/[\t\n\r]/g, '');
@@ -221,55 +217,8 @@ export async function extractReadable(html, _url) {
  * @param {string} html - Cleaned HTML to convert
  * @returns {string} Markdown text
  */
-// ponytail: lazy turndown instance — created on first format call
-let _turndownInstance = null;
-function _getTurndownInstance() {
-  if (!_turndownInstance) {
-    _turndownInstance = new (_getTurndown())({
-      headingStyle: 'atx',
-      codeBlockStyle: 'fenced',
-      emDelimiter: '*',
-      bulletListMarker: '-',
-    });
-
-    // why: strip data: URI links — they can embed arbitrary HTML/JS and pass through to markdown output
-    _turndownInstance.addRule('stripDataUri', {
-      filter: (node) => node.tagName === 'A' && /^data:/i.test(node.getAttribute('href') || ''),
-      replacement: () => '',
-    });
-
-    // why: strip data: URI images — same risk as data: URI links (MED-10)
-    _turndownInstance.addRule('stripDataUriImg', {
-      filter: (node) => node.tagName === 'IMG' && /^data:/i.test(node.getAttribute('src') || ''),
-      replacement: () => '',
-    });
-
-    // SEC: strip javascript:/vbscript:/livescript: URIs from links and images in Markdown output
-    // SEC-AUDIT: strip tab/LF/CR before scheme test (FL-01 + FL-33) — uses module-level _stripSchemeProbe
-    _turndownInstance.addRule('stripDangerousUri', {
-      filter: (node) => {
-        const tag = node.tagName;
-        if (tag === 'A') {
-          // eslint-disable-next-line no-control-regex
-          const href = _stripSchemeProbe(node.getAttribute('href') || '');
-          return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(href);
-        }
-        if (tag === 'IMG') {
-          // eslint-disable-next-line no-control-regex
-          const src = _stripSchemeProbe(node.getAttribute('src') || '');
-          return /^\s*(?:javascript|vbscript|livescript)\s*:/i.test(src);
-        }
-        return false;
-      },
-      // Keep link text for A, remove IMG entirely
-      replacement: (content, node) => (node.tagName === 'A' ? content : ''),
-    });
-  }
-  return _turndownInstance;
-}
-
 export function htmlToMarkdown(html) {
-  return _getTurndownInstance().turndown(html);
+  return getTurndownInstance().turndown(html);
 }
 
 /**
@@ -280,26 +229,24 @@ export function htmlToMarkdown(html) {
  */
 
 function cleanHtmlFrom$({ html }) {
-  // why: DOMPurify (cure53, OpenSSF certified) is retained for the DOM-parsing half of
-  // the job (mXSS, DOM clobbering) but its allowlist is NOT load-bearing here.
-  // Measured 2026-10-05 against happy-dom 20.14.0 + dompurify 3.4.16: DOMPurify enforces
-  // NEITHER ALLOWED_TAGS NOR ALLOWED_ATTR NOR ALLOW_DATA_ATTR on any input nested >=2
-  // deep. It unwraps a LONE top-level node to its text (depth 1) and returns anything
-  // deeper completely untouched. Real pages are always nested, so the allowlist below
-  // did nothing on the shipped path — `<marquee>`, `<base href>`, `style=`, `ping=` and
-  // `data-*` all reached output. The cheerio pass at the end of this function is the
-  // load-bearing control, and it now enforces the SAME lists via _ALLOWED_*. One source
-  // of truth: a second copy of these lists is how the two drifted apart in the first place.
-  const cleaned = getDomPurify().sanitize(html, {
-    ALLOWED_TAGS: [...ALLOWED_TAGS],
-    ALLOWED_ATTR: [...ALLOWED_ATTR],
-    ALLOW_DATA_ATTR: false,
-  });
-  // The enforcement loop is shared via sanitizeHtml$ in sanitize-html.mjs.
-  // format.mjs's URI normalization relies on DOMPurify above, so that call stays.
-  // sanitizeHtml$ handles: on* strip, non-allowed attr strip, scheme-check, noopener
-  // force, tag allowlist unwrap, and caller-specified subtree removal.
-  const $parsed = getCheerio().load(cleaned);
+  // why: cheerio sanitizeHtml$ (sanitize-html.mjs) is the single load-bearing XSS control.
+  // DOMPurify was removed (2026-11-11) — measured 2026-10-05 against happy-dom
+  // 20.14.0 + dompurify 3.4.16: DOMPurify enforced NEITHER ALLOWED_TAGS NOR
+  // ALLOWED_ATTR on nested input (real pages), so its allowlist did nothing on the
+  // shipped path. cheerio enforces the SAME lists (ALLOWED_TAGS/ALLOWED_ATTR) plus
+  // on* strip, javascript: URI strip, noopener force, tag unwrap, and nav/ad removal.
+  const $parsed = getCheerio().load(html);
+  // Strip HTML comments (can leak internal structure or carry conditional IE payloads)
+  // Check both element children AND root contents (for IE conditional comments at root level)
+  $parsed('*')
+    .contents()
+    .filter((_, node) => node.type === 'comment')
+    .remove();
+  $parsed
+    .root()
+    .contents()
+    .filter((_, node) => node.type === 'comment')
+    .remove();
   // Strip dangerous tags outright (stricter than unwrapping).
   // These are NOT in ALLOWED_TAGS and would unwrap if reached by the shared loop,
   // but removing them here is stricter: a <script>'s text content is never meaningful
@@ -752,10 +699,13 @@ export async function formatOutput(html, url, format, { selector, showMetadata, 
     const output = format === 'json' ? raw : '```json\n' + raw + '\n```';
     return _stripControlChars(output);
   }
-  // Size gate — prevent memory amplification from oversized single-page HTML
-  if (html.length > 5_000_000) {
-    html = html.slice(0, 5_000_000);
-    // ponytail: truncate at 5MB to cap cheerio DOM tree memory
+  // Size gate — prevent memory amplification from oversized single-page HTML.
+  // 500K keeps cheerio.load on the main thread within the 2.7GB RAM budget;
+  // the previous 5MB gate OOMed on adversarial pages (e.g. wiki-infobox-light, 998K).
+  let _truncated = false;
+  if (html.length > 500_000) {
+    html = html.slice(0, 500_000);
+    _truncated = true;
   }
   // why: CSS selector scoping — extracts only matching element's HTML before processing
   // SEC-053: reject overly long selectors (DoS via ReDoS or catastrophic backtracking)
@@ -797,8 +747,19 @@ export async function formatOutput(html, url, format, { selector, showMetadata, 
   });
   // H3 guard: large page + empty output = worker OOM or Readability failure.
   // Return degraded body text instead of empty string to avoid silent data loss.
-  const stripped = _stripControlChars(_stripAnsi(output)); // strip ANSI then control chars for all formats
-  if (stripped.length < 50 && _origLen > 500_000) {
+  // Append truncation marker if the size gate fired, so LLM consumers know content is incomplete
+  const _TRUNCATION_MARKER = '\n\n[Content truncated at 500K — full source exceeds limit]';
+  const _strippedBase = _stripControlChars(_stripAnsi(output)); // strip ANSI then control chars for all formats
+  const stripped = _truncated ? _strippedBase + _TRUNCATION_MARKER : _strippedBase;
+  // For HTML format, also check if body text content is minimal (mostly padding/boilerplate)
+  // because cleanHtmlFrom$ returns full HTML which is always long.
+  let bodyTextLen = stripped.length;
+  if (format === 'html') {
+    // Get text content from the sanitized body (after cleanHtmlFrom$ processing)
+    const $out = getCheerio().load(output);
+    bodyTextLen = $out('body').text().replace(/\s+/g, ' ').trim().length;
+  }
+  if (bodyTextLen < 50 && _origLen > 500_000) {
     const degraded = $('body').text().replace(/\s+/g, ' ').trim().slice(0, 5000);
     return _stripControlChars(_stripAnsi(degraded)) || stripped; // degraded path: raw body needs both (ANSI first)
   }

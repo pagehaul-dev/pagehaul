@@ -5,7 +5,7 @@
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { getEnvProxy } from './proxy.mjs';
-import { TIER_FETCH, autoEscalate, getRetryCount, assessFinalOutput } from './engine.mjs';
+import { TIER_FETCH, autoEscalate, getRetryCount, assessFinalOutput } from './tier-decision.mjs';
 import { VALID_FORMATS, normalizeTimeout, isBrowserTier } from './constants.mjs';
 import { withRetry } from './retry.mjs';
 import { formatOutput } from './format.mjs';

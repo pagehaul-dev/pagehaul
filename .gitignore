@@ -76,3 +76,7 @@ benchmark/golden/
 *.bak
 .checkpoint-*.json
 .gstack/
+
+# Benchmark corpus fixtures (raw HTML never committed)
+src/tests/benchmark-corpus/fixtures/
+.corpus-checkpoint.json

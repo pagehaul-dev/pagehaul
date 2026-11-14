@@ -18,6 +18,7 @@ import {
   HEADER_INVALID,
   SSRF_BLOCKED,
   DNS_LOOKUP_FAILED,
+  INVALID_URL,
 } from './errors.mjs';
 
 // SSRF bypass warning — loud and visible
@@ -342,7 +343,14 @@ export async function validateUrl(url, { checkProtocol = true } = {}) {
     // NUL byte SSRF bypass defense (Node <24.17.0 truncates hostname at \0)
     if (url.includes('\0') || url.includes('%00')) return false;
 
-    const parsed = new URL(url);
+    let parsed;
+    try {
+      parsed = new URL(url);
+    } catch {
+      // Malformed URL — return false (blocked), don't throw.
+      // Callers expect boolean; throwing breaks the contract.
+      return false;
+    }
 
     // Protocol enforcement
     if (checkProtocol && !['http:', 'https:'].includes(parsed.protocol)) return false;
@@ -358,6 +366,8 @@ export async function validateUrl(url, { checkProtocol = true } = {}) {
   } catch (err) {
     // SEC: propagate DNS_LOOKUP_FAILED — callers surface as distinct error, not generic SSRF block.
     if (err?.code === 'DNS_LOOKUP_FAILED') throw err;
+    // Propagate INVALID_URL for malformed URLs
+    if (err?.code === 'INVALID_URL') throw err;
     return false; // fail-closed
   }
 }
@@ -413,7 +423,13 @@ export async function assertUrlSafe(url) {
   if (typeof url !== 'string') {
     throw new PagehaulError(SSRF_BLOCKED, 'URL must be a string');
   }
-  if (!(await validateUrl(url))) {
+  try {
+    if (!(await validateUrl(url))) {
+      throw new PagehaulError(SSRF_BLOCKED, ssrfBlockedError(url));
+    }
+  } catch (err) {
+    // Propagate DNS_LOOKUP_FAILED instead of converting to generic SSRF_BLOCKED
+    if (err?.code === 'DNS_LOOKUP_FAILED') throw err;
     throw new PagehaulError(SSRF_BLOCKED, ssrfBlockedError(url));
   }
 }

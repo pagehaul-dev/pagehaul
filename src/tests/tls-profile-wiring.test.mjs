@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Family pin: the advisor's learned TLS profile reaches the impit transport.
-// why: engine.mjs sets options.tlsProfile from the advisor's per-domain pick, but tier 0
+// why: tier-decision.mjs sets options.tlsProfile from the advisor's per-domain pick, but tier 0
 // (_fetchUltraLightImpl) read only options.impersonate — the learned fingerprint was
 // computed, selected, then silently discarded on every ultralight scrape. Mock-free: impit
 // can't be stubbed on Node <24.17 (no mock.module), so the observable is the impit client
@@ -35,7 +35,7 @@ after(() => {
 
 describe('family: learned tlsProfile reaches the ultralight impit transport', () => {
   it('every TLS_PROFILES key carries an impitProfile (map is total)', () => {
-    // why: engine.mjs hands tier 0 the advisor's WHOLE key space, so the alias map must be
+    // why: tier-decision.mjs hands tier 0 the advisor's WHOLE key space, so the alias map must be
     // total or a learned profile is silently dropped. Asserted against the RAW TABLE, not
     // through getTlsProfile: an unknown key logs a warning and returns the default profile,
     // which is truthy for EVERY input — asserting through the function cannot detect the very

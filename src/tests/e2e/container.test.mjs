@@ -33,6 +33,14 @@ const FULL_CONTAINER = 'pagehaul-test-full';
 const HOST_PORT = 19880;
 const CONTAINER_PORT = 7717;
 
+// podman build defaults to --layers=true: every RUN/COPY is committed as its own
+// image. The rmi -f in after() drops the tag but leaves that whole chain behind
+// as dangling images — measured on a dev host: 104 untagged layers, 2.16 GB,
+// accumulated over 3 weeks of E2E runs. --layers=false commits the build once, so
+// rmi removes everything it created. docker/BuildKit never persists intermediate
+// images, so the flag is podman-only (docker build rejects it).
+const LAYERS_FLAG = runtime === 'podman' ? '--layers=false' : '';
+
 describe('Container build & lifecycle', { skip: skipReason || undefined }, () => {
   after(() => {
     for (const name of [LITE_CONTAINER, FULL_CONTAINER]) {
@@ -55,10 +63,13 @@ describe('Container build & lifecycle', { skip: skipReason || undefined }, () =>
     'CONTAINER-001: lite image builds successfully',
     { skip: skipReason || undefined, timeout: 600_000 },
     () => {
-      const result = execSync(`${runtime} build -f Dockerfile.lite -t ${LITE_TAG} . 2>&1`, {
-        cwd: PROJECT_ROOT,
-        encoding: 'utf-8',
-      });
+      const result = execSync(
+        `${runtime} build ${LAYERS_FLAG} -f Dockerfile.lite -t ${LITE_TAG} . 2>&1`,
+        {
+          cwd: PROJECT_ROOT,
+          encoding: 'utf-8',
+        },
+      );
       assert.ok(
         result.includes('Successfully') ||
           result.includes('naming to') ||
@@ -72,10 +83,13 @@ describe('Container build & lifecycle', { skip: skipReason || undefined }, () =>
     'CONTAINER-002: full image builds successfully',
     { skip: skipReason || undefined, timeout: 900_000 },
     () => {
-      const result = execSync(`${runtime} build -f Dockerfile.full -t ${FULL_TAG} . 2>&1`, {
-        cwd: PROJECT_ROOT,
-        encoding: 'utf-8',
-      });
+      const result = execSync(
+        `${runtime} build ${LAYERS_FLAG} -f Dockerfile.full -t ${FULL_TAG} . 2>&1`,
+        {
+          cwd: PROJECT_ROOT,
+          encoding: 'utf-8',
+        },
+      );
       assert.ok(
         result.includes('Successfully') ||
           result.includes('naming to') ||

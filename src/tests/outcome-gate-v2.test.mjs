@@ -7,7 +7,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { assessFinalOutput } from '../lib/engine.mjs';
+import { assessFinalOutput } from '../lib/tier-decision.mjs';
 
 const TIERS = ['ultralight', 'light', 'balanced', 'heavy', 'auto'];
 

@@ -5,7 +5,7 @@
 // propagate CONTENT_BLOCKED.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { assessFinalOutput } from '../lib/engine.mjs';
+import { assessFinalOutput } from '../lib/tier-decision.mjs';
 
 describe('assessFinalOutput', () => {
   it('passes real article content', () => {

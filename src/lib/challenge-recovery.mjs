@@ -273,7 +273,7 @@ async function _recoverViaBoundedRetry(page, url, options) {
 }
 
 /**
- * Integration hook for engine.mjs autoEscalate.
+ * Integration hook for tier-decision.mjs autoEscalate.
  * Call this after a tier fetch to check for challenges and attempt recovery
  * before deciding to escalate.
  * @param {Object} params - Integration parameters

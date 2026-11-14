@@ -148,7 +148,23 @@ check("CHANGELOG has version entry", () => {
   return true;
 });
 
-// --- 8. Action Pin Entropy (FL-30) ---
+// --- 8. Vault docs sync ---
+check("Vault docs sync (root ↔ vault)", () => {
+  try {
+    execSync("node scripts/sync-docs.mjs --check", {
+      cwd: ROOT,
+      encoding: "utf8",
+      timeout: 30_000,
+    });
+    return true;
+  } catch (err) {
+    throw new Error(`Vault docs drift: ${err.stdout || err.message}`, {
+      cause: err,
+    });
+  }
+});
+
+// --- 9. Action Pin Entropy (FL-30) ---
 check("Action pin entropy (FL-30)", () => {
   const { pass, results } = checkActionPinEntropy();
   if (!pass) {

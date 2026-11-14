@@ -29,8 +29,10 @@ import { fetchAndExtract } from './extract.mjs';
 import { fetchSitemap } from './robots.mjs';
 import { DOMAIN_MAP_MAX } from './fetch.mjs';
 import { recordScrape } from './metrics.mjs';
+import { handleMetricsResponse } from './metrics.mjs';
 import { scrapeUrl } from './scrape.mjs';
 import { createLogger } from './logger.mjs';
+import { TraceContext } from './observability.mjs';
 import {
   jsonRes,
   jsonError,
@@ -229,7 +231,36 @@ async function handleHealthDeep(_req, res) {
   res.end(JSON.stringify({ ok, checks }));
 }
 
+/**
+ * Handle GET /metrics?format=json|prometheus
+ * Returns Prometheus metrics by default, JSON when ?format=json
+ * Includes in-flight scrapes with trace IDs for observability
+ */
+export async function handleMetrics(req, res) {
+  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const format = url.searchParams.get('format') || 'prometheus';
+
+  const inflight = getInflightScrapes();
+
+  if (format === 'json') {
+    const snapshot = handleMetricsResponse({}, {}, getActiveCount()); // gets JSON from metrics.mjs
+    // Add in-flight scrape details with trace context
+    snapshot.json.inflight = inflight;
+    res.writeHead(200, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(snapshot.json, null, 2));
+    return;
+  }
+
+  // Prometheus format - delegate to existing handler
+  handleMetricsResponse(req, res, getActiveCount());
+}
+
 export async function handleScrape(req, res) {
+  // Extract trace context for structured logging
+  const traceId = req.traceId;
+  const spanId = req.spanId;
+  const log = createLogger({ module: 'serve', traceId, spanId });
+
   let releaseScrape;
   try {
     releaseScrape = await acquire();
@@ -272,7 +303,10 @@ export async function handleScrape(req, res) {
       // if response handler is killed before promise settles
       const INFLIGHT_TTL_MS = 150_000;
       const cleanupTimer = setTimeout(() => {
-        if (_inflight.get(dedupKey) === inflightPromise) _inflight.delete(dedupKey);
+        if (_inflight.get(dedupKey) === inflightPromise) {
+          _inflight.delete(dedupKey);
+          untrackInflight(dedupKey);
+        }
       }, INFLIGHT_TTL_MS);
       // SEC-AUDIT: per-request cookie jar isolation — each HTTP request gets its own jar
       // to prevent cross-user cookie leakage in multi-user server mode.
@@ -287,20 +321,37 @@ export async function handleScrape(req, res) {
         tenantId,
         impersonate: params.impersonate,
         checkRobots,
+        traceId,
+        spanId,
       })
         .then(({ content, tier, waf, format, contentLength, elapsed }) => {
           return { content, tier, waf, format, contentLength, elapsed };
         })
         .catch((err) => {
           clearTimeout(cleanupTimer);
-          if (_inflight.get(dedupKey) === inflightPromise) _inflight.delete(dedupKey);
+          if (_inflight.get(dedupKey) === inflightPromise) {
+            _inflight.delete(dedupKey);
+            untrackInflight(dedupKey);
+          }
           throw err;
         })
         .finally(() => {
           clearTimeout(cleanupTimer);
-          if (_inflight.get(dedupKey) === inflightPromise) _inflight.delete(dedupKey);
+          if (_inflight.get(dedupKey) === inflightPromise) {
+            _inflight.delete(dedupKey);
+            untrackInflight(dedupKey);
+          }
         });
       _inflight.set(dedupKey, inflightPromise);
+      // Track in-flight with trace context for observability
+      trackInflight(dedupKey, {
+        traceId,
+        spanId,
+        url: params.url,
+        tier: params.tier,
+        format: params.format,
+        startedAt: Date.now(),
+      });
     }
     // SEC: wall-clock deadline — scrapeUrl chains tier timeouts (worst case tens of minutes).
     // Without this, 2 concurrent attacker requests hold both semaphore slots indefinitely.
@@ -340,7 +391,6 @@ export async function handleScrape(req, res) {
       elapsed,
     });
   } catch (err) {
-    const log = createLogger({ module: 'serve' });
     const redacted = params?.url ? redactUrl(params.url) : 'unknown';
     log.error(`scrape error: ${redactUrlsInText(err.message)} (url: ${redacted})`);
     recordScrape('error');
@@ -351,6 +401,11 @@ export async function handleScrape(req, res) {
 }
 
 export async function handleExtract(req, res) {
+  // Extract trace context for structured logging
+  const traceId = req.traceId;
+  const spanId = req.spanId;
+  const log = createLogger({ module: 'serve', traceId, spanId });
+
   const query = parseQuery(req.url);
 
   const url = query.url;
@@ -389,6 +444,8 @@ export async function handleExtract(req, res) {
         timeout: Math.min(Number(query.timeout) || 15000, 60000),
         _jar: new Map(),
         tenantId,
+        traceId,
+        spanId,
       }),
       new Promise((_, reject) =>
         setTimeout(
@@ -409,9 +466,7 @@ export async function handleExtract(req, res) {
     recordScrape('ok');
   } catch (err) {
     recordScrape('error');
-    createLogger({ module: 'serve' }).error(
-      `extract failed: ${redactUrl(url)} — ${redactUrlsInText(err.message)}`,
-    );
+    log.error(`extract failed: ${redactUrl(url)} — ${redactUrlsInText(err.message)}`);
     return jsonError(res, 500, 'Extraction failed (details logged server-side)', err);
   } finally {
     releaseExtract();
@@ -419,6 +474,11 @@ export async function handleExtract(req, res) {
 }
 
 export async function handleMap(req, res) {
+  // Extract trace context for structured logging
+  const traceId = req.traceId;
+  const spanId = req.spanId;
+  const log = createLogger({ module: 'serve', traceId, spanId });
+
   const query = parseQuery(req.url);
   const url = query.url;
   if (!url) return jsonRes(res, 400, { ok: false, error: 'url parameter required' });
@@ -446,7 +506,6 @@ export async function handleMap(req, res) {
     const strippedUrls = urls.map(stripBidiChars);
     jsonRes(res, 200, { ok: true, urls: strippedUrls, count: strippedUrls.length });
   } catch (err) {
-    const log = createLogger({ module: 'serve' });
     log.error('sitemap fetch failed', { url: redactUrl(url) });
     jsonError(res, 502, 'Sitemap fetch failed', err);
   }
@@ -462,6 +521,11 @@ const crawlSemaphore = createSemaphore(
 );
 
 export async function handleCrawl(req, res) {
+  // Extract trace context for structured logging
+  const traceId = req.traceId;
+  const spanId = req.spanId;
+  const log = createLogger({ module: 'serve', traceId, spanId });
+
   const query = parseQuery(req.url);
   const url = query.url;
   if (!url) return jsonRes(res, 400, { ok: false, error: 'url parameter required' });
@@ -504,7 +568,7 @@ export async function handleCrawl(req, res) {
   if (query.tierHint) {
     try {
       const parsed = JSON.parse(query.tierHint);
-      const { validateTierHint } = await import('./engine.mjs');
+      const { validateTierHint } = await import('./tier-decision.mjs');
       validateTierHint(parsed);
       const { writeFile } = await import('node:fs/promises');
       const { join } = await import('node:path');
@@ -538,6 +602,8 @@ export async function handleCrawl(req, res) {
       checkRobots,
       _jar: new Map(),
       tenantId,
+      traceId,
+      spanId,
     })) {
       if (Date.now() > deadline) {
         res.write(
@@ -559,7 +625,6 @@ export async function handleCrawl(req, res) {
     }
   } catch (err) {
     outcome = 'error';
-    const log = createLogger({ module: 'serve' });
     log.error(`crawl error: ${redactUrlsInText(err.message)} (url: ${redactUrl(url)})`);
     const code = err.code || 'CRAWL_STREAM_ERROR';
     res.write(JSON.stringify({ $error: `[${code}] ${redactUrlsInText(err.message)}` }) + '\n');
@@ -582,6 +647,45 @@ export function getActiveCount() {
   return _active;
 }
 
+// ─── IN-FLIGHT TRACKING WITH TRACE IDs ──────────────────────────────────────
+// why: expose in-flight scrape details (traceId, url, tier) for /metrics and debugging
+// Each entry stores: { promise, traceId, spanId, url, tier, format, startedAt }
+const _inflightMeta = new Map();
+
+export function getInflightScrapes() {
+  const now = Date.now();
+  const result = [];
+  for (const [key, meta] of _inflightMeta.entries()) {
+    result.push({
+      dedupKey: key,
+      traceId: meta.traceId,
+      spanId: meta.spanId,
+      url: meta.url,
+      tier: meta.tier,
+      format: meta.format,
+      startedAt: meta.startedAt,
+      elapsedMs: now - meta.startedAt,
+    });
+  }
+  return result;
+}
+
+// Wrap the original _inflight.set to also store metadata
+const originalSet = _inflight.set.bind(_inflight);
+_inflight.set = function (key, promise) {
+  return originalSet(key, promise);
+};
+
+// Helper to track in-flight with trace context
+export function trackInflight(key, meta) {
+  _inflightMeta.set(key, meta);
+  return meta;
+}
+
+export function untrackInflight(key) {
+  _inflightMeta.delete(key);
+}
+
 // ─── WATCH HANDLER ───────────────────────────────────────────────────────
 // Single-shot content change detection — call repeatedly at desired interval.
 
@@ -592,6 +696,11 @@ export function getActiveCount() {
  * @param {URL} reqUrl
  */
 export async function handleWatch(req, res, reqUrl) {
+  // Extract trace context for structured logging
+  const traceId = req.traceId;
+  const spanId = req.spanId;
+  const log = createLogger({ module: 'serve', traceId, spanId });
+
   const query = parseQuery(reqUrl);
   const url = query.url;
   if (!url) {
@@ -621,10 +730,13 @@ export async function handleWatch(req, res, reqUrl) {
       format,
       selector: query.selector,
       tenantId,
+      traceId,
+      spanId,
     });
     return jsonRes(res, 200, { ok: true, ...result });
   } catch (err) {
     const code = err instanceof PagehaulError ? err.code : undefined;
+    log.error(`watch failed: ${redactUrlsInText(err.message)} (url: ${redactUrl(url)})`);
     return jsonRes(res, 500, {
       ok: false,
       error: 'Watch failed',

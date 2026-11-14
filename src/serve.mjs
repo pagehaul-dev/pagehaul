@@ -13,6 +13,7 @@ import { createServer } from 'node:http';
 import { fileURLToPath } from 'node:url';
 import { VERSION } from './lib/version.mjs';
 import { createLogger } from './lib/logger.mjs';
+import { createTelemetryLogger } from './lib/observability.mjs';
 import {
   checkAuth,
   requireRateLimit,
@@ -30,16 +31,23 @@ import {
   handleExtract,
   handleMap,
   handleWatch,
+  handleMetrics,
   getActiveCount,
+  getInflightScrapes,
 } from './lib/serve-handlers.mjs';
-import { handleMetricsResponse } from './lib/metrics.mjs';
+import { TraceContext } from './lib/observability.mjs';
 import { sweepSessions, SESSION_SWEEP_INTERVAL_MS } from './lib/session.mjs';
 import { saveDomainIntel, loadDomainIntel } from './lib/domain-intel.mjs';
 import { redactUrlsInText } from './lib/ssrf.mjs';
 import { PagehaulError, PORT_UNAVAILABLE } from './lib/errors.mjs';
 import { formatCliError } from './lib/cli-utils.mjs';
 
-const log = createLogger({ module: 'serve' });
+// Use OTLP JSONL logger for structured observability (PAGEHAUL_LOG_FORMAT=jsonl)
+const logFormat = process.env.PAGEHAUL_LOG_FORMAT || 'text';
+const log =
+  logFormat === 'jsonl'
+    ? createTelemetryLogger({ module: 'serve' })
+    : createLogger({ module: 'serve' });
 
 // why `formatCliError(err)` interpolated, not `log.error('...', err)`: the logger's
 // second parameter is a CONTEXT OBJECT rendered with JSON.stringify, and
@@ -71,6 +79,16 @@ process.on('uncaughtException', async (err) => {
 async function handleRequest(req, res) {
   addCors(req, res);
 
+  // Extract W3C trace-context from headers
+  const traceContext = TraceContext.extract(req.headers);
+  if (traceContext) {
+    req.traceId = traceContext.traceId;
+    req.spanId = traceContext.spanId;
+  } else {
+    req.traceId = TraceContext.generateTraceId();
+    req.spanId = TraceContext.generateSpanId();
+  }
+
   if (req.method === 'OPTIONS') {
     res.writeHead(204);
     return res.end();
@@ -98,7 +116,7 @@ async function handleRequest(req, res) {
     return jsonRes(res, 401, { ok: false, error: 'Missing or invalid Authorization header' });
   }
 
-  if (path === '/metrics') return handleMetricsResponse(req, res, getActiveCount());
+  if (path === '/metrics') return handleMetrics(req, res);
 
   if (path === '/scrape') return handleScrape(req, res);
   if (path === '/crawl') return handleCrawl(req, res);

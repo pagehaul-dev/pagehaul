@@ -52,7 +52,7 @@ if (hasMockModule) {
     stripUrlCredentials: (u) => u,
     stripBidiChars: (s) => s,
   });
-  await mockLib('engine.mjs', {
+  await mockLib('tier-decision.mjs', {
     validateTierHint: (h) => {
       for (const [k, v] of Object.entries(h)) {
         if (!['ultralight', 'light', 'balanced', 'heavy'].includes(v)) {

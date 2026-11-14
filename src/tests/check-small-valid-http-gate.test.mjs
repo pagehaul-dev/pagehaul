@@ -6,7 +6,7 @@
 // contentScore >= 35 on HTTP tiers should return { ok: true, reason: null }.
 // Returns null for rejections (meaning "continue to next rule").
 // Mock-free: exercises real function logic with deterministic payloads.
-// why: the function is module-private in engine.mjs; source-read pattern ensures
+// why: the function is module-private in tier-decision.mjs; source-read pattern ensures
 // the test covers the actual shipped code, not a stale copy.
 
 import { describe, it } from 'node:test';
@@ -23,7 +23,7 @@ import {
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-// Module-private _visibleText function from engine.mjs (lines 52-59)
+// Module-private _visibleText function from tier-decision.mjs (lines 52-59)
 function _visibleText(html) {
   return html
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')
@@ -33,7 +33,7 @@ function _visibleText(html) {
     .trim();
 }
 
-// Module-private _hasParagraphStructure function from engine.mjs (uses _P_TAG_REGEX)
+// Module-private _hasParagraphStructure function from tier-decision.mjs (uses _P_TAG_REGEX)
 function _hasParagraphStructure(output) {
   const PARAGRAPH_MIN_CHARS = 30;
   const PARAGRAPH_MIN_CHARS_REGEX = PARAGRAPH_MIN_CHARS - 1; // regex uses {n,} which is n+1 chars
@@ -41,19 +41,22 @@ function _hasParagraphStructure(output) {
   return P_TAG_REGEX.test(output);
 }
 
-// Extract _checkSmallValidHttpGate from engine.mjs source
+// Extract _checkSmallValidHttpGate from tier-decision.mjs source
 // Format-tolerant: asserts PRESENCE and BEHAVIOR, not exact formatting.
 function _smallValidHttpGateSrc() {
-  const full = readFileSync(join(__dirname, '..', 'lib', 'engine.mjs'), 'utf8');
+  const full = readFileSync(join(__dirname, '..', 'lib', 'tier-decision.mjs'), 'utf8');
   const start = full.indexOf('function _checkSmallValidHttpGate');
-  assert.ok(start > -1, '_checkSmallValidHttpGate not found in engine.mjs — pin needs updating');
+  assert.ok(
+    start > -1,
+    '_checkSmallValidHttpGate not found in tier-decision.mjs — pin needs updating',
+  );
   const end = full.indexOf('\n}\n', start);
   assert.ok(end > -1, 'function end not found — pin needs updating');
   return full.slice(start, end + 2);
 }
 
 // HTTP tier family: these are the only tiers where Rule 3.5 applies
-// (auto/balanced/heavy are 'browser' for gate purposes per engine.mjs:1138)
+// (auto/balanced/heavy are 'browser' for gate purposes per tier-decision.mjs:1138)
 const HTTP_TIERS = ['ultralight', 'light'];
 
 // Payload that SHOULD pass the small-valid gate:

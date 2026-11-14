@@ -23,6 +23,7 @@ import { scrapeUrl } from './scrape.mjs';
 import { VERSION } from './version.mjs';
 import { validateUrl, redactUrl, redactUrlsInText, stripBidiChars } from './ssrf.mjs';
 import { sanitizeForLog } from './logger.mjs';
+import { TraceContext, createTelemetryLogger } from './observability.mjs';
 import { PagehaulError, SCRAPE_TIMEOUT } from './errors.mjs';
 import { loadConfig } from './config.mjs';
 import { formatCliError } from './cli-utils.mjs';
@@ -49,6 +50,34 @@ try {
 
 // Tenant resolution for MCP — derive from session/client identity or use default
 const MCP_TENANT_ID = process.env.PAGEHAUL_TENANT_ID || 'mcp';
+
+// MCP observability: structured JSONL logger to stderr (stdout is JSON-RPC)
+const _mcpLogger = createTelemetryLogger({ module: 'mcp', output: 'stderr' });
+
+// Per-tool latency tracking (in-memory, exposed via getMcpMetricsSnapshot)
+const _toolLatencies = new Map(); // toolName -> number[] (ms)
+function _recordToolLatency(toolName, ms, outcome) {
+  if (!_toolLatencies.has(toolName)) _toolLatencies.set(toolName, []);
+  _toolLatencies.get(toolName).push(ms);
+  // Keep bounded (last 1000 per tool)
+  const arr = _toolLatencies.get(toolName);
+  if (arr.length > 1000) arr.splice(0, arr.length - 1000);
+}
+
+// Exported for observability coverage tests / metrics
+export function getMcpMetricsSnapshot() {
+  const out = {};
+  for (const [name, arr] of _toolLatencies.entries()) {
+    const sorted = [...arr].sort((a, b) => a - b);
+    out[name] = {
+      count: sorted.length,
+      p50: sorted.length ? sorted[Math.ceil(0.5 * sorted.length) - 1] : 0,
+      p95: sorted.length ? sorted[Math.ceil(0.95 * sorted.length) - 1] : 0,
+      p99: sorted.length ? sorted[Math.ceil(0.99 * sorted.length) - 1] : 0,
+    };
+  }
+  return out;
+}
 
 // why: cache hints on the tools/list result. The tool registry is static and
 // identical for every user, so it is public; ttlMs is a CLIENT-side freshness hint for
@@ -482,12 +511,53 @@ async function handleRequest(msg) {
     // from resolving to inherited Object.prototype methods (which are truthy but not handlers)
     const handler = Object.hasOwn(TOOL_HANDLERS, name) ? TOOL_HANDLERS[name] : undefined;
     if (!handler) {
+      _mcpLogger.warn('unknown-tool', { tool: name || 'unknown', traceId: null });
       return rpcError(id, -32602, `Unknown tool`);
     }
     if (!args || typeof args !== 'object') {
+      _mcpLogger.warn('invalid-args', { tool: name, traceId: null });
       return rpcError(id, -32602, `Invalid arguments for ${name || 'unknown tool'}`);
     }
-    return _withTimeout(handler, args, id);
+
+    // MCP observability: trace context from params._meta (W3C traceparent) or generate
+    const meta = (params && params._meta) || (msg && msg._meta) || {};
+    let traceId;
+    let spanId;
+    const extracted = TraceContext.extract(meta);
+    if (extracted) {
+      traceId = extracted.traceId;
+      spanId = extracted.spanId;
+    } else if (typeof meta.traceId === 'string' && meta.traceId.length > 0) {
+      traceId = meta.traceId;
+      spanId = meta.spanId || TraceContext.generateSpanId();
+    } else {
+      traceId = TraceContext.generateTraceId();
+      spanId = TraceContext.generateSpanId();
+    }
+
+    // Per-call logger with trace context so top-level traceId matches
+    const callLogger = createTelemetryLogger({ module: 'mcp', traceId, spanId, output: 'stderr' });
+
+    const start = Date.now();
+    let outcome = 'ok';
+    try {
+      const result = await _withTimeout(handler, args, id);
+      return result;
+    } catch (err) {
+      outcome = 'error';
+      // Truncate redacted message to limit exposure of any residual sensitive content
+      // (council-reviewed convention: sanitizeForLog + redactUrlsInText; +200-char cap here)
+      const _errMsg = sanitizeForLog(redactUrlsInText(err?.message || ''));
+      callLogger.error('tool-error', {
+        tool: name,
+        error: _errMsg.length > 200 ? _errMsg.slice(0, 200) + '…[TRUNCATED]' : _errMsg,
+      });
+      throw err;
+    } finally {
+      const ms = Date.now() - start;
+      _recordToolLatency(name, ms, outcome);
+      callLogger.info('tool-complete', { tool: name, latencyMs: ms, outcome });
+    }
   }
 
   return rpcError(id, -32601, `Method not found: ${method}`);
@@ -672,7 +742,7 @@ export const TOOL_HANDLERS = {
       // SEC-052: prototype guard — reject inherited properties on tierHint
       let tierHint = null;
       if (args.tierHint && typeof args.tierHint === 'object') {
-        const { validateTierHint } = await import('./engine.mjs');
+        const { validateTierHint } = await import('./tier-decision.mjs');
         try {
           validateTierHint(args.tierHint);
         } catch (err) {

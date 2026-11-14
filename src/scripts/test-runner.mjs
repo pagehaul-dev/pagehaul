@@ -7,7 +7,12 @@ const [major, minor] = process.versions.node.split('.').map(Number);
 const hasMockModuleFlag = major > 24 || (major === 24 && minor >= 17);
 
 const args = process.argv.slice(2);
-const nodeArgs = ['--experimental-test-coverage', '--test', '--test-force-exit'];
+const nodeArgs = [
+  '--max-old-space-size=4096',
+  '--experimental-test-coverage',
+  '--test',
+  '--test-force-exit',
+];
 if (hasMockModuleFlag) {
   nodeArgs.splice(0, 0, '--experimental-test-module-mocks');
 }

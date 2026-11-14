@@ -41,7 +41,7 @@ const _mockFetchUltra = mock.fn(async () => '<html>ultralight</html>');
 const _mockFetchLight = mock.fn(async () => '<html>light</html>');
 const _mockFetchAndExtract = mock.fn(async () => ({ fields: { title: 'Test' }, meta: {} }));
 // why the prose tail: the REAL assessFinalOutput now runs on this path (it is
-// passed through from engine.mjs below), and `_isStructurallyPoor` refuses any
+// passed through from tier-decision.mjs below), and `_isStructurallyPoor` refuses any
 // payload under 3 non-empty lines without one >80-char sentence. The old stub
 // returned a 25-char string that the gate correctly rejected with `too-short`,
 // so the dispatch assertion never ran. The marker word stays in the payload so
@@ -93,13 +93,13 @@ if (hasMockModule) {
   });
 
   // Same trap, next module: cli-handlers.mjs:13 and lib/scrape.mjs:8 both import
-  // `assessFinalOutput` and call it on the DISPATCH path. Mocking engine.mjs
+  // `assessFinalOutput` and call it on the DISPATCH path. Mocking tier-decision.mjs
   // without it left the stub's `undefined` in force, and every dispatch test died
   // with `Error [PagehaulError]: Outcome gate: undefined` before it could assert
   // which fetch was called. The gate is real logic these tests legitimately sit
   // behind, so it passes through rather than being stubbed to `true`.
-  const { assessFinalOutput } = await import('../lib/engine.mjs');
-  await mockLib('engine.mjs', {
+  const { assessFinalOutput } = await import('../lib/tier-decision.mjs');
+  await mockLib('tier-decision.mjs', {
     assessFinalOutput,
     TIER_FETCH: {
       ultralight: _mockFetchUltra,

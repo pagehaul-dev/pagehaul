@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 import { mockLib } from './helpers/module-mock.mjs';
 
-// why: mock leaf modules BEFORE importing scrape.mjs — keeps real engine.mjs
+// why: mock leaf modules BEFORE importing scrape.mjs — keeps real tier-decision.mjs
 // for real autoEscalate escalation path
 const validateUrl = mock.fn(async () => true);
 const redactUrl = mock.fn((url) => url);

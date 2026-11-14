@@ -44,6 +44,56 @@ const COOKIE_BANNER_MARKERS = [
   'cookie-law-info-bar', // Cookie Law Info
 ];
 
+// Paywall detection patterns
+const PAYWALL_PATTERNS = {
+  metered: [
+    /article[s]?\s*remaining/i,
+    /free\s+article[s]?\s*(this month|left)/i,
+    /you['']?ve\s+read\s+\d+\s+(article|story)/i,
+    /metered[\s-]paywall/i,
+    /\d+\s+articles?\s+remaining/i,
+  ],
+  hard: [
+    /subscribe\s+to\s+(continue|read|view|access)/i,
+    /subscription\s+required/i,
+    /(?<!metered[\s-])paywall/i, // negative lookbehind to avoid "metered-paywall"
+    /premium\s+content/i,
+    /subscriber\s+only/i,
+    /member\s+exclusive/i,
+    /unlock\s+this\s+article/i,
+  ],
+  'lead-gen': [
+    /enter\s+your\s+email/i,
+    /email\s+address\s+to\s+(continue|read|access)/i,
+    /sign\s+up\s+to\s+read/i,
+    /create\s+an?\s+account\s+to\s+read/i,
+    /register\s+to\s+(continue|read|view)/i,
+  ],
+};
+
+// Infinite scroll detection patterns
+const INFINITE_SCROLL_PATTERNS = [
+  /intersection\s*observer/i,
+  /data-infinite-scroll/i,
+  /infinite[\s-]scroll/i,
+  /load\s+more/i,
+  /endless[\s-]scroll/i,
+  /virtual\s*scroller/i,
+  /react-window|react-virtualized|vue-virtual-scroller/i,
+];
+
+// Web Component detection patterns
+const WEB_COMPONENT_PATTERNS = [
+  /customElements\.define/i,
+  /shadowRoot/i,
+  /attachShadow/i,
+  /lit-/i, // Lit
+  /@stencil/i, // Stencil
+  /hybrids/i, // Hybrids
+  /@polymer/i, // Polymer
+  /<[a-z]+-[a-z]+/i, // Custom element tag pattern (foo-bar)
+];
+
 // ─── Structured Anti-Bot Detection (Soft-Block) ─────────────────────────────
 // Source: Crawl4AI antibot_detector.py.
 // Detects pages where server returns HTTP 200 but content is a challenge/cloak.
@@ -69,7 +119,7 @@ const _SOFT_BLOCK_PATTERNS = [
   /awsWafCookieDomainList/i, // AWS WAF JS challenge stub (imdb)
   /gokuProps/i, // AWS WAF challenge payload (imdb) — AWS's internal framework name
   /challenge-container/i, // AWS WAF challenge DOM root (imdb)
-  /you've\s+been\s+blocked/i, // generic block-notice copy (old.reddit family)
+  /you['']ve\s+been\s+blocked/i, // generic block-notice copy (old.reddit family)
   /complete\s+the\s+challenge\s+below/i, // challenge-page CTA copy family
   // V4 T16: cookie-gate / client-challenge vocabulary (F10/F16, pubmed/bandcamp)
   // why H2: removed overly broad `/cookie\s+consent/i` and `/manage\s+your\s+privacy\s+choices/i`
@@ -134,6 +184,43 @@ export function detectLoginWall(html) {
 }
 
 /**
+ * Detect paywall type in HTML content.
+ * @param {string} html - Raw HTML to check
+ * @returns {'none'|'metered'|'hard'|'lead-gen'} Paywall type
+ */
+export function detectPaywallType(html) {
+  const lower = html.toLowerCase();
+  for (const [type, patterns] of Object.entries(PAYWALL_PATTERNS)) {
+    for (const pattern of patterns) {
+      if (pattern.test(lower)) {
+        return type;
+      }
+    }
+  }
+  return 'none';
+}
+
+/**
+ * Detect infinite scroll patterns in HTML content.
+ * @param {string} html - Raw HTML to check
+ * @returns {boolean} True if infinite scroll detected
+ */
+export function detectInfiniteScroll(html) {
+  const lower = html.toLowerCase();
+  return INFINITE_SCROLL_PATTERNS.some((p) => p.test(lower));
+}
+
+/**
+ * Detect Web Components in HTML content.
+ * @param {string} html - Raw HTML to check
+ * @returns {boolean} True if Web Components detected
+ */
+export function detectWebComponents(html) {
+  const lower = html.toLowerCase();
+  return WEB_COMPONENT_PATTERNS.some((p) => p.test(lower));
+}
+
+/**
  * Detect cookie consent banners from known CMP providers.
  * Uses fixed-string selector matching (fast, no regex needed).
  * @param {string} html - Raw HTML to check
@@ -165,12 +252,52 @@ export function scoreContent(html) {
 }
 
 /**
+ * Compute structural density metrics for extraction confidence.
+ * @param {import('cheerio').CheerioAPI} $ - Cheerio instance
+ * @returns {{ tableDensity: number, codeDensity: number, mathDensity: number, structuralRichness: object }}
+ */
+function computeStructuralMetrics($) {
+  const bodyText = $('body').text().replace(/\s+/g, ' ').trim();
+  const totalChars = bodyText.length || 1;
+
+  // Table density: table-related chars / total chars
+  const tableHtml = $('table').html() || '';
+  const tableChars = tableHtml.length;
+
+  // Code density: pre/code chars / total chars
+  const codeHtml = $('pre, code').html() || '';
+  const codeChars = codeHtml.length;
+
+  // Math density: math-related content (MathML, LaTeX-like)
+  const mathHtml = $('math, .math, .katex, [class*="math"]').html() || '';
+  const mathChars = mathHtml.length;
+
+  // Structural richness
+  const headings = $('h1, h2, h3, h4, h5, h6');
+  const maxDepth = Math.max(...headings.map((_, el) => parseInt(el.tagName[1] || '0')).get(), 0);
+
+  return {
+    tableDensity: Math.min(tableChars / totalChars, 1),
+    codeDensity: Math.min(codeChars / totalChars, 1),
+    mathDensity: Math.min(mathChars / totalChars, 1),
+    structuralRichness: {
+      hasTables: $('table').length > 0,
+      hasCodeBlocks: $('pre, code').length > 0,
+      hasMath: $('math, .math, .katex').length > 0,
+      hasCitations: $('cite, .citation, .reference').length > 0,
+      headingDepth: maxDepth,
+    },
+  };
+}
+
+/**
  * Full quality assessment of scraped HTML.
  * Combines structural checks (doctype, html/body tags), login wall detection,
- * SPA pattern matching, content scoring, and broken content detection.
+ * SPA pattern matching, content scoring, paywall detection, infinite scroll,
+ * Web Component detection, and broken content detection.
  * Used by auto-mode to decide whether to escalate tiers.
  * @param {string} html - Raw HTML from a fetch tier
- * @returns {Object} Assessment with qualityPassed, loginWall, likelySPA, contentScore, etc.
+ * @returns {Object} Assessment with qualityPassed, loginWall, likelySPA, contentScore, paywallType, infiniteScroll, webComponents, extractionConfidence, etc.
  */
 export function assessContentQuality(html) {
   const length = html.length;
@@ -188,6 +315,39 @@ export function assessContentQuality(html) {
   const malformed = detectMalformedHTML(html);
   const contentScore = hasRealContent ? scoreContent(html) : 0;
 
+  // Load cheerio once for structural metrics
+  const $ = getCheerio().load(html);
+  const { tableDensity, codeDensity, mathDensity, structuralRichness } =
+    computeStructuralMetrics($);
+  const paywallType = detectPaywallType(html);
+  const infiniteScroll = detectInfiniteScroll(html);
+  const webComponents = detectWebComponents(html);
+
+  // Extraction confidence heuristic: combines contentScore, structural richness, anti-bot signals
+  // 0–1 scale, higher = more likely to extract successfully
+  let extractionConfidence = 0;
+  if (hasRealContent) {
+    // Base from content score (0–100 → 0–1)
+    extractionConfidence += (contentScore / 100) * 0.4;
+    // Structural richness bonus
+    if (structuralRichness.hasTables) extractionConfidence += 0.1;
+    if (structuralRichness.hasCodeBlocks) extractionConfidence += 0.1;
+    if (structuralRichness.hasMath) extractionConfidence += 0.05;
+    if (structuralRichness.hasCitations) extractionConfidence += 0.05;
+    if (structuralRichness.headingDepth >= 2) extractionConfidence += 0.1;
+    // Anti-bot penalties
+    if (loginWall) extractionConfidence -= 0.5;
+    if (captcha.detected) extractionConfidence -= 0.4;
+    if (softBlock.detected) extractionConfidence -= 0.4;
+    if (paywallType !== 'none') extractionConfidence -= 0.3;
+    if (infiniteScroll) extractionConfidence -= 0.15;
+    if (webComponents) extractionConfidence -= 0.1;
+    if (hasSpaPattern) extractionConfidence -= 0.1;
+    if (malformed.detected) extractionConfidence -= 0.2;
+    // Clamp
+    extractionConfidence = Math.max(0, Math.min(1, extractionConfidence));
+  }
+
   return {
     length,
     hasDoctype,
@@ -203,6 +363,14 @@ export function assessContentQuality(html) {
     softBlockDetected: softBlock.detected,
     softBlockReason: softBlock.reason,
     contentScore,
+    paywallType,
+    infiniteScroll,
+    webComponents,
+    tableDensity,
+    codeDensity,
+    mathDensity,
+    structuralRichness,
+    extractionConfidence,
     likelyBroken: malformed.detected || (!hasDoctype && !hasHtmlTag && !hasRealContent),
     likelySPA: hasSpaPattern || (hasEmptyBody && !hasRealContent),
     // why: cookie banner does NOT auto-escalate — browser won't help (needs JS click).
@@ -279,4 +447,10 @@ function detectMalformedHTML(html) {
   return { detected: false };
 }
 
-export { detectSoftBlock, _SOFT_BLOCK_PATTERNS };
+export {
+  detectSoftBlock,
+  _SOFT_BLOCK_PATTERNS,
+  PAYWALL_PATTERNS,
+  INFINITE_SCROLL_PATTERNS,
+  WEB_COMPONENT_PATTERNS,
+};

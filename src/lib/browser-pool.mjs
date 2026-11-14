@@ -43,7 +43,8 @@ export function _resolveWarmPoolTtl() {
   return Math.min(WARM_POOL_TTL_MAX_MS, Math.max(WARM_POOL_TTL_MIN_MS, n));
 }
 
-const _WARM_POOL_TTL_MS = _resolveWarmPoolTtl();
+const WARM_POOL_TTL_MS = _resolveWarmPoolTtl();
+export const _WARM_POOL_TTL_MS = WARM_POOL_TTL_MS;
 export const _WARM_MAX_PAGES = 50; // retire after this many pages
 
 /** @type {Map<string, {browser: import('playwright-core').Browser, createdAt: number, pageCount: number}>} */
@@ -52,11 +53,11 @@ const _warmPool = new Map();
 // Proactive sweep: force-kills stale entries. Interval tracks the TTL so a
 // short TTL isn't rounded up to the old fixed 15s (a 5s TTL would otherwise
 // hold Chromium for up to 15s), and a long TTL doesn't poll needlessly.
-const _WARM_SWEEP_MS = Math.max(1_000, Math.min(15_000, _WARM_POOL_TTL_MS || 15_000));
+const _WARM_SWEEP_MS = Math.max(1_000, Math.min(15_000, WARM_POOL_TTL_MS || 15_000));
 setInterval(() => {
   const now = Date.now();
   for (const [name, entry] of _warmPool) {
-    if (now - entry.createdAt > _WARM_POOL_TTL_MS) {
+    if (now - entry.createdAt > WARM_POOL_TTL_MS) {
       _warmPool.delete(name);
       forceKillChromium(entry.browser).catch(() => {});
     }
@@ -71,7 +72,7 @@ setInterval(() => {
 export async function getWarmBrowser(engineName) {
   const entry = _warmPool.get(engineName);
   if (!entry) return null;
-  if (Date.now() - entry.createdAt > _WARM_POOL_TTL_MS) {
+  if (Date.now() - entry.createdAt > WARM_POOL_TTL_MS) {
     _warmPool.delete(engineName);
     forceKillChromium(entry.browser).catch(() => {});
     return null;
@@ -111,7 +112,7 @@ export async function getWarmBrowser(engineName) {
 export function returnToPool(engineName, browser, pageCount = 0) {
   // TTL 0 = pooling disabled. Kill immediately rather than parking Chromium
   // for the sweep interval — the whole point of the knob is freeing the RAM now.
-  if (_WARM_POOL_TTL_MS === 0) {
+  if (WARM_POOL_TTL_MS === 0) {
     forceKillChromium(browser).catch(() => {});
     return;
   }
@@ -140,6 +141,16 @@ export async function closeWarmPool() {
 /** Test-only: get pool size */
 export function _getPoolSize() {
   return _warmPool.size;
+}
+
+/** Test-only: get warm pool entries for diagnostics */
+export function _getWarmPoolEntries() {
+  return [..._warmPool.entries()];
+}
+
+/** Test-only: get warm pool map for diagnostics */
+export function _getWarmPool() {
+  return _warmPool;
 }
 
 /**

@@ -1,0 +1,1146 @@
+{
+  "corpusVersion": 1,
+  "archetypes": [
+    "documentation",
+    "blog-personal",
+    "ecommerce-product",
+    "forum-thread",
+    "spa-js-heavy",
+    "wiki-reference",
+    "api-docs",
+    "academic-paper",
+    "edge-cases",
+    "video-media"
+  ],
+  "archetypeMapping": {
+    "tables-complex": "wiki-reference",
+    "code-github": "api-docs"
+  },
+  "sites": [
+    {
+      "id": "mdn-web-docs",
+      "archetype": "documentation",
+      "url": "https://developer.mozilla.org/en-US/docs/Web/HTML",
+      "tierHints": {
+        "developer.mozilla.org": "light"
+      },
+      "expectedContentTypes": [
+        "headings",
+        "code",
+        "navigation"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "kubernetes-api-ref",
+      "archetype": "documentation",
+      "url": "https://kubernetes.io/docs/reference/",
+      "tierHints": {
+        "kubernetes.io": "light"
+      },
+      "expectedContentTypes": [
+        "headings",
+        "code",
+        "tables"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "rust-stdlib",
+      "archetype": "documentation",
+      "url": "https://doc.rust-lang.org/std/",
+      "tierHints": {
+        "doc.rust-lang.org": "light"
+      },
+      "expectedContentTypes": [
+        "headings",
+        "code",
+        "navigation"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "go-pkg-docs",
+      "archetype": "documentation",
+      "url": "https://pkg.go.dev/",
+      "tierHints": {
+        "pkg.go.dev": "light"
+      },
+      "expectedContentTypes": [
+        "headings",
+        "code",
+        "navigation"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "python-pep",
+      "archetype": "documentation",
+      "url": "https://peps.python.org/pep-0008/",
+      "tierHints": {
+        "peps.python.org": "light"
+      },
+      "expectedContentTypes": [
+        "headings",
+        "code",
+        "navigation"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "ghost-cms-post",
+      "archetype": "blog-personal",
+      "url": "https://ghost.org/changelog/",
+      "tierHints": {
+        "ghost.org": "light"
+      },
+      "expectedContentTypes": [
+        "headings",
+        "images",
+        "metadata"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "substack-article",
+      "archetype": "blog-personal",
+      "url": "https://substack.com/@example/post/example",
+      "tierHints": {
+        "substack.com": "light"
+      },
+      "expectedContentTypes": [
+        "headings",
+        "images",
+        "metadata"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "medium-paywalled",
+      "archetype": "blog-personal",
+      "url": "https://medium.com/@example/example-article",
+      "tierHints": {
+        "medium.com": "balanced"
+      },
+      "expectedContentTypes": [
+        "headings",
+        "images",
+        "paywall"
+      ],
+      "recallThreshold": 0.8,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "devto-series",
+      "archetype": "blog-personal",
+      "url": "https://dev.to/example/series",
+      "tierHints": {
+        "dev.to": "light"
+      },
+      "expectedContentTypes": [
+        "headings",
+        "code",
+        "tags"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "hashnode-blog",
+      "archetype": "blog-personal",
+      "url": "https://example.hashnode.dev/example-post",
+      "tierHints": {
+        "hashnode.dev": "light"
+      },
+      "expectedContentTypes": [
+        "headings",
+        "code",
+        "metadata"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "shopify-product",
+      "archetype": "ecommerce-product",
+      "url": "https://example.myshopify.com/products/example",
+      "tierHints": {
+        "myshopify.com": "light"
+      },
+      "expectedContentTypes": [
+        "price",
+        "variants",
+        "schema"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "woocommerce-single",
+      "archetype": "ecommerce-product",
+      "url": "https://example.com/product/example-product",
+      "tierHints": {
+        "example.com": "light"
+      },
+      "expectedContentTypes": [
+        "price",
+        "variants",
+        "schema"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "magento-configurable",
+      "archetype": "ecommerce-product",
+      "url": "https://magento.example.com/configurable-product",
+      "tierHints": {
+        "magento.example.com": "light"
+      },
+      "expectedContentTypes": [
+        "price",
+        "variants",
+        "schema"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "bigcommerce-variant",
+      "archetype": "ecommerce-product",
+      "url": "https://store.example.com/variant-product",
+      "tierHints": {
+        "store.example.com": "light"
+      },
+      "expectedContentTypes": [
+        "price",
+        "variants",
+        "schema"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "custom-cart",
+      "archetype": "ecommerce-product",
+      "url": "https://shop.example.com/cart",
+      "tierHints": {
+        "shop.example.com": "light"
+      },
+      "expectedContentTypes": [
+        "price",
+        "cart",
+        "schema"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "reddit-deep-thread",
+      "archetype": "forum-thread",
+      "url": "https://www.reddit.com/r/example/comments/abc123/example_thread/",
+      "tierHints": {
+        "reddit.com": "balanced"
+      },
+      "expectedContentTypes": [
+        "thread",
+        "replies",
+        "votes"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "hn-comment-tree",
+      "archetype": "forum-thread",
+      "url": "https://news.ycombinator.com/item?id=12345678",
+      "tierHints": {
+        "news.ycombinator.com": "ultralight"
+      },
+      "expectedContentTypes": [
+        "thread",
+        "replies",
+        "votes"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "discourse-long",
+      "archetype": "forum-thread",
+      "url": "https://meta.discourse.org/t/example-topic/12345",
+      "tierHints": {
+        "meta.discourse.org": "light"
+      },
+      "expectedContentTypes": [
+        "thread",
+        "replies",
+        "quotes"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "stackoverflow-answers",
+      "archetype": "forum-thread",
+      "url": "https://stackoverflow.com/questions/12345678/example-question",
+      "tierHints": {
+        "stackoverflow.com": "light"
+      },
+      "expectedContentTypes": [
+        "question",
+        "answers",
+        "code",
+        "votes"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "github-discussion",
+      "archetype": "forum-thread",
+      "url": "https://github.com/org/repo/discussions/123",
+      "tierHints": {
+        "github.com": "light"
+      },
+      "expectedContentTypes": [
+        "thread",
+        "replies",
+        "code"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "twitter-thread",
+      "archetype": "spa-js-heavy",
+      "url": "https://x.com/user/status/1234567890",
+      "tierHints": {
+        "x.com": "heavy"
+      },
+      "expectedContentTypes": [
+        "thread",
+        "media",
+        "replies"
+      ],
+      "recallThreshold": 0.75,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "reddit-comments",
+      "archetype": "spa-js-heavy",
+      "url": "https://www.reddit.com/r/example/comments/abc123/example/",
+      "tierHints": {
+        "reddit.com": "heavy"
+      },
+      "expectedContentTypes": [
+        "thread",
+        "replies",
+        "media"
+      ],
+      "recallThreshold": 0.75,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "youtube-comments",
+      "archetype": "spa-js-heavy",
+      "url": "https://www.youtube.com/watch?v=example",
+      "tierHints": {
+        "youtube.com": "heavy"
+      },
+      "expectedContentTypes": [
+        "video",
+        "comments",
+        "metadata"
+      ],
+      "recallThreshold": 0.75,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "linkedin-feed",
+      "archetype": "spa-js-heavy",
+      "url": "https://www.linkedin.com/feed/update/urn:li:activity:123456789",
+      "tierHints": {
+        "linkedin.com": "heavy"
+      },
+      "expectedContentTypes": [
+        "feed",
+        "posts",
+        "comments"
+      ],
+      "recallThreshold": 0.75,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "x-spaces",
+      "archetype": "spa-js-heavy",
+      "url": "https://x.com/i/spaces/123456789",
+      "tierHints": {
+        "x.com": "heavy"
+      },
+      "expectedContentTypes": [
+        "audio",
+        "participants",
+        "metadata"
+      ],
+      "recallThreshold": 0.75,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "wikipedia-comparison",
+      "archetype": "wiki-reference",
+      "url": "https://en.wikipedia.org/wiki/Comparison_of_programming_languages",
+      "tierHints": {
+        "en.wikipedia.org": "ultralight"
+      },
+      "expectedContentTypes": [
+        "tables",
+        "links",
+        "headings"
+      ],
+      "recallThreshold": 0.9,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "wiki-tables-deep",
+      "archetype": "wiki-reference",
+      "url": "https://en.wikipedia.org/wiki/List_of_HTTP_status_codes",
+      "tierHints": {
+        "en.wikipedia.org": "ultralight"
+      },
+      "expectedContentTypes": [
+        "tables",
+        "links",
+        "headings"
+      ],
+      "recallThreshold": 0.9,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "wiki-math-heavy",
+      "archetype": "wiki-reference",
+      "url": "https://en.wikipedia.org/wiki/Euler%27s_identity",
+      "tierHints": {
+        "en.wikipedia.org": "ultralight"
+      },
+      "expectedContentTypes": [
+        "math",
+        "links",
+        "headings"
+      ],
+      "recallThreshold": 0.9,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "wiki-infobox",
+      "archetype": "wiki-reference",
+      "url": "https://en.wikipedia.org/wiki/Apple_Inc.",
+      "tierHints": {
+        "en.wikipedia.org": "ultralight"
+      },
+      "expectedContentTypes": [
+        "infobox",
+        "links",
+        "headings"
+      ],
+      "recallThreshold": 0.9,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "wiki-disambig",
+      "archetype": "wiki-reference",
+      "url": "https://en.wikipedia.org/wiki/Java_(disambiguation)",
+      "tierHints": {
+        "en.wikipedia.org": "ultralight"
+      },
+      "expectedContentTypes": [
+        "list",
+        "links",
+        "headings"
+      ],
+      "recallThreshold": 0.9,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "github-pr-files",
+      "archetype": "api-docs",
+      "url": "https://github.com/org/repo/pull/123/files",
+      "tierHints": {
+        "github.com": "light"
+      },
+      "expectedContentTypes": [
+        "code",
+        "diff",
+        "files"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "gitlab-mr-diff",
+      "archetype": "api-docs",
+      "url": "https://gitlab.com/org/repo/-/merge_requests/123/diffs",
+      "tierHints": {
+        "gitlab.com": "light"
+      },
+      "expectedContentTypes": [
+        "code",
+        "diff",
+        "files"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "bitbucket-commits",
+      "archetype": "api-docs",
+      "url": "https://bitbucket.org/org/repo/commits",
+      "tierHints": {
+        "bitbucket.org": "light"
+      },
+      "expectedContentTypes": [
+        "commits",
+        "code",
+        "diff"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "gitea-branches",
+      "archetype": "api-docs",
+      "url": "https://gitea.example.com/org/repo/branches",
+      "tierHints": {
+        "gitea.example.com": "light"
+      },
+      "expectedContentTypes": [
+        "branches",
+        "commits",
+        "code"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "sourcehut-patches",
+      "archetype": "api-docs",
+      "url": "https://git.sr.ht/~user/repo/patches",
+      "tierHints": {
+        "git.sr.ht": "light"
+      },
+      "expectedContentTypes": [
+        "patches",
+        "code",
+        "diff"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "arxiv-pdf",
+      "archetype": "academic-paper",
+      "url": "https://arxiv.org/abs/2301.00001",
+      "tierHints": {
+        "arxiv.org": "ultralight"
+      },
+      "expectedContentTypes": [
+        "abstract",
+        "citations",
+        "pdf-link",
+        "doi"
+      ],
+      "recallThreshold": 0.9,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "pubmed-abstract",
+      "archetype": "academic-paper",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/12345678/",
+      "tierHints": {
+        "pubmed.ncbi.nlm.nih.gov": "ultralight"
+      },
+      "expectedContentTypes": [
+        "abstract",
+        "citations",
+        "doi",
+        "authors"
+      ],
+      "recallThreshold": 0.9,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "ieee-xplore",
+      "archetype": "academic-paper",
+      "url": "https://ieeexplore.ieee.org/document/1234567",
+      "tierHints": {
+        "ieeexplore.ieee.org": "light"
+      },
+      "expectedContentTypes": [
+        "abstract",
+        "citations",
+        "doi",
+        "pdf-link"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "acl-anthology",
+      "archetype": "academic-paper",
+      "url": "https://aclanthology.org/2023.acl-long.1/",
+      "tierHints": {
+        "aclanthology.org": "light"
+      },
+      "expectedContentTypes": [
+        "abstract",
+        "citations",
+        "pdf-link",
+        "bibtex"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "nature-supplement",
+      "archetype": "academic-paper",
+      "url": "https://www.nature.com/articles/s41586-023-00001-z",
+      "tierHints": {
+        "nature.com": "light"
+      },
+      "expectedContentTypes": [
+        "abstract",
+        "citations",
+        "supplement",
+        "doi"
+      ],
+      "recallThreshold": 0.85,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "legacy-php",
+      "archetype": "edge-cases",
+      "url": "http://example.com/legacy.php",
+      "tierHints": {
+        "example.com": "ultralight"
+      },
+      "expectedContentTypes": [
+        "legacy",
+        "encoding",
+        "forms"
+      ],
+      "recallThreshold": 0.8,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "broken-encoding",
+      "archetype": "edge-cases",
+      "url": "https://example.com/broken-encoding",
+      "tierHints": {
+        "example.com": "ultralight"
+      },
+      "expectedContentTypes": [
+        "encoding",
+        "recovery"
+      ],
+      "recallThreshold": 0.8,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "malformed-nesting",
+      "archetype": "edge-cases",
+      "url": "https://example.com/malformed",
+      "tierHints": {
+        "example.com": "ultralight"
+      },
+      "expectedContentTypes": [
+        "malformed",
+        "recovery"
+      ],
+      "recallThreshold": 0.8,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "empty-body",
+      "archetype": "edge-cases",
+      "url": "https://example.com/empty",
+      "tierHints": {
+        "example.com": "ultralight"
+      },
+      "expectedContentTypes": [
+        "empty",
+        "minimal"
+      ],
+      "recallThreshold": 0.5,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "redirect-loop",
+      "archetype": "edge-cases",
+      "url": "https://example.com/redirect-loop",
+      "tierHints": {
+        "example.com": "ultralight"
+      },
+      "expectedContentTypes": [
+        "redirect",
+        "loop"
+      ],
+      "recallThreshold": 0.8,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "youtube-watch",
+      "archetype": "video-media",
+      "url": "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+      "tierHints": {
+        "youtube.com": "heavy"
+      },
+      "expectedContentTypes": [
+        "video",
+        "metadata",
+        "transcript",
+        "comments"
+      ],
+      "recallThreshold": 0.75,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "vimeo-player",
+      "archetype": "video-media",
+      "url": "https://vimeo.com/123456789",
+      "tierHints": {
+        "vimeo.com": "heavy"
+      },
+      "expectedContentTypes": [
+        "video",
+        "metadata",
+        "chapters"
+      ],
+      "recallThreshold": 0.75,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "twitch-vod",
+      "archetype": "video-media",
+      "url": "https://www.twitch.tv/videos/123456789",
+      "tierHints": {
+        "twitch.tv": "heavy"
+      },
+      "expectedContentTypes": [
+        "video",
+        "chat",
+        "metadata"
+      ],
+      "recallThreshold": 0.75,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "bilibili-video",
+      "archetype": "video-media",
+      "url": "https://www.bilibili.com/video/BV123456789",
+      "tierHints": {
+        "bilibili.com": "heavy"
+      },
+      "expectedContentTypes": [
+        "video",
+        "danmaku",
+        "metadata"
+      ],
+      "recallThreshold": 0.75,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    },
+    {
+      "id": "peertube-instance",
+      "archetype": "video-media",
+      "url": "https://peertube.example.com/videos/watch/12345678-1234-1234-1234-123456789012",
+      "tierHints": {
+        "peertube.example.com": "heavy"
+      },
+      "expectedContentTypes": [
+        "video",
+        "metadata",
+        "federated"
+      ],
+      "recallThreshold": 0.75,
+      "goldenHash": "sha256:pending",
+      "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      }
+    }
+  ],
+  "adversarialFixtures": {
+    "documentation": [
+      "mdn-deep-nesting",
+      "kubernetes-api-ref",
+      "rust-stdlib",
+      "go-pkg-docs",
+      "python-pep"
+    ],
+    "blog-personal": [
+      "ghost-cms-post",
+      "substack-article",
+      "medium-paywalled",
+      "devto-series",
+      "hashnode-blog"
+    ],
+    "ecommerce-product": [
+      "shopify-product",
+      "woocommerce-single",
+      "magento-configurable",
+      "bigcommerce-variant",
+      "custom-cart"
+    ],
+    "forum-thread": [
+      "reddit-deep-thread",
+      "hn-comment-tree",
+      "discourse-long",
+      "stackoverflow-answers",
+      "github-discussion"
+    ],
+    "spa-js-heavy": [
+      "twitter-thread",
+      "reddit-comments",
+      "youtube-comments",
+      "linkedin-feed",
+      "x-spaces"
+    ],
+    "wiki-reference": [
+      "wikipedia-comparison",
+      "wiki-tables-deep",
+      "wiki-math-heavy",
+      "wiki-infobox",
+      "wiki-disambig"
+    ],
+    "api-docs": [
+      "github-pr-files",
+      "gitlab-mr-diff",
+      "bitbucket-commits",
+      "gitea-branches",
+      "sourcehut-patches"
+    ],
+    "academic-paper": [
+      "arxiv-pdf",
+      "pubmed-abstract",
+      "ieee-xplore",
+      "acl-anthology",
+      "nature-supplement"
+    ],
+    "edge-cases": [
+      "legacy-php",
+      "broken-encoding",
+      "malformed-nesting",
+      "empty-body",
+      "redirect-loop"
+    ],
+    "video-media": [
+      "youtube-watch",
+      "vimeo-player",
+      "twitch-vod",
+      "bilibili-video",
+      "peertube-instance"
+    ]
+  }
+}
