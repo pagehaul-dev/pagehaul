@@ -172,6 +172,21 @@ describe('Adversarial Benchmark Corpus', () => {
         );
       }
     });
+
+    it('adversarialFixtures has >=5 per archetype', () => {
+      assert.ok(
+        sitesData.adversarialFixtures && typeof sitesData.adversarialFixtures === 'object',
+        'sites.json must have adversarialFixtures object',
+      );
+      for (const archetype of sitesData.archetypes) {
+        const fixtures = sitesData.adversarialFixtures[archetype];
+        assert.ok(Array.isArray(fixtures), `adversarialFixtures.${archetype} must be an array`);
+        assert.ok(
+          fixtures.length >= 5,
+          `adversarialFixtures.${archetype} must have >=5 entries, got ${fixtures.length}`,
+        );
+      }
+    });
   });
 
   // Fixture-based tests - dynamically registered after fixtures are checked
