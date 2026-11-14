@@ -352,7 +352,7 @@ describe('redactUrlsInText — family-parametrized pin', () => {
         // nearby (`const msg = redactUrlsInText(...)`).
         //
         // It must NOT count merely because redactUrlsInText appears somewhere in the
-        // window. That was the third version of this bug: engine.mjs has a redaction at
+        // window. That was the third version of this bug: tier-decision.mjs has a redaction at
         // line 334, so a bare `${err.message}` at line 324 sat inside the window, the
         // scan saw the word "redactUrlsInText" nearby, and passed. The unrelated
         // redaction 10 lines away said nothing about line 324.

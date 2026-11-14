@@ -81,7 +81,7 @@ export const CHROMIUM_BALANCED_EXTRA = [
   '--blink-settings=imagesEnabled=false',
 ];
 
-// Why: exported for use by both engine.mjs TIER_FETCH and pool path in scrape.mjs
+// Why: exported for use by both tier-decision.mjs TIER_FETCH and pool path in scrape.mjs
 export const BALANCED_BLOCK_PATTERNS = [
   '**/*.{png,jpg,jpeg,gif,webp,svg,ico,woff,woff2,ttf,otf,eot}',
   '**/*.{mp4,webm,ogg,mp3,wav,flac}',

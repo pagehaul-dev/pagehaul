@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // ─── UNIFIED FAILURE CLASSIFICATION ──────────────────────────────────────────
 // Single taxonomy replacing scattered classification across fetch.mjs, retry.mjs,
-// engine.mjs, and quality.mjs. Layer 1 (classifyError) touches error envelope only.
+// tier-decision.mjs, and quality.mjs. Layer 1 (classifyError) touches error envelope only.
 // Layer 2 (classifyContent) is regex-only on HTML, 100KB cap.
 
 import { _SOFT_BLOCK_PATTERNS } from './quality.mjs';

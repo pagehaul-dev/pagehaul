@@ -16,12 +16,13 @@ import {
 describe('Surface: CLI flags (post-PATH-A)', () => {
   // ---- Exact-set pins ----
 
-  it('SUBCOMMANDS is exactly the ratified 13', () => {
+  it('SUBCOMMANDS is exactly the ratified 14 (incl. diagnose)', () => {
     const expected = [
       'browser-install',
       'completion',
       'config',
       'crawl',
+      'diagnose',
       'doctor',
       'extract',
       'init',

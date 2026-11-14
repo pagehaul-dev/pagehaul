@@ -120,7 +120,7 @@ if (hasMockModule) {
       url === 'https://example.com/sitemap.xml' ? 'https://example.com/discovered.xml' : null,
     ),
   });
-  await mockLib('engine.mjs', {
+  await mockLib('tier-decision.mjs', {
     validateTierHint: (hint) => {
       for (const [domain, tier] of Object.entries(hint)) {
         if (!['ultralight', 'light', 'balanced', 'heavy'].includes(tier)) {

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 import { mockLib } from './helpers/module-mock.mjs';
 
-// ── Mock setup: mock.module() MUST run before dynamic import of engine.mjs ──
+// ── Mock setup: mock.module() MUST run before dynamic import of tier-decision.mjs ──
 
 const fetchUltraLight = mock.fn(() => '<html><body><p>Good content</p></body></html>');
 const fetchLight = mock.fn(() => '<html><body><p>Good content</p></body></html>');
@@ -63,7 +63,7 @@ if (hasMockModule) {
 
   // Dynamic import AFTER mocks are registered
   {
-    autoEscalate = (await import('../lib/engine.mjs')).autoEscalate;
+    autoEscalate = (await import('../lib/tier-decision.mjs')).autoEscalate;
   }
 }
 
@@ -71,7 +71,7 @@ if (hasMockModule) {
 const defaultFetchHtml = '<html><body><p>Good content</p></body></html>';
 const defaultFetchImpl = () => defaultFetchHtml;
 
-// F6/F19: the browser-tier bar is on VISIBLE text length (engine.mjs
+// F6/F19: the browser-tier bar is on VISIBLE text length (tier-decision.mjs
 // `_visibleText(html).length >= 500`), not raw HTML length. The 45-char default
 // fixture can never clear it, so any test asserting a browser tier is ACCEPTED
 // on a lower bar has to hand it real prose.
@@ -297,7 +297,7 @@ describe('autoEscalate', () => {
   });
 
   // why F6/F19: the browser-tier bar is `visibleLen >= 500 && !captchaDetected`
-  // (engine.mjs:208) — visible TEXT length, because a browser-tier challenge
+  // (tier-decision.mjs:208) — visible TEXT length, because a browser-tier challenge
   // page clears any raw-length bar. The old assertion ("hasRealContent alone")
   // predates that and passed only because the 45-char default fixture happened
   // to be scored by a stubbed quality that never saw the real gate. Renamed and
@@ -401,7 +401,7 @@ describe('autoEscalate', () => {
 
   // ─── WAF detection → skip to browser tier ──────────────────────────────────
 
-  // The skip is one-directional (engine.mjs:192-199): a WAF hit jumps FORWARD to
+  // The skip is one-directional (tier-decision.mjs:192-199): a WAF hit jumps FORWARD to
   // the first browser tier, and only when that index is ahead. Mocking WAF as
   // detected on EVERY tier therefore drove the walk past balanced into heavy as
   // well, and the old `launchBrowser === 1` assertion was counting a shape the
@@ -448,7 +448,7 @@ describe('autoEscalate', () => {
 
   // The gate's polarity is the whole point of this pair: memory unavailable →
   // browser never launches. The HTTP tiers must THROW here, because graceful
-  // degradation (engine.mjs:150-157) hands back bestHttpHtml when one exists —
+  // degradation (tier-decision.mjs:150-157) hands back bestHttpHtml when one exists —
   // which is the sibling test's subject, and made this one unrejectable.
   it('memory gate blocks browser tier when canAdmitBrowser returns false', async () => {
     if (!hasMockModule) return;
@@ -527,32 +527,32 @@ describe('autoEscalate', () => {
 
 describe('validateTierHint', () => {
   it('accepts empty object', async () => {
-    const { validateTierHint } = await import('../lib/engine.mjs');
+    const { validateTierHint } = await import('../lib/tier-decision.mjs');
     assert.doesNotThrow(() => validateTierHint({}));
   });
 
   it('accepts null/undefined (no-op)', async () => {
-    const { validateTierHint } = await import('../lib/engine.mjs');
+    const { validateTierHint } = await import('../lib/tier-decision.mjs');
     assert.doesNotThrow(() => validateTierHint(null));
     assert.doesNotThrow(() => validateTierHint(undefined));
   });
 
   it('accepts exactly 1000 entries', async () => {
-    const { validateTierHint } = await import('../lib/engine.mjs');
+    const { validateTierHint } = await import('../lib/tier-decision.mjs');
     const hint = {};
     for (let i = 0; i < 1000; i++) hint[`domain${i}.com`] = 'balanced';
     assert.doesNotThrow(() => validateTierHint(hint));
   });
 
   it('rejects 1001 entries', async () => {
-    const { validateTierHint } = await import('../lib/engine.mjs');
+    const { validateTierHint } = await import('../lib/tier-decision.mjs');
     const hint = {};
     for (let i = 0; i < 1001; i++) hint[`domain${i}.com`] = 'balanced';
     assert.throws(() => validateTierHint(hint), /max 1000/);
   });
 
   it('rejects invalid tier value', async () => {
-    const { validateTierHint } = await import('../lib/engine.mjs');
+    const { validateTierHint } = await import('../lib/tier-decision.mjs');
     assert.throws(() => validateTierHint({ 'example.com': 'invalid' }), /Invalid tier/);
   });
 });
@@ -561,37 +561,37 @@ describe('validateTierHint', () => {
 
 describe('resolveTier', () => {
   it('resolves exact hostname match', async () => {
-    const { resolveTier } = await import('../lib/engine.mjs');
+    const { resolveTier } = await import('../lib/tier-decision.mjs');
     const idx = resolveTier('https://example.com/page', { 'example.com': 'light' });
     assert.equal(idx, 1); // light = index 1
   });
 
   it('matches subdomains via suffix check', async () => {
-    const { resolveTier } = await import('../lib/engine.mjs');
+    const { resolveTier } = await import('../lib/tier-decision.mjs');
     const idx = resolveTier('https://blog.example.com/post', { 'example.com': 'balanced' });
     assert.equal(idx, 2); // subdomain matched → balanced (index 2)
   });
 
   it('resolves wildcard fallback', async () => {
-    const { resolveTier } = await import('../lib/engine.mjs');
+    const { resolveTier } = await import('../lib/tier-decision.mjs');
     const idx = resolveTier('https://unknown.com/page', { '*': 'ultralight' });
     assert.equal(idx, 0); // ultralight = index 0
   });
 
   it('returns 3 (all tiers) when no hint matches', async () => {
-    const { resolveTier } = await import('../lib/engine.mjs');
+    const { resolveTier } = await import('../lib/tier-decision.mjs');
     const idx = resolveTier('https://unknown.com/page', {});
     assert.equal(idx, 3);
   });
 
   it('returns 3 for invalid URL', async () => {
-    const { resolveTier } = await import('../lib/engine.mjs');
+    const { resolveTier } = await import('../lib/tier-decision.mjs');
     const idx = resolveTier('not-a-url', { 'example.com': 'light' });
     assert.equal(idx, 3);
   });
 
   it('returns 0 for invalid tier name (fail-conservative)', async () => {
-    const { resolveTier } = await import('../lib/engine.mjs');
+    const { resolveTier } = await import('../lib/tier-decision.mjs');
     const idx = resolveTier('https://example.com', { 'example.com': 'invalid' });
     assert.equal(idx, 0);
   });
@@ -602,7 +602,7 @@ describe('resolveTier', () => {
 describe('autoEscalate CF Turnstile retry', () => {
   // why: the old comment here claimed mocking withRetry "skips the 5s sleep by
   // returning immediately". It did not — the sleep is a bare
-  // `await new Promise(r => setTimeout(r, 5000))` at engine.mjs:255, entirely
+  // `await new Promise(r => setTimeout(r, 5000))` at tier-decision.mjs:255, entirely
   // outside withRetry, so every run of this test really burned 5 seconds. The
   // clock is not stubbed because stubbing it would fork the timing contract
   // under test; the sleep is accepted and the assertion moved to what matters.

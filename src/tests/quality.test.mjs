@@ -6,6 +6,9 @@ import {
   detectCookieBanner,
   scoreContent,
   assessContentQuality,
+  detectPaywallType,
+  detectInfiniteScroll,
+  detectWebComponents,
 } from '../lib/quality.mjs';
 import { detectCaptcha } from '../lib/captcha.mjs';
 
@@ -81,7 +84,204 @@ describe('detectCookieBanner', () => {
   });
 });
 
-// ─── Content Scoring ────────────────────────────────────────────────────────
+// ─── Paywall Detection ────────────────────────────────────────────────────────
+
+describe('detectPaywallType', () => {
+  const CASES = [
+    // metered
+    {
+      name: 'metered: articles remaining',
+      html: '<p>You have 3 articles remaining this month</p>',
+      expected: 'metered',
+    },
+    {
+      name: 'metered: free articles left',
+      html: '<p>2 free articles left</p>',
+      expected: 'metered',
+    },
+    {
+      name: 'metered: you have read X articles',
+      html: "<p>You've read 5 articles this month</p>",
+      expected: 'metered',
+    },
+    {
+      name: 'metered: metered paywall',
+      html: '<div class="metered-paywall">Content locked</div>',
+      expected: 'metered',
+    },
+
+    // hard
+    {
+      name: 'hard: subscribe to continue',
+      html: '<p>Subscribe to continue reading</p>',
+      expected: 'hard',
+    },
+    {
+      name: 'hard: subscription required',
+      html: '<div>Subscription required</div>',
+      expected: 'hard',
+    },
+    { name: 'hard: paywall', html: '<div class="paywall">Premium content</div>', expected: 'hard' },
+    { name: 'hard: premium content', html: '<p>This is premium content</p>', expected: 'hard' },
+    { name: 'hard: subscriber only', html: '<p>Subscriber only article</p>', expected: 'hard' },
+    { name: 'hard: member exclusive', html: '<p>Member exclusive content</p>', expected: 'hard' },
+    {
+      name: 'hard: unlock this article',
+      html: '<button>Unlock this article</button>',
+      expected: 'hard',
+    },
+
+    // lead-gen
+    {
+      name: 'lead-gen: enter email',
+      html: '<p>Enter your email to continue</p>',
+      expected: 'lead-gen',
+    },
+    {
+      name: 'lead-gen: email address to read',
+      html: '<input placeholder="Email address to read">',
+      expected: 'lead-gen',
+    },
+    {
+      name: 'lead-gen: sign up to read',
+      html: '<p>Sign up to read this article</p>',
+      expected: 'lead-gen',
+    },
+    {
+      name: 'lead-gen: create account to read',
+      html: '<p>Create an account to read</p>',
+      expected: 'lead-gen',
+    },
+    {
+      name: 'lead-gen: register to continue',
+      html: '<p>Register to continue reading</p>',
+      expected: 'lead-gen',
+    },
+
+    // none
+    {
+      name: 'none: normal content',
+      html: '<html><body><h1>Article</h1><p>Normal content here</p></body></html>',
+      expected: 'none',
+    },
+    { name: 'none: empty', html: '', expected: 'none' },
+  ];
+
+  for (const tc of CASES) {
+    it(`detects ${tc.name}`, () => {
+      assert.equal(detectPaywallType(tc.html), tc.expected, `Failed for: ${tc.name}`);
+    });
+  }
+});
+
+// ─── Infinite Scroll Detection ────────────────────────────────────────────────
+
+describe('detectInfiniteScroll', () => {
+  const CASES = [
+    {
+      name: 'intersection observer',
+      html: '<script>new IntersectionObserver(...)</script>',
+      expected: true,
+    },
+    {
+      name: 'data-infinite-scroll',
+      html: '<div data-infinite-scroll="true">Content</div>',
+      expected: true,
+    },
+    {
+      name: 'infinite scroll class',
+      html: '<div class="infinite-scroll">Items</div>',
+      expected: true,
+    },
+    { name: 'load more', html: '<button>Load more</button>', expected: true },
+    { name: 'endless scroll', html: '<div class="endless-scroll">Feed</div>', expected: true },
+    {
+      name: 'virtual scroller react-window',
+      html: '<script>import { FixedSizeList } from "react-window"</script>',
+      expected: true,
+    },
+    {
+      name: 'virtual scroller react-virtualized',
+      html: '<script>import { List } from "react-virtualized"</script>',
+      expected: true,
+    },
+    {
+      name: 'virtual scroller vue',
+      html: '<script>import VueVirtualScroller from "vue-virtual-scroller"</script>',
+      expected: true,
+    },
+    {
+      name: 'normal page',
+      html: '<html><body><p>Normal article content</p></body></html>',
+      expected: false,
+    },
+    { name: 'empty', html: '', expected: false },
+  ];
+
+  for (const tc of CASES) {
+    it(`detects ${tc.name}`, () => {
+      assert.equal(detectInfiniteScroll(tc.html), tc.expected, `Failed for: ${tc.name}`);
+    });
+  }
+});
+
+// ─── Web Component Detection ──────────────────────────────────────────────────
+
+describe('detectWebComponents', () => {
+  const CASES = [
+    {
+      name: 'customElements.define',
+      html: '<script>customElements.define("my-el", MyEl)</script>',
+      expected: true,
+    },
+    {
+      name: 'shadowRoot',
+      html: '<script>element.attachShadow({mode: "open"})</script>',
+      expected: true,
+    },
+    {
+      name: 'attachShadow',
+      html: '<script>this.attachShadow({mode: "open"})</script>',
+      expected: true,
+    },
+    {
+      name: 'lit- prefix',
+      html: '<script>import { LitElement } from "lit-element"</script>',
+      expected: true,
+    },
+    {
+      name: 'stencil- prefix',
+      html: '<script>import { Component } from "@stencil/core"</script>',
+      expected: true,
+    },
+    {
+      name: 'hybrids- prefix',
+      html: '<script>import { define } from "hybrids"</script>',
+      expected: true,
+    },
+    {
+      name: 'polymer- prefix',
+      html: '<script>import { PolymerElement } from "@polymer/polymer"</script>',
+      expected: true,
+    },
+    { name: 'custom element tag', html: '<my-custom-element></my-custom-element>', expected: true },
+    { name: 'another custom tag', html: '<foo-bar>Content</foo-bar>', expected: true },
+    {
+      name: 'normal page',
+      html: '<html><body><p>Normal article content</p></body></html>',
+      expected: false,
+    },
+    { name: 'empty', html: '', expected: false },
+  ];
+
+  for (const tc of CASES) {
+    it(`detects ${tc.name}`, () => {
+      assert.equal(detectWebComponents(tc.html), tc.expected, `Failed for: ${tc.name}`);
+    });
+  }
+});
+
+// ─── Content Scoring ──────────────────────────────────────────────────────────
 
 describe('scoreContent', () => {
   it('scores article-like HTML high', () => {
@@ -114,7 +314,7 @@ describe('scoreContent', () => {
   });
 });
 
-// ─── Content Quality Assessment ─────────────────────────────────────────────
+// ─── Content Quality Assessment ──────────────────────────────────────────────
 
 describe('assessContentQuality', () => {
   it('passes quality gate for real article content', () => {
@@ -164,9 +364,145 @@ describe('assessContentQuality', () => {
     const result = assessContentQuality(html);
     assert.ok(result.likelyBroken);
   });
+
+  // ─── New enhanced fields ───────────────────────────────────────────────────
+
+  it('detects metered paywall in assessment', () => {
+    const html =
+      '<!DOCTYPE html><html><body><p>You have 3 articles remaining this month</p><p>Article content here with enough text to pass the quality score threshold.</p></body></html>';
+    const result = assessContentQuality(html);
+    assert.equal(result.paywallType, 'metered');
+  });
+
+  it('detects hard paywall in assessment', () => {
+    const html =
+      '<!DOCTYPE html><html><body><p>Subscribe to continue reading</p><p>Article content here with enough text to pass the quality score threshold.</p></body></html>';
+    const result = assessContentQuality(html);
+    assert.equal(result.paywallType, 'hard');
+  });
+
+  it('detects lead-gen paywall in assessment', () => {
+    const html =
+      '<!DOCTYPE html><html><body><p>Enter your email to continue reading</p><p>Article content here with enough text to pass the quality score threshold.</p></body></html>';
+    const result = assessContentQuality(html);
+    assert.equal(result.paywallType, 'lead-gen');
+  });
+
+  it('detects no paywall in normal content', () => {
+    const html =
+      '<!DOCTYPE html><html><body><h1>Article</h1><p>Normal article content with enough text to pass the quality score threshold.</p></body></html>';
+    const result = assessContentQuality(html);
+    assert.equal(result.paywallType, 'none');
+  });
+
+  it('detects infinite scroll in assessment', () => {
+    const html =
+      '<!DOCTYPE html><html><body><div data-infinite-scroll="true"><p>Content that loads more</p></div><p>More article content with enough text to pass the quality score threshold.</p></body></html>';
+    const result = assessContentQuality(html);
+    assert.ok(result.infiniteScroll);
+  });
+
+  it('detects web components in assessment', () => {
+    const html =
+      '<!DOCTYPE html><html><body><my-custom-element></my-custom-element><p>Article content with enough text to pass the quality score threshold.</p></body></html>';
+    const result = assessContentQuality(html);
+    assert.ok(result.webComponents);
+  });
+
+  it('computes table density', () => {
+    const html = `<!DOCTYPE html><html><body>
+      <table><thead><tr><th>A</th><th>B</th></tr></thead><tbody><tr><td>1</td><td>2</td></tr></tbody></table>
+      <p>Article content with enough text to pass the quality score threshold and some more text here.</p>
+    </body></html>`;
+    const result = assessContentQuality(html);
+    assert.ok(result.tableDensity > 0);
+    assert.ok(result.structuralRichness.hasTables);
+  });
+
+  it('computes code density', () => {
+    const html = `<!DOCTYPE html><html><body>
+      <pre><code>function hello() { return "world"; }</code></pre>
+      <p>Article content with enough text to pass the quality score threshold and some more text here.</p>
+    </body></html>`;
+    const result = assessContentQuality(html);
+    assert.ok(result.codeDensity > 0);
+    assert.ok(result.structuralRichness.hasCodeBlocks);
+  });
+
+  it('computes structural richness', () => {
+    const html = `<!DOCTYPE html><html><body>
+      <h1>Main Title</h1>
+      <h2>Section</h2>
+      <h3>Subsection</h3>
+      <table><tr><td>Data</td></tr></table>
+      <pre><code>code</code></pre>
+      <cite>Reference</cite>
+      <p>Article content with enough text to pass the quality score threshold and some more text here.</p>
+    </body></html>`;
+    const result = assessContentQuality(html);
+    assert.ok(result.structuralRichness.hasTables);
+    assert.ok(result.structuralRichness.hasCodeBlocks);
+    assert.ok(result.structuralRichness.hasCitations);
+    assert.equal(result.structuralRichness.headingDepth, 3);
+  });
+
+  it('computes extraction confidence for normal article', () => {
+    const html = `<!DOCTYPE html><html><body>
+      <h1>Article Title</h1>
+      <p>This is a substantial article with multiple paragraphs of real content.
+      Web scraping is a technique used to extract data from websites programmatically.
+      It involves making HTTP requests and parsing the HTML response.
+      Many legitimate use cases exist for web scraping, including research and monitoring.
+      The extracted data helps businesses make informed decisions.
+      Modern web scraping frameworks handle JavaScript rendering, anti-bot measures,
+      and rate limiting automatically. This makes it much easier for developers
+      to collect data from modern web applications without writing boilerplate.</p>
+      <a href="/home">Home</a>
+      <a href="/about">About</a>
+    </body></html>`;
+    const result = assessContentQuality(html);
+    assert.ok(
+      result.extractionConfidence > 0.3,
+      `Expected confidence > 0.3, got ${result.extractionConfidence}`,
+    );
+    assert.ok(result.extractionConfidence <= 1);
+  });
+
+  it('lowers extraction confidence for paywall', () => {
+    const html = `<!DOCTYPE html><html><body>
+      <h1>Article Title</h1>
+      <p>Subscribe to continue reading this premium article.</p>
+      <p>Some content here but paywall blocks it.</p>
+    </body></html>`;
+    const result = assessContentQuality(html);
+    assert.ok(
+      result.extractionConfidence < 0.5,
+      `Expected confidence < 0.5 for paywall, got ${result.extractionConfidence}`,
+    );
+  });
+
+  it('lowers extraction confidence for login wall', () => {
+    const html = '<!DOCTYPE html><html><body><h1>Please sign in to continue</h1></body></html>';
+    const result = assessContentQuality(html);
+    assert.ok(
+      result.extractionConfidence < 0.3,
+      `Expected confidence < 0.3 for login wall, got ${result.extractionConfidence}`,
+    );
+  });
+
+  it('lowers extraction confidence for soft block', () => {
+    const html =
+      '<!DOCTYPE html><html><body><p>Please wait while we are checking your browser...</p></body></html>';
+    const result = assessContentQuality(html);
+    assert.ok(result.softBlockDetected);
+    assert.ok(
+      result.extractionConfidence < 0.3,
+      `Expected confidence < 0.3 for soft block, got ${result.extractionConfidence}`,
+    );
+  });
 });
 
-// ─── CAPTCHA Detection ───────────────────────────────────────────────────────
+// ─── CAPTCHA Detection ────────────────────────────────────────────────────────
 
 describe('detectCaptcha', () => {
   it('detects reCAPTCHA', () => {
@@ -205,7 +541,7 @@ describe('detectCaptcha', () => {
   });
 });
 
-// ─── CAPTCHA Detection via assessContentQuality ─────────────────────────────
+// ─── CAPTCHA Detection via assessContentQuality ──────────────────────────────
 
 describe('assessContentQuality (CAPTCHA)', () => {
   it('detects CAPTCHA in quality assessment', () => {

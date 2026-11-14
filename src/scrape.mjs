@@ -140,6 +140,7 @@ async function main() {
     'session-sweep',
     'session-list',
     'browser-install',
+    'diagnose',
   ]);
   if (ADMIN_SUBCOMMANDS.has(subcommand)) {
     const handlers = {
@@ -148,6 +149,24 @@ async function main() {
       completion: handleCompletion,
       init: handleInit,
       'browser-install': handleBrowserInstall,
+      diagnose: async (cli) => {
+        setVerbosity({ quiet: cli.quiet });
+        const { diagnoseUrl, formatDiagnosis } = await import('./lib/diagnose.mjs');
+        const { redactUrlsInText } = await import('./lib/ssrf.mjs');
+        if (!cli.url) {
+          console.error('pagehaul diagnose requires a URL. Usage: pagehaul diagnose <url>');
+          process.exit(2);
+        }
+        const diagnosis = await diagnoseUrl(cli.url, {
+          tier: cli.tier,
+          proxy: cli.proxy,
+          timeout: cli.timeout,
+          format: cli.format,
+        });
+        // Redact URL in output
+        diagnosis.url = redactUrlsInText(diagnosis.url);
+        console.log(formatDiagnosis(diagnosis, cli.format));
+      },
       'session-sweep': async (cli) => {
         setVerbosity({ quiet: cli.quiet });
         const { sweepSessions } = await import('./lib/session.mjs');

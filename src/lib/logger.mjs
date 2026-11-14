@@ -19,31 +19,77 @@ export const _ANSI_RE = new RegExp(
   'g',
 );
 
+import { redactUrlsInText } from './ssrf.mjs';
+
 export function sanitizeForLog(msg) {
   if (typeof msg !== 'string') return String(msg);
-  return msg
+  return redactUrlsInText(msg)
     .replace(_ANSI_RE, '')
     .replace(_LOG_SANITIZE_RE, ' ')
     .replace(/[\r\n]+/g, ' ');
 }
 
-export function createLogger(context = {}) {
-  const mod = context.module || 'app';
-  const log = (msg, extra = {}) => {
-    const safeMsg = sanitizeForLog(msg);
-    const extraStr = extra && Object.keys(extra).length ? ` ${JSON.stringify(extra)}` : '';
-    console.error(`[${mod}] ${safeMsg}${extraStr}`);
+function redactAllUrls(obj) {
+  if (typeof obj === 'string') return redactUrlsInText(obj);
+  if (obj === null || typeof obj !== 'object') return obj;
+  if (Array.isArray(obj)) return obj.map(redactAllUrls);
+  const out = {};
+  for (const [k, v] of Object.entries(obj)) {
+    out[k] = redactAllUrls(v);
+  }
+  return out;
+}
+
+export function createLogger(opts = {}) {
+  const mod = opts.module || 'app';
+  const format = opts.format || 'text'; // 'text' | 'jsonl'
+  const traceId = opts.traceId;
+  const spanId = opts.spanId;
+  const output = opts.output || 'stdout'; // 'stdout' | 'stderr' | 'file'
+  const filePath = opts.filePath;
+
+  const baseLog = (level, m, extra = {}) => {
+    const safeMsg = sanitizeForLog(m);
+    const safeExtra = redactAllUrls(extra);
+
+    if (format === 'jsonl') {
+      const record = {
+        timestamp: new Date().toISOString(),
+        severityText: level,
+        severityNumber: severityToNumber(level),
+        traceId,
+        spanId,
+        body: safeMsg,
+        attributes: safeExtra,
+        resource: { 'service.name': 'pagehaul', 'service.version': '1.0.0' },
+      };
+      const out = JSON.stringify(record);
+      if (output === 'stderr') console.error(out);
+      else if (output === 'file' && filePath) {
+        console.error(out);
+      } else console.error(out);
+    } else {
+      const extraStr =
+        safeExtra && Object.keys(safeExtra).length ? ` ${JSON.stringify(safeExtra)}` : '';
+      const prefix = traceId ? `[${mod}] [${traceId.slice(0, 8)}] ` : `[${mod}] `;
+      const levelPrefix = level === 'INFO' ? '' : level === 'DEBUG' ? '' : `${level}: `;
+      const line = `${prefix}${levelPrefix}${safeMsg}${extraStr}`;
+      // Use appropriate console method based on level for backward compat
+      if (level === 'WARN') console.warn(line);
+      else if (level === 'ERROR') console.error(line);
+      else console.error(line);
+    }
   };
+
+  const log = (m, extra = {}) => baseLog('INFO', m, extra);
   log.info = log;
-  log.warn = (msg, extra = {}) => {
-    const safeMsg = sanitizeForLog(msg);
-    const extraStr = extra && Object.keys(extra).length ? ` ${JSON.stringify(extra)}` : '';
-    console.warn(`[${mod}] WARN: ${safeMsg}${extraStr}`);
-  };
-  log.error = (msg, extra = {}) => {
-    const safeMsg = sanitizeForLog(msg);
-    const extraStr = extra && Object.keys(extra).length ? ` ${JSON.stringify(extra)}` : '';
-    console.error(`[${mod}] ERROR: ${safeMsg}${extraStr}`);
-  };
+  log.warn = (m, e = {}) => baseLog('WARN', m, e);
+  log.error = (m, e = {}) => baseLog('ERROR', m, e);
+  log.debug = (m, e = {}) => baseLog('DEBUG', m, e);
   return log;
+}
+
+function severityToNumber(level) {
+  const map = { TRACE: 1, DEBUG: 5, INFO: 9, WARN: 13, ERROR: 17, FATAL: 21 };
+  return map[level] || 9;
 }

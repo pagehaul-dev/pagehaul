@@ -76,8 +76,117 @@ import {
   _untrackBrowser,
   getAbortSignal,
   triggerShutdown,
+  _getMemoryState,
+  _getActiveBrowserCount,
+  _getPendingLaunches,
 } from './browser-admission.mjs';
 export { _trackBrowser, _untrackBrowser, getAbortSignal, triggerShutdown };
 
+// Warm pool diagnostics
+import {
+  _getPoolSize,
+  _clearPool,
+  _WARM_POOL_TTL_MS,
+  _WARM_MAX_PAGES,
+  _getWarmPool,
+} from './browser-pool.mjs';
+
+// Circuit breaker diagnostics
+import { _getCircuitBreaker, _resetCircuitBreakers } from './browser-circuit.mjs';
+
 // Batch pool (legacy browser-pool.mjs module, not warm pool)
 export { closeBrowserPool } from './browser-pool.mjs';
+
+/**
+ * Returns read-only diagnosis snapshot for `pagehaul diagnose`.
+ * Schema version: 1
+ */
+export async function getDiagnosisSnapshot() {
+  // Circuit breaker states
+  const chromiumCB = _getCircuitBreaker('chromium') || {
+    state: 'CLOSED',
+    failures: 0,
+    lastTrip: 0,
+    halfOpenProbeInFlight: false,
+  };
+  const firefoxCB = _getCircuitBreaker('firefox') || {
+    state: 'CLOSED',
+    failures: 0,
+    lastTrip: 0,
+    halfOpenProbeInFlight: false,
+  };
+  const cdpCB = _getCircuitBreaker('cdp') || {
+    state: 'CLOSED',
+    failures: 0,
+    lastTrip: 0,
+    halfOpenProbeInFlight: false,
+  };
+
+  // Warm pool entries
+  const poolSize = _getPoolSize();
+  const warmPoolMap = _getWarmPool();
+  const warmPoolEntries = [];
+  for (const [name, entry] of warmPoolMap) {
+    const ageMs = Date.now() - entry.createdAt;
+    const ttlMs = _WARM_POOL_TTL_MS;
+    const remainingMs = Math.max(0, ttlMs - ageMs);
+    let livenessProbe;
+    try {
+      const probeCtx = await entry.browser.newContext();
+      await probeCtx.close();
+      livenessProbe = 'ok';
+    } catch {
+      livenessProbe = 'failed';
+    }
+    warmPoolEntries.push({
+      engineName: name,
+      pageCount: entry.pageCount,
+      ageMs,
+      ttlMs,
+      remainingMs,
+      livenessProbe,
+    });
+  }
+  const warmPool = {
+    entries: warmPoolEntries,
+    livenessProbe: warmPoolEntries.length > 0 ? warmPoolEntries[0].livenessProbe : 'ok',
+    ttlMs: _WARM_POOL_TTL_MS,
+    maxPages: _WARM_MAX_PAGES,
+  };
+
+  // Memory state
+  const canAdmit = (await import('./browser-admission.mjs')).canAdmitBrowser();
+  const rssMb = Math.round(process.memoryUsage().rss / 1024 / 1024);
+  const memState = _getMemoryState();
+
+  return {
+    schemaVersion: 1,
+    circuitBreaker: {
+      chromium: {
+        state: chromiumCB.state.toLowerCase(),
+        failures: chromiumCB.failures,
+        lastFailure: chromiumCB.lastTrip,
+        halfOpenProbeInFlight: chromiumCB.halfOpenProbeInFlight,
+      },
+      firefox: {
+        state: firefoxCB.state.toLowerCase(),
+        failures: firefoxCB.failures,
+        lastFailure: firefoxCB.lastTrip,
+        halfOpenProbeInFlight: firefoxCB.halfOpenProbeInFlight,
+      },
+      cdp: {
+        state: cdpCB.state.toLowerCase(),
+        failures: cdpCB.failures,
+        lastFailure: cdpCB.lastTrip,
+        halfOpenProbeInFlight: cdpCB.halfOpenProbeInFlight,
+      },
+    },
+    warmPool,
+    memory: {
+      canAdmit,
+      rssMb,
+      hysteresis: memState,
+    },
+    timestamp: Date.now(),
+  };
+}

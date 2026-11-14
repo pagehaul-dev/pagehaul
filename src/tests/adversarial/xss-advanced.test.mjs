@@ -129,7 +129,17 @@ describe('SEC-200 to SEC-205: XSS/Injection advanced', () => {
     assert.ok(result.includes('<main'), '<main> is structural and must survive');
     // vectors gone
     assert.ok(!/<base/i.test(result), '<base> must be removed');
-    assert.ok(!/style=/i.test(result), 'style= must be removed');
+    // SEC-202b originally asserted ALL style= removed. Task 6 (Pass 4 semantic cleanup)
+    // then allowed `style` through Pass 1 so hidden-content detection (display:none /
+    // visibility:hidden) could run in Pass 4; the dangerous CSS vectors are now stripped
+    // by value — expression(), url(javascript:), url(data:) — in Pass 1b, and this arm
+    // pins the surviving benign case (color:red) instead of blanket removal.
+    assert.ok(!/expression\s*\(/i.test(result), 'CSS expression() must be removed');
+    assert.ok(
+      !/url\s*\(\s*['"]?\s*javascript:/i.test(result),
+      'CSS javascript: URI must be removed',
+    );
+    assert.ok(!/url\s*\(\s*['"]?\s*data:/i.test(result), 'CSS data: URI must be removed');
     assert.ok(!/ping=/i.test(result), 'ping= must be removed');
     assert.ok(!/<marquee/i.test(result), '<marquee> must be unwrapped');
   });

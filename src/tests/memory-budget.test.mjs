@@ -91,7 +91,7 @@ describe('Memory Budget: RSS ceiling under concurrent load (Task 5)', () => {
 
   it('mixed HTTP + browser tier simulation respects memory gate', async () => {
     // This tests the memory gate logic in autoEscalate
-    const { autoEscalate } = await import('../lib/engine.mjs');
+    const { autoEscalate } = await import('../lib/tier-decision.mjs');
 
     // With mock server, should complete without OOM
     const rssStart = getRSS();

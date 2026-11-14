@@ -5,7 +5,7 @@
 // Defaults: maxDepth=2, maxPages=50, delay=1000ms
 
 import { validateUrl, redactUrl, redactUrlsInText } from './ssrf.mjs';
-import { autoEscalate, resolveTier, validateTierHint } from './engine.mjs';
+import { autoEscalate, resolveTier, validateTierHint } from './tier-decision.mjs';
 import { getStrategy } from './strategy-advisor.mjs';
 import { canAdmitBrowser } from './browser-admission.mjs';
 import { detectWaf } from './waf.mjs';

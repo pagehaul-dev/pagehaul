@@ -10,7 +10,7 @@ export {
   validatePath,
   clearDnsCache,
 } from './ssrf.mjs';
-export { autoEscalate, getRetryCount } from './engine.mjs';
+export { autoEscalate, getRetryCount } from './tier-decision.mjs';
 export { fetchAndExtract, extractStructured, parseExtractSpec } from './extract.mjs';
 export { crawl, normalizeCrawlParams } from './crawl.mjs';
 export { fetchSitemap } from './robots.mjs';

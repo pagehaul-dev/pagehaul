@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { detectCaptcha } from '../lib/captcha.mjs';
-import { assessFinalOutput } from '../lib/engine.mjs';
+import { assessFinalOutput } from '../lib/tier-decision.mjs';
 import { formatOutput } from '../lib/format.mjs';
 
 const FIXTURES = join(import.meta.dirname, 'fixtures');

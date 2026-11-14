@@ -3,7 +3,7 @@
 // "--tier=balanced"; browser-tier says "already on browser tier".
 // why: static suggestions told balanced-tier users to "try --tier=balanced"
 // (M1, dailymotion row, v4 campaign). Two throw sites: scrapeUrl outcome
-// gate (scrape.mjs) and autoEscalate CAPTCHA branch (engine.mjs).
+// gate (scrape.mjs) and autoEscalate CAPTCHA branch (tier-decision.mjs).
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
@@ -61,7 +61,7 @@ describe('tier-aware refusal suggestions: HTTP tiers (M1)', () => {
 });
 
 // Browser-tier contract: verify the override text at the PagehaulError constructor
-// level (the autoEscalate CAPTCHA branch — engine.mjs). Chromium crashes in the
+// level (the autoEscalate CAPTCHA branch — tier-decision.mjs). Chromium crashes in the
 // test environment, so we exercise the constructor contract directly:
 // construct PagehaulError with the override suggestion and verify fullMessage.
 import { PagehaulError, CONTENT_BLOCKED, CONTENT_TOO_SHORT } from '../lib/errors.mjs';

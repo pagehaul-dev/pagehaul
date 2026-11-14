@@ -5,12 +5,17 @@ import { formatOutput } from '../lib/format.mjs';
 
 // Minimal HTML that triggers the degraded fallback (large page + empty readability output)
 // We construct a 600KB+ page with only control/ANSI characters in body text
+// Padding is placed in <script> tags which are stripped by cleanHtmlFrom$, simulating
+// real pages where size comes from scripts/styles/ads that get removed.
 function buildDegradedHtml(bodyText) {
   const head = '<html><head><title>Test</title></head><body>';
   const tail = '</body></html>';
-  // Pad to > 500KB to trigger H3 guard
-  const padding = 'x'.repeat(510_000 - head.length - tail.length - bodyText.length);
-  return head + bodyText + padding + tail;
+  // Pad to > 500KB to trigger H3 guard - use script tags that get stripped
+  const scriptPadding =
+    '<script>' +
+    'x'.repeat(510_000 - head.length - tail.length - bodyText.length - 16) +
+    '</script>';
+  return head + bodyText + scriptPadding + tail;
 }
 
 describe('degraded fallback strips control chars and ANSI', () => {

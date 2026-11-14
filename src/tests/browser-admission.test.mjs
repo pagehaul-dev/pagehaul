@@ -345,7 +345,7 @@ describe(
 // ─── FL-15: Family loop — all production callers reflect tracked census ────────
 // Enumerate census-free production callers via:
 // rg -n 'canAdmitBrowser\??\.?\(\)' src/lib/
-// Sites: browser-runner.mjs:113, :123; crawl.mjs:607; engine.mjs:116 (optional call),
+// Sites: browser-runner.mjs:113, :123; crawl.mjs:607; tier-decision.mjs:116 (optional call),
 // :148, :422; strategy-advisor.mjs:70 (consumer of :116 lambda, same site)
 
 describe(
@@ -425,7 +425,7 @@ describe(
     });
 
     it('engine admission check reflects tracked browser (optional call)', () => {
-      // This tests the canAdmitBrowser?.() lambda from engine.mjs:116
+      // This tests the canAdmitBrowser?.() lambda from tier-decision.mjs:116
       // Since we call canAdmitBrowser directly, it's the same function.
       const totalMB = 500;
       const b = { id: 'test-engine-opt' };
@@ -448,7 +448,7 @@ describe(
     });
 
     it('strategy-advisor lambda consumer reflects tracked browser', () => {
-      // This tests the consumer of the engine.mjs:116 lambda
+      // This tests the consumer of the tier-decision.mjs:116 lambda
       // strategy-advisor.mjs:70 calls opts.canAdmitBrowser?.() which is the
       // same canAdmitBrowser function
       const totalMB = 500;

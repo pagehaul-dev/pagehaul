@@ -19,8 +19,6 @@ pkg install nodejs -y
 npm install -g pagehaul
 ```
 
-> **Pre-release:** the first npm release is pending — if that install 404s, install from source: `git clone <repository-url> pagehaul && cd pagehaul/src && npm install && npm link`
-
 On Termux, use `pkg install nodejs -y` first if you haven't already.
 
 ## Step 3: Your first scrape

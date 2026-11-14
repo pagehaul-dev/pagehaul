@@ -38,6 +38,7 @@ const SUBCOMMANDS = new Set([
   'session-list',
   'browser-install',
   'watch',
+  'diagnose',
 ]);
 
 // why: every valid --flag the CLI accepts — unknown flags silently fail (e.g. typo --tiem=ultralight)

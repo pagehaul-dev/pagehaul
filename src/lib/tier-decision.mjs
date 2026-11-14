@@ -1,9 +1,24 @@
 // SPDX-License-Identifier: MIT
-// ─── SHARED TIER ENGINE ─────────────────────────────────────────────────────
-// why: scrape.mjs and serve.mjs both need TIER_ORDER, TIER_FETCH, and the
-// auto-escalation loop. Extracting here avoids duplicating ~60 lines.
+// ─── Tier Decision Engine ──────────────────────────────────────────────────────
+// Shared tier engine: TIER_ORDER resolution, the auto-escalation loop, the
+// outcome gate, and tier-hint validation. Imported by scrape.mjs, crawl.mjs,
+// cli-handlers.mjs, serve-handlers.mjs, mcp.mjs, and index.mjs.
 
-import { fetchUltraLight, fetchLight } from './fetch.mjs';
+import {
+  TIER_ORDER,
+  VISIBLE_CONTENT_THRESHOLD,
+  TOO_SHORT_THRESHOLD,
+  SMALL_VALID_MIN_CHARS,
+  SMALL_VALID_MAX_CHARS,
+  SMALL_VALID_MIN_SCORE,
+  STRUCTURAL_POOR_LENGTH,
+  STRUCTURAL_LONG_LINE,
+  PARAGRAPH_MIN_CHARS,
+  COOKIE_RETRY_TIMEOUT_MS,
+  CF_RETRY_DELAY_MS,
+  MAX_TIER_HINT_ENTRIES,
+} from './constants.mjs';
+
 import { assessContentQuality, detectSoftBlock } from './quality.mjs';
 import { detectCaptcha } from './captcha.mjs';
 import { detectWaf } from './waf.mjs';
@@ -16,36 +31,30 @@ import {
   TIER_EXCEEDED,
   ROBOTS_BLOCKED,
 } from './errors.mjs';
-import {
-  TIER_ORDER,
-  VISIBLE_CONTENT_THRESHOLD,
-  TOO_SHORT_THRESHOLD,
-  SMALL_VALID_MIN_CHARS,
-  SMALL_VALID_MAX_CHARS,
-  SMALL_VALID_MIN_SCORE,
-  STRUCTURAL_POOR_LENGTH,
-  STRUCTURAL_LONG_LINE,
-  PARAGRAPH_MIN_CHARS,
-  COOKIE_RETRY_TIMEOUT_MS,
-  DNS_FAIL_TTL_MS,
-  MAX_TIER_HINT_ENTRIES,
-} from './constants.mjs';
 import { getStrategy, recordScrapeResult, recordFetchOutcome } from './strategy-advisor.mjs';
 import { checkRobotsAndAiTxt } from './robots.mjs';
 
 // Module-level regex constants — hoisted to avoid per-call compilation in hot path
-// why: these were compiled inside rule functions on every assessFinalOutput call
-const PARAGRAPH_MIN_CHARS_REGEX = PARAGRAPH_MIN_CHARS - 1; // regex uses {n,} which is n+1 chars
+const PARAGRAPH_MIN_CHARS_REGEX = PARAGRAPH_MIN_CHARS - 1;
 const _P_TAG_REGEX = new RegExp(`<p[^>]*>\\s*[^<\\s][^<]{${PARAGRAPH_MIN_CHARS_REGEX},}</p>`, 'i');
 const _HTML_TAG_REGEX = new RegExp(
   `<[^>]*>\\s*[^<\\s][^<]{${PARAGRAPH_MIN_CHARS_REGEX},}</[a-z]`,
   'i',
 );
 
-// ponytail: lazy-import browser.mjs — avoids loading patchright-core on HTTP tiers
+// Lazy-import browser.mjs — avoids loading patchright-core on HTTP tiers
 let _browserMod = null;
 async function _loadBrowser() {
   return _browserMod || (_browserMod = await import('./browser.mjs'));
+}
+
+/**
+ * Check if browser tier should be skipped due to memory pressure.
+ * @returns {boolean} true if browser tier should be skipped
+ */
+async function _shouldSkipBrowserTier() {
+  const browserMod = await _loadBrowser();
+  return !browserMod.canAdmitBrowser();
 }
 
 // F15/F6/F30: visible-text extraction — strip <script>/<style> + tags for
@@ -58,42 +67,6 @@ function _visibleText(html) {
     .replace(/<[^>]*>/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-/**
- * Check if browser tier should be skipped due to memory pressure.
- * @returns {boolean} true if browser tier should be skipped
- */
-async function _shouldSkipBrowserTier() {
-  const browserMod = await _loadBrowser();
-  return !browserMod.canAdmitBrowser();
-}
-
-/**
- * Handle WAF detection and SPA detection tier jumping.
- * @returns {Promise<{shouldJump: boolean, jumpIdx?: number}>}
- */
-async function _handleWafAndSpa(tier, idx, quality, html, tiers, log) {
-  // WAF detection — skip to browser tier
-  const waf = detectWaf(html);
-  if (waf?.detected) {
-    log(`[auto] WAF detected: ${waf.vendor} — skipping to browser tier`);
-    const nextBrowserIdx = tiers.findIndex((t) => t === 'balanced');
-    if (nextBrowserIdx > idx) {
-      return { shouldJump: true, jumpIdx: nextBrowserIdx - 1 };
-    }
-  }
-
-  // SPA detection — skip to browser tier
-  if (quality.likelySPA) {
-    const nextBrowserIdx = tiers.findIndex((t) => t === 'balanced');
-    if (nextBrowserIdx > idx) {
-      log(`[auto] ${tier} SPA detected, skipping to browser tier...`);
-      return { shouldJump: true, jumpIdx: nextBrowserIdx - 1 };
-    }
-  }
-
-  return { shouldJump: false };
 }
 
 /**
@@ -139,6 +112,33 @@ async function _recordSuccess(url, tier, elapsed, tenantId, profile, log) {
 }
 
 /**
+ * Handle WAF detection and SPA detection tier jumping.
+ * @returns {Promise<{shouldJump: boolean, jumpIdx?: number}>}
+ */
+async function _handleWafAndSpa(tier, idx, quality, html, tiers, log) {
+  // WAF detection — skip to browser tier
+  const waf = detectWaf(html);
+  if (waf?.detected) {
+    log(`[auto] WAF detected: ${waf.vendor} — skipping to browser tier`);
+    const nextBrowserIdx = tiers.findIndex((t) => t === 'balanced');
+    if (nextBrowserIdx > idx) {
+      return { shouldJump: true, jumpIdx: nextBrowserIdx - 1 };
+    }
+  }
+
+  // SPA detection — skip to browser tier
+  if (quality.likelySPA) {
+    const nextBrowserIdx = tiers.findIndex((t) => t === 'balanced');
+    if (nextBrowserIdx > idx) {
+      log(`[auto] ${tier} SPA detected, skipping to browser tier...`);
+      return { shouldJump: true, jumpIdx: nextBrowserIdx - 1 };
+    }
+  }
+
+  return { shouldJump: false };
+}
+
+/**
  * Handle tier failure: record fetch outcome and check for tier-jump signals.
  * @returns {Promise<{shouldJump: boolean, jumpIdx?: number}>}
  */
@@ -167,8 +167,14 @@ async function _handleTierFailure(url, tier, idx, err, elapsed, tiers, fetchOpts
 }
 
 export const TIER_FETCH = {
-  ultralight: fetchUltraLight,
-  light: fetchLight,
+  ultralight: async (url, opts) => {
+    const { fetchUltraLight } = await import('./fetch.mjs');
+    return fetchUltraLight(url, opts);
+  },
+  light: async (url, opts) => {
+    const { fetchLight } = await import('./fetch.mjs');
+    return fetchLight(url, opts);
+  },
   balanced: async (url, opts) => {
     const { launchBrowser } = await _loadBrowser();
     return launchBrowser(url, { tier: 'balanced', ...opts });
@@ -356,7 +362,7 @@ async function _processTierResult(
     ) {
       log(`[auto] CF challenge on ${tier}, retrying in 5s...`);
       cfRetriedRef.current = true;
-      await new Promise((r) => setTimeout(r, 5000));
+      await new Promise((r) => setTimeout(r, CF_RETRY_DELAY_MS));
       try {
         // fetchOpts, not options — the CF retry is a real fetch, so it must
         // carry the advisor's learned TLS profile like every other path.
@@ -570,38 +576,8 @@ export async function autoEscalate(
   return _walkTiers(tiers, startIdx, url, fetchOpts, log, maxTierIdx, tenantId);
 }
 
-// ─── Speculative Tier Racing Implementation ──────────────────────────────────
-/**
- * Resolve maxTierIdx from a tier hint map for a given URL.
- * Uses exact hostname match — 'example.com' does NOT match 'blog.example.com'.
- * Supports '*' as default fallback.
- * @param {string} url - URL to resolve tier for
- * @param {Record<string, string>} [tierHint={}] - domain → tier name mapping
- * @returns {number} maxTierIdx (0-3), default 3 (allow all tiers)
- */
-export function resolveTier(url, tierHint = {}) {
-  try {
-    const hostname = new URL(url).hostname;
-    // SEC: suffix check returns tierHint[matchKey] (the VALUE), not matchKey (the KEY).
-    // Without this, `blog.example.com` with `{ 'example.com': 'balanced' }` would
-    // resolve to 'example.com' (unknown tier name) instead of 'balanced'.
-    const matchKey = Object.keys(tierHint).find((k) => hostname.endsWith('.' + k));
-    const tierName = tierHint[hostname] ?? (matchKey ? tierHint[matchKey] : null) ?? tierHint['*'];
-    if (tierName) {
-      const idx = TIER_ORDER.indexOf(tierName);
-      // ponytail: fail-conservative — unknown tier name defaults to cheapest (0), not heaviest (3).
-      // Prevents accidentally running heavy tier due to a typo in tierHint config.
-      if (idx < 0) return 0;
-      return idx;
-    }
-  } catch {
-    /* invalid URL — allow all tiers */
-  }
-  return 3;
-}
-
 // ─── Outcome Gate ────────────────────────────────────────────────────────────
-// why: campaign failure mode — engine.mjs:121 scores pre-conversion HTML; a 6KB
+// why: campaign failure mode — tier-decision.mjs:121 scores pre-conversion HTML; a 6KB
 // Cloudflare challenge scores 94-100 while the user gets 20 chars of markdown + exit 0.
 // This gate runs AFTER formatOutput on the CONVERTED output, so challenge pages
 // that survive conversion are caught. Structural corroboration prevents false-positives
@@ -861,4 +837,33 @@ export function assessFinalOutput(output, opts = {}) {
   if (noProseResult) return noProseResult;
 
   return { ok: true, reason: null };
+}
+
+/**
+ * Resolve maxTierIdx from a tier hint map for a given URL.
+ * Uses exact hostname match — 'example.com' does NOT match 'blog.example.com'.
+ * Supports '*' as default fallback.
+ * @param {string} url - URL to resolve tier for
+ * @param {Record<string, string>} [tierHint={}] - domain → tier name mapping
+ * @returns {number} maxTierIdx (0-3), default 3 (allow all tiers)
+ */
+export function resolveTier(url, tierHint = {}) {
+  try {
+    const hostname = new URL(url).hostname;
+    // SEC: suffix check returns tierHint[matchKey] (the VALUE), not matchKey (the KEY).
+    // Without this, `blog.example.com` with `{ 'example.com': 'balanced' }` would
+    // resolve to 'example.com' (unknown tier name) instead of 'balanced'.
+    const matchKey = Object.keys(tierHint).find((k) => hostname.endsWith('.' + k));
+    const tierName = tierHint[hostname] ?? (matchKey ? tierHint[matchKey] : null) ?? tierHint['*'];
+    if (tierName) {
+      const idx = TIER_ORDER.indexOf(tierName);
+      // ponytail: fail-conservative — unknown tier name defaults to cheapest (0), not heaviest (3).
+      // Prevents accidentally running heavy tier due to a typo in tierHint config.
+      if (idx < 0) return 0;
+      return idx;
+    }
+  } catch {
+    /* invalid URL — allow all tiers */
+  }
+  return 3;
 }

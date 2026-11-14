@@ -5,7 +5,7 @@
 // Max 37 keys (ScrapeGraphAI-100k constraint), max depth 5.
 // Format: --extract 'title=h1|text,price=.price|text'
 
-import { getCheerio, getDomPurify } from './lazy-deps.mjs';
+import { getCheerio } from './lazy-deps.mjs';
 import { sanitizeHtml$, ALLOWED_TAGS, ALLOWED_ATTR } from './sanitize-html.mjs';
 import { PagehaulError, EXTRACTION_FAILED, CONTENT_BLOCKED } from './errors.mjs';
 import { detectWaf } from './waf.mjs';
@@ -15,35 +15,47 @@ import { getCached, setCache } from './cache.mjs';
 const MAX_FIELDS = 37;
 
 // ponytail: shared XSS sanitization — used by extractStructured.
-// Cheerio is primary sanitizer (strips dangerous tags, on* handlers, javascript: URIs).
-// DOMPurify is defense-in-depth for mXSS and DOM clobbering — but happy-dom backend
-// strips outermost <div> wrappers and fails to strip <script>, so we guard against
-// corruption: if DOMPurify output is shorter (structure lost), fall back to cheerio.
+// Routes through sanitize-html.mjs:sanitizeHtml$ — the single load-bearing XSS control.
+// DOMPurify was removed (2026-11-11) — it provided defense-in-depth for mXSS/DOM
+// clobbering but happy-dom backend stripped wrappers and failed to strip <script>.
+// The fallback logic was masking that cheerio alone handles all vectors (proven by
+// sanitize-family.test.mjs looping both entry points).
 function _sanitizeFragment(raw) {
-  // Shared sanitizer: attribute strip, scheme-check, noopener, tag unwrap.
-  // Why allowDataUri:true — extract's job is content capture; stripping data: URIs
+  // Shared sanitizer: attribute strip, scheme-check, noopener, tag unwrap,
+  // nav/ad/cookie-consent removal via removeSelector.
+  // allowDataUri:true — extract's job is content capture; stripping data: URIs
   // silently deletes inline images, base64 QR codes, and inline SVG from every page.
   const $ = getCheerio().load(raw);
-  $('script, style, noscript, iframe, object, embed, meta').remove();
+  // Strip dangerous tags outright before shared sanitization (stricter than unwrap)
+  // These are NOT in ALLOWED_TAGS and would unwrap if reached by the shared loop,
+  // but removing them here is stricter: a <script>'s text content is never meaningful
+  // scraped output, and <link> carries a navigation primitive (href).
+  const _MATHML_SVG_ELEMENTS =
+    'math, maction, maligngroup, malignmark, menclose, merror, mfenced, mfrac, mglyph, mi, mlabeledtr, mmultiscripts, mn, mo, mover, mpadded, mphantom, mroot, mrow, ms, mspace, msqrt, mstyle, msub, msup, msubsup, mtable, mtd, mtext, mtr, munder, munderover, none, semantics, annotation, annotation-xml, svg, circle, clipPath, defs, desc, ellipse, feBlend, feColorMatrix, feComponentTransfer, feComposite, feConvolveMatrix, feDiffuseLighting, feDistantLighting, feDropShadow, feFlood, feFuncA, feFuncB, feFuncG, feFuncR, feGaussianBlur, feImage, feMerge, feMergeNode, feMorphology, feOffset, fePointLight, feSpecularLighting, feSpotLight, feTile, feTurbulence, foreignObject, g, glyph, image, line, linearGradient, marker, mask, metadata, path, pattern, polygon, polyline, radialGradient, rect, stop, switch, text, textPath, tref, tspan, use, textarea, xmp, plaintext';
   $(
-    'math, mtext, mtable, mglyph, ms, mi, mo, mn, semantics, annotation, ' +
-      'menclose, munder, mover, munderover, msup, msub, msubsup, ' +
-      'svg, foreignObject, textarea, xmp, plaintext',
+    'script, style, noscript, iframe, object, embed, meta, ' +
+      'form, input, select, option, button, label, fieldset, legend, link, template,' +
+      _MATHML_SVG_ELEMENTS,
   ).remove();
-  $('form, input, select, option, button, label, fieldset, legend').remove();
-  const cheerioOut = $('body').html() || $.html();
-  const $frag = getCheerio().load(cheerioOut);
-  sanitizeHtml$($frag, undefined, { allowDataUri: true });
-  const sanitized = $frag('body').html() || $frag.html();
-  // DOMPurify defense-in-depth: mXSS, DOM clobbering — guarded against happy-dom
-  // corruption (strips outermost <div> wrapper). If output is shorter, DOMPurify
-  // removed structure it shouldn't have → fall back to cheerio output.
-  const dpCleaned = getDomPurify().sanitize(sanitized, {
-    ALLOWED_TAGS: [...ALLOWED_TAGS],
-    ALLOWED_ATTR: [...ALLOWED_ATTR],
-    ALLOW_DATA_ATTR: false,
+  // Strip HTML comments (can leak internal structure or carry conditional IE payloads)
+  // Check both element children AND root contents (for IE conditional comments at root level)
+  $('*')
+    .contents()
+    .filter((_, node) => node.type === 'comment')
+    .remove();
+  $('root')
+    .contents()
+    .filter((_, node) => node.type === 'comment')
+    .remove();
+  // Shared enforcement: attribute strip, scheme-check, noopener, tag unwrap,
+  // nav/ad/cookie-consent removal.
+  sanitizeHtml$($, undefined, {
+    allowDataUri: true,
+    removeSelector:
+      'nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement, ' +
+      '.cookie-consent, .popup, .modal, #cookie-notice, [role="navigation"]',
   });
-  return dpCleaned.length >= sanitized.length ? dpCleaned : sanitized;
+  return $('body').html() || $.html();
 }
 
 // ─── Adaptive Element Relocation ────────────────────────────────────────────
@@ -152,6 +164,10 @@ const EXTRACTOR_PRESETS = {
     'title=h1|text,price=:is(.price,.product-price)|text,image=img.product-image|src,description=.product-description|html',
   metadata:
     'title=meta[property="og:title"]|attr:content,description=meta[property="og:description"]|attr:content,image=meta[property="og:image"]|attr:content',
+  // Task 7: new presets for table, code, citation extraction
+  table: 'tables=table|html', // extracts all tables as HTML; formatOutput handles CSV
+  code: 'code=:is(pre,code)|text', // extracts <pre> and <code> blocks as plain text
+  citation: 'title=h1|text,content=article|html,links=a[href]|attr:href', // citation-style fields matching formatCitation
 };
 
 /**
