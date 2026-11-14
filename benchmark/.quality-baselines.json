@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "seeded": true,
+  "sentinel": true,
+  "archetypes": {
+    "documentation": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
+    "blog-personal": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
+    "ecommerce-product": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
+    "forum-thread": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
+    "spa-js-heavy": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
+    "tables-complex": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
+    "code-github": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
+    "academic-paper": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
+    "edge-cases": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
+    "video-media": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 }
+  },
+  "overall": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 }
+}
