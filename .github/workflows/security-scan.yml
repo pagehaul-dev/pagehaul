@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT
+# Lightweight security scan: detect-private only, runs on every feature-branch push.
+# ci.yml keeps the heavy secret-scan (gitleaks + commit-message scan) on main+PR only,
+# so feature pushes stay fast while still being scanned for private content.
+#
+# The scanner code is fetched from the base ref (default branch) so a fork PR cannot
+# neuter it by editing scripts/detect-private.mjs. Default mode (`git ls-files`) is
+# used instead of --staged because a CI checkout leaves nothing staged.
+name: security-scan
+
+on:
+  push:
+    branches: ["feat/*", "fix/*", "refactor/*", "docs/*", "chore/*", "perf/*", "test/*", "ci/*"]
+
+permissions:
+  contents: read
+
+jobs:
+  detect-private:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+        with:
+          fetch-depth: 0
+      - name: Run detect-private from base ref (fork-PR tamper resistant)
+        env:
+          # github.base_ref is only set for pull_request events; on push it is empty,
+          # so we fall back to the repository default branch.
+          BASE_REF: ${{ github.base_ref || github.event.repository.default_branch }}
+        run: |
+          git show "origin/${BASE_REF}:scripts/detect-private.mjs" > /tmp/dp.mjs
+          node /tmp/dp.mjs
