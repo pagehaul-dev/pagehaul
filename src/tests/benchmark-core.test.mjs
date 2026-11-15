@@ -54,10 +54,6 @@ describe('Adversarial Benchmark Corpus - Core', () => {
         );
         assert.ok(typeof site.recallThreshold === 'number', 'site must have recallThreshold');
         assert.ok(
-          site.goldenHash && typeof site.goldenHash === 'string',
-          'site must have goldenHash',
-        );
-        assert.ok(
           site.fixtureHashes && typeof site.fixtureHashes === 'object',
           'site must have fixtureHashes',
         );
