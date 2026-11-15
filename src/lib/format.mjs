@@ -812,7 +812,10 @@ export async function formatOutput(
     // property of the envelope's length. Nothing is lost: formatJson already rescues empty
     // extraction internally (`flatText` falls back to `$('body').text()`).
     if (_isMachineFormat) return stripped;
-    const degraded = $('body').text().replace(/\s+/g, ' ').trim().slice(0, 5000);
+    // why: cheerio's .text() includes <script>/<style> bodies, so this arm shipped up to 5000 chars
+    // of minified JS (and any inline JSON blob) as "content". Reuse the sanitizer the html format runs.
+    const degradedBody = getCheerio().load(cleanHtmlFrom$({ html }))('body').text();
+    const degraded = degradedBody.replace(/\s+/g, ' ').trim().slice(0, 5000);
     const degradedOut = _stripControlChars(_stripAnsi(degraded)); // degraded path: raw body needs both (ANSI first)
     if (!degradedOut) return stripped; // empty degradation → keep the marker-bearing output
     return _sizeGateFired ? degradedOut + _TRUNCATION_MARKER : degradedOut;

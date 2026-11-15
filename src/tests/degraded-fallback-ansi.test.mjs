@@ -110,8 +110,7 @@ describe('degraded fallback strips control chars and ANSI', () => {
   // 57-char marker was appended, making `bodyTextLen < 50` impossible on exactly the >500K pages
   // the guard exists for. Asserting only `includes(marker)` would have passed with AND without the
   // fix — the normal path appends the same marker — so the pin asserts something only the degraded
-  // arm produces. Measured 2026-11-15: normal path = 76 chars starting "# Test";
-  // degraded arm = 5057 chars starting "hello world".
+  // arm produces. Measured 2026-11-15: normal path starts "# Test" and is 76 chars.
   it('H3 degraded guard fires on an oversized page with little extractable text', async () => {
     const out = await formatOutput(
       buildDegradedHtml('<p>hello world</p>'),
@@ -119,15 +118,24 @@ describe('degraded fallback strips control chars and ANSI', () => {
       'markdown',
       {},
     );
-    assert.ok(
-      out.length > 5000,
-      'degraded arm slices body text to 5000 chars — formatter output is 76',
-    );
     assert.ok(out.startsWith('hello world'), 'degraded arm returns raw body text');
     assert.ok(!out.includes('# Test'), 'degraded arm returns raw body text, not formatter output');
     assert.ok(
       out.includes('[Content truncated at 500K'),
       'degraded arm must still carry the marker',
     );
+  });
+
+  // why: `.text()` includes <script> bodies, so this arm once emitted 5000 chars of the page's
+  // minified JS (and any inline JSON blob) — the very payload cleanHtmlFrom$ exists to strip. The
+  // old pin asserted `out.length > 5000`, which only passed BECAUSE of that leak.
+  it('H3 degraded arm does not emit <script>/<style> source as content', async () => {
+    const html = buildDegradedHtml('<p>hello world</p>').replace(
+      '</body>',
+      '<style>.a{color:red}</style></body>',
+    );
+    const out = await formatOutput(html, 'https://example.com', 'markdown', {});
+    assert.ok(!/x{100}/.test(out), 'script body leaked into degraded output');
+    assert.ok(!out.includes('color:red'), 'style body leaked into degraded output');
   });
 });
