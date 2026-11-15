@@ -30,12 +30,17 @@
         "navigation"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
-        "ultralight": "sha256:pending",
-        "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "ultralight": "sha256:f16b2bd80cb8e5aaee3e85e1ccde5d79b8c3fab234240562dca5714971c7b333",
+        "light": "sha256:f16b2bd80cb8e5aaee3e85e1ccde5d79b8c3fab234240562dca5714971c7b333",
+        "balanced": "sha256:f16b2bd80cb8e5aaee3e85e1ccde5d79b8c3fab234240562dca5714971c7b333",
+        "heavy": "sha256:f16b2bd80cb8e5aaee3e85e1ccde5d79b8c3fab234240562dca5714971c7b333"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:651728a90237ef31af55edcb05c8ba36ca0f67610d1a557229ce8aef597c8e58",
+        "light": "sha256:651728a90237ef31af55edcb05c8ba36ca0f67610d1a557229ce8aef597c8e58",
+        "balanced": "sha256:651728a90237ef31af55edcb05c8ba36ca0f67610d1a557229ce8aef597c8e58",
+        "heavy": "sha256:651728a90237ef31af55edcb05c8ba36ca0f67610d1a557229ce8aef597c8e58"
       }
     },
     {
@@ -51,10 +56,15 @@
         "tables"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
-        "ultralight": "sha256:pending",
-        "light": "sha256:pending",
+        "ultralight": "sha256:21bde63590ac4dfbcebcab866c10768c62599f39bd4e15e12a839f90f31db3b4",
+        "light": "sha256:21bde63590ac4dfbcebcab866c10768c62599f39bd4e15e12a839f90f31db3b4",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:b5cf7a81a71a4403df7a2e7a4c45c441fee5ed0aca7029cfd6a9f4c0adccc6cc",
+        "light": "sha256:b5cf7a81a71a4403df7a2e7a4c45c441fee5ed0aca7029cfd6a9f4c0adccc6cc",
         "balanced": "sha256:pending",
         "heavy": "sha256:pending"
       }
@@ -72,12 +82,17 @@
         "navigation"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
-        "ultralight": "sha256:pending",
-        "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "ultralight": "sha256:c7bdb779c9cd1f3f2504629443fea6c6efe1671b2801baac30afcef8d024b7b3",
+        "light": "sha256:c7bdb779c9cd1f3f2504629443fea6c6efe1671b2801baac30afcef8d024b7b3",
+        "balanced": "sha256:d00189288a54fc6fca35773ad691a04454d7b3c90490ec65438192aead37f45d",
+        "heavy": "sha256:d00189288a54fc6fca35773ad691a04454d7b3c90490ec65438192aead37f45d"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:e40c2ac5d990dfb702182a4ac0739d727e390ac3ab9870446a8a019274057606",
+        "light": "sha256:e40c2ac5d990dfb702182a4ac0739d727e390ac3ab9870446a8a019274057606",
+        "balanced": "sha256:c7de62d6ea598103fc7ba565515cc471a0f153dd70dc4c92c873886fc6d5dbc4",
+        "heavy": "sha256:c7de62d6ea598103fc7ba565515cc471a0f153dd70dc4c92c873886fc6d5dbc4"
       }
     },
     {
@@ -93,12 +108,17 @@
         "navigation"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
-        "ultralight": "sha256:pending",
-        "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "ultralight": "sha256:a66cd882e6d70394f8a55a5694b9673c66cc3a988dc6bda969902184997aad5e",
+        "light": "sha256:a66cd882e6d70394f8a55a5694b9673c66cc3a988dc6bda969902184997aad5e",
+        "balanced": "sha256:a66cd882e6d70394f8a55a5694b9673c66cc3a988dc6bda969902184997aad5e",
+        "heavy": "sha256:edaab2cb95836a3fd4c0d670eb52644c66eed1a272d8f6c35a86cfeaf43f6d2c"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:0cfe25dd97e50ccb0d55972216a32d930654ba888d05cf46e760920db3e635be",
+        "light": "sha256:0cfe25dd97e50ccb0d55972216a32d930654ba888d05cf46e760920db3e635be",
+        "balanced": "sha256:0cfe25dd97e50ccb0d55972216a32d930654ba888d05cf46e760920db3e635be",
+        "heavy": "sha256:b835b6af5092b6a431004da21c33edd6211fd7906a4a5e6923cc7c8dfc0aa480"
       }
     },
     {
@@ -114,12 +134,17 @@
         "navigation"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
-        "ultralight": "sha256:pending",
-        "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "ultralight": "sha256:008f4fff0b386107b397b5d659817c15f70081f0013a6a6c6d10890bf797219c",
+        "light": "sha256:008f4fff0b386107b397b5d659817c15f70081f0013a6a6c6d10890bf797219c",
+        "balanced": "sha256:efd0ac8927629ee880518ffdafc6d834b155da8af506fcfd187a95a37e4b4c50",
+        "heavy": "sha256:6eaa84f5976938c19ba4ef4eef83bc1264833442c3f1ed684fd83a74b24bb1f7"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:961f93b5becabba973196708b0a7af7d0b15a9b4b7a1ff08d200414c208818ce",
+        "light": "sha256:961f93b5becabba973196708b0a7af7d0b15a9b4b7a1ff08d200414c208818ce",
+        "balanced": "sha256:961f93b5becabba973196708b0a7af7d0b15a9b4b7a1ff08d200414c208818ce",
+        "heavy": "sha256:961f93b5becabba973196708b0a7af7d0b15a9b4b7a1ff08d200414c208818ce"
       }
     },
     {
@@ -135,12 +160,17 @@
         "metadata"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
-        "ultralight": "sha256:pending",
-        "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "ultralight": "sha256:8fca332a00f7bf985ae3b4cbe4622b561f61e82ec8665ca54a5d7b5764c2bd00",
+        "light": "sha256:8fca332a00f7bf985ae3b4cbe4622b561f61e82ec8665ca54a5d7b5764c2bd00",
+        "balanced": "sha256:ba489d6360f9c40b40cc6663320b8e0846f69feaaec487e737450feadc2cbf05",
+        "heavy": "sha256:ba489d6360f9c40b40cc6663320b8e0846f69feaaec487e737450feadc2cbf05"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:9f51abb3b0e9f2df53a51d1911a5bcd5ddecbf4019068686cf9f8f44d078c610",
+        "light": "sha256:9f51abb3b0e9f2df53a51d1911a5bcd5ddecbf4019068686cf9f8f44d078c610",
+        "balanced": "sha256:9f51abb3b0e9f2df53a51d1911a5bcd5ddecbf4019068686cf9f8f44d078c610",
+        "heavy": "sha256:9f51abb3b0e9f2df53a51d1911a5bcd5ddecbf4019068686cf9f8f44d078c610"
       }
     },
     {
@@ -156,12 +186,17 @@
         "metadata"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "balanced": "sha256:515d821436f7eea3b6b9066f37bfc60fe86a072fa40a72286bd89114fa788514",
+        "heavy": "sha256:515d821436f7eea3b6b9066f37bfc60fe86a072fa40a72286bd89114fa788514"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:a5b4dc7e59759a125402c915dc3279284087b6e2e1ea2332c9cad49e1b82d602",
+        "heavy": "sha256:a5b4dc7e59759a125402c915dc3279284087b6e2e1ea2332c9cad49e1b82d602"
       }
     },
     {
@@ -177,10 +212,15 @@
         "paywall"
       ],
       "recallThreshold": 0.8,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
-        "ultralight": "sha256:pending",
-        "light": "sha256:pending",
+        "ultralight": "sha256:3a444fe616bbb7fa52634d9607727a425f447ae09e1ed7bcbd3ec475105a8667",
+        "light": "sha256:1815f902b2a02fa46e0453ff0930d9d7ccb425672bbbdcdd8962c87c7f0478fa",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:6eb173ce4153e2b1cb1fc291cf5617824634e41908b42e19c5b55322674764b0",
+        "light": "sha256:6eb173ce4153e2b1cb1fc291cf5617824634e41908b42e19c5b55322674764b0",
         "balanced": "sha256:pending",
         "heavy": "sha256:pending"
       }
@@ -198,12 +238,17 @@
         "tags"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "balanced": "sha256:9d22e7c9c1c029e0e215041b89af6003e676de39213efc6b2c4ba1e959151cc6",
+        "heavy": "sha256:b03d93f2caa6b8a7eea3eca41132004ec92caa3d2d75859ea6638ca80e7e2088"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:864f4d2be4996133cbe402ee5bdc82a6a2a41b7c91601baeef0b2c44423a9682",
+        "heavy": "sha256:d8952fd875732f8667a71a9a736399dfb2b8f1305f69496af6f6c17885d98081"
       }
     },
     {
@@ -219,12 +264,17 @@
         "metadata"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "balanced": "sha256:8d7cf8cbbbdf595f4ebfb305fe562aae0a727d65c8815b996e8ed428b926f77c",
+        "heavy": "sha256:8d7cf8cbbbdf595f4ebfb305fe562aae0a727d65c8815b996e8ed428b926f77c"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:7ab81f9addb4fff9bc9c37a38fe098bbd4d703ea4d51458e2ad73aee445175ad",
+        "heavy": "sha256:7ab81f9addb4fff9bc9c37a38fe098bbd4d703ea4d51458e2ad73aee445175ad"
       }
     },
     {
@@ -240,12 +290,17 @@
         "schema"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "balanced": "sha256:4d3568ab6a7d26c6b06e61f6fa3dc4e23cec23557bc9cacd0eb3e93d9254fa6f",
+        "heavy": "sha256:afff46604d6434f1f156d469ba19736dcb7d16c72c31c3a1a4b61445b4b64475"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:70142139393812b15cc29163a98907a0f3987a92eef5cbd8f57bab147c985dec",
+        "heavy": "sha256:70142139393812b15cc29163a98907a0f3987a92eef5cbd8f57bab147c985dec"
       }
     },
     {
@@ -261,12 +316,17 @@
         "schema"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "balanced": "sha256:25284b9e787e5ee922906cb350b47f4aba2c2c49b0de97eb07dbcf8de7028b58",
+        "heavy": "sha256:25284b9e787e5ee922906cb350b47f4aba2c2c49b0de97eb07dbcf8de7028b58"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:3e7ac284291c9883c341ad03ccc35cf3d1a47aab1203a972b77328f04f329641",
+        "heavy": "sha256:3e7ac284291c9883c341ad03ccc35cf3d1a47aab1203a972b77328f04f329641"
       }
     },
     {
@@ -282,8 +342,13 @@
         "schema"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -303,8 +368,13 @@
         "schema"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -324,8 +394,13 @@
         "schema"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -345,8 +420,13 @@
         "votes"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -366,12 +446,17 @@
         "votes"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
-        "ultralight": "sha256:pending",
+        "ultralight": "sha256:72fc7ba1a9ebbd95e6cd8f9c68db3755fb2e019fef40ede46e8a88d6bbf31875",
         "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "balanced": "sha256:72fc7ba1a9ebbd95e6cd8f9c68db3755fb2e019fef40ede46e8a88d6bbf31875",
+        "heavy": "sha256:72fc7ba1a9ebbd95e6cd8f9c68db3755fb2e019fef40ede46e8a88d6bbf31875"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:a542e7d0a0083b4328402c9255253c4dbc1b2e4ffd313cfaca30f47435c8ced7",
+        "light": "sha256:pending",
+        "balanced": "sha256:a542e7d0a0083b4328402c9255253c4dbc1b2e4ffd313cfaca30f47435c8ced7",
+        "heavy": "sha256:a542e7d0a0083b4328402c9255253c4dbc1b2e4ffd313cfaca30f47435c8ced7"
       }
     },
     {
@@ -387,12 +472,17 @@
         "quotes"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "heavy": "sha256:0c7816cea7baedd6360d87ceba02fbd10d48ea691b2cdad196ae343eaa055541"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:8ffb690494ba8e865cffdd4053ddf868d5b2fd67f796b6cf24d9d10cef7ae238"
       }
     },
     {
@@ -409,8 +499,13 @@
         "votes"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -430,12 +525,17 @@
         "code"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "balanced": "sha256:9a927353be2c33cbd190a6c26b7a7445e364be81e0d64c8bb22e74e1a4953034",
+        "heavy": "sha256:cb9374480b326680c9f603fab6a2d37a3d76ba6c2af2b530ef5f477e86b01600"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:6130089cce0b5f2865f0032854a7c031ef27e5d2d34fa2135b45555b24726280",
+        "heavy": "sha256:7491a7089248968740fae71e2044c5cf1c25d06caf26ea91f08fae51e212a3d2"
       }
     },
     {
@@ -451,8 +551,13 @@
         "replies"
       ],
       "recallThreshold": 0.75,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -472,8 +577,13 @@
         "media"
       ],
       "recallThreshold": 0.75,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -493,12 +603,17 @@
         "metadata"
       ],
       "recallThreshold": 0.75,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
-        "ultralight": "sha256:pending",
-        "light": "sha256:pending",
+        "ultralight": "sha256:5585620f3fd7e1cbd6413bd800be2ea8123d9df8d8d723a1102c5ed862f06544",
+        "light": "sha256:cd8dfe33452dbf5c552e1987925d67579920ead0932dc2e05904757db9bb8a5f",
         "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "heavy": "sha256:d085b7f225d4be1b884f0c2c38e236459385357fe9010c1af7a9a5ed01f38538"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:19eb4e5f1198470007214a30db3fbfbc8db11cea35f313ac000d4316323f43d5",
+        "light": "sha256:75b8179053572afc3a4a6a400f93d4d594c54488334ca947c6265243632d14f0",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:ebf7068b10b51296a4afe696b2b121f76f3af5f3f6e1ac1bcc2c1e41ba30c712"
       }
     },
     {
@@ -514,8 +629,13 @@
         "comments"
       ],
       "recallThreshold": 0.75,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -535,8 +655,13 @@
         "metadata"
       ],
       "recallThreshold": 0.75,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -556,12 +681,17 @@
         "headings"
       ],
       "recallThreshold": 0.9,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
         "ultralight": "sha256:pending",
-        "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "light": "sha256:7959cbdc181b4c58afe80ec18fa965dc50f187e92de2742f53b83dd6b2d86335",
+        "balanced": "sha256:a618c08b23ecc22b9c8abc62da418afe9431f554d3573c89dbb6173e6fdd64c5",
+        "heavy": "sha256:3df5eef210ab74815b2c6ca37a9414f89cad23a44e68dbe00fd8f02fa4647b60"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:b445d3dc1c61807d9206143e35ee068915666461919f142519758cb0f5a56d70",
+        "balanced": "sha256:b445d3dc1c61807d9206143e35ee068915666461919f142519758cb0f5a56d70",
+        "heavy": "sha256:4d206687d14f18214f773777a5bb0b34ec2b57ea32a04cf822010ce513190484"
       }
     },
     {
@@ -577,12 +707,17 @@
         "headings"
       ],
       "recallThreshold": 0.9,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
         "ultralight": "sha256:pending",
-        "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "light": "sha256:c0cc7e2cca8fd560060913e9feb2fce7a2cb3a1ab9b8faaa0c0685fb72ffc9d4",
+        "balanced": "sha256:74a52754a9baeb5e3a1dd0579143c09bf030174336de6d1aac31d6f231315af5",
+        "heavy": "sha256:d8fe963ffd9ebdf04eda3c4c6ef6e6fe1cd91cf0d0cf8e9e2a1b8721ed9e1e71"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:8771ca40fdc28ec5bdc7abfa06826a877ffc3ed72c964c0f7c60960a18d75b0d",
+        "balanced": "sha256:8771ca40fdc28ec5bdc7abfa06826a877ffc3ed72c964c0f7c60960a18d75b0d",
+        "heavy": "sha256:d47b9fa0bc80f58121ac6b677690ccd71d6c60a64e0e69c13a2d25524a8116e3"
       }
     },
     {
@@ -598,12 +733,17 @@
         "headings"
       ],
       "recallThreshold": 0.9,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
         "ultralight": "sha256:pending",
-        "light": "sha256:pending",
-        "balanced": "sha256:pending",
-        "heavy": "sha256:pending"
+        "light": "sha256:d99fc00557dc8640c132ee6afcec0a7d22c5092778857de68b0ba8565c1e61a7",
+        "balanced": "sha256:3395190a4f884b423f639de80244550cea125431d7ab6b00473e8ce8736c4b43",
+        "heavy": "sha256:0c6d4b1df27575d114be715dc3fbde025bd27d9776ce0f5e87ae1b496661ac27"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:41144fbf0a68b11c8626a0e2e4c1c4b0e15edec98f43cfe7db7b128d20843259",
+        "balanced": "sha256:492367adb12236880ae7e630a17029a6be60952d0f2facddb8fac86f68f4693c",
+        "heavy": "sha256:6efde38f837812a6c999e2d5b627fb78c28927373d3d7351a1364126421a8e6a"
       }
     },
     {
@@ -619,10 +759,15 @@
         "headings"
       ],
       "recallThreshold": 0.9,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
         "ultralight": "sha256:pending",
-        "light": "sha256:pending",
+        "light": "sha256:765142c712b5c2ab940b21d75a1ac1c67378ba68ed9989efc0c6a1efa30110a4",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:0e201db55455e70ae05f0a64ce493952ba538275b34b4b5282d208ee65450537",
         "balanced": "sha256:pending",
         "heavy": "sha256:pending"
       }
@@ -640,10 +785,15 @@
         "headings"
       ],
       "recallThreshold": 0.9,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
         "ultralight": "sha256:pending",
-        "light": "sha256:pending",
+        "light": "sha256:5af01430d1820e4520cf81991c608502103eddb086bbce01c80ad6acb77c68f4",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:63dcc5dcb249909252c5f2bd2b825d16029042336184dd5880f04383b67332d8",
         "balanced": "sha256:pending",
         "heavy": "sha256:pending"
       }
@@ -661,8 +811,13 @@
         "files"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -682,8 +837,13 @@
         "files"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -703,8 +863,13 @@
         "diff"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -724,8 +889,13 @@
         "code"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -745,8 +915,13 @@
         "diff"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -767,10 +942,15 @@
         "doi"
       ],
       "recallThreshold": 0.9,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
-        "ultralight": "sha256:pending",
-        "light": "sha256:pending",
+        "ultralight": "sha256:008e66e66a6793c30135f3d85dbebd2ea16d9eeee885fd35506033bcac4ad6d7",
+        "light": "sha256:008e66e66a6793c30135f3d85dbebd2ea16d9eeee885fd35506033bcac4ad6d7",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:01daa6819352650228da67214329e5d4e378303153313686e5eb1d0cfe317b5a",
+        "light": "sha256:01daa6819352650228da67214329e5d4e378303153313686e5eb1d0cfe317b5a",
         "balanced": "sha256:pending",
         "heavy": "sha256:pending"
       }
@@ -789,10 +969,15 @@
         "authors"
       ],
       "recallThreshold": 0.9,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
-        "ultralight": "sha256:pending",
-        "light": "sha256:pending",
+        "ultralight": "sha256:0e64be6ab4b52b3f1ff2151d34c1218abc43e7c1dd5d9b406412b128af7966d3",
+        "light": "sha256:0e64be6ab4b52b3f1ff2151d34c1218abc43e7c1dd5d9b406412b128af7966d3",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:c5aa164dcf6d46fe7c29f7e7cbcf33fc39b60d3185fe3809f728681efa720e6b",
+        "light": "sha256:c5aa164dcf6d46fe7c29f7e7cbcf33fc39b60d3185fe3809f728681efa720e6b",
         "balanced": "sha256:pending",
         "heavy": "sha256:pending"
       }
@@ -811,8 +996,13 @@
         "pdf-link"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -833,10 +1023,15 @@
         "bibtex"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
-        "ultralight": "sha256:pending",
-        "light": "sha256:pending",
+        "ultralight": "sha256:a6b29e0b690b2b7d3a7d03ba01f77fe91db62d76f7f7af95c9595586c95dc97f",
+        "light": "sha256:a6b29e0b690b2b7d3a7d03ba01f77fe91db62d76f7f7af95c9595586c95dc97f",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:e5587cbab22bc734838f70385f6fc7e716307930bf9063e7e77b670db4f69379",
+        "light": "sha256:e5587cbab22bc734838f70385f6fc7e716307930bf9063e7e77b670db4f69379",
         "balanced": "sha256:pending",
         "heavy": "sha256:pending"
       }
@@ -855,8 +1050,13 @@
         "doi"
       ],
       "recallThreshold": 0.85,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -876,8 +1076,13 @@
         "forms"
       ],
       "recallThreshold": 0.8,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -896,8 +1101,13 @@
         "recovery"
       ],
       "recallThreshold": 0.8,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -916,8 +1126,13 @@
         "recovery"
       ],
       "recallThreshold": 0.8,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -936,8 +1151,13 @@
         "minimal"
       ],
       "recallThreshold": 0.5,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -956,8 +1176,13 @@
         "loop"
       ],
       "recallThreshold": 0.8,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -978,10 +1203,15 @@
         "comments"
       ],
       "recallThreshold": 0.75,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
-        "ultralight": "sha256:pending",
-        "light": "sha256:pending",
+        "ultralight": "sha256:087521b27e0e87dafa135987d2fb0256585a860b9c59ff0baa77c3162cb3bb47",
+        "light": "sha256:9f64883735d3c2813d48f9187050a766f5b96726354139847901efcc0c5232f2",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:05136b949b3e87ade8181cb28ae549824a22ecd213e2d8e6cffded24e50c4c00",
+        "light": "sha256:333c960df54a086613273a9721d19a6f5911405db2f821eed1e5c19ae269fbde",
         "balanced": "sha256:pending",
         "heavy": "sha256:pending"
       }
@@ -999,8 +1229,13 @@
         "chapters"
       ],
       "recallThreshold": 0.75,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -1020,10 +1255,15 @@
         "metadata"
       ],
       "recallThreshold": 0.75,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
-        "ultralight": "sha256:pending",
-        "light": "sha256:pending",
+        "ultralight": "sha256:03e0354b3f46a45ea7a4249681925d8efcf23a9ed1e619a3637f72a688057798",
+        "light": "sha256:48ea6175d355e4ea8fe890000766f38c9861b8f0534b95dbba1ddfd2c0b42d49",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
+        "ultralight": "sha256:a731a58c4cf35c01b23fd7dacc8e09df8eb4bc2eb15a51901ca0e290ddc55b4b",
+        "light": "sha256:a731a58c4cf35c01b23fd7dacc8e09df8eb4bc2eb15a51901ca0e290ddc55b4b",
         "balanced": "sha256:pending",
         "heavy": "sha256:pending"
       }
@@ -1041,8 +1281,13 @@
         "metadata"
       ],
       "recallThreshold": 0.75,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",
@@ -1062,8 +1307,13 @@
         "federated"
       ],
       "recallThreshold": 0.75,
-      "goldenHash": "sha256:pending",
       "fixtureHashes": {
+        "ultralight": "sha256:pending",
+        "light": "sha256:pending",
+        "balanced": "sha256:pending",
+        "heavy": "sha256:pending"
+      },
+      "goldenHashes": {
         "ultralight": "sha256:pending",
         "light": "sha256:pending",
         "balanced": "sha256:pending",

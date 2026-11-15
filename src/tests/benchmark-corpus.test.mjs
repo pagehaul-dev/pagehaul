@@ -129,8 +129,8 @@ describe('Adversarial Benchmark Corpus', () => {
         );
         assert.ok(typeof site.recallThreshold === 'number', 'site must have recallThreshold');
         assert.ok(
-          site.goldenHash && typeof site.goldenHash === 'string',
-          'site must have goldenHash',
+          site.goldenHashes && typeof site.goldenHashes === 'object',
+          'site must have goldenHashes',
         );
         assert.ok(
           site.fixtureHashes && typeof site.fixtureHashes === 'object',
@@ -250,7 +250,7 @@ describe('Adversarial Benchmark Corpus', () => {
       const runGoldenIntegrity = async () => {
         if (!testCases || testCases.length === 0) return;
         for (const { site, tier } of testCases) {
-          const { id, archetype, goldenHash, recallThreshold } = site;
+          const { id, archetype, goldenHashes, recallThreshold } = site;
           const hasFixture = await fixtureExists(archetype, id, tier);
           if (!hasFixture) continue; // Skip tiers without fixtures
           await it(`${id} (${archetype}) @ ${tier}`, async () => {
@@ -280,14 +280,15 @@ describe('Adversarial Benchmark Corpus', () => {
               `golden recallThreshold (${golden.metadata.recallThreshold}) must match sites.json (${recallThreshold})`,
             );
 
-            // Verify golden hash matches sites.json
-            if (goldenHash && goldenHash !== 'sha256:pending') {
+            // Verify golden hash matches sites.json (per-tier goldenHashes)
+            const expectedHash = goldenHashes?.[tier];
+            if (expectedHash && expectedHash !== 'sha256:pending') {
               assert.equal(
                 golden.hash,
-                goldenHash,
-                `golden hash mismatch for ${id}@${tier}: expected ${goldenHash}, got ${golden.hash}`,
+                expectedHash,
+                `golden hash mismatch for ${id}@${tier}: expected ${expectedHash}, got ${golden.hash}`,
               );
-            } else if (goldenHash === 'sha256:pending') {
+            } else if (expectedHash === 'sha256:pending') {
               console.log(`[info] ${id}@${tier}: golden hash pending (${golden.hash})`);
             }
           });
