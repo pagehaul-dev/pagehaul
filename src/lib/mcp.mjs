@@ -708,7 +708,7 @@ export const TOOL_HANDLERS = {
       const format = args.format || config.format || 'markdown';
       // Compliance check: default on, opt-out via no-check-robots
       const checkRobots = !args['no-check-robots'];
-      const { content, tier, waf } = await scrapeUrl(
+      const { content, tier, waf, degraded } = await scrapeUrl(
         args.url,
         args.tier || config.tier || 'auto',
         format,
@@ -739,7 +739,7 @@ export const TOOL_HANDLERS = {
       return rpcResult(id, {
         content: [{ type: 'text', text: output }],
         // why: metadata helps the agent decide if it needs to retry with a different tier
-        _meta: { tier, format, waf },
+        _meta: { tier, format, waf, ...(degraded ? { degraded: true } : {}) },
       });
     } catch (err) {
       return rpcResult(id, _mcpError('scrape', _redact(args.url), err));
