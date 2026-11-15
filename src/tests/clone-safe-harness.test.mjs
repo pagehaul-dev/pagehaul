@@ -1,0 +1,132 @@
+// SPDX-License-Identifier: MIT
+// Clone-safe harness test: asserts the public artifact ships NO private
+// workspace state. Runs on a fresh clone too (plain `it`, not vaultIt) because
+// clone-safety is a publish property that must hold on the public artifact.
+//
+// What it guards:
+//   - .vault/ (private source of truth) is not tracked and not shipped
+//   - .claude/ (local agent config) is not tracked and not shipped
+//   - .kilo/, .agents/, .superpowers/, .execution/, CLAUDE-SESSION.md,
+//     security-audit-plan.md, docs/superpowers/ are not tracked
+//   - root CLAUDE.md/AGENTS.md carry the GENERATED banner (they are shadows,
+//     not hand-edited private mirrors)
+//
+// All checks are live-derived from git (ls-files / check-ignore), so they hold
+// on any clone regardless of what the maintainer's local machine has on disk.
+
+import { describe, it } from 'node:test';
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
+
+const REPO_ROOT = process.cwd();
+
+// Paths that must never be tracked in the public artifact. Mirrors the .gitignore
+// private-workspace block so the test fails if .gitignore is loosened.
+const PRIVATE_PATHS = [
+  '.vault/',
+  '.claude/',
+  '.kilo/',
+  '.agents/',
+  '.superpowers/',
+  '.execution/',
+  'CLAUDE-SESSION.md',
+  'security-audit-plan.md',
+  'docs/superpowers/',
+];
+
+// git ls-files over every tracked file (the public artifact's file set).
+function trackedFiles() {
+  return execFileSync('git', ['ls-files'], {
+    cwd: REPO_ROOT,
+    encoding: 'utf8',
+    stdio: ['ignore', 'pipe', 'pipe'],
+  }).split('\n');
+}
+
+// git check-ignore exits 0 when the path is ignored, 1 when it is not.
+// A missing path on a clone still reports its ignore status via the gitignore
+// rules themselves, so this check is clone-safe.
+function isIgnored(p) {
+  try {
+    execFileSync('git', ['check-ignore', p], {
+      cwd: REPO_ROOT,
+      stdio: 'ignore',
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+describe('clone-safe harness: public artifact ships no private workspace state', () => {
+  const tracked = trackedFiles();
+
+  it('every private workspace path is gitignored', () => {
+    const leaking = [];
+    for (const p of PRIVATE_PATHS) {
+      if (!isIgnored(p)) leaking.push(p);
+    }
+    assert.deepStrictEqual(
+      leaking,
+      [],
+      `private workspace paths NOT gitignored (would ship to clones):\n${leaking.join('\n')}`,
+    );
+  });
+
+  it('no private workspace path is tracked by git', () => {
+    const leaking = [];
+    for (const p of PRIVATE_PATHS) {
+      const prefix = p.endsWith('/') ? p : `${p}/`;
+      for (const f of tracked) {
+        if (f === p || f.startsWith(prefix)) {
+          leaking.push(f);
+          break;
+        }
+      }
+    }
+    assert.deepStrictEqual(
+      leaking,
+      [],
+      `private workspace paths tracked by git (leak into clones):\n${leaking.join('\n')}`,
+    );
+  });
+
+  it('root shadows carry the GENERATED banner (not hand-edited private mirrors)', () => {
+    for (const name of ['CLAUDE.md', 'AGENTS.md']) {
+      const doc = join(REPO_ROOT, name);
+      if (!existsSync(doc)) continue;
+      const firstLine = readFileSync(doc, 'utf8').split('\n')[0];
+      assert.ok(
+        /^<!-- GENERATED from \.vault\//.test(firstLine),
+        `${name} lacks the GENERATED banner — may be a hand-edited private mirror ` +
+          'that sync-docs would clobber',
+      );
+    }
+  });
+
+  it('.vault/ is not referenced as a tracked path anywhere in tracked markdown', () => {
+    const md = tracked.filter((f) => f.endsWith('.md'));
+    const leaking = [];
+    for (const f of md) {
+      const text = readFileSync(join(REPO_ROOT, f), 'utf8');
+      // Sanctioned: root shadows name .vault/CLAUDE.md + .vault/AGENTS.md as the
+      // config-authority source of trust (config authority, not private state).
+      // Anything naming a private subdir (.vault/sessions/, .vault/agents/, etc.)
+      // would be leakage into a public doc.
+      for (const line of text.split('\n')) {
+        if (
+          /\.vault\/(sessions|agents|superpowers|execution|drafts|reviews|prompts)\//.test(line)
+        ) {
+          leaking.push(`${f}: ${line.trim().slice(0, 120)}`);
+        }
+      }
+    }
+    assert.deepStrictEqual(
+      leaking,
+      [],
+      `tracked markdown names private .vault/ subdirs:\n${leaking.join('\n')}`,
+    );
+  });
+});
