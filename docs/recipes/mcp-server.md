@@ -40,8 +40,8 @@ Or from a local install:
 | Tool | What it does | Key parameters |
 |------|-------------|----------------|
 | `scrape` | Fetch URL → Markdown/HTML/JSON/citation | `url`, `tier`, `format`, `selector`, `timeout` |
-| `crawl` | Best-first crawl from seed URL | `url`, `maxDepth`, `maxPages`, `delay`, `checkRobots`, `checkpoint`, `tierHint`, `throttle`, `maxConcurrent`, `tier`, `timeout` |
-| `extract` | CSS selector extraction → JSON | `url`, `spec`, `preset`, `llmPrompt` |
+| `crawl` | Best-first crawl from seed URL | `url`, `maxDepth`, `maxPages`, `delay`, `no-check-robots`, `checkpoint`, `tierHint`, `throttle`, `maxConcurrent`, `tier`, `timeout` |
+| `extract` | CSS selector extraction → JSON | `url`, `spec`, `preset` |
 | `map` | Get sitemap URLs | `url` |
 | `watch` | Single-shot change detection with hash diff | `url`, `selector`, `format` |
 | `bulk_scrape` | Scrape up to 5 URLs sequentially | `urls`, `tier`, `format` |
@@ -54,7 +54,7 @@ Or from a local install:
 | `maxDepth` | number | 2 | Maximum link-follow depth |
 | `maxPages` | number | 50 | Maximum pages to fetch |
 | `delay` | number | 1000 | Delay between requests in ms |
-| `checkRobots` | boolean | false | Respect robots.txt directives |
+| `no-check-robots` | boolean | false | Set true to DISABLE robots.txt/ai.txt compliance (checks are ON by default) |
 | `checkpoint` | boolean | false | Enable checkpoint saves (resume on restart) |
 | `tierHint` | object | — | Domain→tier mapping, e.g. `{"example.com":"balanced","*":"ultralight"}` |
 | `throttle` | number | 0 | Per-domain delay between crawl requests in ms |

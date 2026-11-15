@@ -89,9 +89,7 @@ extract(url, spec | preset)
 | `url` | string | *required* | |
 | `spec` | `field=selector\|attr` comma-separated | — | e.g. `"title=h1\|text,price=.price\|text"` |
 | `preset` | `article` · `product` · `metadata` | — | Overrides `spec` if provided |
-| `llmPrompt` | string | — | Natural-language extraction prompt (requires `PAGEHAUL_LLM_KEY`); replaces spec entirely |
-
-**At least one of `spec`, `preset`, or `llmPrompt` is required.** If none is provided, the tool returns an error.
+**At least one of `spec` or `preset` is required.** If neither is provided, the tool returns an error.
 
 **Spec format:** `fieldName=cssSelector|attribute`. Use `text` as attribute for inner text. Comma-separate multiple fields.
 
@@ -115,7 +113,7 @@ extract(url, spec | preset)
 Crawl multiple pages starting from a seed URL. Returns JSON array of `{url, depth, links}`.
 
 ```
-crawl(url, maxDepth?, maxPages?, delay?, checkRobots?, throttle?, maxConcurrent?, tierHint?, checkpoint?, tier?, timeout?)
+crawl(url, maxDepth?, maxPages?, delay?, no-check-robots?, throttle?, maxConcurrent?, tierHint?, checkpoint?, tier?, timeout?)
 ```
 
 | Param | Default | Notes |
@@ -124,7 +122,7 @@ crawl(url, maxDepth?, maxPages?, delay?, checkRobots?, throttle?, maxConcurrent?
 | `maxDepth` | `2` | Link-follow depth from seed |
 | `maxPages` | `50` | Max pages to fetch (hard cap: 50) |
 | `delay` | `1000` | ms between requests |
-| `checkRobots` | `false` | Respect robots.txt |
+| `no-check-robots` | `false` | Inverted flag — set `true` to DISABLE robots.txt/ai.txt compliance (checks are ON by default) |
 | `throttle` | `0` | Per-domain delay in ms (0 = disabled) |
 | `maxConcurrent` | `3` | Parallel requests across domains (max: 10) |
 | `tierHint` | — | `{"example.com":"balanced","*":"ultralight"}` per-domain tier override |
@@ -137,8 +135,8 @@ crawl(url, maxDepth?, maxPages?, delay?, checkRobots?, throttle?, maxConcurrent?
 **Examples:**
 
 ```json
-// Crawl 3 levels deep, respect robots.txt
-{ "url": "https://docs.example.com", "maxDepth": 3, "maxPages": 30, "checkRobots": true }
+// Crawl 3 levels deep (robots.txt/ai.txt respected by default)
+{ "url": "https://docs.example.com", "maxDepth": 3, "maxPages": 30 }
 
 // Use browser tier for JS-heavy domains, fast for everything else
 { "url": "https://example.com", "tierHint": { "example.com": "balanced", "*": "ultralight" } }
@@ -235,7 +233,7 @@ bulk_scrape(urls, tier?, format?)
 
 **Crawl a documentation site:**
 1. `map(url)` — discover all pages
-2. `crawl(url, maxDepth: 3, maxPages: 50, checkRobots: true)` — walk the site
+2. `crawl(url, maxDepth: 3, maxPages: 50)` — walk the site
 3. Use results to plan targeted scrapes
 
 **Monitor a page for changes:**

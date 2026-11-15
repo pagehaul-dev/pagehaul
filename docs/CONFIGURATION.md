@@ -86,6 +86,18 @@ All environment variables recognized by pagehaul:
 | `HTTPS_PROXY` | — | HTTPS proxy URL (lowercase `https_proxy` also accepted) |
 | `ALL_PROXY` | — | Proxy for all protocols (lowercase `all_proxy` also accepted) |
 | `NO_PROXY` | — | Comma-separated hosts to bypass proxy (lowercase `no_proxy` also accepted) |
+| `PAGEHAUL_RATE_MAX` | `30` | HTTP server rate limit — requests per 60s per client IP (range 1–10000; invalid/absent falls back to `30` so a typo never disables limiting) |
+| `PAGEHAUL_DISABLE_DOMAIN_RATE` | — | Set to `1` to disable the HTTP server's per-domain rate limiting |
+| `PAGEHAUL_WARM_POOL_TTL_MS` | `30000` | Warm browser pool TTL in ms (clamped 0–600000; `0` disables pooling and kills Chromium on return) |
+| `PAGEHAUL_WATCH_HASH_DIR` | `~/.pagehaul/watch/` | Directory holding `watch` hash files |
+| `PAGEHAUL_TENANT_ID` | `cli` · `mcp` · `default` | Tenant id attached to metrics/logs and domain-intel storage — default varies by entry point (CLI, MCP, server) |
+| `PAGEHAUL_DOMAIN_INTEL_PERSIST` | — | Set to `1` (server mode) to persist learned per-domain strategies to `~/.pagehaul/domain-intel.json` across restarts |
+| `PAGEHAUL_EXTRACT_VALUE_MAX` | `1048576` | Byte cap per extracted field value (clamped 1KB–10MB; values are truncated past it) |
+| `PAGEHAUL_2CAPTCHA_KEY` | — | API key for a 2captcha-compatible CAPTCHA token service used by `--solve-cf`. Absent key → solvers report failure honestly, never silently skip |
+| `PAGEHAUL_2CAPTCHA_URL` | `https://2captcha.com` | Base URL of the CAPTCHA token service |
+| `PAGEHAUL_CAPTCHA_KEY` / `PAGEHAUL_CAPTCHA_URL` | — | Legacy aliases, still read as fallbacks for the two variables above |
+| `PAGEHAUL_LOG_FORMAT` | `text` | HTTP server log format; `jsonl` emits OTLP-style JSON lines |
+| `PAGEHAUL_OLLAMA_MODEL` | `llama3.1:8b` | Model for the benchmark-side semantic-fidelity judge — dev/benchmark only, not used by scraping |
 
 ### Config File Permissions
 

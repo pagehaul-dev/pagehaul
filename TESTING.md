@@ -533,13 +533,13 @@ The re-export barrel pattern (`fetch.mjs` re-exports from `browser.mjs` and `bro
 Separate from the main test suite. Runs contract tests that lock public API surfaces.
 
 ```bash
-cd src && npm run test:compat         # 66 cases across 5 test files
+cd src && npm run test:compat         # 63 cases across 5 test files
 ```
 
 | Test File | Cases | What It Locks |
 |-----------|-------|---------------|
-| `cli-flags.test.mjs` | 14 | Flag parsing, deprecated flags, subcommands, unknown flags |
-| `config-schema.test.mjs` | 7 | 13 config keys, prototype pollution, invalid tier/concurrency fallback |
+| `cli-flags.test.mjs` | 10 | Flag parsing, deprecated flags, subcommands, unknown flags |
+| `config-schema.test.mjs` | 8 | 13 config keys, prototype pollution, invalid tier/concurrency fallback |
 | `mcp-protocol.test.mjs` | 18 | Protocol version, tool schemas, error codes, content framing, truncation |
 | `http-api.test.mjs` | 12 | Security headers (5), error codes (2), CORS origin behavior (4) |
 | `output-format.test.mjs` | 15 | JSON 12-key contract, link caps, Markdown structure, HTML sanitization |

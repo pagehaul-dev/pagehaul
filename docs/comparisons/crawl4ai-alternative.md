@@ -118,10 +118,9 @@ result = await crawler.arun(url="https://example.com", extraction_strategy=strat
 ```
 
 ```bash
-# pagehaul equivalent
+# pagehaul equivalent — deterministic CSS selectors, no LLM call and no API key
 pagehaul extract https://example.com \
-  --extract='data=body|json:{"type":"object","properties":{"title":{"type":"string"},"price":{"type":"number"}}}' \
-  --llm-extract
+  --extract='title=h1|text,price=.price|text'
 ```
 
 ### Batch Scraping

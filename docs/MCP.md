@@ -104,7 +104,7 @@ Best-first crawl starting from a seed URL. Returns pages with depth and discover
 | `maxDepth` | number | `2` | Maximum link-follow depth |
 | `maxPages` | number | `50` | Maximum pages to fetch |
 | `delay` | number | `1000` | Delay between requests (ms) |
-| `checkRobots` | boolean | `false` | Respect robots.txt directives |
+| `no-check-robots` | boolean | `false` | Inverted flag — set `true` to DISABLE robots.txt/ai.txt compliance (checks are ON by default) |
 | `checkpoint` | boolean | `false` | Enable checkpoint saves (resume on restart) |
 | `tierHint` | object | — | Domain→tier mapping (e.g., `{"example.com":"balanced"}`) |
 | `throttle` | number | `0` | Per-domain delay between requests (ms) |
