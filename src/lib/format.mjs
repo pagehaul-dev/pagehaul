@@ -162,14 +162,33 @@ function _looksLikeSPA(html) {
   return _SPA_MARKERS.test(html);
 }
 
+let _degradedCount = 0;
+// why: log-spaced emission (1, 10, 100, 1000...) — a once-per-process boolean leaves a
+// long-lived server silent after its first degradation, and makes any test that asserts
+// "a warn happened" order-dependent across test files.
+const _shouldWarnDegraded = () => {
+  const n = ++_degradedCount;
+  return n === 1 || n === 10 || n === 100 || n === 1000;
+};
+
+// Test seam — the fallback is ONLY reachable when the worker throws, so it cannot be
+// exercised through the public API. Mirrors the `_fetch = globalThis.fetch` seam in llm-client.mjs.
+let _dispatchWorkerImpl = _dispatchWorker;
+// `?? _dispatchWorker` makes `_setWorkerDispatchForTest(undefined)` a restore, so a test's
+// `finally` cannot leave the module dispatching through a stale stub.
+export function _setWorkerDispatchForTest(fn) {
+  _dispatchWorkerImpl = fn ?? _dispatchWorker;
+}
+
 /**
  * Extract readable article content from HTML using Mozilla Readability.
  * Falls back to cheerio text extraction if Readability fails.
  * @param {string} html - Raw HTML content
  * @param {string} url - Source URL (used for base URL resolution)
+ * @param {Object} [diagnostics] - Out-param; marked `degraded` when the worker path falls back
  * @returns {Promise<Object|null>} Parsed article with title, content, textContent, excerpt — or null
  */
-export async function extractReadable(html, _url) {
+export async function extractReadable(html, _url, diagnostics) {
   // Size gate: cap input at 1MB to prevent Readability from consuming excessive memory
   // on adversarial HTML (deeply nested divs, massive tables, etc.)
   const _TRUNCATION_MARKER = '\n\n[Content truncated at 1MB — full source exceeds limit]';
@@ -191,20 +210,27 @@ export async function extractReadable(html, _url) {
   try {
     // SEC-AUDIT: dispatch to worker thread — true 10s timeout kills the thread,
     // not just rejects a promise. Event loop stays responsive for concurrent requests.
-    const result = await _dispatchWorker(cleaned, _url);
+    const result = await _dispatchWorkerImpl(cleaned, _url);
     if (_truncated && result) {
       result.textContent = (result.textContent || '') + _TRUNCATION_MARKER;
       result.content = (result.content || '') + _TRUNCATION_MARKER;
     }
     return result;
-  } catch {
+  } catch (err) {
+    if (diagnostics && typeof diagnostics === 'object') diagnostics.degraded = true;
+    if (_shouldWarnDegraded()) {
+      console.warn(
+        '[format] readability degraded — cheerio fallback:',
+        redactUrlsInText(err?.message || err),
+      );
+    }
     try {
       const result = _cheerioArticle(cleaned);
       if (_truncated && result) {
         result.textContent = (result.textContent || '') + _TRUNCATION_MARKER;
         result.content = (result.content || '') + _TRUNCATION_MARKER;
       }
-      return result;
+      return result ? { ...result, degraded: true } : null;
     } catch {
       return null;
     }
@@ -452,8 +478,8 @@ function buildFrontMatter(article, metadata) {
  * @param {Object} metadata - Extracted metadata
  * @returns {string} JSON string
  */
-async function formatJson({ $, html, url, metadata, scrapeMeta, truncated, origLen }) {
-  const article = await extractReadable(html, url);
+async function formatJson({ $, html, url, metadata, scrapeMeta, truncated, origLen, diagnostics }) {
+  const article = await extractReadable(html, url, diagnostics);
   const title = (article?.title || $('title').text().trim() || '').replace(/<[^>]*>/g, '');
   const description = ($('meta[name="description"]').attr('content') || '').replace(/<[^>]*>/g, '');
   const links = [];
@@ -500,6 +526,7 @@ async function formatJson({ $, html, url, metadata, scrapeMeta, truncated, origL
       tables: tables.map((t) => ({ headers: t.headers, rows: t.rows, csv: t.csv })),
       ...(scrapeMeta ? { _meta: scrapeMeta } : {}),
       ...(truncated ? { _truncated: true } : {}), // coarse: "payload is not the whole source"
+      ...(article?.degraded || diagnostics?.degraded ? { _degraded: true } : {}),
     },
     null,
     2,
@@ -522,18 +549,18 @@ async function formatJson({ $, html, url, metadata, scrapeMeta, truncated, origL
 const _PRUNE_SELECTORS =
   'nav, footer, aside, header, .sidebar, .breadcrumb, .breadcrumbs, .menu, .navigation, [role="navigation"], [role="banner"], [role="contentinfo"]';
 
-async function formatMarkdown({ $, html, url, metadata, showMetadata }) {
+async function formatMarkdown({ $, html, url, metadata, showMetadata, diagnostics }) {
   // ponytail: prune on existing $ — avoids 2 extra cheerio DOMs (was: _pruneNonContent re-parse + $pruned re-parse).
   // Remove first, then serialize — prunedHtml is used by extractReadable worker and _buildMarkdown link footer.
   // Original $ not needed after this point — metadata was already extracted by formatOutput.
   $(_PRUNE_SELECTORS).remove();
   const prunedHtml = $.html();
-  const article = await extractReadable(prunedHtml, url);
+  const article = await extractReadable(prunedHtml, url, diagnostics);
   if (article?.content && !_isArticleEmpty(article)) {
     return _buildMarkdown({ article, $, html: prunedHtml, url, metadata, showMetadata });
   }
   // fallback: no pruning — protects against over-aggressive removal
-  const articleRaw = article?.content ? article : await extractReadable(html, url);
+  const articleRaw = article?.content ? article : await extractReadable(html, url, diagnostics);
   return _buildMarkdown({ article: articleRaw, $, html, url, metadata, showMetadata });
 }
 
@@ -682,7 +709,12 @@ async function formatCitation(opts) {
  * @param {boolean} [opts.showMetadata] - Include YAML front matter in markdown
  * @returns {string} Formatted output ready for stdout or file
  */
-export async function formatOutput(html, url, format, { selector, showMetadata, scrapeMeta } = {}) {
+export async function formatOutput(
+  html,
+  url,
+  format,
+  { selector, showMetadata, scrapeMeta, diagnostics } = {},
+) {
   const _origLen = html.length; // track original size for empty-output guard
   // SEC-AUDIT: strip \0MD: prefix — pagehaul's own fetchLight (fetch.mjs:372) adds this
   // sentinel for markdown content-type, but no consumer exists to short-circuit the pipeline.
@@ -749,6 +781,7 @@ export async function formatOutput(html, url, format, { selector, showMetadata, 
     scrapeMeta,
     truncated: _sizeGateFired, // document-level size-gate signal
     origLen: _origLen, // true pre-slice length
+    diagnostics, // per-call out-param; undefined is fine
   });
   // H3 guard: large page + empty output = worker OOM or Readability failure.
   // Return degraded body text instead of empty string to avoid silent data loss.
