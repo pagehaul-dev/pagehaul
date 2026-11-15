@@ -154,7 +154,7 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
     // vault CLAUDE.md and one deleted plan left 1 in TODO.md — none caught by
     // the src/lib check below. File moves must fail the gate, not rot silently.
     const missing = [];
-    for (const docName of ['CLAUDE.md', 'AGENTS.md', 'TODO.md', 'CHECKLIST.md']) {
+    for (const docName of ['CLAUDE.md', 'AGENTS.md', 'TODO.md', 'CHECKLIST.md', 'ROUTING.md']) {
       const doc = join(VAULT, docName);
       if (!existsSync(doc)) continue;
       const text = readFileSync(doc, 'utf8');
@@ -197,6 +197,170 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
       ageDays <= 45,
       `TODO.md header stale: ${m[1]} (${Math.round(ageDays)}d old) — refresh the header and verify unchecked items are still open`,
     );
+  });
+
+  vaultIt('ROUTING.md "Updated" header is fresh (under 45 days)', () => {
+    // why: ROUTING.md is the vault-only master plan index; a stale date tells a
+    // fresh agent the index hasn't been maintained and its pointers may lie.
+    const routing = join(VAULT, 'ROUTING.md');
+    if (!existsSync(routing)) {
+      assert.fail('.vault/ROUTING.md missing — vault present but gutted?');
+    }
+    const m = readFileSync(routing, 'utf8').match(/Updated[^\d]*([\d-]+)/);
+    assert.ok(m, 'ROUTING.md has no "Updated: YYYY-MM-DD" header');
+    const ageDays = (Date.now() - new Date(m[1]).getTime()) / 86400000;
+    assert.ok(
+      ageDays <= 45,
+      `ROUTING.md header stale: ${m[1]} (${Math.round(ageDays)}d old) — refresh the header and verify its pointers still resolve`,
+    );
+  });
+
+  vaultIt('every non-archived .vault/plans/*.md appears in ROUTING.md', () => {
+    // why: completeness. ROUTING.md is the master plan index; a plan present on
+    // disk but absent from ROUTING.md is invisible to fresh agents (exactly how
+    // stale work gets redone). archive/ plans are history — exempt.
+    const plansDir = join(VAULT, 'plans');
+    const files = readdirSync(plansDir)
+      .filter((f) => f.endsWith('.md') && f !== 'TEMPLATE.md')
+      .sort();
+    const archiveFiles = new Set();
+    const archiveDir = join(plansDir, 'archive');
+    if (existsSync(archiveDir)) {
+      for (const f of readdirSync(archiveDir)) {
+        if (f.endsWith('.md')) archiveFiles.add(f);
+      }
+    }
+    const routing = readFileSync(join(VAULT, 'ROUTING.md'), 'utf8');
+    const missing = [];
+    for (const f of files) {
+      if (archiveFiles.has(f)) continue;
+      if (!routing.includes(f)) missing.push(f);
+    }
+    assert.deepStrictEqual(
+      missing,
+      [],
+      `.vault/plans files missing from ROUTING.md index:\n${missing.join('\n')}`,
+    );
+  });
+
+  vaultIt('ROUTING.md plan status cells use only enum values', () => {
+    // why: the status enum (proposed|council-approved|in-progress|verified|
+    // landed|blocked|deprecated) is part of the contract — free text drifts and
+    // a status like "nearly done" breaks tooling that parses the table.
+    // Scoped to the "## Plan status table" section only (columns:
+    // | Plan file | Status | Evidence |). The task map above it uses a
+    // different schema and its status cell carries parentheticals like
+    // "proposed (this plan)", which are not plan-status cells.
+    const VALID = new Set([
+      'proposed',
+      'council-approved',
+      'in-progress',
+      'verified',
+      'landed',
+      'blocked',
+      'deprecated',
+    ]);
+    const bad = [];
+    const routing = readFileSync(join(VAULT, 'ROUTING.md'), 'utf8');
+    const lines = routing.split('\n');
+    let inStatusTable = false;
+    for (const line of lines) {
+      if (/^##\s+Plan status table/.test(line)) {
+        inStatusTable = true;
+        continue;
+      }
+      if (inStatusTable && /^##\s/.test(line)) {
+        inStatusTable = false;
+        continue;
+      }
+      if (!inStatusTable) continue;
+      const cells = line.split('|');
+      if (cells.length < 4) continue;
+      // skip header row and separator row
+      if (/Plan file/i.test(cells[1])) continue;
+      if (/^[\s:|-]+$/.test(cells[1])) continue;
+      const fileCell = cells[1].trim();
+      if (!/^\.vault\/plans\//.test(fileCell)) continue;
+      const status = cells[2].trim();
+      if (!VALID.has(status)) bad.push(`row: ${line.trim()} → status "${status}"`);
+    }
+    assert.deepStrictEqual(
+      bad,
+      [],
+      `ROUTING.md plan status cells outside the enum:\n${bad.join('\n')}\n` +
+        `valid: ${[...VALID].sort().join(', ')}`,
+    );
+  });
+
+  vaultIt('ROUTING.md plan sections stay under 200 lines each', () => {
+    // why: ROUTING.md is a pointer index, not a spec. A section ballooning past
+    // 200 lines means someone pasted detail into it that belongs in the plan
+    // file itself (the 200-line cap per plan section is the same discipline).
+    const routing = readFileSync(join(VAULT, 'ROUTING.md'), 'utf8').split('\n');
+    const cap = 200;
+    let sectionLine = -1;
+    let sectionLen = 0;
+    const over = [];
+    // A "plan section" begins at a header line that references a .vault/plans
+    // file and runs to the next such header or end of file.
+    for (let i = 0; i < routing.length; i++) {
+      const line = routing[i];
+      if (line.startsWith('## ') && /\.vault\/plans\//.test(line)) {
+        if (sectionLine !== -1 && sectionLen > cap) {
+          over.push(`section at L${sectionLine + 1}: ${sectionLen} lines (cap ${cap})`);
+        }
+        sectionLine = i;
+        sectionLen = 0;
+      }
+      if (sectionLine !== -1) sectionLen++;
+    }
+    if (sectionLine !== -1 && sectionLen > cap) {
+      over.push(`section at L${sectionLine + 1}: ${sectionLen} lines (cap ${cap})`);
+    }
+    assert.deepStrictEqual(
+      over,
+      [],
+      `ROUTING.md plan sections exceed the 200-line cap:\n${over.join('\n')}`,
+    );
+  });
+
+  it('root shadows contain no VAULT-ONLY residue outside the GENERATED banner (runs on clones too)', () => {
+    // M3 residue: root CLAUDE.md/AGENTS.md are generated from the vault by
+    // sync-docs.mjs, which strips everything inside <!-- VAULT-ONLY --> blocks.
+    // The banner line itself ("GENERATED from .vault/CLAUDE.md") names the
+    // vault but that is the sync contract, not residue — only VAULT-ONLY block
+    // content that survived stripping is private leakage.
+    // This runs on public clones too (plain it, not vaultIt) because root
+    // shadow leakage is a publish problem that must fail on the public artifact.
+    // Sanctioned root .vault/ references (config authority, public shadows
+    // legitimately name their private source of trust by path):
+    // .vault/CLAUDE.md, .vault/AGENTS.md, .vault/plans/..., .vault/reports/...,
+    // .vault/research/..., .vault/*/archive/..., and a bare .vault/ dir
+    // reference (the config-authority instruction "edit .vault/").
+    // Anything else — .vault/<private-subdir> such as sessions/ or agents/ —
+    // is private vault state leaking into a public shadow.
+    const UNSANCTIONED = /\.vault\/(?!CLAUDE\.md|AGENTS\.md|plans|reports|research|\*)[\w-]/;
+    for (const rootFile of ['CLAUDE.md', 'AGENTS.md']) {
+      const doc = join(REPO_ROOT, rootFile);
+      if (!existsSync(doc)) continue;
+      const text = readFileSync(doc, 'utf8');
+      const lines = text.split('\n');
+      for (let i = 0; i < lines.length; i++) {
+        if (/<!-- VAULT-ONLY/.test(lines[i]) && i !== 0) {
+          assert.fail(
+            `${rootFile}:${i + 1}: VAULT-ONLY block survived stripping — private vault content ` +
+              `leaked into public root shadow`,
+          );
+        }
+        if (i === 0) continue; // banner line names the vault by design
+        if (UNSANCTIONED.test(lines[i])) {
+          assert.fail(
+            `${rootFile}:${i + 1}: .vault/ path outside the sanctioned trust-tier ` +
+              `config-authority set (private subdir leak): ${lines[i].trim().slice(0, 120)}`,
+          );
+        }
+      }
+    }
   });
 
   it('tracked docs have no broken relative links (runs on clones too)', () => {
