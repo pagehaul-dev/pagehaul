@@ -44,6 +44,8 @@ const FILES = args.filter(
 const SENSITIVE_PATH_PATTERNS = [
   // Env files (exact .env + .env.* variants)
   /(^|\/)\.env(\.|$)/i,
+  // direnv rc — often holds exported secrets, never commit
+  /(^|\/)\.envrc$/i,
   // Private directories
   /(^|\/)\.ssh\//i,
   /(^|\/)\.gnupg\//i,
@@ -61,7 +63,8 @@ const SENSITIVE_PATH_PATTERNS = [
   /id_ecdsa/i,
   // Config files that commonly hold secrets
   /(^|\/)credentials/i,
-  /(^|\/)secrets(\.|$)/i,
+  // secrets/ directory + secrets.* files (any extension)
+  /(^|\/)secrets(\/|\.|$)/i,
   /(^|\/)\.netrc$/i,
   // Agent state directories (private, never tracked)
   /(^|\/)\.kilo\//i,
@@ -95,6 +98,13 @@ const REAL_SECRET_PATTERNS = [
   /(?:api[_-]?key|apikey)\s*[:=]\s*["']?[a-zA-Z0-9_-]{16,}/i,
   /(?:token|secret|password|passwd|pwd)\s*[:=]\s*["']?[^\s"'&|]{12,}/i,
   /(?:access[_-]?key|secret[_-]?key)\s*[:=]\s*["']?[a-zA-Z0-9_-]{12,}/i,
+  // Provider-specific token prefixes (issued/rotated tokens, not generic words)
+  // Every prefix requires 20+ trailing chars so the bare prefix token (which
+  // appears in this scanner's own source and in ci.yml's commit-message regex)
+  // does not self-match.
+  /(?:sk_live_[A-Za-z0-9_-]{20,}|gho_[A-Za-z0-9_-]{20,}|ghu_[A-Za-z0-9_-]{20,}|ghs_[A-Za-z0-9_-]{20,}|ghr_[A-Za-z0-9_-]{20,}|xox[bpo]-[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{20,}|npm_[A-Za-z0-9_-]{20,}|glpat-[A-Za-z0-9_-]{20,}|whsec_[A-Za-z0-9_-]{20,}|SG\.[A-Za-z0-9_-]{20,}|hf_[A-Za-z0-9_-]{20,}|ya29\.[A-Za-z0-9_-]{20,}|dop_v1_[A-Za-z0-9_-]{20,})/,
+  // JSON-key secret form: "api_key": "value..." / 'password': '...'
+  /"(?:api[_-]?key|apikey|token|secret|password|passwd|private_key|access_token|refresh_token|client_secret|client_id)"\s*:\s*["'][A-Za-z0-9_-]{12,}["']/i,
 ];
 
 // ── Allowlists ──────────────────────────────────────────────────────────────
@@ -106,18 +116,18 @@ const PATH_ALLOWLIST_PATTERNS = [
   /\.env\.example$/i,
   /\.gitignore$/i,
   /\.dockerignore$/i,
-  /CLAUDE\.md$/i,
-  /AGENTS\.md$/i,
+  // root only — .vault/CLAUDE.md and .vault/AGENTS.md are NOT allowlisted
+  /^(?:\.\/)?CLAUDE\.md$/i,
+  /^(?:\.\/)?AGENTS\.md$/i,
   /scripts\/detect-private\.mjs$/i,
 ];
 
-// CONTENT_SKIP: files that are exempt from content scanning entirely.
-// Only .env.example (holds fake creds by design).
-// Note: .env.example also matches SENSITIVE_PATH_PATTERNS, so it's caught
-// by path-match before reaching this check. This array is defense-in-depth
-// for future content-skip entries that don't match any path pattern.
-// Also exempt test files that test secret redaction/SSRF behavior (use fake credentials in test URLs)
-const CONTENT_SKIP_PATTERNS = [/\.env\.example$/i, /\.test\.mjs$/i];
+// CONTENT_SKIP: files exempt from content scanning entirely.
+// Intentionally empty: no file is blanket-exempt. A real credential pasted
+// into .env.example or a .test.mjs is caught by the pattern/entropy scan.
+// Per-line false-positive shapes are handled by VALUE_SHAPE_EXCLUSIONS (F6)
+// instead of exempting whole files.
+const CONTENT_SKIP_PATTERNS = [];
 
 // ── Binary file extensions (skip content scanning — path patterns still apply) ─
 
@@ -189,6 +199,44 @@ const VALUE_SHAPE_EXCLUSIONS = [
     // assigned to that key in the same file still matches and is still blocked.
     file: /captcha-solver\.mjs$/i,
     line: /\btoken\s*:\s*[\w.$]+\.slice\(/,
+  },
+  // scoring.test.mjs:134 — test fixture assigns a FAKE `sk-...` OpenAI-style
+  // token to `api_key`. It's example data, not a credential we hold. Anchored
+  // on the fake hex token so a real key on another line is still caught.
+  {
+    file: /scoring\.test\.mjs$/i,
+    line: /api_key=sk-[0-9a-f]{32}/,
+  },
+  // redact-urls-in-text.test.mjs:155 — test assertion matching `token=SCH\b`,
+  // example data in a redaction test, not a credential.
+  {
+    file: /redact-urls-in-text\.test\.mjs$/i,
+    line: /token=SCH\\b/,
+  },
+  // ssrf-edge.test.mjs:93 and xhr-capture.test.mjs:559 — example URLs containing
+  // `token=secret#section` (a URL fragment, not a credential). Anchored on the
+  // `token=secret#` shape so a real token on another line is still caught.
+  {
+    file: /ssrf-edge\.test\.mjs$/i,
+    line: /token=secret#/,
+  },
+  {
+    file: /xhr-capture\.test\.mjs$/i,
+    line: /token=secret#/,
+  },
+  // detect-private.mjs:217 — a comment quoting `token=secret#section` as an
+  // example URL fragment (not a credential). Anchored on the exact quoted shape.
+  {
+    file: /scripts\/detect-private\.mjs$/i,
+    line: /token=secret#section/,
+  },
+  // redact-urls-in-text.test.mjs:302 — test fixture assigns `code[i].match(...)`
+  // to a local `token` variable, not a credential we hold. Anchored on
+  // `token = code[` so a real credential assigned to a `token` variable on
+  // another line is still caught.
+  {
+    file: /redact-urls-in-text\.test\.mjs$/i,
+    line: /token\s*=\s*code\[i\]/,
   },
 ];
 
@@ -304,6 +352,28 @@ function findHighEntropyStrings(content) {
         break; // one report per line
       }
     }
+    // Unquoted credential values: key = abc123... or key: xyz789...
+    // (catching credentials written without surrounding quotes)
+    const unquoted = line.match(
+      /[A-Za-z_][A-Za-z0-9_]*\s*[:=]\s*([A-Za-z0-9_-]{32,})/g,
+    );
+    if (!unquoted || results.includes(i + 1)) continue;
+    for (const match of unquoted) {
+      const value = match.replace(/^[A-Za-z_][A-Za-z0-9_]*\s*[:=]\s*/, "");
+      // Skip UUIDs and SHA hashes
+      if (FP_EXCLUSIONS.some((p) => p.test(value))) continue;
+      const hasUpper = /[A-Z]/.test(value);
+      const hasLower = /[a-z]/.test(value);
+      const hasDigit = /[0-9]/.test(value);
+      const hasSpecial = /[_-]/.test(value);
+      const classes = [hasUpper, hasLower, hasDigit, hasSpecial].filter(
+        Boolean,
+      ).length;
+      if (classes >= 3) {
+        results.push(i + 1);
+        break;
+      }
+    }
   }
   return results;
 }
@@ -329,6 +399,7 @@ if (targetFiles.length === 0) {
 }
 
 const violations = [];
+const readErrors = [];
 
 for (const filePath of targetFiles) {
   // 1. Path pattern check (all files, including binary)
@@ -361,7 +432,7 @@ for (const filePath of targetFiles) {
           stdio: ["pipe", "pipe", "pipe"],
         });
       } catch {
-        // File not in this commit — skip content scan
+        // File not in this commit — skip content scan (expected)
         continue;
       }
     } else if (STAGED) {
@@ -375,7 +446,14 @@ for (const filePath of targetFiles) {
         continue;
       }
     } else {
-      content = readFileSync(filePath, "utf8");
+      try {
+        content = readFileSync(filePath, "utf8");
+      } catch (err) {
+        // Permissions or other read errors — collect and fail closed at the end
+        // (a security guard must not skip a file it cannot read).
+        readErrors.push({ file: filePath, err: err.message });
+        continue;
+      }
     }
 
     // Scan for real secrets (PEM keys, API tokens, JWTs, etc.)
@@ -402,16 +480,14 @@ for (const filePath of targetFiles) {
       });
     }
   } catch (err) {
-    // Permissions or other read errors — warn loudly (security guard must not fail open)
-    if (!QUIET) {
-      console.error(`  [warn] Could not scan ${filePath}: ${err.message}`);
-    }
+    // Permissions or other read errors — collect and fail closed (never skip).
+    readErrors.push({ file: filePath, err: err.message });
   }
 }
 
 // ── Handle results ──────────────────────────────────────────────────────────
 
-if (violations.length === 0) {
+if (violations.length === 0 && readErrors.length === 0) {
   process.exit(0);
 }
 
@@ -428,6 +504,20 @@ if (!QUIET) {
   }
 
   console.error("");
+}
+
+// Read errors — files we could not scan. Fail closed: an unreadable file
+// may contain private content we never got to check.
+if (readErrors.length > 0) {
+  if (!QUIET) {
+    console.error("");
+    console.error("  UNSCANNABLE FILES (could not read — fail closed):");
+    for (const r of readErrors) {
+      console.error(`    ${r.file}: ${r.err}`);
+    }
+    console.error("");
+  }
+  process.exit(1);
 }
 
 // Fix mode: remove violating files from git tracking
