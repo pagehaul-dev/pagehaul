@@ -41,7 +41,7 @@ const SUBCOMMANDS = new Set([
   'diagnose',
 ]);
 
-// why: every valid --flag the CLI accepts — unknown flags silently fail (e.g. typo --tiem=ultralight)
+// why: every valid --flag the CLI accepts — an unknown flag is a hard exit 1, not silently ignored (e.g. typo --tiem=ultralight)
 const KNOWN_FLAGS = new Set([
   'all',
   'tier',
@@ -236,10 +236,11 @@ ${fetchSection}
 ${color.bold('Extract:')}
   ${color.cyan('--extract=<spec>')}    Field spec (e.g. "title=h1|text,price=span.price")
   ${color.cyan('--preset=<name>')}     article|product|metadata
-${color.bold('Output:')}
-  ${color.cyan('--format=<fmt>')}      markdown|html|json|citation ${color.dim('(default: json)')}
 ${stealthSection}`,
-    map: `pagehaul map <url> — Fetch sitemap URLs`,
+    map: `pagehaul map <url> [options] — Fetch sitemap URLs
+
+  ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
+  ${color.cyan('--timeout=<ms>')}      Sitemap fetch timeout ${color.dim('(default: 10000)')}`,
     serve: `pagehaul serve [options] — Start HTTP server (default: 127.0.0.1:7717)
 
   ${color.cyan('--host=<addr>')}       Server bind address ${color.dim('(default: 127.0.0.1)')}
@@ -320,6 +321,12 @@ balanced/heavy tiers. HTTP tiers (ultralight/light) work without a browser.
 ${color.bold('Examples:')}
   pagehaul browser-install                    # Install Chromium (default)
   pagehaul browser-install --browser=firefox  # Install Firefox only`,
+    diagnose: `pagehaul diagnose <url> [options] — Diagnose why a URL fails to scrape
+
+  ${color.cyan('--tier=<tier>')}       ultralight|light|balanced|heavy|auto
+  ${color.cyan('--timeout=<ms>')}      Request timeout
+  ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
+  ${color.cyan('--format=json')}       Machine-readable output ${color.dim('(default: human-readable text)')}`,
   };
   console.log(lines[subcommand] || `Unknown subcommand: ${subcommand}`);
 }
@@ -418,21 +425,19 @@ const SUBCOMMAND_FLAGS = {
   ],
   extract: [
     'tier',
-    'format',
     'timeout',
     'proxy',
     'browser',
     'extract',
     'preset',
     'selector',
-    'screenshot',
     'no-cache',
     'no-rate-limit',
     'verbose',
     'quiet',
     'wait-until',
   ],
-  map: ['proxy', 'timeout', 'no-check-robots', 'verbose', 'quiet'],
+  map: ['proxy', 'timeout', 'verbose', 'quiet'],
   serve: ['host', 'port'],
   doctor: ['online', 'probe'],
   config: ['raw', 'path'],
@@ -441,6 +446,8 @@ const SUBCOMMAND_FLAGS = {
   'session-sweep': ['dry-run'],
   'session-list': ['all'],
   watch: ['tier', 'format', 'timeout', 'proxy', 'interval', 'selector', 'verbose', 'quiet'],
+  diagnose: ['tier', 'timeout', 'proxy', 'format', 'verbose', 'quiet'],
+  'browser-install': ['browser'],
 };
 
 export {

@@ -64,8 +64,9 @@ function _sanitizeControlChars(str) {
  * @returns {string}
  */
 export function formatCliError(err) {
-  // SEC: this is the terminal sink for EVERY CLI error (4 call sites: cli-handlers
-  // scrape/crawl/batch, scrape.mjs fatal). Redact here rather than at each caller —
+  // SEC: this is the terminal sink for EVERY CLI error (8 call sites: cli-handlers
+  // scrape/crawl/batch/fatal, scrape.mjs fatal/unhandled/uncaught/observability).
+  // Redact here rather than at each caller —
   // a transport error (Playwright page.goto, undici fetch) embeds the full request URL,
   // query string and userinfo included, and the caller's own redactUrl() never touches
   // the message that gets appended after the em dash.

@@ -5,6 +5,9 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   KNOWN_FLAGS,
   SUBCOMMANDS,
@@ -12,6 +15,8 @@ import {
   parseArgs,
   printSubcommandHelp,
 } from '../lib/args.mjs';
+
+const SRC_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
 
 describe('Surface: CLI flags (post-PATH-A)', () => {
   // ---- Exact-set pins ----
@@ -152,13 +157,11 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
     assert.deepEqual(SUBCOMMAND_FLAGS.extract.sort(), [
       'browser',
       'extract',
-      'format',
       'no-cache',
       'no-rate-limit',
       'preset',
       'proxy',
       'quiet',
-      'screenshot',
       'selector',
       'tier',
       'timeout',
@@ -166,13 +169,7 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
       'wait-until',
     ]);
     // map
-    assert.deepEqual(SUBCOMMAND_FLAGS.map.sort(), [
-      'no-check-robots',
-      'proxy',
-      'quiet',
-      'timeout',
-      'verbose',
-    ]);
+    assert.deepEqual(SUBCOMMAND_FLAGS.map.sort(), ['proxy', 'quiet', 'timeout', 'verbose']);
     // serve
     assert.deepEqual(SUBCOMMAND_FLAGS.serve.sort(), ['host', 'port']);
     // doctor
@@ -198,6 +195,31 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
       'timeout',
       'verbose',
     ]);
+    // diagnose
+    assert.deepEqual(SUBCOMMAND_FLAGS.diagnose.sort(), [
+      'format',
+      'proxy',
+      'quiet',
+      'tier',
+      'timeout',
+      'verbose',
+    ]);
+    // browser-install
+    assert.deepEqual(SUBCOMMAND_FLAGS['browser-install'], ['browser']);
+
+    // Family loop: the hand-listed pins above are blind to any NEW subcommand —
+    // diagnose/browser-install were in SUBCOMMANDS but missing here, so their
+    // flags never reached completions. Loop the whole set so an omission fails.
+    for (const sub of SUBCOMMANDS) {
+      assert.ok(
+        Array.isArray(SUBCOMMAND_FLAGS[sub]),
+        `SUBCOMMAND_FLAGS is missing a key for "${sub}"`,
+      );
+    }
+    // and no key exists for something that is not a subcommand
+    for (const key of Object.keys(SUBCOMMAND_FLAGS)) {
+      assert.ok(SUBCOMMANDS.has(key), `SUBCOMMAND_FLAGS has a stale key "${key}"`);
+    }
   });
 
   // ---- Absence pins (post-PATH-A removals) ----
@@ -275,5 +297,30 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
       assert.ok(output.includes(route), `Help must mention route: ${route}`);
     }
     assert.ok(!output.includes('BFS'), 'Help must not use BFS wording for crawl');
+  });
+
+  // why: `extract` advertised --format in its help and accepted the flag while
+  // runExtract always wrote JSON — a typed value passed validation and vanished.
+  // The rejection must fire BEFORE any fetch, so this pin stays offline.
+  it('extract rejects a typed non-JSON --format instead of silently ignoring it', () => {
+    const r = spawnSync(
+      process.execPath,
+      ['scrape.mjs', 'extract', 'https://example.com', '--format=markdown'],
+      { cwd: SRC_DIR, encoding: 'utf8', timeout: 30_000 },
+    );
+    assert.equal(r.status, 1, `expected exit 1, got ${r.status}: ${r.stderr}`);
+    assert.match(r.stderr, /extract always outputs JSON/);
+  });
+
+  // and the honest value must still get through the guard (it then stops at the
+  // missing-URL check, which is what proves the guard let it pass).
+  it('extract does not reject --format=json', () => {
+    const r = spawnSync(process.execPath, ['scrape.mjs', 'extract', '--format=json'], {
+      cwd: SRC_DIR,
+      encoding: 'utf8',
+      timeout: 30_000,
+    });
+    assert.doesNotMatch(r.stderr, /extract always outputs JSON/);
+    assert.match(r.stderr, /requires a URL/);
   });
 });
