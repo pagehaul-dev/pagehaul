@@ -55,17 +55,16 @@ describe('degraded fallback strips control chars and ANSI', () => {
 
       it('normalizes whitespace in degraded fallback (tabs/newlines become spaces)', async () => {
         // Degraded fallback uses replace(/\s+/g, ' ') which normalizes all whitespace
-        // Note: html format degraded fallback returns empty body, so skip content check for html
-        if (fmt === 'html') {
-          // HTML degraded fallback returns empty body - just verify no tabs/newlines in output
-          const html = buildDegradedHtml('col1\tcol2\ncol3\tcol4');
-          const result = await formatOutput(html, 'https://example.com', fmt, {});
-          assert(!result.includes('\t'), `Tab preserved in ${fmt}`);
-          assert(!result.includes('\n'), `Newline preserved in ${fmt}`);
-          return;
-        }
+        // why: this fixture IS the H3 case (tiny anchor text + 510K of script padding), so the
+        // degraded arm fires for every format and appends the 500K marker. The marker is a tested
+        // feature with its own pin, not content — strip it before asserting on whitespace, or the
+        // marker's own "\n\n" reads as a preserved newline.
+        const MARKER = /\n\n\[Content truncated at 500K[^\]]*\]$/;
         const html = buildDegradedHtml('col1\tcol2\ncol3\tcol4');
-        const result = await formatOutput(html, 'https://example.com', fmt, {});
+        const result = (await formatOutput(html, 'https://example.com', fmt, {})).replace(
+          MARKER,
+          '',
+        );
         // Extract content portion based on format
         let content;
         if (fmt === 'json') {
@@ -73,7 +72,8 @@ describe('degraded fallback strips control chars and ANSI', () => {
           const parsed = JSON.parse(result);
           content = parsed.content || '';
         } else {
-          // markdown/citation: content is after the first blank line (after title)
+          // markdown/citation/html: content is after the first blank line (after title) when the
+          // formatter produced anything at all; the degraded arm produces a single unbroken run.
           const lines = result.split('\n');
           // Find first empty line after title, content starts after
           let startIdx = 0;
@@ -83,12 +83,7 @@ describe('degraded fallback strips control chars and ANSI', () => {
               break;
             }
           }
-          // why: the size-gate marker is a tested feature, not content — its own blank lines land
-          // inside this slice and break the "no newline in content" assertion. Strip it first.
-          content = lines
-            .slice(startIdx)
-            .join('\n')
-            .replace(/\n\n\[Content truncated at 500K[^\]]*\]$/, '');
+          content = lines.slice(startIdx).join('\n');
         }
         // Whitespace should be normalized to spaces in the content
         assert(
@@ -110,4 +105,29 @@ describe('degraded fallback strips control chars and ANSI', () => {
       });
     });
   }
+
+  // why: the H3 guard could never fire because `bodyTextLen` was measured on the text AFTER the
+  // 57-char marker was appended, making `bodyTextLen < 50` impossible on exactly the >500K pages
+  // the guard exists for. Asserting only `includes(marker)` would have passed with AND without the
+  // fix — the normal path appends the same marker — so the pin asserts something only the degraded
+  // arm produces. Measured 2026-11-15: normal path = 76 chars starting "# Test";
+  // degraded arm = 5057 chars starting "hello world".
+  it('H3 degraded guard fires on an oversized page with little extractable text', async () => {
+    const out = await formatOutput(
+      buildDegradedHtml('<p>hello world</p>'),
+      'https://example.com',
+      'markdown',
+      {},
+    );
+    assert.ok(
+      out.length > 5000,
+      'degraded arm slices body text to 5000 chars — formatter output is 76',
+    );
+    assert.ok(out.startsWith('hello world'), 'degraded arm returns raw body text');
+    assert.ok(!out.includes('# Test'), 'degraded arm returns raw body text, not formatter output');
+    assert.ok(
+      out.includes('[Content truncated at 500K'),
+      'degraded arm must still carry the marker',
+    );
+  });
 });

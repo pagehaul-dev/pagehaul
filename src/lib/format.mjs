@@ -762,15 +762,27 @@ export async function formatOutput(html, url, format, { selector, showMetadata, 
     _sizeGateFired && !_isMachineFormat ? _strippedBase + _TRUNCATION_MARKER : _strippedBase;
   // For HTML format, also check if body text content is minimal (mostly padding/boilerplate)
   // because cleanHtmlFrom$ returns full HTML which is always long.
-  let bodyTextLen = stripped.length;
+  // why: measure bodyTextLen on the PRE-marker text. The marker is 57 chars, so measuring
+  // post-marker made `bodyTextLen < 50` impossible and left this guard unreachable.
+  let bodyTextLen = _strippedBase.length;
   if (format === 'html') {
     // Get text content from the sanitized body (after cleanHtmlFrom$ processing)
     const $out = getCheerio().load(output);
     bodyTextLen = $out('body').text().replace(/\s+/g, ' ').trim().length;
   }
   if (bodyTextLen < 50 && _origLen > 500_000) {
+    // why: a machine format must never leave this function as anything but its own serialization.
+    // This arm returns RAW BODY TEXT, so without this guard a json caller that reached it would get
+    // non-JSON back — the exact defect Task 1 fixes, in a second place. Today it is unreachable for
+    // json only by accident (the envelope alone exceeds 50 chars, so `bodyTextLen < 50` is never
+    // true); the guard makes "json output parses" an invariant of this function rather than a
+    // property of the envelope's length. Nothing is lost: formatJson already rescues empty
+    // extraction internally (`flatText` falls back to `$('body').text()`).
+    if (_isMachineFormat) return stripped;
     const degraded = $('body').text().replace(/\s+/g, ' ').trim().slice(0, 5000);
-    return _stripControlChars(_stripAnsi(degraded)) || stripped; // degraded path: raw body needs both (ANSI first)
+    const degradedOut = _stripControlChars(_stripAnsi(degraded)); // degraded path: raw body needs both (ANSI first)
+    if (!degradedOut) return stripped; // empty degradation → keep the marker-bearing output
+    return _sizeGateFired ? degradedOut + _TRUNCATION_MARKER : degradedOut;
   }
   return stripped;
 }
