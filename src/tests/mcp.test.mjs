@@ -7,6 +7,7 @@ import {
   _withTimeout,
   _frameContent,
   _truncateJsonFields,
+  _structuralTruncateJson,
 } from '../lib/mcp.mjs';
 
 // ─── tools/list ───────────────────────────────────────────────────────────────
@@ -413,15 +414,41 @@ describe('MCP content framing', () => {
     assert.ok(!parsed._truncated, '_truncated should not be set when no truncation occurs');
   });
 
-  it('truncation preserves frame delimiters (no orphaned END)', () => {
-    // Simulate the scrape handler: truncate THEN frame
-    const bigContent = 'X'.repeat(600 * 1024); // 600KB — exceeds 500KB cap
-    const MAX_OUTPUT_BYTES = 500 * 1024;
-    let output = bigContent;
-    if (output.length > MAX_OUTPUT_BYTES) {
-      output = output.slice(0, MAX_OUTPUT_BYTES) + '\n\n[TRUNCATED: output exceeded 500KB]';
-    }
-    output = _frameContent(output);
+  // why: the scrape handler used to slice the SERIALIZED envelope at 500K and append prose, so
+  // an oversized JSON scrape came back unparseable — and could slice off `_truncated` itself.
+  // This block previously re-implemented the handler's slice instead of calling it, so it would
+  // have passed with the defect fully present. Assert the property that matters (parses, under
+  // the cap, says so) against the real helper.
+  it('oversized JSON is truncated structurally: parseable, flagged, under the cap', () => {
+    const cap = 500 * 1024;
+    const big = JSON.stringify(
+      {
+        url: 'https://e.x/',
+        title: 't',
+        content: 'C'.repeat(700 * 1024),
+        textContent: 'T'.repeat(700 * 1024),
+        links: [],
+        tables: [],
+        metadata: {},
+      },
+      null,
+      2,
+    );
+    assert.ok(big.length > cap, 'fixture must exceed the cap or the test proves nothing');
+
+    const out = _structuralTruncateJson(big, cap);
+    const parsed = JSON.parse(out); // must not throw — this is the whole point
+    assert.equal(parsed._truncated, true, 'truncation must be flagged structurally');
+    assert.ok(out.length <= cap, `must land under the cap (got ${out.length})`);
+    assert.ok(parsed.content.length < 700 * 1024, 'content must actually have been cut');
+    assert.equal(parsed.textContent, '', 'duplicate textContent is dropped before bisecting');
+  });
+
+  it('markdown keeps the prose marker and truncation precedes framing (no orphaned END)', () => {
+    const cap = 500 * 1024;
+    const output = _frameContent(
+      'X'.repeat(600 * 1024).slice(0, cap) + '\n\n[TRUNCATED: output exceeded 500KB]',
+    );
     assert.ok(output.includes('[BEGIN-'), 'must have BEGIN delimiter');
     assert.ok(output.includes('--END-'), 'must have END delimiter');
     assert.ok(output.endsWith('--'), 'must end with -- after nonce');

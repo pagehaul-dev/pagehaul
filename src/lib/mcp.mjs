@@ -616,6 +616,36 @@ const _truncateJsonFields = (jsonStr) => {
   return JSON.stringify(parsed, null, 2);
 };
 
+// why: slicing a SERIALIZED JSON document mid-string yields invalid JSON — the exact
+// defect fixed in format.mjs. Truncate structurally so the payload stays parseable.
+const _structuralTruncateJson = (jsonStr, maxBytes) => {
+  const parsed = JSON.parse(jsonStr);
+  parsed._truncated = true;
+  const over = () => JSON.stringify(parsed, null, 2).length > maxBytes;
+
+  // Widest duplicate fields first — they carry no data `content` does not already have.
+  if (over()) {
+    parsed.tables = [];
+    parsed.links = [];
+  }
+  if (over() && typeof parsed.textContent === 'string') parsed.textContent = '';
+  if (over() && typeof parsed.content === 'string') {
+    const full = parsed.content; // hold the original — the probe below must not re-slice a slice
+    let lo = 0;
+    let hi = full.length;
+    while (lo < hi) {
+      const mid = Math.ceil((lo + hi) / 2);
+      parsed.content = full.slice(0, mid);
+      if (over()) hi = mid - 1;
+      else lo = mid;
+    }
+    parsed.content = full.slice(0, lo);
+  }
+  // A metadata-dominated envelope may still exceed the cap. Returning valid-but-large
+  // JSON is strictly better than invalid JSON: never fall back to a string slice.
+  return JSON.stringify(parsed, null, 2);
+};
+
 // ─── Tool handlers ───────────────────────────────────────────────────────────
 
 // SEC-051: sanitized error responses — err.message may leak internal paths/details
@@ -700,7 +730,10 @@ export const TOOL_HANDLERS = {
       // why: truncate BEFORE framing — slicing after _frameContent orphans the END delimiter
       const MAX_OUTPUT_BYTES = 500 * 1024;
       if (output.length > MAX_OUTPUT_BYTES) {
-        output = output.slice(0, MAX_OUTPUT_BYTES) + '\n\n[TRUNCATED: output exceeded 500KB]';
+        output =
+          format === 'json' || format === 'jsonl'
+            ? _structuralTruncateJson(output, MAX_OUTPUT_BYTES)
+            : output.slice(0, MAX_OUTPUT_BYTES) + '\n\n[TRUNCATED: output exceeded 500KB]';
       }
       output = _frameContent(output);
       return rpcResult(id, {
@@ -916,7 +949,14 @@ export const TOOL_HANDLERS = {
   },
 };
 
-export { handleRequest, TOOLS, _withTimeout, _frameContent, _truncateJsonFields };
+export {
+  handleRequest,
+  TOOLS,
+  _withTimeout,
+  _frameContent,
+  _truncateJsonFields,
+  _structuralTruncateJson,
+};
 
 // ─── Stdio transport ──────────────────────────────────────────────────────────
 // why: MCP stdio transport reads newline-delimited JSON-RPC from stdin,
