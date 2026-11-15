@@ -104,12 +104,15 @@ const result = await app.scrape("https://example.com", {
   ],
 });
 
+// pagehaul has no LLM in the pipeline — extraction is deterministic CSS selectors,
+// so results are reproducible, need no API key, and cost nothing per page.
+
 // pagehaul CLI
-// pagehaul extract https://example.com --extract='data=body|json:{"type":"object",...}' --llm-extract
+// pagehaul extract https://example.com --extract='title=h1|text,price=.price|text'
 
 // pagehaul HTTP
 const result = await fetch(
-  "http://localhost:7717/extract?url=https://example.com&extract=data=body|json:...",
+  "http://localhost:7717/extract?url=https://example.com&extract=title=h1|text",
 );
 ```
 

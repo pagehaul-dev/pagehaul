@@ -1,6 +1,6 @@
 # API Reference — pagehaul
 
-Import from `pagehaul` for programmatic use (14 export statements (37 named symbols)):
+Import from `pagehaul` for programmatic use (14 export statements (41 named symbols)):
 
 ```js
 import {

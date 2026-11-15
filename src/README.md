@@ -89,7 +89,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | Feature                              | Details                                                                                                                                        |
 | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Scrape any page with one command** | Auto-detects the lightest tier that works. Most pages resolve at plain HTTP — no browser needed.                                               |
-| **9 runtime dependencies**           | Minimal footprint. Installs in seconds, no Docker required.                                                                                    |
+| **8 runtime dependencies**           | Minimal footprint. Installs in seconds, no Docker required.                                                                                    |
 | **Built-in MCP server**              | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map`, `watch`, `bulk_scrape` tools. One config line for AI agents. (Verified by `scripts/pack-bin-smoke.mjs`) |
 | **SSRF protection**                  | [DNS + IP classification](SECURITY.md), per-hop redirect validation, private IP blocking, NUL byte defense.                                    |
 | **Built-in web crawler**             | Best-first crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume.                                                  |
@@ -99,7 +99,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **Cross-platform**                   | Linux, macOS, Android/Termux (2.7GB RAM minimum).                                                                                              |
 | **Session persistence**              | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction, error-score retirement.                                             |
 | 🆕 **Shell completions**             | Bash, Zsh, Fish tab completion via `pagehaul completion`.                                                                                      |
-| 🆕 **Structured error codes**        | `SSRF_BLOCKED`, `BROWSER_POOL_EXHAUSTED`, `SESSION_IN_USE` — 34 machine-readable codes for AI agent retry logic.                               |
+| 🆕 **Structured error codes**        | `SSRF_BLOCKED`, `BROWSER_POOL_EXHAUSTED`, `SESSION_IN_USE` — 77 machine-readable codes for AI agent retry logic.                               |
 | 🆕 **WAF detection**                 | Detects Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5 BIG-IP, Sucuri, Barracuda. Informational, no false-positive escalation. |
 | 🆕 **Quality scoring**               | Content quality score 0–100, SPA detection, login wall detection, CAPTCHA/Turnstile detection. (Verified by `src/tests/quality.test.mjs`)      |
 | 🆕 **Doctor diagnostics**            | `pagehaul doctor` — checks Chromium, dependencies, environment health.                                                                         |
@@ -125,7 +125,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **DNS-over-HTTPS**                | `PAGEHAUL_DNS_OVER_HTTPS=1` — resolves via Cloudflare DoH to prevent DNS manipulation attacks.                                                |
 | 🆕 **Bulk scrape**                   | `bulk_scrape` MCP tool and `--batch` CLI flag — scrape up to 5 URLs with sequential processing and per-URL error isolation.                   |
 | 🆕 **Pause/resume**                  | SIGINT saves checkpoint; `--checkpoint` resumes from saved state. Works across CLI restarts.                                                   |
-| 🆕 **Expanded TypeScript types**     | Standalone `.d.ts` declarations for all 57 exported symbols including crawl, extract, format, and MCP modules.                               |
+| 🆕 **Expanded TypeScript types**     | Standalone `.d.ts` declarations for all 41 exported symbols including crawl, extract, format, and MCP modules.                               |
 | 🆕 **Challenge detection**        | Cookie-gate, client-challenge, and WAF challenge detection with bounded browser-tier retry. Refuses challenge pages instead of returning them as content. |
 | 🆕 **Warm-pool health**           | Browser warm-pool liveness probe — dead/zombie browsers detected and relaunched before handout. Prevents silent crash cascades.                              |
 | 🆕 **Diagnose command**           | `pagehaul diagnose <url>` — dry-run tier decision, circuit breaker state, warm pool, strategy advisor, runtime + config snapshot (text or JSON output).      |
@@ -135,7 +135,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 
 ## Why pagehaul?
 
-Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 9 dependencies, no Docker, no API key — a self-hosted web scraper that runs on hardware you already own.
+Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 8 dependencies, no Docker, no API key — a self-hosted web scraper that runs on hardware you already own.
 
 **The developer frustrations pagehaul solves:**
 
@@ -172,7 +172,7 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 |                          | pagehaul                                                                                         | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | [scrapling](https://github.com/omaro2/scrapling) | [fastCRW](https://github.com/us/crw) |
 | ------------------------ | ------------------------------------------------------------------------------------------------ | ---------------------------------- | ------------------------------------------------- | ------------------------------------------------ | ------------------------------------ |
 | **Language**             | Node.js                                                                                          | TypeScript/Python                  | Python                                            | Python                                           | Rust                                 |
-| **Runtime deps**         | 9                                                                                                | 76                                 | 34                                                | 6                                                | 0 (binary)                           |
+| **Runtime deps**         | 8                                                                                                | 76                                 | 34                                                | 6                                                | 0 (binary)                           |
 | **Idle RAM**             | ~70-120MB                                                                                        | Cloud / GBs                        | 300MB+                                            | ~200MB+                                          | ~6MB                                 |
 | **License**              | MIT                                                                                              | AGPL-3.0                           | Apache-2.0                                        | BSD-3                                            | AGPL-3.0                             |
 | **Built-in MCP**         | ✅ [stdio](https://modelcontextprotocol.io), 6 tools — verified against the installed bin (`tests/phase3-mcp-regression.mjs`, `scripts/pack-bin-smoke.mjs`) | ✅ SSE/HTTP                        | Manual server code                                | Add-on                                           | ✅ 6 tools                           |
@@ -268,8 +268,8 @@ Or from source (for development):
 | MCP Tool       | Description                                        | Key Parameters                                        |
 | -------------- | -------------------------------------------------- | ----------------------------------------------------- |
 | `scrape`       | Fetch a URL, return Markdown/HTML/JSON             | `url`, `tier`, `format`, `selector`                   |
-| `crawl`        | Best-first crawl from a seed URL (JSONL output)    | `url`, `depth`, `maxPages`, `delay`, `tier`, `format` |
-| `extract`      | Extract structured data via CSS selectors          | `url`, `extract` (field=selector\|attr)               |
+| `crawl`        | Best-first crawl from a seed URL (JSONL output)    | `url`, `maxDepth`, `maxPages`, `delay`, `tier`, `timeout` |
+| `extract`      | Extract structured data via CSS selectors          | `url`, `spec` (field=selector\|attr), `preset`        |
 | `map`          | Discover URLs from sitemap.xml (robots `Sitemap:` + `/sitemap.xml` probe, per RFC 9309) | `url`                                |
 | `watch`        | Single-shot content change detection               | `url`, `selector`                                     |
 | `bulk_scrape`  | Scrape multiple URLs (max 5, sequential)           | `urls`, `tier`, `format`                              |
@@ -291,7 +291,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 
 | Metric                   | Value                                                                   |
 | ------------------------ | ----------------------------------------------------------------------- |
-| **Runtime dependencies** | 9                                                                       |
+| **Runtime dependencies** | 8                                                                       |
 | **Idle RAM**             | ~70-120MB                                                               |
 | **Minimum RAM**          | 2.7GB (including OS)                                                    |
 | **Tests**                | ~2,145                                                                  |
@@ -394,7 +394,7 @@ pagehaul diagnose <url>                            # Dry-run tier decision + dia
 | `--verbose`           | Show tier escalation and timing                                      |
 | `--screenshot`        | Save full-page PNG (browser tiers)                                   |
 | `--session=<name>`    | Persistent browser session (cookies/state survive)                   |
-| `--session-clear`     | Delete session directory before starting                             |
+| `--session-clear=<n>` | Clear a named session's data before starting                         |
 | `--solve-cf`          | Solve Cloudflare Turnstile challenges (browser tiers)                |
 | `--capture-xhr`       | Capture XHR/fetch responses during browser scraping                  |
 | `--no-check-robots`  | Opt-out of robots.txt + ai.txt compliance (crawl and map)                      |
@@ -412,7 +412,7 @@ No. pagehaul runs entirely on your device. There are no API keys, no subscriptio
 2.7GB total including OS. The `ultralight` and `light` tiers use under ~110MB. The `balanced` tier uses ~200-350MB. `heavy` uses ~300-450MB — use sparingly on low-RAM devices.
 
 **Can I run this on Android?**
-pagehaul runs on Android via Termux. Setup requires `--no-sandbox` (disables Chromium sandboxing). Not recommended for scraping untrusted sites on mobile.
+pagehaul runs on Android via Termux. It detects Termux and adds `--no-sandbox` to Chromium's launch flags automatically — do not pass `--no-sandbox` to pagehaul itself (it is not a pagehaul flag and will be rejected as unknown). Not recommended for scraping untrusted sites on mobile.
 
 **How does this compare to Firecrawl or Crawl4AI?**
 Firecrawl is a cloud service with API rate limits and pricing tiers. Crawl4AI is a Python library with heavier dependencies (34 runtime deps) and MCP requires writing a custom server script. pagehaul has 8 runtime dependencies, installs in seconds, runs on a phone with 2.7GB RAM, and keeps all data local. No API keys required. See the [comparison table](#how-does-pagehaul-compare-self-hosted-firecrawl--crawl4ai-alternative) for detailed specs.
