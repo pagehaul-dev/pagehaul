@@ -55,7 +55,7 @@ sudo apt install firefox -y  # Debian/Ubuntu
 ```bash
 # Default config is already optimized. Additional recommendations:
 # 1. Never use --tier=heavy
-# 2. Reduce viewport in scrape.mjs
+# 2. Reduce viewport in src/lib/browser-launch.mjs:104
 const DEFAULT_VIEWPORT = { width: 800, height: 600 };
 
 # 3. Keep Node heap capped (already done via .env)

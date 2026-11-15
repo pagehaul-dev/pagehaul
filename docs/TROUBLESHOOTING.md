@@ -62,7 +62,7 @@ chromium-browser --version  # Verify installation
 - Close background apps
 - Use `--tier=ultralight` or `--tier=light` instead
 - Restart your phone to clear memory
-- Reduce viewport in scrape.mjs: find `DEFAULT_VIEWPORT` and change to `{ width: 800, height: 600 }`
+- Reduce viewport: find `DEFAULT_VIEWPORT` in `src/lib/browser-launch.mjs:104` and change to `{ width: 800, height: 600 }`
 
 ### Scrape returns empty or truncated content
 **Cause:** The site detects the scraper and serves minimal content, or the page is an SPA that renders entirely in JavaScript.
@@ -129,7 +129,7 @@ Firefox via playwright runs headless by default — no extra flags needed.
 - Stick to `ultralight` tier for most pages
 - Avoid `heavy` tier entirely
 - Close all other apps before using `balanced` tier
-- If OOM occurs, edit `scrape.mjs` and reduce `DEFAULT_VIEWPORT` to `{ width: 800, height: 600 }`
+- If OOM occurs, edit `src/lib/browser-launch.mjs:104` and reduce `DEFAULT_VIEWPORT` to `{ width: 800, height: 600 }`
 
 ### Samsung devices
 Some Samsung OneUI versions handle WebView differently. If Chromium behaves oddly:

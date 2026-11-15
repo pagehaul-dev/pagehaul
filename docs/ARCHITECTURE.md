@@ -3,10 +3,6 @@
 ## 📐 Overview
 
 ```
-scrape.sh (bash wrapper)
-  Sources .env, sets NODE_OPTIONS, calls scrape.mjs
-                    │
-                    ▼
 scrape.mjs (entry point — 447 lines)
   Subcommand dispatch → Config → Browser Detection → Proxy List → SSRF Check → Rate Limiter → Cache Check
                                     │
@@ -60,14 +56,14 @@ src/
 │   ├── admin-commands.mjs  Admin subcommands: doctor, config, completion, init (~231 lines)
 │   ├── cli-utils.mjs       CLI utilities: log, logVerbose, logError (~73 lines)
 │   ├── args.mjs            CLI argument parsing: parseArgs, printHelp, SUBCOMMANDS (~436 lines)
-│   ├── engine.mjs          Shared tier engine: autoEscalate, TIER_ORDER, TIER_FETCH (~315 lines)
+│   ├── tier-decision.mjs   Shared tier engine: autoEscalate, TIER_ORDER, TIER_FETCH (~315 lines)
 │   ├── fetch.mjs           HTTP tiers: fetchUltraLight, fetchLight + browser re-exports (~469 lines)
 │   ├── browser.mjs         Browser tiers: launchBrowser, extractFromContext (~1,108 lines)
 │   ├── browser-pool.mjs    Browser pool: createBrowserPool, closeBrowserPool (~204 lines)
 │   ├── stealth.mjs         Browser stealth: canvas noise, WebGL randomization, navigator spoofing (~108 lines)
 │   ├── scrape.mjs          Shared scrape orchestration: scrapeUrl (~94 lines)
 │   ├── ssrf.mjs            SSRF protection: validateUrl, redactUrl, DNS cache (~497 lines)
-│   ├── format.mjs          Output: async formatOutput (Readability → turndown → DOMPurify), worker thread dispatch (~838 lines)
+│   ├── format.mjs          Output: async formatOutput (Readability → turndown → cheerio cleanHtml), worker thread dispatch (~838 lines)
 │   ├── readability-worker.mjs  Worker thread: Readability extraction with 10s hard timeout (~24 lines)
 │   ├── crawl.mjs           Best-first crawl engine: async generator, priority-scored frontier (~722 lines)
 │   ├── extract.mjs         Structured CSS extraction (~544 lines)
@@ -91,7 +87,7 @@ src/
 │   ├── bulk.mjs            Bulk scrape: sequential multi-URL processing (~84 lines)
 │   ├── watch.mjs           Content change detection: hash-based diff (~149 lines)
 │   ├── doh.mjs             DNS-over-HTTPS resolution (~64 lines)
-│   ├── lazy-deps.mjs       Shared lazy loaders: cheerio, DOMPurify (~19 lines)
+│   ├── lazy-deps.mjs       Shared lazy loaders: cheerio (~19 lines)
 │   ├── checkpoint.mjs      Crawl checkpoint save/restore (~144 lines)
 │   ├── doctor.mjs          Environment diagnostics (~138 lines)
 │   ├── completions.mjs     Shell completion generators: bash, zsh, fish (~132 lines)
@@ -106,11 +102,6 @@ src/
 ```
 
 ## 🔍 Component Details
-
-### scrape.sh (Bash Wrapper)
-- Sources `.env` file to set environment variables
-- Changes to scraper directory
-- Runs `node scrape.mjs "$@"` with all args passed through
 
 ### scrape.mjs (Entry Point — ~447 lines)
 - **Subcommand dispatch**: Routes to admin subcommands (doctor, config, completion, init) or scrape pipeline
@@ -155,7 +146,7 @@ src/
 - **readability-worker.mjs**: Dedicated worker thread for Readability. Lazily initialized, `unref()`ed to not keep event loop alive. Auto-recreated on exit/error
 - **cleanHtml**: Cheerio defense-in-depth — strips script/style/noscript/iframe/object/embed tags, on* handlers, javascript: URIs, data: URIs
 - **htmlToMarkdown**: TurndownService singleton (module-level), strips data: URI links
-- **formatOutput**: **Async** (returns `Promise<string>`). DOMPurify HTML sanitization, 5MB HTML size gate, CSS selector cap (200 chars), control-char stripping across all format paths
+- **formatOutput**: **Async** (returns `Promise<string>`). Cheerio cleanHtml XSS sanitization, 5MB HTML size gate, CSS selector cap (200 chars), control-char stripping across all format paths
 
 ### lib/retry.mjs (Error Handling)
 - **withRetry**: Classifies errors — SSL/DNS non-retryable, 429 exponential backoff, OOM bail, generic linear backoff
@@ -181,9 +172,8 @@ src/
 ```
 User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
 
-1. scrape.sh sources .env
-2. scrape.mjs loads config file (cwd → ~/.scrape/config.json), merges with CLI args
-3. If --browser flag: set PAGEHAUL_BROWSER env var, reset detection cache
+1. scrape.mjs loads config file (cwd → ~/.scrape/config.json), merges with CLI args
+2. If --browser flag: set PAGEHAUL_BROWSER env var, reset detection cache
 4. Browser detection: detectBrowsers() scans PATH/Applications for Chromium/Chrome/Firefox/Edge (cached)
 5. Print browser info at startup (detected browser, stealth status)
 6. If --proxy-list: load proxy file, create round-robin rotator
@@ -215,6 +205,6 @@ User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
 | cheerio | ^1.2.0 | HTML parsing for content extraction | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
 | @mozilla/readability | ^0.6.0 | Article content extraction | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
 | turndown | ^7.2.4 | HTML-to-Markdown conversion | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
-| dompurify | ^3.4.12 | XSS sanitization for HTML output | ![MPL-2.0](https://img.shields.io/badge/license-MPL--2.0-orange?style=flat) |
-| happy-dom | 20.11.1 | DOM implementation for DOMPurify | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
+| patchright | 1.61.1 | Browser automation with built-in stealth (Chromium + Firefox) | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
+| happy-dom | 20.14.0 | DOM implementation (no longer used for XSS sanitization) | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
 | undici | ^7.19.0 | HTTP client (DNS resolution in light tier) | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |

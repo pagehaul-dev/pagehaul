@@ -24,7 +24,7 @@
 
 - Dedicated SSRF protection blocks localhost, private IPs, and cloud metadata endpoints (169.254.169.254)
 - Content framing delimiters with random nonces prevent prompt injection in MCP results
-- DOMPurify XSS sanitization on HTML output
+- cheerio cleanHtml XSS sanitization on HTML output
 - Zero-trust defaults: binds to 127.0.0.1, redacts credentials from all logs
 
 ### Runs anywhere

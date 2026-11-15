@@ -42,6 +42,21 @@
 | `SESSION_SWEEP_DISABLED` | No | Session sweep is disabled. Use the `pagehaul session-sweep` command instead |
 | `SESSION_SWEEP_ROOT` | No | Session sweep is blocked when running as root — run as a non-root user |
 | `SESSION_IN_USE` | No | Close the browser using this session first, or use a different session name |
+| `CRAWL_CHECKPOINT_CORRUPT` | No | Checkpoint file is corrupt — delete and re-crawl |
+| `CDP_ROUTE_FAILED` | Yes | CDP SSRF route setup failed — retry or use HTTP tier |
+| `ENGINE_NOT_FOUND` | No | Tier engine not initialized — retry the request |
+| `NO_BROWSER_INSTALLED` | No | Install Chromium: `npx patchright install chromium`. Use `--tier=light` for no-browser mode |
+| `PAGE_LOAD_FAILED` | Yes | Page failed to load — retry with a lighter tier |
+| `EXTRACTION_EMPTY` | No | Extraction returned no fields — check selectors |
+| `FETCH_TIMEOUT` | Yes | Fetch timed out — increase --timeout |
+| `HTTP_ERROR` | Yes | Upstream returned error status — retry later |
+| `CONFIG_INVALID` | No | scrape.config.json is invalid JSON |
+| `SESSION_NOT_FOUND` | No | Session does not exist — create it first |
+| `NOT_FOUND` | No | Target resource not found (404) |
+| `INVALID_SELECTOR` | No | CSS selector is invalid or empty |
+| `EXTRACTION_TIMEOUT` | Yes | Extraction timed out — retry |
+| `NAVIGATION_TIMEOUT` | Yes | Browser navigation timed out — increase --timeout |
+| `UNSUPPORTED_CONTENT_TYPE` | No | Pagehaul is an HTML scraper — binary content not supported |
 
 ## Common Flags
 

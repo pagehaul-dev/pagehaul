@@ -12,7 +12,6 @@ import {
   fetchAndExtract,
   extractStructured,
   parseExtractSpec,
-  llmExtract,
   validateUrl,
   redactUrl,
   stripUrlCredentials,
@@ -35,7 +34,7 @@ import {
 ## scrapeUrl
 
 ```js
-const result = await scrapeUrl(url, tier, format, { selector?, proxy?, captureXhr?, timeout? })
+const result = await scrapeUrl(url, tier, format, { selector?, proxy?, captureXhr?, timeout?, _jar?, skipThrottle?, tenantId?, signal?, checkRobots? })
 ```
 
 Scrape a single URL through the tier engine. Returns an object with formatted content and metadata.
@@ -48,7 +47,12 @@ Scrape a single URL through the tier engine. Returns an object with formatted co
 | `selector`   | `string`   | Optional CSS selector for JSON extraction             |
 | `proxy`      | `string`   | Optional proxy URL override                           |
 | `captureXhr` | `boolean`  | Capture XHR/fetch responses during browser scrape     |
-| `timeout`    | `number`   | Per-request timeout in ms (100ms floor, 120s max)  |
+| `timeout`      | `number`   | Per-request timeout in ms (100ms floor, 120s max) |
+| `_jar`         | `Map`      | Per-request cookie jar (MCP multi-user isolation) |
+| `skipThrottle` | `boolean`  | Skip crawl politeness throttle (single-scrape paths) |
+| `tenantId`     | `string`   | Tenant ID for domain-intel isolation (server mode) |
+| `signal`       | `AbortSignal` | Abort signal to cancel in-flight request |
+| `checkRobots`  | `boolean`  | Enforce robots.txt/ai.txt compliance check |
 
 **Returns:** `{ content: string, tier: string, waf: object, format: string, contentLength: number, elapsed: number, xhr?: object[] }`
 
@@ -176,7 +180,7 @@ Detect WAF/anti-bot responses from HTML body content. Returns `{ detected: boole
 
 ```js
 const retries = getRetryCount("balanced"); // Returns 1 for browser tiers, 2 for HTTP
-console.log(VERSION); // '0.1.0'
+console.log(VERSION); // '0.2.0'
 ```
 
 ## Error Handling
@@ -216,6 +220,10 @@ try {
 | `EXTRACTION_FAILED` | Structured extraction failed | CSS selector mismatch, invalid spec |
 | `PATH_TRAVERSAL` | File path outside safe boundary | Attempted write outside cwd/homedir |
 | `BULK_LIMIT` | Too many URLs in bulk request | Max 5 URLs per bulk call |
+| `NOT_FOUND` | Target resource not found | 404 from upstream server |
+| `TIMEOUT_ERROR` | Request timed out | Target too slow; increase --timeout |
+| `CONTENT_BLOCKED` | Challenge/login wall detected | Try --tier=balanced |
+| `CONTENT_TOO_SHORT` | Converted output nearly empty | Page may require JS rendering |
 
 **Internal codes** (thrown by pagehaul but not exported — check `e.code` string comparison):
 
