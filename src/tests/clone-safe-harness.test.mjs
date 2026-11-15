@@ -19,8 +19,12 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const REPO_ROOT = process.cwd();
+// why: process.cwd() is `src/` under `npm test`, so a root-anchored ignore pattern was
+// probed as `src/docs/superpowers/` and never matched — the test passed for the wrong reason.
+// Resolve from this module's own location; matches container.test.mjs:28.
+const REPO_ROOT = fileURLToPath(new URL('../../', import.meta.url));
 
 // Paths that must never be tracked in the public artifact. Mirrors the .gitignore
 // private-workspace block so the test fails if .gitignore is loosened.
@@ -62,6 +66,13 @@ function isIgnored(p) {
 
 describe('clone-safe harness: public artifact ships no private workspace state', () => {
   const tracked = trackedFiles();
+
+  // why: every assertion below is root-anchored. Resolving the root wrong makes them probe
+  // `src/<path>` and pass for the wrong reason, so the root itself is pinned.
+  it('REPO_ROOT resolves to the repository root, not the src/ cwd', () => {
+    assert.ok(REPO_ROOT.endsWith('pagehaul/'), `REPO_ROOT resolved to ${REPO_ROOT}`);
+    assert.ok(existsSync(join(REPO_ROOT, '.gitignore')), 'root must carry .gitignore');
+  });
 
   it('every private workspace path is gitignored', () => {
     const leaking = [];
