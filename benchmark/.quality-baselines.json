@@ -1,18 +1,81 @@
 {
   "version": 1,
-  "seeded": true,
-  "sentinel": true,
-  "archetypes": {
-    "documentation": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
-    "blog-personal": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
-    "ecommerce-product": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
-    "forum-thread": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
-    "spa-js-heavy": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
-    "tables-complex": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
-    "code-github": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
-    "academic-paper": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
-    "edge-cases": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 },
-    "video-media": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 }
+  "seeded": false,
+  "sentinel": false,
+  "measured": 64,
+  "skipped": 136,
+  "regressionThreshold": 0.02,
+  "absoluteThreshold": {
+    "jaccard": 0.7,
+    "cosine": 0.65,
+    "levenshtein": 0.6
   },
-  "overall": { "jaccard": 0.75, "cosine": 0.70, "levenshtein": 0.65 }
+  "archetypes": {
+    "documentation": {
+      "jaccard": 1,
+      "cosine": 1,
+      "levenshtein": 1,
+      "hashMatch": "18/18"
+    },
+    "blog-personal": {
+      "jaccard": 1,
+      "cosine": 1,
+      "levenshtein": 1,
+      "hashMatch": "12/12"
+    },
+    "ecommerce-product": {
+      "jaccard": 1,
+      "cosine": 1,
+      "levenshtein": 1,
+      "hashMatch": "4/4"
+    },
+    "forum-thread": {
+      "jaccard": 0.9954,
+      "cosine": 0.9996,
+      "levenshtein": 0.9949,
+      "hashMatch": "6/6"
+    },
+    "spa-js-heavy": {
+      "jaccard": 1,
+      "cosine": 1,
+      "levenshtein": 1,
+      "hashMatch": "3/3"
+    },
+    "wiki-reference": {
+      "jaccard": 1,
+      "cosine": 1,
+      "levenshtein": 1,
+      "hashMatch": "11/11"
+    },
+    "api-docs": {
+      "jaccard": 0,
+      "cosine": 0,
+      "levenshtein": 0,
+      "hashMatch": "0/0"
+    },
+    "academic-paper": {
+      "jaccard": 1,
+      "cosine": 1,
+      "levenshtein": 1,
+      "hashMatch": "6/6"
+    },
+    "edge-cases": {
+      "jaccard": 0,
+      "cosine": 0,
+      "levenshtein": 0,
+      "hashMatch": "0/0"
+    },
+    "video-media": {
+      "jaccard": 1,
+      "cosine": 1,
+      "levenshtein": 1,
+      "hashMatch": "4/4"
+    }
+  },
+  "overall": {
+    "jaccard": 0.9996,
+    "cosine": 1,
+    "levenshtein": 0.9995
+  },
+  "updatedAt": "2026-11-15T03:45:24.745Z"
 }
