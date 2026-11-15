@@ -68,6 +68,8 @@ async function main() {
   const { handleDoctor, handleConfig, handleCompletion, handleInit, handleBrowserInstall } =
     await import('./lib/admin-commands.mjs');
   const { _DISPATCH, buildScrapeOpts } = await import('./lib/cli-handlers.mjs');
+  const { TraceContext, createTelemetryLogger, recordScrapeMetrics } =
+    await import('./lib/observability.mjs');
 
   process.on('unhandledRejection', (err) => {
     // why formatCliError and not `err`: passing the Error OBJECT makes
@@ -224,6 +226,13 @@ async function main() {
   }
 
   setVerbosity({ quiet: merged.quiet, verbose: merged.verbose });
+
+  // Observability: W3C trace context + per-scrape metrics for the CLI entry point.
+  // scrape.mjs previously emitted nothing to observability; this closes the gap so
+  // the CLI is covered by the observability gate alongside HTTP and MCP.
+  const obsLog = createTelemetryLogger({ module: 'scrape', output: 'stderr' });
+  const traceId = TraceContext.generateTraceId();
+  const spanId = TraceContext.generateSpanId();
 
   // why: --browser flag sets PAGEHAUL_BROWSER env var BEFORE detection runs.
   // Detection caches results, so we reset cache here to pick up the CLI override.
@@ -391,28 +400,67 @@ async function main() {
         process.exit(0);
       }
 
-      const result = await _DISPATCH.runScrape(
-        merged.url,
-        merged.tier || 'auto',
-        merged.format || 'markdown',
-        {
-          ...buildScrapeOpts(merged, {
-            maxTierIdx,
-            tierCapSource,
-            hasCustomHeaders,
-            customHeaders,
-            screenshot,
-            noRotateUA,
-          }),
-          out: merged.out,
-          proxy: merged.proxy || (rotator ? rotator.next() : undefined) || envProxy,
-        },
-      );
-      process.stdout.write(result);
-      // why: close warm-pool browser — single scrape is done, no reuse needed.
-      // Without this, the live Playwright connection keeps Node's event loop alive,
-      // causing the process to hang indefinitely after scrape completes.
-      await closeWarmPool();
+      const startTime = Date.now();
+      let outcome = 'ok';
+      let errorTaxonomy;
+      try {
+        const result = await _DISPATCH.runScrape(
+          merged.url,
+          merged.tier || 'auto',
+          merged.format || 'markdown',
+          {
+            ...buildScrapeOpts(merged, {
+              maxTierIdx,
+              tierCapSource,
+              hasCustomHeaders,
+              customHeaders,
+              screenshot,
+              noRotateUA,
+            }),
+            out: merged.out,
+            proxy: merged.proxy || (rotator ? rotator.next() : undefined) || envProxy,
+          },
+        );
+        process.stdout.write(result);
+        obsLog.info('scrape complete', {
+          traceId,
+          spanId,
+          tier: merged.tier || 'auto',
+          format: merged.format || 'markdown',
+          latencyMs: Date.now() - startTime,
+        });
+        recordScrapeMetrics({
+          tier: merged.tier || 'auto',
+          latencyMs: Date.now() - startTime,
+          outcome,
+          traceId,
+          spanId,
+        });
+      } catch (err) {
+        outcome = 'error';
+        errorTaxonomy = err?.code || 'unknown';
+        obsLog.error('scrape failed', {
+          traceId,
+          spanId,
+          error: formatCliError(err),
+          errorTaxonomy,
+          latencyMs: Date.now() - startTime,
+        });
+        recordScrapeMetrics({
+          tier: merged.tier || 'auto',
+          latencyMs: Date.now() - startTime,
+          outcome,
+          errorTaxonomy,
+          traceId,
+          spanId,
+        });
+        throw err;
+      } finally {
+        // why: close warm-pool browser — single scrape is done, no reuse needed.
+        // Without this, the live Playwright connection keeps Node's event loop alive,
+        // causing the process to hang indefinitely after scrape completes.
+        await closeWarmPool();
+      }
     }
   }
 }

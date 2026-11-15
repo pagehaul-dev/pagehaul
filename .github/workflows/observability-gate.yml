@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: MIT
+name: Observability Gate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: observability-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  observability-gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '24'
+      - run: cd src && npm ci
+      # Asserts trace-context propagation and metrics emission at all three
+      # entry points (CLI scrape.mjs, HTTP serve.mjs, MCP lib/mcp.mjs) and that
+      # the observability surface (TraceContext, createTelemetryLogger,
+      # recordScrapeMetrics, getMetricsSnapshot, emitTraceEvent) is present
+      # and correct. Fails non-zero if any entry point drops observability.
+      - run: cd src && node --test --test-force-exit tests/observability-coverage.test.mjs
