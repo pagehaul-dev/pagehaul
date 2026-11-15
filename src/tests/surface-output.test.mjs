@@ -181,4 +181,28 @@ describe('Surface: output (post-PATH-A)', () => {
     assert.ok(out.includes('https://example.com/abs'), 'Absolute link in footer');
     // Note: relative link and raw userinfo in footer are product defects — not fixed here
   });
+
+  // ---- Size-gate signal (500K document gate) ----
+  // why: format.mjs appended a prose marker to the SERIALIZED document for every format,
+  // so any >500K page emitted unparseable JSON, and text-format consumers could not tell
+  // a marker from content. Pin the whole format family, not just json.
+  it('oversized page: json stays parseable and flags _truncated; text formats carry the marker', async () => {
+    const big = `<html><body><p>${'x'.repeat(600_000)}</p></body></html>`;
+
+    const json = JSON.parse(await formatOutput(big, URL, 'json')); // must not throw
+    assert.equal(json._truncated, true, 'json must flag _truncated on size-gate truncation');
+    assert.ok(json.htmlLength > 500_000, 'htmlLength must report the true pre-slice length');
+
+    const small = JSON.parse(await formatOutput(HTML, URL, 'json'));
+    assert.ok(!('_truncated' in small), '_truncated must be absent on the normal path');
+    assert.ok(!('_degraded' in small), '_degraded must be absent on the normal path');
+
+    for (const fmt of ['markdown', 'html', 'citation']) {
+      const out = await formatOutput(big, URL, fmt);
+      assert.ok(
+        out.includes('[Content truncated at 500K'),
+        `${fmt} must carry the marker — the only in-band channel a text format has`,
+      );
+    }
+  });
 });

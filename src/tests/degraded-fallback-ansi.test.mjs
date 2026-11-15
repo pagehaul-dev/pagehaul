@@ -83,7 +83,12 @@ describe('degraded fallback strips control chars and ANSI', () => {
               break;
             }
           }
-          content = lines.slice(startIdx).join('\n');
+          // why: the size-gate marker is a tested feature, not content — its own blank lines land
+          // inside this slice and break the "no newline in content" assertion. Strip it first.
+          content = lines
+            .slice(startIdx)
+            .join('\n')
+            .replace(/\n\n\[Content truncated at 500K[^\]]*\]$/, '');
         }
         // Whitespace should be normalized to spaces in the content
         assert(
