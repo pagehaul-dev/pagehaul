@@ -42,28 +42,6 @@ pagehaul scrape http://localhost:6379/                    # ❌ Blocked
 pagehaul scrape http://[::1]/                             # ❌ Blocked
 ```
 
-### LLM Extraction (Same as Firecrawl)
-
-pagehaul now supports LLM-powered extraction — the same capability that makes Firecrawl's `/extract` endpoint powerful:
-
-```bash
-# Freeform prompt extraction
-pagehaul extract https://example.com \
-  --extract='data=body|llm:Extract all product names and prices' \
-  --llm-extract
-
-# Schema-guaranteed JSON output
-pagehaul extract https://example.com \
-  --extract='data=body|json:{"type":"object","properties":{"name":{"type":"string"},"price":{"type":"number"}}}' \
-  --llm-extract
-```
-
-Configure your LLM endpoint via environment variables — works with OpenAI, Anthropic, Ollama, or any OpenAI-compatible API:
-
-```bash
-export PAGEHAUL_LLM_KEY="sk-..."
-export PAGEHAUL_LLM_URL="https://api.openai.com/v1/chat/completions"  # or your Ollama endpoint
-```
 
 ### Four-Tier Auto-Escalation
 

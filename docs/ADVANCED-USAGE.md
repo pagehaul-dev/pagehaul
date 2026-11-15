@@ -129,7 +129,7 @@ pagehaul scrape https://example.com --no-rotate-ua
 
 ## Custom Viewport
 
-The default viewport is 1280x720. To change it, edit `DEFAULT_VIEWPORT` in `src/lib/browser.mjs` (requires source edit):
+The default viewport is 1280x720. To change it, edit `DEFAULT_VIEWPORT` in `src/lib/browser-launch.mjs:104` (requires source edit):
 
 ```javascript
 // Mobile viewport

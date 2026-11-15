@@ -11,6 +11,7 @@
 | Version | Supported          |
 |---------|--------------------|
 | 0.1.x   | ✅                 |
+| 0.2.x   | ✅                 |
 
 ## 🛡️ Reporting a Vulnerability
 
@@ -31,7 +32,7 @@ This scraper runs CLI commands on your Linux, macOS, or Android/Termux device. T
 3. **Data exfiltration via scraped content being sent to malicious servers** — (scraper fetches URLs you provide; only your input dictates destinations)
 4. **Chromium browser process escaping sandbox** — Chromium runs in headless mode with sandbox disabled (`--no-sandbox` due to Termux constraints). This is a known limitation.
 5. **Supply chain compromise via HTTP smuggling** — Attacker-controlled pages served during scraping can exploit HTTP response smuggling in undici <7.29.1. **Mitigated** by upgrading to undici@7.29.1 (Sep 2026).
-6. **DOMPurify VM escape via happy-dom backend** — happy-dom <20.14.0 has RCE CVEs via VM context escape. **Mitigated** by upgrading to happy-dom@20.14.0 (Sep 2026). DOMPurify remains the primary sanitizer.
+6. **happy-dom RCE CVEs (VM context escape)** — happy-dom <20.14.0 has RCE CVEs via VM context escape. **Mitigated** by upgrading to happy-dom@20.14.0 (Sep 2026). Cheerio cleanHtml is the primary sanitizer (DOMPurify removed 2026-11-11).
 
 ### HTTP Server Mode Threats
 
@@ -67,7 +68,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 
 ### HTML Sanitization (Defense-in-Depth)
 - **cheerio** is the primary HTML sanitizer — strips `<script>`, `<style>`, `<noscript>`, `<iframe>`, `<object>`, `<embed>` tags, `on*` attributes, and dangerous URI schemes from all URI-bearing attributes (`href`, `src`, `formaction`, `xlink:href`). Required because DOMPurify under the happy-dom backend does NOT strip `<script>` tags, `on*` handlers, or `javascript:` URIs (measured 2026-10-05 against dompurify 3.4.13/3.4.16).
-- **DOMPurify** is the defense-in-depth layer — provides mXSS and DOM clobbering protection. Guarded against happy-dom corruption (which strips outermost `<div>` wrappers): if DOMPurify output is shorter than cheerio output (structure lost), code falls back to cheerio result. See `_sanitizeFragment` in `extract.mjs`.
+- **Cheerio mXSS protection** — Cheerio cleanHtml strips form elements (`form`, `input`, `select`, `option`, `button`, `label`, `fieldset`, `legend`) via post-pass to prevent mXSS and DOM clobbering under happy-dom, where cheerio guarantees tag removal even when DOM re-serialization could lose structure. See `_sanitizeFragment` in `extract.mjs`.
 - **URI scheme checks** use `decodeURIComponent()` before regex matching — catches percent-encoded bypasses like `javascript%3a` (CRIT-1)
 - **Markdown injection prevention**: YAML front matter escapes control characters (NUL, BEL, ESC); markdown link footer escapes brackets `[]` to prevent `[injected](phishing.com)` injection (MED-11, GAP-8)
 - **Raw HTML stripping**: HTTP `/crawl` results strip the `html` field to match MCP behavior — only formatted output (markdown/HTML/JSON) passes through DOMPurify + cheerio sanitization (HIGH-4)
@@ -148,8 +149,8 @@ Sessions are isolated by session ID. However, if two requests share a session ID
 ### Version Pinning Strategy
 
 Dependencies use two pinning levels based on execution risk:
-- **Exact-pin** (no caret/tilde): `impit` (0.14.3) — exec'd at runtime, supply-chain compromise = full process RCE. `patchright-core` (1.61.1) — Playwright fork with built-in stealth, exact-pinned to prevent silent behavioral changes. `happy-dom` (20.14.0) — pinned for DOMPurify compatibility stability (migration from jsdom). Upgraded from 20.11.1 (Sep 2026) to fix 2 RCE CVEs (VM context escape, code injection).
-- **Caret-pin** (`^`): packages whose code is imported as a library — `cheerio`, `dompurify`, `@mozilla/readability`, `turndown`. These run in-memory with no system exec. Caret allows patch updates within semver range.
+- **Exact-pin** (no caret/tilde): `impit` (0.14.3) — exec'd at runtime, supply-chain compromise = full process RCE. `patchright-core` (1.61.1) — Playwright fork with built-in stealth, exact-pinned to prevent silent behavioral changes. `happy-dom` (20.14.0) — pinned for sanitizer compatibility stability (migration from jsdom). Upgraded from 20.11.1 (Sep 2026) to fix 2 RCE CVEs (VM context escape, code injection).
+- **Caret-pin** (`^`): packages whose code is imported as a library — `cheerio`, `@mozilla/readability`, `turndown`. These run in-memory with no system exec. Caret allows patch updates within semver range.
 
 This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surface; caret-pinning what you import allows security patches without manual intervention.
 
@@ -218,7 +219,7 @@ Pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 
 ### Output Sanitization
 - **Control character stripping**: All output formats (HTML/JSON/Markdown) strip ANSI escape sequences (CSI, OSC, DCS, APC, PM, SS2/SS3), Unicode invisible characters (ZWJ, ZWNJ, bidi overrides, BOM), control chars (0x00-0x1F), DEL (`\x7f`), C1 controls (0x80-0x9F), CR (`\x0d`), and NEL (`\x85`) at the `formatOutput()` return point
-- **Data URI blocking**: All `data:` URIs are stripped from HTML output (defense-in-depth for SVG/script payloads that DOMPurify may miss)
+- **Data URI blocking**: All `data:` URIs are stripped from HTML output (defense-in-depth for SVG/script payloads that cheerio cleanHtml may miss)
 - **5MB HTML size gate**: Input HTML truncated at 5MB before processing to prevent memory amplification
 - **1MB Readability cap**: Readability input capped at 1MB to prevent DoS via adversarial HTML
 - **CLI error control char sanitization**: `formatCliError()` in `cli-utils.mjs` and `sanitizeForLog()` in `logger.mjs` both strip ANSI escape sequences (comprehensive: CSI/OSC/DCS/APC/PM/SS2/SS3), control characters (`\x00-\x1f`), DEL (`\x7f`), and C1 controls (`\x80-\x9f`) from error messages — prevents terminal injection via adversarial upstream servers
@@ -230,7 +231,7 @@ Pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 ### Browser SSRF & mXSS
 - **Context-level SSRF routing**: `_setupSsrfRoute` uses `context.route()` (not `page.route()`) to cover all pages including popups spawned via `window.open()` or `target=_blank` links. WebSocket connections are blocked at context level via `context.routeWebSocket('**', (ws) => ws.abort('blockedbyclient'))` with defensive feature detection and error handling — covers all pages including pre-existing CDP pages that `context.on('page')` would miss (FL-03).
 - **MathML/SVG foreign-content stripping**: cheerio post-pass removes all MathML elements (`math`, `mtext`, `mtable`, etc.), SVG elements (`svg`, `foreignObject`), and dangerous raw-text elements (`textarea`, `xmp`, `plaintext`) that DOMPurify + happy-dom cannot fully sanitize. Prevents mXSS bypass where MathML nesting mutates content to produce `javascript:` URIs.
-- **DOMPurify defense-in-depth**: Form elements (`form`, `input`, `select`, `option`, `button`, `label`, `fieldset`, `legend`) stripped by cheerio post-pass despite not being in DOMPurify ALLOWED_TAGS — happy-dom backend edge cases can allow non-allowed tags to survive.
+- **Cheerio form-element stripping**: Form elements (`form`, `input`, `select`, `option`, `button`, `label`, `fieldset`, `legend`) stripped by cheerio post-pass despite being non-output tags — happy-dom backend edge cases can allow non-allowed tags to survive if cheerio's tag-based stripping were skipped.
 - **WebTransport disabled**: `--disable-features=...,WebTransport` prevents Chromium from using QUIC-based WebTransport which evades both `page.route()` and `routeWebSocket` interception.
 
 ### Supply Chain
@@ -311,7 +312,7 @@ Publish does not require closing these; it requires that this table stays accura
 5. **Crawl memory without checkpointing** — Without `--checkpoint`, the BFS queue (up to 60K entries) and visited set (up to 50K entries) accumulate in memory for the entire crawl lifetime. Browser-tier admission uses `canAdmitBrowser()` with 90%/95% RSS hysteresis (pressure at 90%, critical at 95%, recover at 85%) — queues are sized independently. For large crawls on memory-constrained devices (<1GB free), enable `--checkpoint` to flush results periodically
 6. **DNS rebinding in impit tier (Tier 0)** — The impit library performs its own DNS resolution internally, bypassing the DNS rebinding mitigation used by Tier 1 (undici). Between `validateUrl()` and impit's actual TCP connection, an attacker-controlled DNS server can switch the hostname's A record from a public IP to `127.0.0.1`. Mitigation: (1) browser tiers (2/3) have the Playwright SSRF interceptor as a second validation layer, (2) Tier 1 pins the validated IP into the undici Agent's custom `lookup` (`resolveAndPin`, F13) so the connection consumes the same IP that was validated. Practical risk is LOW — requires attacker-controlled DNS + impit tier selected + target has exploitable localhost service. Full residual-unpinned surface is enumerated in the table above.
 7. **No wall-clock deadline on /scrape and /extract** (Group B audit) — `/crawl` has a 100s deadline, but `/scrape` and `/extract` chain worst-case tier timeouts without a hard cap. Two concurrent attacker requests can hold both semaphore slots for extended periods. Fix tracked internally.
-8. **~~_sanitizeFragment lacks DOMPurify~~** — **RESOLVED**. `_sanitizeFragment` now uses cheerio as primary sanitizer with DOMPurify as defense-in-depth (corruption guard for happy-dom backend). Applied to all `|html` extraction fields in `extractStructured`.
+8. **~~_sanitizeFragment lacks DOMPurify~~** — **RESOLVED**. `_sanitizeFragment` now uses cheerio as primary sanitizer with cheerio mXSS protection as defense-in-depth (corruption guard for happy-dom backend). Applied to all `|html` extraction fields in `extractStructured`.
 9. **~~Sitemap stdout unsanitized~~** — **RESOLVED**. `pagehaul map` now strips comprehensive ANSI sequences (CSI/OSC/DCS/APC/PM/SS2/SS3) and control chars (`\x00-\x1f`, `\x7f-\x9f`) from sitemap URLs before stdout write.
 10. **Crawl cheerio parses full 50MB HTML** (Group B audit) — `_extractLinks` parses untruncated HTML; 50MB pages cause 250-500MB DOM spike. Fix planned (Task 5).
 11. **DNS rebinding:** `validateUrl` resolves and checks IPs, but the HTTP client re-resolves independently. A DNS-rebinding attacker could serve a safe IP to validation and a private IP at connect. The 5-second DNS cache narrows the window. This is standard for scraper tools and acceptable for self-hosted deployments behind a firewall.

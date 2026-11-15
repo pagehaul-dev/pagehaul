@@ -28,7 +28,6 @@ pagehaul's entire dependency tree:
 | ---------------------- | ------------------------------------------------ |
 | `@mozilla/readability` | Content extraction (same as Firefox Reader View) |
 | `cheerio`              | Fast HTML parsing                                |
-| `dompurify`            | XSS sanitization                                 |
 | `happy-dom`            | DOM implementation for Node.js                   |
 | `impit`                | HTTP with TLS fingerprint impersonation          |
 | `patchright-core`      | Anti-detection Chromium automation               |
@@ -66,31 +65,6 @@ Crawl4AI requires a separate pip install for MCP. pagehaul's MCP is built-in:
 
 Six tools available: `scrape`, `crawl`, `extract`, `map`, `watch`, `bulk_scrape`. All over stdio, zero config.
 
-### LLM Extraction
-
-pagehaul supports both CSS-based and LLM-powered extraction — including schema-guaranteed JSON output:
-
-```bash
-# CSS extraction (fast, free)
-pagehaul extract https://example.com --extract='title=h1|text,price=.price|text'
-
-# LLM extraction with prompt
-pagehaul extract https://example.com \
-  --extract='data=body|llm:Extract all product names and prices' \
-  --llm-extract
-
-# Schema-guaranteed JSON (structured output)
-pagehaul extract https://example.com \
-  --extract='data=body|json:{"type":"object","properties":{"name":{"type":"string"}}}' \
-  --llm-extract
-```
-
-Configure via environment variables — works with OpenAI, Anthropic, Ollama, or any OpenAI-compatible API:
-
-```bash
-export PAGEHAUL_LLM_KEY="sk-..."
-export PAGEHAUL_LLM_URL="https://api.openai.com/v1/chat/completions"
-```
 
 ### TLS Fingerprint Rotation
 
