@@ -211,6 +211,12 @@ async function main() {
     console.error(`Invalid tier '${merged.tier}'. Valid options: ${VALID_TIERS.join(', ')}`);
     process.exit(1);
   }
+  // why: runExtract always emits JSON — a typed non-JSON --format would pass the check
+  // above and then be silently ignored, so reject it instead of pretending to honor it.
+  if (subcommand === 'extract' && cli.format && cli.format !== 'json') {
+    console.error(`pagehaul extract always outputs JSON — drop --format=${cli.format}`);
+    process.exit(1);
+  }
 
   // why: --session-clear deletes session data then exits — no scraping
   if (merged['session-clear']) {

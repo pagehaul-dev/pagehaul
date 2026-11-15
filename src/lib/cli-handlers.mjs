@@ -572,7 +572,11 @@ async function runSitemap(merged, write = process.stdout.write.bind(process.stdo
   const envProxy = /^[a-z][a-z0-9+.-]*:\/\//i.test(sitemapUrl ?? '')
     ? getEnvProxy(new URL(sitemapUrl).hostname)
     : null;
-  const opts = { proxy: merged.proxy || envProxy || undefined };
+  const opts = {
+    proxy: merged.proxy || envProxy || undefined,
+    // why: --timeout is advertised for map; drop to undefined so fetchSitemap's 10s default survives
+    timeout: merged.timeout ? normalizeTimeout(merged.timeout) : undefined,
+  };
   let urls;
   try {
     urls = await fetchSitemap(sitemapUrl, opts);
