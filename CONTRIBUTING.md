@@ -398,6 +398,14 @@ After cloning, run `npm install` (in `src/`) before any git operations that
 matter. Maintainer-only escape hatch for a deliberate protected-branch delete:
 `git -c core.hooksPath=/dev/null branch -D <branch>`.
 
+### `.claude/` — Local Agent Config (Not Shipped)
+
+The `.claude/` directory holds this maintainer's Claude Code agent configuration
+(PreToolUse hooks, permission rules). It is **fully gitignored** and never part of
+the public artifact or a fresh clone. Agent-local hooks are convenience tooling;
+the authoritative, clone-traveling guards live in `src/.githooks/` (pinned via
+`core.hooksPath` on `npm install`). Do not commit `.claude/` contents.
+
 ## 💻 IDE Setup
 
 ### VS Code (Recommended)
