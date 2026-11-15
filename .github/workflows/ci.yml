@@ -187,6 +187,28 @@ jobs:
         run: podman build -f Dockerfile.lite -t pagehaul/scrape:lite .
       - name: Test lite image (HTTP tier)
         run: podman run --rm pagehaul/scrape:lite node src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
+      - name: Test lite image health endpoint
+        run: |
+          podman rm -f pagehaul-health 2>/dev/null || true
+          # why --host 0.0.0.0: startServer binds exactly the host it is given (serve.mjs:142,253).
+          # With --host 127.0.0.1 the process listens on the CONTAINER's loopback, while -p maps the
+          # container's eth0 - so the runner's curl is refused no matter how healthy the container is.
+          # The image's own HEALTHCHECK passes precisely because it curls from inside
+          # (Dockerfile.lite:47-48). An explicit --host is what makes a non-loopback bind legal under
+          # the project's bind rule. /health needs no PAGEHAUL_API_KEY (serve.mjs:148, 248-251).
+          podman run -d --name pagehaul-health -p 7717:7717 pagehaul/scrape:lite \
+            node src/serve.mjs --host 0.0.0.0
+          ok=0
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:7717/health; then ok=1; break; fi
+            sleep 1
+          done
+          podman logs pagehaul-health || true
+          # why: -d without cleanup leaks one container per run; collect the log first, then remove.
+          podman rm -f pagehaul-health || true
+          if [ "$ok" -ne 1 ]; then echo "::error::/health did not return 2xx within 20s"; exit 1; fi
+          echo "health OK"
+        # why: mirrors CONTAINER-004, which no CI job covers today
       - name: Build full image
         run: podman build -f Dockerfile.full -t pagehaul/scrape:full .
       - name: Trivy CVE scan (lite)
