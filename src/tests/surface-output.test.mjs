@@ -156,13 +156,12 @@ describe('Surface: output (post-PATH-A)', () => {
 
   // ---- Link cap pins — correction #21
   it('linkCount reflects traversal cap (5000) and links array cap (50)', async () => {
-    const manyLinks = Array.from(
-      { length: 5001 },
-      () => '<a href="/l">' + 'x'.repeat(300) + '</a>',
-    ).join('');
+    // Small anchors: 5001 × ~17 bytes ≈ 85KB, comfortably under the 500K pre-parse gate.
+    // The gate itself is pinned separately by the oversized-page test above.
+    const manyLinks = Array.from({ length: 5001 }, () => '<a href="/l">x</a>').join('');
     const html = `<html><body>${manyLinks}</body></html>`;
-    const out = await formatOutput(html, URL, 'json');
-    const json = JSON.parse(out);
+    assert.ok(html.length < 500_000, 'fixture must stay under the size gate');
+    const json = JSON.parse(await formatOutput(html, URL, 'json'));
     assert.equal(json.linkCount, 5000, 'linkCount must be 5000 (traversal cap)');
     assert.equal(json.links.length, 50, 'links array must be 50 (array cap)');
   });
