@@ -32,7 +32,6 @@ import { recordScrape } from './metrics.mjs';
 import { handleMetricsResponse } from './metrics.mjs';
 import { scrapeUrl } from './scrape.mjs';
 import { createLogger } from './logger.mjs';
-import { TraceContext } from './observability.mjs';
 import {
   jsonRes,
   jsonError,
