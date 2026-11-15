@@ -452,7 +452,7 @@ function buildFrontMatter(article, metadata) {
  * @param {Object} metadata - Extracted metadata
  * @returns {string} JSON string
  */
-async function formatJson({ $, html, url, metadata, scrapeMeta }) {
+async function formatJson({ $, html, url, metadata, scrapeMeta, truncated, origLen }) {
   const article = await extractReadable(html, url);
   const title = (article?.title || $('title').text().trim() || '').replace(/<[^>]*>/g, '');
   const description = ($('meta[name="description"]').attr('content') || '').replace(/<[^>]*>/g, '');
@@ -490,13 +490,16 @@ async function formatJson({ $, html, url, metadata, scrapeMeta }) {
       content: markdownContent,
       textContent: flatText,
       excerpt,
-      htmlLength: html.length,
+      // why: report the TRUE source length, not the post-slice length — one field must
+      // not mean two things depending on whether the size gate fired.
+      htmlLength: origLen ?? html.length,
       textLength: flatText.length,
       linkCount: links.length,
       links: links.slice(0, 50),
       metadata,
       tables: tables.map((t) => ({ headers: t.headers, rows: t.rows, csv: t.csv })),
       ...(scrapeMeta ? { _meta: scrapeMeta } : {}),
+      ...(truncated ? { _truncated: true } : {}), // coarse: "payload is not the whole source"
     },
     null,
     2,
@@ -702,10 +705,10 @@ export async function formatOutput(html, url, format, { selector, showMetadata, 
   // Size gate — prevent memory amplification from oversized single-page HTML.
   // 500K keeps cheerio.load on the main thread within the 2.7GB RAM budget;
   // the previous 5MB gate OOMed on adversarial pages (e.g. wiki-infobox-light, 998K).
-  let _truncated = false;
+  let _sizeGateFired = false;
   if (html.length > 500_000) {
     html = html.slice(0, 500_000);
-    _truncated = true;
+    _sizeGateFired = true;
   }
   // why: CSS selector scoping — extracts only matching element's HTML before processing
   // SEC-053: reject overly long selectors (DoS via ReDoS or catastrophic backtracking)
@@ -744,13 +747,19 @@ export async function formatOutput(html, url, format, { selector, showMetadata, 
     metadata,
     showMetadata,
     scrapeMeta,
+    truncated: _sizeGateFired, // document-level size-gate signal
+    origLen: _origLen, // true pre-slice length
   });
   // H3 guard: large page + empty output = worker OOM or Readability failure.
   // Return degraded body text instead of empty string to avoid silent data loss.
   // Append truncation marker if the size gate fired, so LLM consumers know content is incomplete
   const _TRUNCATION_MARKER = '\n\n[Content truncated at 500K — full source exceeds limit]';
   const _strippedBase = _stripControlChars(_stripAnsi(output)); // strip ANSI then control chars for all formats
-  const stripped = _truncated ? _strippedBase + _TRUNCATION_MARKER : _strippedBase;
+  // why: appending prose to a serialized document corrupts machine formats — a >500K page emitted
+  // JSON that no consumer could parse. json carries the signal structurally (`_truncated`) instead.
+  const _isMachineFormat = format === 'json' || format === 'jsonl';
+  const stripped =
+    _sizeGateFired && !_isMachineFormat ? _strippedBase + _TRUNCATION_MARKER : _strippedBase;
   // For HTML format, also check if body text content is minimal (mostly padding/boilerplate)
   // because cleanHtmlFrom$ returns full HTML which is always long.
   let bodyTextLen = stripped.length;
