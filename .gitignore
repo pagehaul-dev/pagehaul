@@ -20,12 +20,9 @@ build/
 # Code intelligence (tool-generated, never commit)
 .codegraph/
 
-# Claude Code directories
-.claude/plans/
-.claude/rules/
-.claude/skills/
-.claude/scheduled_tasks*
-.claude/settings.local.json
+# Claude Code agent configuration — local only, never part of the public artifact.
+# The load-bearing git guards live in src/.githooks/ (tracked, travel via core.hooksPath).
+.claude/
 
 # Git hooks — tracked so they travel to clones
 .push-approved
