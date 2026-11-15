@@ -22,8 +22,27 @@ function detectContainerRuntime() {
   }
 }
 
+// why: a present-but-networkless runtime produces a real ETIMEDOUT inside `npm ci`, not a
+// product defect. The runtime gate alone cannot see this.
+function registryReachable() {
+  try {
+    execSync('npm ping --registry https://registry.npmjs.org --fetch-timeout=8000', {
+      stdio: 'ignore',
+      timeout: 12_000,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 const runtime = detectContainerRuntime();
-const skipReason = runtime ? false : 'No container runtime (podman/docker) available';
+const forced = process.env.PAGEHAUL_CONTAINER_FORCE === '1';
+const skipReason = !runtime
+  ? 'No container runtime (podman/docker) available'
+  : !forced && !registryReachable()
+    ? 'npm registry unreachable — container build requires network (set PAGEHAUL_CONTAINER_FORCE=1 to override)'
+    : false;
 
 const PROJECT_ROOT = new URL('../../../', import.meta.url).pathname;
 const LITE_TAG = 'pagehaul/test:lite';
@@ -41,7 +60,9 @@ const CONTAINER_PORT = 7717;
 // images, so the flag is podman-only (docker build rejects it).
 const LAYERS_FLAG = runtime === 'podman' ? '--layers=false' : '';
 
-describe('Container build & lifecycle', { skip: skipReason || undefined }, () => {
+// why: the skip is applied per-case rather than on the describe — a suite-level skip reports
+// "0 tests / 0 skipped", which reads as a vanished file in CI output.
+describe('Container build & lifecycle', () => {
   after(() => {
     for (const name of [LITE_CONTAINER, FULL_CONTAINER]) {
       try {
