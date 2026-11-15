@@ -127,6 +127,8 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **Expanded TypeScript types**     | Standalone `.d.ts` declarations for all 57 exported symbols including crawl, extract, format, and MCP modules.                               |
 | 🆕 **Challenge detection**        | Cookie-gate, client-challenge, and WAF challenge detection with bounded browser-tier retry. Refuses challenge pages instead of returning them as content. |
 | 🆕 **Warm-pool health**           | Browser warm-pool liveness probe — dead/zombie browsers detected and relaunched before handout. Prevents silent crash cascades.                              |
+| 🆕 **Diagnose command**           | `pagehaul diagnose <url>` — dry-run tier decision, circuit breaker state, warm pool, strategy advisor, runtime + config snapshot (text or JSON output).      |
+| 🆕 **Observability & Telemetry**  | W3C trace-context propagation, OTLP JSONL logs, `/health` and `/metrics` endpoints — all URLs redacted in logs and errors by default.                       |
 
 ---
 
@@ -319,6 +321,47 @@ pagehaul is built for untrusted URLs. **Every request passes through SSRF protec
 
 ---
 
+## 📊 Observability & Telemetry
+
+pagehaul emits local-only observability data — nothing is sent over the network.
+
+### Diagnose command
+
+`pagehaul diagnose <url>` simulates the tier decision without making network calls. It reports:
+
+- **Tier Decision** — requested vs resolved tier, escalation path, memory pressure
+- **Browser Health** — circuit breaker state, warm pool entries, memory hysteresis
+- **Strategy Advisor** — recommended tier, delay, TLS profile, domain intel state
+- **Runtime** — Node version, platform, PID, RSS, uptime
+- **Config** — max hops, max body size, session TTL, cookie jar, ad block, DoH, SSRF bypass
+
+Output is redacted by default (URLs stripped from logs and errors via `redactUrlsInText`):
+
+```bash
+pagehaul diagnose https://example.com                      # text output
+pagehaul diagnose https://example.com --format=json        # machine-readable JSON
+pagehaul diagnose https://example.com --tier=heavy         # force a max tier for the simulation
+```
+
+### HTTP server observability
+
+| Endpoint | Description |
+|----------|-------------|
+| `GET /health` | Shallow liveness probe (`{"ok":true}`) |
+| `GET /health?deep=true` | Deep readiness check (DNS lookup, memory headroom, tier availability) — requires `PAGEHAUL_API_KEY` on non-loopback hosts |
+| `GET /metrics` | Prometheus text format — scrape targets, tier escalations, errors, latency histograms |
+| `GET /metrics?format=json` | Same metrics as JSON |
+
+### Trace context & logging
+
+- W3C `traceparent` propagation across CLI → HTTP → MCP entry points (`TraceContext.inject`/`extract`)
+- OTLP JSONL logs on stdout — all URLs redacted before emission
+- In-flight scrape tracking with trace IDs visible in `/metrics`
+
+All URLs in logs and error messages use `redactUrlsInText` from `src/lib/ssrf.mjs` — credentials and tokens in query strings or userinfo are stripped before any log sink.
+
+---
+
 ## 💻 CLI Reference
 
 ```bash
@@ -332,6 +375,7 @@ pagehaul init                                      # Create default config file
 pagehaul completion <shell>                        # Shell completions (bash/zsh/fish)
 pagehaul session-sweep                             # Clean up expired/excess sessions
 pagehaul session-list                              # List session directories
+pagehaul diagnose <url>                            # Dry-run tier decision + diagnostics (text or JSON)
 ```
 
 ### Common Flags

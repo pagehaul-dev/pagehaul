@@ -10,6 +10,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+- **Diagnose command** — `pagehaul diagnose <url>` simulates the tier decision without network calls, reporting tier decision (requested/resolved tier, escalation path, memory pressure), browser health (circuit breaker, warm pool, memory hysteresis), strategy advisor recommendation, runtime info, and config snapshot. Output is redacted by default (URLs stripped from logs and errors). Supports `--format=text|json`.
+- **Observability & telemetry** — W3C `traceparent` propagation across CLI (scrape.mjs), HTTP (serve.mjs), and MCP (lib/mcp.mjs) entry points via `TraceContext.inject`/`extract`; OTLP JSONL logs on stdout with all URLs redacted via `redactUrlsInText`; `/health` (shallow + `?deep=true` readiness) and `/metrics` (Prometheus + JSON) endpoints on the HTTP server.
+
 ### Fixed
 - **Crawl per-fetch timeout enforcement** — `crawl.mjs` now creates a per-fetch `AbortSignal` with `AbortSignal.timeout(timeout)` combined with the caller's signal via `AbortSignal.any()`. This enforces the `--timeout` parameter on every HTTP-tier fetch during crawl, preventing slow responses from stalling the crawl pipeline. Previously the timeout was passed but no `AbortSignal` was created, so HTTP fetches ignored the timeout.
 
