@@ -20,6 +20,14 @@ function stripVaultSections(content) {
     /<!-- VAULT-ONLY:.*?-->\n[\s\S]*?<!-- \/VAULT-ONLY:.*?-->\n?/g,
     "",
   );
+  // Fail closed: any leftover opener means a VAULT-ONLY block had no matching
+  // closer — shipping stripped output would leak private vault content.
+  if (/<!-- VAULT-ONLY/.test(result)) {
+    process.stderr.write(
+      "stripVaultSections: unclosed VAULT-ONLY block detected\n",
+    );
+    process.exit(1);
+  }
   // Collapse 3+ consecutive blank lines to 2
   result = result.replace(/\n{4,}/g, "\n\n\n");
   return result;
