@@ -3,25 +3,42 @@
 #
 # Reads refs from stdin (authoritative — no command parsing).
 # Scans pushed blobs via detect-private --at-commit, not the worktree.
+#
+# Deletion-safe (D13): the scan is guarded behind an all-zero local_oid check so
+# a branch-deletion push (local_oid = 0000...0000) skips --at-commit instead of
+# crashing on a nonexistent object — but the main/master deletion ref check runs
+# unconditionally (Security HIGH #7: never let main/master deletion slip through).
+# An all-zero remote_oid (new branch) means --since scans everything reachable
+# from local_oid.
+
+ALLZERO="0000000000000000000000000000000000000000"
 
 while read local_ref local_oid remote_ref remote_oid; do
   [ -z "$local_ref" ] && continue
 
-  # Scan the blobs being pushed (fixes TOCTOU: worktree-scrubbed secrets still caught)
-  node scripts/detect-private.mjs --at-commit "$local_oid" --since "$remote_oid" 2>&1 || {
+  # Ref check (unconditional): never allow main/master deletion — even though
+  # the scan is skipped on deletion, this ref check always runs.
+  case "$local_ref" in
+    refs/heads/main|refs/heads/master)
+      if [ "$local_oid" = "$ALLZERO" ]; then
+        echo "ERROR: deletion of $local_ref blocked" >&2
+        exit 1
+      fi
+      ;;
+  esac
+
+  # Deletion push: nothing to scan — skip ONLY the scan, not the ref check above.
+  [ "$local_oid" = "$ALLZERO" ] && continue
+
+  # Scan the blobs being pushed (fixes TOCTOU: worktree-scrubbed secrets still caught).
+  # All-zero remote_oid (new branch) -> scan everything reachable from local_oid.
+  node scripts/detect-private.mjs --at-commit "$local_oid" --since "${remote_oid:-$ALLZERO}" 2>&1 || {
     echo ""
     echo "  Push blocked: private content found in pushed commits."
     echo "  Fix the issues above, then push again."
     echo ""
     exit 1
   }
-
-  # Block push to main/master (defense-in-depth)
-  case "$remote_ref" in
-    refs/heads/main|refs/heads/master)
-      echo "Blocked: pushing to $remote_ref — create a feature branch + PR instead." >&2
-      exit 1;;
-  esac
 done
 
 exit 0
