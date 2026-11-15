@@ -146,4 +146,29 @@ describe('Output Format Compat', () => {
   it('MAX_BODY_SIZE is 50MB', () => {
     assert.equal(MAX_BODY_SIZE, 50 * 1024 * 1024);
   });
+
+  // --- Readability degradation is observable (CWE-390) ---
+  // why: `degraded` is only reachable when the worker THROWS. The <50K fast path returns
+  // cheerio output without a flag and a successful-but-empty Readability result never
+  // throws, so no public-API input can reach this branch. Force it through the seam.
+  const SPA_HTML = '<html><body><div id="root"><p>article body</p></div></body></html>';
+
+  it('reports degradation through diagnostics and the JSON envelope', async () => {
+    const { _setWorkerDispatchForTest } = await import('../../lib/format.mjs');
+    const boom = () => Promise.reject(new Error('simulated worker timeout'));
+    _setWorkerDispatchForTest(boom);
+    try {
+      const diagnostics = {};
+      const out = await formatOutput(SPA_HTML, TEST_URL, 'json', { diagnostics });
+      const json = JSON.parse(out);
+      assert.equal(json._degraded, true, 'json envelope must flag degraded extraction');
+      assert.equal(diagnostics.degraded, true, 'diagnostics out-param must be set');
+    } finally {
+      _setWorkerDispatchForTest(undefined); // restore the real dispatcher
+    }
+
+    const clean = {};
+    await formatOutput(SPA_HTML, TEST_URL, 'json', { diagnostics: clean });
+    assert.equal(clean.degraded, undefined, 'clean extraction must not set the flag');
+  });
 });
