@@ -104,9 +104,11 @@ async function scrapeUrl(
   // WAF detection: body-only (fetch functions return HTML, not headers)
   const waf = detectWaf(html);
   const _elapsed = Date.now() - _startMs;
+  const diagnostics = {};
   const content = await formatOutput(html, url, validFormat, {
     selector,
     scrapeMeta: { tier, waf: waf.detected, elapsed: _elapsed },
+    diagnostics,
   });
   // Outcome gate: challenge pages that survive conversion are caught here
   const gate = assessFinalOutput(content, { tier, selector, format: validFormat });
@@ -130,6 +132,9 @@ async function scrapeUrl(
     elapsed: _elapsed,
   };
   if (xhrResults && xhrResults.length > 0) result.xhr = xhrResults;
+  // why: format is consumer-chosen and markdown is the default, so an in-band JSON key cannot reach
+  // most consumers. The HTTP lane returns this object verbatim; the MCP lane reads one more key.
+  if (diagnostics.degraded) result.degraded = true;
   return result;
 }
 
