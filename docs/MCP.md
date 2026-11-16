@@ -242,4 +242,4 @@ This should return a JSON-RPC response listing the 6 tools (`scrape`, `crawl`, `
 
 ## See Also
 
-For AI agent onboarding, see [SKILL.md](../SKILL.md) — a self-contained guide that teaches LLM agents how to use pagehaul's MCP tools.
+For AI agent onboarding, see [SKILL.md](../SKILL.md) — a self-contained guide that teaches LLM agents how to use pagehaul's MCP tools. It ships inside the npm package but is not discovered from there; copy it into your agent's skill directory, e.g. `cp "$(npm root -g)/pagehaul/SKILL.md" ~/.claude/skills/pagehaul/SKILL.md` for a user-wide install.
