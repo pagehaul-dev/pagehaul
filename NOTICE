@@ -1,5 +1,9 @@
 This product includes software developed by the following projects:
 
+  patchright
+  Copyright (c) Microsoft Corporation
+  Licensed under the Apache License, Version 2.0
+
   patchright-core
   Copyright (c) Microsoft Corporation
   Licensed under the Apache License, Version 2.0
@@ -7,10 +11,6 @@ This product includes software developed by the following projects:
   @mozilla/readability
   Copyright (c) Mozilla Foundation
   Licensed under the Apache License, Version 2.0
-
-  dompurify
-  Copyright (c) Cure53
-  Licensed under the Mozilla Public License, Version 2.0 OR Apache License, Version 2.0
 
   impit
   Copyright (c) Apify
