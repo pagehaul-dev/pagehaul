@@ -455,16 +455,18 @@ mkdir -p .claude/skills/pagehaul && cp "$(npm root -g)/pagehaul/SKILL.md" .claud
 
 > Docker users: all commands work with Docker too — `alias docker=podman` or use `docker` directly.
 
-Pull from GHCR or build locally:
+Pull from GHCR or build locally. The `-e PAGEHAUL_HOST=0.0.0.0` is what makes the published port
+reachable — without it the server binds container loopback and the mapping is inert. It also means the
+container is reachable from outside, so set `PAGEHAUL_API_KEY` when that port is exposed beyond the machine.
 
 ```bash
 # HTTP-only (~60MB distroless image) — ultralight + light tiers, multi-arch (amd64/arm64)
 podman build -f Dockerfile.lite -t pagehaul:lite .
-podman run --rm -p 7718:7717 pagehaul:lite
+podman run --rm -p 7718:7717 -e PAGEHAUL_HOST=0.0.0.0 pagehaul:lite
 
 # Full (~450MB image) — all 4 tiers with Chromium, multi-arch (amd64/arm64)
 podman build -f Dockerfile.full -t pagehaul:full .
-podman run --rm -p 7717:7717 pagehaul:full
+podman run --rm -p 7717:7717 -e PAGEHAUL_HOST=0.0.0.0 pagehaul:full
 ```
 
 **Hardening (both images):**
