@@ -341,7 +341,7 @@ async function main() {
     process.exit(2);
   }
 
-  // why: subcommand-based dispatch — old modal flags mapped earlier via DEPRECATED_FLAGS
+  // why: subcommand-based dispatch — the old modal flags were removed, so there is nothing to map
   switch (subcommand) {
     case 'serve':
       return _DISPATCH.runServer(merged);

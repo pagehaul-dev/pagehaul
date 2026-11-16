@@ -2,7 +2,7 @@
 # pagehaul — Open-Source Node.js Web Scraper with MCP Server for LLM Agents
 
 <p align="center">
-  <img src="assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
+  <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
 </p>
 
 **8 dependencies. 2.7GB. ~2,343 tests. One scraper.**
@@ -47,6 +47,8 @@ npx -y pagehaul scrape https://example.com
 # Or install globally
 npm install -g pagehaul
 ```
+
+HTTP tiers (`ultralight`, `light`) work with nothing else installed. The browser tiers (`balanced`, `heavy`) need a browser: run `pagehaul browser-install` once, or point `--browser` at a system Chrome/Firefox.
 
 **MCP server** — add to your Claude Code or Cursor config:
 
@@ -122,7 +124,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **Stealth fingerprints**          | Canvas noise, WebGL randomization, AudioContext noise, navigator spoofing via `addInitScript`.                                                 |
 | 🆕 **TLS fingerprint rotation**      | 21 JA3/TLS profiles across 5 families (Chrome, Firefox, Safari, iOS, Edge), selected per-request by the strategy advisor — learned from each domain's outcomes, not a fixed rotation. |
 | 🆕 **Stealth enhancements**          | `navigator.webdriver` removal, randomized plugins, `chrome.runtime` spoofing, `Permissions.query` override, `navigator.languages` consistency. |
-| 🆕 **LLM token budgeting**           | `SCRAPER_MAX_TOKENS` env var truncates output to an exact token count — guaranteed context-window-safe.                                        |
+| 🆕 **LLM token budgeting**           | `SCRAPER_MAX_TOKENS` env var caps Markdown and citation output at ~4 characters per token — an approximation, not a count. JSON and HTML ignore this budget. |
 | 🆕 **JSON with CSV tables**          | JSON output auto-converts HTML tables to CSV, includes full link graph, metadata, and formula-injection neutralization.                        |
 | 🆕 **In-flight request dedup**       | HTTP server deduplicates identical concurrent scrapes — prevents duplicate Chromium launches for shared deployments.                           |
 | 🆕 **Adversarial crawl resilience**  | Honors Retry-After headers, auto-abandons failing domains, 200MB/400MB memory guard, per-URL retry reclaim.                                    |
@@ -131,7 +133,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **Docker images**                 | Lite (~60MB distroless, HTTP-only) and full (~450MB, with Chromium) multi-arch images. Podman Compose support. Digest-pinned bases, read-only rootfs with tmpfs bounds.                                            |
 | 🆕 **CDP connection**                | Connect to existing Chrome/Chromium via `--cdp-endpoint` for remote debugging or pre-authenticated sessions.                                   |
 | 🆕 **DNS-over-HTTPS**                | `PAGEHAUL_DNS_OVER_HTTPS=1` — resolves via Cloudflare DoH to prevent DNS manipulation attacks.                                                |
-| 🆕 **Bulk scrape**                   | `bulk_scrape` MCP tool and `--batch` CLI flag — scrape up to 5 URLs with sequential processing and per-URL error isolation.                   |
+| 🆕 **Bulk scrape**                   | `bulk_scrape` MCP tool (max 5 URLs, sequential) and `--batch` CLI flag (unbounded list, `--concurrency` up to 4), with per-URL error isolation. |
 | 🆕 **Pause/resume**                  | SIGINT saves checkpoint; `--checkpoint` resumes from saved state. Works across CLI restarts.                                                   |
 | 🆕 **Expanded TypeScript types**     | Standalone `.d.ts` declarations for all 41 exported symbols including crawl, extract, format, and MCP modules.                               |
 | 🆕 **Challenge detection**        | Cookie-gate, client-challenge, and WAF challenge detection with bounded browser-tier retry. Refuses challenge pages instead of returning them as content. |
@@ -210,7 +212,7 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 | **Docker images**        | ✅ Lite (~60MB distroless) + Full (~450MB)                                                       | ✅                                 | ✅                                                | ❌                                               | ❌                                   |
 | **CDP connection**       | ✅ `--cdp-endpoint` to existing Chrome                                                            | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **DNS-over-HTTPS**       | ✅ `PAGEHAUL_DNS_OVER_HTTPS=1` via Cloudflare                                                    | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
-| **Bulk scrape**          | ✅ `bulk_scrape` MCP tool, up to 5 URLs                                                          | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
+| **Bulk scrape**          | ✅ `bulk_scrape` (max 5), `--batch` (unbounded)                                                  | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 
 **When to use pagehaul:** Self-hosted web scraper for AI agents, privacy-sensitive data, resource-constrained environments ($5 VPS, Android/Termux), web scraping without API key or Docker. SSRF protection and auto-escalation without cloud dependency. Open-source (MIT), no vendor lock-in. Best choice when you need clean, LLM-ready output from any URL.
 
@@ -259,7 +261,7 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 ## 🤖 Web Scraper for AI Agents
 
-See [CLAUDE.md](CLAUDE.md) for full agent onboarding guide.
+See [CLAUDE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CLAUDE.md) for full agent onboarding guide.
 
 **MCP server for Claude Code / Cursor** — one line in your MCP config:
 
@@ -314,7 +316,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 | **Token savings**        | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) |
 | **License**              | MIT                                                                     |
 
-> **Token-efficient web scraping for LLMs:** Citation format (`text⟨n⟩` with deduplicated references) and Readability extraction reduce token count by 65-82% (median 73%) compared to raw HTML scraping. Measured across a 5-page corpus (1.61M chars of raw HTML: two Wikipedia articles, MDN, Node.js and Python docs) with ad-blocking off, which is the default. Tokens estimated at chars ÷ 4; the corpus and exact reproduction commands are in [benchmark/corpus/README.md](benchmark/corpus/README.md). See [docs/ARCHITECTURE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ARCHITECTURE.md) for extraction pipeline details.
+> **Token-efficient web scraping for LLMs:** Citation format (`text⟨n⟩` with deduplicated references) and Readability extraction reduce token count by 65-82% (median 73%) compared to raw HTML scraping. Measured across a 5-page corpus (1.61M chars of raw HTML: two Wikipedia articles, MDN, Node.js and Python docs) with ad-blocking off, which is the default. Tokens estimated at chars ÷ 4; the corpus and exact reproduction commands are in [benchmark/corpus/README.md](https://github.com/pagehaul-dev/pagehaul/blob/main/benchmark/corpus/README.md). See [docs/ARCHITECTURE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ARCHITECTURE.md) for extraction pipeline details.
 
 ---
 
@@ -455,15 +457,15 @@ More questions? See [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/
 | [CHANGELOG.md](CHANGELOG.md)                                       | 📋 Version history and changes                                   |
 | [docs/MCP.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP.md)                                         | 🤖 MCP server setup for AI agents                                |
 | [SECURITY.md](SECURITY.md)                                         | 🛡️ Threat model and mitigations                                  |
-| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)                           | 🤝 Community standards                                           |
-| [COMPATIBILITY.md](COMPATIBILITY.md)                               | 🔄 Backward compatibility policy                                 |
+| [CODE_OF_CONDUCT.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CODE_OF_CONDUCT.md)                           | 🤝 Community standards                                           |
+| [COMPATIBILITY.md](https://github.com/pagehaul-dev/pagehaul/blob/main/COMPATIBILITY.md)                               | 🔄 Backward compatibility policy                                 |
 | [docs/UPGRADING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/UPGRADING.md)                             | 📝 v0.2 migration guide                                          |
 | [docs/migration/README.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/migration/README.md)               | 🔄 Migration guides from competing tools                         |
 | [docs/recipes/README.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/recipes/README.md)                   | 🍳 Usage recipe gallery (10 examples)                            |
 | [docs/ERROR-CODES.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ERROR-CODES.md)                         | 🔢 Error code reference                                          |
 | [docs/INCIDENT-CHECKLIST.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/INCIDENT-CHECKLIST.md)           | 🚨 Incident response checklist                                   |
 | [SKILL.md](SKILL.md)                                               | 🤖 MCP agent onboarding guide                                    |
-| [TESTING.md](TESTING.md)                                           | 🏗️ Test matrix and procedures                                    |
+| [TESTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/TESTING.md)                                           | 🏗️ Test matrix and procedures                                    |
 | [docs/ARCHITECTURE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ARCHITECTURE.md)                       | 📐 Architecture overview and module map                          |
 | [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/FAQ.md)                                         | ❓ Frequently asked questions                                    |
 | [docs/comparisons/pagehaul-vs-competitors.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/comparisons/pagehaul-vs-competitors.md) | 🏁 Competitor comparison and positioning                         |
@@ -525,7 +527,7 @@ See the [GitHub Projects](https://github.com/pagehaul-dev/pagehaul/projects) boa
 
 ## 🤝 Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architecture overview.
+See [CONTRIBUTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIBUTING.md) for dev setup, PR checklist, and architecture overview.
 
 ---
 
@@ -535,7 +537,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architec
 
 <p align="center">
   <a href="https://instagram.com/zquare.design">
-    <img src="assets/sponsors/zquare-design.png"
+    <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/sponsors/zquare-design.png"
          alt="Zquare Design — Cover image and branding design"
          style="width:100%;max-width:800px;height:auto;" loading="lazy">
   </a>
@@ -565,7 +567,7 @@ This tool fetches URLs you provide. Users are responsible for complying with web
 **Enjoying pagehaul? [Give it a star ⭐](https://github.com/pagehaul-dev/pagehaul)** — one click, it's free, and it's how a solo project stays alive.
 
 <p align="center" style="margin-top:28px;display:flex;align-items:center;justify-content:center;gap:0.5em;">
-  <img src="assets/logo/pagehaul-logo-light.svg" alt="pagehaul logo" style="width:100%;max-width:48px;height:auto;" loading="lazy">
+  <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/logo/pagehaul-logo-light.svg" alt="pagehaul logo" style="width:100%;max-width:48px;height:auto;" loading="lazy">
   <span style="font-size:clamp(0.9rem,3.5vw,1.05rem);font-weight:500;letter-spacing:-0.02em;color:inherit;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">pagehaul • made with ❤️ for the open web</span>
 </p>
 

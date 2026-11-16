@@ -38,10 +38,19 @@ const GENERATED = ['README.md', 'SECURITY.md', 'QUICKSTART.md', 'SKILL.md'];
  */
 function expectedContent(name) {
   const raw = readFileSync(path.join(ROOT, name), 'utf8');
-  const absolutized = raw.replace(
-    /\]\((docs\/[A-Za-z0-9_./-]+\.md)\)/g,
-    (_, p) => `](https://github.com/pagehaul-dev/pagehaul/blob/main/${p})`,
-  );
+  const absolutized = raw
+    .replace(
+      /\]\((docs\/[A-Za-z0-9_./-]+\.md)\)/g,
+      (_, p) => `](https://github.com/pagehaul-dev/pagehaul/blob/main/${p})`,
+    )
+    .replace(
+      /\]\((CLAUDE\.md|CODE_OF_CONDUCT\.md|COMPATIBILITY\.md|TESTING\.md|CONTRIBUTING\.md|benchmark\/corpus\/README\.md)\)/g,
+      (_, p) => `](https://github.com/pagehaul-dev/pagehaul/blob/main/${p})`,
+    )
+    .replace(
+      /\bsrc="(assets\/[A-Za-z0-9_./-]+)"/g,
+      (_, p) => `src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/${p}"`,
+    );
   return `<!-- GENERATED from ${name} — do not edit. Edit the root file, then run: node scripts/sync-shipped-docs.mjs -->\n${absolutized}`;
 }
 

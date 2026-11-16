@@ -34,6 +34,20 @@ const SHIPPED_DOCS = ["README.md", "SECURITY.md", "QUICKSTART.md", "SKILL.md"];
 const SHIPPED_BARE = ["NOTICE", "THIRD_PARTY_LICENSES.md"];
 
 const DOCS_BASE = "https://github.com/pagehaul-dev/pagehaul/blob/main/";
+// Rendered pages need blob/; an <img src> pointing at blob/ renders GitHub's HTML
+// wrapper instead of the SVG, so images need the raw host.
+const RAW_BASE =
+  "https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/";
+
+/**
+ * Root-level markdown targets that exist in the repo but not in the tarball: `files[]`
+ * ships lib/, two bins, the config example and eight named docs — nothing else.
+ */
+const UNSHIPPED_LINKS =
+  /\]\((CLAUDE\.md|CODE_OF_CONDUCT\.md|COMPATIBILITY\.md|TESTING\.md|CONTRIBUTING\.md|benchmark\/corpus\/README\.md)\)/g;
+
+/** HTML `<img src="assets/...">` tags — three of them, all in the README. */
+const UNSHIPPED_IMAGES = /\bsrc="(assets\/[A-Za-z0-9_./-]+)"/g;
 
 /**
  * Rewrite relative links into docs/ as absolute GitHub URLs.
@@ -43,15 +57,17 @@ const DOCS_BASE = "https://github.com/pagehaul-dev/pagehaul/blob/main/";
  * npm. The previous hand-maintained fork already rewrote these to absolute URLs; keeping
  * that is what makes a generated copy correct rather than merely faithful.
  *
- * ponytail: only `docs/` is rewritten, and only inside markdown link targets. A general
- * link rewriter is not warranted — this is the one directory that ships without its
- * referents.
+ * ponytail: two closed lists plus docs/, and only inside markdown link targets. A general
+ * link rewriter is not warranted — these are the paths that ship without their referents.
  */
-function absolutizeDocsLinks(content) {
-  return content.replace(
-    /\]\((docs\/[A-Za-z0-9_./-]+\.md)\)/g,
-    (_, p) => `](${DOCS_BASE}${p})`,
-  );
+function absolutizeLinks(content) {
+  return content
+    .replace(
+      /\]\((docs\/[A-Za-z0-9_./-]+\.md)\)/g,
+      (_, p) => `](${DOCS_BASE}${p})`,
+    )
+    .replace(UNSHIPPED_LINKS, (_, p) => `](${DOCS_BASE}${p})`)
+    .replace(UNSHIPPED_IMAGES, (_, p) => `src="${RAW_BASE}${p}"`);
 }
 
 function diffLines(a, b) {
@@ -84,7 +100,7 @@ for (const name of SHIPPED_DOCS) {
   const srcPath = join(ROOT, "src", name);
   // Banner is part of the generated output — check mode compares against it too, so a
   // hand-edited src/ copy reports as drift even when the root file is unchanged.
-  const generated = `<!-- GENERATED from ${name} — do not edit. Edit the root file, then run: node scripts/sync-shipped-docs.mjs -->\n${absolutizeDocsLinks(readFileSync(rootPath, "utf8"))}`;
+  const generated = `<!-- GENERATED from ${name} — do not edit. Edit the root file, then run: node scripts/sync-shipped-docs.mjs -->\n${absolutizeLinks(readFileSync(rootPath, "utf8"))}`;
   const existing = existsSync(srcPath) ? readFileSync(srcPath, "utf8") : "";
 
   if (checkOnly) {

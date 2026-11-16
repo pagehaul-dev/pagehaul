@@ -195,7 +195,7 @@ describe("autoEscalate", () => {
 | HTTP route handlers     | `src/lib/serve-handlers.mjs` → `handleScrape()`, `handleCrawl()` |
 | HTTP server helpers     | `src/lib/serve-helpers.mjs` → auth, rate limiting, CORS        |
 | Shared scrape logic     | `src/lib/scrape.mjs` → `scrapeUrl()`                          |
-| Error codes             | `src/lib/errors.mjs` → `PagehaulError` + 34 error codes       |
+| Error codes             | `src/lib/errors.mjs` → `PagehaulError` + 77 error codes       |
 | Config loading          | `src/lib/config.mjs` → `loadConfig()`                         |
 | Environment diagnostics | `src/lib/doctor.mjs` → `runDoctor()`                          |
 | Shell completions       | `src/lib/completions.mjs` → `generateCompletions()`           |
@@ -286,7 +286,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | `src/lib/crawl.mjs`        | BFS crawl engine: async generator, checkpoint (~786 lines)          |
 | `src/lib/extract.mjs`      | Structured CSS extraction (~561 lines)                              |
 | `src/lib/mcp.mjs`          | MCP server: JSON-RPC 2.0 over stdio, 6 tools (~825 lines)          |
-| `src/lib/errors.mjs`       | `PagehaulError` class with 34 structured error codes (~110 lines)    |
+| `src/lib/errors.mjs`       | `PagehaulError` class with 77 structured error codes    |
 | `src/lib/quality.mjs`      | Content quality scoring and login wall detection (~214 lines)       |
 | `src/lib/cache.mjs`        | Disk cache with LRU eviction (~146 lines)                           |
 | `src/lib/retry.mjs`        | Error classification and retry logic (~266 lines)                   |

@@ -269,9 +269,9 @@ All tool output is wrapped in nonce-delimited framing:
 
 ## Token Budget
 
-- `scrape` output is capped at 500KB before framing. If truncated, you'll see `[TRUNCATED: output exceeded 500KB]`.
+- `scrape` output is capped at 500KB before framing. If truncated, the text ends with `[Content truncated at 500K — full source exceeds limit]`; `format: "json"` sets `_truncated: true` instead of appending the marker.
 - `crawl` returns max 50 results or 10MB cumulative.
-- Use `format: "json"` + `selector` to minimize output when tokens are tight.
+- `SCRAPER_MAX_TOKENS` (server-side env var) is a Markdown/citation budget of ~4 characters per token — it does not apply to `json` or `html`. Use `format: "json"` + `selector` to shrink output; a json consumer has no token budget, it only sees `_truncated` for the 500KB cut.
 - Use `extract` with targeted `spec` instead of full-page scrape for structured data.
 
 ## Key Rules
