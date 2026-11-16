@@ -94,8 +94,12 @@ describe('index.d.ts completeness', () => {
   });
 
   it('declares bulkScrape with (urls, opts?)', () => {
+    // why a regex, not a literal: the literal `'urls: string[],\n  opts?: ...'` asserted
+    // a whitespace layout, not a signature. Prettier does not own .d.ts (format:check
+    // globs *.mjs only), so any editor or hook that rewraps the declaration broke this
+    // pin while the type contract was unchanged.
     assert.ok(
-      dts.includes('urls: string[],\n  opts?: BulkScrapeOpts'),
+      /urls: string\[\],\s*opts\?: BulkScrapeOpts/.test(dts),
       'bulkScrape signature mismatch',
     );
   });
