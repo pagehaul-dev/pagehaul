@@ -124,15 +124,17 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
       'screenshot',
       'selector',
       'session',
+      'session-clear',
       'solve-cf',
       'tier',
       'timeout',
       'verbose',
       'wait-until',
     ]);
-    // crawl
+    // crawl — no browser/session/wait-until/proxy-list/proxy-strategy: crawl() has
+    // no seam for them (engine choice and persistent context live inside one
+    // scrapeUrl call; crawl fetches per page through autoEscalate).
     assert.deepEqual(SUBCOMMAND_FLAGS.crawl.sort(), [
-      'browser',
       'checkpoint',
       'checkpoint-interval',
       'checkpoint-path',
@@ -141,17 +143,14 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
       'format',
       'no-cache',
       'no-rate-limit',
+      'out',
       'proxy',
-      'proxy-list',
-      'proxy-strategy',
       'quiet',
-      'session',
       'session-clear',
       'throttle',
       'tier',
       'timeout',
       'verbose',
-      'wait-until',
     ]);
     // extract — only what runExtract honours; --tier/--proxy/--browser/--selector/--wait-until/
     // --no-cache/--no-rate-limit reach nothing on this path (fetchAndExtract takes a timeout and

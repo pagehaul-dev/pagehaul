@@ -691,6 +691,21 @@ async function runCrawl(merged) {
   log(`[crawl] maxDepth=${depth}, maxPages=${maxPages}, seed=${redactUrl(merged.url)}`);
   if (checkpoint) log(`[crawl] checkpoint enabled — ${checkpointPath}`);
 
+  // --out: tee the JSONL stream to one file. Crawl's output unit is a LINE (the
+  // process.stdout.write below), so append-only is the 1:1 mapping. Batch writes one
+  // file per URL into a directory; applying that here would manufacture 200 filenames
+  // for a 200-page crawl. `out` was accepted by KNOWN_FLAGS and taught by two recipes
+  // but never read on this path, so it silently wrote nothing and exited 0.
+  const outPath = merged.out ? validatePath(merged.out) : null;
+  // why keyed on hasCheckpoint: loadCheckpoint restores visited/results but never
+  // re-yields them, so a resumed run emits ONLY new pages — truncating there would
+  // destroy the previous run's lines.
+  const resuming = !!(checkpoint && checkpointPath && hasCheckpoint(checkpointPath));
+  if (outPath) {
+    if (!resuming) fs.writeFileSync(outPath, '');
+    log(`[crawl] saving to ${outPath}`);
+  }
+
   try {
     for await (const result of crawl(merged.url, {
       maxDepth: depth,
@@ -706,6 +721,11 @@ async function runCrawl(merged) {
       tier: merged.tier || 'auto',
       throttle,
       maxConcurrent,
+      // why: crawl() normalizes both, but runCrawl never handed them over — `--timeout`
+      // left a hung target alive for the whole crawl, and `--proxy` sent every page from
+      // the real IP. Both flags are in crawl's advertised set.
+      timeout: merged.timeout,
+      proxy: merged.proxy,
     })) {
       // SEC: strip raw HTML from output — matches serve-handlers.mjs:379
       const { html: _html, ...output } = result; // eslint-disable-line no-unused-vars
@@ -724,7 +744,11 @@ async function runCrawl(merged) {
           showMetadata: merged.metadata,
         });
       }
-      process.stdout.write(JSON.stringify(output) + '\n');
+      const line = JSON.stringify(output) + '\n';
+      process.stdout.write(line);
+      // Append per line, never buffer: a mid-crawl fs throw lands in the catch below
+      // and stops the crawl, so everything already yielded must already be on disk.
+      if (outPath) fs.appendFileSync(outPath, line);
     }
     // H6: only delete checkpoint if --checkpoint-cleanup is set (default: keep for resume)
     if (

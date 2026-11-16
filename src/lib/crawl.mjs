@@ -149,6 +149,7 @@ export async function* crawl(seedUrl, opts = {}) {
     timeout: timeoutRaw, // normalized below — crawl doesn't route through scrapeUrl
     throttle: throttleDelay,
     maxConcurrent = 3,
+    proxy,
     maxMemoryMB,
     _jar,
     signal, // AbortSignal for cancellation
@@ -409,7 +410,11 @@ export async function* crawl(seedUrl, opts = {}) {
       try {
         html = await _autoEscalate(
           url,
-          { skipThrottle: true, _jar, timeout, signal: fetchSignal },
+          // why proxy here: crawl-page.mjs and every HTTP tier already honour opts.proxy,
+          // but crawl() never put it in this object — so `--proxy` on a crawl was accepted,
+          // printed nothing, and sent every page from the operator's real IP. Silent for the
+          // whole crawl, not one request.
+          { skipThrottle: true, _jar, timeout, proxy, signal: fetchSignal },
           { log, maxTierIdx: effectiveMaxTier, tenantId, checkRobots },
         );
         if (limiter?.recordResult) {

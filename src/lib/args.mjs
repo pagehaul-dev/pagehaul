@@ -216,9 +216,15 @@ ${color.bold('Advanced:')}
   ${color.cyan('--session-clear=<n>')} Clear a named session's data
   ${color.cyan('--no-rate-limit')}     Disable rate limiting ${color.dim('(dev/testing)')}
   ${color.cyan('--wait-until=<evt>')}  Load event: load|domcontentloaded|networkidle`,
+    // why not the shared fetchSection: crawl has no browser/session seam — one scrapeUrl
+    // call owns those, and crawl fetches page by page. Listing --browser here advertised a
+    // selector that could never take effect.
     crawl: `pagehaul crawl <url> [options] — Best-first deep crawl (JSONL to stdout)
 
-${fetchSection}
+${color.bold('Fetch:')}
+  ${color.cyan('--tier=<tier>')}       ultralight|light|balanced|heavy|auto ${color.dim('(default: auto)')}
+  ${color.cyan('--timeout=<ms>')}      Per-page timeout ${color.dim('(min: 100, default: 15000)')}
+  ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
 ${color.bold('Crawl:')}
   ${color.cyan('--crawl-depth=<n>')}   Max crawl depth ${color.dim('(default: 2)')}
   ${color.cyan('--crawl-max-pages=<n>')}  Max pages to crawl ${color.dim('(default: 50)')}
@@ -229,6 +235,7 @@ ${color.bold('Crawl:')}
   ${color.cyan('--checkpoint-interval=<n>')}  Pages between checkpoints
   ${color.cyan('--checkpoint-cleanup')}  Delete checkpoint after successful crawl
   ${color.cyan('--throttle=<ms>')}     Per-domain crawl delay ${color.dim('(default: 0 = disabled)')}
+  ${color.cyan('--out=<file>')}        Tee the JSONL stream to a file ${color.dim('(appends on resume)')}
 ${stealthSection}`,
     // why: extract fetches through a fixed light→ultralight path (see fetchAndExtract) that takes
     // only a timeout — so the shared Fetch block's --tier/--proxy/--browser and the whole Stealth
@@ -394,6 +401,10 @@ const SUBCOMMAND_FLAGS = {
     'proxy-list',
     'proxy-strategy',
     'session',
+    // why: handled before subcommand dispatch in scrape.mjs (deletes the dir, then exits),
+    // so it works on every subcommand — but it was listed only under crawl while scrape's
+    // own help text advertised it.
+    'session-clear',
     'metadata',
     'no-cache',
     'no-rate-limit',
@@ -404,27 +415,27 @@ const SUBCOMMAND_FLAGS = {
     'cdp-ca-file',
     'impersonate',
   ],
+  // why no browser/session/wait-until/proxy-list/proxy-strategy: crawl() has no seam for
+  // them — engine choice, persistent context and proxy rotation all live inside a single
+  // scrapeUrl call, and crawl fetches per page through autoEscalate. Listing them here made
+  // completions and the help text suggest capabilities the subcommand cannot reach.
   crawl: [
     'tier',
     'format',
     'timeout',
     'proxy',
-    'browser',
     'crawl-depth',
     'crawl-max-pages',
     'checkpoint',
     'checkpoint-path',
     'checkpoint-interval',
     'throttle',
-    'proxy-list',
-    'proxy-strategy',
-    'session',
     'session-clear',
     'no-cache',
     'no-rate-limit',
+    'out',
     'verbose',
     'quiet',
-    'wait-until',
   ],
   // why: exactly what runExtract reads (merged.extract/preset/timeout) plus the global verbosity
   // pair. Anything else here is a completion suggestion for a flag the subcommand ignores.
