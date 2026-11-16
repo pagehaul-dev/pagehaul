@@ -97,6 +97,19 @@ const KNOWN_FLAGS = new Set([
   'probe',
 ]);
 
+// why: these flags take a filesystem path, so the URL heuristic below must not apply —
+// a bare filename like `urls.txt` is not a host, and eating it as a URL left the flag
+// valueless (`--batch urls.txt` became `{batch: true, url: 'urls.txt'}`).
+const PATH_VALUE_FLAGS = new Set([
+  'batch',
+  'proxy-list',
+  'out',
+  'checkpoint-path',
+  'tier-hint',
+  'cdp-ca-file',
+  'screenshot',
+]);
+
 function parseArgs(args) {
   // ponytail: normalize space-separated flags — `--tier balanced` → `--tier=balanced`
   // Matches standard CLI convention (curl, wget, etc.). Guard: skip when next token
@@ -113,8 +126,10 @@ function parseArgs(args) {
       !SUBCOMMANDS.has(args[i + 1])
     ) {
       const v = args[i + 1];
+      const name = arg.slice(2);
       const looksLikeUrl =
-        /^[a-z][a-z0-9+.-]*:\/\//i.test(v) || /^[\w.-]+\.[a-z]{2,}(?:[/?#]|$)/i.test(v); // why: scheme-less URLs must not be eaten as flag values (FL-21)
+        !PATH_VALUE_FLAGS.has(name) &&
+        (/^[a-z][a-z0-9+.-]*:\/\//i.test(v) || /^[\w.-]+\.[a-z]{2,}(?:[/?#]|$)/i.test(v)); // why: scheme-less URLs must not be eaten as flag values (FL-21)
       if (!looksLikeUrl) {
         _normalized.push(`${arg}=${args[i + 1]}`);
         i++; // skip value — consumed as part of --flag=value
@@ -459,6 +474,7 @@ export {
   printSubcommandHelp,
   SUBCOMMANDS,
   KNOWN_FLAGS,
+  PATH_VALUE_FLAGS,
   color,
   SUBCOMMAND_FLAGS,
 };
