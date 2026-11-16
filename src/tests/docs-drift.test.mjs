@@ -18,6 +18,7 @@ import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join, dirname, relative, resolve } from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { SUBCOMMANDS, SUBCOMMAND_FLAGS } from '../lib/args.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..', '..');
@@ -504,5 +505,99 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
         );
       }
     }
+  });
+});
+
+// ── Recipe command surface ──────────────────────────────────────────────────
+// why: the auth recipe taught `--tier=heavy --session=myapp` followed by "log in
+// through the headed Chromium window". No headed mode exists — every launch is
+// headless: true — so the documented workflow was impossible to perform. It also
+// passed --header with no tier floor, and tier 0 drops custom headers entirely.
+// Neither defect fails a build: a page describing a mode nobody can reach still
+// renders perfectly. That is why this is a doc pin and not a code pin.
+describe('recipes describe commands that exist', () => {
+  const RECIPES = join(REPO_ROOT, 'docs', 'recipes');
+  const recipes = () => readdirSync(RECIPES).filter((f) => f.endsWith('.md'));
+
+  // Logical commands, not physical lines: a `\` continuation puts the subcommand
+  // and its flags on different physical lines, which is exactly where a per-line
+  // scan goes blind.
+  const logicalLines = (text) => {
+    const out = [];
+    for (const line of text.split('\n')) {
+      if (out.length > 0 && out[out.length - 1].endsWith('\\')) {
+        out[out.length - 1] = `${out[out.length - 1].slice(0, -1)} ${line.trim()}`;
+      } else out.push(line);
+    }
+    return out;
+  };
+
+  it('no recipe advertises a headed browser window', () => {
+    const offenders = [];
+    for (const f of recipes()) {
+      readFileSync(join(RECIPES, f), 'utf8')
+        .split('\n')
+        .forEach((line, i) => {
+          if (/\bheaded\b/i.test(line))
+            offenders.push(`docs/recipes/${f}:${i + 1}: ${line.trim()}`);
+        });
+    }
+    assert.deepStrictEqual(
+      offenders,
+      [],
+      'every browser launch is headless: true — a recipe cannot ask the reader to ' +
+        `interact with a window:\n${offenders.join('\n')}`,
+    );
+  });
+
+  it('every flag in a recipe command is accepted by that subcommand', () => {
+    // Family loop: every recipe, not just the one that broke. The defect that
+    // motivated this pin was a flag the subcommand ACCEPTED but never read, so
+    // "it parses without error" is not the bar — the flag has to be in the
+    // subcommand's advertised set.
+    const subs = [...SUBCOMMANDS].sort((a, b) => b.length - a.length);
+    const subRe = new RegExp(`pagehaul\\s+(${subs.join('|')})\\b`);
+    const offenders = [];
+    for (const f of recipes()) {
+      for (const line of logicalLines(readFileSync(join(RECIPES, f), 'utf8'))) {
+        const m = line.match(subRe);
+        if (!m) continue;
+        for (const g of line.matchAll(/--([a-z0-9-]+)/g)) {
+          const flag = g[1];
+          if (flag === 'help' || flag === 'no-rotate-ua') continue;
+          if (!SUBCOMMAND_FLAGS[m[1]]?.includes(flag)) {
+            offenders.push(`docs/recipes/${f}: pagehaul ${m[1]} --${flag}`);
+          }
+        }
+      }
+    }
+    assert.deepStrictEqual(
+      offenders,
+      [],
+      'recipes name flags their subcommand does not accept — the reader runs them ' +
+        `and the flag reaches nothing:\n${offenders.join('\n')}`,
+    );
+  });
+
+  it('batch recipes point --out at a directory, never a file', () => {
+    // why: runBatch hard-fails with "--out in batch mode must be a directory (one file
+    // per URL)". Three shipped docs passed a filename, so every reader following them
+    // hit exit 1 on the first command. The flag exists and parses — only the VALUE is
+    // wrong, which is why the flag pin above cannot see it.
+    const offenders = [];
+    for (const f of recipes()) {
+      for (const line of logicalLines(readFileSync(join(RECIPES, f), 'utf8'))) {
+        if (!line.includes('--batch=')) continue;
+        const out = line.match(/--out=(\S+)/);
+        if (out && !out[1].endsWith('/')) {
+          offenders.push(`docs/recipes/${f}: --out=${out[1]} (batch mode needs a directory)`);
+        }
+      }
+    }
+    assert.deepStrictEqual(
+      offenders,
+      [],
+      `batch mode writes one file per URL, so --out must be a directory:\n${offenders.join('\n')}`,
+    );
   });
 });

@@ -48,8 +48,8 @@ pagehaul scrape https://example.com --batch=urls.txt
 # Batch with proxy rotation
 pagehaul scrape https://example.com --batch=urls.txt --proxy-list=proxies.txt --concurrency=4
 
-# Batch with JSON output
-pagehaul scrape https://example.com --batch=urls.txt --format=json --out=results.jsonl
+# Batch with JSON output — --out is a DIRECTORY in batch mode (one file per URL)
+pagehaul scrape https://example.com --batch=urls.txt --format=json --out=results/
 
 # Batch with browser tier (for JS-heavy sites, max 4 concurrent)
 pagehaul scrape https://example.com --batch=urls.txt --tier=balanced --concurrency=4
