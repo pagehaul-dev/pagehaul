@@ -230,13 +230,16 @@ ${color.bold('Crawl:')}
   ${color.cyan('--checkpoint-cleanup')}  Delete checkpoint after successful crawl
   ${color.cyan('--throttle=<ms>')}     Per-domain crawl delay ${color.dim('(default: 0 = disabled)')}
 ${stealthSection}`,
+    // why: extract fetches through a fixed light→ultralight path (see fetchAndExtract) that takes
+    // only a timeout — so the shared Fetch block's --tier/--proxy/--browser and the whole Stealth
+    // block were advertised here but reach nothing on this subcommand.
     extract: `pagehaul extract <url> [options] — Multi-field CSS extraction
 
-${fetchSection}
+${color.bold('Fetch:')}
+  ${color.cyan('--timeout=<ms>')}      Request timeout ${color.dim('(min: 100, default: 15000)')}
 ${color.bold('Extract:')}
   ${color.cyan('--extract=<spec>')}    Field spec (e.g. "title=h1|text,price=span.price")
-  ${color.cyan('--preset=<name>')}     article|product|metadata
-${stealthSection}`,
+  ${color.cyan('--preset=<name>')}     article|product|metadata`,
     map: `pagehaul map <url> [options] — Fetch sitemap URLs
 
   ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
@@ -423,20 +426,9 @@ const SUBCOMMAND_FLAGS = {
     'quiet',
     'wait-until',
   ],
-  extract: [
-    'tier',
-    'timeout',
-    'proxy',
-    'browser',
-    'extract',
-    'preset',
-    'selector',
-    'no-cache',
-    'no-rate-limit',
-    'verbose',
-    'quiet',
-    'wait-until',
-  ],
+  // why: exactly what runExtract reads (merged.extract/preset/timeout) plus the global verbosity
+  // pair. Anything else here is a completion suggestion for a flag the subcommand ignores.
+  extract: ['extract', 'preset', 'timeout', 'verbose', 'quiet'],
   map: ['proxy', 'timeout', 'verbose', 'quiet'],
   serve: ['host', 'port'],
   doctor: ['online', 'probe'],
