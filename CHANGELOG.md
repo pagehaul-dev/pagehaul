@@ -72,6 +72,7 @@ here, not migrations you need to make.
 
 ### Removed
 - **`lib/public.mjs`** — Dead code (268 bytes) that duplicated `serve.mjs` inline route table with zero imports anywhere. Not in public API.
+- **Comparison and migration pages** — `docs/comparisons/` and `docs/migration/` (9 files, 1,477 lines) are not part of this release. They carried claims about other projects that could not be kept true on a release schedule — one stated another project had no CLI or MCP server when it has both, others pointed at an MCP invocation that hangs a stdio client. They return after the 0.2.1 reference sweep, rewritten against a dated claim inventory.
 
 ### Chore
 - **Test count** — ~1,917 `it()` calls across 208 test files (was ~1,180).
