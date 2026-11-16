@@ -57,7 +57,7 @@ Create a text file with one URL per line:
 ```bash
 echo "https://example.com" > urls.txt
 echo "https://httpbin.org/html" >> urls.txt
-pagehaul scrape --batch urls.txt --tier=auto --format=markdown
+pagehaul scrape --batch=urls.txt --tier=auto --format=markdown
 ```
 Each URL is rate-limited (1.5s between requests) to avoid being blocked.
 

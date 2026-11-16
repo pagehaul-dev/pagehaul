@@ -25,7 +25,7 @@
  *   node scrape.mjs <url> [options]
  *   node scrape.mjs <url> --tier=auto --format=markdown
  *   node scrape.mjs <url> --out=file.md --tier=balanced
- *   node scrape.mjs --batch urls.txt --tier=balanced --format=json
+ *   node scrape.mjs --batch=urls.txt --tier=balanced --format=json
  *   node scrape.mjs <url> --proxy-list=proxies.txt --header "X-Api-Key: abc"
  */
 // CLI entry point. Dispatch lives here — mode handlers in cli-handlers.mjs.
@@ -39,6 +39,7 @@ import { fileURLToPath } from 'node:url';
 import * as fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { logError, formatCliError } from './lib/cli-utils.mjs';
+import { PagehaulError, INVALID_CONFIG } from './lib/errors.mjs';
 import { closeWarmPool, closeBrowserPool } from './lib/browser-pool.mjs';
 import { triggerShutdown } from './lib/browser.mjs';
 
@@ -376,6 +377,12 @@ async function main() {
     case 'scrape':
     default: {
       // why: --batch stays as a flag within scrape subcommand
+      // backstop: a valueless --batch must not fall through to a single scrape and
+      // DNS-resolve a filename. The parser fix covers every path flag; this codes
+      // whatever shape survives it.
+      if (merged.batch === true) {
+        throw new PagehaulError(INVALID_CONFIG, '--batch needs a filename: use --batch=<file>');
+      }
       const batchFile = merged.batch && merged.batch !== true ? merged.batch : null;
       if (batchFile) {
         // why: the old warning here claimed --out "overwrites the file for each URL".
