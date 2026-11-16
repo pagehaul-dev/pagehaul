@@ -27,7 +27,7 @@ const MAX_BULK_CONTENT_BYTES = MAX_HTTP_BODY_SIZE;
  * @param {string[]} urls - URLs to scrape (max 5)
  * @param {object} [opts] - Options forwarded to scrapeUrl (tier, format, selector, proxy)
  * @param {AbortSignal} [opts.signal] - AbortSignal for cancellation
- * @returns {Promise<{results: Array<{url: string, ok: boolean, content?: string, error?: string}>, meta: {total: number, succeeded: number, failed: number}}>}
+ * @returns {Promise<{results: Array<{url: string, ok: boolean, content?: string, error?: string, degraded?: boolean, truncated?: boolean}>, meta: {total: number, succeeded: number, failed: number}}>}
  */
 export async function bulkScrape(urls, opts = {}) {
   if (!Array.isArray(urls) || urls.length === 0) {
@@ -99,11 +99,20 @@ export async function bulkScrape(urls, opts = {}) {
       });
       // FL-09: Cap content length to prevent OOM at bulk sink
       let content = result.content;
-      if (content.length > MAX_BULK_CONTENT_BYTES) {
+      const truncated = content.length > MAX_BULK_CONTENT_BYTES;
+      if (truncated) {
         content =
           content.slice(0, MAX_BULK_CONTENT_BYTES) + '\n\n[TRUNCATED: content exceeded 10MB]';
       }
-      results.push({ url: entry.url, ok: true, content });
+      results.push({
+        url: entry.url,
+        ok: true,
+        content,
+        // why: the in-band marker stays for text consumers, but a machine consumer reading the
+        // JSON needs the same fact as a field — scrapeUrl already reports degradation the same way.
+        ...(result.degraded ? { degraded: true } : {}),
+        ...(truncated ? { truncated: true } : {}),
+      });
     } catch (err) {
       // why redact here: a transport error (undici fetch, Playwright page.goto)
       // embeds the full request URL — query string and userinfo included — in
