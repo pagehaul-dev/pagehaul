@@ -6,7 +6,12 @@
 
 import { validateUrl, redactUrl } from './ssrf.mjs';
 import { fetchRaw, followRedirects, buildProxyFetchOpts } from './fetch.mjs';
-import { PagehaulError, WAF_BLOCKED } from './errors.mjs';
+import { PagehaulError, WAF_BLOCKED, INVALID_PROXY_URL } from './errors.mjs';
+
+// why shared predicate: every catch below defaults to "no rules", which for a
+// WAF block or a bad --proxy scheme silently switches robots compliance off.
+const _isBlockingError = (err) =>
+  err instanceof PagehaulError && (err.code === WAF_BLOCKED || err.code === INVALID_PROXY_URL);
 
 // ─── DOMAIN CACHE ─────────────────────────────────────────────────────────────
 // why: batch mode scrapes many URLs per domain — fetching robots.txt once per domain
@@ -166,7 +171,7 @@ export async function fetchRobotsTxt(baseUrl, options = {}) {
     return result;
   } catch (err) {
     // F24: blocked robots must surface — only non-coded failures get the permissive default
-    if (err instanceof PagehaulError && err.code === WAF_BLOCKED) throw err;
+    if (_isBlockingError(err)) throw err;
     // ponytail: log fetch failure — silent failure makes robots.txt debugging impossible
     console.warn('[robots] fetch failed for', redactUrl(baseUrl));
     return { disallow: [], allow: [], sitemap: null };
@@ -213,7 +218,7 @@ export async function fetchAiTxt(baseUrl, options = {}) {
     return result;
   } catch (err) {
     // F24: blocked ai.txt must surface — only non-coded failures get the permissive default
-    if (err instanceof PagehaulError && err.code === WAF_BLOCKED) throw err;
+    if (_isBlockingError(err)) throw err;
     // ponytail: log fetch failure — silent failure makes ai.txt debugging impossible
     console.warn('[robots] ai.txt fetch failed for', redactUrl(baseUrl));
     return { disallow: [], allow: [] };
@@ -253,7 +258,7 @@ export async function checkRobotsAndAiTxt(url, userAgent, options = {}) {
       aiTxtRules,
     };
   } catch (err) {
-    if (err instanceof PagehaulError && err.code === WAF_BLOCKED) throw err;
+    if (_isBlockingError(err)) throw err;
     // Fail-open: if check fails for any reason other than WAF, allow
     console.warn('[robots] checkRobotsAndAiTxt failed for', redactUrl(url), ':', err.message);
     return {
@@ -551,7 +556,7 @@ export async function fetchSitemap(url, options = {}) {
     return urls;
   } catch (err) {
     // F24: blocked sitemap must surface — only non-coded failures return empty
-    if (err instanceof PagehaulError && err.code === WAF_BLOCKED) throw err;
+    if (_isBlockingError(err)) throw err;
     console.warn('[robots] sitemap fetch failed:', redactUrl(url));
     return [];
   }
@@ -593,7 +598,11 @@ export async function discoverSitemapUrl(url, options = {}) {
     // Confirm it's XML, not an HTML error page
     if (/<urlset|<sitemapindex/i.test(snippet)) return probe;
     return null;
-  } catch {
+  } catch (err) {
+    // A probe that genuinely cannot fetch robots.txt is a detection loss, not a
+    // compliance one — but this frame wraps fetchRobotsTxt, so it would otherwise
+    // re-swallow that rethrow and launder a pre-network config error into "no sitemap".
+    if (_isBlockingError(err)) throw err;
     return null;
   }
 }

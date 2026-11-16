@@ -244,8 +244,11 @@ describe('family: _normalizeTransportError classifies every transport shape (F22
       }
       return 'ok-direct';
     };
+    // why proxyFallback: the retry is opt-in (Task 2) — without it this would pass
+    // for the wrong reason, testing the missing opt-in instead of the classifier.
     const out = await _withProxyFallback(impl, 'http://example.com', {
       proxy: 'http://127.0.0.1:9',
+      proxyFallback: true,
     });
     assert.equal(out, 'ok-direct');
     assert.deepEqual(seen, ['http://127.0.0.1:9', undefined], 'second call must be proxy-less');
@@ -258,7 +261,11 @@ describe('family: _normalizeTransportError classifies every transport shape (F22
       throw new RangeError('bad length'); // our-code bug, not transport — §10: never masked
     };
     await assert.rejects(
-      () => _withProxyFallback(impl, 'http://example.com', { proxy: 'http://127.0.0.1:9' }),
+      () =>
+        _withProxyFallback(impl, 'http://example.com', {
+          proxy: 'http://127.0.0.1:9',
+          proxyFallback: true,
+        }),
       (err) => {
         assert.equal(err.name, 'RangeError');
         assert.equal(calls, 1, 'must NOT retry without proxy');
@@ -288,6 +295,7 @@ describe('family: _normalizeTransportError classifies every transport shape (F22
     };
     const out = await _withProxyFallback(impl, 'http://example.com', {
       proxy: 'http://127.0.0.1:18932',
+      proxyFallback: true,
     });
     assert.equal(out, 'ok-direct');
     assert.deepEqual(calls, ['http://127.0.0.1:18932', undefined]);

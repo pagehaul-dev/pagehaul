@@ -94,17 +94,24 @@ export function _wrapTransportError(err) {
 }
 
 /**
- * SEC-047: only retry without proxy for connection-level errors (not HTTP 4xx/5xx) —
- * the classifier enforces that: PagehaulError status codes classify as non-transport.
+ * SEC-047: retry without the proxy only when the caller opts in with
+ * `proxyFallback: true` AND the error is connection-level (not HTTP 4xx/5xx) —
+ * the classifier enforces the second half: PagehaulError status codes classify as
+ * non-transport. A proxy-less retry shows the target the real IP, so it is never
+ * the default error path.
  */
 export async function _withProxyFallback(impl, url, options) {
   try {
     return await impl(url, options);
   } catch (err) {
-    if (options.proxy && _normalizeTransportError(err).code !== null) {
-      // PRIVACY: on proxy failure, retries without proxy — target sees real IP.
-      // This is an ACCEPTED trade-off: proxy failure = target ban risk anyway.
-      // To prevent fallback entirely, do not pass proxy to this function.
+    if (
+      options.proxy &&
+      options.proxyFallback === true &&
+      _normalizeTransportError(err).code !== null
+    ) {
+      // PRIVACY: an opted-in fallback retries without proxy — target sees real IP.
+      // Only reachable when the caller passes `proxyFallback: true`; without that
+      // opt-in a proxy failure is thrown exactly as it arrived.
       try {
         return await impl(url, { ...options, proxy: undefined });
       } catch {
