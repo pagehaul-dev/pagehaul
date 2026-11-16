@@ -204,7 +204,10 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
       // (wrapping the inner tier errors). The stream receives the final error.
       // Per-page timeout causes all HTTP tiers to fail → TIER_EXCEEDED.
       // Use tier=light to avoid slow browser launches — HTTP tiers fail fast.
-      // timeout: 30000 - crawl with retries takes ~23s (2s delay * 3 URL retries * 3-4 tier attempts)
+      // why 90s, not 30s: measured 20-25s idle for the crawl-with-retries path on a box
+      // that blackholes the target port, so a 30s budget left ~20% headroom and flipped
+      // RED whenever the full suite ran in parallel. The ASSERTION is the error code; the
+      // budget only has to exceed the slowest measured path with real margin.
       // MUST RUN FIRST: runs with clean server state before concurrency tests pollute it.
       makeReq: async (baseUrl, targetUrl) => {
         // Use a very short timeout to trigger per-page TIMEOUT_ERROR on HTTP tiers
@@ -222,7 +225,7 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
       },
       expectCode: 'TIER_EXCEEDED',
       customTarget: 'http://127.0.0.1:18599/?delay=2000',
-      timeout: 30000,
+      timeout: 90000,
     },
     {
       name: 'serve-handlers/handleScrape concurrency limit',
@@ -307,7 +310,7 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
         return match ? { code: match[1] } : { code: 'NO_CODE_IN_ERROR' };
       },
       expectCode: 'TIER_EXCEEDED',
-      timeout: 30000,
+      timeout: 90000,
     },
     {
       name: 'mcp _withTimeout throws SCRAPE_TIMEOUT PagehaulError',

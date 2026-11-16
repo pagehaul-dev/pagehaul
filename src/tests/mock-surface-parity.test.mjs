@@ -119,7 +119,10 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // 90 at 2026-11-05: measured 90 factory call sites. browser-pool.test.mjs excluded
 // from census (mocks browser-launch.mjs, browser-admission.mjs, browser-lifecycle.mjs
 // with partial surface for constants; parity validated by that test's own use case).
-const EXPECTED_FACTORY = 90;
+// 93 at 2026-11-16: +3 from bulk-result-signals.test.mjs (ssrf/logger/scrape), the pin
+// family for the bulk degradation/truncation signals. A rise here with `handWritten`
+// still 0 means a site was ADDED through the factory, not a mock escaped the factory.
+const EXPECTED_FACTORY = 93;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.
