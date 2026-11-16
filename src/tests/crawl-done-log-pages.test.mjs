@@ -7,6 +7,14 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { crawl } from '../lib/crawl.mjs';
 
+// why loopback, not example.com: this pin asserts the done-log counter, and it stubs
+// _autoEscalate, so it never needs the network for page content — but crawl() still
+// runs validateUrl on the seed, and a public host makes the test hostage to resolver
+// latency. Measured on this box: 2.2s–13.3s per lookup against a fail-closed 5s DNS
+// timeout, which turned this red while nothing was broken.
+process.env.PAGEHAUL_SSRF_BYPASS = '1';
+const SEED = 'http://127.0.0.1:9/page-a';
+
 const PAGE_A = `<html><body>
   <h1>Page A</h1>
   <a href="/page-b">Page B</a>
@@ -35,7 +43,7 @@ describe('crawl done-log: pagesFetched (M4)', () => {
     console.error = (...args) => logs.push(args.join(' '));
 
     try {
-      const gen = crawl('https://example.com/page-a', {
+      const gen = crawl(SEED, {
         _autoEscalate: mockAutoEscalate(),
         maxPages: 2,
         checkpoint: false, // non-checkpoint: results.push never fires
