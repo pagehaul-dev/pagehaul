@@ -79,11 +79,10 @@ describe('tls-fingerprint transports — family-parametrized pin test', () => {
     it('fetchUltraLight routes proxy failures to coded FETCH_FAILED/TIMEOUT_ERROR', async () => {
       // Dead proxy: error must stay coded through the dispatcher/LRU path —
       // a raw TypeError from undici or raw impit error means the coded wrap is bypassed
-      // The public fetchUltraLight is wrapped in _withProxyFallback — a transport-classified
-      // proxy error RETRIES WITHOUT THE PROXY and then SUCCEEDS (the accepted real-IP
-      // trade-off). The old assert.rejects on a dead proxy is therefore NOT observable.
-      // Assert the observable contract instead: the call either succeeds (fallback)
-      // or throws a CODED error (err?.code present) — and NEVER a raw TypeError.
+      // The public fetchUltraLight is wrapped in _withProxyFallback, which since Task 2
+      // retries without the proxy ONLY on `proxyFallback: true` — never passed here, so
+      // a dead proxy fails closed. Assert the observable contract: the call either
+      // succeeds or throws a CODED error (err?.code present) — never a raw TypeError.
       try {
         const result = await fetchUltraLight(`${base}/ok`, {
           tlsProfile: 'chrome124',

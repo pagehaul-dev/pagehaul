@@ -67,16 +67,25 @@ describe('proxy fallback — fetchUltraLight', () => {
     fakeFetch.mock.mockImplementation(defaultImpl);
   });
 
-  it('retries without proxy when proxy fails', async () => {
+  it('does NOT retry without proxy when the proxy fails (fail closed)', async () => {
     if (!hasMockModule) return;
-    // When proxy is set, Impit.fetch throws. The fallback wrapper should
-    // catch the error, retry without proxy, and succeed.
-    const result = await fetchUltraLight('http://example.com', {
-      proxy: 'http://bad-proxy:9999',
-    });
-    assert.equal(result, fakeHTML);
-    // fakeFetch was called (via the fallback path — no proxy)
-    assert.ok(fakeFetch.mock.calls.length >= 1, 'fallback fetch should have been called');
+    // When proxy is set, Impit.fetch throws ECONNREFUSED. A proxy-less retry would
+    // show the target the real IP, so the wrapper rethrows instead of falling back —
+    // the retry is opt-in now (options.proxyFallback === true), never the default.
+    const callsBefore = fakeFetch.mock.calls.length;
+    await assert.rejects(
+      () => fetchUltraLight('http://example.com', { proxy: 'http://bad-proxy:9999' }),
+      (err) => {
+        assert.equal(err.name, 'PagehaulError');
+        assert.equal(err.code, 'FETCH_FAILED');
+        return true;
+      },
+    );
+    assert.equal(
+      fakeFetch.mock.calls.length,
+      callsBefore,
+      'a proxy-less retry here would be a real-IP leak',
+    );
   });
 
   it('throws original error when both proxy and direct fail', async () => {

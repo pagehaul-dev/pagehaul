@@ -5,6 +5,7 @@
 
 import { getUndiciAgent, getUndiciProxyAgent, getImpit } from './lazy-deps.mjs';
 import { DEFAULT_USER_AGENT } from './ua.mjs';
+import { PagehaulError, INVALID_PROXY_URL } from './errors.mjs';
 
 // ponytail: impit client LRU — reuse clients keyed by {browser+proxy} to preserve
 // TLS connection pooling and cookie continuity across requests (Crawlee pattern).
@@ -77,6 +78,22 @@ export function _nextImpitProfile() {
 const _proxyAgents = new Map(); // proxyUrl → { agent, lastUsed }
 const PROXY_AGENT_MAX = 5;
 export function _getProxyAgent(proxyUrl) {
+  // why before the LRU: a throw after the cache write would leave a poisoned entry
+  // behind. why the scheme and nothing else: a proxy URL carries user:password@, so
+  // the message names parsed.protocol only and never interpolates proxyUrl.
+  let parsed;
+  try {
+    parsed = new URL(proxyUrl);
+  } catch {
+    throw new PagehaulError(INVALID_PROXY_URL, 'proxy URL is not a valid URL');
+  }
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new PagehaulError(
+      INVALID_PROXY_URL,
+      'the light tier supports http:// and https:// proxies only; use --tier=ultralight or --tier=balanced for ' +
+        parsed.protocol,
+    );
+  }
   const cached = _proxyAgents.get(proxyUrl);
   if (cached) {
     cached.lastUsed = Date.now();
