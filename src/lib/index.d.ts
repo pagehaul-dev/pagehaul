@@ -74,6 +74,10 @@ export interface ScrapeResult {
   elapsed: number;
   /** Captured XHR/fetch responses (only when captureXhr is set) */
   xhr?: Array<Record<string, unknown>>;
+  /** Extraction fell back to cheerio after the Readability worker failed */
+  degraded?: boolean;
+  /** The source exceeded 1MB and `content` is the extracted prefix, not the whole page */
+  truncated?: boolean;
 }
 
 export interface ScrapeOpts {

@@ -135,6 +135,7 @@ async function scrapeUrl(
   // why: format is consumer-chosen and markdown is the default, so an in-band JSON key cannot reach
   // most consumers. The HTTP lane returns this object verbatim; the MCP lane reads one more key.
   if (diagnostics.degraded) result.degraded = true;
+  if (diagnostics.truncated) result.truncated = true;
   return result;
 }
 
