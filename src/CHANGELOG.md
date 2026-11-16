@@ -12,29 +12,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.2.0] — 2026-11-03
 
+**First public release.** The 0.0.x and 0.1.x lines were developed privately and never published
+to npm — 0.2.0 is the first version on the public registry. The entries below describe how it got
+here, not migrations you need to make.
+
 ### Security
-- **Encryption at rest documented** — SECURITY.md now explicitly documents that session data, checkpoint files, and watch-mode hash files may contain URLs with secrets in query strings and are written to disk unencrypted (protected by 0o600/0o700 filesystem permissions in user-owned directories). Accepted risk for v0.2.0; AES-GCM encryption tracked for v1.0 (HIGH-1, CSO 2026-11-02).
-- **HTML sanitization roles clarified** — SECURITY.md corrected: cheerio is the primary sanitizer (strips `<script>`, `on*` handlers, `javascript:` URIs); DOMPurify is defense-in-depth for mXSS/DOM clobbering with corruption guard for happy-dom backend (MED-2, CSO 2026-11-02).
+- **Encryption at rest documented** — SECURITY.md now explicitly documents that session data, checkpoint files, and watch-mode hash files may contain URLs with secrets in query strings and are written to disk unencrypted (protected by 0o600/0o700 filesystem permissions in user-owned directories). Accepted risk for v0.2.0; AES-GCM encryption tracked for v1.0.
+- **HTML sanitization roles clarified** — SECURITY.md corrected: cheerio is the primary sanitizer (strips `<script>`, `on*` handlers, `javascript:` URIs); DOMPurify is defense-in-depth for mXSS/DOM clobbering with corruption guard for happy-dom backend.
 
 ### Fixed
-- **All 56 audit findings remediated** — Complete remediation of v0.1.1 audit findings across security, concurrency, performance, and documentation.
-- **Proxy fallback transport classifier** — `_normalizeTransportError` classifies all transport failure shapes (impit Rust errors, undici TypeErrors, AbortError, TimeoutError); proxy-fallback gate consumes this classifier (F8, T3).
-- **Rate limiter single chokepoint** — Removed per-handler guards; global guard at `serve.mjs` is the single rate-limit entry point (F27, T6).
-- **Warm pool liveness probe** — `_getWarmBrowser` calls `browser.contexts()` before handout; dead/zombie browsers relaunched instead of handed to scrape (F31, T17).
-- **Acceptance layer redesign** — `assessFinalOutput` runs on visible converted payload (post-Readability/cheerio), not raw HTML. Eliminates script-interior false positives, accepts small-valid pages, completes CAPTCHA walk in auto mode (F15/F19/F5/F6/F30/F18, T15).
-- **Cookie-gate vocabulary + bounded retry** — `_SOFT_BLOCK_PATTERNS` includes cookie-gate markers; browser tier gets one bounded retry (≤3s wait) before refusal (F10/F16, T16).
-- **Extract field value cap** — Field values capped at 1MB to prevent container-matched selectors from exploding output (F26, T18).
-- **Crawl error codes + checkpoint on throw** — `crawl()` emits proper error codes and saves checkpoint on throw for resume (F25, T8).
-- **Robots/sitemap WAF_BLOCKED propagation** — WAF-blocked robots.txt/sitemap.xml propagate `WAF_BLOCKED` instead of silent empty rules (F24, T7).
-- **Honest error suggestions** — 401/403/404/429 return actionable suggestions (F7, T5).
-- **All-shapes transport wrap** — `fetchLight`, `fetchUltraLight`, `fetchRaw` all wrap timeout/abort errors consistently (F8, T4).
-- **XHR empty array emission** — `xhr:[]` emitted on zero capture for consistent JSON structure (F21, T10).
-- **Tier-aware refusal suggestions** — Error messages include tier-specific remediation hints (M1, T11).
-- **Bulk scrape all-fail error flag** — `bulk_scrape` sets `isError` when all URLs fail (M2, T12).
-- **Watch honors PAGEHAUL_WATCH_HASH_DIR** — Watch mode respects custom hash directory env var (M3, T13).
-- **Crawl done-log counts fetched pages** — Completion log reports actual fetched page count (M4, T14).
-- **CDP SSRF route import** — Fixed CDP connection SSRF interception (F23, T1).
-- **DOMPurify hierarchical base URL** — Fixed base URL handling in DOMPurify sanitize (F17, T2).
+- **56 pre-release findings remediated** — Security, concurrency, performance, and documentation defects found in the last private release, all closed before this one shipped.
+- **Proxy fallback transport classifier** — `_normalizeTransportError` classifies all transport failure shapes (impit Rust errors, undici TypeErrors, AbortError, TimeoutError); proxy-fallback gate consumes this classifier.
+- **Rate limiter single chokepoint** — Removed per-handler guards; global guard at `serve.mjs` is the single rate-limit entry point.
+- **Warm pool liveness probe** — `_getWarmBrowser` calls `browser.contexts()` before handout; dead/zombie browsers relaunched instead of handed to scrape.
+- **Acceptance layer redesign** — `assessFinalOutput` runs on visible converted payload (post-Readability/cheerio), not raw HTML. Eliminates script-interior false positives, accepts small-valid pages, completes CAPTCHA walk in auto mode.
+- **Cookie-gate vocabulary + bounded retry** — `_SOFT_BLOCK_PATTERNS` includes cookie-gate markers; browser tier gets one bounded retry (≤3s wait) before refusal.
+- **Extract field value cap** — Field values capped at 1MB to prevent container-matched selectors from exploding output.
+- **Crawl error codes + checkpoint on throw** — `crawl()` emits proper error codes and saves checkpoint on throw for resume.
+- **Robots/sitemap WAF_BLOCKED propagation** — WAF-blocked robots.txt/sitemap.xml propagate `WAF_BLOCKED` instead of silent empty rules.
+- **Honest error suggestions** — 401/403/404/429 return actionable suggestions.
+- **All-shapes transport wrap** — `fetchLight`, `fetchUltraLight`, `fetchRaw` all wrap timeout/abort errors consistently.
+- **XHR empty array emission** — `xhr:[]` emitted on zero capture for consistent JSON structure.
+- **Tier-aware refusal suggestions** — Error messages include tier-specific remediation hints.
+- **Bulk scrape all-fail error flag** — `bulk_scrape` sets `isError` when all URLs fail.
+- **Watch honors PAGEHAUL_WATCH_HASH_DIR** — Watch mode respects custom hash directory env var.
+- **Crawl done-log counts fetched pages** — Completion log reports actual fetched page count.
+- **CDP SSRF route import** — Fixed CDP connection SSRF interception.
+- **DOMPurify hierarchical base URL** — Fixed base URL handling in DOMPurify sanitize.
 
 ### Changed
 - **Test suite 2726 passing** — Comprehensive test coverage at 88.17% lines, 84.02% branches, 83.58% functions.

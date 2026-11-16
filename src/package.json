@@ -16,10 +16,13 @@
   "files": [
     "lib/",
     "!lib/scoring.mjs",
+    "!lib/llm-judge.mjs",
     "scrape.mjs",
     "serve.mjs",
     "scrape.config.json.example",
     "LICENSE",
+    "NOTICE",
+    "THIRD_PARTY_LICENSES.md",
     "README.md",
     "CHANGELOG.md",
     "SECURITY.md",

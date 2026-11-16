@@ -1,6 +1,6 @@
-# Migrating to pagehaul 1.0
+# Migrating to pagehaul 0.2
 
-This guide covers breaking changes when upgrading from pagehaul 0.x to 1.0.
+This guide covers breaking changes when upgrading from pagehaul 0.1 to 0.2.
 
 ## Removed CLI Flags
 
@@ -12,7 +12,7 @@ The following deprecated flags have been removed. Use the subcommand equivalents
 # Before (0.x)
 pagehaul --crawl https://example.com
 
-# After (1.0)
+# After (0.2)
 pagehaul crawl https://example.com
 ```
 
@@ -22,7 +22,7 @@ pagehaul crawl https://example.com
 # Before (0.x)
 pagehaul --extract 'title=h1|text' https://example.com
 
-# After (1.0)
+# After (0.2)
 pagehaul extract https://example.com --extract='title=h1|text'
 ```
 
@@ -32,7 +32,7 @@ pagehaul extract https://example.com --extract='title=h1|text'
 # Before (0.x)
 pagehaul --sitemap https://example.com/sitemap.xml
 
-# After (1.0)
+# After (0.2)
 pagehaul map https://example.com/sitemap.xml
 ```
 
@@ -44,13 +44,13 @@ WebRTC blocking is always enabled. The flag never existed — any tooling passin
 # Before (0.x)
 pagehaul --block-webrtc https://example.com
 
-# After (1.0)
+# After (0.2)
 pagehaul https://example.com
 ```
 
 ## Other Breaking Changes
 
-None planned for 1.0. See CHANGELOG.md for updates.
+None beyond the removals above. See CHANGELOG.md for updates.
 
 ## Config File
 
