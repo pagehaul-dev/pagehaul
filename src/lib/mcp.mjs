@@ -259,6 +259,10 @@ const TOOLS = [
             items: { type: 'string' },
             description: 'Discovered links on this page',
           },
+          truncated: {
+            type: 'boolean',
+            description: 'html was cut at 500KB and is not the whole page',
+          },
         },
       },
     },
