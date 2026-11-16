@@ -7,9 +7,10 @@ This product includes software developed by the following projects:
   patchright-core
   Copyright (c) Microsoft Corporation
   Licensed under the Apache License, Version 2.0
+  This package is a modified version of Playwright, patched by github.com/Kaliiiiiiiiii-Vinyzu/.
 
   @mozilla/readability
-  Copyright (c) Mozilla Foundation
+  Copyright (c) 2010 Arc90 Inc
   Licensed under the Apache License, Version 2.0
 
   impit
@@ -17,7 +18,7 @@ This product includes software developed by the following projects:
   Licensed under the Apache License, Version 2.0
 
   undici
-  Copyright (c) Node.js contributors
+  Copyright (c) Matteo Collina and Undici contributors
   Licensed under the MIT License
 
   turndown
@@ -36,4 +37,4 @@ This product includes software developed by the following projects:
 
 This product is licensed under the MIT License.
 
-Copyright (c) 2026 PageHaul Contributors
+Copyright (c) 2026 The pagehaul Authors
