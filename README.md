@@ -47,6 +47,8 @@ npx -y pagehaul scrape https://example.com
 npm install -g pagehaul
 ```
 
+HTTP tiers (`ultralight`, `light`) work with nothing else installed. The browser tiers (`balanced`, `heavy`) need a browser: run `pagehaul browser-install` once, or point `--browser` at a system Chrome/Firefox.
+
 **MCP server** — add to your Claude Code or Cursor config:
 
 ```json
@@ -121,7 +123,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **Stealth fingerprints**          | Canvas noise, WebGL randomization, AudioContext noise, navigator spoofing via `addInitScript`.                                                 |
 | 🆕 **TLS fingerprint rotation**      | 21 JA3/TLS profiles across 5 families (Chrome, Firefox, Safari, iOS, Edge), selected per-request by the strategy advisor — learned from each domain's outcomes, not a fixed rotation. |
 | 🆕 **Stealth enhancements**          | `navigator.webdriver` removal, randomized plugins, `chrome.runtime` spoofing, `Permissions.query` override, `navigator.languages` consistency. |
-| 🆕 **LLM token budgeting**           | `SCRAPER_MAX_TOKENS` env var truncates output to an exact token count — guaranteed context-window-safe.                                        |
+| 🆕 **LLM token budgeting**           | `SCRAPER_MAX_TOKENS` env var caps Markdown and citation output at ~4 characters per token — an approximation, not a count. JSON and HTML ignore this budget. |
 | 🆕 **JSON with CSV tables**          | JSON output auto-converts HTML tables to CSV, includes full link graph, metadata, and formula-injection neutralization.                        |
 | 🆕 **In-flight request dedup**       | HTTP server deduplicates identical concurrent scrapes — prevents duplicate Chromium launches for shared deployments.                           |
 | 🆕 **Adversarial crawl resilience**  | Honors Retry-After headers, auto-abandons failing domains, 200MB/400MB memory guard, per-URL retry reclaim.                                    |
@@ -130,7 +132,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | 🆕 **Docker images**                 | Lite (~60MB distroless, HTTP-only) and full (~450MB, with Chromium) multi-arch images. Podman Compose support. Digest-pinned bases, read-only rootfs with tmpfs bounds.                                            |
 | 🆕 **CDP connection**                | Connect to existing Chrome/Chromium via `--cdp-endpoint` for remote debugging or pre-authenticated sessions.                                   |
 | 🆕 **DNS-over-HTTPS**                | `PAGEHAUL_DNS_OVER_HTTPS=1` — resolves via Cloudflare DoH to prevent DNS manipulation attacks.                                                |
-| 🆕 **Bulk scrape**                   | `bulk_scrape` MCP tool and `--batch` CLI flag — scrape up to 5 URLs with sequential processing and per-URL error isolation.                   |
+| 🆕 **Bulk scrape**                   | `bulk_scrape` MCP tool (max 5 URLs, sequential) and `--batch` CLI flag (unbounded list, `--concurrency` up to 4), with per-URL error isolation. |
 | 🆕 **Pause/resume**                  | SIGINT saves checkpoint; `--checkpoint` resumes from saved state. Works across CLI restarts.                                                   |
 | 🆕 **Expanded TypeScript types**     | Standalone `.d.ts` declarations for all 41 exported symbols including crawl, extract, format, and MCP modules.                               |
 | 🆕 **Challenge detection**        | Cookie-gate, client-challenge, and WAF challenge detection with bounded browser-tier retry. Refuses challenge pages instead of returning them as content. |
@@ -209,7 +211,7 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 | **Docker images**        | ✅ Lite (~60MB distroless) + Full (~450MB)                                                       | ✅                                 | ✅                                                | ❌                                               | ❌                                   |
 | **CDP connection**       | ✅ `--cdp-endpoint` to existing Chrome                                                            | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 | **DNS-over-HTTPS**       | ✅ `PAGEHAUL_DNS_OVER_HTTPS=1` via Cloudflare                                                    | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
-| **Bulk scrape**          | ✅ `bulk_scrape` MCP tool, up to 5 URLs                                                          | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
+| **Bulk scrape**          | ✅ `bulk_scrape` (max 5), `--batch` (unbounded)                                                  | ❌                                 | ❌                                                | ❌                                               | ❌                                   |
 
 **When to use pagehaul:** Self-hosted web scraper for AI agents, privacy-sensitive data, resource-constrained environments ($5 VPS, Android/Termux), web scraping without API key or Docker. SSRF protection and auto-escalation without cloud dependency. Open-source (MIT), no vendor lock-in. Best choice when you need clean, LLM-ready output from any URL.
 

@@ -20,6 +20,8 @@ npm install -g pagehaul
 
 On Termux, use `pkg install nodejs -y` first if you haven't already.
 
+The HTTP tiers (`ultralight`, `light`) need nothing else. The browser tiers (`balanced`, `heavy`) need a browser — run `pagehaul browser-install` once, or point `--browser` at a system Chrome/Firefox.
+
 ## Step 3: Your first scrape
 
 Type this. You'll get the page content as clean text, right in your terminal:

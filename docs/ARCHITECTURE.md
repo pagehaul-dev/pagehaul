@@ -73,7 +73,7 @@ src/
 │   ├── retry.mjs           Error classification: withRetry, rateLimit (~266 lines)
 │   ├── detect.mjs          Browser detection: detectBrowsers, selectBrowser (~361 lines)
 │   ├── config.mjs          Config loading: loadConfig, DEFAULTS (~106 lines)
-│   ├── errors.mjs          PagehaulError: 34 machine-readable codes (~110 lines)
+│   ├── errors.mjs          PagehaulError: 77 machine-readable codes
 │   ├── robots.mjs          Robots.txt: fetchRobotsTxt, isAllowed (~235 lines)
 │   ├── proxy.mjs           Proxy rotation: loadProxyList, createRotator (~258 lines)
 │   ├── ua.mjs              User-Agent rotation: 33 real browser UAs (~96 lines)

@@ -707,7 +707,8 @@ async function formatCitation(opts) {
 /**
  * Format scraped HTML into the requested output format.
  * Dispatches to formatMarkdown, cleanHtml, or formatJson.
- * Respects SCRAPER_MAX_TOKENS env var for truncation (~4 chars/token).
+ * SCRAPER_MAX_TOKENS reaches formatMarkdown/formatCitation only (~4 chars/token); JSON and
+ * HTML ignore it (the 500K document gate below applies to every format).
  * @param {string} html - Raw scraped HTML
  * @param {string} url - Source URL (used for link resolution and Readability)
  * @param {string} format - Output format: 'markdown' | 'html' | 'json'
