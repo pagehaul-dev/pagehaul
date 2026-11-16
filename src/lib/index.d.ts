@@ -46,6 +46,8 @@ export interface CrawlResult {
   depth: number;
   /** Discovered same-domain links */
   links: string[];
+  /** `html` was cut at 500KB and is not the whole page */
+  truncated?: boolean;
 }
 
 // ─── SCRAPE ─────────────────────────────────────────────────────────────────

@@ -539,8 +539,18 @@ export async function* crawl(seedUrl, opts = {}) {
       const filteredLinks = links.filter((l) => !ssrfBlocked.has(norm(l)));
       // SEC-068: truncate HTML to 500KB to prevent memory blowup on large pages
       const MAX_HTML_SIZE = 500 * 1024;
-      const safeHtml = html && html.length > MAX_HTML_SIZE ? html.slice(0, MAX_HTML_SIZE) : html;
-      const result = { url, html: safeHtml, depth, links: filteredLinks };
+      const truncated = Boolean(html) && html.length > MAX_HTML_SIZE;
+      const safeHtml = truncated ? html.slice(0, MAX_HTML_SIZE) : html;
+      const result = {
+        url,
+        html: safeHtml,
+        depth,
+        links: filteredLinks,
+        // why: a sliced page is not the page. Without the flag a consumer cannot tell a short
+        // page from a cut one, and every crawl consumer (CLI JSONL, HTTP NDJSON, MCP) reads this
+        // object as-is.
+        ...(truncated ? { truncated: true } : {}),
+      };
       // SEC-AUDIT: only accumulate results when checkpointing (HIGH-3)
       // Without checkpointing, the generator yields results but doesn't retain them.
       if (checkpoint) results.push(result);
