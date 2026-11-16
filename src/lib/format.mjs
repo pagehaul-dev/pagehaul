@@ -196,6 +196,10 @@ export async function extractReadable(html, _url, diagnostics) {
   if (html.length > 1_000_000) {
     html = html.slice(0, 1_000_000);
     _truncated = true;
+    // why: the marker below lands INSIDE content, which is the right place for a consumer reading
+    // raw text and the wrong place alone — a machine consumer checking the envelope for
+    // `_truncated` missed the 1MB cut entirely. Same out-param that already carries `degraded`.
+    if (diagnostics && typeof diagnostics === 'object') diagnostics.truncated = true;
   }
   // ponytail: fast path for simple HTML — skip worker thread (~50-100ms) when
   // content is small and looks like a static article (no SPA markers).
@@ -525,7 +529,10 @@ async function formatJson({ $, html, url, metadata, scrapeMeta, truncated, origL
       metadata,
       tables: tables.map((t) => ({ headers: t.headers, rows: t.rows, csv: t.csv })),
       ...(scrapeMeta ? { _meta: scrapeMeta } : {}),
-      ...(truncated ? { _truncated: true } : {}), // coarse: "payload is not the whole source"
+      // why: two gates, one field. `truncated` is the 500K document gate, `diagnostics.truncated`
+      // is the 1MB extraction gate — both mean "payload is not the whole source", and a consumer
+      // reading the envelope should not have to know which slice cut it.
+      ...(truncated || diagnostics?.truncated ? { _truncated: true } : {}),
       ...(article?.degraded || diagnostics?.degraded ? { _degraded: true } : {}),
     },
     null,
@@ -713,7 +720,7 @@ export async function formatOutput(
   html,
   url,
   format,
-  { selector, showMetadata, scrapeMeta, diagnostics } = {},
+  { selector, showMetadata, scrapeMeta, diagnostics = {} } = {},
 ) {
   const _origLen = html.length; // track original size for empty-output guard
   // SEC-AUDIT: strip \0MD: prefix — pagehaul's own fetchLight (fetch.mjs:372) adds this
