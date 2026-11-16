@@ -280,6 +280,10 @@ export interface BulkScrapeResultItem {
   ok: boolean;
   content?: string;
   error?: string;
+  /** Extraction fell back to cheerio after the Readability worker failed */
+  degraded?: boolean;
+  /** `content` was capped at 10MB and is not the whole page */
+  truncated?: boolean;
 }
 
 export interface BulkScrapeResult {
