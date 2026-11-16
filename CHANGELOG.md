@@ -23,11 +23,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **JSON output from pages over 500K was unparseable** — the truncation marker was appended to the *serialized* document for every format, so `--format=json` on an oversized page emitted text no consumer could parse (`SyntaxError: Unexpected non-whitespace character after JSON`). Machine formats now carry the signal structurally as `_truncated`; text formats keep the prose marker, their only in-band channel. The MCP entry point had the same defect at a second site (a 500K byte-slice of the serialized envelope) and now truncates structurally too: duplicate `tables`/`links`/`textContent` are dropped, then `content` is bisected down until the payload fits.
 - **The H3 degraded fallback was unreachable and dropped the marker** — the guard measured body text *after* the 57-char marker had been appended, making `bodyTextLen < 50` impossible on exactly the >500K pages it exists for. Measuring the pre-marker text makes the guard reachable; the fallback now also carries the truncation marker, and no longer applies to machine formats, where appending prose would re-break the JSON contract.
 
-## [0.2.0] — 2026-11-05
+## [0.2.0] — 2026-11-03
+
+**First public release.** The 0.0.x and 0.1.x lines were developed privately and never published
+to npm — 0.2.0 is the first version on the public registry. The entries below describe how it got
+here, not migrations you need to make.
 
 ### Added
 - **New fetch module architecture** — `lib/fetch.mjs` is now a re-export facade decomposed into 8 focused modules: `fetch-agents`, `fetch-body`, `fetch-cookies`, `fetch-hints`, `fetch-light`, `fetch-raw`, `fetch-redirects`, `fetch-transport`, `fetch-ultralight`. Improves testability, maintainability, and tree-shaking.
-- **New crawl module architecture** — `lib/crawl.mjs` decomposed into focused siblings: `crawl-checkpoint.mjs`, `crawl-frontier.mjs`, `crawl-page.mjs`. Priority-scored frontier (best-first, not BFS) with binary heap (`_heapPush`/`_heapPush`) for O(n log n) performance.
+- **New crawl module architecture** — `lib/crawl.mjs` decomposed into focused siblings: `crawl-checkpoint.mjs`, `crawl-frontier.mjs`, `crawl-page.mjs`. Priority-scored frontier (best-first, not BFS) with binary heap (`_heapPush`/`_heapPop`) for O(n log n) performance.
 - **Fetch transport abstraction** — Unified `_normalizeTransportError` classifier in `fetch.mjs` handles all transport failure shapes (impit Rust errors without `.code`, undici TypeErrors with `.cause.code`, AbortError, TimeoutError). Proxy fallback fires correctly on dead proxies.
 - **All-shapes transport wrap** — Every transport failure wrapped as coded `PagehaulError` with honest suggestion. Non-transport errors (HTTP 4xx/5xx) rethrown without wrapping.
 - **Tier-aware refusal suggestions** — Error suggestions now reflect current tier ("try `--tier=browser`" instead of generic suggestion).
