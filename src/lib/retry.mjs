@@ -27,18 +27,26 @@ const OOM_RE = /out of memory|OOM|heap\s+(size|limit|exceed|out|overflow)|killed
  *
  * @param {Object} [opts] - Options
  * @param {number} [opts.intervalMs=1500] - Minimum ms between requests
+ * @param {Function} [opts.now=performance.now] - Clock source (injectable for tests)
  * @returns {Function} Async rate-limit function
  */
-export function createRateLimiter({ intervalMs = DEFAULT_RATE_LIMIT_MS } = {}) {
+export function createRateLimiter({
+  intervalMs = DEFAULT_RATE_LIMIT_MS,
+  // why: a wrapper, not `performance.now` itself — the method is receiver-bound and a detached
+  // reference throws ERR_INVALID_THIS when called.
+  now = () => performance.now(),
+} = {}) {
   let nextAllowedTime = 0;
   return async function rateLimit() {
-    const now = Date.now();
-    if (now < nextAllowedTime) {
-      const wait = nextAllowedTime - now;
+    // why: a monotonic clock — a wall-clock step forward makes `wait` too small and the
+    // window fires early, which on a politeness limiter means extra requests to a third party.
+    const t = now();
+    if (t < nextAllowedTime) {
+      const wait = nextAllowedTime - t;
       console.error(`[rate-limit] waiting ${wait}ms...`);
       await new Promise((r) => setTimeout(r, wait));
     }
-    nextAllowedTime = Date.now() + intervalMs;
+    nextAllowedTime = now() + intervalMs;
   };
 }
 
@@ -56,10 +64,11 @@ export const rateLimit = _defaultLimiter;
  * @param {number} [options.sameDomainDelay=2000] - Base delay between requests to same domain (ms)
  * @param {number} [options.diffDomainDelay=500] - Delay for first request to new domain (ms)
  * @param {number} [options.maxConcurrent=3] - Max parallel requests across all domains
+ * @param {Function} [options.now=performance.now] - Clock source (injectable for tests)
  * @returns {{ throttle: (url: string) => Promise<void>, release: (url: string) => void, recordResult: (url: string, latencyMs: number, err?: Error) => void }}
  */
 export function createDomainRateLimiter(options = {}) {
-  const { sameDomainDelay = 2000, maxConcurrent = 3 } = options;
+  const { sameDomainDelay = 2000, maxConcurrent = 3, now = () => performance.now() } = options;
   const MAX_DELAY_MS = 60_000;
   const BLOCK_BACKOFF = 2; // on 429/503, delay × backoff
   const SUCCESS_DECAY = 0.75; // on success, delay × decay
@@ -99,10 +108,12 @@ export function createDomainRateLimiter(options = {}) {
     }
 
     const domain = _getDomain(url);
-    const now = Date.now();
+    // why: monotonic — a wall-clock step forward inflates `elapsed` so the delay is not
+    // honoured and the crawl hits a third-party site harder than configured.
+    const t = now();
     const state = domainState.get(domain) || {
       delay: sameDomainDelay,
-      lastTime: 0,
+      lastTime: null,
       consecutiveBlocks: 0,
     };
 
@@ -112,13 +123,15 @@ export function createDomainRateLimiter(options = {}) {
       return; // skip wait, let caller handle the result
     }
 
-    const elapsed = now - state.lastTime;
+    // why: null is the "never requested" sentinel. It cannot be 0 — performance.now() is
+    // process-relative, so 0 is a real reading and the first request would compare against it.
+    const elapsed = state.lastTime === null ? Infinity : t - state.lastTime;
     if (elapsed < state.delay) {
       await new Promise((r) => setTimeout(r, state.delay - elapsed));
     }
 
     activeCount++;
-    domainState.set(domain, { ...state, lastTime: Date.now() });
+    domainState.set(domain, { ...state, lastTime: now() });
 
     // evict oldest when map exceeds cap (2.7GB RAM budget)
     if (domainState.size > DOMAIN_MAP_MAX) {
