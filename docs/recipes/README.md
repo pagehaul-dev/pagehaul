@@ -6,7 +6,7 @@ Real-world usage patterns for pagehaul. Each recipe is copy-paste ready.
 |---|--------|-------------------|
 | [1](scrape-to-markdown.md) | Scrape a URL to Markdown | The simplest path to clean content |
 | [2](extract-structured-data.md) | Extract structured data | CSS selectors → JSON |
-| [3](crawl-sitemap.md) | Crawl a sitemap | Full site discovery + BFS crawl |
+| [3](crawl-sitemap.md) | Crawl a sitemap | Full site discovery + best-first crawl |
 | [4](proxy-rotation.md) | Proxy rotation | Avoid bans, distribute load |
 | [5](mcp-server.md) | MCP server for AI agents | One config line for Claude Code |
 | [6](batch-scrape.md) | Batch scrape 100 URLs | Parallel processing with limits |

@@ -45,9 +45,13 @@ pagehaul scrape https://example.com --proxy=http://proxy1.example.com:8080
 # Batch scrape with proxy rotation — each URL gets a different proxy
 pagehaul scrape https://example.com --batch=urls.txt --proxy-list=proxies.txt
 
-# Rotate proxies during a crawl
-pagehaul crawl https://example.com --proxy-list=proxies.txt --crawl-depth=2
+# Crawl through one fixed proxy — crawl does not rotate
+pagehaul crawl https://example.com --proxy=http://proxy-a:8080 --crawl-depth=2
 ```
+
+> **Crawl takes a single `--proxy`, not a list.** Rotation is a per-request decision made inside
+> one scrape; a crawl is a long-lived generator, so there is nowhere to rotate. For rotating
+> proxies across many pages, use `--batch` (above) or your own loop over `scrape`.
 
 ## Learn more
 

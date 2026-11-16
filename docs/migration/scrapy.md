@@ -138,8 +138,8 @@ pagehaul crawl https://docs.example.com --crawl-depth=2 --crawl-max-pages=10
 
 **pagehaul:**
 ```bash
-# urls.txt — one URL per line
-pagehaul --batch=urls.txt --out=results.jsonl
+# urls.txt — one URL per line; --out is a DIRECTORY in batch mode (one file per URL)
+pagehaul --batch=urls.txt --out=results/
 ```
 
 ### MCP server (AI agent integration)
@@ -193,9 +193,9 @@ Be honest — Scrapy is a more mature, extensible framework:
 3. **If you use pipelines:** Keep your existing pipeline code but replace the spider with pagehaul as the data source. pagehaul outputs JSON → your pipeline processes it.
 
 4. **If you use middleware:** Audit which middlewares you actually use:
-   - User-agent rotation → `--proxy-list` handles some cases
-   - Cookie middleware → `--session=<name>` persists cookies
-   - Authentication → pagehaul handles Basic/Digest auth via URL
+   - User-agent rotation → `--proxy-list` on `scrape`; `crawl` takes a single `--proxy`
+   - Cookie middleware → `--session=<name>` persists cookies on `scrape`; `crawl` has no session seam
+   - Authentication → pagehaul has no Basic/Digest auth. It replays a credential you already have (`--header` on `scrape` only, and custom headers do not reach tier 0 — see [Authenticated scraping](../recipes/auth-scraping.md))
    - Custom middleware → You'll need to reimplement or keep Scrapy for these
 
 5. **If you use distributed crawling:** pagehaul doesn't replace this. Keep Scrapy + Scrapyd for distributed jobs. Use pagehaul for single-machine scraping.

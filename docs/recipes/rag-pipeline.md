@@ -39,7 +39,7 @@ Each line contains:
 ## Step 2: Or use batch mode for a curated URL list
 
 ```bash
-pagehaul scrape https://docs.example.com --batch=doc-urls.txt --format=markdown --out=docs.md
+pagehaul scrape https://docs.example.com --batch=doc-urls.txt --format=markdown --out=docs/
 ```
 
 ## Step 3: Or extract specific content with selectors
