@@ -9,7 +9,7 @@
 
 Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys, no Docker. pagehaul is a lightweight web scraping CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
 
-**Zero cloud. Zero Docker. Zero API keys. SSRF-safe by default.** The self-hosted web scraper that runs on the machine you already own.
+**Zero cloud. No Docker required. Zero API keys. SSRF-safe by default.** The self-hosted web scraper that runs on the machine you already own.
 
 **[Install](#-install)** · **[See how it compares →](#how-does-pagehaul-compare--self-hosted-firecrawl--crawl4ai-alternative)**
 
@@ -104,7 +104,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **SSRF protection**                  | [DNS + IP classification](SECURITY.md), per-hop redirect validation, private IP blocking, NUL byte defense.                                    |
 | **Built-in web crawler**             | Best-first crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume.                                                  |
 | **Structured extraction**            | Multi-field CSS selectors via `--extract`. field=selector\|attr format.                                                                        |
-| **Proxy rotation**                   | 4 strategies: adaptive (EMA latency tracking), round-robin, weighted, random. HTTP and SOCKS5.                                                 |
+| **Proxy rotation**                   | 4 strategies: adaptive (EMA latency tracking), round-robin, weighted, random. HTTP/HTTPS on every tier; SOCKS5 on `ultralight` and the browser tiers. |
 | **Multiple output formats**          | Markdown (default), HTML, JSON, citation format (`text⟨n⟩` with deduplicated references).                                                      |
 | **Cross-platform**                   | Linux, macOS, Android/Termux (2.7GB RAM minimum).                                                                                              |
 | **Session persistence**              | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction, error-score retirement.                                             |
@@ -155,7 +155,7 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 - "I need to feed web content to my LLM but raw HTML is 10x the tokens."
 - "I need a web scraper without an API key that runs on my $5 VPS."
 
-**Firecrawl** is a polished SaaS with a managed proxy network — great if you want someone else to handle infrastructure. **Crawl4AI** is a powerful Python framework with deep browser control — ideal for Python-native pipelines. pagehaul fills a different gap: zero cloud dependency, zero Docker, and SSRF protection baked in from the start. Pick it when your data can't leave your machine, when you're on a $5 VPS or a phone, or when you need a web scraper for AI agents with an MCP server that fits in one config line.
+**Firecrawl** is a polished SaaS with a managed proxy network — great if you want someone else to handle infrastructure. **Crawl4AI** is a powerful Python framework with deep browser control — ideal for Python-native pipelines. pagehaul fills a different gap: zero cloud dependency, no Docker required, and SSRF protection baked in from the start. Pick it when your data can't leave your machine, when you're on a $5 VPS or a phone, or when you need a web scraper for AI agents with an MCP server that fits in one config line.
 
 > **⚠️ Why now:** SSRF in AI tooling is not hypothetical. CVE-2026-33626 (CVSS 7.5) is an SSRF in LMDeploy's vision module, where `load_image()` fetched arbitrary URLs without validating internal IPs — a proof of concept was published at disclosure. pagehaul is built so an agent pointed at a URL can't be turned against your own network — most alternatives don't ship this protection.
 
@@ -230,7 +230,7 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 
 Fair question. **fastCRW** is a great Rust binary with ~6MB RAM — if you're okay with AGPL licensing and don't need proxy rotation, session persistence, or stealth mode. **Crawl4AI** has deep Python browser control — if you're already in a Python pipeline and don't mind 34 runtime deps + Docker for MCP.
 
-pagehaul is the choice when you need: all three interfaces (CLI + HTTP + MCP), zero Docker, zero API keys, SSRF protection, adaptive proxy rotation, stealth fingerprints, session health scoring, Turnstile solving, robots.txt compliance, Prometheus metrics, and clean LLM-ready output — all in 8 npm dependencies that install in seconds on a $5 VPS or a phone.
+pagehaul is the choice when you need: all three interfaces (CLI + HTTP + MCP), no Docker required, zero API keys, SSRF protection, adaptive proxy rotation, stealth fingerprints, session health scoring, Turnstile solving, robots.txt compliance, Prometheus metrics, and clean LLM-ready output — all in 8 npm dependencies that install in seconds on a $5 VPS or a phone.
 
 **[Get started →](#-install)** · **[See how it compares →](#why-pagehaul)**
 
@@ -402,9 +402,9 @@ pagehaul diagnose <url>                            # Dry-run tier decision + dia
 | Flag                  | Description                                                          |
 | --------------------- | -------------------------------------------------------------------- |
 | `--tier=<tier>`       | `ultralight`, `light`, `balanced`, `heavy`, `auto` (default: `auto`) |
-| `--format=<fmt>`      | `markdown` (default), `html`, `json`                                 |
+| `--format=<fmt>`      | `markdown` (default), `html`, `json`, `citation`, `jsonl` (`jsonl` applies to crawl output) |
 | `--browser=<br>`      | `auto`, `chromium`, `chrome`, `firefox`, `edge`                      |
-| `--proxy=<url>`       | HTTP/SOCKS5 proxy                                                    |
+| `--proxy=<url>`       | HTTP/HTTPS on every tier; SOCKS5 on `ultralight` and the browser tiers |
 | `--proxy-list=<file>` | Rotate proxies from file (one per line)                              |
 | `--batch=<file>`      | Process URLs from file                                               |
 | `--out=<file>`        | Write output to file                                                 |
@@ -436,7 +436,7 @@ pagehaul runs on Android via Termux. It detects Termux and adds `--no-sandbox` t
 Firecrawl is a cloud service with API rate limits and pricing tiers. Crawl4AI is a Python library with heavier dependencies (34 runtime deps) and MCP requires writing a custom server script. pagehaul has 8 runtime dependencies, installs in seconds, runs on a phone with 2.7GB RAM, and keeps all data local. No API keys required. See the [comparison table](#how-does-pagehaul-compare--self-hosted-firecrawl--crawl4ai-alternative) for detailed specs.
 
 **Does it handle proxy rotation?**
-Yes. pagehaul supports 4 proxy strategies: **adaptive** (EMA latency tracking, prefers fastest), **round-robin** (sequential cycling), **weighted** (proxy weight via URL fragment `#weight=N`), and **random**. Create a text file with one proxy per line (HTTP or SOCKS5), pass `--proxy-list=proxies.txt`. Default strategy is round-robin.
+Yes. pagehaul supports 4 proxy strategies: **adaptive** (EMA latency tracking, prefers fastest), **round-robin** (sequential cycling), **weighted** (proxy weight via URL fragment `#weight=N`), and **random**. Create a text file with one proxy per line (HTTP/HTTPS everywhere; SOCKS5 only on `ultralight` and the browser tiers — the light tier fails closed with `INVALID_PROXY_URL`), pass `--proxy-list=proxies.txt`. Default strategy is round-robin.
 
 More questions? See [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/FAQ.md).
 
@@ -511,8 +511,6 @@ Or use Podman Compose: `podman compose up pagehaul-lite` (maps host 7718) or `po
 
 ## 🗺️ Roadmap
 
-- [ ] Publish to npm (v0.2.0)
-- [ ] Container images published to GitHub Container Registry
 - [x] Session persistence for multi-turn crawl state
 - [x] Session lifecycle management (TTL, LRU, sweep, list)
 - [x] TypeScript type declarations (standalone)

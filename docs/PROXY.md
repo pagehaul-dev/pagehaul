@@ -10,7 +10,7 @@ pagehaul reads standard proxy env vars (lowercase and UPPERCASE both work):
 | -------- | ------- |
 | `HTTP_PROXY` | `http://user:pass@proxy.example.com:8080` |
 | `HTTPS_PROXY` | `http://proxy.example.com:8080` |
-| `ALL_PROXY` | `socks5://localhost:1080` |
+| `ALL_PROXY` | `http://localhost:1080` (a `socks5://` value works only on the `ultralight` and browser tiers) |
 | `NO_PROXY` | `localhost,127.0.0.1,.internal.corp` |
 
 **NO_PROXY matching:** Bare entries (e.g. `example.com`) match the host and its subdomains. Leading-dot entries (e.g. `.example.com`) match subdomains only.
@@ -36,4 +36,4 @@ pagehaul scrape --batch urls.txt --proxy-list=proxies.txt --proxy-strategy=rando
 | -------- | ------------ | ----- |
 | `http://` | All tiers | Full support |
 | `https://` | All tiers | Full support |
-| `socks5://` | Light tier | Via undici ProxyAgent |
+| `socks5://` | `ultralight` + browser tiers | The light tier uses undici, which has no SOCKS transport — it fails closed with `INVALID_PROXY_URL` rather than silently going direct |
