@@ -153,20 +153,15 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
       'verbose',
       'wait-until',
     ]);
-    // extract
+    // extract — only what runExtract honours; --tier/--proxy/--browser/--selector/--wait-until/
+    // --no-cache/--no-rate-limit reach nothing on this path (fetchAndExtract takes a timeout and
+    // always uses the light→ultralight fetch, with its own unconditional cache).
     assert.deepEqual(SUBCOMMAND_FLAGS.extract.sort(), [
-      'browser',
       'extract',
-      'no-cache',
-      'no-rate-limit',
       'preset',
-      'proxy',
       'quiet',
-      'selector',
-      'tier',
       'timeout',
       'verbose',
-      'wait-until',
     ]);
     // map
     assert.deepEqual(SUBCOMMAND_FLAGS.map.sort(), ['proxy', 'quiet', 'timeout', 'verbose']);
