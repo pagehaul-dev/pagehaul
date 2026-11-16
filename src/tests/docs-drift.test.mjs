@@ -33,7 +33,7 @@ const VAULT = join(REPO_ROOT, '.vault');
 const hasVault = existsSync(join(VAULT, 'CLAUDE.md'));
 const vaultIt = hasVault ? it : it.skip;
 if (!hasVault) {
-  process.stderr.write('docs-drift: .vault/ absent — 5 vault checks SKIPPED (public clone)\n');
+  process.stderr.write('docs-drift: .vault/ absent — 8 vault checks SKIPPED (public clone)\n');
 }
 
 // Live-derived: count it() calls recursively across all test dirs the
@@ -45,7 +45,7 @@ function countItCalls(dir = TESTS_DIR, total = 0) {
     if (entry.isDirectory()) total = countItCalls(full, total);
     else if (entry.name.endsWith('.mjs')) {
       const src = readFileSync(full, 'utf8');
-      total += (src.match(/^\s*it\(/gm) || []).length;
+      total += (src.match(/^\s*(?:it|test)\(/gm) || []).length;
     }
   }
   return total;
@@ -89,12 +89,10 @@ const COUNT_DOCS = [
   join(VAULT, 'TODO.md'),
 ];
 
-let liveIts = 0;
-
-if (hasVault) liveIts = countItCalls();
+const liveIts = countItCalls();
 
 describe('docs-drift canary: counts live-derived, never snapshot', () => {
-  vaultIt('authority docs claim a test count within 10% of live count', () => {
+  it('authority docs claim a test count within 5% of live count', () => {
     assert.ok(liveIts > 500, `live it() count implausible: ${liveIts}`);
     const drift = [];
     for (const doc of COUNT_DOCS) {
@@ -115,7 +113,7 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
       ].map((m) => Number(m[1].replace(',', '')));
       for (const claim of claims) {
         const ratio = Math.abs(claim - liveIts) / liveIts;
-        if (ratio > 0.1) {
+        if (ratio > 0.05) {
           drift.push(
             `${relative(REPO_ROOT, doc)}: claims ${claim}, live ${liveIts} (${Math.round(ratio * 100)}% off)`,
           );

@@ -48,7 +48,7 @@ Observed failure modes this section prevents: stale TODO → redone work; stale 
 - **Verify before act**: before fixing/deleting anything a doc claims, `rg` for callers/existence first. Never delete "dead" code on a doc claim alone.
 - **Pin-test convention (family-parametrized)**: every bug fix or gotcha lands with a behavioral pin test (import the real module, assert the behavior, `// why:` comment explaining the regression it prevents). Pattern: `src/tests/dns-order.test.mjs`. A fix without a pin test is half-landed — the next refactor re-breaks it silently.
   **Family rule (council 2026-09-10, campaign v3)**: the pin must loop the SIBLING FAMILY, not the one reported call-site — pinning `fetchLight` while `fetchUltraLight` leaks (V1), or one robots.mjs fetch site while two siblings stay bare (V4), ships the same bug again through the sibling. Loop the family in the test (`for (const impl of [...])` / `CASES` array). When `mock.module` is unavailable (Node <24.17), pins must be mock-free: exercise the real error shapes (hang servers, flushed-partial-body routes, `.invalid` TLDs) instead. (Corrected 2026-10-03: this line previously added "this box runs 24.16, so hasMockModule is false" — FALSE. Under `npm test` `hasMockModule` is TRUE on this box; see the hasMockModule bullet below. The mock-free pins were still right choice, but the stated reason was wrong, and the same false claim in `scrape-dispatch.test.mjs` left three `runBatch` tests with empty bodies and no assertions for an unknown period.) Patterns: `src/tests/fetch-abort-timeout.test.mjs` (family loop), `src/tests/challenge-fixtures.test.mjs` (recorded fixtures), `src/tests/robots-fetch-path.test.mjs` (CASES array).
-- **Counts are live-derived**: test counts in docs are derived from the suite at write time. `src/tests/docs-drift.test.mjs` (the canary) enforces the ±10% band, vault→root shadow sync, path existence, and TODO freshness at every `npm test` — when it fails RED, update the docs (after verifying the code), don't loosen the band.
+- **Counts are live-derived**: test counts in docs are derived from the suite at write time. `src/tests/docs-drift.test.mjs` (the canary) enforces the ±5% band, vault→root shadow sync, path existence, and TODO freshness at every `npm test` — when it fails RED, update the docs (after verifying the code), don't loosen the band.
 - **Root CLAUDE.md/AGENTS.md are generated** — edits there get clobbered by the next `node scripts/sync-docs.mjs`. Always edit `.vault/`, then sync.
 
 ## Git Workflow (MANDATORY)
@@ -92,7 +92,7 @@ Agents MUST follow these rules for all git operations. No exceptions.
 ## Commands
 
 ```bash
-cd src && npm test                    # Lint + format + ~2,221 it() calls across 231 test files (add PAGEHAUL_E2E=1 for +6 E2E)
+cd src && npm test                    # Lint + format + ~2,343 tests across 247 test files (add PAGEHAUL_E2E=1 for +6 E2E)
 cd src && npx eslint lib/ serve.mjs scrape.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
