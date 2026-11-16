@@ -51,7 +51,11 @@ npm install -g pagehaul
 **MCP server** — add to your Claude Code or Cursor config:
 
 ```json
-{ "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+{
+  "mcpServers": {
+    "pagehaul": { "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+  }
+}
 ```
 
 **From source** (contributors):
@@ -68,7 +72,11 @@ cd pagehaul/src && npm install && npm link
 **MCP server** — add to your Claude Code or Cursor config:
 
 ```json
-{ "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+{
+  "mcpServers": {
+    "pagehaul": { "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+  }
+}
 ```
 
 ```bash
@@ -256,13 +264,21 @@ See [CLAUDE.md](CLAUDE.md) for full agent onboarding guide.
 **MCP server for Claude Code / Cursor** — one line in your MCP config:
 
 ```json
-{ "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+{
+  "mcpServers": {
+    "pagehaul": { "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+  }
+}
 ```
 
 Or from source (for development):
 
 ```json
-{ "command": "node", "args": ["/path/to/pagehaul/src/lib/mcp.mjs"] }
+{
+  "mcpServers": {
+    "pagehaul": { "command": "node", "args": ["/path/to/pagehaul/src/lib/mcp.mjs"] }
+  }
+}
 ```
 
 | MCP Tool       | Description                                        | Key Parameters                                        |
@@ -452,6 +468,15 @@ More questions? See [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/
 | [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/FAQ.md)                                         | ❓ Frequently asked questions                                    |
 | [docs/comparisons/pagehaul-vs-competitors.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/comparisons/pagehaul-vs-competitors.md) | 🏁 Competitor comparison and positioning                         |
 | [docs/CROSS-DEVICE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/CROSS-DEVICE.md)                       | 📱 Android/Termux and multi-device setup                         |
+
+**Agent skill (optional).** `SKILL.md` ships inside the npm package, but agents do not discover it from
+`node_modules` — copy it to where your agent looks for skills:
+
+```bash
+cp "$(npm root -g)/pagehaul/SKILL.md" ~/.claude/skills/pagehaul/SKILL.md   # user-wide
+# or, per project:
+mkdir -p .claude/skills/pagehaul && cp "$(npm root -g)/pagehaul/SKILL.md" .claude/skills/pagehaul/SKILL.md
+```
 
 ---
 

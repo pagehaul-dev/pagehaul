@@ -8,9 +8,8 @@ description: >
   change monitoring, and bulk scraping.
   Triggers on: scrape, crawl, extract, map, watch, bulk, fetch url, read website,
   parse page, get content, crawl site, sitemap, web data, parse html, monitor.
-version: 0.1.0
+version: 0.2.0
 tags: [scraping, web, extraction, crawl, mcp, local, ssrf-protected, watch, bulk]
-platforms: [CLAUDE_CODE, CURSOR, CODEX_CLI]
 permissions: [network]
 ---
 
