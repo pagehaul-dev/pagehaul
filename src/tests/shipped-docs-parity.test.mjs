@@ -69,6 +69,52 @@ describe('T8 — shipped docs are generated, not forked', () => {
     });
   }
 
+  /**
+   * Legal attribution ships byte-identical — no GENERATED banner, no link rewriting.
+   * why: four runtime deps are Apache-2.0 (patchright, patchright-core, impit,
+   * @mozilla/readability), and §4(d) requires the NOTICE text be carried into the
+   * distribution. Before this, NOTICE and THIRD_PARTY_LICENSES.md lived only at the
+   * repo root, which `files[]` cannot reach, so the tarball shipped zero attribution.
+   * THIRD_PARTY_LICENSES.md was also stale: it credited dompurify (removed) and
+   * omitted patchright (shipped).
+   */
+  const BARE = ['NOTICE', 'THIRD_PARTY_LICENSES.md'];
+
+  for (const name of BARE) {
+    it(`${name} ships byte-identical and is listed in files[]`, () => {
+      const pkg = JSON.parse(readFileSync(path.join(SRC, 'package.json'), 'utf8'));
+      assert.ok(
+        pkg.files.includes(name),
+        `${name} is not in src/package.json files[] — npm will not ship it`,
+      );
+      assert.ok(existsSync(path.join(SRC, name)), `src/${name} is in files[] but absent on disk`);
+      assert.equal(
+        readFileSync(path.join(SRC, name), 'utf8'),
+        readFileSync(path.join(ROOT, name), 'utf8'),
+        `src/${name} drifted from root — run: node scripts/sync-shipped-docs.mjs`,
+      );
+    });
+  }
+
+  it('THIRD_PARTY_LICENSES.md lists exactly the runtime dependencies', () => {
+    // why: a licence table that drifts from package.json is worse than none — it is a
+    // compliance claim that is false. This caught dompurify (still listed after removal)
+    // and patchright (shipped, unlisted).
+    const pkg = JSON.parse(readFileSync(path.join(SRC, 'package.json'), 'utf8'));
+    const listed = readFileSync(path.join(ROOT, 'THIRD_PARTY_LICENSES.md'), 'utf8');
+    for (const dep of Object.keys(pkg.dependencies)) {
+      assert.ok(
+        listed.includes(`\`${dep}\``),
+        `${dep} is a runtime dependency but is missing from THIRD_PARTY_LICENSES.md`,
+      );
+    }
+    assert.doesNotMatch(
+      listed,
+      /`dompurify`/,
+      'THIRD_PARTY_LICENSES.md still credits dompurify, which is not a dependency',
+    );
+  });
+
   it('the MCP tool count in SKILL.md matches mcp.mjs', () => {
     // why this is not covered by parity: byte-parity copies whatever root says. When
     // root said "4" and mcp.mjs registered 6, parity was GREEN and the docs were wrong.

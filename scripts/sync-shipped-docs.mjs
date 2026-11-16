@@ -25,6 +25,14 @@ const ROOT = resolve(__dirname, "..");
 // The four shipped docs, root -> src. CHANGELOG excluded (release-please owns it).
 const SHIPPED_DOCS = ["README.md", "SECURITY.md", "QUICKSTART.md", "SKILL.md"];
 
+// Legal attribution, root -> src, copied BYTE-IDENTICAL: no generator banner and no
+// link rewriting. Apache-2.0 §4(d) requires the NOTICE text be carried into the
+// distribution unchanged — injecting our own marker into it is a licence-compliance
+// risk for the four Apache-2.0 deps we ship (patchright, patchright-core, impit,
+// @mozilla/readability). Same root cause as the docs: src/ is what npm packs, and
+// `files[]` cannot reach above the package root.
+const SHIPPED_BARE = ["NOTICE", "THIRD_PARTY_LICENSES.md"];
+
 const DOCS_BASE = "https://github.com/pagehaul-dev/pagehaul/blob/main/";
 
 /**
@@ -87,6 +95,29 @@ for (const name of SHIPPED_DOCS) {
         for (const d of diffLines(existing, generated))
           process.stdout.write(`  ${d}\n`);
       }
+    } else {
+      process.stdout.write(`OK: src/${name}\n`);
+    }
+  } else {
+    writeFileSync(srcPath, generated);
+    process.stdout.write(`src/${name}: synced from root\n`);
+  }
+}
+
+for (const name of SHIPPED_BARE) {
+  const rootPath = resolve(ROOT, name);
+  if (!existsSync(rootPath)) {
+    process.stderr.write(`Root source not found: ${rootPath}\n`);
+    process.exit(1);
+  }
+  const srcPath = join(ROOT, "src", name);
+  const generated = readFileSync(rootPath, "utf8");
+  const existing = existsSync(srcPath) ? readFileSync(srcPath, "utf8") : "";
+
+  if (checkOnly) {
+    if (generated !== existing) {
+      drifted = true;
+      process.stdout.write(`DRIFT: src/${name}\n`);
     } else {
       process.stdout.write(`OK: src/${name}\n`);
     }
