@@ -10,8 +10,7 @@ src/lib/proxy.mjs @pandabuild
 src/serve.mjs @pandabuild
 
 # Supply chain — install, deps, CI
-install.sh @pandabuild
-install-verified.sh @pandabuild
+scripts/install.ps1 @pandabuild
 src/package.json @pandabuild
 src/package-lock.json @pandabuild
 scripts/ @pandabuild

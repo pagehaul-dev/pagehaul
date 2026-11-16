@@ -5,7 +5,7 @@
   <img src="assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
 </p>
 
-**8 dependencies. 2.7GB. ~2,145 tests. One scraper.**
+**8 dependencies. 2.7GB. ~2,221 tests. One scraper.**
 
 Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys, no Docker. pagehaul is a lightweight web scraping CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
 
@@ -147,7 +147,7 @@ Scraping shouldn't require a cloud account, an API key, or 77 dependencies. Toda
 
 **Firecrawl** is a polished SaaS with a managed proxy network — great if you want someone else to handle infrastructure. **Crawl4AI** is a powerful Python framework with deep browser control — ideal for Python-native pipelines. pagehaul fills a different gap: zero cloud dependency, zero Docker, and SSRF protection baked in from the start. Pick it when your data can't leave your machine, when you're on a $5 VPS or a phone, or when you need a web scraper for AI agents with an MCP server that fits in one config line.
 
-> **⚠️ Why now:** In 2026, SSRF against AI tooling was exploited in the wild within hours of disclosure (CVE-2026-33626). pagehaul is built so an agent pointed at a URL can't be turned against your own network — most alternatives don't ship this protection.
+> **⚠️ Why now:** SSRF in AI tooling is not hypothetical. CVE-2026-33626 (CVSS 7.5) is an SSRF in LMDeploy's vision module, where `load_image()` fetched arbitrary URLs without validating internal IPs — a proof of concept was published at disclosure. pagehaul is built so an agent pointed at a URL can't be turned against your own network — most alternatives don't ship this protection.
 
 **Why teams choose pagehaul:**
 
@@ -169,7 +169,7 @@ _pagehaul: a self-hosted [Firecrawl](https://firecrawl.dev) / [Crawl4AI](https:/
 
 **→ [pagehaul vs Firecrawl: Self-Hosted Firecrawl Alternative](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/comparisons/firecrawl-alternative.md) · [pagehaul vs Crawl4AI: 8 Dependencies vs 34](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/comparisons/crawl4ai-alternative.md)**
 
-|                          | pagehaul                                                                                         | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | [scrapling](https://github.com/omaro2/scrapling) | [fastCRW](https://github.com/us/crw) |
+|                          | pagehaul                                                                                         | [Firecrawl](https://firecrawl.dev) | [Crawl4AI](https://github.com/unclecode/crawl4ai) | [scrapling](https://github.com/D4Vinci/Scrapling) | [fastCRW](https://github.com/fastcrw/crw) |
 | ------------------------ | ------------------------------------------------------------------------------------------------ | ---------------------------------- | ------------------------------------------------- | ------------------------------------------------ | ------------------------------------ |
 | **Language**             | Node.js                                                                                          | TypeScript/Python                  | Python                                            | Python                                           | Rust                                 |
 | **Runtime deps**         | 8                                                                                                | 76                                 | 34                                                | 6                                                | 0 (binary)                           |
@@ -294,7 +294,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 | **Runtime dependencies** | 8                                                                       |
 | **Idle RAM**             | ~70-120MB                                                               |
 | **Minimum RAM**          | 2.7GB (including OS)                                                    |
-| **Tests**                | ~2,145                                                                  |
+| **Tests**                | ~2,221                                                                  |
 | **Token savings**        | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) |
 | **License**              | MIT                                                                     |
 
@@ -304,7 +304,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 
 ## 🔒 Security & SSRF Protection
 
-pagehaul is built for untrusted URLs. **Every request passes through SSRF protection** before any network call — DNS + IP classification, per-hop redirect validation, NUL byte defense, and 5s DNS caching to prevent rebinding. In 2026, SSRF against AI tooling was exploited in the wild within hours of disclosure (CVE-2026-33626) — pagehaul's SSRF protection is not optional, it's the default. See [SECURITY.md](SECURITY.md) for the full threat model and session trust boundaries.
+pagehaul is built for untrusted URLs. **Every request passes through SSRF protection** before any network call — DNS + IP classification, per-hop redirect validation, NUL byte defense, and 5s DNS caching to prevent rebinding. CVE-2026-33626 (CVSS 7.5) is a live example: an SSRF in LMDeploy's vision module where `load_image()` fetched arbitrary URLs without validating internal IPs, with a proof of concept published at disclosure. pagehaul's SSRF protection is not optional, it's the default. See [SECURITY.md](SECURITY.md) for the full threat model and session trust boundaries.
 
 | Defense                                        | What it does                                                                                     |
 | ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
@@ -415,7 +415,7 @@ No. pagehaul runs entirely on your device. There are no API keys, no subscriptio
 pagehaul runs on Android via Termux. It detects Termux and adds `--no-sandbox` to Chromium's launch flags automatically — do not pass `--no-sandbox` to pagehaul itself (it is not a pagehaul flag and will be rejected as unknown). Not recommended for scraping untrusted sites on mobile.
 
 **How does this compare to Firecrawl or Crawl4AI?**
-Firecrawl is a cloud service with API rate limits and pricing tiers. Crawl4AI is a Python library with heavier dependencies (34 runtime deps) and MCP requires writing a custom server script. pagehaul has 8 runtime dependencies, installs in seconds, runs on a phone with 2.7GB RAM, and keeps all data local. No API keys required. See the [comparison table](#how-does-pagehaul-compare-self-hosted-firecrawl--crawl4ai-alternative) for detailed specs.
+Firecrawl is a cloud service with API rate limits and pricing tiers. Crawl4AI is a Python library with heavier dependencies (34 runtime deps) and MCP requires writing a custom server script. pagehaul has 8 runtime dependencies, installs in seconds, runs on a phone with 2.7GB RAM, and keeps all data local. No API keys required. See the [comparison table](#how-does-pagehaul-compare--self-hosted-firecrawl--crawl4ai-alternative) for detailed specs.
 
 **Does it handle proxy rotation?**
 Yes. pagehaul supports 4 proxy strategies: **adaptive** (EMA latency tracking, prefers fastest), **round-robin** (sequential cycling), **weighted** (proxy weight via URL fragment `#weight=N`), and **random**. Create a text file with one proxy per line (HTTP or SOCKS5), pass `--proxy-list=proxies.txt`. Default strategy is round-robin.
@@ -430,7 +430,7 @@ More questions? See [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/
 | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
 | [QUICKSTART.md](QUICKSTART.md)                                     | ⚡ First scrape in 30 seconds                                    |
 | [docs/ADVANCED-USAGE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ADVANCED-USAGE.md)                   | 🔬 Advanced usage and configuration patterns                     |
-| [docs/API.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/API.md)                                         | 📖 Programmatic API reference (57 symbols, 10 export statements) |
+| [docs/API.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/API.md)                                         | 📖 Programmatic API reference (14 export statements, 41 named symbols) |
 | [docs/CONFIGURATION.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/CONFIGURATION.md)                     | ⚙️ Config file options and precedence                            |
 | [docs/PROXY.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/PROXY.md)                                     | 🌐 Proxy setup and rotation                                      |
 | [docs/BROWSERS.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/BROWSERS.md)                               | 🖥️ Browser detection and selection                               |
@@ -441,7 +441,7 @@ More questions? See [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/
 | [SECURITY.md](SECURITY.md)                                         | 🛡️ Threat model and mitigations                                  |
 | [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)                           | 🤝 Community standards                                           |
 | [COMPATIBILITY.md](COMPATIBILITY.md)                               | 🔄 Backward compatibility policy                                 |
-| [docs/UPGRADING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/UPGRADING.md)                             | 📝 v1.0 migration guide                                          |
+| [docs/UPGRADING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/UPGRADING.md)                             | 📝 v0.2 migration guide                                          |
 | [docs/migration/README.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/migration/README.md)               | 🔄 Migration guides from competing tools                         |
 | [docs/recipes/README.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/recipes/README.md)                   | 🍳 Usage recipe gallery (10 examples)                            |
 | [docs/ERROR-CODES.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ERROR-CODES.md)                         | 🔢 Error code reference                                          |
@@ -484,7 +484,7 @@ Or use Podman Compose: `podman compose up pagehaul-lite` (maps host 7718) or `po
 
 ## 🗺️ Roadmap
 
-- [ ] Publish to npm (v0.1.0)
+- [ ] Publish to npm (v0.2.0)
 - [ ] Container images published to GitHub Container Registry
 - [x] Session persistence for multi-turn crawl state
 - [x] Session lifecycle management (TTL, LRU, sweep, list)

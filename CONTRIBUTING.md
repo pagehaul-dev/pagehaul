@@ -67,12 +67,12 @@ pagehaul has 3 entry points sharing one pipeline:
 ```
 CLI:      scrape.sh → scrape.mjs → [Admin dispatch: doctor/config/completion/init/session-sweep/session-list/browser-install]
                               ↓ (scrape pipeline)
-                          engine.mjs → [Tier 0..3] → format.mjs → stdout
+                          tier-decision.mjs → [Tier 0..3] → format.mjs → stdout
 HTTP:     serve.mjs → serve-handlers.mjs → [handleScrape|handleCrawl|handleExtract|handleMap] → shared pipeline
 MCP:      lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 ```
 
-The tier engine (`engine.mjs`) tries the lightest fetch method first (HTTP via `impit`), then escalates to headless Chromium (`patchright-core`) only when needed. All tiers share the same SSRF validation (`ssrf.mjs`) and output formatting (`format.mjs`). Shared helpers (import from canonical locations): `ssrfBlockedError` in `ssrf.mjs`, `validateTierHint` in `engine.mjs`, `normalizeCrawlParams` in `crawl.mjs`, `followRedirects` in `fetch.mjs`, `createSemaphore` in `serve-helpers.mjs`, `forceKillChromium` in `browser.mjs`.
+The tier engine (`tier-decision.mjs`) tries the lightest fetch method first (HTTP via `impit`), then escalates to headless Chromium (`patchright-core`) only when needed. All tiers share the same SSRF validation (`ssrf.mjs`) and output formatting (`format.mjs`). Shared helpers (import from canonical locations): `ssrfBlockedError` in `ssrf.mjs`, `validateTierHint` in `tier-decision.mjs`, `normalizeCrawlParams` in `crawl.mjs`, `followRedirects` in `fetch.mjs`, `createSemaphore` in `serve-helpers.mjs`, `forceKillChromium` in `browser.mjs`.
 
 For full architecture details, see [AGENTS.md](AGENTS.md).
 
@@ -165,7 +165,7 @@ mock.module("../lib/fetch.mjs", {
 });
 
 // Dynamic import AFTER mocks are registered
-const { autoEscalate } = await import("../lib/engine.mjs");
+const { autoEscalate } = await import("../lib/tier-decision.mjs");
 
 describe("autoEscalate", () => {
   it("tries ultralight first", async () => {
@@ -215,7 +215,7 @@ describe("autoEscalate", () => {
 | Fixing SSRF             | `src/lib/ssrf.mjs` → `validateUrl()`                          |
 | Browser detection       | `src/lib/detect.mjs`                                          |
 | Crawl behavior          | `src/lib/crawl.mjs`                                           |
-| Tier escalation logic   | `src/lib/engine.mjs` → `autoEscalate()`                       |
+| Tier escalation logic   | `src/lib/tier-decision.mjs` → `autoEscalate()`                       |
 | Content quality scoring | `src/lib/quality.mjs`                                         |
 | Cache management        | `src/lib/cache.mjs`                                           |
 | Retry logic             | `src/lib/retry.mjs`                                           |
@@ -254,7 +254,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 
 1. Create the function in `src/lib/fetch.mjs` (HTTP tiers 0-1) or `src/lib/browser.mjs` (browser tiers 2-3)
 2. Add the tier name to `TIER_ORDER` in `src/lib/constants.mjs` and to the CLI parser in `scrape.mjs`
-3. Register the tier in `TIER_FETCH` in `src/lib/engine.mjs`
+3. Register the tier in `TIER_FETCH` in `src/lib/tier-decision.mjs`
 4. Add performance expectations to README tier table
 5. Add test cases to TESTING.md
 6. Update docs/ARCHITECTURE.md
@@ -276,7 +276,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | `src/lib/admin-commands.mjs`| Admin subcommands: doctor, config, completion, init (~231 lines)   |
 | `src/lib/cli-utils.mjs`    | CLI utility functions (~73 lines)                                   |
 | `src/lib/args.mjs`         | CLI argument parsing, help text (~436 lines)                        |
-| `src/lib/engine.mjs`       | Shared tier engine: autoEscalate, TIER_ORDER (~489 lines)           |
+| `src/lib/tier-decision.mjs`       | Shared tier engine: autoEscalate, TIER_ORDER (~869 lines)           |
 | `src/lib/fetch.mjs`        | HTTP tiers + browser re-exports (~770 lines)                        |
 | `src/lib/browser.mjs`      | Browser tiers via patchright-core (~1,195 lines)                    |
 | `src/lib/browser-pool.mjs` | Browser instance pooling for batch mode (~204 lines)                |
@@ -312,7 +312,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | `src/lib/cdp.mjs`           | CDP connection: localhost-only, SSRF route, endpoint validation (~85 lines)              |
 | `src/lib/doh.mjs`           | DNS-over-HTTPS resolution via Cloudflare/Google (~64 lines)                              |
 | `src/lib/lazy-deps.mjs`     | Lazy dependency loading for optional heavy modules (~26 lines)                           |
-| `src/lib/llm-client.mjs`    | LLM extraction client: OpenAI/Anthropic providers, SSRF-validated (~238 lines)           |
+| `src/lib/llm-judge.mjs`     | LLM-as-judge semantic-fidelity scoring for benchmarks, local Ollama only (~247 lines)    |
 | `src/lib/watch.mjs`         | Watch mode: content change detection, hash-based diff, signal handling (~161 lines)      |
 | `src/lib/readability-worker.mjs` | Worker thread for Readability extraction (10s timeout) |
 | `src/lib/version.mjs`      | VERSION constant (~2 lines)                                         |
@@ -367,7 +367,7 @@ gh workflow run release.yml -f confirm=release
 
 ### What CI Already Covers (Not Duplicated in Gate)
 
-The CI workflow runs on every push to main and covers: full test suite (Node 22/24 × Ubuntu/macOS/Windows), ESLint, Prettier, npm audit, Docker build + Trivy CVE scan, CodeQL SAST, Gitleaks secret scan, shell script lint, and dependency review. The release gate adds release-specific checks only.
+The CI workflow runs on every push to main and covers: full test suite (Node 22/24/25 on Linux + macOS + three Windows legs), ESLint, Prettier, npm audit, Docker build + Trivy CVE scan, CodeQL SAST, Gitleaks secret scan, shell script lint, and dependency review. The release gate adds release-specific checks only.
 
 ### Manual Steps (Still Required)
 
