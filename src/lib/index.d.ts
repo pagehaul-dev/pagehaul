@@ -110,10 +110,7 @@ export function scrapeUrl(
  * Crawl a seed URL and yield pages as they are fetched.
  * Uses best-first search with priority scoring (keyword overlap, depth, domain authority).
  */
-export function crawl(
-  seedUrl: string,
-  opts?: CrawlOptions,
-): AsyncGenerator<CrawlResult>;
+export function crawl(seedUrl: string, opts?: CrawlOptions): AsyncGenerator<CrawlResult>;
 
 export interface NormalizeCrawlParamsResult {
   depth: number;
@@ -189,11 +186,7 @@ export function fetchAndExtract(
  * Extract structured data from HTML using a spec string.
  * Synchronous — no network calls.
  */
-export function extractStructured(
-  html: string,
-  spec: string,
-  url?: string,
-): ExtractResult;
+export function extractStructured(html: string, spec: string, url?: string): ExtractResult;
 
 /**
  * Parse an extraction spec string into an array of field/selector/attr tuples.
@@ -235,10 +228,7 @@ export interface ValidateUrlOpts {
  * Checks: protocol, DNS resolution, private IP ranges, link-local, cloud metadata.
  * Throws DNS_LOOKUP_FAILED on DNS failure (callers must catch).
  */
-export function validateUrl(
-  url: string,
-  opts?: ValidateUrlOpts,
-): Promise<boolean>;
+export function validateUrl(url: string, opts?: ValidateUrlOpts): Promise<boolean>;
 
 /** Redact sensitive parts of a URL (userinfo, query params). */
 export function redactUrl(url: string): string;
@@ -247,9 +237,7 @@ export function redactUrl(url: string): string;
 export function clearDnsCache(): void;
 
 /** Strip userinfo (username:password) from a URL string. */
-export function stripUrlCredentials(
-  url: string | null | undefined,
-): string | null | undefined;
+export function stripUrlCredentials(url: string | null | undefined): string | null | undefined;
 
 /** Validate and resolve a file path, rejecting traversal. */
 export function validatePath(filePath: string): string;
@@ -305,10 +293,7 @@ export interface BulkScrapeResult {
  * Scrape multiple URLs sequentially with per-URL SSRF validation.
  * Max 5 URLs per call, 120s total deadline.
  */
-export function bulkScrape(
-  urls: string[],
-  opts?: BulkScrapeOpts,
-): Promise<BulkScrapeResult>;
+export function bulkScrape(urls: string[], opts?: BulkScrapeOpts): Promise<BulkScrapeResult>;
 
 // ─── WATCH ──────────────────────────────────────────────────────────────────
 

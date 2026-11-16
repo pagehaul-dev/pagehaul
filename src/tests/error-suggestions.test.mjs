@@ -310,7 +310,13 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
         return match ? { code: match[1] } : { code: 'NO_CODE_IN_ERROR' };
       },
       expectCode: 'TIER_EXCEEDED',
-      timeout: 90000,
+      // why 180s, not 90s: this case targets a PUBLIC IP with a closed port, so its
+      // runtime is decided by the path's network topology, not by the code. A host that
+      // returns RST fails in milliseconds; one that blackholes waits out every per-attempt
+      // connect timeout across retries. Measured 90s+ under full-suite parallelism on a
+      // blackholing box, which flipped this RED while nothing was broken. The assertion is
+      // the error code — the budget only has to clear the slowest real path.
+      timeout: 180000,
     },
     {
       name: 'mcp _withTimeout throws SCRAPE_TIMEOUT PagehaulError',
