@@ -46,7 +46,7 @@ The server returns `protocolVersion: '2026-07-28'` in the `initialize` response.
 
 ### HTML Output Allowlist
 
-The DOMPurify `ALLOWED_TAGS` and `ALLOWED_ATTR` lists (38 tags, 13 attributes) are stable within 0.x. Adding tags is non-breaking (expands output). Removing tags requires a deprecation cycle — a user whose HTML output relies on `<details>` or `<sup>` would silently lose content.
+The `cleanHtml` block list is stable within 0.x. Its job is removal, not selection: it strips `<script>`, `<style>`, `<noscript>`, `<iframe>`, `<object>`, `<embed>`, `on*` handlers and `javascript:` URIs, and leaves the rest of the markup intact. Adding a blocked tag is non-breaking; un-blocking one changes what reaches your output and requires a deprecation cycle.
 
 The cheerio `cleanHtml` defense-in-depth layer is internal and may change without notice. It strips `script`, `style`, `noscript`, `iframe`, `object`, `embed`, `meta`, `nav`, `footer`, `header`, `aside`, `.sidebar`, `.ad`, `.cookie-consent` — this is security hardening, not a content contract.
 

@@ -174,7 +174,7 @@
 | SSRF protection | Full (ssrf.mjs: blocks loopback, IPv6, metadata, file URIs) | None (file:///etc/passwd succeeds) |
 | URL redaction in logs | Yes (redactUrl for all logged URLs) | No |
 | Secret management | Env vars only, never in code/logs | Env vars (user responsibility) |
-| CORS / X-Frame protection | DOMPurify on HTML output | No (raw HTML returned) |
+| CORS / X-Frame protection | DOMPurify on HTML output (DOMPurify removed 2026-11-11; cheerio cleanHtml) | No (raw HTML returned) |
 
 ### Stealth & Content
 

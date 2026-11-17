@@ -282,7 +282,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | `src/lib/browser-pool.mjs` | Browser instance pooling for batch mode (~204 lines)                |
 | `src/lib/scrape.mjs`       | Shared scrape orchestration: scrapeUrl (~94 lines)                  |
 | `src/lib/ssrf.mjs`         | SSRF protection: validateUrl, redactUrl, DNS cache (~497 lines)     |
-| `src/lib/format.mjs`       | Output: Readability + turndown + DOMPurify (~838 lines)             |
+| `src/lib/format.mjs`       | Output: Readability + turndown + cheerio cleanHtml (~838 lines)     |
 | `src/lib/crawl.mjs`        | BFS crawl engine: async generator, checkpoint (~786 lines)          |
 | `src/lib/extract.mjs`      | Structured CSS extraction (~561 lines)                              |
 | `src/lib/mcp.mjs`          | MCP server: JSON-RPC 2.0 over stdio, 6 tools (~825 lines)          |
