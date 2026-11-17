@@ -9,6 +9,10 @@ on:
       confirm:
         description: 'Type "release" to confirm'
         required: true
+      dry_run:
+        description: 'Rehearsal — run every gate, publish nothing, push no image'
+        type: boolean
+        default: false
 
 concurrency:
   group: release
@@ -68,6 +72,11 @@ jobs:
     needs: [gate]
     if: ${{ needs.release-please.outputs.release_created || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'release') }}
     runs-on: ubuntu-latest
+    # why: without this key the job runs unattended the instant the release PR merges,
+    # and npm unpublish is effectively gone 72h after a publish. The key only helps if
+    # the `release` environment carries required reviewers — that half is a repo
+    # setting, tracked in .vault/TODO.md section 0.
+    environment: release
     timeout-minutes: 15
     concurrency:
       group: npm-publish
@@ -88,13 +97,25 @@ jobs:
       - run: npm audit signatures
       - run: npm audit --audit-level=moderate
       - run: npm test
-      - run: npm publish --provenance --access public
+      # why two steps instead of one with an interpolated flag: a `${{ }}` inside a
+      # `run:` line is substituted into the shell command, which
+      # src/tests/security/workflow-interpolation.test.mjs exists to prevent.
+      - name: Publish (rehearsal — writes nothing)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: npm publish --provenance --access public --dry-run
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+      - name: Publish
+        if: ${{ !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
+        run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   podman:
     needs: [gate]
-    if: ${{ needs.release-please.outputs.release_created || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'release') }}
+    # why the extra clause: a rehearsal must not push a GHCR image. release.yml has no
+    # tag trigger, so a `v*-rc` tag would run docker.yml's real publish — rehearse here.
+    if: ${{ (needs.release-please.outputs.release_created || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'release')) && !(github.event_name == 'workflow_dispatch' && inputs.dry_run) }}
     runs-on: ubuntu-latest
     # Four multi-arch builds plus manifest create/add/push per variant.
     timeout-minutes: 45
