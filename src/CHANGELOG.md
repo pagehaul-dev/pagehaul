@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-## [0.2.0] — 2026-11-03
+## [0.2.0] — 2026-11-17
 
 **First public release.** The 0.0.x and 0.1.x lines were developed privately and never published
 to npm — 0.2.0 is the first version on the public registry. The entries below describe how it got
@@ -18,9 +18,10 @@ here, not migrations you need to make.
 
 ### Security
 - **Encryption at rest documented** — SECURITY.md now explicitly documents that session data, checkpoint files, and watch-mode hash files may contain URLs with secrets in query strings and are written to disk unencrypted (protected by 0o600/0o700 filesystem permissions in user-owned directories). Accepted risk for v0.2.0; AES-GCM encryption tracked for v1.0.
-- **HTML sanitization roles clarified** — SECURITY.md corrected: cheerio is the primary sanitizer (strips `<script>`, `on*` handlers, `javascript:` URIs); DOMPurify is defense-in-depth for mXSS/DOM clobbering with corruption guard for happy-dom backend.
+- **HTML sanitization roles clarified** — cheerio `cleanHtml` is the only sanitizer: it strips `<script>`, `on*` handlers and `javascript:` URIs. DOMPurify was dropped in 0.2.0 after measurement showed it strips none of those under the happy-dom backend.
 
 ### Fixed
+- **Proxy failures fail closed** — A dead proxy, or one using a scheme the transport does not speak (SOCKS on the light tier), now raises a coded error instead of silently retrying without the proxy, which would have shown the target your real IP. Retrying without the proxy requires an explicit `proxyFallback: true` opt-in; no CLI, HTTP or MCP surface sets it.
 - **56 pre-release findings remediated** — Security, concurrency, performance, and documentation defects found in the last private release, all closed before this one shipped.
 - **Proxy fallback transport classifier** — `_normalizeTransportError` classifies all transport failure shapes (impit Rust errors, undici TypeErrors, AbortError, TimeoutError); proxy-fallback gate consumes this classifier.
 - **Rate limiter single chokepoint** — Removed per-handler guards; global guard at `serve.mjs` is the single rate-limit entry point.
@@ -41,7 +42,7 @@ here, not migrations you need to make.
 - **DOMPurify hierarchical base URL** — Fixed base URL handling in DOMPurify sanitize.
 
 ### Changed
-- **Test suite 2726 passing** — Comprehensive test coverage at 88.17% lines, 84.02% branches, 83.58% functions.
+- **Test suite** — 2,364 test cases across 251 files. Lint and format are separate commands.
 - **Pin-test convention enforced** — Family-parametrized behavioral pin tests for all bug fixes (fetch-abort-timeout, robots-fetch-path, challenge-fixtures, dns-order, redact-urls-in-text, etc.).
 
 ## [0.1.1] — 2026-09-22
