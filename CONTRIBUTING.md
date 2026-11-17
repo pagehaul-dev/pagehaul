@@ -357,13 +357,23 @@ When a release-please PR merges to main, an automated gate runs before publishin
 6. **Dangerous patterns** — no eval/Function/vm/child_process in source
 7. **Security tests** — SSRF, supply chain, hardening suite pass
 8. **CHANGELOG entry** — entry exists for current version
+9. **Vault docs sync** — root `CLAUDE.md` / `AGENTS.md` match their vault sources
+10. **Action pin entropy** — every `uses:` is a 40-char commit SHA (FL-30)
 
 **If the gate fails:** nothing is published. Fix on `main` and wait for the next
 release-please PR, or re-run the workflow:
 
 ```bash
+# Rehearsal: runs the gate and every publish step, reads the registry, writes nothing.
+gh workflow run release.yml -f confirm=release -f dry_run=true
+
+# Real publish.
 gh workflow run release.yml -f confirm=release
 ```
+
+Use the rehearsal before the first real release. `--dry-run` prints the exact tarball
+manifest and contacts the registry for auth without publishing, which is the only way
+to catch a bad `NPM_TOKEN` before a version is burned.
 
 ### What CI Already Covers (Not Duplicated in Gate)
 
@@ -380,14 +390,43 @@ Before the release-please PR is merged:
 
 ### GitHub Settings — Flip On at First Publish
 
-Two repo settings are part of the release checklist (they cannot be enabled before
-the repo is public):
+Pushing the repository enables the workflows; it does not supply any of the following.
+Each of these is a maintainer click, and each one fails *silently* if missed:
 
+- **Settings → Actions → General → "Allow GitHub Actions to create and approve pull
+  requests" = ON.** release-please authenticates with the workflow `GITHUB_TOKEN`, and
+  GitHub blocks that token from opening a pull request unless this box is ticked. The
+  job's own `pull-requests: write` permission does not override it. Unticked means
+  release-please reports success and opens nothing, on every push, forever.
+- **Settings → Secrets and variables → Actions → `NPM_TOKEN`.** Scoped to the single
+  package `pagehaul` with read-write package permission — a granular token, not a
+  classic account token. Add it before the first push: without it the publish step
+  fails at the npm auth step *after* the release tag has been cut.
+- **Settings → Environments → `release` → Required reviewers.** `release.yml` gates
+  `publish` and `release-please` on this environment. GitHub auto-creates the
+  environment with **zero** protection rules the first time a job references it, so
+  the rule has to be added explicitly — the `environment:` key alone gates nothing.
+- **Settings → Code security → Private vulnerability reporting = ON.** The reporting
+  route described in `SECURITY.md` does not exist until this is enabled.
 - **Branch protection on `main`**: require PR before merge, block force-push.
   Server-side enforcement is the only kind external contributors can't skip —
   local hooks don't run on forks.
 - **Automatically delete head branches**: Settings → General → Pull Requests.
   Prevents the merged-branch accumulation that reads as project neglect.
+- **Description, topics, social preview.** Empty fields are the first thing a visitor
+  judges.
+- **After the first image publish: GHCR → package → Change visibility → Public.**
+  GitHub defaults a newly pushed package to private, so every documented
+  `docker pull ghcr.io/pagehaul-dev/pagehaul` fails until this is flipped.
+
+Verify rather than assume:
+
+```bash
+gh api repos/pagehaul-dev/pagehaul/environments/release --jq '.protection_rules'
+# expect a required_reviewers rule, not []
+gh secret list
+# expect NPM_TOKEN
+```
 
 ### Git Hooks (Fresh Clones)
 

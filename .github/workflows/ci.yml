@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - name: Dependency review
         if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@da24556b598a862d033c8f85f505773e1c3b07dc # v4.6.0
+        uses: actions/dependency-review-action@ce3cf9537a52e8119d91fd484ab5b8a807627bf8 # v4.6.0
         with:
           fail-on-severity: moderate
       - name: Shell script lint
@@ -119,7 +119,7 @@ jobs:
         run: cd src && npm run test:ci -- --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=80
       - name: Upload coverage
         if: matrix.os == 'ubuntu-latest' && matrix.node-version == 24
-        uses: codecov/codecov-action@13d1a1a838f66b7d0918c6b0f2f6d8c93c570752
+        uses: codecov/codecov-action@18283e04ce6e62d37312384ff67231eb8fd56d24 # v5.4.3
         with:
           directory: src/coverage
           fail_ci_if_error: false
@@ -234,9 +234,9 @@ jobs:
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
       - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@b5ca514318d847e55c4b6565d7b1b3c1b4e5f6c7
+        uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
       - name: Build lite (multi-arch, no push)
-        uses: docker/build-push-action@471d1dc7e0c6a2a4f5d5e5c5b5e5f5c5b5e5f5c5b
+        uses: docker/build-push-action@15560696de535e4014efeff63c48f16952e52dd1 # v6.2.0
         with:
           context: .
           file: Dockerfile.lite
@@ -245,7 +245,7 @@ jobs:
           tags: pagehaul/scrape:lite
           provenance: false
       - name: Build full (multi-arch, no push)
-        uses: docker/build-push-action@471d1dc7e0c6a2a4f5d5e5c5b5e5f5c5b5e5f5c5b
+        uses: docker/build-push-action@15560696de535e4014efeff63c48f16952e52dd1 # v6.2.0
         with:
           context: .
           file: Dockerfile.full

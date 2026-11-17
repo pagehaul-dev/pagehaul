@@ -4,7 +4,12 @@ name: Docker Build & Push
 on:
   push:
     tags:
+      # release-please tags a single-package config as `v<version>` by default, but
+      # may emit `<package>-v<version>` (e.g. `src-v0.2.0`) depending on version and
+      # config. Accept both so the Docker publish path always fires on a release —
+      # an image that never gets built is a broken product surface.
       - "v*"
+      - "src-v*"
   pull_request:
     branches: [main]
     paths:
@@ -67,8 +72,11 @@ jobs:
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
             type=sha,prefix=
+            # `latest` so the documented `docker pull ghcr.io/pagehaul-dev/pagehaul:latest`
+            # (and ...-full:latest) resolves to a real tag on every release.
+            type=raw,value=latest
 
-      - uses: docker/build-push-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+      - uses: docker/build-push-action@15560696de535e4014efeff63c48f16952e52dd1 # v6.2.0
         with:
           context: .
           file: ${{ matrix.dockerfile }}
@@ -78,3 +86,78 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  docs-invocations:
+    # why: every `docker run` line in docs/recipes/docker-deploy.md is a promise to a new
+    # user, and none of them had ever executed. Nothing below is reachable from the build
+    # job — it builds multi-arch images without loading them, so no container is ever
+    # started. Each step here corresponds to a defect that shipped because of that gap:
+    # the full image's missing ENTRYPOINT, the lite image's shell-form HEALTHCHECK
+    # (distroless has no /bin/sh, so the probe could never run and the container reported
+    # `unhealthy` forever), and the keyless /scrape example that returns 401.
+    runs-on: ubuntu-latest
+    # Two image builds plus a browser launch.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [lite, full]
+        include:
+          - variant: lite
+            dockerfile: Dockerfile.lite
+            image: pagehaul:lite
+          - variant: full
+            dockerfile: Dockerfile.full
+            image: pagehaul:full
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@37fe631027851001ddb9b187196cc803df7f5f0e # v4.3.0
+      - name: Build ${{ matrix.variant }} for the local runtime
+        uses: docker/build-push-action@15560696de535e4014efeff63c48f16952e52dd1 # v6.2.0
+        with:
+          context: .
+          file: ${{ matrix.dockerfile }}
+          platforms: linux/amd64
+          load: true
+          push: false
+          tags: ${{ matrix.image }}
+          cache-from: type=gha,scope=docs-${{ matrix.variant }}
+          cache-to: type=gha,mode=max,scope=docs-${{ matrix.variant }}
+      - name: Documented CLI invocation
+        # The exact shape the README-recipe section advertises. `scrape` without the script
+        # path is a MODULE_NOT_FOUND, which is what the old comment told users to type.
+        run: docker run --rm ${{ matrix.image }} src/scrape.mjs scrape https://example.com --tier=ultralight --format=markdown
+      - name: Browser tier actually launches Chromium
+        if: matrix.variant == 'full'
+        # The full image exists to run the browser tiers; nothing else in CI proves it can.
+        run: docker run --rm ${{ matrix.image }} src/scrape.mjs scrape https://example.com --tier=balanced --format=markdown
+      - name: Documented server invocation answers /health and /scrape
+        run: |
+          set -euo pipefail
+          docker run -d --rm --name inv-${{ matrix.variant }} \
+            -p 7717:7717 \
+            -e PAGEHAUL_HOST=0.0.0.0 \
+            -e PAGEHAUL_API_KEY=ci-not-a-secret \
+            ${{ matrix.image }}
+          for i in $(seq 1 45); do
+            curl -fsS http://127.0.0.1:7717/health > /dev/null && break
+            sleep 2
+            test "$i" = 45 && { docker logs inv-${{ matrix.variant }}; exit 1; }
+          done
+          # The recipe's end-to-end claim: an authenticated scrape returns an envelope.
+          curl -fsS -H 'Authorization: Bearer ci-not-a-secret' \
+            'http://127.0.0.1:7717/scrape?url=https://example.com' > /dev/null
+          # The image's own HEALTHCHECK has to be able to run at all. This is the assertion
+          # that fails when the probe is written in a shell the image does not contain.
+          for i in $(seq 1 15); do
+            status=$(docker inspect --format '{{.State.Health.Status}}' inv-${{ matrix.variant }})
+            test "$status" = healthy && break
+            sleep 2
+          done
+          echo "healthcheck=$status"
+          test "$status" = healthy
+          docker rm -f inv-${{ matrix.variant }}
