@@ -117,12 +117,27 @@ function _needsNoSandbox() {
   return existsSync('/data/data/com.termux');
 }
 
+// why: Dockerfile.full declares ENV CHROMIUM_FLAGS and this file never read it, so the
+// full image launched Chromium with a sandbox it cannot build — a container has no user
+// namespace for it and the image runs as a non-root USER, so the setuid fallback is gone
+// too. Browser tiers died on "No usable sandbox" in the one image that exists to run
+// them. Honouring the variable is what makes that ENV true. It is set by the image, and
+// whoever launches the process can already choose the browser and its path.
+function _flagsFromEnv() {
+  return (process.env.CHROMIUM_FLAGS ?? '').split(/\s+/).filter(Boolean);
+}
+
 export function _getEffectiveBaseFlags() {
   if (_effectiveBaseFlags === null) {
     const needsNoSandbox = _needsNoSandbox();
     _effectiveBaseFlags = needsNoSandbox
       ? ['--no-sandbox', '--disable-setuid-sandbox', ...CHROMIUM_BASE_FLAGS]
       : [...CHROMIUM_BASE_FLAGS];
+    // appended last so an operator's flags win, and deduped so android + an explicit
+    // CHROMIUM_FLAGS does not pass --no-sandbox twice
+    for (const flag of _flagsFromEnv()) {
+      if (!_effectiveBaseFlags.includes(flag)) _effectiveBaseFlags.push(flag);
+    }
   }
   return _effectiveBaseFlags;
 }

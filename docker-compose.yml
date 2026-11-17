@@ -2,17 +2,20 @@
 # Usage (Docker — always available):
 #   docker compose up pagehaul-lite          # HTTP-only (~60MB image), host port 7718
 #   docker compose up pagehaul-full          # All tiers with Chromium (~450MB image), host port 7717
-#   docker compose run --rm pagehaul-lite scrape https://example.com  # CLI mode
+#   docker compose run --rm pagehaul-lite src/scrape.mjs scrape https://example.com  # CLI mode
+#   (the lite image's ENTRYPOINT is node, so `scrape` alone becomes a module path)
 #
 # Podman users: 'podman compose' works if podman-compose is installed, or alias docker=podman
 #
 # Note: lite maps to host 7718 to avoid port conflict when running both.
 # Full maps to host 7717 (default).
 #
-# Security hardening (per council verdict):
-# - readOnlyRootFilesystem: true (tmpfs handles writable paths)
-# - cap_drop: [ALL] (no capabilities; Chromium runs --no-sandbox)
-# - security_opt: seccomp=default (default Docker profile blocks ~44 syscalls)
+# Security hardening actually applied below:
+# - read_only: true (tmpfs mounts handle the writable paths)
+# cap_drop/seccomp are deliberately NOT set — see the per-service note; they are theater
+# against a browser that runs --no-sandbox, and pagehaul's real defenses are app-layer.
+# Neither service sets PAGEHAUL_API_KEY: set it in the environment before `up`, or the
+# composition refuses to start (see the environment blocks below).
 
 services:
   pagehaul-lite:
@@ -25,6 +28,9 @@ services:
     # 127.0.0.1 would make port mapping inert (server only listens on container loopback).
     environment:
       - PAGEHAUL_HOST=0.0.0.0
+      # why: once the bind is non-loopback, /scrape requires a key — only /health is
+      # exempt. `${VAR:?}` aborts `docker compose up` rather than starting an open server.
+      - PAGEHAUL_API_KEY=${PAGEHAUL_API_KEY:?set PAGEHAUL_API_KEY before starting}
     restart: unless-stopped
     deploy:
       resources:
@@ -42,6 +48,9 @@ services:
       - "7717:7717"
     environment:
       - PAGEHAUL_HOST=0.0.0.0
+      # why: once the bind is non-loopback, /scrape requires a key — only /health is
+      # exempt. `${VAR:?}` aborts `docker compose up` rather than starting an open server.
+      - PAGEHAUL_API_KEY=${PAGEHAUL_API_KEY:?set PAGEHAUL_API_KEY before starting}
       # why: TMPDIR routes Chromium temp files to tmpfs (bounded, ram-backed).
       - TMPDIR=/tmp/pagehaul
     volumes:

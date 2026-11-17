@@ -5,7 +5,7 @@
 #
 # Build:  docker build -f Dockerfile.full -t pagehaul/scrape:full .
 # Run:    docker run --rm -p 7717:7717 pagehaul/scrape:full
-# CLI:    docker run --rm pagehaul/scrape:full scrape <url> --format=markdown
+# CLI:    docker run --rm ghcr.io/pagehaul-dev/pagehaul-full src/scrape.mjs scrape <url> --format=markdown
 #
 # Multi-arch: docker buildx build --platform linux/amd64,linux/arm64 -f Dockerfile.full -t pagehaul/scrape:full .
 # Memory budget: 2.7GB total system RAM. Docker limit set in docker-compose.yml.
@@ -92,5 +92,10 @@ STOPSIGNAL SIGTERM
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
   CMD node -e "fetch('http://localhost:7717/health').then(r => r.ok ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))"
 
-# why: default to HTTP server. Override for CLI: docker run pagehaul/scrape:full scrape <url>
-CMD ["node", "src/serve.mjs"]
+# why ENTRYPOINT: without one, `docker run image <anything>` replaces CMD wholesale and the
+# first argument is exec'd as the program. That made the CLI override advertised above
+# impossible in the one image a user is most likely to run it in — there is no `scrape`
+# binary. With node as the entrypoint both images accept the same CLI shape, and the
+# default is unchanged: node + src/serve.mjs.
+ENTRYPOINT ["node"]
+CMD ["src/serve.mjs"]
