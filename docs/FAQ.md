@@ -110,7 +110,7 @@ This updates dependencies, verifies browsers, and cleans the cache.
 We pin specific versions and audit dependencies before releases. See SECURITY.md for the full threat model.
 
 ### Does this send my data anywhere?
-No. Zero telemetry. Zero analytics. Zero data collection. The only network traffic is the URLs you explicitly provide.
+No telemetry, no analytics, no data collection. By default the only network traffic is the URLs you explicitly provide. Three features make a request of their own, and all three are off unless you switch them on: `--solve-cf` (posts the challenge to your CAPTCHA token service), `PAGEHAUL_DNS_OVER_HTTPS=1` (resolves DNS over HTTPS through the configured resolver), and `doctor --online` (probes a target to test reachability).
 
 ### Can other apps access my scraped data?
 There is no disk cache — the cache is a per-process in-memory Map (5-minute TTL, HTTP tiers only). Scraped data never touches disk and vanishes when the process exits.
@@ -136,7 +136,7 @@ This returns JSON: `{"ok":true,"tier":"ultralight","format":"markdown","content"
 See `docs/ADVANCED-USAGE.md` for Hermes, Claude Code, and OpenAI integration examples.
 
 ### Is the server secure?
-The server binds to localhost only, has no authentication, and blocks SSRF (private IPs, localhost) via the same `validateUrl()` used in CLI mode. It's designed for single-user, device-local use. See SECURITY.md for the full threat model.
+The server binds to loopback only, and on that binding it needs no authentication. Binding a non-loopback address (`--host 0.0.0.0`) requires `PAGEHAUL_API_KEY`: `checkAuth()` rejects every functional route with a 401 when the variable is unset or the header does not match. SSRF is blocked (private IPs, localhost) via the same `validateUrl()` used in CLI mode. It's designed for single-user, device-local use, so treat a non-loopback bind as a deployment you have to defend, not as a default. See SECURITY.md for the full threat model.
 
 ### Why port 7717?
 It's uncommon — not used by Scrapy (6800), Chrome DevTools (9222), or common dev servers (3000/5000/8000/8080). Configurable via `--port` or `PAGEHAUL_PORT` env var.
