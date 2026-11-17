@@ -12,5 +12,5 @@ Closes #
 - [ ] New tests added for new functionality
 - [ ] CHANGELOG.md updated
 - [ ] README.md updated (if CLI flags changed)
-- [ ] Tested on actual device (not just simulation)
+- [ ] Ran the changed path end to end (e.g. `node src/scrape.mjs scrape <url>`), not only the unit tests
 - [ ] Security-sensitive changes flagged for review (SSRF, XSS, auth, input handling)
