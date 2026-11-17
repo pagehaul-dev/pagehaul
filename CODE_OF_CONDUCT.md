@@ -14,11 +14,17 @@ We are committed to providing a welcoming and inclusive experience for everyone.
 - Sharing others' private information without permission
 - Any conduct that would be inappropriate in a professional setting
 
+## Scope
+
+This Code applies to all project spaces — issues, pull requests, discussions, commit messages, code review — and to any space where someone is representing pagehaul in public.
+
 ## Enforcement
 
 Report issues to [pagehaul@protonmail.com](mailto:pagehaul@protonmail.com). Reports will be reviewed promptly and confidentially.
 
-Violations may result in a warning, temporary ban, or permanent ban from the project.
+To make a report actionable, include what happened, when, and any links or screenshots that exist. Do not open a public issue about a conduct report — a public thread is itself part of the harm. You will get a confirmation that the report was received and an outcome; your identity is not disclosed to the person reported without your agreement.
+
+Violations are answered in escalating steps — correction, warning, temporary ban, permanent ban — and maintainers may remove, edit, or reject issues, comments, commits and other contributions that do not follow this Code.
 
 ## Attribution
 
