@@ -94,7 +94,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     }
   }
 
-  // why: tier cap enforcement — PROFILE=lite in .env or --tierCap in config
+  // why: tier cap enforcement — PROFILE=lite (installer-set env var) or --tierCap in config
   if (
     opts.maxTierIdx !== undefined &&
     tier !== 'auto' &&

@@ -23,7 +23,7 @@ Web scraping legality depends on the target website's terms of service and your 
 Not necessarily. pagehaul auto-detects any installed browser — Chromium, Chrome, Firefox, or Edge. If you have a browser installed, the installer will detect it and offer to use it. Chromium is only needed for the "balanced" and "heavy" tiers (JS rendering). Firefox is a lighter alternative (~150-250MB vs Chromium's ~200-350MB). The "ultralight" and "light" tiers don't need any browser at all.
 
 ### Can I choose which browser to use?
-Yes. Use `--browser=auto|chromium|chrome|firefox|edge` or set `PAGEHAUL_BROWSER=firefox` in your `.env` file. Default is `auto` — pagehaul picks the best available browser.
+Yes. Use `--browser=auto|chromium|chrome|firefox|edge` or export `PAGEHAUL_BROWSER=firefox` in your environment. Default is `auto` — pagehaul picks the best available browser.
 
 ### The install script fails on npm install
 Try:
@@ -92,7 +92,7 @@ pagehaul auto-detects browsers. If none are found:
 1. **Linux**: Install a browser: `sudo apt install chromium-browser` or `sudo apt install firefox`
 2. **macOS**: Chrome or Firefox should already be installed at `/Applications/`
 3. **Android/Termux**: `pkg install chromium -y`
-You can also set `CHROMIUM_PATH=/path/to/browser` in your `.env` file.
+You can also set `CHROMIUM_PATH=/path/to/browser` in your environment.
 
 ### The output is just "Loading..."
 The page is an SPA that renders content entirely in the browser. Use `--tier=balanced` or `--tier=heavy` to force browser rendering.
