@@ -8,6 +8,13 @@ build/
 dist/
 benchmark/
 tests/
+# why: the previous `tests/` entry matched only a root-level `tests` dir. The suite lives
+# at `src/tests/` and `COPY src/ ./src/` swept all ~250 test files and their fixtures
+# into both images — dead weight in the layer, and a fixture corpus shipped to users.
+src/tests/
+src/scripts/
+src/coverage/
+docs/
 assets/
 *.log
 *.tgz

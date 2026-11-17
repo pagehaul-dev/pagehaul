@@ -5,7 +5,7 @@
 #
 # Build:  docker build -f Dockerfile.lite -t pagehaul/scrape:lite .
 # Run:    docker run --rm -p 7718:7717 pagehaul/scrape:lite
-# CLI:    docker run --rm pagehaul/scrape:lite scrape <url> --format=markdown
+# CLI:    docker run --rm ghcr.io/pagehaul-dev/pagehaul src/scrape.mjs scrape <url> --format=markdown
 #
 # Memory budget: 2.7GB total system RAM. Docker limit set in docker-compose.yml.
 
@@ -44,9 +44,14 @@ LABEL org.opencontainers.image.title="pagehaul" \
 EXPOSE 7717
 STOPSIGNAL SIGTERM
 
+# why exec form: distroless ships no /bin/sh, and the shell form of HEALTHCHECK runs
+# the probe through `/bin/sh -c`. In this image that exec fails on every probe, so the
+# container reports `unhealthy` forever even while the server is answering.
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-  CMD node -e "fetch('http://localhost:7717/health').then(r => r.ok ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))"
+  CMD ["/nodejs/bin/node", "-e", "fetch('http://localhost:7717/health').then(r => r.ok ? process.exit(0) : process.exit(1)).catch(() => process.exit(1))"]
 
-# why: default to HTTP server. Override for CLI: docker run pagehaul/scrape:lite scrape <url>
-# distroless ENTRYPOINT is ["/nodejs/bin/node"], so CMD args only
+# why: default to HTTP server. Override for CLI: docker run --rm ghcr.io/pagehaul-dev/pagehaul src/scrape.mjs scrape <url>
+# distroless ENTRYPOINT is ["/nodejs/bin/node"], so CMD args only — that is also why the
+# CLI override must keep `src/scrape.mjs` as its first argument: `scrape` alone is handed
+# to node as a module path and fails with MODULE_NOT_FOUND.
 CMD ["src/serve.mjs"]

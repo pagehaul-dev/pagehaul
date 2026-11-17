@@ -10,32 +10,40 @@
 ## Lite (HTTP-only, ~80MB image, no browser)
 
 ```bash
-# Pull or build
+# Pull the published image, or build it yourself
+docker pull ghcr.io/pagehaul-dev/pagehaul:latest
 docker build -f Dockerfile.lite -t pagehaul:lite .
 
 # Run — PAGEHAUL_HOST is what makes the published port reachable; without it the
 # server binds the container's loopback and -p is inert. Exposing it also exposes
-# the container beyond this machine, so set PAGEHAUL_API_KEY when you do.
-docker run --rm -p 7717:7717 -e PAGEHAUL_HOST=0.0.0.0 pagehaul:lite
+# the container beyond this machine, and /scrape requires a key once the bind is
+# non-loopback (only /health is exempt). The key is not optional here.
+docker run --rm -p 7717:7717 \
+  -e PAGEHAUL_HOST=0.0.0.0 -e PAGEHAUL_API_KEY=change-me pagehaul:lite
 ```
 
 ## Full (all 4 tiers with Chromium, ~450MB image)
 
 ```bash
-# Build with Chromium support
+# Pull the published image, or build it yourself
+docker pull ghcr.io/pagehaul-dev/pagehaul-full:latest
 docker build -f Dockerfile.full -t pagehaul:full .
 
-# Run
-docker run --rm -p 7717:7717 -e PAGEHAUL_HOST=0.0.0.0 pagehaul:full
+# Run — the full image needs 2.7GB+ RAM
+docker run --rm -p 7717:7717 \
+  -e PAGEHAUL_HOST=0.0.0.0 -e PAGEHAUL_API_KEY=change-me pagehaul:full
 ```
 
 ## Verify it's running
 
 ```bash
+# /health is auth-exempt — no key needed
 curl http://localhost:7717/health
 # {"ok":true}
 
-curl "http://localhost:7717/scrape?url=https://example.com"
+# /scrape is not. Without the header this returns 401.
+curl -H "Authorization: Bearer change-me" \
+  "http://localhost:7717/scrape?url=https://example.com"
 # JSON envelope — the markdown is in .content
 ```
 
@@ -51,11 +59,9 @@ curl "http://localhost:7717/scrape?url=https://example.com"
 # CLI usage inside container
 docker run --rm pagehaul:lite src/scrape.mjs scrape https://example.com --format=markdown
 
-# Bind to all interfaces (use reverse proxy for TLS)
-docker run --rm -p 7717:7717 pagehaul:lite src/serve.mjs --host=0.0.0.0
-
-# Set API key for non-loopback binding
-docker run --rm -p 7717:7717 -e PAGEHAUL_HOST=0.0.0.0 -e PAGEHAUL_API_KEY=your-secret pagehaul:lite
+# Bind to all interfaces (use reverse proxy for TLS). The key is required here too.
+docker run --rm -p 7717:7717 \
+  -e PAGEHAUL_API_KEY=change-me pagehaul:lite src/serve.mjs --host=0.0.0.0
 
 # Production with session sweep
 docker run --rm -p 7717:7717 -e PAGEHAUL_HOST=0.0.0.0 -e PAGEHAUL_SESSION_SWEEP_ENABLE=1 pagehaul:full
