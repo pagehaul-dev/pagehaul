@@ -4,7 +4,7 @@
   <img src="assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
 </p>
 
-**8 dependencies. Under ~110MB for the HTTP tiers, 2.7GB when you need a browser. ~2,343 tests. One scraper.**
+**8 dependencies. Under ~110MB for the HTTP tiers, 2.7GB when you need a browser. ~2,364 tests. One scraper.**
 
 Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys, no Docker. pagehaul is a lightweight web scraping CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
 
@@ -278,7 +278,7 @@ Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. 
 | **Runtime dependencies** | 8                                                                       |
 | **Idle RAM**             | ~70-120MB                                                               |
 | **Minimum RAM**          | Under ~110MB for HTTP tiers; 2.7GB (including OS) for browser tiers     |
-| **Tests**                | ~2,343                                                                  |
+| **Tests**                | ~2,364                                                                  |
 | **Token savings**        | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) |
 | **License**              | MIT                                                                     |
 

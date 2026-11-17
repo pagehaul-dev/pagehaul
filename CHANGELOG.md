@@ -23,7 +23,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **JSON output from pages over 500K was unparseable** — the truncation marker was appended to the *serialized* document for every format, so `--format=json` on an oversized page emitted text no consumer could parse (`SyntaxError: Unexpected non-whitespace character after JSON`). Machine formats now carry the signal structurally as `_truncated`; text formats keep the prose marker, their only in-band channel. The MCP entry point had the same defect at a second site (a 500K byte-slice of the serialized envelope) and now truncates structurally too: duplicate `tables`/`links`/`textContent` are dropped, then `content` is bisected down until the payload fits.
 - **The H3 degraded fallback was unreachable and dropped the marker** — the guard measured body text *after* the 57-char marker had been appended, making `bodyTextLen < 50` impossible on exactly the >500K pages it exists for. Measuring the pre-marker text makes the guard reachable; the fallback now also carries the truncation marker, and no longer applies to machine formats, where appending prose would re-break the JSON contract.
 
-## [0.2.0] — 2026-11-03
+## [0.2.0] — 2026-11-17
 
 **First public release.** The 0.0.x and 0.1.x lines were developed privately and never published
 to npm — 0.2.0 is the first version on the public registry. The entries below describe how it got
@@ -32,7 +32,7 @@ here, not migrations you need to make.
 ### Added
 - **New fetch module architecture** — `lib/fetch.mjs` is now a re-export facade decomposed into 8 focused modules: `fetch-agents`, `fetch-body`, `fetch-cookies`, `fetch-hints`, `fetch-light`, `fetch-raw`, `fetch-redirects`, `fetch-transport`, `fetch-ultralight`. Improves testability, maintainability, and tree-shaking.
 - **New crawl module architecture** — `lib/crawl.mjs` decomposed into focused siblings: `crawl-checkpoint.mjs`, `crawl-frontier.mjs`, `crawl-page.mjs`. Priority-scored frontier (best-first, not BFS) with binary heap (`_heapPush`/`_heapPop`) for O(n log n) performance.
-- **Fetch transport abstraction** — Unified `_normalizeTransportError` classifier in `fetch.mjs` handles all transport failure shapes (impit Rust errors without `.code`, undici TypeErrors with `.cause.code`, AbortError, TimeoutError). Proxy fallback fires correctly on dead proxies.
+- **Fetch transport abstraction** — Unified `_normalizeTransportError` classifier in `fetch.mjs` handles all transport failure shapes (impit Rust errors without `.code`, undici TypeErrors with `.cause.code`, AbortError, TimeoutError). A dead proxy fails closed with a coded error; retrying without the proxy requires an explicit `proxyFallback: true` opt-in.
 - **All-shapes transport wrap** — Every transport failure wrapped as coded `PagehaulError` with honest suggestion. Non-transport errors (HTTP 4xx/5xx) rethrown without wrapping.
 - **Tier-aware refusal suggestions** — Error suggestions now reflect current tier ("try `--tier=browser`" instead of generic suggestion).
 - **Honest error suggestions** — HTTP 401/403/404/429 errors suggest "check credentials", "check URL exists", "try again later" instead of generic "check network".
@@ -56,7 +56,7 @@ here, not migrations you need to make.
 - **Dynamic rate-limit text** — 429 response body names effective limit (`RATE_MAX` interpolated) instead of hardcoded "30 requests/minute".
 - **Robots/sitemap WAF_BLOCKED propagation** — `fetchRaw` surfaces `WAF_BLOCKED` errors from robots.txt/sitemap fetches instead of swallowing into silent empty-rules defaults.
 - **Crawl error codes + checkpoint on throw** — `crawl.mjs` preserves inner error codes on abort and saves checkpoint on throw path, preventing data loss on interrupted crawls.
-- **Proxy-fallback transport classifier** — Shared `_normalizeTransportError` classifies all transport failure shapes. Proxy fallback fires correctly on dead proxies instead of leaking raw errors.
+- **Proxy-fallback transport classifier** — Shared `_normalizeTransportError` classifies all transport failure shapes. Proxy failures surface as coded errors instead of raw transport errors, and the proxy is never dropped for a retry unless `proxyFallback: true` is passed.
 - **CDP SSRF route import** — `connectCdp` uses named import `{ _setupSsrfRoute }` from `browser.mjs`. SSRF route now applies to all contexts, including pre-existing ones.
 - **DOMPurify hierarchical base URL** — Sanitizer Window uses hierarchical base URL, preventing `ERR_INVALID_URL` on relative `href` attributes during HTML sanitization.
 
@@ -118,7 +118,7 @@ here, not migrations you need to make.
 - **Docs fixes** — Audit-flagged documentation issues resolved.
 - **CDP SSRF route import** — `connectCdp` now uses named import `{ _setupSsrfRoute }` from `browser.mjs` instead of destructuring a non-existent default export. SSRF route now applies to all contexts, including pre-existing ones. (F23, 7b0bd7c)
 - **DOMPurify hierarchical base URL** — Sanitizer Window uses hierarchical base URL, preventing `ERR_INVALID_URL` on relative `href` attributes during HTML sanitization. (F17, e47c8ee)
-- **Proxy-fallback transport classifier** — Shared `_normalizeTransportError` in `fetch.mjs` classifies all transport failure shapes (impit Rust errors without `.code`, undici TypeErrors with `.cause.code`, AbortError, TimeoutError). Proxy fallback now fires correctly on dead proxies instead of leaking raw errors. (F22, b01d479)
+- **Proxy-fallback transport classifier** — Shared `_normalizeTransportError` in `fetch.mjs` classifies all transport failure shapes (impit Rust errors without `.code`, undici TypeErrors with `.cause.code`, AbortError, TimeoutError). Proxy failures now surface as coded errors instead of raw transport errors, and the proxy is never dropped for a retry unless `proxyFallback: true` is passed. (F22, b01d479)
 - **All-shapes transport wrap** — Every transport failure is now wrapped as a coded `PagehaulError` with an honest suggestion. Non-transport errors (HTTP 4xx/5xx) are rethrown without wrapping. (F8, 3b7ec48)
 - **Honest error suggestions** — HTTP 401/403/404/429 errors now suggest "check credentials", "check URL exists", or "try again later" instead of the generic "check network". (F7, d1e552f)
 - **Rate limiter single-count** — Removed all four per-handler guards in `serve-handlers.mjs`. The global guard in `serve.mjs` is now the single chokepoint, so effective limit matches `PAGEHAUL_RATE_MAX` instead of being halved. (F27, 03cc854)
