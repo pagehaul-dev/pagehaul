@@ -10,8 +10,15 @@ if (!url) {
   process.exit(1);
 }
 
-if (!(await validateUrl(url))) {
-  console.error("URL blocked by SSRF protection");
+// validateUrl returns false for a blocked target and THROWS on a DNS failure,
+// so both arms have to be handled or a bad host prints a raw stack trace.
+try {
+  if (!(await validateUrl(url))) {
+    console.error("URL blocked by SSRF protection");
+    process.exit(1);
+  }
+} catch (error) {
+  console.error(error.message);
   process.exit(1);
 }
 
