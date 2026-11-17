@@ -150,7 +150,7 @@ If the phone goes to sleep during a long scrape:
 ### "No browser found" warning
 ```
 [config] WARNING: No browser found. Balanced/heavy tiers unavailable.
-         Install Chromium or set CHROMIUM_PATH in .env
+         Install Chromium or set the CHROMIUM_PATH environment variable
 ```
 **Fix:** Install any supported browser, or set the path explicitly:
 ```bash
@@ -160,8 +160,8 @@ sudo apt install chromium-browser -y
 # Or install Firefox (lighter alternative)
 sudo apt install firefox -y
 
-# Or set the path in .env
-echo "CHROMIUM_PATH=/path/to/your/browser" >> .env
+# Or set the path in your shell profile
+export CHROMIUM_PATH=/path/to/your/browser
 ```
 pagehaul auto-detects Chrome, Chromium, Firefox, and Edge. Use `--browser=firefox` for lighter RAM usage.
 
@@ -181,7 +181,7 @@ All errors use the format `[CODE] message. Suggestion: action`.
 | `BROWSER_TIMEOUT` | Site is slow or requires JS rendering. Try `--tier=ultralight` first, or increase `--timeout`. |
 | `WAF_BLOCKED` | Site has anti-bot protection. Try `--tier=heavy`, add a proxy, or use `--google-search`. |
 | `BROWSER_CRASH` | Browser process crashed. Retry or use an HTTP tier (`ultralight`/`light`). |
-| `BROWSER_UNAVAILABLE` | No browser found. Install Chromium or set `CHROMIUM_PATH` in `.env`. |
+| `BROWSER_UNAVAILABLE` | No browser found. Install Chromium or set the `CHROMIUM_PATH` environment variable. |
 | `FETCH_FAILED` | Network error. Check the URL and network connectivity. |
 | `UPSTREAM_ERROR` | The server returned an error. Retry later. |
 | `EXTRACTION_FAILED` | Content extraction failed. The page may require JavaScript rendering — try a browser tier. |
@@ -222,7 +222,7 @@ All errors use the format `[CODE] message. Suggestion: action`.
 pagehaul doctor  # Shows detected browsers
 # Install Chromium: sudo apt install chromium-browser
 # Or install Firefox: sudo apt install firefox
-# Or set path: echo "CHROMIUM_PATH=/path/to/chrome" >> .env
+# Or set path: export CHROMIUM_PATH=/path/to/chrome
 ```
 
 ## Still Stuck?

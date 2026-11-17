@@ -348,7 +348,7 @@ export function printBrowserInfo(options = {}) {
 
   if (!browser) {
     console.error('[config] WARNING: No browser found. Balanced/heavy tiers unavailable.');
-    console.error('         Install Chromium or set CHROMIUM_PATH in .env');
+    console.error('         Install Chromium or set the CHROMIUM_PATH environment variable');
     return;
   }
 

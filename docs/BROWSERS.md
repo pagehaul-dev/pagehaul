@@ -25,7 +25,7 @@ pagehaul scrape https://example.com --browser=firefox
 
 ```
 [config] WARNING: No browser found. Balanced/heavy tiers unavailable.
-         Install Chromium or set CHROMIUM_PATH in .env
+         Install Chromium or set the CHROMIUM_PATH environment variable
 ```
 
 **Fix:**
@@ -40,5 +40,5 @@ brew install --cask chromium
 pkg install chromium -y
 
 # Or set path explicitly
-echo "CHROMIUM_PATH=/path/to/chrome" >> .env
+export CHROMIUM_PATH=/path/to/chrome
 ```

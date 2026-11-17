@@ -69,7 +69,7 @@ Port can be configured three ways (in order of priority):
 
 ### Environment Variables
 
-The `.env` file supports these variables:
+These are process environment variables — pagehaul reads no dotenv file. Set them in your shell (`export VAR=value`), pass them to a container (`docker run -e VAR=value`), or declare them in a service unit:
 
 ```bash
 # Optional: Override auto-detected browser path (auto-detected by default)

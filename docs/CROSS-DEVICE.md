@@ -7,7 +7,7 @@
 On devices with limited RAM (<3GB), use Firefox instead of Chromium for the balanced tier:
 
 ```bash
-# In .env or via CLI
+# In your shell or as a CLI flag
 PAGEHAUL_BROWSER=firefox
 # or
 node src/scrape.mjs https://example.com --browser=firefox --tier=balanced
@@ -58,7 +58,7 @@ sudo apt install firefox -y  # Debian/Ubuntu
 # 2. Reduce viewport in src/lib/browser-launch.mjs:104
 const DEFAULT_VIEWPORT = { width: 800, height: 600 };
 
-# 3. Keep Node heap capped (already done via .env)
+# 3. Keep Node heap capped (the installer sets NODE_OPTIONS)
 # 4. Close all other apps before scraping
 ```
 
