@@ -53,6 +53,11 @@ function _getWorker() {
     if (!p) return;
     clearTimeout(p.timer);
     _pending.delete(id);
+    // V1: postMessage() refs the Worker's MessagePort, which keeps the process
+    // alive even after the response is handled. Re-unref here so a scrape that
+    // used the Readability worker path can exit naturally (see worker-exit pin
+    // in src/tests/readability-worker.test.mjs).
+    _worker.unref();
     if (error) {
       const err = new Error(error.message);
       if (error.code) err.code = error.code;
@@ -75,8 +80,10 @@ function _dispatchWorker(html, url, timeoutMs = 10_000) {
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       _pending.delete(id);
-      // Kill the stuck worker — a new one will be lazily created on next call
+      // Kill the stuck worker — a new one will be lazily created on next call.
+      // unref so the terminated worker's port can't keep the process alive.
       worker.terminate().catch(() => {});
+      worker.unref();
       reject(new Error('Readability worker timeout'));
     }, timeoutMs);
     _pending.set(id, { resolve, reject, timer });

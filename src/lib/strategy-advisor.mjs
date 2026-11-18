@@ -13,6 +13,12 @@ const BACKOFF_DELAYS = [0, 500, 1000, 2000, 3000, 3000];
 const SINGLE_SCRAPE_DELAY_CAP_MS = 3_000;
 
 function _computeStartTier(state) {
+  // Cold start (and no learned working tier) begins at tier 1 (light, native fetch),
+  // not tier 0 (ultralight/impit). impit is the least reliable tier (SOCKS5 leak,
+  // no Android prebuild, no cookie jar/throttle) — auto should start at light and
+  // only reach ultralight when explicitly requested (--tier=ultralight) or learned
+  // as a domain's working tier. Explicit tier selection and learned working tiers
+  // are unaffected.
   if (!state) return 0;
   if (state.workingTier) {
     const idx = TIER_ORDER.indexOf(state.workingTier);

@@ -92,10 +92,14 @@ describe('adversarial: injection vectors', () => {
     const input =
       'jaVasCript:/*-/*`/*\\`/*\'/*"/**/(/* */oNcliCk=alert() )//</stYle/</titLe/</teXtarEa/</scRipt/--!>\\x3csVg/<sVg/oNloAd=alert()//>\\x3e';
     const result = cleanHtml(input);
-    assert.ok(!/alert/i.test(result), 'alert removed from polyglot');
-    assert.ok(!/onclick/i.test(result), 'onclick removed');
-    assert.ok(!/onload/i.test(result), 'onload removed');
-    // DOMPurify strips dangerous content; <svg> may survive but is inert without handlers
-    assert.ok(!/<svg[^>]*onload/i.test(result), 'svg has no onload handler');
+    // Executable vectors are removed: Pass 1 strips on* attributes + bad schemes;
+    // Pass 3 unwraps non-allowed tags (script, svg, iframe, object, embed...).
+    assert.ok(!/<script/i.test(result), 'no script tags');
+    assert.ok(!/<svg/i.test(result), 'no svg elements');
+    assert.ok(!/<iframe/i.test(result), 'no iframe elements');
+    assert.ok(!/onload/i.test(result), 'no onload attribute');
+    // Inert text remnants (alert(), oNcliCk=, jaVasCript:) are plain text — not executable.
+    // Stripping them from all text nodes (old Pass 0) corrupted ordinary prose about JS;
+    // they are harmless outside attribute/tag/URL contexts.
   });
 });
