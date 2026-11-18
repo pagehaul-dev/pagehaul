@@ -120,11 +120,6 @@ const _ON_RE = /^on/i;
 // We normalize by removing all whitespace before the colon, then test.
 const _BAD_SCHEMES = ['javascript', 'vbscript', 'livescript'];
 
-// Text content sanitization: strip XSS patterns that can survive in text nodes
-// (DOMPurify handled this; cheerio only sanitizes attributes/tags)
-const _TEXT_XSS_RE =
-  /(?:java\s*script|vb\s*script|live\s*script|on\w+\s*=|alert\s*\(|eval\s*\(|expression\s*\(|url\s*\(\s*['"]?\s*javascript)/gi;
-
 // CSS expression pattern for style attribute — catches expression(...), -moz-binding, etc.
 // No 'g' flag: .test() with 'g' mutates lastIndex and breaks repeated calls on same regex instance.
 const _CSS_EXPRESSION_RE = /expression\s*\(|behavior\s*:|-moz-binding\s*:/i;
@@ -195,16 +190,6 @@ export function sanitizeHtml$($, rootOrOpts, opts = {}) {
 
   // Get all elements within root scope (or all elements if no root)
   const $all = root ? root.find('*') : $('*');
-
-  // Pass 0: sanitize text content — strip XSS patterns that survive in text nodes
-  // (e.g., "javascript:alert()", "onclick=...", "alert(...)" in raw text)
-  $all
-    .contents()
-    .filter((_, node) => node.type === 'text')
-    .each((_, node) => {
-      const sanitized = node.data.replace(_TEXT_XSS_RE, '');
-      if (sanitized !== node.data) node.data = sanitized;
-    });
 
   // Pass 1: strip on* handlers, non-allowed attributes, dangerous URL schemes.
   $all.each((_, el) => {

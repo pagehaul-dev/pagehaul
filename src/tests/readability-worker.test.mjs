@@ -257,3 +257,62 @@ describe('CONTROL: the sub-50KB fast path is untouched', () => {
     );
   });
 });
+
+// ─── Worker process exit (unref regression) ────────────────────────────────────────
+// V1: _getWorker() unrefs the Worker at creation, but postMessage() refs the
+// Worker's MessagePort. Without re-unref() in the message handler, any scrape that
+// took the Readability worker path left the port ref'd and the process never exited
+// naturally (CLI hung after stdout, test suite lingered until --test-force-exit).
+//
+// This pin runs extractReadable in a FRESH child process WITHOUT --test-force-exit
+// (the suite runs with it, which would mask the hang). If the port stays ref'd, the
+// child outlives the 10s timeout and execFileSync throws — the pin fails. A fixed
+// worker exits naturally once the response is handled.
+//
+// The fixture is > 50KB static HTML so it is worker-routed (not the cheerio fast
+// path), which is the only path that creates a worker.
+
+describe('the worker path lets the process exit naturally', () => {
+  // Large static HTML: 300 paragraphs ~ 33KB of prose plus boilerplate; push over
+  // the 50KB worker threshold. All content is genuine article text so Readability
+  // returns a real article (no fallback signal needed here — only the exit matters).
+  const WORKER_HTML =
+    '<!doctype html><html><body>' +
+    Array.from(
+      { length: 300 },
+      (_, i) =>
+        `<p>Paragraph ${i}. The retrieval pipeline normalizes text density before scoring, so this sentence carries enough lexical weight that the density heuristic measures it as genuine article content rather than navigation chrome.</p>`,
+    ).join('') +
+    '</body></html>';
+  assert.ok(
+    WORKER_HTML.length > 50_000,
+    `fixture is ${WORKER_HTML.length} chars, not worker-routed`,
+  );
+
+  const CHILD_SOURCE = `
+    import { extractReadable } from '${new URL('../lib/format.mjs', import.meta.url).href}';
+    const html = ${JSON.stringify(WORKER_HTML)};
+    const result = await extractReadable(html, 'https://example.invalid/post');
+    if (!result) throw new Error('extractReadable returned null');
+    process.stdout.write(JSON.stringify({ ok: true, len: result.content.length }));
+  `;
+
+  it('exits after the worker path without hanging', () => {
+    let out;
+    try {
+      out = execFileSync('node', ['--input-type=module', '-e', CHILD_SOURCE], {
+        encoding: 'utf8',
+        timeout: 15_000,
+        stdio: ['ignore', 'pipe', 'pipe'],
+      });
+    } catch (err) {
+      assert.fail(
+        `the worker path kept the process alive past a 15s timeout — ` +
+          'postMessage() refs the MessagePort and the message handler must re-unref ' +
+          'it (lib/format.mjs _worker.on("message")). Child error: ' +
+          err.message,
+      );
+    }
+    assert.match(out, /"ok":true/, 'child did not report a successful extraction');
+  });
+});

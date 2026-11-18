@@ -6,54 +6,112 @@ import { sanitizeHtml$, ALLOWED_TAGS, ALLOWED_ATTR } from '../lib/sanitize-html.
 
 const $ = getCheerio();
 
-// ─── Pass 0: Text Content XSS Sanitization ───────────────────────────────────────
+// ─── Text content preservation (Pass 0 removed) ────────────────────────────────────
+// Pass 0 (_TEXT_XSS_RE) was deleted: it stripped ordinary prose — `JavaScript`,
+// `eval(`, `alert(`, `expression(` — inside <p>/<code>, and blocked no XSS vector
+// that Pass 1 (on* stripping + dangerous-scheme stripping), the ALLOWED_TAGS
+// allowlist, and dom-serializer entity-escaping of text do not already block.
+// These pins assert the deletion did not weaken inertness and that prose survives
+// verbatim (critical for an LLM-consumer scraper whose output quotes JS/web-dev docs).
 
-describe('Pass 0: text content XSS sanitization', () => {
+describe('text content is preserved verbatim', () => {
   const CASES = [
-    {
-      name: 'javascript: in text',
-      input: '<p>Click javascript:alert(1) here</p>',
-      expectedNotContains: 'javascript:alert',
-    },
-    {
-      name: 'vbscript: in text',
-      input: '<p>vbscript:msgbox(1)</p>',
-      expectedNotContains: 'vbscript:',
-    },
-    { name: 'onload= in text', input: '<p>onload=steal()</p>', expectedNotContains: 'onload=' },
-    { name: 'alert() in text', input: '<p>alert("xss")</p>', expectedNotContains: 'alert("xss")' },
-    { name: 'eval() in text', input: '<p>eval(code)</p>', expectedNotContains: 'eval(code)' },
-    {
-      name: 'expression() in text',
-      input: '<p>expression(alert(1))</p>',
-      expectedNotContains: 'expression',
-    },
-    {
-      name: 'url(javascript) in text',
-      input: '<p>url("javascript:bad")</p>',
-      expectedNotContains: 'javascript',
-    },
-    {
-      name: 'normal text preserved',
-      input: '<p>This is normal text content</p>',
-      expectedContains: 'normal text content',
-    },
+    '<p>JavaScript is safe to document.</p>',
+    '<p>eval(code) is a legitimate code sample.</p>',
+    '<p>alert("xss") demonstrates the call.</p>',
+    '<p>expression(alert(1)) appears in a CSS tutorial.</p>',
+    '<p>vbscript:msgbox(1) is mentioned for history.</p>',
+    '<code>url("javascript:bad") is shown as an example.</code>',
+    '<pre>onload=steal() is quoted verbatim.</pre>',
   ];
 
-  for (const tc of CASES) {
-    it(`strips ${tc.name}`, () => {
-      const $test = $.load(tc.input);
+  for (const input of CASES) {
+    it(`preserves prose: ${input.slice(0, 40)}`, () => {
+      const $test = $.load(input);
       sanitizeHtml$($test);
-      const output = $test.html();
-      if (tc.expectedNotContains)
-        assert.ok(
-          !output.includes(tc.expectedNotContains),
-          `Should not contain ${tc.expectedNotContains}`,
-        );
-      if (tc.expectedContains)
-        assert.ok(output.includes(tc.expectedContains), `Should contain ${tc.expectedContains}`);
+      const text = $test.text();
+      const plain = input.replace(/<[^>]+>/g, '');
+      assert.ok(text.includes(plain), `prose was stripped: ${plain}`);
     });
   }
+});
+
+// ─── Raw-text element inertness (family loop) ──────────────────────────────────────
+// Pass 1 strips on* handlers and dangerous schemes from ATTRIBUTES, and Pass 3
+// unwraps script/style/etc. TAGS. These pins assert a payload sitting in the TEXT
+// of a raw-text-capable element is neutralized: after sanitization and re-parse,
+// no on* attribute and no javascript: scheme can execute.
+
+describe('raw-text elements stay inert', () => {
+  // FAMILY: every raw-text-capable element. A fix that covers only `script` leaves
+  // the sibling family unpinned — the same drift that let Pass 0 corrupt prose.
+  //
+  // The payload sits in TEXT, so it is serialized as escaped inert text — not an
+  // attribute or element. These pins assert the security property that matters:
+  // after sanitization + re-parse, nothing can execute. Matching the raw string
+  // `javascript:` anywhere would be a false positive (inert text is not a scheme).
+  const FAMILY = ['script', 'style', 'noscript', 'iframe', 'textarea', 'xmp', 'title'];
+  const PAYLOADS = ['onerror=steal()', 'javascript:alert(1)'];
+
+  for (const tag of FAMILY) {
+    for (const payload of PAYLOADS) {
+      it(`neutralizes ${payload} in text of <${tag}>`, () => {
+        const input = `<${tag}>${payload}</${tag}>`;
+        const $test = $.load(input);
+        sanitizeHtml$($test);
+        const html = $test.html();
+        const $re = $.load(html);
+
+        // cheerio re-parse: no executable elements, no on* attributes,
+        // no dangerous schemes in attributes (href/src/action).
+        assert.equal(
+          $re('script, iframe, object, embed').length,
+          0,
+          `executable element survived in <${tag}>`,
+        );
+        assert.equal(
+          $re('[onerror], [onload], [onclick], [onmouseover]').length,
+          0,
+          `on* attribute survived in <${tag}>`,
+        );
+        assert.equal(
+          $re('a[href*="javascript:"], form[action*="javascript:"], [src*="javascript:"]').length,
+          0,
+          `javascript: scheme attribute survived in <${tag}>`,
+        );
+      });
+    }
+  }
+
+  it('happy-dom re-parse carries no executable markup', async () => {
+    const { Window } = await import('happy-dom');
+    const win = new Window();
+    const doc = win.document;
+
+    for (const tag of FAMILY) {
+      for (const payload of PAYLOADS) {
+        const $test = $.load(`<${tag}>${payload}</${tag}>`);
+        sanitizeHtml$($test);
+        doc.body.innerHTML = $test.html();
+
+        assert.equal(
+          doc.querySelectorAll('script, iframe, object, embed').length,
+          0,
+          `executable element survived in <${tag}>`,
+        );
+        assert.equal(
+          doc.querySelectorAll('[onerror], [onload], [onclick]').length,
+          0,
+          `on* attribute survived in <${tag}>`,
+        );
+        assert.equal(
+          doc.querySelectorAll('a[href*="javascript:"], form[action*="javascript:"]').length,
+          0,
+          `javascript: scheme survived in <${tag}>`,
+        );
+      }
+    }
+  });
 });
 
 // ─── Pass 1: Attribute Sanitization ──────────────────────────────────────────────
