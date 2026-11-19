@@ -21,7 +21,6 @@ const _CODE_MAP = new Map([
   ['FETCH_FAILED', { type: 'transport', retryable: true }],
   ['SSL_ERROR', { type: 'transport', retryable: true }],
   ['RATE_LIMITED', { type: 'rate-limit', retryable: true }],
-  ['BLOCKED_403', { type: 'waf-block', retryable: false }],
   ['NOT_FOUND', { type: 'not-found', retryable: false }],
   ['UPSTREAM_ERROR', { type: 'server-error', retryable: true }],
   ['WAF_BLOCKED', { type: 'waf-block', retryable: false }],

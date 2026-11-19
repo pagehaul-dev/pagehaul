@@ -58,6 +58,7 @@ export const ERROR_CODES = {
   PROXY_AUTH_FAILED: 'PROXY_AUTH_FAILED',
   PROXY_CONNECTION_FAILED: 'PROXY_CONNECTION_FAILED',
   PROXY_TIMEOUT: 'PROXY_TIMEOUT',
+  RATE_LIMITED: 'RATE_LIMITED',
   REDIRECT_LIMIT_EXCEEDED: 'REDIRECT_LIMIT_EXCEEDED',
   SSRF_BLOCKED: 'SSRF_BLOCKED',
   TIMEOUT_ERROR: 'TIMEOUT_ERROR',
@@ -115,6 +116,7 @@ export const INVALID_CONFIG = ERROR_CODES.INVALID_CONFIG;
 export const PROXY_UNKNOWN_STRATEGY = ERROR_CODES.PROXY_UNKNOWN_STRATEGY;
 export const INVALID_PROXY_URL = ERROR_CODES.INVALID_PROXY_URL;
 export const WAF_BLOCKED = ERROR_CODES.WAF_BLOCKED;
+export const RATE_LIMITED = ERROR_CODES.RATE_LIMITED;
 export const BULK_LIMIT = ERROR_CODES.BULK_LIMIT;
 export const CRAWL_MAX_PAGES = ERROR_CODES.CRAWL_MAX_PAGES;
 export const CRAWL_TIER_EXCEEDED = ERROR_CODES.CRAWL_TIER_EXCEEDED;
@@ -217,6 +219,7 @@ export const DEFAULT_SUGGESTIONS = {
   FETCH_FAILED: 'Check network connectivity and URL',
   UPSTREAM_ERROR: 'The server returned an error — retry later',
   WAF_BLOCKED: 'Use a different tier or proxy',
+  RATE_LIMITED: 'Target rate-limited — retry later or reduce request rate',
   MEMORY_LIMIT: 'Reduce page complexity or crawl size',
   EXTRACTION_FAILED: 'Check the --extract spec format and selectors',
   PATH_TRAVERSAL: 'Use a path within the current, home, or temp directory',

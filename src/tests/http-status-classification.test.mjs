@@ -58,7 +58,7 @@ describe('family: non-2xx status → honest error code + suggestion (F7)', () =>
     },
     {
       status: 429,
-      code: 'FETCH_FAILED',
+      code: 'RATE_LIMITED',
       msgRe: /HTTP 429: rate-limited by target/,
       suggestion: 'target rate-limited — retry later or reduce request rate',
     },
