@@ -128,7 +128,10 @@ describe('T8 — shipped docs are generated, not forked', () => {
     // why this is not covered by parity: byte-parity copies whatever root says. When
     // root said "4" and mcp.mjs registered 6, parity was GREEN and the docs were wrong.
     // The only honest check reads the code that registers the tools.
-    const mcpSrc = readFileSync(path.join(SRC, 'lib', 'mcp.mjs'), 'utf8');
+    // crawl handler now lives in mcp-tools.mjs; tool count assertion reads the
+    // file that actually registers the tools (byte-parity alone can't catch a
+    // wrong count — it copies whatever root says)
+    const mcpSrc = readFileSync(path.join(SRC, 'lib', 'mcp-tools.mjs'), 'utf8');
     const toolCount = (mcpSrc.match(/^\s+name: '/gm) ?? []).length;
 
     const skill = readFileSync(path.join(ROOT, 'SKILL.md'), 'utf8');
