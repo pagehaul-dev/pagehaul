@@ -216,7 +216,11 @@ phase_firecrawl() {
     for i in $(seq 1 "$N"); do
       out="$RAW_DIR/firecrawl-${name}-run${i}.json"
       log "run firecrawl page=$name #$i/$N"
-      if run curl -s -w '\n%{time_total}\n' -X POST "$FIRECRAWL_ENDPOINT" \
+      # run() would echo the raw curl line — including the Bearer token — to
+      # stderr/audit.log. Log a sanitized command line and invoke curl directly
+      # so the secret never touches the audit log.
+      log "> curl -s -w '\\n%{time_total}\\n' -X POST $FIRECRAWL_ENDPOINT -H 'Authorization: Bearer [REDACTED]' -H 'Content-Type: application/json' -d '{\"url\":...}'"
+      if curl -s -w '\n%{time_total}\n' -X POST "$FIRECRAWL_ENDPOINT" \
         -H "Authorization: Bearer $FIRECRAWL_API_KEY" \
         -H "Content-Type: application/json" \
         -d "{\"url\":\"$page\",\"formats\":[\"markdown\"]}" > "$out" 2> "${out%.json}.err"; then
