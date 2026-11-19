@@ -13,6 +13,7 @@ import {
   NOT_FOUND,
   UPSTREAM_ERROR,
   DNS_LOOKUP_FAILED,
+  RATE_LIMITED,
 } from './errors.mjs';
 import { MAX_HOPS } from './constants.mjs';
 
@@ -75,10 +76,11 @@ export async function followRedirects(startUrl, fetchFn) {
         });
       }
       if (response.status === 429) {
-        // why: capture the raw header so the rate limiter can honor it instead of blind-doubling
+        // why: capture the raw header so the rate limiter can honor it instead of blind-doubling;
+        // RATE_LIMITED classifies as 'rate-limit' so tier-decision jumps to the browser tier.
         _meta.retryAfter = response.headers.get('retry-after') || undefined;
         throw new PagehaulError(
-          FETCH_FAILED,
+          RATE_LIMITED,
           `HTTP 429: rate-limited by target (${redactUrl(currentUrl)})`,
           {
             meta: _meta,

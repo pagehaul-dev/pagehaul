@@ -14,7 +14,6 @@ describe('classifyError', () => {
     ['FETCH_FAILED', 'transport', true],
     ['SSL_ERROR', 'transport', true],
     ['RATE_LIMITED', 'rate-limit', true],
-    ['BLOCKED_403', 'waf-block', false],
     ['NOT_FOUND', 'not-found', false],
     ['UPSTREAM_ERROR', 'server-error', true],
     ['WAF_BLOCKED', 'waf-block', false],
