@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // SPDX-License-Identifier: MIT
 /**
  * pagehaul — 4-Tier Intelligent Scraper for AI Agents
