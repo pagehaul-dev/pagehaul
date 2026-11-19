@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // SPDX-License-Identifier: MIT
 /**
  * pagehaul MCP server — Model Context Protocol tools over stdio.
