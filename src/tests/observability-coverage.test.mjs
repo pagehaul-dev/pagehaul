@@ -18,7 +18,7 @@ const SRC_ROOT = dirname(__dirname); // src/
 const OBS_PATH = join(SRC_ROOT, 'lib/observability.mjs');
 const SCRAPE_PATH = join(SRC_ROOT, 'scrape.mjs');
 const SERVE_PATH = join(SRC_ROOT, 'serve.mjs');
-const MCP_PATH = join(SRC_ROOT, 'lib/mcp.mjs');
+const MCP_PATH = join(SRC_ROOT, 'lib/mcp-protocol.mjs');
 
 async function readSource(path) {
   return readFile(path, 'utf8');
@@ -128,14 +128,14 @@ describe('entry points wired to observability', () => {
     }
   });
 
-  it('lib/mcp.mjs (MCP) imports observability symbols', async () => {
+  it('lib/mcp-protocol.mjs (MCP) imports observability symbols', async () => {
     const src = await readSource(MCP_PATH);
     assert.ok(
       src.includes("from './observability.mjs'"),
-      'lib/mcp.mjs must import from ./observability.mjs',
+      'lib/mcp-protocol.mjs must import from ./observability.mjs',
     );
     for (const sym of ['TraceContext', 'createTelemetryLogger']) {
-      assert.ok(src.includes(sym), `lib/mcp.mjs must reference ${sym}`);
+      assert.ok(src.includes(sym), `lib/mcp-protocol.mjs must reference ${sym}`);
     }
   });
 });
