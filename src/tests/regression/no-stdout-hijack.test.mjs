@@ -35,7 +35,7 @@ import { dirname, join, relative } from 'node:path';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TESTS = join(HERE, '..');
 const SRC = join(TESTS, '..');
-const HANDLERS = join(SRC, 'lib', 'cli-handlers.mjs');
+const HANDLERS = join(SRC, 'lib', 'cli-server.mjs');
 
 // Matches an ASSIGNMENT to the global, not a read of it. `\s*=[^=]` excludes
 // `==` and `=>`. A pure read (`const orig = process.stdout.write`) is not a
