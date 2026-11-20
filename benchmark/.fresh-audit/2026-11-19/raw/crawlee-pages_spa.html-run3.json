@@ -1,0 +1,6 @@
+[32mINFO[39m [33m CheerioCrawler:[39m Starting the crawler.
+[32mINFO[39m [33m CheerioCrawler:[39m Crawler reached the maxRequestsPerCrawl limit of 1 requests and will shut down soon. Requests that are in progress will be allowed to finish.
+[32mINFO[39m [33m CheerioCrawler:[39m Earlier, the crawler reached the maxRequestsPerCrawl limit of 1 requests and all requests that were in progress at that time have now finished. In total, the crawler processed 1 requests and will shut down.
+[32mINFO[39m [33m CheerioCrawler:[39m Final request statistics:[90m {"requestsFinished":1,"requestsFailed":0,"retryHistogram":[1],"requestAvgFailedDurationMillis":null,"requestAvgFinishedDurationMillis":251,"requestsFinishedPerMinute":140,"requestsFailedPerMinute":0,"requestTotalDurationMillis":251,"requestsTotal":1,"crawlerRuntimeMillis":428}[39m
+[32mINFO[39m [33m CheerioCrawler:[39m Finished! Total 1 requests: 1 succeeded, 0 failed.[90m {"terminal":true}[39m
+{"url":"http://127.0.0.1:17717/pages/spa.html","crawlee_version":"3.18.2","ok":true,"wall_ms":436,"body_len":1763,"text_len":1529,"error":null}

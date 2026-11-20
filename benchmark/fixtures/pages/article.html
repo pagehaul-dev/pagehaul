@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Article fixture — pagehaul clean-room audit</title></head>
+<body>
+<header>
+<nav><a href="/">Home</a> <a href="/pages/static.html">Static</a> <a href="/pages/spa.html">SPA</a> <a href="/docs/">Docs</a></nav>
+<h1>Article fixture: local-first scraping and why benchmarks matter</h1>
+</header>
+<main>
+<article>
+<p>A scraper that ships numbers it cannot defend is worse than no scraper at all: the
+numbers get quoted in READMEs, slide decks, and procurement spreadsheets, and nobody
+remembers the caveat that came with them. That is exactly what this audit fixture set
+exists to replace.</p>
+<p>The article fixture is deliberately mid-weight: a real article has navigation,
+sidebars, related-links, and a footer, so an extraction pipeline must prune chrome
+before measuring what a reader actually sees. This fixture models that shape with
+self-authored content.</p>
+<p>Three behaviors are worth watching on a page like this. First, content pruning:
+nav, aside, and footer should not dominate the extracted text. Second, link density:
+a sidebar full of links inflates raw HTML without adding signal. Third, format
+sensitivity: the same page in markdown, citation, and JSON should differ only by
+envelope overhead, not by dropped paragraphs.</p>
+<p>What follows is filler with a structure, not a message. Token economy tooling is
+evaluated on pages like this one because they sit between the trivial (a heading and
+one sentence) and the hostile (a 2 MB SPA with shadow DOM and cookie banners). Most
+of the web looks closer to this fixture than to either extreme.</p>
+<p>If you are reading this because the numbers in a report mention "article fixture",
+the raw HTML, the extracted markdown, and the per-run RSS samples are all in
+benchmark/.fresh-audit/2026-11-19/raw/. The claim is reproducible: serve this fixture
+on 127.0.0.1:17717 and run pagehaul against it five times; the median should match
+within the instrument's ~20% resolution.</p>
+<aside>
+<h3>Related reading</h3>
+<ul>
+<li><a href="/pages/spa.html">SPA fixture</a> &mdash; client-rendered content</li>
+<li><a href="/docs/">Docs fixture</a> &mdash; crawl root with internal links</li>
+<li><a href="/pages/static.html">Static fixture</a> &mdash; minimal baseline</li>
+</ul>
+</aside>
+<footer>pagehaul clean-room audit fixture &middot; article.html &middot; 2026-11-19</footer>
+</article>
+</main>
+</body>
+</html>

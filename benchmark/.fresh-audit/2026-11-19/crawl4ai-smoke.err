@@ -1,0 +1,4 @@
+[INIT].... → Crawl4AI 0.9.6 
+[FETCH]... ↓ http://127.0.0.1:17717/pages/static.html                                                             | ✓ | ⏱: 1.23s 
+[SCRAPE].. ◆ http://127.0.0.1:17717/pages/static.html                                                             | ✓ | ⏱: 0.01s 
+[COMPLETE] ● http://127.0.0.1:17717/pages/static.html                                                             | ✓ | ⏱: 1.25s 

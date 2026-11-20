@@ -1,0 +1,10 @@
+[SECURITY WARNING] SSRF validation is DISABLED via PAGEHAUL_SSRF_BYPASS. This is insecure and should never be used in production.
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/pages/static.html
+[ultralight] fetching http://127.0.0.1:17717/pages/static.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[ultralight] done in 0.2s, 785 chars
+{"timestamp":"2026-11-20T12:16:39.713Z","severityNumber":9,"severityText":"INFO","traceId":"6bdd3e678cd8d8a60ee75fd59661b1c3","spanId":"1662038c9b0f38a4","body":"scrape complete","attributes":{"traceId":"ee65160f32271e6fa7877f80735a4a24","spanId":"5aa9b95059a9decb","tier":"ultralight","format":"markdown","latencyMs":1074},"resource":{"service.name":"pagehaul","service.version":"1.0.0"}}
