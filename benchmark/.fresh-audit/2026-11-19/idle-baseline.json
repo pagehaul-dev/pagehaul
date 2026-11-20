@@ -1,0 +1,15 @@
+{
+  "date": "2026-11-19",
+  "phase": "1",
+  "mem_total_mb": 4920,
+  "mem_available_mb": 3047,
+  "swap_total_mb": 4096,
+  "swap_used_mb": 0,
+  "loadavg": "0.14 0.55 0.41",
+  "memory_pressure": { "avg10": "0.00", "avg60": "0.00", "avg300": "0.01", "full_total": 549487 },
+  "reclaim": "pkill -f chrome-devtools-mcp (x2 + watchdogs) and playwright-mcp (x2) — allowed names only; claude/MainThread/fcc-server/tsserver left running (prohibited / session infra)",
+  "processes": { "chromium_chrome_headless": "none", "codegraph": "none", "mcp": "none" },
+  "gate_result": "ATTACHED MODE PASSED — available 3047 MB ≥ 1800 · swap 0 ≤ 600 · loadavg 0.14 < 0.8 · no browser/mcp/codegraph · memory pressure full=0",
+  "gate_detached": "NOT REACHABLE in-guest — detached requires ≥3800 MB available while agent session (claude x2 + vscode-server + fcc-server ~1.3 GB resident) runs in the same guest; killing those is prohibited. 3 GB available + 0 swap + load 0.14 = no memory pressure, measurements defensible.",
+  "baseline_for_teardown": "every teardown returns here; re-run this check before each stage (Phases 3-5)"
+}

@@ -1,0 +1,15 @@
+{
+  "date": "2026-11-19",
+  "phase": "-1",
+  "host": "WSL2 guest on Windows 8 GB host; .wslconfig applied: processors=6, memory=5GB, swap=4GB, swapFile=%LOCALAPPDATA%\\Temp\\swap.vhdx, hostAddressLoopback=true",
+  "guest_ram_mb": 4920,
+  "swap_total_mb": 4096,
+  "swap_used_mb": 0,
+  "logical_vcpus": 6,
+  "physical_cores": 3,
+  "cpu_model": "AMD Ryzen 5 3500U",
+  "node_version": "v25.0.0",
+  "loadavg_at_record": "0.85 0.92 0.44",
+  "verification": "Verified from inside the guest only (free -m total ≈ 4920 MB, nproc 6, lscpu 1 socket × 3 cores × 2 threads). Windows-side wsl --shutdown / %NUMBER_OF_PROCESSORS% re-check not possible from the guest.",
+  "gate": "RAM ≈ 5 GB OK; loadavg 0.85 not yet near 0 — Phase 1 reclaim + idle gate will re-check before measuring"
+}

@@ -1,0 +1,157 @@
+[2026-11-19T09:19:30+00:00] > node /home/light/projects/pagehaul/benchmark/tree-rss.mjs -- node /home/light/projects/pagehaul/src/scrape.mjs crawl http://127.0.0.1:17717/docs/ --tier=ultralight --format=markdown
+[SECURITY WARNING] SSRF validation is DISABLED via PAGEHAUL_SSRF_BYPASS. This is insecure and should never be used in production.
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[crawl] maxDepth=2, maxPages=50, seed=http://127.0.0.1:17717/docs/
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[crawl] starting: http://127.0.0.1:17717/docs/ (depth=2, maxPages=50)
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/docs/
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/docs/
+[robots] ai.txt fetch failed for http://127.0.0.1:17717/docs/
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[auto] ultralight OK — 646 chars (visible: 290), score 73, 33ms
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/docs/guide.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/docs/guide.html
+[robots] ai.txt fetch failed for http://127.0.0.1:17717/docs/guide.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[auto] ultralight OK — 642 chars (visible: 324), score 73, 3ms
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/docs/api.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/docs/api.html
+[robots] ai.txt fetch failed for http://127.0.0.1:17717/docs/api.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[auto] ultralight OK — 524 chars (visible: 204), score 65, 3ms
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/
+[robots] ai.txt fetch failed for http://127.0.0.1:17717/
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[auto] ultralight failed (HTTP 404: Not Found), 2ms
+[crawl] fetch failed: http://127.0.0.1:17717/ — reclaiming (retry 1/2)
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/
+[robots] ai.txt fetch failed for http://127.0.0.1:17717/
+[auto] strategy delay 500ms — working tier ultralight (3 wins)
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[auto] ultralight failed (HTTP 404: Not Found), 2ms
+[crawl] fetch failed: http://127.0.0.1:17717/ — reclaiming (retry 2/2)
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/
+[robots] ai.txt fetch failed for http://127.0.0.1:17717/
+[auto] strategy delay 1000ms — working tier ultralight (3 wins)
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[auto] ultralight failed (HTTP 404: Not Found), 3ms
+[crawl] fetch failed: http://127.0.0.1:17717/ — All tiers failed for http://127.0.0.1:17717/ (retries exhausted)
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/pages/spa.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/pages/article.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/pages/static.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/pages/article.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/pages/static.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/pages/spa.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/pages/static.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/pages/static.html
+[robots] ai.txt fetch failed for http://127.0.0.1:17717/pages/static.html
+[auto] strategy delay 2000ms — working tier ultralight (3 wins)
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[auto] ultralight OK — 785 chars (visible: 484), score 80, 3ms
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/pages/spa.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/pages/spa.html
+[robots] ai.txt fetch failed for http://127.0.0.1:17717/pages/spa.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[auto] ultralight OK — 1755 chars (visible: 228), score 100, 3ms
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/pages/article.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[robots] fetch failed for http://127.0.0.1:17717/pages/article.html
+[robots] ai.txt fetch failed for http://127.0.0.1:17717/pages/article.html
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+⚠️  SSRF validation bypassed (no NODE_ENV) — this is a security risk
+[auto] ultralight OK — 2433 chars (visible: 1951), score 98, 4ms
+[crawl] done: 6 pages fetched, 7 URLs visited

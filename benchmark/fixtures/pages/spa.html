@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>SPA fixture — pagehaul clean-room audit</title></head>
+<body>
+<header><h1>SPA fixture (application shell)</h1><p>Shell only &mdash; content renders client-side below.</p></header>
+<main>
+<div id="root">Loading application&hellip;</div>
+</main>
+<noscript><p>This fixture renders its content client-side. Enable JavaScript to see it.</p></noscript>
+<script>
+/*
+ * Application bundle simulation (self-authored). Renders the fixture content into
+ * #root after mount, then handles minimal hash-based routing. Real SPAs ship far
+ * more code; this fixture only needs enough to prove a browser tier executes it.
+ */
+(function () {
+  var routes = {
+    "/": {
+      title: "SPA fixture &mdash; home",
+      body: "<p>Client-rendered content: this paragraph did not exist in the HTML the server sent. It was produced by JavaScript running in the browser, which is exactly why a browser tier exists.</p><p>The extraction pipeline must wait for document readiness (and, for heavy SPAs, network idle) before reading the DOM, otherwise the page appears blank.</p>"
+    },
+    "/about": {
+      title: "SPA fixture &mdash; about",
+      body: "<p>Second route of the same single-page application. Navigating here does not reload the document; the router swaps the body in place.</p>"
+    }
+  };
+  var root = document.getElementById("root");
+  function render(path) {
+    var route = routes[path] || routes["/"];
+    document.title = route.title;
+    root.innerHTML = "<h1>" + route.title + "</h1>" + route.body;
+  }
+  render(window.location.hash.slice(1) || "/");
+  window.addEventListener("hashchange", function () { render(window.location.hash.slice(1) || "/"); });
+})();
+</script>
+</body>
+</html>

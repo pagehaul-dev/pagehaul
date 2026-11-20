@@ -48,9 +48,33 @@ function parseName(f) {
       run: Number(m[3]),
     };
   }
-  const m = f.match(/^(crawl4ai|firecrawl)-(.+)-run(\d+)\.json$/);
+  const m = f.match(
+    /^(crawl4ai|firecrawl|scrapy|crawlee)-(.+)-run(\d+)\.json$/,
+  );
   if (!m) return null;
   return { tool: m[1], tier: "n/a", page: shortPage(m[2]), run: Number(m[3]) };
+}
+
+/** Parse the last JSON object on stdout. Some drivers (Crawlee) emit log
+ * lines before the measurement record; the JSON record is the final line.
+ */
+function parseLastJsonLine(text) {
+  try {
+    return JSON.parse(text);
+  } catch {
+    /* pretty-printed or log-polluted files fall through to line scan */
+  }
+  let record;
+  for (const line of text.split("\n")) {
+    const trimmed = line.trim();
+    if (!trimmed) continue;
+    try {
+      record = JSON.parse(trimmed);
+    } catch {
+      /* not a JSON line — keep scanning */
+    }
+  }
+  return record;
 }
 
 /** Load one raw file. firecrawl files hold JSON body + "\n%{time_total}\n" from curl -w. */
@@ -59,7 +83,7 @@ function loadRecord(path, p) {
   try {
     if (p.tool === "firecrawl") {
       const [jsonLine, timeLine] = text.split("\n");
-      const record = JSON.parse(jsonLine);
+      const record = parseLastJsonLine(jsonLine) ?? {};
       const md =
         record && record.data && typeof record.data.markdown === "string"
           ? record.data.markdown
@@ -68,7 +92,7 @@ function loadRecord(path, p) {
       record.wall_ms = timeLine ? parseFloat(timeLine) * 1000 : null;
       return record;
     }
-    return JSON.parse(text);
+    return parseLastJsonLine(text) ?? { _unparseable: true };
   } catch {
     return { _unparseable: true };
   }
@@ -294,7 +318,7 @@ lines.push(
   '- **pagehaul does not claim a win where nothing was measured:** cells marked "not measured" are gaps, not zeros.',
 );
 lines.push(
-  '- **Not measured on this box:** Crawl4AI (no `bench-venvs/crawl4ai` venv; installing it is a MED-tier supply-chain decision requiring pinned version + independent SHA verification — not executed unattended) and Firecrawl (`FIRECRAWL_API_KEY` unset → "not measurable on this box").',
+  '- **Not measured on this box:** Firecrawl (`FIRECRAWL_API_KEY` unset → "not measurable on this box"). Crawl4AI, Scrapy, and Crawlee were each installed into throwaway venvs/dirs (never `src/package.json`, per the pure-npm rule) and measured N=5 per page; their cells carry N, min, and max.',
 );
 lines.push(
   "- **Scope caveat:** fixtures are small, same-origin, localhost pages. Numbers defend comparisons on *this fixture set only* — not the live web, JS-heavy targets, proxies, or WAFs. Single-tenant guest, no concurrent users.",
@@ -307,23 +331,16 @@ lines.push("");
 // ---------- gaps ----------
 lines.push("## GAPs (fill before publishing any comparative claim)");
 lines.push(
-  "1. Crawl4AI cells — install crawl4ai into `bench-venvs/crawl4ai` (MED confirmation + independent hash verification), then re-run `bash benchmark/run-audit.sh`.",
+  "1. Firecrawl cells — set `FIRECRAWL_API_KEY`, re-run the audit (user-confirmed skip: no API key).",
 );
 lines.push(
-  "2. Scrapy cells — install scrapy into a throwaway venv (MED confirmation + independent hash verification), then re-run `bash benchmark/run-audit.sh` with scrapy raw JSON present in `raw/`.",
+  "2. Crawl4AI / Scrapy / Crawlee crawl throughput — not measured on this box (only single-page speed was measured; crawl throughput requires a docs-tree crawl driver per competitor).",
 );
 lines.push(
-  "3. Crawlee cells — `npm install --save-dev crawlee` in a throwaway directory (NOT `src/package.json`), then re-run the audit with crawlee raw JSON present in `raw/`.",
+  '3. README headline "70–120 MB idle RAM" was not re-verified in this run; per-scrape peaks are reported above. Replace the headline only after an idle-RAM measurement (pagehaul at rest, N=5, median).',
 );
 lines.push(
-  "4. Firecrawl cells — set `FIRECRAWL_API_KEY`, re-run the audit (user-confirmed skip: no API key).",
-);
-lines.push("5. Crawl4AI / Scrapy / Crawlee crawl throughput — not measured.");
-lines.push(
-  '4. README headline "70–120 MB idle RAM" was not re-verified in this run; per-scrape peaks are reported above. Replace the headline only after an idle-RAM measurement (pagehaul at rest, N=5, median).',
-);
-lines.push(
-  "5. Detached-mode memory gate (≥3800 MB available) could not be reached in-guest; attached-mode numbers stand with that limitation noted.",
+  "4. Detached-mode memory gate (≥3800 MB available) could not be reached in-guest; attached-mode numbers stand with that limitation noted.",
 );
 lines.push("");
 

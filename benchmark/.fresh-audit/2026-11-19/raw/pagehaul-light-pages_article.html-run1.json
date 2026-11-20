@@ -1,0 +1,13 @@
+{
+  "command": "node /home/light/projects/pagehaul/src/scrape.mjs scrape http://127.0.0.1:17717/pages/article.html --tier=light --format=markdown",
+  "parent_peak_kb": 100512,
+  "tree_peak_kb": 100520,
+  "samples": 6,
+  "wall_ms": 590,
+  "ru_maxrss_kb": 0,
+  "exit_code": 0,
+  "success": true,
+  "error": null,
+  "output_chars": 1645,
+  "output_bytes": 1647
+}
