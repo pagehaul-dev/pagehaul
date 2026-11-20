@@ -1,0 +1,89 @@
+// SPDX-License-Identifier: MIT
+// ─── Readability Worker Thread ──────────────────────────────────────────────────
+// Readability blocks the event loop for up to 10s on large pages. Worker thread
+// enables true timeout enforcement — killing the thread, not just rejecting a promise.
+// _preCleanHtml stays in main thread (cheerio ~30MB, fast ~5ms). Worker handles only
+// the slow Readability parse + happy-dom DOM construction.
+//
+// Imports leaf modules only (ssrf.mjs). format-pipeline.mjs imports _dispatchWorkerImpl
+// from here as a live binding so _setWorkerDispatchForTest stubs take effect.
+//   tier-decision/format(barrel) ← format-workers ← ssrf
+//   format-pipeline ← format-workers
+
+import { Worker } from 'node:worker_threads';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+const __dirname = dirname(fileURLToPath(import.meta.url));
+
+import { redactUrlsInText } from './ssrf.mjs';
+
+let _worker = null;
+const _pending = new Map(); // id → { resolve, reject, timer }
+let _nextId = 0;
+
+function _getWorker() {
+  if (_worker && _worker.threadId > 0) return _worker;
+  _worker = new Worker(join(__dirname, 'readability-worker.mjs'), {
+    // why not execArgv: `--max-old-space-size` is REJECTED in a worker's execArgv on
+    // Node >= 24 (ERR_WORKER_INVALID_EXEC_ARGV). The throw is SYNCHRONOUS, so it
+    // escaped _dispatchWorker's Promise entirely and landed in the bare catch in
+    // extractReadable — every page >= 50KB silently took the cheerio fallback, the
+    // 10s timeout below became unreachable, and the event loop blocked instead.
+    // resourceLimits is the supported equivalent and costs the same 128MB cap.
+    resourceLimits: { maxOldGenerationSizeMb: 128 },
+  });
+  _worker.unref(); // don't keep event loop alive after tests/CLI exit
+  _worker.on('message', ({ id, article, error }) => {
+    const p = _pending.get(id);
+    if (!p) return;
+    clearTimeout(p.timer);
+    _pending.delete(id);
+    // V1: postMessage() refs the Worker's MessagePort, which keeps the process
+    // alive even after the response is handled. Re-unref here so a scrape that
+    // used the Readability worker path can exit naturally (see worker-exit pin
+    // in src/tests/readability-worker.test.mjs).
+    _worker.unref();
+    if (error) {
+      const err = new Error(error.message);
+      if (error.code) err.code = error.code;
+      p.reject(err);
+    } else p.resolve(article);
+  });
+  _worker.on('error', (err) => {
+    console.error('[pagehaul] Readability worker crashed:', redactUrlsInText(err?.message || err));
+    _worker = null;
+  }); // auto-recreate on next call
+  _worker.on('exit', () => {
+    _worker = null;
+  });
+  return _worker;
+}
+
+function _dispatchWorker(html, url, timeoutMs = 10_000) {
+  const worker = _getWorker();
+  const id = _nextId++;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => {
+      _pending.delete(id);
+      // Kill the stuck worker — a new one will be lazily created on next call.
+      // unref so the terminated worker's port can't keep the process alive.
+      worker.terminate().catch(() => {});
+      worker.unref();
+      reject(new Error('Readability worker timeout'));
+    }, timeoutMs);
+    _pending.set(id, { resolve, reject, timer });
+    worker.postMessage({ html, url, id });
+  });
+}
+
+// Test seam — the fallback is ONLY reachable when the worker throws, so it cannot be
+// exercised through the public API. Mirrors the `_fetch = globalThis.fetch` seam in llm-client.mjs.
+// Exported as a live binding so format-pipeline.mjs sees _setWorkerDispatchForTest stubs.
+let _dispatchWorkerImpl = _dispatchWorker;
+// `?? _dispatchWorker` makes `_setWorkerDispatchForTest(undefined)` a restore, so a test's
+// `finally` cannot leave the module dispatching through a stale stub.
+export function _setWorkerDispatchForTest(fn) {
+  _dispatchWorkerImpl = fn ?? _dispatchWorker;
+}
+
+export { _getWorker, _dispatchWorker, _dispatchWorkerImpl };
