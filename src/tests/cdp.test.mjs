@@ -144,7 +144,7 @@ describe('CDP circuit breaker integration (Phase 0.3)', () => {
 // sat untested for exactly that reason.
 describe('CDP extract contract (cli-handlers --cdp-endpoint branch)', () => {
   const HANDLERS_SRC = readFileSync(
-    join(dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'cli-handlers.mjs'),
+    join(dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'cli-scrape.mjs'),
     'utf8',
   );
 
@@ -158,7 +158,7 @@ describe('CDP extract contract (cli-handlers --cdp-endpoint branch)', () => {
       /html = result\.content;/,
       'the CDP branch must read result.content — extractFromContext never returns .html',
     );
-    // No blanket doesNotMatch on `result.html`: cli-handlers.mjs:608 legitimately
+    // No blanket doesNotMatch on `result.html`: cli-scrape.mjs legitimately
     // reads it, because a CRAWL result object does carry `html`. Scope would have
     // to be the whole branch to be safe, and the positive assert above already goes
     // red the moment this line reads `.html`.
@@ -182,7 +182,7 @@ describe('CDP extract contract (cli-handlers --cdp-endpoint branch)', () => {
   });
 
   // FL-04: Pin test for "CDP always creates a fresh context"
-  // Module: src/lib/cli-handlers.mjs — runScrape CDP branch
+  // Module: src/lib/cli-scrape.mjs — runScrape CDP branch
   // Behaviour: must always call cdp.browser.newContext(), never reuse cdp.contexts()[0]
   // AND must call _setupSsrfRoute(context) BEFORE extractFromContext to arm the
   // SSRF interceptor on the fresh context before any navigation.
