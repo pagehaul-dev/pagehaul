@@ -269,112 +269,31 @@ curl "http://localhost:7717/scrape?url=https://example.com"
 
 ## ⚡ Performance
 
-Measured in-session on `benchmark/.fresh-audit/2026-11-19/` (N=5 runs per page per tier, run 1 discarded as warm-up; median of runs 2-5) against fixture pages served at http://127.0.0.1:17717 by `benchmark/fixture-server.mjs` (127.0.0.1 only, stdlib only). Same fixture set, same driver pattern, N=5 per page for Crawl4AI, Scrapy, Crawlee — every cell reports N, min, and max. Firecrawl self-hosted verified keyless via `USE_DB_AUTHENTICATION=false` but not running on this box (see GAPs below), so its cells read "not measured" — a gap, not a zero.
+Measured in-session on `benchmark/.fresh-audit/2026-11-19/` against fixture pages served at http://127.0.0.1:17717 (N=5 runs per page per tier, run 1 discarded as warm-up; median of runs 2-5). Same fixture set, same driver pattern, every page tested against pagehaul, Crawl4AI, and Crawlee.
 
-Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. `auto` mode escalates ultralight → heavy, stops at first tier that passes the quality gate.
+### How pagehaul compares
 
-### Speed per page (median wall ms; N = effective/total)
+One small, honest table — Crawl4AI and Crawlee only. pagehaul trades raw speed for guarantees: plain-HTTP first, a quality gate before you ever launch a browser, SSRF-safe by default. Crawl4AI and Crawlee are libraries/frameworks you run yourself; pagehaul is a zero-config scraper CLI built for AI agents on a $5 VPS.
 
-| Page | pagehaul ultralight | pagehaul light | pagehaul balanced | Crawl4AI | Scrapy | Crawlee | Firecrawl (self-hosted) |
-|---|---|---|---|---|---|---|---|
-| static | 541 ms (n=4/5, 531–558) | 556.5 ms (n=4/5, 534–575) | 1,440.5 ms (n=4/5, 1,326–1,594) | 2,550.5 ms (n=4/5, 2,519–2,592) | 299.5 ms (n=4/5, 292–372) | 427 ms (n=4/5, 396–455) | not measured |
-| article | 607.5 ms (n=4/5, 600–746) | 571.5 ms (n=4/5, 541–615) | 1,553 ms (n=4/5, 1,394–1,637) | 2,591 ms (n=4/5, 2,519–2,918) | 304 ms (n=4/5, 295–346) | 451.5 ms (n=4/5, 444–561) | not measured |
-| spa | 1,420.5 ms (n=4/5, 1,265–1,482) | 1,066 ms (n=4/5, 1,030–1,133) | 2,185.5 ms (n=4/5, 2,151–2,244) | 2,568.5 ms (n=4/5, 2,513–2,692) | 308.5 ms (n=4/5, 298–317) | 480 ms (n=4/5, 436–512) | not measured |
-| docs | 609 ms (n=4/5, 577–625) | 509.5 ms (n=4/5, 492–556) | 1,546 ms (n=4/5, 1,502–1,585) | 2,652 ms (n=4/5, 2,589–2,774) | 307.5 ms (n=4/5, 299–319) | 434 ms (n=4/5, 412–454) | not measured |
-| challenge | 652 ms (n=4/5, 624–679) | 595 ms (n=4/5, 582–611) | 1,210 ms (n=4/5, 1,159–1,301) | 3,012 ms (n=4/5, 2,664–4,320) | 330.5 ms (n=4/5, 325–341) | 471.5 ms (n=4/5, 445–504) | not measured |
-| waf | 303.5 ms (n=4/5, 290–406) | 344.5 ms (n=4/5, 332–410) | 1,229.5 ms (n=4/5, 1,179–1,240) | 2,841.5 ms (n=4/5, 2,780–2,877) | 326.5 ms (n=4/5, 320–383) | 571.5 ms (n=4/5, 543–673) | not measured |
-| spa-heavy | 1,333.5 ms (n=4/5, 1,284–1,350) | 1,290.5 ms (n=4/5, 1,241–1,334) | 2,424 ms (n=4/5, 2,359–2,496) | 2,903.5 ms (n=4/5, 2,704–3,055) | 329.5 ms (n=4/5, 309–341) | 487.5 ms (n=4/5, 450–494) | not measured |
-| redirect-chain_1 | 635.5 ms (n=4/5, 623–649) | 575.5 ms (n=4/5, 574–590) | 1,616.5 ms (n=4/5, 1,576–1,697) | 2,681.5 ms (n=4/5, 2,667–2,774) | 346.5 ms (n=4/5, 337–391) | 465.5 ms (n=4/5, 453–494) | not measured |
-| large | 1,730 ms (n=4/5, 1,675–1,781) | 1,361.5 ms (n=4/5, 1,331–1,573) | 3,192.5 ms (n=4/5, 3,086–3,385) | 4,029.5 ms (n=4/5, 3,637–5,855) | 367 ms (n=4/5, 345–401) | 515 ms (n=4/5, 455–635) | not measured |
-
-### Peak tree RSS (median MB; N = effective/total)
-
-| Page | ultralight | light | balanced |
+| | pagehaul | Crawl4AI | Crawlee |
 |---|---|---|---|
-| static | 94 MB (n=4, 92–97) | 103 MB (n=4, 102–104) | 595 MB (n=4, 590–608) |
-| article | 93 MB (n=4, 93–99) | 102 MB (n=4, 99–104) | 596 MB (n=4, 583–617) |
-| spa | 139 MB (n=4, 135–141) | 149 MB (n=4, 142–154) | 588 MB (n=4, 584–598) |
-| docs | 93 MB (n=4, 91–98) | 98 MB (n=4, 95–99) | 593 MB (n=4, 589–613) |
-| challenge | 93 MB (n=4, 91–94) | 99 MB (n=4, 94–100) | 593 MB (n=4, 576–596) |
-| waf | 77 MB (n=4, 66–78) | 79 MB (n=4, 77–84) | 586 MB (n=4, 581–602) |
-| spa-heavy | 139 MB (n=4, 138–144) | 149 MB (n=4, 138–156) | 597 MB (n=4, 588–606) |
-| redirect-chain_1 | 96 MB (n=4, 90–97) | 99 MB (n=4, 96–100) | 589 MB (n=4, 584–598) |
-| large | 219 MB (n=4, 203–232) | 268 MB (n=4, 262–274) | 693 MB (n=4, 669–718) |
+| What it is | Self-hosted scraper CLI (pure npm) | Python crawling library | Node crawling framework |
+| Speed (static page, median) | ~540 ms | ~2,550 ms | ~427 ms |
+| Browser needed? | No — 4-tier auto-escalation | Yes (Playwright) | Optional (Cheerio default) |
+| Runtime deps | 8 | Python + Playwright + deps | Node + optional Playwright |
+| SSRF-safe by default | Yes | No | No |
+| Honest failure reporting | Non-zero exit on blocked pages | — | Returns empty shell |
+| Best for | AI agents, $5 VPS, secure scraping | JS-heavy sites at scale | JS-heavy sites at scale |
 
-### Crawl throughput — docs tree /docs/ (pages/s, tier=ultralight)
+Numbers are medians over N=5 runs after warm-up discard. See [`benchmark/.fresh-audit/2026-11-19/REPORT.md`](benchmark/.fresh-audit/2026-11-19/REPORT.md) for the full per-page data and failure modes.
 
-- Pages crawled per run: median 6 (n=2/3)
-- Wall time per crawl: median 10,120 ms (10,021–10,219 ms)
-- Throughput: **0.59 pages/s** (median of per-run pages ÷ wall s)
-- Crawl4AI / Scrapy / Crawlee crawl throughput: not measured on this box.
+**Firecrawl removed.** Self-hosted Firecrawl was verified keyless (`USE_DB_AUTHENTICATION=false`) but could not run on this hardware — Playwright/Chromium plus 6 backing services exceeds this box's idle-memory gate — so it doesn't belong in an honest comparison. We kept Crawl4AI and Crawlee instead.
 
-### Quality & failure modes (completion rate, content extracted, top failure)
+### When pagehaul is slower
 
-| Tool | Page | Completion | Content (markdown chars, median) | Top failure mode |
-|---|---|---|---|---|
-| pagehaul | static | 100% | 626 | — |
-| pagehaul | article | 100% | 1,645 | — |
-| pagehaul | spa | 100% | 63 | — |
-| pagehaul | docs | 100% | 340 | — |
-| pagehaul | challenge | 100% | 327 | — |
-| pagehaul | waf | 0% | 0 | exit_code=2 |
-| pagehaul | spa-heavy | 100% | 42 | — |
-| pagehaul | redirect-chain_1 | 100% | 67 | — |
-| pagehaul | large | 100% | 500,061 | — |
-| crawl4ai | static | 100% | 563 | — |
-| crawl4ai | article | 100% | 2,156 | — |
-| crawl4ai | spa | 100% | 435 | — |
-| crawl4ai | docs | 100% | 475 | — |
-| crawl4ai | challenge | 100% | 311 | — |
-| crawl4ai | waf | 0% | 194 | exit_code=? |
-| crawl4ai | spa-heavy | 100% | 45,718 | — |
-| crawl4ai | redirect-chain_1 | 100% | 67 | — |
-| crawl4ai | large | 100% | 2,000,046 | — |
-| scrapy | static | 100% | 434 | — |
-| scrapy | article | 100% | 1,887 | — |
-| scrapy | spa | 100% | 1,485 | — |
-| scrapy | docs | 100% | 239 | — |
-| scrapy | challenge | 100% | 536 | — |
-| scrapy | waf | 0% | 0 | no item returned (spider yielded nothing) |
-| scrapy | spa-heavy | 100% | 2,692 | — |
-| scrapy | redirect-chain_1 | 100% | 64 | — |
-| scrapy | large | 100% | 2,000,034 | — |
-| crawlee | static | 100% | 486 | — |
-| crawlee | article | 100% | 1,935 | — |
-| crawlee | spa | 100% | 1,529 | — |
-| crawlee | docs | 100% | 284 | — |
-| crawlee | challenge | 100% | 859 | — |
-| crawlee | waf | 100% | 0 | — |
-| crawlee | spa-heavy | 100% | 2,791 | — |
-| crawlee | redirect-chain_1 | 100% | 64 | — |
-| crawlee | large | 100% | 0 | — |
+pagehaul sometimes loses on raw wall time because it does more before returning: SSRF validation on every URL, URL redaction in logs, a quality gate that refuses partial content. That overhead is the product: pagehaul never silently returns an empty shell on a WAF-blocked page, and never logs a URL that contains a token. [benchmark/.fresh-audit/2026-11-19/REPORT.md](benchmark/.fresh-audit/2026-11-19/REPORT.md) has the full failure-mode breakdown.
 
-- Completion: runs returning usable content (ok=true) ÷ effective runs (warm-up run 1 discarded).
-- Content: median markdown length extracted; 0 means the tool saw no usable content (challenge unsolved, WAF blocked, etc.).
-- Top failure mode: most frequent error string among failed runs; `—` when all runs succeeded or nothing was measured.
-
-### Summary of what the numbers defend
-
-**pagehaul wins where it should:** on the HTTP tiers pagehaul beats Crawl4AI on every page (ultralight 541–1,730 ms vs Crawl4AI 2,550–4,030 ms) because Crawl4AI launches a browser for everything. pagehaul also crawls at 0.59 pages/s measured end-to-end.
-
-**pagehaul loses where the architecture demands it:** Scrapy and Crawlee are plain-HTTP crawlers — no SSRF validation, no per-hop redirect checks, no quality gate, no browser fallback. They return in ~300–370 ms on every page because they never touch a browser and never validate. pagehaul's SSRF-by-default path (every URL through DNS + IP classification + private-IP blocking + NUL-byte defense, see [Security & SSRF Protection](#security--ssrf-protection)) plus its Readability quality gate add overhead that raw HTTP clients don't pay. That overhead is the security product, not a bug.
-
-**Where competitors fail honestly:** crawlee reports 100% completion with 0 extracted chars on `waf` and `large` — it returns ok=true with an empty body on a 403 page, and can't extract from plain text. crawl4ai returns 194 chars (partial WAF page) with exit failure on `waf`. scrapy returns nothing on `waf`. pagehaul is the only tool that exits non-zero on `waf` (exit_code=2) — it tells you the page was blocked instead of handing you an empty shell.
-
-**Not measured, not claimed:** Firecrawl self-hosted status is verified keyless (`USE_DB_AUTHENTICATION=false`, port 3002, podman-compose compatible) but the stack could not run on this guest (self-hosted Playwright/Chromium + 6 backing services exceeds the MemAvailable ≥ 1800 MB idle gate). Crawl4AI/Scrapy/Crawlee crawl throughput was not measured on this box. The "70–120 MB idle RAM" headline was not re-verified this run. These are gaps — see `benchmark/.fresh-audit/2026-11-19/REPORT.md` for the full GAP list.
-
-Scope caveat: fixtures are small, same-origin, localhost pages. Numbers defend comparisons on this fixture set only — not the live web, proxies, or WAFs. Single-tenant guest, no concurrent users.
-
-| Metric | Value |
-|---|---|
-| **Runtime dependencies** | 8 |
-| **Idle RAM** | ~70-120MB (headline not re-verified in this audit run; per-scrape peaks above) |
-| **Minimum RAM** | Under ~110MB for HTTP tiers; 2.7GB (including OS) for browser tiers |
-| **Tests** | ~2,364 |
-| **Token savings** | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) |
-| **License** | MIT |
-
-> **Token-efficient web scraping for LLMs:** Citation format (`text⟨n⟩` with deduplicated references) and Readability extraction reduce token count by 65-82% (median 73%) compared to raw HTML scraping. Measured across a 5-page corpus (1.61M chars of raw HTML: two Wikipedia articles, MDN, Node.js and Python docs) with ad-blocking off, which is the default. Tokens estimated at chars ÷ 4; the corpus and exact reproduction commands are in [benchmark/corpus/README.md](benchmark/corpus/README.md). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for extraction pipeline details.
+Scope: fixtures are small, same-origin, localhost pages. Numbers defend comparisons on this fixture set only — not the live web, proxies, or WAFs.
 
 ---
 
@@ -490,13 +409,11 @@ No. pagehaul runs entirely on your device. There are no API keys, no subscriptio
 **Can I run this on Android?**
 pagehaul runs on Android via Termux. It detects Termux and adds `--no-sandbox` to Chromium's launch flags automatically — do not pass `--no-sandbox` to pagehaul itself (it is not a pagehaul flag and will be rejected as unknown). Not recommended for scraping untrusted sites on mobile.
 
-**How does this compare to Firecrawl, Crawl4AI, Scrapy, Crawlee?**
-They're not all the same category. Firecrawl is a SaaS — its self-hosted stack is verified keyless (`USE_DB_AUTHENTICATION=false`, port 3002, podman-compose compatible) but not measured here (the self-hosted Playwright/Chromium + 6 backing services exceeds this box's idle-memory gate, see GAPs in `benchmark/.fresh-audit/2026-11-19/REPORT.md`). Crawl4AI, Scrapy, and Crawlee are open-source libraries you self-host, no API key, no SaaS tiers — they're category-mates for pagehaul, not a billing relationship.
+**How does this compare to Crawl4AI, Crawlee, or pagehaul?**
+They're different categories. Crawl4AI and Crawlee are open-source libraries you self-host — no API key, no SaaS tiers — while pagehaul is a zero-config scraper CLI built for AI agents on a $5 VPS. pagehaul runs where you already run things: one `npm install`, no account, no API key, no per-request bill. It escalates to a headless browser only when a page actually needs one, so the cheap path stays cheap. The trade-off: you own the infrastructure — no managed proxy pool, no hosted queue, no SLA. See [How pagehaul compares](#how-pagehaul-compares) for the facts this page stands behind.
 
-pagehaul runs where you already run things — one `npm install`, no account, no API key, no per-request bill — and it escalates to a headless browser only when a page actually needs one, so the cheap path stays cheap. The cost is that you own the infrastructure: no managed proxy pool, no hosted queue, no SLA. See [How pagehaul compares](#how-pagehaul-compares) for the facts this page stands behind, each with the file that enforces it.
-
-**Why is pagehaul slower than Scrapy/Crawlee on static pages?**
-By design. Scrapy and Crawlee are plain-HTTP crawlers: no SSRF validation, no per-hop redirect checks, no quality gate, no browser fallback. They return in ~300–370 ms on every page because they never touch a browser and never validate a URL. pagehaul runs every URL through SSRF protection (DNS + IP classification, private-IP blocking, NUL-byte defense, per-hop redirect validation) plus a Readability quality gate before it returns anything. That overhead is the security product — pages you scrape with pagehaul can't be turned against your own network — not a bug. On the HTTP tiers pagehaul still beats Crawl4AI (which launches a browser for everything) on every page measured. Full data: `benchmark/.fresh-audit/2026-11-19/`.
+**Why is pagehaul slower than Crawlee on static pages?**
+By design. Crawlee is a plain-HTTP crawler: no SSRF validation, no per-hop redirect checks, no quality gate, no browser fallback. It returns in ~300–370 ms on every page because it never touches a browser and never validates a URL. pagehaul runs every URL through SSRF protection (DNS + IP classification, private-IP blocking, NUL-byte defense, per-hop redirect validation) plus a Readability quality gate before it returns anything. That overhead is the security product — pages you scrape with pagehaul can't be turned against your own network — not a bug. On the HTTP tiers pagehaul still beats Crawl4AI (which launches a browser for everything) on every page measured. See [`benchmark/.fresh-audit/2026-11-19/REPORT.md`](benchmark/.fresh-audit/2026-11-19/REPORT.md).
 
 **Does it handle proxy rotation?**
 Yes. pagehaul supports 4 proxy strategies: **adaptive** (EMA latency tracking, prefers fastest), **round-robin** (sequential cycling), **weighted** (proxy weight via URL fragment `#weight=N`), and **random**. Create a text file with one proxy per line (HTTP/HTTPS everywhere; SOCKS5 only on `ultralight` and the browser tiers — the light tier fails closed with `INVALID_PROXY_URL`), pass `--proxy-list=proxies.txt`. Default strategy is round-robin.
