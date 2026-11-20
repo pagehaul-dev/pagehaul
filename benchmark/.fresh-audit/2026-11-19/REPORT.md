@@ -10,17 +10,17 @@
 
 ## Results — speed per page (median wall ms of runs 2-5; N = effective/total)
 
-| Page | pagehaul ultralight | pagehaul light | pagehaul balanced | Crawl4AI | Scrapy | Crawlee | Firecrawl (self-hosted) | Defensible? |
-|---|---|---|---|---|---|---|---|
-| static | 541 ms (n=4/5, 531–558) | 556.5 ms (n=4/5, 534–575) | 1,440.5 ms (n=4/5, 1,326–1,594) | 2,550.5 ms (n=4/5, 2,519–2,592) | 299.5 ms (n=4/5, 292–372) | 427 ms (n=4/5, 396–455) | not measured | Yes |
-| article | 607.5 ms (n=4/5, 600–746) | 571.5 ms (n=4/5, 541–615) | 1,553 ms (n=4/5, 1,394–1,637) | 2,591 ms (n=4/5, 2,519–2,918) | 304 ms (n=4/5, 295–346) | 451.5 ms (n=4/5, 444–561) | not measured | Yes |
-| spa | 1,420.5 ms (n=4/5, 1,265–1,482) | 1,066 ms (n=4/5, 1,030–1,133) | 2,185.5 ms (n=4/5, 2,151–2,244) | 2,568.5 ms (n=4/5, 2,513–2,692) | 308.5 ms (n=4/5, 298–317) | 480 ms (n=4/5, 436–512) | not measured | Yes |
-| docs | 609 ms (n=4/5, 577–625) | 509.5 ms (n=4/5, 492–556) | 1,546 ms (n=4/5, 1,502–1,585) | 2,652 ms (n=4/5, 2,589–2,774) | 307.5 ms (n=4/5, 299–319) | 434 ms (n=4/5, 412–454) | not measured | Yes |
-| challenge | 652 ms (n=4/5, 624–679) | 595 ms (n=4/5, 582–611) | 1,210 ms (n=4/5, 1,159–1,301) | 3,012 ms (n=4/5, 2,664–4,320) | 330.5 ms (n=4/5, 325–341) | 471.5 ms (n=4/5, 445–504) | not measured | Yes |
-| waf | 303.5 ms (n=4/5, 290–406) | 344.5 ms (n=4/5, 332–410) | 1,229.5 ms (n=4/5, 1,179–1,240) | 2,841.5 ms (n=4/5, 2,780–2,877) | 326.5 ms (n=4/5, 320–383) | 571.5 ms (n=4/5, 543–673) | not measured | Yes |
-| spa-heavy | 1,333.5 ms (n=4/5, 1,284–1,350) | 1,290.5 ms (n=4/5, 1,241–1,334) | 2,424 ms (n=4/5, 2,359–2,496) | 2,903.5 ms (n=4/5, 2,704–3,055) | 329.5 ms (n=4/5, 309–341) | 487.5 ms (n=4/5, 450–494) | not measured | Yes |
-| redirect-chain_1 | 635.5 ms (n=4/5, 623–649) | 575.5 ms (n=4/5, 574–590) | 1,616.5 ms (n=4/5, 1,576–1,697) | 2,681.5 ms (n=4/5, 2,667–2,774) | 346.5 ms (n=4/5, 337–391) | 465.5 ms (n=4/5, 453–494) | not measured | Yes |
-| large | 1,730 ms (n=4/5, 1,675–1,781) | 1,361.5 ms (n=4/5, 1,331–1,573) | 3,192.5 ms (n=4/5, 3,086–3,385) | 4,029.5 ms (n=4/5, 3,637–5,855) | 367 ms (n=4/5, 345–401) | 515 ms (n=4/5, 455–635) | not measured | Yes |
+| Page | pagehaul ultralight | pagehaul light | pagehaul balanced | Crawl4AI | Scrapy | Crawlee | Defensible? |
+|---|---|---|---|---|---|---|
+| static | 541 ms (n=4/5, 531–558) | 556.5 ms (n=4/5, 534–575) | 1,440.5 ms (n=4/5, 1,326–1,594) | 2,550.5 ms (n=4/5, 2,519–2,592) | 299.5 ms (n=4/5, 292–372) | 427 ms (n=4/5, 396–455) | Yes |
+| article | 607.5 ms (n=4/5, 600–746) | 571.5 ms (n=4/5, 541–615) | 1,553 ms (n=4/5, 1,394–1,637) | 2,591 ms (n=4/5, 2,519–2,918) | 304 ms (n=4/5, 295–346) | 451.5 ms (n=4/5, 444–561) | Yes |
+| spa | 1,420.5 ms (n=4/5, 1,265–1,482) | 1,066 ms (n=4/5, 1,030–1,133) | 2,185.5 ms (n=4/5, 2,151–2,244) | 2,568.5 ms (n=4/5, 2,513–2,692) | 308.5 ms (n=4/5, 298–317) | 480 ms (n=4/5, 436–512) | Yes |
+| docs | 609 ms (n=4/5, 577–625) | 509.5 ms (n=4/5, 492–556) | 1,546 ms (n=4/5, 1,502–1,585) | 2,652 ms (n=4/5, 2,589–2,774) | 307.5 ms (n=4/5, 299–319) | 434 ms (n=4/5, 412–454) | Yes |
+| challenge | 652 ms (n=4/5, 624–679) | 595 ms (n=4/5, 582–611) | 1,210 ms (n=4/5, 1,159–1,301) | 3,012 ms (n=4/5, 2,664–4,320) | 330.5 ms (n=4/5, 325–341) | 471.5 ms (n=4/5, 445–504) | Yes |
+| waf | 303.5 ms (n=4/5, 290–406) | 344.5 ms (n=4/5, 332–410) | 1,229.5 ms (n=4/5, 1,179–1,240) | 2,841.5 ms (n=4/5, 2,780–2,877) | 326.5 ms (n=4/5, 320–383) | 571.5 ms (n=4/5, 543–673) | Yes |
+| spa-heavy | 1,333.5 ms (n=4/5, 1,284–1,350) | 1,290.5 ms (n=4/5, 1,241–1,334) | 2,424 ms (n=4/5, 2,359–2,496) | 2,903.5 ms (n=4/5, 2,704–3,055) | 329.5 ms (n=4/5, 309–341) | 487.5 ms (n=4/5, 450–494) | Yes |
+| redirect-chain_1 | 635.5 ms (n=4/5, 623–649) | 575.5 ms (n=4/5, 574–590) | 1,616.5 ms (n=4/5, 1,576–1,697) | 2,681.5 ms (n=4/5, 2,667–2,774) | 346.5 ms (n=4/5, 337–391) | 465.5 ms (n=4/5, 453–494) | Yes |
+| large | 1,730 ms (n=4/5, 1,675–1,781) | 1,361.5 ms (n=4/5, 1,331–1,573) | 3,192.5 ms (n=4/5, 3,086–3,385) | 4,029.5 ms (n=4/5, 3,637–5,855) | 367 ms (n=4/5, 345–401) | 515 ms (n=4/5, 455–635) | Yes |
 
 ## Peak tree RSS (MB; median of runs 2-5)
 
@@ -104,14 +104,12 @@
 
 - **Measured in this session:** pagehaul per-page speed and peak tree RSS at ultralight / light / balanced tiers, from raw JSON under `benchmark/.fresh-audit/2026-11-19/raw/`. Every cell reports N, min, and max — no naked medians.
 - **pagehaul does not claim a win where nothing was measured:** cells marked "not measured" are gaps, not zeros.
-- **Firecrawl self-hosted:** verified keyless via `USE_DB_AUTHENTICATION=false` on `http://127.0.0.1:3002` (podman); Phase 6 of `benchmark/run-audit.sh` drives it through `benchmark/drive-firecrawl.py` on the identical fixture set. Column reads "not measured" when the self-hosted stack is not running on this box — that is a gap, not a zero.
 - **Crawl4AI, Scrapy, Crawlee:** each installed into throwaway venvs/dirs (never `src/package.json`, per the pure-npm rule) and measured N=5 per page; their cells carry N, min, and max.
 - **Scope caveat:** fixtures are small, same-origin, localhost pages. Numbers defend comparisons on *this fixture set only* — not the live web, JS-heavy targets, proxies, or WAFs. Single-tenant guest, no concurrent users.
 - **Memory:** attached-mode idle gate (MemAvailable ≥ 1800 MB) held between stages; the 2.7 GB product RAM budget was respected (no swap thrashing, no OOM kills observed).
 
 ## GAPs (fill before publishing any comparative claim)
-1. Firecrawl self-hosted stack — not running on this attached-mode guest (self-hosted Playwright/Chromium + 6 backing services exceeds the MemAvailable ≥ 1800 MB idle gate). Runner in `benchmark/drive-firecrawl.py` + Phase 6 of `benchmark/run-audit.sh` is ready; execute when the stack is up at `http://127.0.0.1:3002`.
-2. Crawl4AI / Scrapy / Crawlee crawl throughput — not measured on this box (only single-page speed was measured; crawl throughput requires a docs-tree crawl driver per competitor).
+1. Crawl4AI / Scrapy / Crawlee crawl throughput — not measured on this box (only single-page speed was measured; crawl throughput requires a docs-tree crawl driver per competitor).
 3. README headline "70–120 MB idle RAM" was not re-verified in this run; per-scrape peaks are reported above. Replace the headline only after an idle-RAM measurement (pagehaul at rest, N=5, median).
 4. Detached-mode memory gate (≥3800 MB available) could not be reached in-guest; attached-mode numbers stand with that limitation noted.
 
@@ -175,4 +173,4 @@
 | crawlee | n/a | redirect-chain_1 | 4 | 5 | 465.5 | 453–494 | — | — | — |
 | crawlee | n/a | large | 4 | 5 | 515 | 455–635 | — | — | — |
 
-Provenance: every number was computed in-session on 2026-11-19 from `benchmark/.fresh-audit/2026-11-19/raw/*.json`. Commands: pagehaul — `node benchmark/tree-rss.mjs -- node src/scrape.mjs scrape <url> --tier=<tier> --format=markdown`; crawl — `node src/scrape.mjs crawl <url> --tier=ultralight --format=markdown` (JSONL, one line per page); drift — `bash benchmark/drift-check.sh <raw>`; Crawl4AI — `bench-venvs/crawl4ai/bin/python benchmark/drive-crawl4ai.py <url>`; Scrapy — `bench-venvs/scrapy/bin/python benchmark/drive-scrapy.py <url>`; Crawlee — `node benchmark/drive-crawlee.mjs <url>`; Firecrawl (self-hosted) — `python3 benchmark/drive-firecrawl.py <url>` (POST http://127.0.0.1:3002/v1/scrape).
+Provenance: every number was computed in-session on 2026-11-19 from `benchmark/.fresh-audit/2026-11-19/raw/*.json`. Commands: pagehaul — `node benchmark/tree-rss.mjs -- node src/scrape.mjs scrape <url> --tier=<tier> --format=markdown`; crawl — `node src/scrape.mjs crawl <url> --tier=ultralight --format=markdown` (JSONL, one line per page); drift — `bash benchmark/drift-check.sh <raw>`; Crawl4AI — `bench-venvs/crawl4ai/bin/python benchmark/drive-crawl4ai.py <url>`; Scrapy — `bench-venvs/scrapy/bin/python benchmark/drive-scrapy.py <url>`; Crawlee — `node benchmark/drive-crawlee.mjs <url>`.

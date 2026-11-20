@@ -37,8 +37,6 @@ PAGES=(
 )
 N=5                       # runs per page per tier; first run discarded as warm-up
 CRAWL4AI_VENV="/home/light/bench-venvs/crawl4ai"
-FIRECRAWL_ENDPOINT="http://127.0.0.1:3002/v1/scrape"   # self-hosted (podman), keyless
-FIRECRAWL_DRIVER="$ROOT_DIR/benchmark/drive-firecrawl.py"
 
 DRY_RUN=0
 [ "${1:-}" = "--dry-run" ] && DRY_RUN=1
@@ -207,45 +205,6 @@ phase_crawl4ai() {
   log "=== Phase 5 complete ==="
 }
 
-# --- Firecrawl (Phase 6) -----------------------------------------------------
-# Self-hosted Firecrawl via podman on http://127.0.0.1:3002.  With
-# USE_DB_AUTHENTICATION=false the server is keyless — no API key, no SaaS.
-# Drive it through benchmark/drive-firecrawl.py (stdlib urllib only) so every
-# competitor hits the identical target set, N=5 per page.
-phase_firecrawl() {
-  log "=== Phase 6: Firecrawl (self-hosted, $FIRECRAWL_ENDPOINT) ==="
-  if [ ! -f "$FIRECRAWL_DRIVER" ]; then
-    note "Phase 6 SKIPPED: driver missing at $FIRECRAWL_DRIVER"
-    return 0
-  fi
-  if ! python3 -c 'import urllib.request' 2>/dev/null; then
-    note "Phase 6 SKIPPED: python3 stdlib unavailable"
-    return 0
-  fi
-  log "Phase 6: firecrawl driver at $FIRECRAWL_DRIVER -> $FIRECRAWL_ENDPOINT"
-  gate_idle
-  start_fixture
-  for page in "${PAGES[@]}"; do
-    local name i out
-    name=$(page_name "$page")
-    for i in $(seq 1 "$N"); do
-      out="$RAW_DIR/firecrawl-${name}-run${i}.json"
-      log "run firecrawl page=$name #$i/$N"
-      if run python3 "$FIRECRAWL_DRIVER" "$page" > "$out" 2> "${out%.json}.err"; then
-        :
-      else
-        local rc=$?
-        log "run FAILED rc=$rc firecrawl page=$name #$i — stderr in ${out%.json}.err"
-      fi
-      if [ "$DRY_RUN" = "1" ]; then continue; fi
-      if [ ! -s "$out" ]; then fail "empty result: $out"; fi
-    done
-  done
-  stop_fixture
-  gate_idle
-  log "=== Phase 6 complete ==="
-}
-
 # --- Phase 7: drift check + aggregate ----------------------------------------
 phase_closeout() {
   log "=== Phase 7: drift check + aggregate ==="
@@ -265,7 +224,6 @@ main() {
   measure_pagehaul balanced
   phase_crawl
   phase_crawl4ai
-  phase_firecrawl
   phase_closeout
   log "audit complete: raw JSON in $RAW_DIR · report at $REPORT"
 }

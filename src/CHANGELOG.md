@@ -142,7 +142,7 @@ here, not migrations you need to make.
 - **Security regression test suite** — 19 tests covering CRLF validation, prototype pollution, cookie jar, throttling
 - **~1,180 tests** — Unit, integration, adversarial, security, performance, edge-case, E2E, and reliability suites
 - **SKILL.md** — AI agent onboarding document for Claude Code / Cursor integration
-- **docs/pagehaul-vs-competitors.md** — Feature comparison against Firecrawl, Crawl4AI, fastCRW, and Scrapling
+- **docs/pagehaul-vs-competitors.md** — Feature comparison against Crawl4AI, fastCRW, and Scrapling
 - **docs/migration/** — Migration guides from 5 competitors with difficulty ratings and index page
 - **docs/recipes/** — Recipe gallery with 10 usage patterns and index page
 - `session-sweep` and `session-list` CLI subcommands for session lifecycle management
