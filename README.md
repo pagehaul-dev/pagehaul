@@ -269,18 +269,43 @@ curl "http://localhost:7717/scrape?url=https://example.com"
 
 ## ⚡ Performance
 
-Measured on a 2-core VPS (2GB RAM), median of 3 runs with mock server.
+Measured in-session on `benchmark/.fresh-audit/2026-11-19/` (N=5 runs per page per tier, run 1 discarded as warm-up; median of runs 2-5) against fixture pages served at http://127.0.0.1:17717. Direct competitors Crawl4AI, Scrapy, Crawlee measured on the same fixtures; Firecrawl not measured (no API key — cells marked "not measured").
 
 Browser tier RAM includes Node.js only — Chromium subprocess adds ~200-350MB. `auto` mode escalates ultralight → heavy, stops at first tier that passes the quality gate.
 
-| Metric                   | Value                                                                   |
-| ------------------------ | ----------------------------------------------------------------------- |
-| **Runtime dependencies** | 8                                                                       |
-| **Idle RAM**             | ~70-120MB                                                               |
-| **Minimum RAM**          | Under ~110MB for HTTP tiers; 2.7GB (including OS) for browser tiers     |
-| **Tests**                | ~2,364                                                                  |
-| **Token savings**        | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) |
-| **License**              | MIT                                                                     |
+### Speed per page (median wall ms; N = effective/total)
+
+| Page | pagehaul ultralight | pagehaul light | pagehaul balanced | Crawl4AI | Scrapy | Crawlee |
+|---|---|---|---|---|---|---|
+| static | 541 ms (n=4/5) | 556.5 ms (n=4/5) | 1,440.5 ms (n=4/5) | 2,550.5 ms (n=4/5) | 299.5 ms (n=4/5) | 427 ms (n=4/5) |
+| article | 607.5 ms (n=4/5) | 571.5 ms (n=4/5) | 1,553 ms (n=4/5) | 2,591 ms (n=4/5) | 304 ms (n=4/5) | 451.5 ms (n=4/5) |
+| spa | 1,420.5 ms (n=4/5) | 1,066 ms (n=4/5) | 2,185.5 ms (n=4/5) | 2,568.5 ms (n=4/5) | 308.5 ms (n=4/5) | 480 ms (n=4/5) |
+| docs | 609 ms (n=4/5) | 509.5 ms (n=4/5) | 1,546 ms (n=4/5) | 2,652 ms (n=4/5) | 307.5 ms (n=4/5) | 434 ms (n=4/5) |
+
+### Peak tree RSS (median MB; N = effective/total)
+
+| Page | ultralight | light | balanced |
+|---|---|---|---|
+| static | 94 MB (n=4) | 103 MB (n=4) | 595 MB (n=4) |
+| article | 93 MB (n=4) | 102 MB (n=4) | 596 MB (n=4) |
+| spa | 139 MB (n=4) | 149 MB (n=4) | 588 MB (n=4) |
+| docs | 93 MB (n=4) | 98 MB (n=4) | 593 MB (n=4) |
+
+### Crawl throughput — docs tree /docs/ (pages/s, tier=ultralight)
+
+- Pages crawled per run: median 6 (n=2/3)
+- Wall time per crawl: median 10,120 ms
+- Throughput: **0.59 pages/s** (median of per-run pages ÷ wall s)
+- Crawl4AI / Scrapy / Crawlee crawl throughput: not measured on this box.
+
+| Metric | Value |
+|---|---|
+| **Runtime dependencies** | 8 |
+| **Idle RAM** | ~70-120MB (headline not re-verified in this audit run; per-scrape peaks above) |
+| **Minimum RAM** | Under ~110MB for HTTP tiers; 2.7GB (including OS) for browser tiers |
+| **Tests** | ~2,364 |
+| **Token savings** | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) |
+| **License** | MIT |
 
 > **Token-efficient web scraping for LLMs:** Citation format (`text⟨n⟩` with deduplicated references) and Readability extraction reduce token count by 65-82% (median 73%) compared to raw HTML scraping. Measured across a 5-page corpus (1.61M chars of raw HTML: two Wikipedia articles, MDN, Node.js and Python docs) with ad-blocking off, which is the default. Tokens estimated at chars ÷ 4; the corpus and exact reproduction commands are in [benchmark/corpus/README.md](benchmark/corpus/README.md). See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for extraction pipeline details.
 
