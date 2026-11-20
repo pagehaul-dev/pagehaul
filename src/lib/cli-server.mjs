@@ -86,6 +86,16 @@ async function runSitemap(merged, write = process.stdout.write.bind(process.stdo
   if (urls.length === 0) {
     const discovered = await discoverSitemapUrl(sitemapUrl, opts);
     if (discovered && discovered !== sitemapUrl) {
+      // SEC: explicitly validate the discovered sitemap URL before fetching —
+      // robots.txt at sitemapUrl is attacker-controlled and could point to an
+      // internal host (SSRF). fetchSitemap validates too, but silently (returns
+      // []); make the block explicit with SSRF_BLOCKED.
+      if (!(await validateUrl(discovered))) {
+        throw new PagehaulError(
+          SSRF_BLOCKED,
+          `Discovered sitemap URL blocked by SSRF protection — ${redactUrl(discovered)}`,
+        );
+      }
       try {
         urls = await fetchSitemap(discovered, opts);
       } catch (err) {
