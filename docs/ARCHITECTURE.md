@@ -3,44 +3,25 @@
 ## 📐 Overview
 
 ```
-scrape.mjs (entry point — 447 lines)
-  Subcommand dispatch → Config → Browser Detection → Proxy List → SSRF Check → Rate Limiter → Cache Check
-                                    │
-                    ┌───────────────┴───────────────┐
-                    ▼                               ▼
-           scrape.mjs CLI                  serve.mjs HTTP server
-           (--batch or single URL)         (scrape serve / node serve.mjs)
-                    │                               │
-                    ▼                               ▼
-              lib/engine.mjs (shared tier engine)
-                        Tier Selector (auto/default)
-                                    │
-          ┌─────────────────────────┼─────────────────────────┐
-          ▼                         ▼                         ▼
-  lib/fetch.mjs              lib/fetch.mjs             lib/fetch.mjs
-  (ultralight: impit)  (light: fetch())  (balanced: Chromium+stealth/Firefox)
-                                                                (heavy: Chromium full)
-          │                         │                         │
-          │  UA rotation (lib/ua.mjs) on light + Chromium tiers
-          │                         │                         │
-          └─────────── SSRF validation after redirects ──────┘
-                                    │
-                                    ▼
-                          lib/quality.mjs
-                          Content Quality Assessment
-                          (score ≥ 40, no login wall, no CAPTCHA, real body)
-                                    │
-                                    ▼
-                           lib/format.mjs
-                           Readability → Turndown → Output
-                           + Link Footer + Token Budget
-                                    │
-                                    ▼
-                           lib/cache.mjs
-                           LRU cache (100 entries, 5min TTL)
-                                    │
-                                    ▼
-                              stdout / --out file
+scrape.mjs (CLI entry — subcommand dispatch, config, batch)
+                                                               serve.mjs (HTTP entry — /scrape, /crawl, /extract, /map)
+                                                                       src/lib/mcp.mjs (MCP JSON-RPC 2.0 over stdio)
+                    \                                                                             /
+                     \                                                                           /
+                      v                                                                         v
+                           scrapeUrl (src/lib/scrape.mjs)
+             • SSRF validateUrl / validateRedirectUrl on every link (fail-closed)
+             • robots.txt + ai.txt check (default on)
+             • autoEscalate → fetch.mjs (ultralight: impit; light: fetch)
+                                or browser.mjs (balanced: Chromium+stealth; heavy: Chromium full;
+                                                 Firefox fallback via patchright-core)
+             • WAF detection on body
+             • formatOutput: extractReadable → cheerio cleanHtml (XSS) → turndown → output
+             • assessFinalOutput outcome gate (format-aware: exit code independent of output format)
+                      │
+                      v
+              stdout / --out file / JSON-RPC result
+              (MCP frames untrusted external data: [BEGIN-<nonce>] ... --END-<nonce>--)
 ```
 
 ## 📂 Module Structure
@@ -52,22 +33,29 @@ src/
 │   ├── serve-handlers.mjs  HTTP route handlers: handleScrape, handleCrawl, handleExtract, handleMap (~536 lines)
 │   ├── serve-helpers.mjs   Auth, rate limiting, CORS, semaphore factory (~210 lines)
 ├── lib/
-│   ├── cli-handlers.mjs    CLI command implementations (scrape, crawl, extract, map, serve) (~602 lines)
+│   ├── cli-handlers.mjs    CLI command barrel (~25 lines): cli-scrape.mjs (~542 lines) + cli-crawl.mjs (~130 lines) + cli-server.mjs (~161 lines)
 │   ├── admin-commands.mjs  Admin subcommands: doctor, config, completion, init (~231 lines)
 │   ├── cli-utils.mjs       CLI utilities: log, logVerbose, logError (~73 lines)
 │   ├── args.mjs            CLI argument parsing: parseArgs, printHelp, SUBCOMMANDS (~436 lines)
-│   ├── tier-decision.mjs   Shared tier engine: autoEscalate, TIER_ORDER, TIER_FETCH (~315 lines)
+│   ├── tier-decision.mjs   Tier engine barrel (~25 lines): autoEscalate, TIER_FETCH → tier-walk.mjs (~599 lines); assessFinalOutput → outcome-gate.mjs (~288 lines)
+│   ├── tier-walk.mjs       Tier walk/escalation loop: autoEscalate (quality gate per tier, early break on CAPTCHA/login wall, tierCap), validateTierHint, getRetryCount (2× HTTP / 1× browser), resolveTier, TIER_FETCH (~599 lines)
+│   ├── outcome-gate.mjs    Format-aware outcome gate: assessFinalOutput — JSON scores parsed content field, HTML scores tag-stripped text, other formats raw (~288 lines)
 │   ├── fetch.mjs           HTTP tiers: fetchUltraLight, fetchLight + browser re-exports (~469 lines)
 │   ├── browser.mjs         Browser tiers: launchBrowser, extractFromContext (~1,108 lines)
 │   ├── browser-pool.mjs    Browser pool: createBrowserPool, closeBrowserPool (~204 lines)
 │   ├── stealth.mjs         Browser stealth: canvas noise, WebGL randomization, navigator spoofing (~108 lines)
-│   ├── scrape.mjs          Shared scrape orchestration: scrapeUrl (~94 lines)
+│   ├── scrape.mjs          Shared scrape orchestration: scrapeUrl (~156 lines)
 │   ├── ssrf.mjs            SSRF protection: validateUrl, redactUrl, DNS cache (~497 lines)
-│   ├── format.mjs          Output: async formatOutput (Readability → turndown → cheerio cleanHtml), worker thread dispatch (~838 lines)
+│   ├── format.mjs          Format barrel (~30 lines): format-pipeline.mjs (~766 lines) + format-workers.mjs (~89 lines) — extractReadable, cleanHtml, htmlToMarkdown, formatOutput
+│   ├── format-pipeline.mjs Readability → turndown → output formatter, 5MB HTML size gate, CSS selector cap (~766 lines)
+│   ├── format-workers.mjs  Readability worker thread, 10s hard timeout, unref()ed (~89 lines)
 │   ├── readability-worker.mjs  Worker thread: Readability extraction with 10s hard timeout (~24 lines)
 │   ├── crawl.mjs           Best-first crawl engine: async generator, priority-scored frontier (~722 lines)
 │   ├── extract.mjs         Structured CSS extraction (~544 lines)
-│   ├── mcp.mjs             MCP server: JSON-RPC 2.0 over stdio, 6 tools (~784 lines)
+│   ├── mcp.mjs             MCP barrel + entry point (~56 lines, argv[1] guard so tests can import safely): mcp-protocol.mjs (~183 lines) + mcp-tools.mjs (~799 lines) + mcp-stream.mjs (~93 lines); 6 tools (scrape, crawl, extract, map, watch, bulk_scrape)
+│   ├── mcp-protocol.mjs    JSON-RPC 2.0 handling: handleRequest, _withTimeout, _frameContent, _truncateJsonFields, _structuralTruncateJson, getMcpMetricsSnapshot (~183 lines)
+│   ├── mcp-tools.mjs       Tool registry: TOOLS, TOOL_HANDLERS (~799 lines)
+│   ├── mcp-stream.mjs      Stdio transport: startStdioTransport (~93 lines)
 │   ├── quality.mjs         Content quality: scoreContent, detectLoginWall (~195 lines)
 │   ├── cache.mjs           Disk cache: LRU, SHA-256 keys (~146 lines)
 │   ├── retry.mjs           Error classification: withRetry, rateLimit (~266 lines)
@@ -126,10 +114,11 @@ src/
 - **launchScrape**: Shared browser launcher — lazy browser detection via `detect.mjs`. When Chromium detected: patchright-core (built-in stealth). When Firefox detected: patchright-core firefox
 - **launchBrowser** (Tier 2–3): Unified browser entry with per-tier closures. Chromium + stealth (~200MB RAM) for balanced, Chromium full (~350MB RAM) for heavy. Firefox fallback via patchright-core (~150MB RAM). Blocks images/fonts/analytics in balanced tier
 
-### lib/engine.mjs (Shared Tier Engine)
-- **TIER_ORDER**: Array defining tier escalation order (ultralight → light → balanced → heavy)
-- **TIER_FETCH**: Maps tier names to fetch functions from lib/fetch.mjs
-- **autoEscalate**: Tries tiers in order, checks quality gate at each step. Breaks early on CAPTCHA or login wall detection. Enforces tierCap when set.
+### lib/tier-decision.mjs (Shared Tier Engine — barrel)
+
+- **tier-walk.mjs**: tier walk/escalation loop — `autoEscalate` tries tiers in order (ultralight → light → balanced → heavy), checks the quality gate at each step, breaks early on CAPTCHA or login wall detection, enforces tierCap when set; also `validateTierHint`, `getRetryCount` (2× HTTP / 1× browser), `resolveTier`, `TIER_FETCH` (maps tier names to fetch functions in fetch.mjs).
+- **outcome-gate.mjs**: `assessFinalOutput` — format-aware quality gate: JSON output scores the parsed `content` field, HTML output scores tag-stripped text, everything else scores raw, so the exit code does not depend on the output format. Called at 4 chokepoints: scrapeUrl, autoEscalate, extractStructured pre-transform, CLI handler post-format.
+- Acyclic import graph: tier-decision(barrel) ← tier-walk ← quality/captcha/waf/retry/ssrf/errors/strategy-advisor/robots/constants; tier-decision(barrel) ← outcome-gate ← tier-walk (_visibleText) ← quality/waf/constants. Neither leaf imports the barrel.
 
 ### lib/detect.mjs (Browser Detection)
 - **detectBrowsers**: Scans PATH (Linux: `which`) and `/Applications/` (macOS) for Chromium, Chrome, Firefox, Edge. Results cached after first call.
