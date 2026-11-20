@@ -81,17 +81,6 @@ function parseLastJsonLine(text) {
 function loadRecord(path, p) {
   const text = readFileSync(path, "utf8").replace(/\n+$/, "\n");
   try {
-    if (p.tool === "firecrawl") {
-      const [jsonLine, timeLine] = text.split("\n");
-      const record = parseLastJsonLine(jsonLine) ?? {};
-      const md =
-        record && record.data && typeof record.data.markdown === "string"
-          ? record.data.markdown
-          : "";
-      record.markdown_len = md.length;
-      record.wall_ms = timeLine ? parseFloat(timeLine) * 1000 : null;
-      return record;
-    }
     return parseLastJsonLine(text) ?? { _unparseable: true };
   } catch {
     return { _unparseable: true };
@@ -129,11 +118,26 @@ for (const [key, g] of groups) {
   const wall = used.map((r) => r.record.wall_ms);
   const tree = used.map((r) => r.record.tree_peak_kb);
   const outb = used.map((r) => r.record.output_bytes);
-  const md = used.map((r) => r.record.markdown_len);
+  const md = used.map(
+    (r) =>
+      r.record.markdown_len ?? r.record.text_len ?? r.record.output_chars ?? 0,
+  );
   const pages = used.map((r) => r.record.pages_crawled);
+  const ok = used.map((r) => r.record.ok === true || r.record.success === true);
+  const errors = used
+    .map((r) =>
+      r.record.ok !== true && r.record.success !== true
+        ? r.record.error || `exit_code=${r.record.exit_code ?? "?"}`
+        : null,
+    )
+    .filter((e) => e !== null);
+  const okCount = ok.filter(Boolean).length;
   perGroup.set(key, {
     n_total: g.runs.length,
     n_used: used.length,
+    ok_count: okCount,
+    completion_rate: used.length ? okCount / used.length : 0,
+    failure_mode: mostCommon(errors),
     wall_ms: { min: minOf(wall), max: maxOf(wall), median: median(wall) },
     tree_peak_kb: { min: minOf(tree), max: maxOf(tree), median: median(tree) },
     output_bytes: { min: minOf(outb), max: maxOf(outb), median: median(outb) },
@@ -152,6 +156,21 @@ function minOf(vs) {
 function maxOf(vs) {
   const n = nums(vs);
   return n.length ? Math.max(...n) : null;
+}
+
+function mostCommon(values) {
+  if (!values.length) return "—";
+  const counts = new Map();
+  for (const v of values) counts.set(v, (counts.get(v) || 0) + 1);
+  let best = "—";
+  let bestN = 0;
+  for (const [v, n] of counts) {
+    if (n > bestN) {
+      best = v;
+      bestN = n;
+    }
+  }
+  return best;
 }
 
 function f(x) {
@@ -174,7 +193,17 @@ function mb(key) {
   return `${f(Math.round((s.tree_peak_kb.median || 0) / 1024))} MB (n=${s.n_used}, ${f(Math.round((s.tree_peak_kb.min || 0) / 1024))}–${f(Math.round((s.tree_peak_kb.max || 0) / 1024))} MB)`;
 }
 
-const pages = ["static", "article", "spa", "docs"];
+const pages = [
+  "static",
+  "article",
+  "spa",
+  "docs",
+  "challenge",
+  "waf",
+  "spa-heavy",
+  "redirect-chain_1",
+  "large",
+];
 const G = (tool, tier, page) => `${tool}|${tier}|${page}`;
 const crawlKey = G("pagehaul", "crawl", "docs");
 
@@ -206,7 +235,7 @@ lines.push(
   `- **Mode:** attached (this agent session shares the 5 GB guest; detached ≥3800 MB gate not reachable in-guest — see idle-baseline.json). Idle gate between stages: MemAvailable ≥ 1800 MB, swap used ≤ 600 MB, 1-minute loadavg < 0.8, no browser/mcp/codegraph processes.`,
 );
 lines.push(
-  `- **Fixtures:** http://127.0.0.1:17717 — pages/static.html, pages/article.html, pages/spa.html, docs/ (3-page docs tree, internal links). Served by benchmark/fixture-server.mjs (127.0.0.1 only, no traversal, stdlib only).`,
+  `- **Fixtures:** http://127.0.0.1:17717 — pages/static.html, pages/article.html, pages/spa.html, docs/ (3-page docs tree), plus challenge, waf, spa-heavy, redirect-chain/1, large. Served by benchmark/fixture-server.mjs (127.0.0.1 only, no traversal, stdlib only).`,
 );
 lines.push(
   `- **Method:** N=5 runs per page per tier (crawl: N=3); run 1 discarded as warm-up; median of the rest; peak tree RSS sampled every 100 ms via /proc PPID closure, rebuilding the ppid map every sample so grandchildren are captured (benchmark/tree-rss.mjs). Scheme-less URLs get http:// prepended by scrapeUrl before fetching.`,
@@ -219,17 +248,18 @@ lines.push(
 );
 lines.push("");
 lines.push(
-  "| Page | pagehaul ultralight | pagehaul light | pagehaul balanced | Crawl4AI | Scrapy | Crawlee | Defensible? |",
+  "| Page | pagehaul ultralight | pagehaul light | pagehaul balanced | Crawl4AI | Scrapy | Crawlee | Firecrawl (self-hosted) | Defensible? |",
 );
-lines.push("|---|---|---|---|---|---|---|");
+lines.push("|---|---|---|---|---|---|---|---|");
 for (const page of pages) {
   const crawl4ai = cell(G("crawl4ai", "n/a", page), "wall_ms");
   const scrapy = cell(G("scrapy", "n/a", page), "wall_ms");
   const crawlee = cell(G("crawlee", "n/a", page), "wall_ms");
+  const firecrawl = cell(G("firecrawl", "n/a", page), "wall_ms");
   const measured =
     cell(G("pagehaul", "ultralight", page), "wall_ms") !== "not measured";
   lines.push(
-    `| ${page} | ${cell(G("pagehaul", "ultralight", page), "wall_ms")} | ${cell(G("pagehaul", "light", page), "wall_ms")} | ${cell(G("pagehaul", "balanced", page), "wall_ms")} | ${crawl4ai} | ${scrapy} | ${crawlee} | ${measured ? "Yes" : "No — not measured"} |`,
+    `| ${page} | ${cell(G("pagehaul", "ultralight", page), "wall_ms")} | ${cell(G("pagehaul", "light", page), "wall_ms")} | ${cell(G("pagehaul", "balanced", page), "wall_ms")} | ${crawl4ai} | ${scrapy} | ${crawlee} | ${firecrawl} | ${measured ? "Yes" : "No — not measured"} |`,
   );
 }
 lines.push("");
@@ -308,6 +338,52 @@ if (drift) {
 }
 lines.push("");
 
+// ---------- quality & failure modes ----------
+lines.push(
+  "## Quality & failure modes (completion rate, content extracted, top failure)",
+);
+lines.push("");
+lines.push(
+  "| Tool | Page | Completion | Content (markdown chars, median) | Top failure mode |",
+);
+lines.push("|---|---|---|---|---|");
+const qualityTools = ["pagehaul", "crawl4ai", "scrapy", "crawlee", "firecrawl"];
+const qualityTier = {
+  pagehaul: "ultralight",
+  crawl4ai: "n/a",
+  scrapy: "n/a",
+  crawlee: "n/a",
+  firecrawl: "n/a",
+};
+for (const tool of qualityTools) {
+  const tier = qualityTier[tool];
+  for (const page of pages) {
+    const key = G(tool, tier, page);
+    const s = perGroup.get(key);
+    if (!s) continue;
+    const rate =
+      s.n_used === 0
+        ? "—"
+        : (s.completion_rate * 100).toLocaleString(undefined, {
+            minimumFractionDigits: 0,
+            maximumFractionDigits: 0,
+          }) + "%";
+    const md = f(s.markdown_len.median);
+    lines.push(`| ${tool} | ${page} | ${rate} | ${md} | ${s.failure_mode} |`);
+  }
+}
+lines.push("");
+lines.push(
+  "- **Completion:** runs returning usable content (ok=true) ÷ effective runs (warm-up run 1 discarded).",
+);
+lines.push(
+  "- **Content:** median markdown length extracted; 0 means the tool saw no usable content (challenge unsolved, WAF blocked, etc.).",
+);
+lines.push(
+  "- **Top failure mode:** most frequent error string among failed runs; `—` when all runs succeeded or nothing was measured.",
+);
+lines.push("");
+
 // ---------- honest claims ----------
 lines.push("## Honest advantage claims");
 lines.push("");
@@ -318,7 +394,10 @@ lines.push(
   '- **pagehaul does not claim a win where nothing was measured:** cells marked "not measured" are gaps, not zeros.',
 );
 lines.push(
-  '- **Not measured on this box:** Firecrawl (`FIRECRAWL_API_KEY` unset → "not measurable on this box"). Crawl4AI, Scrapy, and Crawlee were each installed into throwaway venvs/dirs (never `src/package.json`, per the pure-npm rule) and measured N=5 per page; their cells carry N, min, and max.',
+  '- **Firecrawl self-hosted:** verified keyless via `USE_DB_AUTHENTICATION=false` on `http://127.0.0.1:3002` (podman); Phase 6 of `benchmark/run-audit.sh` drives it through `benchmark/drive-firecrawl.py` on the identical fixture set. Column reads "not measured" when the self-hosted stack is not running on this box — that is a gap, not a zero.',
+);
+lines.push(
+  "- **Crawl4AI, Scrapy, Crawlee:** each installed into throwaway venvs/dirs (never `src/package.json`, per the pure-npm rule) and measured N=5 per page; their cells carry N, min, and max.",
 );
 lines.push(
   "- **Scope caveat:** fixtures are small, same-origin, localhost pages. Numbers defend comparisons on *this fixture set only* — not the live web, JS-heavy targets, proxies, or WAFs. Single-tenant guest, no concurrent users.",
@@ -331,7 +410,7 @@ lines.push("");
 // ---------- gaps ----------
 lines.push("## GAPs (fill before publishing any comparative claim)");
 lines.push(
-  "1. Firecrawl cells — set `FIRECRAWL_API_KEY`, re-run the audit (user-confirmed skip: no API key).",
+  "1. Firecrawl self-hosted stack — not running on this attached-mode guest (self-hosted Playwright/Chromium + 6 backing services exceeds the MemAvailable ≥ 1800 MB idle gate). Runner in `benchmark/drive-firecrawl.py` + Phase 6 of `benchmark/run-audit.sh` is ready; execute when the stack is up at `http://127.0.0.1:3002`.",
 );
 lines.push(
   "2. Crawl4AI / Scrapy / Crawlee crawl throughput — not measured on this box (only single-page speed was measured; crawl throughput requires a docs-tree crawl driver per competitor).",
@@ -364,7 +443,7 @@ for (const tier of order) {
     );
   }
 }
-for (const tool of ["crawl4ai", "scrapy", "crawlee"]) {
+for (const tool of ["crawl4ai", "scrapy", "crawlee", "firecrawl"]) {
   for (const page of pages) {
     const key = G(tool, "n/a", page);
     const s = perGroup.get(key);
@@ -376,7 +455,7 @@ for (const tool of ["crawl4ai", "scrapy", "crawlee"]) {
 }
 lines.push("");
 lines.push(
-  "Provenance: every number was computed in-session on 2026-11-19 from `benchmark/.fresh-audit/2026-11-19/raw/*.json`. Commands: pagehaul — `node benchmark/tree-rss.mjs -- node src/scrape.mjs scrape <url> --tier=<tier> --format=markdown`; crawl — `node src/scrape.mjs crawl <url> --tier=ultralight --format=markdown` (JSONL, one line per page); drift — `bash benchmark/drift-check.sh <raw>`; Crawl4AI — `bench-venvs/crawl4ai/bin/python benchmark/drive-crawl4ai.py <url>`; Firecrawl — `curl -w '\\n%{time_total}\\n' POST https://api.firecrawl.dev/v1/scrape`.",
+  "Provenance: every number was computed in-session on 2026-11-19 from `benchmark/.fresh-audit/2026-11-19/raw/*.json`. Commands: pagehaul — `node benchmark/tree-rss.mjs -- node src/scrape.mjs scrape <url> --tier=<tier> --format=markdown`; crawl — `node src/scrape.mjs crawl <url> --tier=ultralight --format=markdown` (JSONL, one line per page); drift — `bash benchmark/drift-check.sh <raw>`; Crawl4AI — `bench-venvs/crawl4ai/bin/python benchmark/drive-crawl4ai.py <url>`; Scrapy — `bench-venvs/scrapy/bin/python benchmark/drive-scrapy.py <url>`; Crawlee — `node benchmark/drive-crawlee.mjs <url>`; Firecrawl (self-hosted) — `python3 benchmark/drive-firecrawl.py <url>` (POST http://127.0.0.1:3002/v1/scrape).",
 );
 
 const report = lines.join("\n") + "\n";
