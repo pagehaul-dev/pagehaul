@@ -34,7 +34,7 @@ const TYPES = {
  * These are generated inline (no new fixture files) so every benchmark page
  * is served from this one file. Each endpoint exercises a distinct failure
  * mode so the audit can compare speed *and* quality *and* failure handling
- * across pagehaul, Crawl4AI, Scrapy, Crawlee, and Firecrawl on identical
+ * across pagehaul, Crawl4AI, Scrapy, Crawlee on identical
  * targets.
  *
  * /challenge        HTML shell whose main content is hidden behind a

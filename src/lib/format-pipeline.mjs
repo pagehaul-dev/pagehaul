@@ -475,7 +475,7 @@ async function formatJson({ $, html, url, metadata, scrapeMeta, truncated, origL
  * @returns {string} Markdown text
  */
 // ponytail: content pruning — strip nav/footer/aside/breadcrumbs before Readability.
-// Source: Firecrawl removeUnwantedElements.ts (AGPL-3.0, pattern reimplementation).
+// Source: removeUnwantedElements.ts pattern reimplementation (AGPL-3.0 provenance, adapted).
 // Critical: if pruned result is empty, re-derive without pruning (over-aggressive protection).
 const _PRUNE_SELECTORS =
   'nav, footer, aside, header, .sidebar, .breadcrumb, .breadcrumbs, .menu, .navigation, [role="navigation"], [role="banner"], [role="contentinfo"]';

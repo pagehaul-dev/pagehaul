@@ -16,7 +16,7 @@ pagehaul targets $5 VPS, laptops, and Android/Termux with a 2.7 GB RAM minimum. 
 
 **Positive:** Zero-install footprint — `npm install pagehaul` works on any Node host; no OOM risk from a second runtime on a 2.7 GB box; no supply-chain surface from unvetted Python packages in the product tree.
 
-**Trade-off:** Competitor benchmarking is a separate operator/dev workflow, not part of `npm install` or `npm test`. The comparison table in `README.md` and `benchmark/.fresh-audit/REPORT.md` carries "not measured — no API key" for Firecrawl (skipped per user direction) and per-tool measured numbers only where a tool was actually run.
+**Trade-off:** Competitor benchmarking is a separate operator/dev workflow, not part of `npm install` or `npm test`. The comparison table in `README.md` and `benchmark/.fresh-audit/REPORT.md` carries per-tool measured numbers only where a tool was actually run.
 
 **Related gotchas:**
 - `init` layout path arithmetic differs between dev tree and packed tarball: `admin-commands.mjs` resolves `scrape.config.json.example` by climbing 3 levels, which lands on the repo root in dev (works by accident) but on `<proj>/node_modules` when packed (fails on 100% of real installs). Pinned by `src/tests/init-packed-layout.test.mjs`, which packs a real tarball via `npm pack` (the defect is precisely what npm ships).
@@ -24,5 +24,5 @@ pagehaul targets $5 VPS, laptops, and Android/Termux with a 2.7 GB RAM minimum. 
 ## Related records
 
 - `.vault/CLAUDE.md` — "Pure npm package" hard rule
-- `.vault/plans/2026-11-19-clean-room-benchmark-remediation.md` — Task 13 competitor comparison scope (Crawl4AI, Scrapy, Crawlee; Firecrawl skipped)
+- `.vault/plans/2026-11-19-clean-room-benchmark-remediation.md` — Task 13 competitor comparison scope (Crawl4AI, Scrapy, Crawlee)
 - `benchmark/aggregate-fresh.mjs` — renders the comparison table with `not measured — <reason>` for unmeasured cells

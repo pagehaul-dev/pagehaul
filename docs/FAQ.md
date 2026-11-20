@@ -8,8 +8,8 @@ A 4-tier web scraper CLI with built-in MCP server for AI agents. It runs anywher
 ### Why not just use curl or wget?
 `curl` and `wget` don't render JavaScript. Over 60% of modern websites require JS execution to display content. Our scraper automatically escalates from HTTP to full browser rendering as needed.
 
-### Why not crawl4ai or firecrawl?
-crawl4ai and firecrawl are great but heavier. pagehaul has 8 runtime dependencies vs 34+ (crawl4ai) or 76+ (Firecrawl self-hosted server), installs in seconds, uses ~70-120MB idle RAM, and runs on a phone with 2.7GB RAM. No API keys, no cloud services, no accounts. See the README performance section for benchmarks.
+### Why not crawl4ai?
+crawl4ai is great but heavier — 34+ runtime dependencies vs pagehaul's 8, requires Python and pip, and needs more RAM. pagehaul installs in seconds, uses ~70-120MB idle RAM, and runs on a phone with 2.7GB RAM. No API keys, no cloud services, no accounts. See the README performance section for benchmarks.
 
 ### Do I need an API key?
 No. The CLI is free and open source — no API keys, no subscriptions, no accounts. It runs entirely on your device. A hosted cloud API is planned as an optional paid service.
@@ -146,8 +146,6 @@ It's uncommon — not used by Scrapy (6800), Chrome DevTools (9222), or common d
 ### How does this compare to crawl4ai?
 crawl4ai is a Python library with heavier dependencies (34 runtime deps). pagehaul is a single CLI with 8 runtime dependencies, runs on a phone with 2.7GB RAM, and has ~70-120MB idle footprint. crawl4ai requires Python and pip; pagehaul runs in any terminal with Node.js. Note: pagehaul is v0.2.0. See the roadmap.
 
-### How does this compare to firecrawl?
-Firecrawl is a cloud-hosted service with API rate limits and pricing tiers. pagehaul runs locally, has no rate limits, and keeps your data on your device. Firecrawl requires an API key and a network connection to their servers. Note: pagehaul is v0.2.0. See the roadmap.
 
 ### How does this compare to ScrapingBee?
 ScrapingBee costs $49/mo for 5,000 API calls. pagehaul is free and unlimited. ScrapingBee works on any device. pagehaul keeps data local with no latency (localhost). Note: pagehaul is v0.2.0. See the roadmap.

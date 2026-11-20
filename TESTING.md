@@ -475,9 +475,9 @@ kill %1
 
 ## Quality Targets (Benchmark — 🔲 Not Yet Automated)
 
-> These are the metrics pagehaul must hit to be in the same class as Firecrawl,
-> Crawl4AI, and Jina Reader. None of them publish reproducible benchmarks —
-> this would be a first in the space.
+> These are the metrics pagehaul must hit to be in the same class as Crawl4AI
+> and Jina Reader. None of them publish reproducible benchmarks — this would be
+> a first in the space.
 
 | Metric | How to Measure | Target | Status |
 |--------|---------------|--------|--------|
