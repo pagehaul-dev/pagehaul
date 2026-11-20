@@ -29,10 +29,16 @@ PAGES=(
   "$FIXTURE_BASE/pages/article.html"
   "$FIXTURE_BASE/pages/spa.html"
   "$FIXTURE_BASE/docs/"
+  "$FIXTURE_BASE/challenge"        # JS challenge — content hidden without JS execution
+  "$FIXTURE_BASE/waf"              # 403 WAF block — failure-mode reporting
+  "$FIXTURE_BASE/spa-heavy"        # client-rendered SPA — browser-tier exercise
+  "$FIXTURE_BASE/redirect-chain/1" # 302 x 2 hops then 200 — redirect following
+  "$FIXTURE_BASE/large"            # >1MB body — truncation gates
 )
 N=5                       # runs per page per tier; first run discarded as warm-up
 CRAWL4AI_VENV="/home/light/bench-venvs/crawl4ai"
-FIRECRAWL_ENDPOINT="https://api.firecrawl.dev/v1/scrape"
+FIRECRAWL_ENDPOINT="http://127.0.0.1:3002/v1/scrape"   # self-hosted (podman), keyless
+FIRECRAWL_DRIVER="$ROOT_DIR/benchmark/drive-firecrawl.py"
 
 DRY_RUN=0
 [ "${1:-}" = "--dry-run" ] && DRY_RUN=1
@@ -202,12 +208,21 @@ phase_crawl4ai() {
 }
 
 # --- Firecrawl (Phase 6) -----------------------------------------------------
+# Self-hosted Firecrawl via podman on http://127.0.0.1:3002.  With
+# USE_DB_AUTHENTICATION=false the server is keyless — no API key, no SaaS.
+# Drive it through benchmark/drive-firecrawl.py (stdlib urllib only) so every
+# competitor hits the identical target set, N=5 per page.
 phase_firecrawl() {
-  log "=== Phase 6: Firecrawl ==="
-  if [ -z "${FIRECRAWL_API_KEY:-}" ]; then
-    note "Phase 6 SKIPPED: FIRECRAWL_API_KEY not set — Firecrawl 'not measurable on this box' (documented in REPORT.md)"
+  log "=== Phase 6: Firecrawl (self-hosted, $FIRECRAWL_ENDPOINT) ==="
+  if [ ! -f "$FIRECRAWL_DRIVER" ]; then
+    note "Phase 6 SKIPPED: driver missing at $FIRECRAWL_DRIVER"
     return 0
   fi
+  if ! python3 -c 'import urllib.request' 2>/dev/null; then
+    note "Phase 6 SKIPPED: python3 stdlib unavailable"
+    return 0
+  fi
+  log "Phase 6: firecrawl driver at $FIRECRAWL_DRIVER -> $FIRECRAWL_ENDPOINT"
   gate_idle
   start_fixture
   for page in "${PAGES[@]}"; do
@@ -216,14 +231,7 @@ phase_firecrawl() {
     for i in $(seq 1 "$N"); do
       out="$RAW_DIR/firecrawl-${name}-run${i}.json"
       log "run firecrawl page=$name #$i/$N"
-      # run() would echo the raw curl line — including the Bearer token — to
-      # stderr/audit.log. Log a sanitized command line and invoke curl directly
-      # so the secret never touches the audit log.
-      log "> curl -s -w '\\n%{time_total}\\n' -X POST $FIRECRAWL_ENDPOINT -H 'Authorization: Bearer [REDACTED]' -H 'Content-Type: application/json' -d '{\"url\":...}'"
-      if curl -s -w '\n%{time_total}\n' -X POST "$FIRECRAWL_ENDPOINT" \
-        -H "Authorization: Bearer $FIRECRAWL_API_KEY" \
-        -H "Content-Type: application/json" \
-        -d "{\"url\":\"$page\",\"formats\":[\"markdown\"]}" > "$out" 2> "${out%.json}.err"; then
+      if run python3 "$FIRECRAWL_DRIVER" "$page" > "$out" 2> "${out%.json}.err"; then
         :
       else
         local rc=$?
