@@ -71,7 +71,7 @@ async function main() {
   const { TraceContext, createTelemetryLogger, recordScrapeMetrics } =
     await import('./lib/observability.mjs');
 
-  process.on('unhandledRejection', (err) => {
+  process.on('unhandledRejection', async (err) => {
     // why formatCliError and not `err`: passing the Error OBJECT makes
     // console.error print "Error: <message>", and a transport error's message
     // embeds the request URL, query string and userinfo included. The
@@ -79,6 +79,13 @@ async function main() {
     // and neither passed `.message`. formatCliError's own docblock lists
     // "scrape.mjs fatal" as one of its 4 call sites — now true (FL-26).
     console.error('[fatal] unhandled rejection:', formatCliError(err));
+    // ponytail: crash-fast — orphaned Chromium holds event loop, exitCode alone hangs
+    try {
+      const { closeWarmPool } = await import('./lib/browser.mjs');
+      await closeWarmPool();
+    } catch {
+      /* best-effort cleanup */
+    }
     process.exitCode = 1;
   });
   process.on('uncaughtException', async (err) => {

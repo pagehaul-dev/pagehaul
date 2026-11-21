@@ -29,8 +29,7 @@ import { normalizeUrl } from './cache.mjs';
 import { fetchAndExtract } from './extract.mjs';
 import { fetchSitemap } from './robots.mjs';
 import { DOMAIN_MAP_MAX } from './fetch.mjs';
-import { recordScrape, recordScrapeMetrics } from './metrics.mjs';
-import { handleMetricsResponse } from './metrics.mjs';
+import { recordScrape, recordScrapeMetrics, handleMetricsResponse } from './metrics.mjs';
 import { scrapeUrl } from './scrape.mjs';
 import { createLogger } from './logger.mjs';
 import {
@@ -727,12 +726,6 @@ export function getInflightScrapes() {
   }
   return result;
 }
-
-// Wrap the original _inflight.set to also store metadata
-const originalSet = _inflight.set.bind(_inflight);
-_inflight.set = function (key, promise) {
-  return originalSet(key, promise);
-};
 
 // Helper to track in-flight with trace context
 export function trackInflight(key, meta) {
