@@ -4,8 +4,8 @@
 // Acyclic: imports only leaf modules (ssrf, cli-utils, errors, constants, extract);
 // serve.mjs, robots.mjs, proxy.mjs are loaded lazily inside handlers.
 
-import { formatCliError, log } from './cli-utils.mjs';
-import { validateUrl, redactUrl, assertUrlSafe, stripBidiChars } from './ssrf.mjs';
+import { formatCliError, log, sanitizeControlChars } from './cli-utils.mjs';
+import { validateUrl, redactUrl, assertUrlSafe, stripBidiFromResult } from './ssrf.mjs';
 import { fetchAndExtract } from './extract.mjs';
 import { PagehaulError, SSRF_BLOCKED, MISSING_FIELD } from './errors.mjs';
 import { normalizeTimeout } from './constants.mjs';
@@ -146,11 +146,13 @@ async function runExtract(merged) {
     timeout: normalizeTimeout(merged.timeout),
   });
   log(`[extract] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
-  // M1: strip bidi override chars from extract field values
+  // SEC: strip bidi override chars AND neutralize ANSI/C1 control chars from
+  // extract field values before stdout JSON (item 1) — shared via item 4.
+  stripBidiFromResult(result);
   if (result && typeof result === 'object' && result.fields) {
     for (const [key, value] of Object.entries(result.fields)) {
       if (typeof value === 'string') {
-        result.fields[key] = stripBidiChars(value);
+        result.fields[key] = sanitizeControlChars(value);
       }
     }
   }

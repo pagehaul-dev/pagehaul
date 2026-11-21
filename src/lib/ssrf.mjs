@@ -680,6 +680,36 @@ export function stripBidiChars(str) {
 }
 
 /**
+ * Strip bidi override chars from every attacker-controlled string in a result
+ * object before it is serialized to stdout / the wire. Mutates `result` in place
+ * and returns it \u2014 one call replaces the six duplicated blocks (crawl links+url,
+ * extract fields map) across cli-crawl, cli-server, serve-handlers and mcp-tools.
+ * Handles the `url` + `links[]` shape and the `fields` map shape.
+ * @param {Object} result - Result object (mutated in place)
+ * @returns {Object} The same `result` object
+ */
+export function stripBidiFromResult(result) {
+  if (!result || typeof result !== 'object') return result;
+  if (typeof result.url === 'string') result.url = stripBidiChars(result.url);
+  if (Array.isArray(result.links)) {
+    result.links = result.links.map((link) => {
+      if (typeof link === 'string') return stripBidiChars(link);
+      if (link && typeof link === 'object') {
+        if (typeof link.text === 'string') link.text = stripBidiChars(link.text);
+        if (typeof link.href === 'string') link.href = stripBidiChars(link.href);
+      }
+      return link;
+    });
+  }
+  if (result.fields && typeof result.fields === 'object' && !Array.isArray(result.fields)) {
+    for (const [key, value] of Object.entries(result.fields)) {
+      if (typeof value === 'string') result.fields[key] = stripBidiChars(value);
+    }
+  }
+  return result;
+}
+
+/**
  * Validate an HTTP header name and value for CRLF injection.
  * Validates both name (RFC 7230 token charset) and value (no CR/LF).
  * @param {string} name - Header name

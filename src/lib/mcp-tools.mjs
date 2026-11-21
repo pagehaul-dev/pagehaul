@@ -16,7 +16,13 @@
 
 import { randomUUID } from 'node:crypto';
 import { scrapeUrl } from './scrape.mjs';
-import { validateUrl, redactUrl, redactUrlsInText, stripBidiChars } from './ssrf.mjs';
+import {
+  validateUrl,
+  redactUrl,
+  redactUrlsInText,
+  stripBidiChars,
+  stripBidiFromResult,
+} from './ssrf.mjs';
 import { sanitizeForLog } from './logger.mjs';
 import { PagehaulError } from './errors.mjs';
 import { loadConfig } from './config.mjs';
@@ -650,13 +656,8 @@ export const TOOL_HANDLERS = {
         // SEC-044: strip html field from crawl results to reduce memory
         const stripped = { ...page };
         delete stripped.html;
-        // M1: strip bidi override chars from discovered links AND the result url
-        if (Array.isArray(stripped.links)) {
-          stripped.links = stripped.links.map(stripBidiChars);
-        }
-        if (typeof stripped.url === 'string') {
-          stripped.url = stripBidiChars(stripped.url);
-        }
+        // SEC: strip bidi override chars from discovered links AND the result url — shared via item 4.
+        stripBidiFromResult(stripped);
         const json = JSON.stringify(stripped);
         totalBytes += json.length;
         if (results.length >= CRAWL_MAX_RESULTS || totalBytes > CRAWL_MAX_BYTES) break;
@@ -706,14 +707,8 @@ export const TOOL_HANDLERS = {
         signal: args.signal, // propagate abort signal for timeout cancellation
       });
 
-      // M1: strip bidi override chars from extract field values
-      if (result && typeof result === 'object' && result.fields) {
-        for (const [key, value] of Object.entries(result.fields)) {
-          if (typeof value === 'string') {
-            result.fields[key] = stripBidiChars(value);
-          }
-        }
-      }
+      // SEC: strip bidi override chars from extract field values — shared via item 4.
+      stripBidiFromResult(result);
 
       return rpcResult(id, {
         content: [{ type: 'text', text: _frameContent(JSON.stringify(result)) }],

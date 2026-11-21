@@ -5,9 +5,9 @@
 // and crawl-checkpoint.mjs are loaded lazily inside runCrawl, matching the original.
 
 import * as fs from 'node:fs';
-import { validateUrl, redactUrl, stripBidiChars, validatePath } from './ssrf.mjs';
+import { validateUrl, redactUrl, stripBidiFromResult, validatePath } from './ssrf.mjs';
 import { formatOutput } from './format.mjs';
-import { log, logError, formatCliError } from './cli-utils.mjs';
+import { log, logError, formatCliError, sanitizeControlChars } from './cli-utils.mjs';
 import { PagehaulError, SSRF_BLOCKED } from './errors.mjs';
 
 /**
@@ -90,12 +90,20 @@ async function runCrawl(merged) {
     })) {
       // SEC: strip raw HTML from output — matches serve-handlers.mjs:379
       const { html: _html, ...output } = result; // eslint-disable-line no-unused-vars
-      // M1: strip bidi override chars from discovered links AND the result url
+      // SEC: strip bidi override chars AND neutralize ANSI/C1 control chars from
+      // every string that reaches stdout, so an adversarial page cannot inject
+      // terminal escape sequences into crawl JSONL (item 1) — shared via item 4.
+      stripBidiFromResult(output);
+      output.url = sanitizeControlChars(output.url);
       if (Array.isArray(output.links)) {
-        output.links = output.links.map(stripBidiChars);
-      }
-      if (typeof output.url === 'string') {
-        output.url = stripBidiChars(output.url);
+        output.links = output.links.map((link) => {
+          if (typeof link === 'string') return sanitizeControlChars(link);
+          if (link && typeof link === 'object') {
+            if (typeof link.text === 'string') link.text = sanitizeControlChars(link.text);
+            if (typeof link.href === 'string') link.href = sanitizeControlChars(link.href);
+          }
+          return link;
+        });
       }
       // why: apply formatOutput when --format is explicitly set (not default)
       // Preserves raw `html` field for backward compat; adds `content` field with formatted output.
