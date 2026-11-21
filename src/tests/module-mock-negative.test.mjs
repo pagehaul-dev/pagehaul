@@ -99,8 +99,8 @@ test('silent-stub contract: the derived surface is complete but NOT the real beh
 
   assert.equal(
     names.length,
-    17,
-    'ssrf.mjs must expose exactly 17 named exports (added stripBidiFromResult)',
+    18,
+    'ssrf.mjs must expose exactly 18 named exports (added stripBidiFromResult, assertProxyUrlSafe for S-3)',
   );
   assert.ok(
     !names.includes('default'),
