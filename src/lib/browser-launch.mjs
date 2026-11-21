@@ -130,6 +130,11 @@ function _flagsFromEnv() {
 export function _getEffectiveBaseFlags() {
   if (_effectiveBaseFlags === null) {
     const needsNoSandbox = _needsNoSandbox();
+    if (needsNoSandbox) {
+      console.error(
+        '[pagehaul] WARNING: --no-sandbox active (Termux/Android detected) — renderer is unsandboxed; only browse trusted sites',
+      );
+    }
     _effectiveBaseFlags = needsNoSandbox
       ? ['--no-sandbox', '--disable-setuid-sandbox', ...CHROMIUM_BASE_FLAGS]
       : [...CHROMIUM_BASE_FLAGS];

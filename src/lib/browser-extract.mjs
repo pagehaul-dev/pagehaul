@@ -2,7 +2,7 @@
 // ─── Browser Content Extraction ────────────────────────────────────────────────
 // extractFromContext, SSRF route, screenshot, stealth, cleanup
 
-import { validateUrl, redactUrl, redactUrlsInText, validatePath } from './ssrf.mjs';
+import { validateUrl, redactUrl, redactUrlsInText, validateHeader, validatePath } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT, matchUAVersion } from './ua.mjs';
 import { MAX_BODY_SIZE, COOKIE_RETRY_TIMEOUT_MS } from './constants.mjs';
 import { detectSoftBlock } from './quality.mjs';
@@ -181,6 +181,10 @@ export async function extractFromContext(context, url, opts = {}) {
     await page.setViewportSize(DEFAULT_VIEWPORT);
 
     const ua = noRotateUA ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomUA());
+    // SEC: CRLF injection — validate every custom header before forwarding to Chromium.
+    for (const [name, value] of Object.entries(customHeaders ?? {})) {
+      validateHeader(name, String(value));
+    }
     const headers = { 'User-Agent': ua, ...customHeaders };
     await page.setExtraHTTPHeaders(headers);
 

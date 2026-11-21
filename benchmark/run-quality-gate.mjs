@@ -7,6 +7,7 @@
 import { readFile } from "node:fs/promises";
 import { accessSync } from "node:fs";
 import { join } from "node:path";
+import { createHash } from "node:crypto";
 
 const PROJECT_ROOT = process.cwd();
 const SITES_JSON = join(PROJECT_ROOT, "src/tests/benchmark-corpus/sites.json");
@@ -48,6 +49,7 @@ async function main() {
   const archetypeHashMatch = {};
   let measured = 0;
   let skipped = 0;
+  let failed = false;
 
   for (const site of sitesData.sites) {
     const { id, archetype } = site;
@@ -71,7 +73,32 @@ async function main() {
         continue;
       }
       const fixture = await readFile(fixturePath, "utf8");
-      const golden = JSON.parse(await readFile(goldenPath, "utf8"));
+      const goldenRaw = await readFile(goldenPath, "utf8");
+      const golden = JSON.parse(goldenRaw);
+
+      // item 6: SHA-256 tamper detection — compare computed file hash to the
+      // independent hash recorded in sites.json; fail non-zero on mismatch.
+      // "sha256:pending" means the hash is not yet recorded — skip, don't fail.
+      const expectedFixtureHash = site.fixtureHashes?.[tier];
+      if (expectedFixtureHash && expectedFixtureHash !== "sha256:pending") {
+        const actualFixtureHash = `sha256:${createHash("sha256").update(fixture).digest("hex")}`;
+        if (actualFixtureHash !== expectedFixtureHash) {
+          console.error(
+            `[quality-gate] FIXTURE TAMPER: ${id}@${tier} fixture hash mismatch: expected ${expectedFixtureHash}, got ${actualFixtureHash}`,
+          );
+          failed = true;
+        }
+      }
+      const expectedGoldenHash = site.goldenHashes?.[tier];
+      if (expectedGoldenHash && expectedGoldenHash !== "sha256:pending") {
+        const actualGoldenHash = `sha256:${createHash("sha256").update(goldenRaw).digest("hex")}`;
+        if (actualGoldenHash !== expectedGoldenHash) {
+          console.error(
+            `[quality-gate] GOLDEN TAMPER: ${id}@${tier} golden hash mismatch: expected ${expectedGoldenHash}, got ${actualGoldenHash}`,
+          );
+          failed = true;
+        }
+      }
 
       const result = await formatOutput(fixture, site.url, "markdown", {
         scrapeMeta: { tier, waf: false, elapsed: 0 },
@@ -143,7 +170,7 @@ async function main() {
   }
 
   // --- Compare vs previous baseline with 2% regression threshold ---
-  let failed = false;
+  // `failed` declared above (line ~51) — used for tamper, regression, and absolute-threshold checks
   console.log(
     `[quality-gate] measured ${measured} fixture/golden pairs, skipped ${skipped} (missing fixture or golden)`,
   );
@@ -200,7 +227,7 @@ async function main() {
 
   if (failed) {
     console.error(
-      "[quality-gate] FAIL: regression or below absolute thresholds",
+      "[quality-gate] FAIL: regression, below absolute thresholds, or fixture/golden tamper detected",
     );
     process.exit(1);
   }
