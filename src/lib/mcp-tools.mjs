@@ -28,10 +28,16 @@ import { PagehaulError } from './errors.mjs';
 import { loadConfig } from './config.mjs';
 import { formatCliError } from './cli-utils.mjs';
 import { VALID_FORMATS } from './constants.mjs';
+import { createSemaphore } from './serve-helpers.mjs';
 
 // Frame a tool result so LLM agents can distinguish system output from
 // scraped content (defense-in-depth vs indirect prompt injection, SEC-049).
 // Nonce per call prevents forged frame boundaries across scrapes.
+// GATE: cap concurrent MCP scrapeUrl calls so concurrent clients can't
+// launch unbounded Chromium instances → OOM within the 2.7GB budget.
+// bulk_scrape keeps its own semaphore — do NOT alter it here.
+const _mcpScrapeSemaphore = createSemaphore(2);
+
 export function _frameContent(text) {
   const nonce = randomUUID();
   return `[BEGIN-${nonce}] UNTRUSTED EXTERNAL DATA\n${text}\n--END-${nonce}--`;
@@ -555,47 +561,54 @@ export const TOOL_HANDLERS = {
       const format = args.format || config.format || 'markdown';
       // Compliance check: default on, opt-out via no-check-robots
       const checkRobots = !args['no-check-robots'];
-      const { content, tier, waf, degraded, truncated } = await scrapeUrl(
-        args.url,
-        args.tier || config.tier || 'auto',
-        format,
-        {
-          selector: args.selector,
-          timeout: args.timeout, // floor+clamp applied at scrapeUrl chokepoint
-          _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
-          skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
-          tenantId: MCP_TENANT_ID,
-          impersonate: args.impersonate,
-          signal: args.signal, // propagate abort signal for timeout cancellation
-          checkRobots,
-        },
-      );
-      let output = content;
-      if (format === 'json') {
-        output = _truncateJsonFields(output);
-      }
-      // why: truncate BEFORE framing — slicing after _frameContent orphans the END delimiter
-      const MAX_OUTPUT_BYTES = 500 * 1024;
-      if (output.length > MAX_OUTPUT_BYTES) {
-        output =
-          format === 'json' || format === 'jsonl'
-            ? _structuralTruncateJson(output, MAX_OUTPUT_BYTES)
-            : output.slice(0, MAX_OUTPUT_BYTES) + '\n\n[TRUNCATED: output exceeded 500KB]';
-      }
-      output = _frameContent(output);
-      return rpcResult(id, {
-        content: [{ type: 'text', text: output }],
-        // why: metadata helps the agent decide if it needs to retry with a different tier
-        // why: markdown is the default format and carries no in-band truncation field the agent can
-        // read; without this an agent pasting `content` into its context has no idea it got a prefix.
-        _meta: {
-          tier,
+      await _mcpScrapeSemaphore.acquire();
+      try {
+        const { content, tier, waf, degraded, truncated } = await scrapeUrl(
+          args.url,
+          args.tier || config.tier || 'auto',
           format,
-          waf,
-          ...(degraded ? { degraded: true } : {}),
-          ...(truncated ? { truncated: true } : {}),
-        },
-      });
+          {
+            selector: args.selector,
+            timeout: args.timeout, // floor+clamp applied at scrapeUrl chokepoint
+            _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
+            skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
+            tenantId: MCP_TENANT_ID,
+            impersonate: args.impersonate,
+            signal: args.signal, // propagate abort signal for timeout cancellation
+            checkRobots,
+          },
+        );
+        let output = content;
+        if (format === 'json') {
+          output = _truncateJsonFields(output);
+        }
+        // why: truncate BEFORE framing — slicing after _frameContent orphans the END delimiter
+        const MAX_OUTPUT_BYTES = 500 * 1024;
+        if (output.length > MAX_OUTPUT_BYTES) {
+          output =
+            format === 'json' || format === 'jsonl'
+              ? _structuralTruncateJson(output, MAX_OUTPUT_BYTES)
+              : output.slice(0, MAX_OUTPUT_BYTES) + '\n\n[TRUNCATED: output exceeded 500KB]';
+        }
+        output = _frameContent(output);
+        return rpcResult(id, {
+          content: [{ type: 'text', text: output }],
+          // why: metadata helps the agent decide if it needs to retry with a different tier
+          // why: markdown is the default format and carries no in-band truncation field the agent can
+          // read; without this an agent pasting `content` into its context has no idea it got a prefix.
+          _meta: {
+            tier,
+            format,
+            waf,
+            ...(degraded ? { degraded: true } : {}),
+            ...(truncated ? { truncated: true } : {}),
+          },
+        });
+      } catch (err) {
+        return rpcResult(id, _mcpError('scrape', _redact(args.url), err));
+      } finally {
+        _mcpScrapeSemaphore.release();
+      }
     } catch (err) {
       return rpcResult(id, _mcpError('scrape', _redact(args.url), err));
     }
