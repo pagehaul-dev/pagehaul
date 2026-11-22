@@ -124,7 +124,7 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // 95 at 2026-11-22: +2 from mcp-scrape-semaphore-pin.test.mjs (scrape.mjs, ssrf.mjs),
 // the REDTEAM-11 handler-level semaphore pin. A rise here with `handWritten`
 // still 0 means a site was ADDED through the factory, not a mock escaped the factory.
-const EXPECTED_FACTORY = 95;
+const EXPECTED_FACTORY = 107;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.
@@ -233,7 +233,9 @@ test('the census is not vacuous: it sees the whole family, exactly', () => {
       'browser.mjs',
       'cache.mjs',
       'checkpoint.mjs',
+      'cli-utils.mjs',
       'config.mjs',
+      'crawl-frontier.mjs',
       'crawl.mjs',
       'detect.mjs',
       'errors.mjs',
