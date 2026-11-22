@@ -24,6 +24,7 @@ import {
   MISSING_FIELD,
   FORMAT_INVALID,
   DNS_LOOKUP_FAILED,
+  URL_TOO_LONG,
 } from './errors.mjs';
 import { normalizeUrl } from './cache.mjs';
 import { fetchAndExtract } from './extract.mjs';
@@ -101,6 +102,14 @@ export async function parseScrapeQuery(query) {
       `invalid format '${query.format}' — use: ${VALID_FORMATS.join(', ')}`,
     );
 
+  // FUZZ-051: cap URL length at the HTTP entry point before the URL reaches
+  // scrapeUrl — prevents URL-length DoS and potential buffer/proxy issues.
+  if (url.length > MAX_SCRAPE_URL_LENGTH)
+    throw new PagehaulError(
+      URL_TOO_LONG,
+      `URL too long — max ${MAX_SCRAPE_URL_LENGTH} chars: ${redactUrl(url)}`,
+    );
+
   const selector = query.selector || undefined;
   // Impersonation profile for TLS fingerprinting (Task 1)
   const impersonate = query.impersonate || undefined;
@@ -122,6 +131,7 @@ const _inflight = new Map();
 
 // ─── CONCURRENCY SEMAPHORE ─────────────────────────────────────────────────
 // why: limits concurrent browser scrapes to 2. Each Chromium instance costs ~200-350MB RAM.
+const MAX_SCRAPE_URL_LENGTH = 8192;
 const MAX_CONCURRENT = 2;
 const scrapeSemaphore = createSemaphore(
   MAX_CONCURRENT,
