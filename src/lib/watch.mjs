@@ -7,13 +7,14 @@ import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
 import { join } from 'node:path';
 import { homedir } from 'node:os';
 import { scrapeUrl } from './scrape.mjs';
-import { redactUrl, redactUrlsInText } from './ssrf.mjs';
+import { validatePath, redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { normalizeTimeout } from './constants.mjs';
 import { logError } from './cli-utils.mjs';
 
 // M3: lazy accessor — honors PAGEHAUL_WATCH_HASH_DIR env var (was dead, v4 campaign)
 const WATCH_HASH_DIR_DEFAULT = join(homedir(), '.pagehaul', 'watch');
-const watchHashDir = () => process.env.PAGEHAUL_WATCH_HASH_DIR || WATCH_HASH_DIR_DEFAULT;
+const watchHashDir = () =>
+  validatePath(process.env.PAGEHAUL_WATCH_HASH_DIR || WATCH_HASH_DIR_DEFAULT);
 const WATCH_INTERVAL_DEFAULT = 300_000; // 5 minutes
 
 /**
@@ -73,10 +74,14 @@ async function loadPreviousHash(url) {
  * @param {string} content
  */
 async function saveHash(url, hash, content) {
-  await mkdir(watchHashDir(), { recursive: true });
-  const tmp = _hashFilePath(url) + '.tmp';
+  const dir = watchHashDir();
+  validatePath(dir);
+  await mkdir(dir, { recursive: true });
+  const target = _hashFilePath(url);
+  validatePath(target);
+  const tmp = target + '.tmp';
   await writeFile(tmp, JSON.stringify({ hash, content }), 'utf-8');
-  await rename(tmp, _hashFilePath(url));
+  await rename(tmp, target);
 }
 
 /**
@@ -152,4 +157,4 @@ export async function watchLoop(url, opts = {}) {
   });
 }
 
-export { WATCH_INTERVAL_DEFAULT, computeDiff, saveHash };
+export { WATCH_INTERVAL_DEFAULT, computeDiff, saveHash, watchHashDir };
