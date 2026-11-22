@@ -127,7 +127,7 @@ async function runSitemap(merged, write = process.stdout.write.bind(process.stdo
  * Run structured extraction mode — fetches HTML via HTTP tiers, runs extractStructured(), outputs JSON.
  * @param {Object} merged - Merged config+CLI args
  */
-async function runExtract(merged) {
+async function runExtract(merged, write = process.stdout.write.bind(process.stdout)) {
   if (!merged.url) throw new PagehaulError(MISSING_FIELD, 'URL is required for extraction');
   await assertUrlSafe(merged.url);
 
@@ -157,7 +157,7 @@ async function runExtract(merged) {
     }
   }
   const json = JSON.stringify(result, null, 2);
-  process.stdout.write(json);
+  write(json);
 }
 
 export { runServer, runSitemap, runExtract };
