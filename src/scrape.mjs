@@ -86,7 +86,7 @@ async function main() {
     } catch {
       /* best-effort cleanup */
     }
-    process.exitCode = 1;
+    process.exit(1);
   });
   process.on('uncaughtException', async (err) => {
     console.error('[fatal] uncaught exception:', formatCliError(err));
