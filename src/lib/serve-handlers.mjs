@@ -69,6 +69,11 @@ async function requireValidUrl(url, res) {
 
 // ─── QUERY PARSER ─────────────────────────────────────────────────────────
 
+// FUZZ-051: cap URL length at the HTTP entry point — prevents URL-length DoS
+// and potential buffer/proxy issues. Declared here (above parseScrapeQuery)
+// so the length check in parseScrapeQuery reads in source order.
+const MAX_SCRAPE_URL_LENGTH = 8192;
+
 /**
  * Parse and validate scrape query parameters.
  * @param {Object} query - Parsed URL search params
@@ -131,7 +136,6 @@ const _inflight = new Map();
 
 // ─── CONCURRENCY SEMAPHORE ─────────────────────────────────────────────────
 // why: limits concurrent browser scrapes to 2. Each Chromium instance costs ~200-350MB RAM.
-const MAX_SCRAPE_URL_LENGTH = 8192;
 const MAX_CONCURRENT = 2;
 const scrapeSemaphore = createSemaphore(
   MAX_CONCURRENT,

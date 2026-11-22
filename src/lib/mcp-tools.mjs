@@ -35,8 +35,13 @@ import { createSemaphore } from './serve-helpers.mjs';
 // Nonce per call prevents forged frame boundaries across scrapes.
 // GATE: cap concurrent MCP scrapeUrl calls so concurrent clients can't
 // launch unbounded Chromium instances → OOM within the 2.7GB budget.
-// bulk_scrape keeps its own semaphore — do NOT alter it here.
-const _mcpScrapeSemaphore = createSemaphore(2);
+// Matches the HTTP semaphore (createSemaphore(2, 30000, ...)) so the
+// same concurrency ceiling applies at both entry points.
+const _mcpScrapeSemaphore = createSemaphore(
+  2,
+  30000,
+  'MCP scrape semaphore timeout — too many concurrent scrapes',
+);
 
 export function _frameContent(text) {
   const nonce = randomUUID();
@@ -561,7 +566,7 @@ export const TOOL_HANDLERS = {
       const format = args.format || config.format || 'markdown';
       // Compliance check: default on, opt-out via no-check-robots
       const checkRobots = !args['no-check-robots'];
-      await _mcpScrapeSemaphore.acquire();
+      const release = await _mcpScrapeSemaphore.acquire();
       try {
         const { content, tier, waf, degraded, truncated } = await scrapeUrl(
           args.url,
@@ -607,7 +612,7 @@ export const TOOL_HANDLERS = {
       } catch (err) {
         return rpcResult(id, _mcpError('scrape', _redact(args.url), err));
       } finally {
-        _mcpScrapeSemaphore.release();
+        release();
       }
     } catch (err) {
       return rpcResult(id, _mcpError('scrape', _redact(args.url), err));

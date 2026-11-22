@@ -120,9 +120,11 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // from census (mocks browser-launch.mjs, browser-admission.mjs, browser-lifecycle.mjs
 // with partial surface for constants; parity validated by that test's own use case).
 // 93 at 2026-11-16: +3 from bulk-result-signals.test.mjs (ssrf/logger/scrape), the pin
-// family for the bulk degradation/truncation signals. A rise here with `handWritten`
+// family for the bulk degradation/truncation signals.
+// 95 at 2026-11-22: +2 from mcp-scrape-semaphore-pin.test.mjs (scrape.mjs, ssrf.mjs),
+// the REDTEAM-11 handler-level semaphore pin. A rise here with `handWritten`
 // still 0 means a site was ADDED through the factory, not a mock escaped the factory.
-const EXPECTED_FACTORY = 93;
+const EXPECTED_FACTORY = 95;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.

@@ -4,17 +4,52 @@
 
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
-import { join } from 'node:path';
-import { homedir } from 'node:os';
+import { join, resolve, sep } from 'node:path';
+import * as os from 'node:os';
 import { scrapeUrl } from './scrape.mjs';
 import { validatePath, redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { normalizeTimeout } from './constants.mjs';
 import { logError } from './cli-utils.mjs';
 
 // M3: lazy accessor — honors PAGEHAUL_WATCH_HASH_DIR env var (was dead, v4 campaign)
-const WATCH_HASH_DIR_DEFAULT = join(homedir(), '.pagehaul', 'watch');
-const watchHashDir = () =>
-  validatePath(process.env.PAGEHAUL_WATCH_HASH_DIR || WATCH_HASH_DIR_DEFAULT);
+const WATCH_HASH_DIR_DEFAULT = join(os.homedir(), '.pagehaul', 'watch');
+const watchHashDir = () => {
+  const dir = process.env.PAGEHAUL_WATCH_HASH_DIR || WATCH_HASH_DIR_DEFAULT;
+  try {
+    return validatePath(dir);
+  } catch (err) {
+    // validatePath requires existing parents (realpathSync). On first run,
+    // ~/.pagehaul doesn't exist yet — saveHash creates it lazily via mkdir.
+    // Boundary-check the resolved path without requiring existence; the dir
+    // doesn't exist yet so there's nothing to symlink-attack.
+    if (
+      err.code === 'PATH_TRAVERSAL' &&
+      err.message === 'Path rejected — cannot resolve, broken symlink or permission denied'
+    ) {
+      // Reject traversal patterns in the raw dir string — the lenient boundary
+      // check exists only for first-run (non-existent dir), not for ../ attacks.
+      // '../../../etc/pagehaul' resolves under home but is still a traversal.
+      if (dir.split(sep).includes('..')) {
+        throw err;
+      }
+      const resolved = resolve(dir);
+      const home = os.homedir();
+      const cwd = process.cwd();
+      const tmp = os.tmpdir();
+      const inBoundary =
+        resolved.startsWith(home + sep) ||
+        resolved === home ||
+        resolved.startsWith(cwd + sep) ||
+        resolved === cwd ||
+        (tmp !== '/' &&
+          tmp !== cwd &&
+          tmp !== home &&
+          (resolved.startsWith(tmp + sep) || resolved === tmp));
+      if (inBoundary) return resolved;
+    }
+    throw err;
+  }
+};
 const WATCH_INTERVAL_DEFAULT = 300_000; // 5 minutes
 
 /**
@@ -74,8 +109,7 @@ async function loadPreviousHash(url) {
  * @param {string} content
  */
 async function saveHash(url, hash, content) {
-  const dir = watchHashDir();
-  validatePath(dir);
+  const dir = watchHashDir(); // already validatePath'd by watchHashDir
   await mkdir(dir, { recursive: true });
   const target = _hashFilePath(url);
   validatePath(target);
