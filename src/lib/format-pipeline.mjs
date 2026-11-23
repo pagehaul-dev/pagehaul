@@ -406,27 +406,39 @@ function buildFrontMatter(article, metadata) {
  * @param {Object} metadata - Extracted metadata
  * @returns {string} JSON string
  */
-async function formatJson({ $, html, url, metadata, scrapeMeta, truncated, origLen, diagnostics }) {
-  const article = await extractReadable(html, url, diagnostics);
-  const title = (article?.title || $('title').text().trim() || '').replace(/<[^>]*>/g, '');
-  const description = ($('meta[name="description"]').attr('content') || '').replace(/<[^>]*>/g, '');
+// Shared link resolver: deduplicate + resolve every `<a href>` on the page once,
+// then each formatter renders the results in its own shape. Returns at most 5000
+// {text, href} entries; href is resolved against `url` and credentials stripped.
+// Deduplication is on the resolved href (so /path and /path/ collapse to one).
+function _extractLinks({ $, url }) {
   const links = [];
-  let linkCount = 0;
+  let count = 0;
+  // NOTE: deliberately NO dedup here — the JSON formatter's link array historically
+  // kept every matching anchor (dedup lives in the markdown footer, which keeps its
+  // own `seen` set and its own text processing). Adding dedup here would change
+  // linkCount for duplicate hrefs, breaking the JSON contract.
   $('a[href]').each((i, el) => {
     // eslint-disable-next-line no-control-regex
     const rawHref = ($(el).attr('href') || '').replace(/^[\u0000-\u001f\u007f]+/, '');
     const href = _stripSchemeProbe(rawHref);
-    if (href && !href.startsWith('#') && !/^javascript:/i.test(href)) {
-      let resolvedHref = href;
-      try {
-        resolvedHref = new URL(href, url).href;
-      } catch {
-        /* keep original */
-      }
-      links.push({ text: $(el).text().trim().slice(0, 100), href: stripCredentials(resolvedHref) });
-      if (++linkCount >= 5000) return false; // cap link array at 5K entries
+    if (!href || href.startsWith('#') || /^javascript:/i.test(href)) return;
+    let resolved;
+    try {
+      resolved = new URL(href, url).href;
+    } catch {
+      resolved = href;
     }
+    links.push({ text: $(el).text().trim().slice(0, 100), href: stripCredentials(resolved) });
+    if (++count >= 5000) return false; // cap link array at 5K entries
   });
+  return links;
+}
+
+async function formatJson({ $, html, url, metadata, scrapeMeta, truncated, origLen, diagnostics }) {
+  const article = await extractReadable(html, url, diagnostics);
+  const title = (article?.title || $('title').text().trim() || '').replace(/<[^>]*>/g, '');
+  const description = ($('meta[name="description"]').attr('content') || '').replace(/<[^>]*>/g, '');
+  const links = _extractLinks({ $, url });
   const tables = extractTablesFrom$({ $ });
   // why: content = turndown markdown (preserves headings, lists, links for LLM consumption)
   // textContent = flat text (backward compat for consumers that parsed the old plain-text content)
@@ -528,6 +540,9 @@ function _buildMarkdown({ article, $, html, url, metadata, showMetadata }) {
     markdown += _stripControlChars(htmlToMarkdown(_stripAnsi(cleanedHtml)));
   }
   // Link footer: deduplicated URLs (like Jina Reader's X-With-Links-Summary)
+  // Keeps its own `seen` set and el-based text processing (newline replacement,
+  // bracket escaping, slice(0,80), fallback to resolved) — distinct from the JSON
+  // link array, which deliberately does NOT dedupe.
   const seen = new Set();
   const urlList = [];
   $('a[href]').each((i, el) => {

@@ -4,7 +4,7 @@
 // HTTP tiers only — no browser overhead. Returns raw HTML per page.
 // Defaults: maxDepth=2, maxPages=50, delay=1000ms
 
-import { validateUrl, redactUrl, redactUrlsInText } from './ssrf.mjs';
+import { validateUrl, redactUrl, redactUrlsInText, assertProxyUrlSafe } from './ssrf.mjs';
 import { autoEscalate, resolveTier, validateTierHint } from './tier-decision.mjs';
 import { getStrategy } from './strategy-advisor.mjs';
 import { canAdmitBrowser } from './browser-admission.mjs';
@@ -408,6 +408,7 @@ export async function* crawl(seedUrl, opts = {}) {
             : AbortSignal.timeout(timeout)
           : signal;
       try {
+        await assertProxyUrlSafe(proxy);
         html = await _autoEscalate(
           url,
           // why proxy here: crawl-page.mjs and every HTTP tier already honour opts.proxy,

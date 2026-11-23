@@ -53,7 +53,8 @@ export function setVerbosity({ quiet = false, verbose = false } = {}) {
 
 // SEC: strip control characters (ANSI escapes, newlines, null bytes) from error messages
 // to prevent terminal injection from adversarial upstream servers
-function _sanitizeControlChars(str) {
+// ESC (0x1b) is in this range, so stripping it neutralizes every ANSI escape sequence
+export function sanitizeControlChars(str) {
   // eslint-disable-next-line no-control-regex -- SEC: intentional match for terminal injection prevention
   return str.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
 }
@@ -70,7 +71,7 @@ export function formatCliError(err) {
   // a transport error (Playwright page.goto, undici fetch) embeds the full request URL,
   // query string and userinfo included, and the caller's own redactUrl() never touches
   // the message that gets appended after the em dash.
-  const msg = _sanitizeControlChars(redactUrlsInText(err.message || 'unknown error'));
+  const msg = sanitizeControlChars(redactUrlsInText(err.message || 'unknown error'));
   if (err instanceof PagehaulError) {
     let result = `Error [${err.code}]: ${msg}`;
     if (err.suggestion) result += `. Suggestion: ${err.suggestion}`;

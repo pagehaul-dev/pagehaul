@@ -68,7 +68,4 @@ export function handleMetricsResponse(req, res, activeScrapes) {
 }
 
 // Re-export observability functions for external use
-export {
-  obsRecordScrapeMetrics as recordScrapeMetrics,
-  obsGetMetricsSnapshot as getMetricsSnapshot,
-};
+export { obsRecordScrapeMetrics as recordScrapeMetrics };

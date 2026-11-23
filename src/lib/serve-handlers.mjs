@@ -9,6 +9,7 @@ import {
   redactUrlsInText,
   ssrfBlockedError,
   stripBidiChars,
+  stripBidiFromResult,
 } from './ssrf.mjs';
 import {
   VALID_TIERS,
@@ -23,13 +24,13 @@ import {
   MISSING_FIELD,
   FORMAT_INVALID,
   DNS_LOOKUP_FAILED,
+  URL_TOO_LONG,
 } from './errors.mjs';
 import { normalizeUrl } from './cache.mjs';
 import { fetchAndExtract } from './extract.mjs';
 import { fetchSitemap } from './robots.mjs';
 import { DOMAIN_MAP_MAX } from './fetch.mjs';
-import { recordScrape } from './metrics.mjs';
-import { handleMetricsResponse } from './metrics.mjs';
+import { recordScrape, recordScrapeMetrics, handleMetricsResponse } from './metrics.mjs';
 import { scrapeUrl } from './scrape.mjs';
 import { createLogger } from './logger.mjs';
 import {
@@ -68,6 +69,11 @@ async function requireValidUrl(url, res) {
 
 // ─── QUERY PARSER ─────────────────────────────────────────────────────────
 
+// FUZZ-051: cap URL length at the HTTP entry point — prevents URL-length DoS
+// and potential buffer/proxy issues. Declared here (above parseScrapeQuery)
+// so the length check in parseScrapeQuery reads in source order.
+const MAX_SCRAPE_URL_LENGTH = 8192;
+
 /**
  * Parse and validate scrape query parameters.
  * @param {Object} query - Parsed URL search params
@@ -99,6 +105,14 @@ export async function parseScrapeQuery(query) {
     throw new PagehaulError(
       FORMAT_INVALID,
       `invalid format '${query.format}' — use: ${VALID_FORMATS.join(', ')}`,
+    );
+
+  // FUZZ-051: cap URL length at the HTTP entry point before the URL reaches
+  // scrapeUrl — prevents URL-length DoS and potential buffer/proxy issues.
+  if (url.length > MAX_SCRAPE_URL_LENGTH)
+    throw new PagehaulError(
+      URL_TOO_LONG,
+      `URL too long — max ${MAX_SCRAPE_URL_LENGTH} chars: ${redactUrl(url)}`,
     );
 
   const selector = query.selector || undefined;
@@ -271,6 +285,7 @@ export async function handleScrape(req, res) {
     });
   }
   let params;
+  let scrapeStartTime;
   try {
     const query = parseQuery(req.url);
 
@@ -293,6 +308,7 @@ export async function handleScrape(req, res) {
 
     // Resolve tenantId for domain intelligence
     const tenantId = resolveTenantId(req);
+    scrapeStartTime = Date.now();
 
     // why: in-flight dedup — if an identical scrape is already running, wait for it
     const dedupKey = `${normalizeUrl(params.url)}|${params.tier}|${params.format}|${params.selector || ''}|${params.impersonate || ''}|${tenantId}`;
@@ -372,6 +388,14 @@ export async function handleScrape(req, res) {
       ),
     ]);
     recordScrape('ok');
+    recordScrapeMetrics({
+      tier,
+      latencyMs: elapsed ?? Date.now() - scrapeStartTime,
+      outcome: 'ok',
+      url: params.url,
+      traceId,
+      spanId,
+    });
     let responseContent = content;
     if (params.format === 'json' && typeof content === 'string') {
       try {
@@ -393,6 +417,15 @@ export async function handleScrape(req, res) {
     const redacted = params?.url ? redactUrl(params.url) : 'unknown';
     log.error(`scrape error: ${redactUrlsInText(err.message)} (url: ${redacted})`);
     recordScrape('error');
+    recordScrapeMetrics({
+      tier: params.tier,
+      latencyMs: Date.now() - scrapeStartTime,
+      outcome: 'error',
+      url: params.url,
+      traceId,
+      spanId,
+      errorTaxonomy: err.code || 'SCRAPE_ERROR',
+    });
     jsonError(res, 500, 'Scrape failed (details logged server-side)', err);
   } finally {
     releaseScrape();
@@ -435,9 +468,11 @@ export async function handleExtract(req, res) {
       code: 'CONCURRENCY_LIMIT',
     });
   }
+  let extractStartTime;
   try {
     // SEC: wall-clock deadline — /extract has no natural timeout ceiling.
     const EXTRACT_DEADLINE_MS = 60_000;
+    extractStartTime = Date.now();
     const result = await Promise.race([
       fetchAndExtract(url, extractSpec, {
         timeout: Math.min(Number(query.timeout) || 15000, 60000),
@@ -453,18 +488,29 @@ export async function handleExtract(req, res) {
         ),
       ),
     ]);
-    // M1: strip bidi override chars from extract field values
-    if (result && typeof result === 'object' && result.fields) {
-      for (const [key, value] of Object.entries(result.fields)) {
-        if (typeof value === 'string') {
-          result.fields[key] = stripBidiChars(value);
-        }
-      }
-    }
+    // SEC: strip bidi override chars from extract field values — shared via item 4.
+    stripBidiFromResult(result);
     jsonRes(res, 200, { ok: true, content: result });
     recordScrape('ok');
+    recordScrapeMetrics({
+      tier: 'auto',
+      latencyMs: Date.now() - extractStartTime,
+      outcome: 'ok',
+      url,
+      traceId,
+      spanId,
+    });
   } catch (err) {
     recordScrape('error');
+    recordScrapeMetrics({
+      tier: 'auto',
+      latencyMs: Date.now() - extractStartTime,
+      outcome: 'error',
+      url,
+      traceId,
+      spanId,
+      errorTaxonomy: err.code || 'EXTRACT_ERROR',
+    });
     log.error(`extract failed: ${redactUrl(url)} — ${redactUrlsInText(err.message)}`);
     return jsonError(res, 500, 'Extraction failed (details logged server-side)', err);
   } finally {
@@ -484,7 +530,9 @@ export async function handleMap(req, res) {
 
   if (await requireValidUrl(url, res)) return;
 
+  let mapStartTime;
   try {
+    mapStartTime = Date.now();
     let rawUrls = await fetchSitemap(url);
     // F8: if no URLs found, discover sitemap via robots.txt Sitemap: + /sitemap.xml probe
     if (rawUrls.length === 0) {
@@ -504,7 +552,26 @@ export async function handleMap(req, res) {
     // M1: strip bidi override chars from map endpoint URLs
     const strippedUrls = urls.map(stripBidiChars);
     jsonRes(res, 200, { ok: true, urls: strippedUrls, count: strippedUrls.length });
+    recordScrape('ok');
+    recordScrapeMetrics({
+      tier: 'auto',
+      latencyMs: Date.now() - mapStartTime,
+      outcome: 'ok',
+      url,
+      traceId,
+      spanId,
+    });
   } catch (err) {
+    recordScrape('error');
+    recordScrapeMetrics({
+      tier: 'auto',
+      latencyMs: Date.now() - mapStartTime,
+      outcome: 'error',
+      url,
+      traceId,
+      spanId,
+      errorTaxonomy: err.code || 'SITEMAP_ERROR',
+    });
     log.error('sitemap fetch failed', { url: redactUrl(url) });
     jsonError(res, 502, 'Sitemap fetch failed', err);
   }
@@ -524,6 +591,7 @@ export async function handleCrawl(req, res) {
   const traceId = req.traceId;
   const spanId = req.spanId;
   const log = createLogger({ module: 'serve', traceId, spanId });
+  const crawlStartTime = Date.now();
 
   const query = parseQuery(req.url);
   const url = query.url;
@@ -613,13 +681,8 @@ export async function handleCrawl(req, res) {
         break;
       }
       const { html: _html, ...safeResult } = result; // eslint-disable-line no-unused-vars -- strip html for XSS safety
-      // M1: strip bidi override chars from discovered links AND the result url
-      if (Array.isArray(safeResult.links)) {
-        safeResult.links = safeResult.links.map(stripBidiChars);
-      }
-      if (typeof safeResult.url === 'string') {
-        safeResult.url = stripBidiChars(safeResult.url);
-      }
+      // SEC: strip bidi override chars from discovered links AND the result url — shared via item 4.
+      stripBidiFromResult(safeResult);
       res.write(JSON.stringify(safeResult) + '\n');
     }
   } catch (err) {
@@ -637,6 +700,15 @@ export async function handleCrawl(req, res) {
     }
     if (crawlRelease) crawlRelease();
     recordScrape(outcome);
+    recordScrapeMetrics({
+      tier: tier ?? 'auto',
+      latencyMs: Date.now() - crawlStartTime,
+      outcome,
+      url,
+      traceId,
+      spanId,
+      ...(outcome === 'error' ? { errorTaxonomy: 'CRAWL_ERROR' } : {}),
+    });
     res.end();
   }
 }
@@ -668,12 +740,6 @@ export function getInflightScrapes() {
   }
   return result;
 }
-
-// Wrap the original _inflight.set to also store metadata
-const originalSet = _inflight.set.bind(_inflight);
-_inflight.set = function (key, promise) {
-  return originalSet(key, promise);
-};
 
 // Helper to track in-flight with trace context
 export function trackInflight(key, meta) {

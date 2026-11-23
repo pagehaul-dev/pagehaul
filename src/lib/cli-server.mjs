@@ -4,8 +4,8 @@
 // Acyclic: imports only leaf modules (ssrf, cli-utils, errors, constants, extract);
 // serve.mjs, robots.mjs, proxy.mjs are loaded lazily inside handlers.
 
-import { formatCliError, log } from './cli-utils.mjs';
-import { validateUrl, redactUrl, assertUrlSafe, stripBidiChars } from './ssrf.mjs';
+import { formatCliError, log, sanitizeControlChars } from './cli-utils.mjs';
+import { validateUrl, redactUrl, assertUrlSafe, stripBidiFromResult } from './ssrf.mjs';
 import { fetchAndExtract } from './extract.mjs';
 import { PagehaulError, SSRF_BLOCKED, MISSING_FIELD } from './errors.mjs';
 import { normalizeTimeout } from './constants.mjs';
@@ -127,7 +127,7 @@ async function runSitemap(merged, write = process.stdout.write.bind(process.stdo
  * Run structured extraction mode — fetches HTML via HTTP tiers, runs extractStructured(), outputs JSON.
  * @param {Object} merged - Merged config+CLI args
  */
-async function runExtract(merged) {
+async function runExtract(merged, write = process.stdout.write.bind(process.stdout)) {
   if (!merged.url) throw new PagehaulError(MISSING_FIELD, 'URL is required for extraction');
   await assertUrlSafe(merged.url);
 
@@ -146,16 +146,18 @@ async function runExtract(merged) {
     timeout: normalizeTimeout(merged.timeout),
   });
   log(`[extract] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
-  // M1: strip bidi override chars from extract field values
+  // SEC: strip bidi override chars AND neutralize ANSI/C1 control chars from
+  // extract field values before stdout JSON (item 1) — shared via item 4.
+  stripBidiFromResult(result);
   if (result && typeof result === 'object' && result.fields) {
     for (const [key, value] of Object.entries(result.fields)) {
       if (typeof value === 'string') {
-        result.fields[key] = stripBidiChars(value);
+        result.fields[key] = sanitizeControlChars(value);
       }
     }
   }
   const json = JSON.stringify(result, null, 2);
-  process.stdout.write(json);
+  write(json);
 }
 
 export { runServer, runSitemap, runExtract };

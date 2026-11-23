@@ -120,9 +120,13 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // from census (mocks browser-launch.mjs, browser-admission.mjs, browser-lifecycle.mjs
 // with partial surface for constants; parity validated by that test's own use case).
 // 93 at 2026-11-16: +3 from bulk-result-signals.test.mjs (ssrf/logger/scrape), the pin
-// family for the bulk degradation/truncation signals. A rise here with `handWritten`
-// still 0 means a site was ADDED through the factory, not a mock escaped the factory.
-const EXPECTED_FACTORY = 93;
+// family for the bulk degradation/truncation signals.
+// 95 at 2026-11-22: +2 from mcp-scrape-semaphore-pin.test.mjs (scrape.mjs, ssrf.mjs),
+// 107 at 2026-11-23: +12 from audit-remediation campaign pins (bulk-result-signals,
+// capture-xhr, json-envelope, warm-pool, circuit-probe, browser-lifecycle, cdp, etc.)
+// 118 at 2026-11-23: re-measured after all campaign pins landed — family grew through
+// the factory, handWritten still 0 (no mock escaped the factory).
+const EXPECTED_FACTORY = 118;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.
@@ -231,7 +235,9 @@ test('the census is not vacuous: it sees the whole family, exactly', () => {
       'browser.mjs',
       'cache.mjs',
       'checkpoint.mjs',
+      'cli-utils.mjs',
       'config.mjs',
+      'crawl-frontier.mjs',
       'crawl.mjs',
       'detect.mjs',
       'errors.mjs',

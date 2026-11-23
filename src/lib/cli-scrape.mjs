@@ -8,7 +8,13 @@
 
 import * as fs from 'node:fs';
 import { join } from 'node:path';
-import { validateUrl, redactUrl, validatePath, assertUrlSafe } from './ssrf.mjs';
+import {
+  validateUrl,
+  redactUrl,
+  validatePath,
+  assertUrlSafe,
+  assertProxyUrlSafe,
+} from './ssrf.mjs';
 import { sanitizeForLog } from './logger.mjs';
 // ponytail: old tier/format-keyed cache removed — caching moved to extract.mjs (URL-only key)
 import { rateLimit, withRetry } from './retry.mjs';
@@ -74,6 +80,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
   }
 
   await assertUrlSafe(url);
+  await assertProxyUrlSafe(proxy);
 
   // M2: validate session name early — prevents path traversal on all tiers (not just browser)
   if (opts.session) {
@@ -372,6 +379,7 @@ async function runBatch(
   const usePool = (tier === 'balanced' || tier === 'heavy') && !rotator;
   let pool = null;
   if (usePool) {
+    await assertProxyUrlSafe(proxy);
     pool = await createBrowserPool({ proxy });
   }
 

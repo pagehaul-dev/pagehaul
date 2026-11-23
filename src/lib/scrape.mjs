@@ -3,7 +3,7 @@
 // Shared scrapeUrl used by HTTP handler, MCP server, and programmatic API.
 // why: extracted from serve.mjs (P1-07) — lib modules must not import from server entry points.
 
-import { validateUrl, redactUrl } from './ssrf.mjs';
+import { validateUrl, redactUrl, assertProxyUrlSafe } from './ssrf.mjs';
 import { getEnvProxy } from './proxy.mjs';
 import { TIER_FETCH, autoEscalate, getRetryCount, assessFinalOutput } from './tier-decision.mjs';
 import { VALID_FORMATS, normalizeTimeout, isBrowserTier } from './constants.mjs';
@@ -90,6 +90,7 @@ async function scrapeUrl(
   }
 
   const proxyUrl = proxy || getEnvProxy(new URL(url).hostname);
+  await assertProxyUrlSafe(proxyUrl);
   let html;
   // ponytail: XHR accumulator — populated by extractFromContext when captureXhr is set
   const xhrResults = captureXhr ? [] : undefined;

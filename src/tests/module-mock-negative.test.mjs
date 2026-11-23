@@ -97,7 +97,11 @@ test('silent-stub contract: the derived surface is complete but NOT the real beh
   const surface = await mockLib('ssrf.mjs');
   const names = Object.keys(surface);
 
-  assert.equal(names.length, 16, 'ssrf.mjs must expose exactly 16 named exports');
+  assert.equal(
+    names.length,
+    18,
+    'ssrf.mjs must expose exactly 18 named exports (added stripBidiFromResult, assertProxyUrlSafe for S-3)',
+  );
   assert.ok(
     !names.includes('default'),
     'the default export must not be part of the derived surface',
