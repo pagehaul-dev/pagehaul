@@ -318,7 +318,7 @@ describe('Adversarial Benchmark Corpus', () => {
           const { id, archetype, recallThreshold } = site;
           const hasFixture = await fixtureExists(archetype, id, tier);
           if (!hasFixture) continue; // Skip tiers without fixtures
-          await it(`${id} (${archetype}) @ ${tier}`, async () => {
+          await it(`${id} (${archetype}) @ ${tier}`, async (t) => {
             if (!fixturesExist) {
               console.log(`[skip] ${id}@${tier}: fixtures not built yet`);
               return;
@@ -400,7 +400,7 @@ describe('Adversarial Benchmark Corpus', () => {
           const { id, archetype, recallThreshold } = site;
           const hasFixture = await fixtureExists(archetype, id, tier);
           if (!hasFixture) continue; // Skip tiers without fixtures
-          await it(`${id} (${archetype}) @ ${tier}`, async () => {
+          await it(`${id} (${archetype}) @ ${tier}`, async (t) => {
             if (!fixturesExist) {
               console.log(`[skip] ${id}@${tier}: fixtures not built yet`);
               return;
