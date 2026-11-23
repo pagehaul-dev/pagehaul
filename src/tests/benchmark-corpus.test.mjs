@@ -280,16 +280,26 @@ describe('Adversarial Benchmark Corpus', () => {
               `golden recallThreshold (${golden.metadata.recallThreshold}) must match sites.json (${recallThreshold})`,
             );
 
-            // Verify golden hash matches sites.json (per-tier goldenHashes)
+            // Verify golden hash matches sites.json (per-tier goldenHashes).
+            // sites.json goldenHashes records the SHA-256 of the golden FILE
+            // bytes — an independent tamper seal, identical to the check in
+            // benchmark/run-quality-gate.mjs. golden.hash inside the file
+            // seals golden.text only and can never equal the whole-file hash
+            // (the field is part of the bytes), so the test recomputes the
+            // file hash rather than trusting the self-declared field in the
+            // same file. golden.hash stays load-bearing via compareGolden's
+            // hashMatch assertion in the content recall scoring tests.
             const expectedHash = goldenHashes?.[tier];
             if (expectedHash && expectedHash !== 'sha256:pending') {
+              const goldenPath = join(GOLDEN_DIR, `${id}-${tier}.golden.json`);
+              const actualHash = computeHash(await readFile(goldenPath, 'utf8'));
               assert.equal(
-                golden.hash,
+                actualHash,
                 expectedHash,
-                `golden hash mismatch for ${id}@${tier}: expected ${expectedHash}, got ${golden.hash}`,
+                `golden hash mismatch for ${id}@${tier}: expected ${expectedHash}, got ${actualHash}`,
               );
             } else if (expectedHash === 'sha256:pending') {
-              console.log(`[info] ${id}@${tier}: golden hash pending (${golden.hash})`);
+              console.log(`[info] ${id}@${tier}: golden hash pending`);
             }
           });
         }

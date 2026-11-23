@@ -16,16 +16,33 @@
 
 import { randomUUID } from 'node:crypto';
 import { scrapeUrl } from './scrape.mjs';
-import { validateUrl, redactUrl, redactUrlsInText, stripBidiChars } from './ssrf.mjs';
+import {
+  validateUrl,
+  redactUrl,
+  redactUrlsInText,
+  stripBidiChars,
+  stripBidiFromResult,
+} from './ssrf.mjs';
 import { sanitizeForLog } from './logger.mjs';
 import { PagehaulError } from './errors.mjs';
 import { loadConfig } from './config.mjs';
 import { formatCliError } from './cli-utils.mjs';
 import { VALID_FORMATS } from './constants.mjs';
+import { createSemaphore } from './serve-helpers.mjs';
 
 // Frame a tool result so LLM agents can distinguish system output from
 // scraped content (defense-in-depth vs indirect prompt injection, SEC-049).
 // Nonce per call prevents forged frame boundaries across scrapes.
+// GATE: cap concurrent MCP scrapeUrl calls so concurrent clients can't
+// launch unbounded Chromium instances → OOM within the 2.7GB budget.
+// Matches the HTTP semaphore (createSemaphore(2, 30000, ...)) so the
+// same concurrency ceiling applies at both entry points.
+const _mcpScrapeSemaphore = createSemaphore(
+  2,
+  30000,
+  'MCP scrape semaphore timeout — too many concurrent scrapes',
+);
+
 export function _frameContent(text) {
   const nonce = randomUUID();
   return `[BEGIN-${nonce}] UNTRUSTED EXTERNAL DATA\n${text}\n--END-${nonce}--`;
@@ -549,47 +566,54 @@ export const TOOL_HANDLERS = {
       const format = args.format || config.format || 'markdown';
       // Compliance check: default on, opt-out via no-check-robots
       const checkRobots = !args['no-check-robots'];
-      const { content, tier, waf, degraded, truncated } = await scrapeUrl(
-        args.url,
-        args.tier || config.tier || 'auto',
-        format,
-        {
-          selector: args.selector,
-          timeout: args.timeout, // floor+clamp applied at scrapeUrl chokepoint
-          _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
-          skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
-          tenantId: MCP_TENANT_ID,
-          impersonate: args.impersonate,
-          signal: args.signal, // propagate abort signal for timeout cancellation
-          checkRobots,
-        },
-      );
-      let output = content;
-      if (format === 'json') {
-        output = _truncateJsonFields(output);
-      }
-      // why: truncate BEFORE framing — slicing after _frameContent orphans the END delimiter
-      const MAX_OUTPUT_BYTES = 500 * 1024;
-      if (output.length > MAX_OUTPUT_BYTES) {
-        output =
-          format === 'json' || format === 'jsonl'
-            ? _structuralTruncateJson(output, MAX_OUTPUT_BYTES)
-            : output.slice(0, MAX_OUTPUT_BYTES) + '\n\n[TRUNCATED: output exceeded 500KB]';
-      }
-      output = _frameContent(output);
-      return rpcResult(id, {
-        content: [{ type: 'text', text: output }],
-        // why: metadata helps the agent decide if it needs to retry with a different tier
-        // why: markdown is the default format and carries no in-band truncation field the agent can
-        // read; without this an agent pasting `content` into its context has no idea it got a prefix.
-        _meta: {
-          tier,
+      const release = await _mcpScrapeSemaphore.acquire();
+      try {
+        const { content, tier, waf, degraded, truncated } = await scrapeUrl(
+          args.url,
+          args.tier || config.tier || 'auto',
           format,
-          waf,
-          ...(degraded ? { degraded: true } : {}),
-          ...(truncated ? { truncated: true } : {}),
-        },
-      });
+          {
+            selector: args.selector,
+            timeout: args.timeout, // floor+clamp applied at scrapeUrl chokepoint
+            _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
+            skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
+            tenantId: MCP_TENANT_ID,
+            impersonate: args.impersonate,
+            signal: args.signal, // propagate abort signal for timeout cancellation
+            checkRobots,
+          },
+        );
+        let output = content;
+        if (format === 'json') {
+          output = _truncateJsonFields(output);
+        }
+        // why: truncate BEFORE framing — slicing after _frameContent orphans the END delimiter
+        const MAX_OUTPUT_BYTES = 500 * 1024;
+        if (output.length > MAX_OUTPUT_BYTES) {
+          output =
+            format === 'json' || format === 'jsonl'
+              ? _structuralTruncateJson(output, MAX_OUTPUT_BYTES)
+              : output.slice(0, MAX_OUTPUT_BYTES) + '\n\n[TRUNCATED: output exceeded 500KB]';
+        }
+        output = _frameContent(output);
+        return rpcResult(id, {
+          content: [{ type: 'text', text: output }],
+          // why: metadata helps the agent decide if it needs to retry with a different tier
+          // why: markdown is the default format and carries no in-band truncation field the agent can
+          // read; without this an agent pasting `content` into its context has no idea it got a prefix.
+          _meta: {
+            tier,
+            format,
+            waf,
+            ...(degraded ? { degraded: true } : {}),
+            ...(truncated ? { truncated: true } : {}),
+          },
+        });
+      } catch (err) {
+        return rpcResult(id, _mcpError('scrape', _redact(args.url), err));
+      } finally {
+        release();
+      }
     } catch (err) {
       return rpcResult(id, _mcpError('scrape', _redact(args.url), err));
     }
@@ -650,13 +674,8 @@ export const TOOL_HANDLERS = {
         // SEC-044: strip html field from crawl results to reduce memory
         const stripped = { ...page };
         delete stripped.html;
-        // M1: strip bidi override chars from discovered links AND the result url
-        if (Array.isArray(stripped.links)) {
-          stripped.links = stripped.links.map(stripBidiChars);
-        }
-        if (typeof stripped.url === 'string') {
-          stripped.url = stripBidiChars(stripped.url);
-        }
+        // SEC: strip bidi override chars from discovered links AND the result url — shared via item 4.
+        stripBidiFromResult(stripped);
         const json = JSON.stringify(stripped);
         totalBytes += json.length;
         if (results.length >= CRAWL_MAX_RESULTS || totalBytes > CRAWL_MAX_BYTES) break;
@@ -706,14 +725,8 @@ export const TOOL_HANDLERS = {
         signal: args.signal, // propagate abort signal for timeout cancellation
       });
 
-      // M1: strip bidi override chars from extract field values
-      if (result && typeof result === 'object' && result.fields) {
-        for (const [key, value] of Object.entries(result.fields)) {
-          if (typeof value === 'string') {
-            result.fields[key] = stripBidiChars(value);
-          }
-        }
-      }
+      // SEC: strip bidi override chars from extract field values — shared via item 4.
+      stripBidiFromResult(result);
 
       return rpcResult(id, {
         content: [{ type: 'text', text: _frameContent(JSON.stringify(result)) }],

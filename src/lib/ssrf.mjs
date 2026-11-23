@@ -435,6 +435,42 @@ export async function assertUrlSafe(url) {
 }
 
 /**
+ * SSRF-validate a proxy URL before any proxy-based network fetch.
+ *
+ * Mirrors assertUrlSafe but uses checkProtocol: false because pagehaul accepts
+ * socks4:///socks5:// proxy URLs (proxy.mjs:28); internal hosts are still blocked
+ * via DNS + isBlocked(). A DNS failure on the proxy host = blocked proxy, fail closed.
+ *
+ * why the falsy early return: without it, validateUrl(undefined) throws
+ * `undefined.includes` and every non-proxy fetch becomes SSRF_BLOCKED. Non-proxy
+ * fetches are intentionally untouched — this helper is a no-op when no proxy is configured.
+ *
+ * @param {string} proxyUrl - Proxy URL to validate
+ * @returns {Promise<void>} Resolves if safe; throws PagehaulError(SSRF_BLOCKED, ...) if blocked
+ * @throws {PagehaulError} SSRF_BLOCKED for blocked/unresolvable proxies, message redacted via redactUrl
+ */
+export async function assertProxyUrlSafe(proxyUrl) {
+  if (!proxyUrl) return; // no proxy configured → nothing to validate
+  if (typeof proxyUrl !== 'string') {
+    throw new PagehaulError(SSRF_BLOCKED, 'Proxy must be a string');
+  }
+  try {
+    if (!(await validateUrl(proxyUrl, { checkProtocol: false }))) {
+      throw new PagehaulError(SSRF_BLOCKED, ssrfBlockedError(proxyUrl));
+    }
+  } catch (err) {
+    // DNS failure on the proxy host = blocked proxy, fail closed
+    if (err?.code === DNS_LOOKUP_FAILED)
+      throw new PagehaulError(
+        SSRF_BLOCKED,
+        `SSRF blocked proxy: DNS failed — ${redactUrl(proxyUrl)}`,
+        { cause: err },
+      );
+    throw err;
+  }
+}
+
+/**
  * Validate a URL after redirect (no protocol enforcement).
  *
  * Throws `PagehaulError(DNS_LOOKUP_FAILED)` when the host cannot be resolved, exactly
@@ -677,6 +713,36 @@ export function stripBidiChars(str) {
   // Strip bidi override chars: LRM, RLM, LRE, RLE, PDF, LRO, RLO
   // \u200E (LRM), \u200F (RLM), \u202A-\u202E (LRE-RLO)
   return str.replace(/[\u200E\u200F\u202A-\u202E]/g, '');
+}
+
+/**
+ * Strip bidi override chars from every attacker-controlled string in a result
+ * object before it is serialized to stdout / the wire. Mutates `result` in place
+ * and returns it \u2014 one call replaces the six duplicated blocks (crawl links+url,
+ * extract fields map) across cli-crawl, cli-server, serve-handlers and mcp-tools.
+ * Handles the `url` + `links[]` shape and the `fields` map shape.
+ * @param {Object} result - Result object (mutated in place)
+ * @returns {Object} The same `result` object
+ */
+export function stripBidiFromResult(result) {
+  if (!result || typeof result !== 'object') return result;
+  if (typeof result.url === 'string') result.url = stripBidiChars(result.url);
+  if (Array.isArray(result.links)) {
+    result.links = result.links.map((link) => {
+      if (typeof link === 'string') return stripBidiChars(link);
+      if (link && typeof link === 'object') {
+        if (typeof link.text === 'string') link.text = stripBidiChars(link.text);
+        if (typeof link.href === 'string') link.href = stripBidiChars(link.href);
+      }
+      return link;
+    });
+  }
+  if (result.fields && typeof result.fields === 'object' && !Array.isArray(result.fields)) {
+    for (const [key, value] of Object.entries(result.fields)) {
+      if (typeof value === 'string') result.fields[key] = stripBidiChars(value);
+    }
+  }
+  return result;
 }
 
 /**

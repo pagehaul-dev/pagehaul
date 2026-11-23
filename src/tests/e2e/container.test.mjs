@@ -23,13 +23,25 @@ function detectContainerRuntime() {
 }
 
 // why: a present-but-networkless runtime produces a real ETIMEDOUT inside `npm ci`, not a
-// product defect. The runtime gate alone cannot see this.
+// product defect. The runtime gate alone cannot see this. Host-side `npm ping` can
+// succeed while rootless Podman's container network namespace is blocked (this sandbox),
+// so also verify from inside a container with --network=host before running builds.
 function registryReachable() {
   try {
     execSync('npm ping --registry https://registry.npmjs.org --fetch-timeout=8000', {
       stdio: 'ignore',
       timeout: 12_000,
     });
+  } catch {
+    return false;
+  }
+  // Container-side check: can the runtime reach the npm registry from inside a
+  // container with host networking? If not, every container build will ETIMEDOUT.
+  try {
+    execSync(
+      `${runtime} run --rm --network=host node:24-slim npm ping --registry https://registry.npmjs.org --fetch-timeout=8000`,
+      { stdio: 'ignore', timeout: 20_000 },
+    );
     return true;
   } catch {
     return false;
@@ -45,11 +57,15 @@ const skipReason = !runtime
     : false;
 
 const PROJECT_ROOT = new URL('../../../', import.meta.url).pathname;
-const LITE_TAG = 'pagehaul/test:lite';
-const FULL_TAG = 'pagehaul/test:full';
+// why: podman rejects short image names (pagehaul/test:lite) unless
+// unqualified-search-registries is configured. Qualify with localhost/ so
+// `podman run` can resolve locally-built images without registries.conf edits.
+// docker accepts localhost/ prefix for local tags too, so this is safe for
+// both runtimes.
+const LITE_TAG = runtime === 'podman' ? 'localhost/pagehaul/test:lite' : 'pagehaul/test:lite';
+const FULL_TAG = runtime === 'podman' ? 'localhost/pagehaul/test:full' : 'pagehaul/test:full';
 const LITE_CONTAINER = 'pagehaul-test-lite';
 const FULL_CONTAINER = 'pagehaul-test-full';
-const HOST_PORT = 19880;
 const CONTAINER_PORT = 7717;
 
 // podman build defaults to --layers=true: every RUN/COPY is committed as its own
@@ -59,6 +75,11 @@ const CONTAINER_PORT = 7717;
 // rmi removes everything it created. docker/BuildKit never persists intermediate
 // images, so the flag is podman-only (docker build rejects it).
 const LAYERS_FLAG = runtime === 'podman' ? '--layers=false' : '';
+// why: the sandbox's default bridge network blocks outbound npm registry access
+// inside container builds (ETIMEDOUT on npm ci). --network=host lets the build
+// use the host's network namespace where npm ci works. Supported by both podman
+// and docker build.
+const BUILD_NETWORK_FLAG = '--network=host';
 
 // why: the skip is applied per-case rather than on the describe — a suite-level skip reports
 // "0 tests / 0 skipped", which reads as a vanished file in CI output.
@@ -85,7 +106,7 @@ describe('Container build & lifecycle', () => {
     { skip: skipReason || undefined, timeout: 600_000 },
     () => {
       const result = execSync(
-        `${runtime} build ${LAYERS_FLAG} -f Dockerfile.lite -t ${LITE_TAG} . 2>&1`,
+        `${runtime} build ${LAYERS_FLAG} ${BUILD_NETWORK_FLAG} -f Dockerfile.lite -t ${LITE_TAG} . 2>&1`,
         {
           cwd: PROJECT_ROOT,
           encoding: 'utf-8',
@@ -105,7 +126,7 @@ describe('Container build & lifecycle', () => {
     { skip: skipReason || undefined, timeout: 900_000 },
     () => {
       const result = execSync(
-        `${runtime} build ${LAYERS_FLAG} -f Dockerfile.full -t ${FULL_TAG} . 2>&1`,
+        `${runtime} build ${LAYERS_FLAG} ${BUILD_NETWORK_FLAG} -f Dockerfile.full -t ${FULL_TAG} . 2>&1`,
         {
           cwd: PROJECT_ROOT,
           encoding: 'utf-8',
@@ -125,7 +146,7 @@ describe('Container build & lifecycle', () => {
     { skip: skipReason || undefined, timeout: 120_000 },
     () => {
       execSync(
-        `${runtime} run -d --name ${LITE_CONTAINER} -p ${HOST_PORT}:${CONTAINER_PORT} -e PAGEHAUL_HOST=0.0.0.0 ${LITE_TAG}`,
+        `${runtime} run -d --name ${LITE_CONTAINER} --network=host -e PAGEHAUL_HOST=0.0.0.0 ${LITE_TAG}`,
         { stdio: 'pipe' },
       );
 
@@ -135,9 +156,11 @@ describe('Container build & lifecycle', () => {
         let lastErr = null;
 
         // Retry loop: poll /health instead of a hardcoded sleep
+        // --network=host means the container shares the host network, so
+        // curl hits 7717 directly (no port mapping).
         while (Date.now() < deadline) {
           try {
-            const result = execSync(`curl -sf http://127.0.0.1:${HOST_PORT}/health`, {
+            const result = execSync(`curl -sf http://127.0.0.1:${CONTAINER_PORT}/health`, {
               encoding: 'utf-8',
               timeout: 10_000,
             });
