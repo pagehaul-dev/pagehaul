@@ -215,6 +215,7 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 > *Latency figures are measured against a local mock server; live network latency varies by target, geography, and connection.
 > RAM figures are absolute process RSS (including Node.js runtime ~42MB). Browser-tier numbers include Chromium subprocess.
+> Module footprint (HTTP tiers, no browser): ~80.5 MB RSS (~3% of the 2.7 GB budget) — measured 2026-08-26 perf audit, box not stated, labeled **Inferred**; full baselines at `.vault/reports/2026-11-21-memory-baseline.md` (vault-only). Browser tiers add Chromium (~200-350 MB subprocess) — pagehaul only pays for a browser when a page needs one.
 
 | Tier         | RAM        | Latency  | Best For                            |
 | ------------ | ---------- | -------- | ----------------------------------- |
