@@ -23,7 +23,8 @@ let _nextId = 0;
 
 function _getWorker() {
   if (_worker && _worker.threadId > 0) return _worker;
-  _worker = new Worker(join(__dirname, 'readability-worker.mjs'), {
+  // local `worker` is in scope for the exit handler's identity check below
+  const worker = new Worker(join(__dirname, 'readability-worker.mjs'), {
     // why not execArgv: `--max-old-space-size` is REJECTED in a worker's execArgv on
     // Node >= 24 (ERR_WORKER_INVALID_EXEC_ARGV). The throw is SYNCHRONOUS, so it
     // escaped _dispatchWorker's Promise entirely and landed in the bare catch in
@@ -32,6 +33,7 @@ function _getWorker() {
     // resourceLimits is the supported equivalent and costs the same 128MB cap.
     resourceLimits: { maxOldGenerationSizeMb: 128 },
   });
+  _worker = worker;
   _worker.unref(); // don't keep event loop alive after tests/CLI exit
   _worker.on('message', ({ id, article, error }) => {
     const p = _pending.get(id);
@@ -54,7 +56,7 @@ function _getWorker() {
     _worker = null;
   }); // auto-recreate on next call
   _worker.on('exit', () => {
-    _worker = null;
+    if (_worker === worker) _worker = null;
   });
   return _worker;
 }
@@ -69,10 +71,14 @@ function _dispatchWorker(html, url, timeoutMs = 10_000) {
       // unref so the terminated worker's port can't keep the process alive.
       worker.terminate().catch(() => {});
       worker.unref();
+      // Don't wait for the async 'exit' event: a new scrape between now and then
+      // must get a fresh worker, not this terminated one.
+      _worker = null;
       reject(new Error('Readability worker timeout'));
     }, timeoutMs);
     _pending.set(id, { resolve, reject, timer });
     worker.postMessage({ html, url, id });
+    worker.unref(); // postMessage refs the MessagePort; unref so it can't keep the process alive
   });
 }
 

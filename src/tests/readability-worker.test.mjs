@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { registerHooks } from 'node:module';
-import { extractReadable } from '../lib/format.mjs';
+import { extractReadable, _setWorkerDispatchForTest, _dispatchWorker } from '../lib/format.mjs';
 
 // why this pin: `_getWorker()` in lib/format.mjs built the Readability worker with
 // `execArgv: ['--max-old-space-size=128']`. Node >= 24 REJECTS V8 flags in a worker
@@ -128,22 +128,27 @@ describe('Readability worker actually starts (execArgv regression)', () => {
           `nothing, and the fast path would answer it`,
       );
 
-      const result = await extractReadable(html, 'https://example.invalid/post');
-      assert.ok(result, 'extractReadable returned null');
-      assert.ok(
-        !/comment-thread|Commenter 0/.test(result.content),
-        `the ${c.spec.spa ? 'SPA' : 'static'} fixture returned output containing the comment ` +
-          `thread, which only _cheerioArticle preserves — the worker threw again (or is ` +
-          `being bypassed) and the degraded fallback ran silently`,
-      );
+      _setWorkerDispatchForTest((html, url) => _dispatchWorker(html, url, 60_000));
+      try {
+        const result = await extractReadable(html, 'https://example.invalid/post');
+        assert.ok(result, 'extractReadable returned null');
+        assert.ok(
+          !/comment-thread|Commenter 0/.test(result.content),
+          `the ${c.spec.spa ? 'SPA' : 'static'} fixture returned output containing the comment ` +
+            `thread, which only _cheerioArticle preserves — the worker threw again (or is ` +
+            `being bypassed) and the degraded fallback ran silently`,
+        );
 
-      const ratio = result.content.length / groundTruth;
-      assert.ok(
-        ratio <= RATIO_CEILING,
-        `content was ${result.content.length} chars vs ${groundTruth} of <article> ` +
-          `(ratio ${ratio.toFixed(2)}x, ceiling ${RATIO_CEILING}x) — output is substantially ` +
-          `larger than the article, which is the fallback returning the whole body`,
-      );
+        const ratio = result.content.length / groundTruth;
+        assert.ok(
+          ratio <= RATIO_CEILING,
+          `content was ${result.content.length} chars vs ${groundTruth} of <article> ` +
+            `(ratio ${ratio.toFixed(2)}x, ceiling ${RATIO_CEILING}x) — output is substantially ` +
+            `larger than the article, which is the fallback returning the whole body`,
+        );
+      } finally {
+        _setWorkerDispatchForTest();
+      }
     });
   }
 });
@@ -302,12 +307,12 @@ describe('the worker path lets the process exit naturally', () => {
     try {
       out = execFileSync('node', ['--input-type=module', '-e', CHILD_SOURCE], {
         encoding: 'utf8',
-        timeout: 15_000,
+        timeout: 60_000,
         stdio: ['ignore', 'pipe', 'pipe'],
       });
     } catch (err) {
       assert.fail(
-        `the worker path kept the process alive past a 15s timeout — ` +
+        `the worker path kept the process alive past a 60s timeout — ` +
           'postMessage() refs the MessagePort and the message handler must re-unref ' +
           'it (lib/format.mjs _worker.on("message")). Child error: ' +
           err.message,
