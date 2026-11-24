@@ -16,6 +16,12 @@
 import { execFileSync, spawnSync } from "node:child_process";
 
 const url = process.argv[2];
+// Guard: a leading '-' would be parsed as a flag by the child binary (argv
+// smuggling) — a URL never starts with one, so refuse instead of forwarding.
+if (!url || url.startsWith("-")) {
+  console.error("usage: node benchmark/drive-firecrawl.mjs <url>");
+  process.exit(1);
+}
 const record = {
   tool: "firecrawl",
   url,
