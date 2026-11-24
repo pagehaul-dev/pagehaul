@@ -521,28 +521,28 @@ function tokenAnalysis(phase1) {
 // ─── Resource comparison ──────────────────────────────────────────────────
 
 function resourceComparison(results) {
-  const pagehaul = results.filter(
-    (r) => r.tool === "pagehaul" && r.success && r.rusage?.ru_maxrss_kb > 0,
-  );
-  const competitor = results.filter(
-    (r) => r.tool === "competitor" && r.success && r.rusage?.ru_maxrss_kb > 0,
-  );
-
+  const tools = ["pagehaul", "firecrawl", "crawl4ai", "crawlee", "scrapy"];
   const profile = (arr) => {
-    if (!arr.length) return { count: 0, note: "ru_maxrss returns 0 on WSL2" };
-    const rss = arr.map((r) => r.rusage.ru_maxrss_kb);
+    if (!arr.length) return { count: 0, note: "no successful runs" };
+    const rss = arr
+      .map((r) => r.tree_peak_kb || r.rusage?.ru_maxrss_kb || 0)
+      .filter((v) => v > 0);
+    if (!rss.length)
+      return {
+        count: arr.length,
+        note: "ru_maxrss/tree_peak returns 0 on WSL2",
+      };
     return {
       count: arr.length,
-      peak_rss_median_kb: Math.round(median(rss)),
-      peak_rss_mean_kb: Math.round(mean(rss)),
+      tree_peak_kb_median: Math.round(median(rss)),
+      tree_peak_kb_mean: Math.round(mean(rss)),
     };
   };
-
-  return {
-    pagehaul: profile(pagehaul),
-    competitor: profile(competitor),
-    note: "ru_maxrss may return 0 on WSL2 — RSS data is best-effort",
-  };
+  const result = {};
+  for (const tool of tools) {
+    result[tool] = profile(results.filter((r) => r.tool === tool && r.ok));
+  }
+  return result;
 }
 
 // ─── Feature matrix (≥30 rows) ────────────────────────────────────────────
@@ -636,7 +636,7 @@ function featureMatrix() {
     },
     {
       feature: "CORS / X-Frame protection",
-      pagehaul: "DOMPurify on HTML output",
+      pagehaul: "cleanHtml (cheerio) on HTML output",
       competitor: "No (raw HTML returned)",
       category: "security",
     },
@@ -697,7 +697,7 @@ function featureMatrix() {
     },
     {
       feature: "HTML output",
-      pagehaul: "Yes (--format=html, DOMPurified)",
+      pagehaul: "Yes (--format=html, cleanHtml sanitized)",
       competitor: "Yes (r.html_content)",
       category: "output",
     },
@@ -816,6 +816,86 @@ function featureMatrix() {
       category: "edge_cases",
     },
   ];
+}
+
+// ─── Table A: Best-config speed / RSS / tokens per tool ────────────────────
+
+function tableA(results) {
+  const tools = ["pagehaul", "firecrawl", "crawl4ai", "crawlee", "scrapy"];
+  return tools.map((tool) => {
+    // Filter on `ok` (driver's scrape-success), NOT `success` (tree-rss's process-exit,
+    // which is always true since drivers catch errors and exit 0).
+    const runs = results.filter((r) => r.tool === tool && r.ok);
+    if (!runs.length) return { tool, error: "no successful runs" };
+    const med = (arr) => {
+      const s = [...arr].sort((a, b) => a - b);
+      return s[Math.floor(s.length / 2)] || 0;
+    };
+    const rssVals = runs
+      .map((r) => r.tree_peak_kb || r.rusage?.ru_maxrss_kb || 0)
+      .filter((v) => v > 0);
+    // tokens_est: driver doesn't emit it; derive from content bytes (body_len),
+    // NOT output_bytes (which is the size of the driver's JSON stdout, ~200B).
+    return {
+      tool,
+      runs: runs.length,
+      wall_ms_median: med(runs.map((r) => r.wall_ms || 0)),
+      tree_peak_kb: rssVals.length ? med(rssVals) : 0,
+      parent_peak_kb: med(runs.map((r) => r.parent_peak_kb || 0)),
+      body_len: med(runs.map((r) => r.body_len || 0)),
+      text_len: med(runs.map((r) => r.text_len || 0)),
+      markdown_len: med(runs.map((r) => r.markdown_len || 0)),
+      tokens_est: med(
+        runs.map((r) => Math.round((r.body_len || r.text_len || 0) / 4)),
+      ),
+      pages_succeeded: runs.length,
+    };
+  });
+}
+
+// ─── Table B: Auto-escalation OUTCOME (pagehaul only) ──────────────────────
+
+function tableB(results) {
+  const rows = [];
+  const pagehaulAuto = results.filter(
+    (r) => r.tool === "pagehaul" && r.tier === "auto",
+  );
+  for (const r of pagehaulAuto) {
+    rows.push({
+      tool: "pagehaul",
+      page: r.page || r.url,
+      tier_selected: r.selected_tier || r.tier || "unknown",
+      tier_reason: r.tier_reason || "unknown",
+      work_done: r.work_done || "unknown",
+      content_obtained: r.content_obtained ?? (r.ok && (r.body_len || 0) > 100),
+      content_len: r.body_len || r.output_bytes || 0,
+      escalated: r.escalated ?? false,
+      escalation_path: r.escalation_path || "none",
+    });
+  }
+  const competitorTools = ["firecrawl", "crawl4ai", "crawlee", "scrapy"];
+  const workDoneMap = {
+    firecrawl: "Firecrawl Rust binary",
+    crawl4ai: "Playwright headless",
+    crawlee: "CheerioCrawler HTTP",
+    scrapy: "Scrapy HTTP",
+  };
+  for (const tool of competitorTools) {
+    for (const r of results.filter((r) => r.tool === tool)) {
+      rows.push({
+        tool,
+        page: r.page || r.url,
+        tier_selected: "N/A — no tier system",
+        tier_reason: "N/A",
+        work_done: workDoneMap[tool] || tool,
+        content_obtained: r.ok && (r.body_len || 0) > 100,
+        content_len: r.body_len || r.output_bytes || 0,
+        escalated: false,
+        escalation_path: "N/A",
+      });
+    }
+  }
+  return rows;
 }
 
 // ─── CVE verification ─────────────────────────────────────────────────────
@@ -1105,20 +1185,16 @@ function exportTokenAnalysisCsv(tokens) {
 }
 
 function exportResourceComparisonCsv(resources) {
-  const rows = [
-    {
-      tool: "pagehaul",
-      count: resources.pagehaul.count,
-      peak_rss_median_kb: resources.pagehaul.peak_rss_median_kb,
-      peak_rss_mean_kb: resources.pagehaul.peak_rss_mean_kb,
-    },
-    {
-      tool: "competitor",
-      count: resources.competitor.count,
-      peak_rss_median_kb: resources.competitor.peak_rss_median_kb,
-      peak_rss_mean_kb: resources.competitor.peak_rss_mean_kb,
-    },
-  ];
+  const tools = ["pagehaul", "firecrawl", "crawl4ai", "crawlee", "scrapy"];
+  const rows = tools.map((tool) => {
+    const r = resources[tool] || {};
+    return {
+      tool,
+      count: r.count || 0,
+      peak_rss_median_kb: r.tree_peak_kb_median || r.peak_rss_median_kb || 0,
+      peak_rss_mean_kb: r.tree_peak_kb_mean || r.peak_rss_mean_kb || 0,
+    };
+  });
 
   const headers = ["tool", "count", "peak_rss_median_kb", "peak_rss_mean_kb"];
 
@@ -1423,6 +1499,12 @@ function main() {
   const features = featureMatrix();
   console.log(`  Feature matrix: ${features.length} rows`);
 
+  const tableAData = tableA(results);
+  console.log(`  Table A (speed/RSS/tokens): ${tableAData.length} tools`);
+
+  const tableBData = tableB(results);
+  console.log(`  Table B (auto-escalation outcome): ${tableBData.length} rows`);
+
   const cve = cveVerification(results);
   console.log(`  CVE verification: ${cve.status}`);
 
@@ -1512,6 +1594,8 @@ function main() {
     token_analysis: tokens,
     resource_comparison: resources,
     feature_matrix: features,
+    table_a: tableAData,
+    table_b: tableBData,
     cve_verification: cve,
     crossNodeStats,
     baselineHistory: baselineHistory.history.slice(-5), // Include last 5 history entries

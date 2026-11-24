@@ -16,6 +16,9 @@
  *     Example:
  *       node benchmark/tree-rss.mjs -- node scrape.mjs scrape \
  *           http://127.0.0.1:17717/static.html --tier=ultralight --format=markdown
+ *   node benchmark/tree-rss.mjs --json-merge -- <command> [args...]
+ *     Parse child's JSON stdout and merge driver fields with tree-rss metrics.
+ *     tree-rss metrics (wall_ms, tree_peak_kb, etc.) win on conflict.
  *   node benchmark/tree-rss.mjs --test
  *     Assert a forked grandchild shows up in the tree sum.
  *
@@ -130,7 +133,7 @@ async function measureRun(command, args) {
   samples++;
 
   const rusage = child.resourceUsage?.() || {};
-  return {
+  const result = {
     command: [command, ...args].join(" "),
     parent_peak_kb: parentPeakKb,
     tree_peak_kb: treePeakKb,
@@ -143,6 +146,21 @@ async function measureRun(command, args) {
     output_chars: stdout.length,
     output_bytes: Buffer.byteLength(stdout, "utf8"),
   };
+
+  // --json-merge: parse child's JSON stdout and merge driver fields with tree-rss metrics.
+  // tree-rss metrics win on conflict (wall_ms, success, etc.).
+  // shortcut: JSON.parse fails on non-JSON stdout → falls back to tree-rss-only output.
+  if (argv.includes("--json-merge") && stdout.trim()) {
+    try {
+      const parsed = JSON.parse(stdout);
+      if (typeof parsed === "object" && parsed !== null) {
+        return { ...parsed, ...result };
+      }
+    } catch {
+      /* not JSON — use tree-rss-only output */
+    }
+  }
+  return result;
 }
 
 // ─── CLI ────────────────────────────────────────────────────────────────────
