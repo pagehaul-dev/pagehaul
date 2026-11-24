@@ -52,7 +52,7 @@ Scrape a single URL through the tier engine. Returns an object with formatted co
 | `skipThrottle` | `boolean`  | Skip crawl politeness throttle (single-scrape paths) |
 | `tenantId`     | `string`   | Tenant ID for domain-intel isolation (server mode) |
 | `signal`       | `AbortSignal` | Abort signal to cancel in-flight request |
-| `checkRobots`  | `boolean`  | Enforce robots.txt/ai.txt compliance check |
+| `checkRobots`  | `boolean`  | Enforce robots.txt/ai.txt compliance check (default: `true`; opt out with `checkRobots: false`) |
 
 **Returns:** `{ content: string, tier: string, waf: object, format: string, contentLength: number, elapsed: number, xhr?: object[] }`
 
@@ -71,7 +71,7 @@ Best-first crawl starting from `seedUrl` using a priority-scored frontier (keywo
 | `opts.maxPages`          | `number`   | `50`     | Maximum pages to fetch                   |
 | `opts.delay`             | `number`   | `1000`   | Delay between requests in ms             |
 | `opts.sameDomain`        | `boolean`  | `true`   | Stay on same hostname as seed            |
-| `opts.checkRobots`       | `boolean`  | `false`  | Respect robots.txt                       |
+| `opts.checkRobots`       | `boolean`  | `true`   | Respect robots.txt (default on; opt out with `no-check-robots`) |
 | `opts.log`               | `Function` | —        | Logger function                          |
 | `opts.checkpoint`        | `boolean`  | `false`  | Enable checkpoint saves during crawl     |
 | `opts.checkpointPath`    | `string`   | —        | Explicit checkpoint file path            |

@@ -10,7 +10,7 @@ On devices with limited RAM (<3GB), use Firefox instead of Chromium for the bala
 # In your shell or as a CLI flag
 PAGEHAUL_BROWSER=firefox
 # or
-node src/scrape.mjs https://example.com --browser=firefox --tier=balanced
+pagehaul scrape https://example.com --browser=firefox --tier=balanced
 ```
 
 Firefox uses ~150-250MB RAM vs Chromium's ~200-350MB. The tradeoff: patchright stealth is Chromium-only — Firefox uses patchright's built-in fingerprinting instead.
@@ -55,11 +55,8 @@ sudo apt install firefox -y  # Debian/Ubuntu
 ```bash
 # Default config is already optimized. Additional recommendations:
 # 1. Never use --tier=heavy
-# 2. Reduce viewport in src/lib/browser-launch.mjs:104
-const DEFAULT_VIEWPORT = { width: 800, height: 600 };
-
-# 3. Keep Node heap capped (the installer sets NODE_OPTIONS)
-# 4. Close all other apps before scraping
+# 2. Optional: export NODE_OPTIONS=--max-old-space-size=512 in your shell (no installer sets it)
+# 3. Close all other apps before scraping
 ```
 
 ### Mid-range (3-6GB RAM)

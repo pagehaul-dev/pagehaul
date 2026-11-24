@@ -40,6 +40,13 @@ Breaking changes require:
 3. **Minimum 1 minor version of overlap** (deprecate → remove cycle). 
 Breaking changes include: removing a CLI flag, renaming an MCP tool or parameter, removing an HTTP response field, changing the JSON output structure, removing a config key.
 
+**Deprecation policy (operational mechanics).** pagehaul is pre-1.0 (currently 0.2.x). SemVer applies with its pre-1.0 caveat: while the major version is 0, minor bumps (0.2 → 0.3) may include breaking changes. pagehaul voluntarily holds itself to a stricter rule than semver requires:
+
+- **Deprecated** means: the flag, MCP tool, parameter, HTTP endpoint, response field, or config key still works, but using it prints a stderr warning (`[deprecation] <what> — use <replacement>; removal in 0.(X+1)`) and the change is listed under a `### Deprecated` heading in CHANGELOG.md (Keep a Changelog 1.1.0 format).
+- **Minimum notice: one minor version.** A surface deprecated in 0.2.x is removed no earlier than 0.3.0; deprecated in 0.3.x, no earlier than 0.4.0. **Patch releases (0.2.x) never remove anything.**
+- Removal ships with a migration note in CHANGELOG.md and, for CLI/MCP/HTTP changes, an update to `docs/UPGRADING.md`.
+- Internal surfaces (`_`-prefixed exports, undocumented env vars, internal modules) are not covered and may change without notice — see [COMPATIBILITY.md scope](#scope-what-this-policy-covers).
+
 ### MCP Protocol Version
 
 The server returns `protocolVersion: '2026-07-28'` in the `initialize` response. MCP clients negotiate against this string. Changes to protocol behavior require a protocol version bump. The `protocolVersion` field is the compatibility contract — clients use it to negotiate capabilities.
