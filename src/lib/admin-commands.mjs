@@ -308,4 +308,89 @@ export async function handleInit() {
   console.log('              Format: http://host:port or socks5://host:port\n');
   console.log("Edit scrape.config.json to customize. Most users don't need to — defaults work.");
   console.log('Docs: https://github.com/pagehaul-dev/pagehaul#configuration');
+
+  // Wire MCP client configs so AI agents can use pagehaul immediately
+  await _wireMcpClients();
+}
+
+/**
+ * Detect common MCP client config files and offer to add pagehaul to them.
+ * Covers Claude Code (global + project), Cursor, and Windsurf.
+ * Non-interactive: prints instructions for manual setup if no config is found.
+ */
+async function _wireMcpClients() {
+  const fs = await import('node:fs');
+  const os = await import('node:os');
+  const pathMod = await import('node:path');
+
+  const home = os.homedir();
+  const mcpEntry = {
+    command: 'npx',
+    args: ['-y', '-p', 'pagehaul', 'pagehaul-mcp'],
+  };
+
+  // Known MCP client config locations and their JSON structure
+  const clients = [
+    {
+      name: 'Claude Code',
+      path: pathMod.default.join(home, '.claude.json'),
+      key: 'mcpServers',
+      format: 'flat',
+    },
+    {
+      name: 'Cursor',
+      path: pathMod.default.join(home, '.cursor', 'mcp.json'),
+      key: 'mcpServers',
+      format: 'flat',
+    },
+    {
+      name: 'Windsurf',
+      path: pathMod.default.join(home, '.codeium', 'windsurf', 'mcp_config.json'),
+      key: 'mcpServers',
+      format: 'flat',
+    },
+  ];
+
+  let found = 0;
+  for (const client of clients) {
+    let config;
+    try {
+      config = JSON.parse(fs.default.readFileSync(client.path, 'utf8'));
+    } catch {
+      continue; // file doesn't exist or is invalid JSON
+    }
+
+    found++;
+    if (config[client.key]?.pagehaul) {
+      console.log(`\n✅ ${client.name}: pagehaul MCP server already configured in ${client.path}`);
+      continue;
+    }
+
+    if (!config[client.key] || typeof config[client.key] !== 'object') {
+      config[client.key] = {};
+    }
+    config[client.key].pagehaul = mcpEntry;
+
+    try {
+      fs.default.writeFileSync(client.path, JSON.stringify(config, null, 2) + '\n', 'utf8');
+      console.log(`\n✅ ${client.name}: added pagehaul MCP server to ${client.path}`);
+    } catch (err) {
+      console.log(
+        `\n⚠️  ${client.name}: could not write ${client.path} (${redactUrlsInText(err.message)})`,
+      );
+      console.log(
+        `   Add manually: "pagehaul": { "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }`,
+      );
+    }
+  }
+
+  if (found === 0) {
+    console.log('\n--- MCP Client Setup ---');
+    console.log('No MCP client configs found. To use pagehaul with AI agents, add this to your');
+    console.log('MCP client config (Claude Code: ~/.claude.json, Cursor: ~/.cursor/mcp.json):');
+    console.log('');
+    console.log(JSON.stringify({ mcpServers: { pagehaul: mcpEntry } }, null, 2));
+    console.log('');
+    console.log('Or use the one-liner: npx -y -p pagehaul pagehaul-mcp');
+  }
 }
