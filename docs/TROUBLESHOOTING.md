@@ -19,14 +19,11 @@ pkg install chromium -y
 ```bash
 npm cache clean --force
 pkg install nodejs -y  # Reinstall Node.js if npm is broken
-cd ~/scrape && npm install
+npm install -g pagehaul  # Reinstall pagehaul
 ```
-If it still fails, try without the heavy packages:
+If you need to use only HTTP tiers to avoid browser dependencies:
 ```bash
-cd ~/scrape
-npm install patchright-core cheerio @mozilla/readability turndown
-# You lose: TLS-fingerprinted HTTP (ultralight) and stealth (Chromium)
-# You keep: content cleanup, Markdown, all tiers except stealth
+pagehaul scrape <url> --tier=ultralight
 ```
 
 ## Runtime Errors
@@ -39,7 +36,7 @@ Error: Unsupported platform: android
 
 **Cause:** This error no longer occurs with patchright-core, which includes built-in Android platform support. If you see this, update to the latest version:
 ```bash
-cd ~/scrape && npm install
+npm install -g pagehaul@latest
 ```
 
 ### "Error: spawn chromium-browser ENOENT"
@@ -62,7 +59,7 @@ chromium-browser --version  # Verify installation
 - Close background apps
 - Use `--tier=ultralight` or `--tier=light` instead
 - Restart your phone to clear memory
-- Reduce viewport: find `DEFAULT_VIEWPORT` in `src/lib/browser-launch.mjs:104` and change to `{ width: 800, height: 600 }`
+- Reduce viewport (requires source build: edit `DEFAULT_VIEWPORT` in `src/lib/browser-launch.mjs:104` to `{ width: 800, height: 600 }`)
 
 ### Scrape returns empty or truncated content
 **Cause:** The site detects the scraper and serves minimal content, or the page is an SPA that renders entirely in JavaScript.
@@ -95,16 +92,14 @@ pkill -f firefox            # If using Firefox
 ### "npm update" leaves broken state
 **Fix:**
 ```bash
-rm -rf ~/scrape/node_modules ~/scrape/package-lock.json
-cd ~/scrape && npm install
+npm cache clean --force
+npm install -g pagehaul
 ```
 
 ### Disk space filling up
-The cache can grow over time. Clean it:
+The cache is an in-memory `Map` with a 5-minute TTL — nothing is written to disk, so there is no cache directory to clean. If disk usage is high, check your browser cache (Chromium/Chrome stores its own data outside pagehaul):
 ```bash
-rm -rf ~/scrape/.cache
-# Or auto-clean via update script
-~/scrape/update.sh
+du -sh ~/.cache/ms-playwright  # Browser binaries
 ```
 
 ## Chromium-Specific Issues
@@ -129,15 +124,15 @@ Firefox via playwright runs headless by default — no extra flags needed.
 - Stick to `ultralight` tier for most pages
 - Avoid `heavy` tier entirely
 - Close all other apps before using `balanced` tier
-- If OOM occurs, edit `src/lib/browser-launch.mjs:104` and reduce `DEFAULT_VIEWPORT` to `{ width: 800, height: 600 }`
+- If OOM occurs (requires source build: edit `src/lib/browser-launch.mjs:104` and reduce `DEFAULT_VIEWPORT` to `{ width: 800, height: 600 }`)
 
 ### Samsung devices
 Some Samsung OneUI versions handle WebView differently. If Chromium behaves oddly:
 ```bash
 # Update WebView
 pkg install chromium -y
-# Clear Chromium cache
-rm -rf ~/scrape/.cache
+# Clear Chromium's own cache (pagehaul's cache is in-memory only)
+rm -rf ~/.cache/ms-playwright
 ```
 
 ### Android 12+ (Doze mode)

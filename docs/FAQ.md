@@ -20,22 +20,22 @@ Web scraping legality depends on the target website's terms of service and your 
 ## Installation
 
 ### Do I need Chromium?
-Not necessarily. pagehaul auto-detects any installed browser — Chromium, Chrome, Firefox, or Edge. If you have a browser installed, the installer will detect it and offer to use it. Chromium is only needed for the "balanced" and "heavy" tiers (JS rendering). Firefox is a lighter alternative (~150-250MB vs Chromium's ~200-350MB). The "ultralight" and "light" tiers don't need any browser at all.
+Not necessarily. pagehaul auto-detects any installed browser — Chromium, Chrome, Firefox, or Edge. If you have a browser installed, pagehaul finds it on the first browser-tier scrape. Chromium is only needed for the "balanced" and "heavy" tiers (JS rendering). Firefox is a lighter alternative (~150-250MB vs Chromium's ~200-350MB). The "ultralight" and "light" tiers don't need any browser at all.
 
 ### Can I choose which browser to use?
 Yes. Use `--browser=auto|chromium|chrome|firefox|edge` or export `PAGEHAUL_BROWSER=firefox` in your environment. Default is `auto` — pagehaul picks the best available browser.
 
-### The install script fails on npm install
+### npm install fails
 Try:
 ```bash
 pkg install -y nodejs
 npm cache clean --force
-cd ~/scrape && npm install
+npm install -g pagehaul
 ```
 If it still fails, check your internet connection and disk space (>500MB free).
 
 ### Do I need root?
-No. Termux runs in userspace. No root required. The installer only uses sudo for `apt install chromium-browser` on non-Termux systems, and prompts before doing so.
+No. Termux runs in userspace. No root required.
 
 ## Usage
 
@@ -74,7 +74,7 @@ For extended use, stick to `ultralight`. It handles most pages.
 - `balanced` with Firefox: better option (~150MB). Preferred on low-end devices.
 - `balanced` with Chromium: somewhat risky (~200MB). Works if other apps aren't running.
 - `heavy` with Chromium: risky (~350MB). Only use for pages that absolutely need it.
-The script caps Node heap at 512MB to prevent OOM crashes. Use `--browser=firefox` on low-end devices.
+No heap cap is applied by default. On low-RAM devices prefer `--tier=ultralight`. Chromium itself runs with a 256MB V8 heap flag. Optionally export `NODE_OPTIONS=--max-old-space-size=512` in your shell — nothing reads it for you. Use `--browser=firefox` on low-end devices.
 
 ### Can I run this on a tablet?
 Yes. Works on any Android device with Termux. Performance depends on RAM.
@@ -84,7 +84,7 @@ Yes. Works on any Android device with Termux. Performance depends on RAM.
 ### "Unsupported platform: android"
 This error no longer occurs with patchright-core, which includes built-in Android platform support. If you see this on an older installation, update to the latest version:
 ```bash
-cd ~/scrape && npm install
+npm install -g pagehaul@latest
 ```
 
 ### "Chromium not found" or "No browser found"
@@ -98,11 +98,11 @@ You can also set `CHROMIUM_PATH=/path/to/browser` in your environment.
 The page is an SPA that renders content entirely in the browser. Use `--tier=balanced` or `--tier=heavy` to force browser rendering.
 
 ### npm update broke everything
-Run the update script:
+Reinstall the latest version:
 ```bash
-~/scrape/update.sh
+npm install -g pagehaul@latest
 ```
-This updates dependencies, verifies browsers, and cleans the cache.
+This updates all dependencies. No update script is needed.
 
 ## Security
 
@@ -120,10 +120,6 @@ There is no disk cache — the cache is a per-process in-memory Map (5-minute TT
 ### How do I run the server?
 ```bash
 pagehaul serve
-# or
-node src/scrape.mjs serve
-# or
-node src/serve.mjs
 ```
 The server starts on port 7717 by default. Change it with `--port=8888` or `PAGEHAUL_PORT=8888`.
 

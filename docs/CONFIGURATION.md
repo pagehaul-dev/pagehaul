@@ -81,7 +81,7 @@ All environment variables recognized by pagehaul:
 | `NO_COLOR` | — | Disable ANSI color in CLI output |
 | `PROFILE` | `full` | Install profile: `lite` (HTTP-only) or `full` (with browser) |
 | `PLAYWRIGHT_BROWSERS_PATH` | — | Playwright browser install location |
-| `NODE_OPTIONS` | — | Node.js runtime flags (e.g., `--max-old-space-size=512`) |
+| `NODE_OPTIONS` | — | Node.js runtime flags (read by Node, not by pagehaul; e.g., `NODE_OPTIONS=--max-old-space-size=512` exported in your shell) |
 | `HTTP_PROXY` | — | HTTP proxy URL (lowercase `http_proxy` also accepted). Precedence: CLI `--proxy` flag > `scrape.config.json` proxy > env var |
 | `HTTPS_PROXY` | — | HTTPS proxy URL (lowercase `https_proxy` also accepted) |
 | `ALL_PROXY` | — | Proxy for all protocols (lowercase `all_proxy` also accepted) |

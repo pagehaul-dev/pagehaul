@@ -28,8 +28,8 @@ Or from a local install:
 {
   "mcpServers": {
     "pagehaul": {
-      "command": "node",
-      "args": ["/path/to/pagehaul/src/lib/mcp.mjs"]
+      "command": "npx",
+      "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"]
     }
   }
 }
@@ -75,13 +75,13 @@ Once configured, Claude Code or Cursor gains `scrape`, `crawl`, `extract`, and `
 
 ```bash
 # Test the MCP server directly (JSON-RPC over stdio)
-echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | node src/lib/mcp.mjs
+echo '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}' | pagehaul-mcp
 
 # List available tools
-echo '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' | node src/lib/mcp.mjs
+echo '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}' | pagehaul-mcp
 
 # Call scrape tool directly
-echo '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"scrape","arguments":{"url":"https://example.com","format":"markdown"}}}' | node src/lib/mcp.mjs
+echo '{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"scrape","arguments":{"url":"https://example.com","format":"markdown"}}}' | pagehaul-mcp
 ```
 
 ## Learn more

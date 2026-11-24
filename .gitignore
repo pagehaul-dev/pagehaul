@@ -70,6 +70,8 @@ benchmark/results-http-node*/
 benchmark/results-browser-node*/
 benchmark/test-distributed-output/
 benchmark/golden/
+benchmark/.fresh-audit/
+storage/
 *.bak
 .checkpoint-*.json
 .gstack/

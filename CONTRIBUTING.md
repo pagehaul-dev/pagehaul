@@ -445,6 +445,21 @@ the public artifact or a fresh clone. Agent-local hooks are convenience tooling;
 the authoritative, clone-traveling guards live in `src/.githooks/` (pinned via
 `core.hooksPath` on `npm install`). Do not commit `.claude/` contents.
 
+## 🏁 Path to 1.0
+
+All items below must be true before tagging 1.0.0:
+
+- [ ] **API stable for at least one full minor (0.3.0 → 1.0.0):** CLI flags, MCP tools, HTTP endpoints, and output formats identical — the COMPATIBILITY.md surfaces.
+- [ ] **No open CRITICAL or HIGH severity bugs; no open security advisories.** (HIGH-1 from SECURITY.md — session/checkpoint encryption at rest, currently "remediation tracked for v1.0" — is closed or explicitly accepted in writing.)
+- [ ] **CI green on every supported platform** (Node 22/24/25 × Linux + macOS), including `test:compat`, CodeQL, npm audit, and the Trivy image scan.
+- [ ] **The Unreleased `htmlLength` breaking change** shipped through a full deprecation cycle (see COMPATIBILITY.md deprecation policy), not inside a patch release.
+- [ ] **`docs/UPGRADING.md` carries a 0.3 → 1.0 migration section;** every README doc link resolves (the docs-drift canary enforces this on every `npm test`).
+- [ ] **COMPATIBILITY.md's "1.0+ SemVer strictly enforced" promise is honest** — nothing shipped in 0.x that 1.0 would have to break on day one.
+
+**Explicitly out of scope for 1.0:** hosted Cloud API (post-1.0, optional — the CLI stays MIT); official Windows support; new MCP tools beyond the current six; new output formats; new tiers.
+
+**Timeline: months, not weeks.** 0.2.0 — the first public release — shipped 2026-11-17; the project needs at least one full minor (0.3) of public soak to prove the deprecation machinery on a real removal. A realistic 1.0 is 2–4 months out (early-to-mid 2027), gated on the checklist above, not on the calendar.
+
 ## 💻 IDE Setup
 
 ### VS Code (Recommended)

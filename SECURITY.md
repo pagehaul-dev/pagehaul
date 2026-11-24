@@ -22,6 +22,15 @@ Email pagehaul@protonmail.com with details. Do NOT post exploitable PoCs publicl
 
 ---
 
+## 📋 Reporting Abuse or Takedown
+
+If you believe pagehaul is being used to violate your rights (copyright, CFAA, GDPR, or website terms), email pagehaul@protonmail.com with details. We take reports seriously and will respond within 48 hours (best effort — single-maintainer project).
+
+- **DMCA takedown notices**: Include the URL(s) in question, proof of ownership, and a statement of good-faith belief. Valid notices are handled per the DMCA.
+- **Acceptable use**: pagehaul ships with robots.txt compliance, SSRF protection, and rate limiting enabled by default. Operators are responsible for lawful use. Bypassing these defaults or scraping without authorization is out of scope.
+
+---
+
 ## ⚠️ Threat Model
 
 This scraper runs CLI commands on your Linux, macOS, or Android/Termux device. The threats are:
@@ -39,7 +48,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 
 5. **SSRF via query parameters** — An attacker could craft `GET /scrape?url=http://127.0.0.1/admin` to scan internal services. **Mitigated** by `validateUrl()` in `serve.mjs` — all incoming URLs pass through DNS resolution + `net.BlockList` CIDR checking (OWASP May 2025 compliant). Private IPs, localhost, non-HTTP schemes, IPv4-mapped IPv6, and DNS rebinding (5s cache window) are all blocked. IPv6 transition and tunnelling prefixes are blocked alongside them, because each embeds a full IPv4 address in the low 32 bits and would otherwise tunnel a private target past an IPv4-only check: NAT64 well-known `64:ff9b::/96` (RFC 6052), NAT64 local-use `64:ff9b:1::/48` (RFC 8215), 6to4 `2002::/16` (RFC 3056), and Teredo `2001::/32` (RFC 4380). Fail-closed: DNS errors default to blocked. Additionally, DNS lookups are deduplicated per-hostname via an in-flight mutex to prevent TOCTOU race conditions (MED-1), and blocked entries are retained in the LRU cache under pressure to prevent cache eviction bypasses (GAP-9). See **DNS Rebinding Defenses** in Mitigations for tier-specific defense details.
 6. **Cross-origin requests** — External websites could call the server via JavaScript. **Mitigated** by CORS headers that only allow `localhost` and `127.0.0.1` origins. External origins receive no CORS headers and are blocked by browser same-origin policy.
-7. **Denial of service** — Many concurrent scrape requests could exhaust memory (Chromium ~350MB per instance). **Mitigated** by: no batch mode in server v1 (one URL per request), Node.js heap capped at 512MB via `NODE_OPTIONS` (set by the installer script; for manual installs, export `NODE_OPTIONS='--max-old-space-size=2700'` in your shell profile or service unit), rate limiting, and Readability parse timeout enforced via `formatOutput()` timeout wrapper — returns null on slow parses, triggering cheerio fallback (GAP-5).
+7. **Denial of service** — Many concurrent scrape requests could exhaust memory (Chromium ~350MB per instance). **Mitigated** by: no batch mode in server v1 (one URL per request), rate limiting, Readability parse timeout enforced via `formatOutput()` timeout wrapper (returns null on slow parses, triggering cheerio fallback), and a 128MB `resourceLimits` cap on the Readability worker thread. Chromium itself runs with `--js-flags=--max-old-space-size=256`. No Node.js heap cap is applied by default — operators may set `NODE_OPTIONS` themselves.
 8. **Authentication on non-loopback** — When bound to `127.0.0.1`, no auth is required (localhost-only access). When bound to a non-loopback address (e.g., `--host 0.0.0.0`), `PAGEHAUL_API_KEY` env var must be set — all `/scrape`, `/crawl`, `/extract`, `/map` endpoints require `Authorization: Bearer <key>`. `/health` remains unauthenticated (for load balancers). **Mitigated** by `checkAuth()` middleware in the request router.
 9. **SSRF amplification via /crawl** — An attacker could submit a URL that discovers and crawls internal services. **Mitigated** by: SSRF validation on every discovered link before BFS queue entry, rate limiting (default 1000ms delay), maxPages cap (50), depth cap (10), and `validateUrl()` on the initial input URL.
 10. **Content extraction via /extract** — An attacker could extract content from arbitrary URLs including internal services. **Mitigated** by: SSRF validation on the input URL via `validateUrl()`, HTTP-only tiers (no browser, no OOM risk), and rate limiting.

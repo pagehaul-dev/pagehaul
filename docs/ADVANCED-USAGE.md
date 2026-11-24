@@ -9,8 +9,7 @@ The HTTP server lets AI agents scrape via HTTP instead of the command line. Usef
 ```bash
 pagehaul serve                          # Default port 7717
 pagehaul serve --port=8888              # Custom port
-PAGEHAUL_PORT=8888 scrape serve       # Via env var
-node src/serve.mjs                    # Direct invocation
+PAGEHAUL_PORT=8888 pagehaul serve       # Via env var
 ```
 
 ### Endpoints
@@ -51,7 +50,7 @@ node src/serve.mjs                    # Direct invocation
 ### Configuration
 
 Port can be configured three ways (in order of priority):
-1. `--port` flag: `scrape serve --port=8888`
+1. `--port` flag: `pagehaul serve --port=8888`
 2. `PAGEHAUL_PORT` env var
 3. Default: `7717`
 
@@ -86,7 +85,7 @@ PLAYWRIGHT_BROWSERS_PATH=0
 # Recommended: Reduce Node.js memory overhead
 NODE_ENV=production
 
-# Recommended: Cap Node heap to avoid OOM (512MB for 2.7GB devices)
+# Optional: cap Node's own heap (export in your shell — pagehaul itself sets no heap cap)
 NODE_OPTIONS=--max-old-space-size=512
 
 # Optional: HTTP server port (default 7717)
@@ -180,7 +179,7 @@ If you have `cronie` or `termux-services` installed:
 
 ```bash
 # Every day at 6 AM
-echo "0 6 * * * cd ~/scrape && node scrape.mjs --batch urls.txt --tier=ultralight --format=json --out=/tmp/daily-report.json" | crontab -
+echo "0 6 * * * pagehaul scrape --batch urls.txt --tier=ultralight --format=json --out=/tmp/daily-report.json" | crontab -
 ```
 
 ## Integration with AI Agents
@@ -195,7 +194,7 @@ MCP (Model Context Protocol) is the open standard for connecting AI agents to to
   "mcpServers": {
     "pagehaul": {
       "command": "node",
-      "args": ["/path/to/pagehaul/src/lib/mcp.mjs"]
+      "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"]
     }
   }
 }
