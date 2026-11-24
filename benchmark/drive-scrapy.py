@@ -34,6 +34,7 @@ class SinglePageSpider(Spider):
             "url": response.url,
             "body_len": len(response.body),
             "text_len": len(text),
+            "markdown_len": len(text),  # Scrapy produces text; no markdown conversion
         }
 
 
@@ -41,12 +42,14 @@ def main() -> None:
     url = sys.argv[1]
     t0 = time.monotonic()
     record = {
+        "tool": "scrapy",
         "url": url,
         "scrapy_version": SCRAPY_VERSION,
         "ok": False,
         "wall_ms": 0,
         "body_len": 0,
         "text_len": 0,
+        "markdown_len": 0,
         "error": None,
     }
     process = CrawlerProcess(

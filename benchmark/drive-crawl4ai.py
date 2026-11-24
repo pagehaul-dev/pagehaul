@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Drive crawl4ai against one URL; emit one JSON measurement object to stdout.
 
 Single shot: launch AsyncWebCrawler, arun the URL, report wall time + markdown
@@ -21,7 +22,7 @@ except Exception:  # pragma: no cover - metadata unavailable
 async def main() -> None:
     url = sys.argv[1]
     t0 = time.monotonic()
-    record = {"url": url, "crawl4ai_version": CRAWL4AI_VERSION, "error": None}
+    record = {"tool": "crawl4ai", "url": url, "crawl4ai_version": CRAWL4AI_VERSION, "error": None}
     try:
         from crawl4ai import AsyncWebCrawler
 
@@ -29,12 +30,16 @@ async def main() -> None:
             result = await crawler.arun(url=url)
         wall_ms = int((time.monotonic() - t0) * 1000)
         markdown = getattr(result, "markdown", "") or ""
+        html = getattr(result, "html", "") or ""
+        cleaned = getattr(result, "cleaned_html", "") or html
         record.update(
             {
                 "ok": bool(getattr(result, "success", False)),
                 "wall_ms": wall_ms,
                 "markdown_len": len(markdown),
                 "markdown_sha": hashlib.sha256(markdown.encode("utf-8")).hexdigest(),
+                "body_len": len(html),
+                "text_len": len(cleaned),
             }
         )
     except Exception as exc:  # record, never crash the harness

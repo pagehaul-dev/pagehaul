@@ -29,6 +29,7 @@ crawlee.log.setLevel(crawlee.LogLevel.OFF);
 const url = process.argv[2];
 const t0 = Date.now();
 const record = {
+  tool: "crawlee",
   url,
   crawlee_version: CRAWLEE_VERSION,
   ok: false,
@@ -52,6 +53,7 @@ try {
             ? Buffer.byteLength(response.body)
             : Buffer.byteLength(html),
         text_len: $.root() ? $.root().text().length : 0,
+        markdown_len: $.root() ? $.root().text().length : 0, // CheerioCrawler produces text, not markdown
       };
     },
   });
@@ -67,6 +69,7 @@ record.wall_ms = Date.now() - t0;
 if (captured) {
   record.body_len = captured.body_len;
   record.text_len = captured.text_len;
+  record.markdown_len = captured.markdown_len;
 }
 
 process.stdout.write(JSON.stringify(record) + "\n");
