@@ -633,7 +633,7 @@ Write within 3 days. Critical questions:
    ```bash
    dig pagehaul.dev A +short
    dig pagehaul.dev NS +short
-   # Compare with expected values (document them here or in .vault/)
+   # Compare with expected values (document them here)
    ```
 2. **Check if the npm package itself is affected:**
    ```bash

@@ -290,7 +290,7 @@ ultralight ──→ light ──→ balanced ──→ heavy
 `auto` mode starts at light (native fetch, DNS-pinned) and escalates only when the quality gate fails. Most pages resolve at the HTTP tier — no browser needed. `ultralight` (impit TLS impersonation) is opt-in via `--tier=ultralight` or learned per-domain, for anti-WAF targets.
 
 > *Latency figures are measured against a local mock server; live network latency varies by target, geography, and connection.
-> RAM figures here are process RSS. HTTP-tier: 57MB cold import, 108MB post-scrape (measured 2026-11-24, WSL2). Browser-tier: 218MB median process RSS, 506MB server-warm with parked Chromium, 187MB after 30s TTL sweep. The benchmark table above reports tree peak (process + Chromium subprocesses), which is higher — e.g. balanced 587MB tree peak vs 218MB process RSS. Full baselines at `.vault/reports/2026-11-21-memory-baseline.md` (vault-only).
+> RAM figures here are process RSS. HTTP-tier: 57MB cold import, 108MB post-scrape (measured 2026-11-24, WSL2). Browser-tier: 218MB median process RSS, 506MB server-warm with parked Chromium, 187MB after 30s TTL sweep. The benchmark table above reports tree peak (process + Chromium subprocesses), which is higher — e.g. balanced 587MB tree peak vs 218MB process RSS. Full baselines tracked internally (not published).
 
 | Tier         | RAM        | Latency  | Best For                            |
 | ------------ | ---------- | -------- | ----------------------------------- |

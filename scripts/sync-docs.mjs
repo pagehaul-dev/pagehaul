@@ -84,7 +84,7 @@ for (const [vaultKey, rootFile] of Object.entries(SYNC_MAP)) {
   const vaultContent = readVault(vaultKey);
   // Banner is part of the generated output — check mode compares against it too,
   // so a hand-edited root file reports as drift even if the vault is unchanged.
-  const stripped = `<!-- GENERATED from ${vaultKey} — do not edit. Edit the vault, then run: node scripts/sync-docs.mjs -->\n${stripVaultSections(vaultContent)}`;
+  const stripped = `<!-- GENERATED from private docs source — do not edit. Edit the source, then run: node scripts/sync-docs.mjs -->\n${stripVaultSections(vaultContent)}`;
   const existing = readRoot(vaultKey);
   const inLines = vaultContent.split("\n").length;
   const outLines = stripped.split("\n").length;

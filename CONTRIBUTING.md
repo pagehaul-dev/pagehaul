@@ -52,7 +52,7 @@ git push origin feat/my-feature       # hook prompts for confirmation
 Hooks auto-install via `npm install` in `src/` (sets `core.hooksPath .githooks`). To install manually: `git config core.hooksPath .githooks`.
 
 **Pre-commit** (`.githooks/pre-commit`):
-- Runs `detect-private.mjs --staged` — blocks private paths (`.vault/`, `.kilo/`, `.agents/`, `.execution/`, `.superpowers/`, `CLAUDE-SESSION.md`), secrets, and high-entropy strings from being committed
+- Runs `detect-private.mjs --staged` — blocks private workspace paths (the vault, editor/agent state, session files), secrets, and high-entropy strings from being committed
 - Blocks commits to `main`/`master` (enforced via `git symbolic-ref`)
 - ESLint + Prettier on staged `.mjs` files
 

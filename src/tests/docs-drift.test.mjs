@@ -324,21 +324,18 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
   });
 
   it('root shadows contain no VAULT-ONLY residue outside the GENERATED banner (runs on clones too)', () => {
-    // M3 residue: root CLAUDE.md/AGENTS.md are generated from the vault by
-    // sync-docs.mjs, which strips everything inside <!-- VAULT-ONLY --> blocks.
-    // The banner line itself ("GENERATED from .vault/CLAUDE.md") names the
-    // vault but that is the sync contract, not residue — only VAULT-ONLY block
-    // content that survived stripping is private leakage.
+    // M3 residue: root CLAUDE.md/AGENTS.md are generated from the private
+    // source by sync-docs.mjs, which strips everything inside <!-- VAULT-ONLY -->
+    // blocks. The banner ("GENERATED from private docs source") no longer names
+    // .vault/, so the whole shadow is held to the forbid-all rule below.
     // This runs on public clones too (plain it, not vaultIt) because root
     // shadow leakage is a publish problem that must fail on the public artifact.
-    // Sanctioned root .vault/ references (config authority, public shadows
-    // legitimately name their private source of trust by path):
-    // .vault/CLAUDE.md, .vault/AGENTS.md, .vault/plans/..., .vault/reports/...,
-    // .vault/research/..., .vault/*/archive/..., and a bare .vault/ dir
-    // reference (the config-authority instruction "edit .vault/").
-    // Anything else — .vault/<private-subdir> such as sessions/ or agents/ —
-    // is private vault state leaking into a public shadow.
-    const UNSANCTIONED = /\.vault\/(?!CLAUDE\.md|AGENTS\.md|plans|reports|research|\*)[\w-]/;
+    // Forbid ANY .vault/ path in public root shadows — the private workspace
+    // is not part of the public surface. The banner no longer names .vault/
+    // (it says "private docs source"), so line 0 is checked like every other
+    // line. This runs on public clones too (plain it) because root shadow
+    // leakage is a publish problem that must fail on the public artifact.
+    const UNSANCTIONED = /\.vault\//;
     for (const rootFile of ['CLAUDE.md', 'AGENTS.md']) {
       const doc = join(REPO_ROOT, rootFile);
       if (!existsSync(doc)) continue;
@@ -351,7 +348,6 @@ describe('docs-drift canary: counts live-derived, never snapshot', () => {
               `leaked into public root shadow`,
           );
         }
-        if (i === 0) continue; // banner line names the vault by design
         if (UNSANCTIONED.test(lines[i])) {
           assert.fail(
             `${rootFile}:${i + 1}: .vault/ path outside the sanctioned trust-tier ` +
