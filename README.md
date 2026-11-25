@@ -121,10 +121,8 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 |---------|---------|
 | **WAF detection** | Detects Cloudflare, Akamai, AWS WAF, Imperva, DataDome, PerimeterX, F5 BIG-IP, Sucuri, Barracuda. Informational, no false-positive escalation. |
 | **Quality scoring** | Content quality score 0–100, SPA detection, login wall detection, CAPTCHA/Turnstile detection. |
-| **Turnstile solving** | `--solve-cf` — automatically solves Cloudflare Turnstile challenges on browser-tier pages. |
 | **Challenge detection** | Cookie-gate, client-challenge, and WAF challenge detection with bounded browser-tier retry. Refuses challenge pages instead of returning them as content. |
 | **XHR capture** | `--capture-xhr` — captures XHR/fetch responses during browser scraping. 50-response cap, 1MB body limit. |
-| **Stealth fingerprints** | Canvas noise, WebGL randomization, AudioContext noise, navigator spoofing via `addInitScript`. `navigator.webdriver` removal, randomized plugins, `chrome.runtime` spoofing. |
 | **TLS fingerprint rotation** | 21 JA3/TLS profiles across 5 families (Chrome, Firefox, Safari, iOS, Edge), selected per-request by the strategy advisor — learned from each domain's outcomes. |
 | **UA rotation** | User-Agent rotation with fingerprint-matched browser version. Prevents mismatch detection. |
 | **Warm-pool health** | Browser warm-pool liveness probe — dead/zombie browsers detected and relaunched before handout. |
@@ -184,7 +182,7 @@ Scraping shouldn't require a cloud account, an API key, or a dependency tree you
 - **Security first.** SSRF-safe URL fetching for untrusted input — per-hop redirect validation, private IP blocking, built for AI agents from day one.
 - **Clean output by default.** Markdown, HTML, JSON, or citation format. Readability extraction — token-efficient output your LLM can actually use.
 
-Built as a self-hosted web scraper for AI agents, privacy-sensitive scraping, and resource-constrained environments. Your data never leaves your device.
+Built as a self-hosted web scraper for AI agents, privacy-sensitive scraping, and resource-constrained environments. Scraping runs locally; outbound requests go only to your targets (and any proxy/LLM endpoint you configure).
 
 **[Get started →](#-install)** · **[See how it compares →](#how-pagehaul-compares)**
 
@@ -437,7 +435,6 @@ pagehaul diagnose <url>                            # Dry-run tier decision + dia
 | `--screenshot`        | Save full-page PNG (browser tiers)                                   |
 | `--session=<name>`    | Persistent browser session (cookies/state survive)                   |
 | `--session-clear=<n>` | Clear a named session's data before starting                         |
-| `--solve-cf`          | Solve Cloudflare Turnstile challenges (browser tiers)                |
 | `--capture-xhr`       | Capture XHR/fetch responses during browser scraping                  |
 | `--no-check-robots`  | Opt-out of robots.txt + ai.txt compliance (crawl and map)                      |
 

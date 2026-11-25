@@ -41,12 +41,11 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
     assert.deepEqual([...SUBCOMMANDS].sort(), expected);
   });
 
-  it('KNOWN_FLAGS is exactly the post-PATH-A set (52 flags)', () => {
+  it('KNOWN_FLAGS is exactly the post-PATH-A set (50 flags)', () => {
     const expected = [
       'all',
       'batch',
       'browser',
-      'canvas-noise',
       'capture-xhr',
       'cdp-ca-file',
       'cdp-endpoint',
@@ -86,7 +85,6 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
       'selector',
       'session',
       'session-clear',
-      'solve-cf',
       'throttle',
       'tier',
       'tier-hint',
@@ -104,7 +102,6 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
     assert.deepEqual(SUBCOMMAND_FLAGS.scrape.sort(), [
       'batch',
       'browser',
-      'canvas-noise',
       'cdp-ca-file',
       'cdp-endpoint',
       'concurrency',
@@ -125,7 +122,6 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
       'selector',
       'session',
       'session-clear',
-      'solve-cf',
       'tier',
       'timeout',
       'verbose',

@@ -126,7 +126,7 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // capture-xhr, json-envelope, warm-pool, circuit-probe, browser-lifecycle, cdp, etc.)
 // 118 at 2026-11-23: re-measured after all campaign pins landed — family grew through
 // the factory, handWritten still 0 (no mock escaped the factory).
-const EXPECTED_FACTORY = 118;
+const EXPECTED_FACTORY = 117;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.

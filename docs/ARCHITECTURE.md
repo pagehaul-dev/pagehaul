@@ -43,7 +43,6 @@ src/
 │   ├── fetch.mjs           HTTP tiers: fetchUltraLight, fetchLight + browser re-exports (~469 lines)
 │   ├── browser.mjs         Browser tiers: launchBrowser, extractFromContext (~1,108 lines)
 │   ├── browser-pool.mjs    Browser pool: createBrowserPool, closeBrowserPool (~204 lines)
-│   ├── stealth.mjs         Browser stealth: canvas noise, WebGL randomization, navigator spoofing (~108 lines)
 │   ├── scrape.mjs          Shared scrape orchestration: scrapeUrl (~156 lines)
 │   ├── ssrf.mjs            SSRF protection: validateUrl, redactUrl, DNS cache (~497 lines)
 │   ├── format.mjs          Format barrel (~30 lines): format-pipeline.mjs (~766 lines) + format-workers.mjs (~89 lines) — extractReadable, cleanHtml, htmlToMarkdown, formatOutput
@@ -68,7 +67,6 @@ src/
 │   ├── ad-blocklist.mjs    Ad/tracker blocking: matches a user-supplied hosts file, O(depth) suffix matching (~109 lines)
 │   ├── waf.mjs             WAF detection: 9 vendors (~95 lines)
 │   ├── captcha.mjs         CAPTCHA detection: reCAPTCHA, hCaptcha, Turnstile (~44 lines)
-│   ├── turnstile.mjs       Cloudflare Turnstile solver (~244 lines)
 │   ├── session.mjs         Persistent browser sessions (~490 lines)
 │   ├── xhr-capture.mjs     XHR/fetch response capture during browser-tier scraping (~64 lines)
 │   ├── cdp.mjs             Chrome DevTools Protocol connection (~85 lines)

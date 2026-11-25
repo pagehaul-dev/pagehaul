@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // ─── Browser Content Extraction ────────────────────────────────────────────────
-// extractFromContext, SSRF route, screenshot, stealth, cleanup
+// extractFromContext, SSRF route, screenshot, cleanup
 
 import { validateUrl, redactUrl, redactUrlsInText, validateHeader, validatePath } from './ssrf.mjs';
 import { randomUA, DEFAULT_USER_AGENT, matchUAVersion } from './ua.mjs';

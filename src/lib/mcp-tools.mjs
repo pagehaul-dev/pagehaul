@@ -155,7 +155,7 @@ export const TOOLS = [
     name: 'scrape',
     title: 'Scrape URL',
     description:
-      'Scrape a URL and return its content as Markdown, HTML, or JSON. Handles anti-bot detection, JavaScript rendering, and content extraction automatically.',
+      'Scrape a URL and return its content as Markdown, HTML, or JSON. Handles bot challenge detection, JavaScript rendering, and content extraction automatically.',
     annotations: { readOnlyHint: true, openWorldHint: true },
     inputSchema: {
       type: 'object',
@@ -169,7 +169,7 @@ export const TOOLS = [
           type: 'string',
           enum: ['auto', 'ultralight', 'light', 'balanced', 'heavy'],
           description:
-            'Scraping tier. "auto" (default) tries lightweight methods first and escalates. "ultralight" uses impit with anti-detection. "light" uses native fetch. "balanced" and "heavy" use a headless browser.',
+            'Scraping tier. "auto" (default) tries lightweight methods first and escalates. "ultralight" uses impit with TLS fingerprint parity. "light" uses native fetch. "balanced" and "heavy" use a headless browser.',
         },
         format: {
           type: 'string',
@@ -206,7 +206,7 @@ export const TOOLS = [
             'auto',
           ],
           description:
-            'TLS impersonation profile for anti-bot evasion (requires impit). Chrome profiles also send matching Client Hints headers.',
+            'TLS fingerprint profile (requires impit). Chrome profiles also send matching Client Hints headers.',
         },
         'no-check-robots': {
           type: 'boolean',

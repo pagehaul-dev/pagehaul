@@ -204,7 +204,6 @@ All errors use the format `[CODE] message. Suggestion: action`.
 1. Try `--tier=heavy` (full Chromium with networkidle wait).
 2. Add a proxy: `--proxy=http://proxy:8080` or `--proxy-list=proxies.txt`.
 3. Use `--google-search` to send a Google referer (bypasses referer-checking anti-bot).
-4. Use `--solve-cf` for Cloudflare Turnstile challenges (best-effort).
 
 ### Memory issues / OOM
 1. Use `--tier=ultralight` (~70-120MB) instead of browser tiers (~200-450MB).

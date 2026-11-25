@@ -108,8 +108,6 @@ complete -c pagehaul -n "__fish_seen_subcommand_from crawl" -l no-check-robots -
 
 # Scrape-specific flags
 complete -c pagehaul -n "__fish_seen_subcommand_from scrape" -l screenshot -d "Screenshot output path"
-complete -c pagehaul -n "__fish_seen_subcommand_from scrape" -l solve-cf -d "Attempt Cloudflare solving"
-complete -c pagehaul -n "__fish_seen_subcommand_from scrape" -l canvas-noise -d "Add canvas fingerprint noise"
 complete -c pagehaul -n "__fish_seen_subcommand_from scrape" -l google-search -d "Use Google search UA"
 complete -c pagehaul -n "__fish_seen_subcommand_from scrape" -l session -d "Session ID for persistence"
 
