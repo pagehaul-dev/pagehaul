@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // ─── FETCH TIERS ─────────────────────────────────────────────────────────────
-// Tier 0: impit (TLS fingerprint parity, ~30MB RAM)
-// Tier 1: native fetch() (instant, ~0 RAM, for static HTML)
+// Tier 0: impit (TLS fingerprint parity, ~57-108MB RAM)
+// Tier 1: native fetch() (instant, ~57-108MB RAM, for static HTML)
 // Tier 2/3: see browser.mjs
 //
 // This module re-exports all fetch functionality from decomposed modules

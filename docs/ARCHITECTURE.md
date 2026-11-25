@@ -107,8 +107,8 @@ src/
 - **assessContentQuality**: Combines score + login wall + SPA detection + CAPTCHA detection → quality gate
 
 ### lib/fetch.mjs (Fetch Tiers)
-- **fetchUltraLight** (Tier 0): impit (TLS-compatible HTTP), ~30MB RAM
-- **fetchLight** (Tier 1): native fetch(), ~0MB RAM, for static HTML
+- **fetchUltraLight** (Tier 0): impit (TLS-compatible HTTP, browser TLS fingerprint), ~57-108MB RAM
+- **fetchLight** (Tier 1): native fetch(), ~57-108MB RAM, for static HTML
 - **launchScrape**: Shared browser launcher — lazy browser detection via `detect.mjs`. When Chromium detected: patchright-core (built-in stealth). When Firefox detected: patchright-core firefox
 - **launchBrowser** (Tier 2–3): Unified browser entry with per-tier closures. Chromium + stealth (~200MB RAM) for balanced, Chromium full (~350MB RAM) for heavy. Firefox fallback via patchright-core (~150MB RAM). Blocks images/fonts/analytics in balanced tier
 

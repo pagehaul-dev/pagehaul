@@ -64,8 +64,8 @@ Each URL is rate-limited (1.5s between requests) to avoid being blocked.
 ## Performance
 
 ### Will this drain my battery?
-- `ultralight` tier: minimal battery impact (~30MB RAM, <3s per page)
-- `light` tier: negligible impact (~0MB RAM, <2s per page)
+- `ultralight` tier: minimal battery impact (~57-108MB RAM, <3s per page)
+- `light` tier: negligible impact (~57-108MB RAM, <2s per page)
 - `balanced`/`heavy` tiers: moderate impact (~150-350MB RAM depending on browser, 15-45s). Firefox (~150-250MB) is lighter than Chromium (~200-350MB).
 For extended use, stick to `ultralight`. It handles most pages.
 
