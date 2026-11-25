@@ -24,6 +24,33 @@ import {
 // prints the signal once instead of silently poisoning domain-intel on every hit.
 let _warnedImpitMissing = false;
 
+// why: impit v0.14.3 has no AbortSignal API — external signals (MCP timeout via
+// mcp-protocol _withTimeout, watch-mode SIGINT) can't cancel tier 0 natively.
+// Race the impit work against the signal so --timeout/SIGINT fire on tier 0 like
+// they do on light. The loser (impit) keeps running until its internal timeout;
+// that residual is accepted until upstream adds signal support. No signal →
+// promise passes through unchanged. Rejection uses signal.reason (DOMException
+// AbortError by default) so the existing AbortError/TimeoutError catches wrap it
+// as PagehaulError(TIMEOUT_ERROR) — the family contract, no new error shape.
+function _raceSignal(promise, signal) {
+  if (!signal) return promise;
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason ?? new DOMException('Aborted', 'AbortError'));
+    if (signal.aborted) return onAbort();
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (v) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(v);
+      },
+      (e) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(e);
+      },
+    );
+  });
+}
+
 /** Tier 0: impit anti-detection HTTP, ~30MB RAM. @returns {Promise<string>} Raw HTML */
 export async function fetchUltraLight(url, options = {}) {
   return _withProxyFallback(_fetchUltraLightImpl, url, options);
@@ -59,8 +86,8 @@ async function _fetchUltraLightImpl(url, options = {}) {
   // TLS Impersonation (Task 1): options.impersonate maps to impit profile.
   // Omit browser when unset to preserve impit's native default for backward compatibility.
   const timeout = Number(options.timeout) || HTTP_ULTRALIGHT_TIMEOUT_MS;
-  // Note: impit handles timeouts internally; external signals not yet supported
-  // for tier 0 (impit has no AbortSignal API in v0.14.3).
+  // impit handles its own internal timeout; external signals are raced in below
+  // (impit has no AbortSignal API in v0.14.3 — see _raceSignal).
   let impersonateProfile;
   if (options.impersonate) {
     const mapped = IMPERSONATE_PROFILES[options.impersonate];
@@ -115,7 +142,10 @@ async function _fetchUltraLightImpl(url, options = {}) {
   // exceeded" past the [CODE] message. Suggestion: contract AI agents parse.
   let response;
   try {
-    response = await followRedirects(url, (u) => impit.fetch(u, { headers }));
+    response = await _raceSignal(
+      followRedirects(url, (u) => impit.fetch(u, { headers })),
+      options.signal,
+    );
   } catch (err) {
     // why: impit may throw TimeoutError for connection resets (not just timeouts).
     // Check transport classifier FIRST — if it's a transport error (ECONNRESET, etc.),
@@ -158,7 +188,10 @@ async function _fetchUltraLightImpl(url, options = {}) {
   // why V1 (cont): body read inside try — same trickle-body rationale as the
   // light tier's wrap; impit timeouts can fire mid-body too.
   try {
-    const body = await _readBodyWithLimit(response, _maxBytes(options));
+    const body = await _raceSignal(
+      _readBodyWithLimit(response, _maxBytes(options)),
+      options.signal,
+    );
     // ponytail: persist Set-Cookie for jar continuity across requests (mirrors tier 1).
     setCookies(hostname, response.headers.getSetCookie?.() || null, jar);
     return body;

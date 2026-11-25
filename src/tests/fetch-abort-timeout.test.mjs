@@ -20,6 +20,7 @@ process.env.PAGEHAUL_SSRF_BYPASS = '1';
 const { fetchLight, fetchUltraLight, fetchRaw, _normalizeTransportError } =
   await import('../lib/fetch.mjs');
 const { _withProxyFallback } = await import('../lib/fetch-transport.mjs');
+const { _impitClients } = await import('../lib/fetch-agents.mjs');
 
 let mock;
 
@@ -330,6 +331,56 @@ describe('FL-12: AbortSignal fires for both fetch option call shapes', () => {
       (err) => err.code === 'TIMEOUT_ERROR',
     );
     mock2.close();
+  });
+
+  it('fetchUltraLight: external AbortSignal fires on tier 0 before internal timeout', async () => {
+    // why: impit v0.14.3 has no AbortSignal API — before _raceSignal, an external
+    // signal (MCP _withTimeout, watch SIGINT) could NOT cancel tier 0; the impit
+    // fetch ran until its internal timeout. This pin proves the external signal
+    // now reaches tier 0. The signal aborts at 100ms; the route responds at 300ms
+    // (before the 600ms internal timeout) — a rejection under 2000ms proves the
+    // EXTERNAL signal caused it, not the internal timeout. Family rule: the loop
+    // above pins the `timeout` option for all impls; this pins the `signal` option
+    // for the sibling that lacked it.
+    // why delayed-response route (not /hang): impit can't be cancelled by the
+    // signal, so a hang route leaves the impit loser running until its internal
+    // timeout, then throws a raw TimeoutError the test runner flags as post-test
+    // async activity. A route that responds at 300ms lets the impit loser complete
+    // SUCCESSFULLY (no lingering error) while the signal still wins the race at
+    // 100ms. undici (light) cancels cleanly and needs no such route — this is the
+    // impit-specific residual _raceSignal documents.
+    const mock3 = await createMockServer({
+      routes: {
+        '/delayed': (req, res) => {
+          setTimeout(() => {
+            res.writeHead(200, { 'content-type': 'text/html' });
+            res.end('<html><body>ok</body></html>');
+          }, 300);
+        },
+      },
+    });
+    // why clear cache: _getImpitClient keys on browser:proxyUrl (NOT timeout), so
+    // the family-loop tests' cached client (timeout 300) would be reused and this
+    // test's timeout: 600 ignored. Clearing forces a fresh client with our timeout.
+    _impitClients.clear();
+    const ctrl = new AbortController();
+    const started = Date.now();
+    setTimeout(() => ctrl.abort(), 100);
+    await assert.rejects(
+      () => fetchUltraLight(mock3.url + '/delayed', { signal: ctrl.signal, timeout: 600 }),
+      (err) => {
+        assert.equal(err.code, 'TIMEOUT_ERROR', `got name=${err.name} msg=${err.message}`);
+        assert.equal(err.name, 'PagehaulError');
+        return true;
+      },
+    );
+    assert.ok(
+      Date.now() - started < 2000,
+      'external signal must fire before the 600ms internal timeout',
+    );
+    // let the uncancellable impit loser complete (300ms response) before teardown
+    await new Promise((r) => setTimeout(r, 400));
+    mock3.close();
   });
 });
 
