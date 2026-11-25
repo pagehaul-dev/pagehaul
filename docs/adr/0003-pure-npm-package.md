@@ -23,6 +23,6 @@ pagehaul targets $5 VPS, laptops, and Android/Termux with a 2.7 GB RAM minimum. 
 
 ## Related records
 
-- `.vault/CLAUDE.md` — "Pure npm package" hard rule
-- `.vault/plans/2026-11-19-clean-room-benchmark-remediation.md` — Task 13 competitor comparison scope (Crawl4AI, Scrapy, Crawlee)
+- Internal config — "Pure npm package" hard rule
+- Internal plan — Task 13 competitor comparison scope (Crawl4AI, Scrapy, Crawlee)
 - `benchmark/aggregate-fresh.mjs` — renders the comparison table with `not measured — <reason>` for unmeasured cells

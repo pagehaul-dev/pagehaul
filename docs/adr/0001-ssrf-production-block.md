@@ -33,7 +33,7 @@ Key properties of the implementation:
 
 ## Related records
 
-- `.vault/plans/2026-11-19-clean-room-benchmark-remediation.md` — remediation campaign that re-verified the block across decomposed entry points
+- Internal remediation campaign that re-verified the block across decomposed entry points
 - `src/tests/ssrf-path.test.mjs` — proxy-list path traversal pin (MED-7)
 - `src/tests/redact-urls-in-text.test.mjs` — URL-in-text redaction pin
 - `src/tests/fetch-raw-entry-ssrf.test.mjs` — entry-URL re-validation pin

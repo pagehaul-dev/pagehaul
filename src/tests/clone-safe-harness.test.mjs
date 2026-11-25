@@ -110,7 +110,7 @@ describe('clone-safe harness: public artifact ships no private workspace state',
       if (!existsSync(doc)) continue;
       const firstLine = readFileSync(doc, 'utf8').split('\n')[0];
       assert.ok(
-        /^<!-- GENERATED from \.vault\//.test(firstLine),
+        /^<!-- GENERATED from private docs source/.test(firstLine),
         `${name} lacks the GENERATED banner — may be a hand-edited private mirror ` +
           'that sync-docs would clobber',
       );
