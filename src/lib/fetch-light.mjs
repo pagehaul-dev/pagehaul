@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // ─── TIER 1: LIGHT ───────────────────────────────────────────────────────────────
-// native fetch(), ~0MB RAM. Fastest for static HTML.
+// native fetch(), ~57-108MB RAM. Fastest for static HTML.
 // Extracted from fetch.mjs per Ponytail decomposition (Task 9).
 
 import { followRedirects } from './fetch-redirects.mjs';
@@ -28,7 +28,7 @@ import {
 import { HTTP_LIGHT_TIMEOUT_MS } from './constants.mjs';
 import { _getProxyAgent, _getUndiciAgent, buildProxyFetchOpts } from './fetch-agents.mjs';
 
-/** Tier 1: native fetch(), ~0MB RAM. Fastest for static HTML. @returns {Promise<string>} Raw HTML */
+/** Tier 1: native fetch(), ~57-108MB RAM. Fastest for static HTML. @returns {Promise<string>} Raw HTML */
 export function fetchLight(url, options = {}) {
   return _withProxyFallback(_fetchLightImpl, url, options);
 }

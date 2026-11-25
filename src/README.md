@@ -225,18 +225,18 @@ Node/Python/Rust runtimes. Measured 2026-11-24 on WSL2 (2-core, 3 GB available).
 |------|-----------------|-----------------|--------------|-------|-----|
 | [pagehaul](https://github.com/light/pagehaul) (auto) | 1,339ms | 218MB | ✅ escalates to browser only when needed | 4 (auto) | ✅ 6 tools |
 | Firecrawl Local | 107ms | 76MB | ❌ returns empty shell on JS pages (browser auto didn't render) | 1 (auto) | ❌ |
-| Crawl4AI | 3,238ms | 1.1GB | ✅ always browser | 1 (browser) | ❌ |
-| Crawlee | 2,705ms | 193MB | ❌ HTTP only | 1 (HTTP) | ❌ |
-| Scrapy | 1,021ms | 89MB | ❌ HTTP only | 1 (HTTP) | ❌ |
+| Crawl4AI | 3,228ms | 1.14GB | ✅ always browser | 1 (browser) | ❌ |
+| Crawlee | 2,585ms | 188MB | ❌ HTTP only | 1 (HTTP) | ❌ |
+| Scrapy | 950ms | 87MB | ❌ HTTP only | 1 (HTTP) | ❌ |
 
 **Where pagehaul wins:** On JavaScript-heavy pages, pagehaul escalates to browser tier and renders
 content — Firecrawl returns a 31-byte empty shell on the same page (`/spa-heavy`: pagehaul 45,630 bytes
-rendered, Firecrawl 31 bytes). Crawl4AI renders everything but pays 1.1GB peak RSS — **5× pagehaul's
+rendered, Firecrawl 31 bytes). Crawl4AI renders everything but pays 1.14GB peak RSS — **5× pagehaul's
 218MB**. pagehaul is the only tool here with an MCP server (6 tools for AI agents), default-on SSRF
 protection, and 4-tier auto-escalation — start at HTTP, escalate only when the quality gate fails.
 
 **Where competitors win:** Firecrawl is 12× faster on static pages (107ms vs 1,339ms) — it stays in
-HTTP mode and skips Readability extraction. Scrapy uses less RAM (89MB vs 218MB) — no browser-tier
+HTTP mode and skips Readability extraction. Scrapy uses less RAM (87MB vs 218MB) — no browser-tier
 capability to pay for. Crawl4AI captures more raw content (2,080 chars vs 360) — it runs browser
 extraction on every page, which costs RAM but returns richer DOM. The right tool depends on whether
 your pages need a browser: if they don't, a single-mode HTTP client wins on speed and RAM; if they
@@ -265,12 +265,12 @@ ultralight ──→ light ──→ balanced ──→ heavy
 > *Latency figures are measured against a local mock server; live network latency varies by target, geography, and connection.
 > RAM figures are tree RSS (process + browser subprocess). HTTP-tier: 57MB cold import, 108MB post-scrape (measured 2026-11-24, WSL2). Browser-tier: 218MB median from benchmark (tree peak including Chromium), 506MB server-warm with parked Chromium, 187MB after 30s TTL sweep. Full baselines at `.vault/reports/2026-11-21-memory-baseline.md` (vault-only).
 
-| Tier         | RAM        | Latency  | Best For                            |
-| ------------ | ---------- | -------- | ----------------------------------- |
-| `ultralight` | ~57MB      | <300ms*  | Most pages — static + many JS-heavy |
-| `light`      | ~108MB     | <300ms*  | Simple static HTML                  |
-| `balanced`   | ~218MB     | 8-15s   | JS-rendered pages, Cloudflare sites |
-| `heavy`      | ~300-506MB | 15-45s  | Complex SPAs, auth pages            |
+| Tier         | RAM        | Latency  | Best For                                             |
+| ------------ | ---------- | -------- | ---------------------------------------------------- |
+| `ultralight` | ~57-108MB  | <300ms*  | Default; impit TLS fingerprint for anti-bot sites    |
+| `light`      | ~57-108MB  | <300ms*  | Simple static HTML — fastest native fetch            |
+| `balanced`   | ~218MB     | 8-15s   | JS-rendered pages, Cloudflare sites                  |
+| `heavy`      | ~300-506MB | 15-45s  | Complex SPAs, auth pages                             |
 
 ---
 
@@ -460,7 +460,7 @@ Both are scraping tools; pagehaul makes a different trade. It runs where you alr
 when a page actually needs one, so the cheap path stays cheap. In a 2026-11-24 benchmark against
 Firecrawl Local, Crawl4AI, Crawlee, and Scrapy: Firecrawl is faster on static pages (107ms vs 1,339ms)
 but returns an empty shell on JavaScript-heavy pages where pagehaul escalates and renders (45,630 bytes
-vs 31 bytes on the same page). Crawl4AI renders everything but uses 1.1GB peak RSS — 5× pagehaul's
+vs 31 bytes on the same page). Crawl4AI renders everything but uses 1.14GB peak RSS — 5× pagehaul's
 218MB. pagehaul is the only tool in that comparison with an MCP server, default-on SSRF protection, and
 4-tier auto-escalation. The cost is that you own the infrastructure: no managed proxy pool, no hosted
 queue, no SLA. See [How pagehaul compares](#how-pagehaul-compares) for the full benchmark table.

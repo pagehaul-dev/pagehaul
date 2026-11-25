@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // ─── TIER 0: ULTRALIGHT ──────────────────────────────────────────────────────────
-// impit TLS fingerprint parity, ~30MB RAM.
+// impit TLS fingerprint parity, ~57-108MB RAM.
 // Extracted from fetch.mjs per Ponytail decomposition (Task 9).
 
 import { fetchLight } from './fetch-light.mjs';
@@ -24,7 +24,7 @@ import {
 // prints the signal once instead of silently poisoning domain-intel on every hit.
 let _warnedImpitMissing = false;
 
-/** Tier 0: impit TLS fingerprint parity, ~30MB RAM. @returns {Promise<string>} Raw HTML */
+/** Tier 0: impit TLS fingerprint parity, ~57-108MB RAM. @returns {Promise<string>} Raw HTML */
 export async function fetchUltraLight(url, options = {}) {
   return _withProxyFallback(_fetchUltraLightImpl, url, options);
 }
