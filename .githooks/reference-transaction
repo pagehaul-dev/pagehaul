@@ -14,6 +14,21 @@
 # per transaction (prepared, then committed/aborted) — guard logic must
 # fire on prepared only, and the block message prints once.
 #
+# KNOWN COST (residual E, left fail-safe on purpose): `git pack-refs` (run
+# by `git gc`) is TWO prepared transactions — txn 1 creates packed entries
+# (old=zero, new=oid), txn 2 removes the loose entries (old=oid, new=zero).
+# txn 2's delete line is byte-identical to `git branch -D main`, and the
+# two txns are separate hook invocations, so no per-invocation old/new test
+# and no packed-refs-file test can tell them apart without risking a real
+# deletion (a packed-refs check would wave through `branch -D` of a packed
+# trunk; a cross-invocation marker file can go stale after a crash and miss
+# a delete). Two narrower fixes were tried and rejected: old-nonzero
+# narrowing (pack-refs passes old=oid too — ineffective) and packed-refs
+# presence (unsafe — false-negative on a packed trunk). So the guard stays
+# fail-safe: it over-blocks `git gc` (loose refs stay unpacked, gc exits
+# nonzero) rather than risk missing a real trunk deletion. Cosmetic cost,
+# one-line maintainer workaround: `git -c core.hooksPath=/dev/null gc`.
+#
 # DESIGN: fail-open — any hook error path exits 0 so a bug can never wedge
 # normal ops. Escape hatch for the rare legit delete (in CONTRIBUTING):
 #   git -c core.hooksPath=/dev/null branch -D main
