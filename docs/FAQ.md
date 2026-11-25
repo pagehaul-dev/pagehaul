@@ -110,7 +110,7 @@ This updates all dependencies. No update script is needed.
 We pin specific versions and audit dependencies before releases. See SECURITY.md for the full threat model.
 
 ### Does this send my data anywhere?
-No telemetry, no analytics, no data collection. By default the only network traffic is the URLs you explicitly provide. Three features make a request of their own, and all three are off unless you switch them on: `--solve-cf` (posts the challenge to your CAPTCHA token service), `PAGEHAUL_DNS_OVER_HTTPS=1` (resolves DNS over HTTPS through the configured resolver), and `doctor --online` (probes a target to test reachability).
+No outbound telemetry. Local OTLP JSONL logs and in-memory histograms only — nothing is sent to a third party. By default the only network traffic is the URLs you explicitly provide. Two features make a request of their own, and both are off unless you switch them on: `PAGEHAUL_DNS_OVER_HTTPS=1` (resolves DNS over HTTPS through the configured resolver) and `doctor --online` (probes a target to test reachability). Session, checkpoint, and watch-hash data at rest is unencrypted on disk under `~/.pagehaul/`.
 
 ### Can other apps access my scraped data?
 There is no disk cache — the cache is a per-process in-memory Map (5-minute TTL, HTTP tiers only). Scraped data never touches disk and vanishes when the process exits.

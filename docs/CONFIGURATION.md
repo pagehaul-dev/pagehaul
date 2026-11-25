@@ -93,9 +93,9 @@ All environment variables recognized by pagehaul:
 | `PAGEHAUL_TENANT_ID` | `cli` · `mcp` · `default` | Tenant id attached to metrics/logs and domain-intel storage — default varies by entry point (CLI, MCP, server) |
 | `PAGEHAUL_DOMAIN_INTEL_PERSIST` | — | Set to `1` (server mode) to persist learned per-domain strategies to `~/.pagehaul/domain-intel.json` across restarts |
 | `PAGEHAUL_EXTRACT_VALUE_MAX` | `1048576` | Byte cap per extracted field value (clamped 1KB–10MB; values are truncated past it) |
-| `PAGEHAUL_2CAPTCHA_KEY` | — | API key for a 2captcha-compatible CAPTCHA token service used by `--solve-cf`. Absent key → solvers report failure honestly, never silently skip |
-| `PAGEHAUL_2CAPTCHA_URL` | `https://2captcha.com` | Base URL of the CAPTCHA token service |
-| `PAGEHAUL_CAPTCHA_KEY` / `PAGEHAUL_CAPTCHA_URL` | — | Legacy aliases, still read as fallbacks for the two variables above |
+| `PAGEHAUL_2CAPTCHA_KEY` | — | Reserved, not wired — API key for a 2captcha-compatible CAPTCHA token service. No on-disk solver ships; the flag is accepted but has no effect |
+| `PAGEHAUL_2CAPTCHA_URL` | `https://2captcha.com` | Reserved, not wired — base URL of the CAPTCHA token service (see `PAGEHAUL_2CAPTCHA_KEY`) |
+| `PAGEHAUL_CAPTCHA_KEY` / `PAGEHAUL_CAPTCHA_URL` | — | Reserved, not wired — legacy aliases, still read as fallbacks for the two variables above |
 | `PAGEHAUL_LOG_FORMAT` | `text` | HTTP server log format; `jsonl` emits OTLP-style JSON lines |
 | `PAGEHAUL_OLLAMA_MODEL` | `llama3.1:8b` | Model for the benchmark-side semantic-fidelity judge — dev/benchmark only, not used by scraping |
 

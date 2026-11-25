@@ -171,7 +171,7 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 - **Manual update workflow**: To update a dependency, run `npm update <pkg>` and review the diff. All updates are reviewed before merge.
 
 ### Data Handling
-- No telemetry, no analytics, no data collection
+- No outbound telemetry. Local OTLP JSONL logs + in-memory histograms only. Session/checkpoint/watch-hash data at rest is unencrypted on disk (~/.pagehaul/).
 - Cache is in-memory only (`Map` in `src/lib/cache.mjs`); cleared on process exit
 - No network calls beyond the URLs you explicitly provide
 - No API keys, no account system, no auth tokens stored

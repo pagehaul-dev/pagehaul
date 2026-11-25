@@ -7,7 +7,7 @@
 //   browser-pool.mjs       — Warm browser reuse pool
 //   browser-lifecycle.mjs  — Force-kill, graceful shutdown, scratch dirs
 //   browser-launch.mjs     — Engine building, flags, detection
-//   browser-extract.mjs    — Content extraction, SSRF route, stealth
+//   browser-extract.mjs    — Content extraction, SSRF route
 //   browser-runner.mjs     — Orchestration: launch, admission, pool, circuit breaker
 //   browser-tiers.mjs      — Tier configs and launchBrowser entry point
 

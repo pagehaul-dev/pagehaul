@@ -202,7 +202,6 @@ describe("autoEscalate", () => {
 | TypeScript types        | `src/lib/index.d.ts` → public API type declarations            |
 | WAF detection           | `src/lib/waf.mjs` → detects 9 WAF vendors                     |
 | Persistent sessions     | `src/lib/session.mjs` → browser session lifecycle              |
-| Turnstile solver        | `src/lib/turnstile.mjs` → Cloudflare Turnstile solving         |
 | Crawl checkpoints       | `src/lib/checkpoint.mjs` → save/load crawl progress            |
 | Logging                 | `src/lib/logger.mjs` → `createLogger()` with sanitization      |
 | Metrics                 | `src/lib/metrics.mjs` → Prometheus /metrics endpoint           |
@@ -299,13 +298,11 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | `src/lib/proxy.mjs`        | Proxy rotation: loadProxyList, createRotator (~258 lines)           |
 | `src/lib/waf.mjs`          | WAF detection: 9 vendors (~91 lines)                                |
 | `src/lib/captcha.mjs`      | CAPTCHA detection (~44 lines)                                       |
-| `src/lib/turnstile.mjs`    | Cloudflare Turnstile solver (~244 lines)                            |
 | `src/lib/session.mjs`      | Persistent browser sessions (~490 lines)                            |
 | `src/lib/checkpoint.mjs`   | Crawl checkpoint save/restore (~144 lines)                          |
 | `src/lib/logger.mjs`       | Structured JSON logging with sanitization (~41 lines)               |
 | `src/lib/metrics.mjs`      | Prometheus /metrics endpoint (~44 lines)                            |
 | `src/lib/constants.mjs`    | Shared constants: MAX_HOPS, MAX_BODY_SIZE (~21 lines)                |
-| `src/lib/stealth.mjs`      | Browser stealth: canvas noise, WebGL randomization, fingerprint spoofing |
 | `src/lib/xhr-capture.mjs`  | XHR/fetch response capture during browser scraping (~50 cap, 1MB limit) |
 | `src/lib/ad-blocklist.mjs` | Ad/tracker blocking: optional, user-supplied hosts file, O(depth) suffix matching (~109 lines) |
 | `src/lib/bulk.mjs`          | Bulk scrape: sequential processing, 2-slot semaphore (~84 lines)                        |

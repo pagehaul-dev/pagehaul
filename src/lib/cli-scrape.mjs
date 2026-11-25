@@ -56,9 +56,7 @@ import {
  * @property {boolean} [checkRobots] - Respect robots.txt
  * @property {string} [session] - Session ID for browser persistence
  * @property {boolean} [blockWebrtc] - Block WebRTC in browser tiers
- * @property {boolean} [canvasNoise] - Add canvas fingerprint noise
  * @property {boolean} [googleSearch] - Use Google search User-Agent
- * @property {boolean} [solveCf] - Attempt Cloudflare challenge solving
  */
 
 /**
@@ -148,7 +146,6 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
       const { extractFromContext, BROWSER_TIER_CONFIG, _setupSsrfRoute } =
         await import('./browser.mjs');
       const cdp = await connectCdp(opts.cdpEndpoint, {
-        canvasNoise: opts.canvasNoise,
         caFile: opts.cdpCaFile,
       });
       try {
@@ -162,7 +159,6 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
           customHeaders: opts.customHeaders,
           screenshot: opts.screenshot,
           noRotateUA: opts.noRotateUA,
-          canvasNoise: opts.canvasNoise,
           // Read from the tier config, not `opts` — nothing in runScrape ever sets
           // opts.behavioralFingerprint, so forwarding that forwards undefined forever.
           // BROWSER_TIER_CONFIG is the single source of truth for "what this tier
@@ -191,9 +187,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
           noRotateUA: opts.noRotateUA,
           session: opts.session,
           blockWebrtc: opts.blockWebrtc,
-          canvasNoise: opts.canvasNoise,
           googleSearch: opts.googleSearch,
-          solveCf: opts.solveCf,
           captureXhr: opts.captureXhr,
           xhrResults,
           skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
@@ -212,9 +206,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
       if (opts.noRotateUA) fetchOpts.noRotateUA = opts.noRotateUA;
       if (opts.session) fetchOpts.session = opts.session;
       if (opts.blockWebrtc) fetchOpts.blockWebrtc = true;
-      if (opts.canvasNoise) fetchOpts.canvasNoise = true;
       if (opts.googleSearch) fetchOpts.googleSearch = true;
-      if (opts.solveCf) fetchOpts.solveCf = true;
       if (opts.captureXhr) fetchOpts.captureXhr = true;
       if (xhrResults) fetchOpts.xhrResults = xhrResults;
       fetchOpts.skipThrottle = true; // single-scrape: throttle only matters for crawl politeness
@@ -333,9 +325,7 @@ async function runBatch(
     checkRobots,
     session,
     blockWebrtc,
-    canvasNoise,
     googleSearch,
-    solveCf,
     captureXhr,
   },
 ) {
@@ -404,9 +394,7 @@ async function runBatch(
         checkRobots,
         session,
         blockWebrtc,
-        canvasNoise,
         googleSearch,
-        solveCf,
         captureXhr,
       };
 
@@ -536,9 +524,7 @@ function buildScrapeOpts(
     noRotateUA,
     checkRobots: !merged['no-check-robots'],
     session: merged.session,
-    canvasNoise: merged['canvas-noise'],
     googleSearch: merged['google-search'],
-    solveCf: merged['solve-cf'],
     cdpEndpoint: merged['cdp-endpoint'],
     cdpCaFile: merged['cdp-ca-file'],
     captureXhr: merged['capture-xhr'],

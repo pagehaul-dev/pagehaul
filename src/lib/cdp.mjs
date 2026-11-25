@@ -20,7 +20,6 @@ const _cdpLog = createLogger({ module: 'cdp' });
  *
  * @param {string} endpoint - ws:// or wss:// URL (localhost only)
  * @param {object} [opts]
- * @param {boolean} [opts.canvasNoise] - Inject stealth scripts on new contexts
  * @param {string} [opts.caFile] - Not applicable at runtime: patchright's
  *   connectOverCDP accepts no CA option and Node's TLS root store is boot-time-only.
  *   Throws a guided error pointing at NODE_EXTRA_CA_CERTS (set before launch).

@@ -75,9 +75,7 @@ const KNOWN_FLAGS = new Set([
   'checkpoint-cleanup',
   'session',
   'session-clear',
-  'canvas-noise',
   'google-search',
-  'solve-cf',
   'capture-xhr',
   'tier-hint',
   'throttle',
@@ -204,9 +202,7 @@ function printSubcommandHelp(subcommand) {
   ${color.cyan('--timeout=<ms>')}      Request timeout ${color.dim('(min: 100, default: 15000)')}
   ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
   ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}`;
-  const stealthSection = `${color.bold('Stealth:')}
-  ${color.cyan('--solve-cf')}          Solve Cloudflare Turnstile challenges
-  ${color.cyan('--canvas-noise')}      Inject canvas fingerprint noise
+  const stealthSection = `${color.bold('Advanced:')}
   ${color.cyan('--google-search')}     Spoof Google referer header
   ${color.cyan('--capture-xhr')}      Capture XHR/fetch responses (SPA scraping)
   ${color.cyan('--no-rotate-ua')}      Disable per-request UA rotation
@@ -406,8 +402,6 @@ const SUBCOMMAND_FLAGS = {
     'out',
     'selector',
     'screenshot',
-    'solve-cf',
-    'canvas-noise',
     'google-search',
     'no-rotate-ua',
     'header',

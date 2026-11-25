@@ -57,8 +57,6 @@ export async function launchScrape(url, _opts) {
     noRotateUA,
     session,
     blockWebrtc,
-    canvasNoise,
-    solveCf,
     captureXhr,
     xhrResults,
     tier, // forwarded to extractFromContext — gates challenge auto-recovery
@@ -146,8 +144,6 @@ export async function launchScrape(url, _opts) {
         customHeaders,
         screenshot,
         noRotateUA,
-        canvasNoise,
-        solveCf,
         session,
         captureXhr,
         tier, // gates challenge auto-recovery to browser tiers
