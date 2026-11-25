@@ -58,7 +58,6 @@ import {
  * @property {boolean} [blockWebrtc] - Block WebRTC in browser tiers
  * @property {boolean} [canvasNoise] - Add canvas fingerprint noise
  * @property {boolean} [googleSearch] - Use Google search User-Agent
- * @property {boolean} [solveCf] - Attempt Cloudflare challenge solving
  */
 
 /**
@@ -193,7 +192,6 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
           blockWebrtc: opts.blockWebrtc,
           canvasNoise: opts.canvasNoise,
           googleSearch: opts.googleSearch,
-          solveCf: opts.solveCf,
           captureXhr: opts.captureXhr,
           xhrResults,
           skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
@@ -214,7 +212,6 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
       if (opts.blockWebrtc) fetchOpts.blockWebrtc = true;
       if (opts.canvasNoise) fetchOpts.canvasNoise = true;
       if (opts.googleSearch) fetchOpts.googleSearch = true;
-      if (opts.solveCf) fetchOpts.solveCf = true;
       if (opts.captureXhr) fetchOpts.captureXhr = true;
       if (xhrResults) fetchOpts.xhrResults = xhrResults;
       fetchOpts.skipThrottle = true; // single-scrape: throttle only matters for crawl politeness
@@ -335,7 +332,6 @@ async function runBatch(
     blockWebrtc,
     canvasNoise,
     googleSearch,
-    solveCf,
     captureXhr,
   },
 ) {
@@ -406,7 +402,6 @@ async function runBatch(
         blockWebrtc,
         canvasNoise,
         googleSearch,
-        solveCf,
         captureXhr,
       };
 
@@ -520,6 +515,13 @@ function buildScrapeOpts(
   merged,
   { maxTierIdx, tierCapSource, hasCustomHeaders, customHeaders, screenshot, noRotateUA },
 ) {
+  // why: --solve-cf is reserved, not wired (hosted-arm decision, 2026-11-25 council).
+  // Accepted so existing scripts don't break, but a no-op — warn so it isn't a silent failure.
+  if (merged['solve-cf'] && !isQuiet()) {
+    process.stderr.write(
+      '⚠ --solve-cf is reserved and not wired (captcha solvers moved to a hosted arm). The flag is accepted but has no effect.\n',
+    );
+  }
   return {
     tier: merged.tier || 'auto',
     format: merged.format || 'markdown',
@@ -538,7 +540,6 @@ function buildScrapeOpts(
     session: merged.session,
     canvasNoise: merged['canvas-noise'],
     googleSearch: merged['google-search'],
-    solveCf: merged['solve-cf'],
     cdpEndpoint: merged['cdp-endpoint'],
     cdpCaFile: merged['cdp-ca-file'],
     captureXhr: merged['capture-xhr'],
