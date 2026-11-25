@@ -185,21 +185,9 @@ const FP_EXCLUSIONS = [
 ];
 
 // Value-shape exclusions: (file, line-shape) pairs exempt from the secret
-// patterns. These replace the old file-level CONTENT_SKIP_PATTERNS exemption
-// for captcha-solver.mjs — the file itself is still scanned in full, so a real
-// credential added to it later is still caught. Only the specific line shape
-// that produced a false positive is exempt.
+// patterns. A real credential on any other line of the same file is still
+// caught — only the specific line shape that produced a false positive is exempt.
 const VALUE_SHAPE_EXCLUSIONS = [
-  {
-    // captcha-solver.mjs:171 — a CAPTCHA solver RESPONSE token, sliced out of
-    // the solver's polled HTTP body, not a credential we hold. The offending
-    // line assigns a `.slice(3)` off the polled body to a `token` key, which
-    // the generic 12+ char assignment pattern cannot tell from a credential.
-    // Anchored on the `.slice()` call, so a real hardcoded token literal
-    // assigned to that key in the same file still matches and is still blocked.
-    file: /captcha-solver\.mjs$/i,
-    line: /\btoken\s*:\s*[\w.$]+\.slice\(/,
-  },
   // scoring.test.mjs:134 — test fixture assigns a FAKE `sk-...` OpenAI-style
   // token to `api_key`. It's example data, not a credential we hold. Anchored
   // on the fake hex token so a real key on another line is still caught.
