@@ -218,8 +218,8 @@ All configuration via `process.env`. Never hardcode secrets. See `.env.example` 
 | `PAGEHAUL_AD_BLOCK_DISABLE` | `0` | Disable ad/tracker blocklist |
 | `PAGEHAUL_DNS_OVER_HTTPS` | `0` | DNS-over-HTTPS (opt-in only, never default) |
 | `PAGEHAUL_SSRF_BYPASS` | `0` | Bypass SSRF validation (dev/test only, blocked in production) |
-| `PAGEHAUL_2CAPTCHA_KEY` | — | API key for 2captcha-compatible CAPTCHA token service (no key → solvers report honestly, never silently skip) |
-| `PAGEHAUL_2CAPTCHA_URL` | `https://2captcha.com` | Base URL of a 2captcha-compatible token service |
+| `PAGEHAUL_2CAPTCHA_KEY` | — | Reserved, not wired — API key for 2captcha-compatible CAPTCHA token service. `--solve-cf` is accepted but has no effect (solvers moved to a hosted arm; on-disk solver kept as reference). See `src/lib/captcha-solver.mjs`. |
+| `PAGEHAUL_2CAPTCHA_URL` | `https://2captcha.com` | Reserved, not wired — base URL of a 2captcha-compatible token service (see `PAGEHAUL_2CAPTCHA_KEY`). |
 | `PAGEHAUL_SESSION_TTL_HOURS` | `24` | Session TTL in hours (0 = disable age-based sweep) |
 | `PAGEHAUL_SESSION_MAX` | `10` | Max sessions before LRU eviction |
 | `PAGEHAUL_SESSION_SWEEP_ENABLE` | `0` | Enable periodic server sweep |

@@ -1,6 +1,15 @@
 // SPDX-License-Identifier: MIT
 /* globals document */
 // ─── CAPTCHA SOLVER ABSTRACTION ────────────────────────────────────────────────
+// RESERVED, NOT WIRED (hosted-arm decision, 2026-11-25 council): --solve-cf is
+// accepted by the CLI but has no effect — extractFromContext does not call
+// attemptCaptchaSolve. The solver is kept as a reference implementation of the
+// 2captcha-compatible submit→poll API shape (hardened Phase 0.2: API key in
+// POST body, never query string).
+// DELETION TRIGGER: 2027-02-23 — if no hosted arm has shipped by then, delete
+// this file + turnstile.mjs + captcha-solver.test.mjs and remove --solve-cf from
+// KNOWN_FLAGS/SUBCOMMAND_FLAGS (update surface-cli-flags.test.mjs pins).
+// ─── CAPTCHA SOLVER ABSTRACTION ────────────────────────────────────────────────
 // Pluggable solver registry over the captcha.mjs detection types. Detection is
 // free; solving is attempted only when a provider can actually fire:
 // - TurnstileSolver: real, wraps turnstile.mjs (browser tier, Playwright page)

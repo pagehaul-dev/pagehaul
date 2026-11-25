@@ -205,7 +205,7 @@ function printSubcommandHelp(subcommand) {
   ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
   ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}`;
   const stealthSection = `${color.bold('Stealth:')}
-  ${color.cyan('--solve-cf')}          Solve Cloudflare Turnstile challenges
+  ${color.cyan('--solve-cf')}          Reserved, not wired (hosted-arm decision)
   ${color.cyan('--canvas-noise')}      Inject canvas fingerprint noise
   ${color.cyan('--google-search')}     Spoof Google referer header
   ${color.cyan('--capture-xhr')}      Capture XHR/fetch responses (SPA scraping)
