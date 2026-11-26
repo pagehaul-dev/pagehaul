@@ -106,8 +106,9 @@ describe('family: HTTP fetch p95 latency regression guard (Task 2)', () => {
       // A real latency regression shifts EVERY sample — the median moves with it, so the
       // guard still catches the regression it was written for. p95 stays in the log line
       // above, where a genuine tail regression is visible without being able to fail the
-      // suite on scheduler noise. This follows the project rule in .vault/CLAUDE.md:
-      // wall-clock is acceptable only as a secondary assert; the primary must be robust.
+      // suite on scheduler noise. This follows the project rule in the private
+      // docs: wall-clock is acceptable only as a secondary assert; the primary
+      // must be robust.
       assert.ok(
         result.median <= baseline.p95 * tolerance,
         `${name} latency regression: median ${Math.round(result.median)}ms > ${Math.round(baseline.p95 * tolerance)}ms (baseline ${baseline.p95}ms × ${tolerance}); samples: ${result.times.map(Math.round).join(',')}`,
