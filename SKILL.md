@@ -19,6 +19,17 @@ You have 6 MCP tools for web data. Pick the right one, call it once per turn.
 pagehaul runs locally — no cloud API, no API keys, no data leaves your machine.
 All output is SSRF-protected (internal/private IPs blocked) and framed as untrusted external data.
 
+## How to connect
+
+MCP server: `node src/lib/mcp.mjs` over stdio — JSON-RPC 2.0, no HTTP port, no network listener.
+Client config (adjust the path to your pagehaul checkout):
+
+```json
+{ "command": "node", "args": ["/absolute/path/to/pagehaul/src/lib/mcp.mjs"] }
+```
+
+Then call `tools/list` to discover the 6 tools, and `tools/call` with the tool name and arguments below. Every handler runs under a 120s timeout; a stuck call returns `-32603`/timeout error rather than blocking the stdio transport.
+
 ## Tool Selection
 
 | Task | Tool | Why |
@@ -53,8 +64,10 @@ scrape(url, tier?, format?, selector?, timeout?)
 | `format` | `markdown` · `html` · `json` · `citation` · `jsonl` | `markdown` | |
 | `selector` | CSS selector | — | Scope to one element, e.g. `"article"`, `".price"` |
 | `timeout` | number (ms) | `15000` | Per-request timeout (100ms floor, 120s max) |
+| `impersonate` | `auto` · `chrome` · `chrome116` · `chrome124` · `chrome131` · `chrome136` · `chrome142` · `firefox` · `firefox128` · `firefox133` · `firefox135` · `firefox144` · `safari` · `ios` | `auto` | TLS impersonation profile for anti-bot evasion (requires impit). Chrome profiles also send matching Client Hints. |
+| `no-check-robots` | boolean | `false` | Set `true` to disable robots.txt/ai.txt compliance — checks are ON by default. |
 
-**Output:** `content` (framed text), `_meta: { tier, format, waf }`.
+**Output:** `content` (framed text), `_meta: { tier, format, waf, degraded?, truncated? }` — `degraded` and `truncated` appear only when set.
 
 **Tier guide:**
 - `ultralight` / `light` — HTTP only, fast, <5s. Use for static pages.
@@ -129,7 +142,7 @@ crawl(url, maxDepth?, maxPages?, delay?, no-check-robots?, throttle?, maxConcurr
 | `tier` | `ultralight` · `light` · `balanced` · `heavy` | — | Tier cap for ALL pages (fail-closed on invalid names; default uncapped) |
 | `timeout` | number (ms) | `15000` | Per-page fetch timeout (100ms floor, 120s max) |
 
-**Output:** Array of `{url, depth, links}` — max 50 results or 10MB, whichever hits first.
+**Output:** Array of `{url, depth, links, truncated}` — max 50 results or 10MB, whichever hits first. `truncated` is true when a page's HTML was cut at 500KB.
 
 **Examples:**
 
@@ -174,9 +187,9 @@ watch(url, selector?, format?)
 |-------|--------|---------|-------|
 | `url` | string | *required* | URL to monitor |
 | `selector` | CSS selector | — | Scope to one element for targeted change detection |
-| `format` | `markdown` · `html` · `json` | `markdown` | Content format for hashing |
+| `format` | `markdown` · `html` · `json` · `citation` · `jsonl` | `markdown` | Content format for hashing |
 
-**Output:** `{ changed: boolean, hash: string, previousHash: string|null, diff?: string, timestamp: string }`
+**Output:** `{ changed: boolean, hash: string, previousHash: string|null, diff?: Array<{type: 'added'|'removed'|'context', line: string}>, timestamp: string }` — `diff` is only present when `changed` is true.
 
 **Note:** This is a single-shot check — call it once per monitoring interval. For repeated polling, use the CLI `pagehaul watch` loop or the HTTP `/watch` endpoint.
 
@@ -202,7 +215,8 @@ bulk_scrape(urls, tier?, format?)
 |-------|--------|---------|-------|
 | `urls` | array of strings | *required* | URLs to scrape (max 5) |
 | `tier` | `auto` · `ultralight` · `light` · `balanced` · `heavy` | `auto` | Applied to all URLs |
-| `format` | `markdown` · `html` · `json` | `markdown` | Applied to all URLs |
+| `format` | `markdown` · `html` · `json` · `citation` · `jsonl` | `markdown` | Applied to all URLs |
+| `selector` | CSS selector | — | Scope extraction to one element on every URL |
 
 **Output:** `{ results: Array<{url, ok, content?, error?}>, meta: { total, succeeded, failed } }`
 
@@ -248,6 +262,8 @@ bulk_scrape(urls, tier?, format?)
 ## Error Handling
 
 **SSRF_BLOCKED:** The target URL is internal/private (localhost, RFC1918, etc.). This is a security protection — do not retry with modified URLs. Tell the user the URL is blocked by SSRF protection.
+
+**DNS_LOOKUP_FAILED:** The target domain could not be resolved at DNS level. Returned as an error result (not silently skipped) — treat the domain as unreachable and do not retry with a different URL shape.
 
 **Timeout (120s):** Browser-tier scrape timed out. Retry with a lower tier, or use `selector` to target a smaller DOM subtree.
 
