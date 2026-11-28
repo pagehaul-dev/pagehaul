@@ -85,6 +85,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - **openGraph/twitterCard prototype pollution guard**: `extractMetadataFrom$` in `format.mjs` filters `__proto__`, `constructor`, and `prototype` keys from `<meta property="og:*">` and `<meta name="twitter:*">` extraction via `Object.hasOwn(Object.prototype, prop)`. Prevents pollution of `Object.prototype` through adversarial HTML metadata — a page with `<meta property="og:constructor" content="evil">` would otherwise set `Object.prototype.constructor` if cheerio's attribute mapping assigned directly
 
 ### Browser Security
+- Full STRIDE threat model for the browser tier (CDP, warm pool, route interception, sandbox constraints): [docs/SECURITY-THREAT-MODEL.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/SECURITY-THREAT-MODEL.md)
 - `--no-sandbox` is necessary on Termux (Android doesn't support user namespaces)
 - All other security flags are set:
   - `--disable-setuid-sandbox`
