@@ -9,7 +9,7 @@ A 4-tier web scraper CLI with built-in MCP server for AI agents. It runs anywher
 `curl` and `wget` don't render JavaScript. Over 60% of modern websites require JS execution to display content. Our scraper automatically escalates from HTTP to full browser rendering as needed.
 
 ### Why not crawl4ai?
-crawl4ai is great but heavier — 34+ runtime dependencies vs pagehaul's 8, requires Python and pip, and needs more RAM. pagehaul installs in seconds, uses ~70-120MB idle RAM, and runs on a phone with 2.7GB RAM. No API keys, no cloud services, no accounts. See the README performance section for benchmarks.
+crawl4ai is great but heavier — 34+ runtime dependencies vs pagehaul's 8, requires Python and pip, and needs more RAM. pagehaul installs in seconds, uses ~55MB idle RAM (measured 2026-11-27), and runs on a phone with 2.7GB RAM. No API keys, no cloud services, no accounts. See the README performance section for benchmarks.
 
 ### Do I need an API key?
 No. The CLI is free and open source — no API keys, no subscriptions, no accounts. It runs entirely on your device. A hosted cloud API is planned as an optional paid service.
@@ -50,7 +50,7 @@ No. Termux runs in userspace. No root required.
 | Cloudflare-protected or login page | `--tier=heavy` |
 
 ### Why is Markdown the default output format?
-LLMs consume Markdown much more efficiently than raw HTML. Markdown is 5-10x smaller than the equivalent HTML, saving tokens and reducing costs. You can still get raw HTML with `--format=html`.
+LLMs consume Markdown much more efficiently than raw HTML. On the benchmark corpus, Markdown output is 69-82% smaller than raw HTML (median 72%) and citation format 65-82% (median 73%); JSON output saves 39-70% (median 65%). Figures are tracked in benchmark/corpus/README.md and defended by shipped-docs-parity.test.mjs.
 
 ### How do I process 100 URLs?
 Create a text file with one URL per line:
@@ -66,7 +66,7 @@ Each URL is rate-limited (1.5s between requests) to avoid being blocked.
 ### Will this drain my battery?
 - `ultralight` tier: minimal battery impact (~30MB RAM, <3s per page)
 - `light` tier: negligible impact (~0MB RAM, <2s per page)
-- `balanced`/`heavy` tiers: moderate impact (~150-350MB RAM depending on browser, 15-45s). Firefox (~150-250MB) is lighter than Chromium (~200-350MB).
+- `balanced`/`heavy` tiers: ~520MB peak tree RSS with Chromium (measured 2026-11-27); latency figures exclude network RTT — ~2s end-to-end on the localhost mock server. Firefox (~150-250MB) is lighter than Chromium (~200-350MB).
 For extended use, stick to `ultralight`. It handles most pages.
 
 ### What about RAM on my 2.7GB device?
