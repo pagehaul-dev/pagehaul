@@ -21,6 +21,7 @@ import {
   HEADER_INVALID,
 } from '../../lib/errors.mjs';
 import { addCors } from '../../lib/serve-helpers.mjs';
+import { handleScrape, handleHealth } from '../../lib/serve-handlers.mjs';
 
 // Mock req/res helpers
 function mockReq(overrides = {}) {
@@ -42,6 +43,10 @@ function mockRes() {
     },
     end(data) {
       res._body = data;
+    },
+    writeHead(status, headers) {
+      res.statusCode = status;
+      Object.assign(res._headers, headers || {});
     },
     get headersSent() {
       return false;
@@ -165,5 +170,21 @@ describe('HTTP API Compat', () => {
     addCors(mockReq({ headers: { origin: 'https://evil.com' } }), res);
     assert.equal(res._headers['X-Content-Type-Options'], 'nosniff');
     assert.equal(res._headers['X-Frame-Options'], 'DENY');
+  });
+
+  it('GET /scrape without url returns 400 with MISSING_FIELD code', async () => {
+    const res = mockRes();
+    await handleScrape(mockReq({ url: '/scrape' }), res);
+    assert.equal(res.statusCode, 400);
+    const body = JSON.parse(res._body);
+    assert.equal(body.ok, false);
+    assert.equal(body.code, 'MISSING_FIELD');
+  });
+
+  it('GET /health shallow returns 200 { ok: true }', async () => {
+    const res = mockRes();
+    await handleHealth(mockReq({ url: '/health' }), res);
+    assert.equal(res.statusCode, 200);
+    assert.deepEqual(JSON.parse(res._body), { ok: true });
   });
 });
