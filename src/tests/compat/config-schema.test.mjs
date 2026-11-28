@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { describe, it, afterEach } from 'node:test';
+import { describe, it, afterEach, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,12 +7,21 @@ import { join } from 'node:path';
 import { loadConfig, DEFAULTS } from '../../lib/config.mjs';
 
 let tmpDir;
+let _warn;
+let _origWarn;
+
+beforeEach(() => {
+  _origWarn = console.warn;
+  _warn = [];
+  console.warn = (msg) => _warn.push(String(msg));
+});
 
 afterEach(() => {
   if (tmpDir) {
     rmSync(tmpDir, { recursive: true, force: true });
     tmpDir = null;
   }
+  console.warn = _origWarn;
 });
 
 function writeConfig(obj) {
@@ -110,5 +119,34 @@ describe('Config Schema Compat', () => {
     // which is the normal first-run state, not a broken file.
     const dir = mkdtempSync(join(tmpdir(), 'pagehaul-compat-'));
     assert.deepEqual(loadConfig(dir), { ...DEFAULTS });
+  });
+
+  it('invalid proxy URL warns and falls back to default', () => {
+    const dir = writeConfig({ tier: 'auto', proxy: 'not-a-url' });
+    const cfg = loadConfig(dir);
+    assert.equal(cfg.proxy, DEFAULTS.proxy);
+    assert.ok(
+      _warn.some((m) => m.includes('invalid proxy URL')),
+      `expected a proxy warning, got: ${_warn.join('; ')}`,
+    );
+  });
+
+  it('invalid tierCap is dropped silently', () => {
+    const dir = writeConfig({ tier: 'auto', tierCap: 'bogus-tier' });
+    const cfg = loadConfig(dir);
+    assert.equal(cfg.tierCap, DEFAULTS.tierCap);
+  });
+
+  it('invalid browser warns and resets to auto', () => {
+    const dir = writeConfig({ tier: 'auto', browser: 'netscape' });
+    const cfg = loadConfig(dir);
+    assert.equal(cfg.browser, DEFAULTS.browser);
+    assert.ok(_warn.some((m) => m.includes('browser')));
+  });
+
+  it('unknown config keys pass through unchanged (no deprecation list)', () => {
+    const dir = writeConfig({ tier: 'auto', 'legacy-key': 'whatever' });
+    const cfg = loadConfig(dir);
+    assert.equal(cfg['legacy-key'], 'whatever');
   });
 });

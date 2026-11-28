@@ -171,4 +171,11 @@ describe('Output Format Compat', () => {
     await formatOutput(SPA_HTML, TEST_URL, 'json', { diagnostics: clean });
     assert.equal(clean.degraded, undefined, 'clean extraction must not set the flag');
   });
+
+  it('citation format rewrites links to ⟨n⟩ with References footer', async () => {
+    const html = `<html><body><a href="https://example.com/page">Example page</a></body></html>`;
+    const result = await formatOutput(html, TEST_URL, 'citation');
+    assert.ok(/⟨\d+⟩/.test(result), 'citation markers present');
+    assert.ok(result.includes('## References'), 'deduplicated References footer present');
+  });
 });
