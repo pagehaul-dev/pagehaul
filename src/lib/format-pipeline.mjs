@@ -421,7 +421,7 @@ function _extractLinks({ $, url }) {
     // eslint-disable-next-line no-control-regex
     const rawHref = ($(el).attr('href') || '').replace(/^[\u0000-\u001f\u007f]+/, '');
     const href = _stripSchemeProbe(rawHref);
-    if (!href || href.startsWith('#') || /^javascript:/i.test(href)) return;
+    if (!href || href.startsWith('#') || /^javascript:/i.test(href) || /^data:/i.test(href)) return;
     let resolved;
     try {
       resolved = new URL(href, url).href;
@@ -663,6 +663,7 @@ export async function formatOutput(
   { selector, showMetadata, scrapeMeta, diagnostics = {} } = {},
 ) {
   const _origLen = html.length; // track original size for empty-output guard
+  const _TRUNCATION_MARKER = '\n\n[Content truncated at 500K — full source exceeds limit]';
   // SEC-AUDIT: strip \0MD: prefix — pagehaul's own fetchLight (fetch.mjs:372) adds this
   // sentinel for markdown content-type, but no consumer exists to short-circuit the pipeline.
   // NOTE: _stripControlChars replaces \x00 with SPACE, so \0MD: becomes " MD:" — not stripped.
@@ -672,22 +673,22 @@ export async function formatOutput(
   }
   // ponytail: text/plain passthrough — llms.txt, robots.txt, etc. pass untouched.
   // Turndown corrupts underscores in URLs and aggressively wraps text into <p>/<ul>.
+  // 500K gate applies before return so oversized text is truncated like any other payload.
   if (html.startsWith('\x00TX:')) {
-    return _stripControlChars(html.slice(4));
+    const raw = html.slice(4);
+    const gated = raw.length > 500_000 ? raw.slice(0, 500_000) : raw;
+    const marker = raw.length > 500_000 ? _TRUNCATION_MARKER : '';
+    return _stripControlChars(gated) + marker;
   }
   // ponytail: application/json fence — JSON is not HTML, don't run Readability on it.
+  // 500K gate applies before return; machine formats get no prose marker (would corrupt JSON).
   if (html.startsWith('\x00JS:')) {
     const raw = html.slice(4);
-    const output = format === 'json' ? raw : '```json\n' + raw + '\n```';
-    return _stripControlChars(output);
-  }
-  // Size gate — prevent memory amplification from oversized single-page HTML.
-  // 500K keeps cheerio.load on the main thread within the 2.7GB RAM budget;
-  // the previous 5MB gate OOMed on adversarial pages (e.g. wiki-infobox-light, 998K).
-  let _sizeGateFired = false;
-  if (html.length > 500_000) {
-    html = html.slice(0, 500_000);
-    _sizeGateFired = true;
+    const gated = raw.length > 500_000 ? raw.slice(0, 500_000) : raw;
+    const marker =
+      format === 'json' || format === 'jsonl' ? '' : raw.length > 500_000 ? _TRUNCATION_MARKER : '';
+    const output = format === 'json' ? gated : '```json\n' + gated + '\n```';
+    return _stripControlChars(output) + marker;
   }
   // why: CSS selector scoping — extracts only matching element's HTML before processing
   // SEC-053: reject overly long selectors (DoS via ReDoS or catastrophic backtracking)
@@ -707,6 +708,16 @@ export async function formatOutput(
     }
     // ponytail: no-match re-parses same HTML — skip reuse optimization
     // (rare case, negligible cost vs code complexity)
+  }
+  // Size gate — applied AFTER selector scoping so _sizeGateFired reflects the
+  // scoped fragment length, not the original body length. A page >500K whose
+  // selector matches a small fragment does not fire the gate.
+  // 500K keeps cheerio.load on the main thread within the 2.7GB RAM budget;
+  // the previous 5MB gate OOMed on adversarial pages (e.g. wiki-infobox-light, 998K).
+  let _sizeGateFired = false;
+  if (html.length > 500_000) {
+    html = html.slice(0, 500_000);
+    _sizeGateFired = true;
   }
 
   const $ = getCheerio().load(html);
@@ -733,7 +744,6 @@ export async function formatOutput(
   // H3 guard: large page + empty output = worker OOM or Readability failure.
   // Return degraded body text instead of empty string to avoid silent data loss.
   // Append truncation marker if the size gate fired, so LLM consumers know content is incomplete
-  const _TRUNCATION_MARKER = '\n\n[Content truncated at 500K — full source exceeds limit]';
   const _strippedBase = _stripControlChars(_stripAnsi(output)); // strip ANSI then control chars for all formats
   // why: appending prose to a serialized document corrupts machine formats — a >500K page emitted
   // JSON that no consumer could parse. json carries the signal structurally (`_truncated`) instead.
