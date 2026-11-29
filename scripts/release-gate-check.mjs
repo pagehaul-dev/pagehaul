@@ -56,6 +56,14 @@ check("npm pack --dry-run", () => {
     encoding: "utf8",
   });
   if (output.includes("ERR!")) throw new Error(output.slice(0, 200));
+  // Fail on forbidden tarball prefixes (anchored per line — a bare substring match
+  // false-positives on 'latest/', 'contest/', etc. npm pack lists one path per line).
+  for (const prefix of ["test/", "coverage/", ".vault/", "scripts/"]) {
+    const leaked = output
+      .split("\n")
+      .some((line) => line.trimStart().startsWith(prefix));
+    if (leaked) throw new Error(`Forbidden tarball prefix: ${prefix}`);
+  }
   return true;
 });
 
@@ -66,16 +74,26 @@ check("License audit (no GPL/AGPL deps)", () => {
   const pkgs = readdirSync(nmDir).filter((d) => !d.startsWith("."));
   const bad = [];
   for (const pkg of pkgs) {
-    try {
-      const meta = JSON.parse(
-        readFileSync(join(nmDir, pkg, "package.json"), "utf8"),
-      );
-      const lic = (meta.license || "").toString().toLowerCase();
-      if (lic.includes("gpl") || lic.includes("agpl")) {
-        bad.push(`${pkg}: ${meta.license}`);
+    const pkgDir = join(nmDir, pkg);
+    // Recurse into @scope dirs — a scoped GPL/AGPL dep (e.g. @scope/foo) is
+    // otherwise silently skipped by the one-level readdir.
+    const targets = pkg.startsWith("@")
+      ? readdirSync(pkgDir)
+          .filter((d) => !d.startsWith("."))
+          .map((sub) => join(pkgDir, sub))
+      : [pkgDir];
+    for (const target of targets) {
+      try {
+        const meta = JSON.parse(
+          readFileSync(join(target, "package.json"), "utf8"),
+        );
+        const lic = (meta.license || "").toString().toLowerCase();
+        if (lic.includes("gpl") || lic.includes("agpl")) {
+          bad.push(`${target.replace(nmDir + "/", "")}: ${meta.license}`);
+        }
+      } catch {
+        /* skip unreadable */
       }
-    } catch {
-      /* skip unreadable */
     }
   }
   if (bad.length) throw new Error(`GPL/AGPL deps: ${bad.join(", ")}`);
