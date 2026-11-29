@@ -155,15 +155,21 @@ function _checkSmallValidHttpGate(output, opts, payload) {
 
 /**
  * Rule 4a: Small-valid pages for JSON format.
- * Parseable envelope with string content field = valid at any size.
- * Runs AFTER marker rules (markers refuse at any size).
+ * Parseable envelope with NON-EMPTY string content field = valid at any size.
+ * why: content:'' and content:'   ' previously exited 0 as JSON but 1 as markdown —
+ * format-asymmetry bypass. Normalization matches Rule 5 (strip headings, collapse ws).
  * @param {string} output - Raw output from fetch
  * @returns {{ok: boolean, reason: string}|null} Success result or null to continue
  */
 function _checkSmallValidJson(output) {
   try {
     const parsed = JSON.parse(output);
-    if (typeof parsed?.content === 'string') return { ok: true, reason: null };
+    if (
+      typeof parsed?.content === 'string' &&
+      parsed.content.replace(/^#+\s.*$/gm, '').replace(/\s+/g, '').length > 0
+    ) {
+      return { ok: true, reason: null };
+    }
   } catch {
     /* fall through — malformed JSON hits size gates below */
   }
@@ -173,11 +179,15 @@ function _checkSmallValidJson(output) {
 /**
  * Rule 4b: Small-valid pages for HTML format.
  * DOM-structured visible text (≥1 element wrapping ≥30 chars of real text) = valid.
- * Runs AFTER marker rules (markers refuse at any size).
+ * Runs AFTER marker rules (markers refuse at any size). Only active when
+ * format === 'html' — a scoping cleanup so Rule 4b cannot undercut the
+ * markdown floor when HTML isn't being requested.
  * @param {string} output - Raw output from fetch
+ * @param {string} format - output format; only runs when 'html'
  * @returns {{ok: boolean, reason: string}|null} Success result or null to continue
  */
-function _checkSmallValidHtml(output) {
+function _checkSmallValidHtml(output, format) {
+  if (format !== 'html') return null;
   const visible = _visibleText(output);
   // why H1: test raw `output`, not `visible` — _visibleText strips all tags,
   // so the tag-structure regex can never match stripped text (dead-code before this fix).
@@ -224,7 +234,7 @@ function _checkBrowserTooShort(output, resolvedTier, selector, payload) {
  * @returns {{ok: boolean, reason: string}|null} Failure result or null to continue
  */
 function _checkNoProse(payload, selector) {
-  if (!selector && payload.replace(/^#+\s*/gm, '').replace(/\s+/g, '').length === 0) {
+  if (!selector && payload.replace(/^#+\s.*$/gm, '').replace(/\s+/g, '').length === 0) {
     return { ok: false, reason: 'too-short' };
   }
   return null;
@@ -273,7 +283,7 @@ export function assessFinalOutput(output, opts = {}) {
   if (jsonResult) return jsonResult;
 
   // Rule 4b: Small-valid pages (HTML format)
-  const htmlResult = _checkSmallValidHtml(output);
+  const htmlResult = _checkSmallValidHtml(output, format);
   if (htmlResult) return htmlResult;
 
   // Rule 4c: Browser tier too-short check
