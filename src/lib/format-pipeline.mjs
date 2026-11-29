@@ -34,6 +34,10 @@ const _MATHML_SVG_ELEMENTS =
 const _BLOCK_TAGS = ['div', 'p', 'span', 'section', 'article', 'aside', 'header', 'footer', 'main'];
 const _BLOCK_RE = new RegExp(`<(\\/?)(${_BLOCK_TAGS.join('|')})(\\s[^>]*)?>`, 'gi');
 
+// Bound for nested-table depth — extraction and Markdown conversion both recurse
+// the DOM, so input deeper than this is trimmed before it reaches them (DoS guard).
+const MAX_TABLE_DEPTH = 25;
+
 // ponytail: shared article extraction — deduplicated from fast-path and fallback.
 // Loads cheerio, strips noise tags, returns {title, content, textContent, excerpt}.
 function _cheerioArticle(cleaned) {
@@ -166,6 +170,19 @@ export async function extractReadable(html, _url, diagnostics) {
   }
 }
 
+// RangeError degrades instead of crashing: deeply nested tables overflow parse5's
+// serializer stack inside extractReadable's fast path
+// (_cheerioArticle -> _preCleanHtml -> parse5 serializeChildNodes). Never let a
+// pathological table crash a scrape — degrade to empty content and continue.
+async function _extractReadableSafe(html, url, diagnostics) {
+  try {
+    return await extractReadable(html, url, diagnostics);
+  } catch (err) {
+    if (err instanceof RangeError) return { content: '', finalUrl: url };
+    throw err;
+  }
+}
+
 /**
  * Convert HTML to Markdown using turndown.
  * Uses ATX headings, fenced code blocks, asterisk emphasis, dash bullets.
@@ -173,7 +190,15 @@ export async function extractReadable(html, _url, diagnostics) {
  * @returns {string} Markdown text
  */
 export function htmlToMarkdown(html) {
-  return getTurndownInstance().turndown(html);
+  // Trim tables nested deeper than MAX_TABLE_DEPTH before turndown: turndown
+  // recurses the DOM, so pathological table nesting (reachable via /scrape +
+  // MCP scrape) used to hang Markdown conversion for >90s. Cap input depth
+  // instead of letting it block.
+  const $ = getCheerio().load(html);
+  $('table').each((_, table) => {
+    if (_tableNestingDepth(table) > MAX_TABLE_DEPTH) $(table).remove();
+  });
+  return getTurndownInstance().turndown($.html());
 }
 
 /**
@@ -268,9 +293,19 @@ export function extractTables(html) {
   return extractTablesFrom$({ $: getCheerio().load(html) });
 }
 
+// Count TABLE ancestors with raw DOM (no cheerio collection building — cheerio's
+// `.parents('table')` is quadratic on deep nesting and is the DoS vector itself).
+function _tableNestingDepth(el) {
+  let depth = 0;
+  for (let p = el.parentNode; p && p.tagName; p = p.parentNode) {
+    if (p.tagName === 'table') depth++; // htmlparser2 tag names are lowercase
+  }
+  return depth;
+}
 function extractTablesFrom$({ $ }) {
   const tables = [];
   $('table').each((_, table) => {
+    if (_tableNestingDepth(table) > MAX_TABLE_DEPTH) return; // skip deeply nested tables (DoS guard)
     const $table = $(table);
     const headers = [];
     const hasThead = $table.find('thead').length > 0;
@@ -292,17 +327,24 @@ function extractTablesFrom$({ $ }) {
 
     const rows = [];
     if (hasTbody) {
-      $table.find('tbody tr').each((_, row) => {
-        const cells = [];
-        $(row)
-          .find('td')
-          .each((_, cell) => {
-            cells.push($(cell).text().trim());
-          });
-        if (cells.length) rows.push(cells);
-      });
+      // ponytail: direct children only — nested tables' rows belong to their own
+      // table entry (bounded by MAX_TABLE_DEPTH), not flattened into the parent.
+      // $table.find('tbody tr') rescued every descendant tr, so a 300-deep nest
+      // extracted ~300 rows × nested cell text = O(n^2) DoS (~5s+ per table).
+      $table
+        .children('tbody')
+        .children('tr')
+        .each((_, row) => {
+          const cells = [];
+          $(row)
+            .find('td')
+            .each((_, cell) => {
+              cells.push($(cell).text().trim());
+            });
+          if (cells.length) rows.push(cells);
+        });
     } else {
-      const allRows = $table.find('tr');
+      const allRows = $table.children('tr');
       allRows.each((i, row) => {
         // Skip the header row we already captured
         if (headers.length > 0 && i === 0 && $(row).find('th').length > 0) return;
@@ -435,7 +477,7 @@ function _extractLinks({ $, url }) {
 }
 
 async function formatJson({ $, html, url, metadata, scrapeMeta, truncated, origLen, diagnostics }) {
-  const article = await extractReadable(html, url, diagnostics);
+  const article = await _extractReadableSafe(html, url, diagnostics);
   const title = (article?.title || $('title').text().trim() || '').replace(/<[^>]*>/g, '');
   const description = ($('meta[name="description"]').attr('content') || '').replace(/<[^>]*>/g, '');
   const links = _extractLinks({ $, url });
@@ -498,12 +540,14 @@ async function formatMarkdown({ $, html, url, metadata, showMetadata, diagnostic
   // Original $ not needed after this point — metadata was already extracted by formatOutput.
   $(_PRUNE_SELECTORS).remove();
   const prunedHtml = $.html();
-  const article = await extractReadable(prunedHtml, url, diagnostics);
+  const article = await _extractReadableSafe(prunedHtml, url, diagnostics);
   if (article?.content && !_isArticleEmpty(article)) {
     return _buildMarkdown({ article, $, html: prunedHtml, url, metadata, showMetadata });
   }
   // fallback: no pruning — protects against over-aggressive removal
-  const articleRaw = article?.content ? article : await extractReadable(html, url, diagnostics);
+  const articleRaw = article?.content
+    ? article
+    : await _extractReadableSafe(html, url, diagnostics);
   return _buildMarkdown({ article: articleRaw, $, html, url, metadata, showMetadata });
 }
 
