@@ -471,7 +471,7 @@ the authoritative, clone-traveling guards live in `src/.githooks/` (pinned via
 All items below must be true before tagging 1.0.0:
 
 - [ ] **API stable for at least one full minor (0.3.0 → 1.0.0):** CLI flags, MCP tools, HTTP endpoints, and output formats identical — the COMPATIBILITY.md surfaces.
-- [ ] **No open CRITICAL or HIGH severity bugs; no open security advisories.** (HIGH-1 from SECURITY.md — session/checkpoint encryption at rest, currently "remediation tracked for v1.0" — is closed or explicitly accepted in writing.)
+- [ ] **No open CRITICAL or HIGH severity bugs; no open security advisories.** (GAP-1 / HIGH-1 from SECURITY.md — session/checkpoint encryption at rest, accepted risk for v0.2.0, remediation tracked for v1.0 — closed or explicitly accepted in writing. GAP-2 GDPR data-subject rights accepted for v0.2.0.)
 - [ ] **CI green on every supported platform** (Node 22/24/25 × Linux + macOS), including `test:compat`, CodeQL, npm audit, and the Trivy image scan.
 - [ ] **The Unreleased `htmlLength` breaking change** shipped through a full deprecation cycle (see COMPATIBILITY.md deprecation policy), not inside a patch release.
 - [ ] **`docs/UPGRADING.md` carries a 0.3 → 1.0 migration section;** every README doc link resolves (the docs-drift canary enforces this on every `npm test`).
