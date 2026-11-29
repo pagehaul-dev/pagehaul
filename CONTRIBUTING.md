@@ -253,7 +253,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 ## ➕ Adding a New Tier
 
 1. Create the function in `src/lib/fetch.mjs` (HTTP tiers 0-1) or `src/lib/browser.mjs` (browser tiers 2-3)
-2. Add the tier name to `TIER_ORDER` in `src/lib/constants.mjs` and to the CLI parser in `scrape.mjs`
+2. Add the tier name to `TIER_ORDER` in `src/lib/constants.mjs` and to the CLI parser in `src/lib/args.mjs`
 3. Register the tier in `TIER_FETCH` in `src/lib/tier-decision.mjs`
 4. Add performance expectations to README tier table
 5. Add test cases to TESTING.md
@@ -445,7 +445,7 @@ Verify rather than assume:
 ```bash
 gh api repos/pagehaul-dev/pagehaul/environments/release --jq '.protection_rules'
 # expect a required_reviewers rule, not []
-gh secret list
+gh secret list --env release
 # expect NPM_TOKEN
 ```
 
