@@ -318,7 +318,14 @@ describe('redactUrlsInText — family-parametrized pin', () => {
             // Check if this is a property-value position (preceded by : on the same line)
             // The match includes the leading comma, so we look at the part before the captured group
             const beforeMatch = code[i].slice(0, comma.index + comma[0].indexOf(comma[1]));
-            if (/:/.test(beforeMatch.slice(-50))) {
+            // Strip quoted segments from the WHOLE line before the 50-char window: a colon
+            // inside 'url:' or "msg: " is string content, not a property-value separator.
+            // Stripping after slice() lets a quote pair split across the window boundary
+            // (opening quote before the window, closing quote inside) leave a bare colon
+            // behind — that bare colon wrongly exempted real leaks, e.g.
+            // console.warn('[robots] ...', redactUrl(url), ':', err.message).
+            const unquoted = beforeMatch.replace(/['"][^'"]*['"]/g, '').slice(-50);
+            if (/:/.test(unquoted)) {
               // Likely a property-value position (e.g., , message: err.message) — skip
               continue;
             }
@@ -394,7 +401,7 @@ describe('redactUrlsInText — family-parametrized pin', () => {
     //
     // NOTE: Property-value positions (e.g., `{ error: err?.message }`) are not scanned
     // because most are internal (failure-classifier.mjs raw view, readability-worker.mjs
-    // IPC). Output-facing property-values (crawl-page.mjs, doctor.mjs) are covered by
+    // IPC). Output-facing property-values (doctor.mjs) are covered by
     // the comma-form scan when passed as arguments to output functions.
 
     assert.deepStrictEqual(

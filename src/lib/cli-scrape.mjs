@@ -508,6 +508,13 @@ function buildScrapeOpts(
   merged,
   { maxTierIdx, tierCapSource, hasCustomHeaders, customHeaders, screenshot, noRotateUA },
 ) {
+  // why: --solve-cf is reserved, not wired (hosted-arm decision, 2026-11-25 council).
+  // Accepted so existing scripts don't break, but a no-op — warn so it isn't a silent failure.
+  if (merged['solve-cf'] && !isQuiet()) {
+    process.stderr.write(
+      '⚠ --solve-cf is reserved and not wired (captcha solvers moved to a hosted arm). The flag is accepted but has no effect.\n',
+    );
+  }
   return {
     tier: merged.tier || 'auto',
     format: merged.format || 'markdown',

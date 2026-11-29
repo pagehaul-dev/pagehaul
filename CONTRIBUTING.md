@@ -52,7 +52,7 @@ git push origin feat/my-feature       # hook prompts for confirmation
 Hooks auto-install via `npm install` in `src/` (sets `core.hooksPath .githooks`). To install manually: `git config core.hooksPath .githooks`.
 
 **Pre-commit** (`.githooks/pre-commit`):
-- Runs `detect-private.mjs --staged` — blocks private paths (`.vault/`, `.kilo/`, `.agents/`, `.execution/`, `.superpowers/`, `CLAUDE-SESSION.md`), secrets, and high-entropy strings from being committed
+- Runs `detect-private.mjs --staged` — blocks private workspace paths (the vault, editor/agent state, session files), secrets, and high-entropy strings from being committed
 - Blocks commits to `main`/`master` (enforced via `git symbolic-ref`)
 - ESLint + Prettier on staged `.mjs` files
 
@@ -107,7 +107,7 @@ refactor: rename _yv to _escapeYamlValue
 ### Running Tests
 
 ```bash
-cd src && npm test                    # Full test suite (~2,364 tests)
+cd src && npm test                    # Full test suite (~2,490 tests)
 cd src && npm run test:compat         # Backward compat tests (66 cases)
 cd src && npx eslint lib/ serve.mjs scrape.mjs  # Lint
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore  # Format check
@@ -252,7 +252,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 ## ➕ Adding a New Tier
 
 1. Create the function in `src/lib/fetch.mjs` (HTTP tiers 0-1) or `src/lib/browser.mjs` (browser tiers 2-3)
-2. Add the tier name to `TIER_ORDER` in `src/lib/constants.mjs` and to the CLI parser in `scrape.mjs`
+2. Add the tier name to `TIER_ORDER` in `src/lib/constants.mjs` and to the CLI parser in `src/lib/args.mjs`
 3. Register the tier in `TIER_FETCH` in `src/lib/tier-decision.mjs`
 4. Add performance expectations to README tier table
 5. Add test cases to TESTING.md
@@ -356,6 +356,9 @@ When a release-please PR merges to main, an automated gate runs before publishin
 8. **CHANGELOG entry** — entry exists for current version
 9. **Vault docs sync** — root `CLAUDE.md` / `AGENTS.md` match their vault sources
 10. **Action pin entropy** — every `uses:` is a 40-char commit SHA (FL-30)
+11. **Benchmark regression** — per-archetype content-recall scores vs the
+    committed baseline (`benchmark/run-quality-gate.mjs --ci`); fails on any
+    archetype regressing beyond 2% (tighter than the 20% release-spec ceiling).
 
 **If the gate fails:** nothing is published. Fix on `main` and wait for the next
 release-please PR, or re-run the workflow:
@@ -366,6 +369,9 @@ gh workflow run release.yml -f confirm=release -f dry_run=true
 
 # Real publish.
 gh workflow run release.yml -f confirm=release
+
+# Re-run just the automated release gate (ci green + package checks + benchmark).
+gh workflow run release-gate.yml
 ```
 
 Use the rehearsal before the first real release. `--dry-run` prints the exact tarball
@@ -375,6 +381,21 @@ to catch a bad `NPM_TOKEN` before a version is burned.
 ### What CI Already Covers (Not Duplicated in Gate)
 
 The CI workflow runs on every push to main and covers: full test suite (Node 22/24/25 on Linux + macOS + three Windows legs), ESLint, Prettier, npm audit, Docker build + Trivy CVE scan, CodeQL SAST, Gitleaks secret scan, shell script lint, and dependency review. The release gate adds release-specific checks only.
+
+### Automated release gate (`.github/workflows/release-gate.yml`)
+
+When a release-please PR merges to `main`, `release-gate.yml` runs the automated gate before anything is published:
+
+- **ci-green** — `ci.yml` must be green for the merge commit (full test suite on all platforms, lint + format zero warnings, Docker build + Trivy scan, CodeQL, Gitleaks/secret scan — i.e., no CRITICAL/HIGH findings open).
+- **release-gate-check** — runs `scripts/release-gate-check.mjs` (the 11 release-specific checks above).
+- **benchmark-regression** — runs `benchmark/run-quality-gate.mjs --ci`.
+- **gate** — aggregates the three jobs; any failure blocks publication and is reported in the run summary.
+
+Nothing is published if the gate fails. The gate is also triggerable manually:
+
+```bash
+gh workflow run release-gate.yml
+```
 
 ### Manual Steps (Still Required)
 
@@ -421,7 +442,7 @@ Verify rather than assume:
 ```bash
 gh api repos/pagehaul-dev/pagehaul/environments/release --jq '.protection_rules'
 # expect a required_reviewers rule, not []
-gh secret list
+gh secret list --env release
 # expect NPM_TOKEN
 ```
 
@@ -447,7 +468,7 @@ the authoritative, clone-traveling guards live in `src/.githooks/` (pinned via
 All items below must be true before tagging 1.0.0:
 
 - [ ] **API stable for at least one full minor (0.3.0 → 1.0.0):** CLI flags, MCP tools, HTTP endpoints, and output formats identical — the COMPATIBILITY.md surfaces.
-- [ ] **No open CRITICAL or HIGH severity bugs; no open security advisories.** (HIGH-1 from SECURITY.md — session/checkpoint encryption at rest, currently "remediation tracked for v1.0" — is closed or explicitly accepted in writing.)
+- [ ] **No open CRITICAL or HIGH severity bugs; no open security advisories.** (GAP-1 / HIGH-1 from SECURITY.md — session/checkpoint encryption at rest, accepted risk for v0.2.0, remediation tracked for v1.0 — closed or explicitly accepted in writing. GAP-2 GDPR data-subject rights accepted for v0.2.0.)
 - [ ] **CI green on every supported platform** (Node 22/24/25 × Linux + macOS), including `test:compat`, CodeQL, npm audit, and the Trivy image scan.
 - [ ] **The Unreleased `htmlLength` breaking change** shipped through a full deprecation cycle (see COMPATIBILITY.md deprecation policy), not inside a patch release.
 - [ ] **`docs/UPGRADING.md` carries a 0.3 → 1.0 migration section;** every README doc link resolves (the docs-drift canary enforces this on every `npm test`).

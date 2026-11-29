@@ -8,12 +8,18 @@
 const WAFS = [
   {
     vendor: 'Cloudflare',
-    bodyPatterns: [/Attention Required!/i, /Just a moment\.\.\./i, /Checking your browser/i],
+    bodyPatterns: [
+      /Attention Required!/i,
+      /Just a moment\.\.\./i,
+      /Checking your browser/i,
+      /cf-browser-verification/i,
+      /press\s*(?:&|and)\s*hold/i,
+    ],
     bodyConfidence: 0.6,
   },
   {
     vendor: 'Akamai',
-    bodyPatterns: [/Reference #\d+\.?\d*/],
+    bodyPatterns: [/Reference\s+#\s*\d+/i],
     bodyConfidence: 0.5,
   },
   {
@@ -28,12 +34,12 @@ const WAFS = [
   },
   {
     vendor: 'DataDome',
-    bodyPatterns: [/Access to this page has been denied/i],
+    bodyPatterns: [/captcha-delivery\.com/i, /Access to this page has been denied/i],
     bodyConfidence: 0.5,
   },
   {
     vendor: 'PerimeterX',
-    bodyPatterns: [/Please verify you are a human/i],
+    bodyPatterns: [/px-captcha/i, /Please verify you are a human/i],
     bodyConfidence: 0.5,
   },
   {

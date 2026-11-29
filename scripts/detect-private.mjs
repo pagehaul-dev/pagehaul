@@ -129,6 +129,17 @@ const PATH_ALLOWLIST_PATTERNS = [
 // instead of exempting whole files.
 const CONTENT_SKIP_PATTERNS = [];
 
+// Generated public outputs — by construction these must NEVER contain a
+// `.vault/` path reference or a VAULT-ONLY marker. sync-docs strips the
+// markers; sync-shipped-docs copies from already-clean root docs. A leak here
+// means private content reached the public surface. Narrow scope on purpose: a
+// repo-wide `.vault/` content scan would false-positive on the sync scripts and
+// on this scanner's own path patterns, which legitimately name `.vault/`.
+const GENERATED_PUBLIC_OUTPUTS =
+  /^(?:\.\/)?(?:CLAUDE|AGENTS)\.md$|^src\/(?:README|SECURITY|QUICKSTART|SKILL)\.md$|^src\/(?:NOTICE|THIRD_PARTY_LICENSES\.md)$/;
+
+const VAULT_LEAK_PATTERNS = [/\.vault\//i, /<!--\s*\/?VAULT-ONLY/i];
+
 // ── Binary file extensions (skip content scanning — path patterns still apply) ─
 
 const BINARY_EXT = new Set([
@@ -457,6 +468,25 @@ for (const filePath of targetFiles) {
         detail: `line ${secretLine}`,
       });
       continue;
+    }
+
+    // Vault-content backstop: generated public outputs must be clean of
+    // `.vault/` references and VAULT-ONLY residue. Reuses the line scanner; the
+    // VALUE_SHAPE_EXCLUSIONS are keyed on other files and never skip these.
+    if (GENERATED_PUBLIC_OUTPUTS.test(filePath)) {
+      const leakLine = findSecretPattern(
+        content,
+        VAULT_LEAK_PATTERNS,
+        filePath,
+      );
+      if (leakLine) {
+        violations.push({
+          file: filePath,
+          type: "vault-content leak",
+          detail: `line ${leakLine}`,
+        });
+        continue;
+      }
     }
 
     const entropyLines = findHighEntropyStrings(content);

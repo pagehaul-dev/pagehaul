@@ -34,6 +34,10 @@ const _MATHML_SVG_ELEMENTS =
 const _BLOCK_TAGS = ['div', 'p', 'span', 'section', 'article', 'aside', 'header', 'footer', 'main'];
 const _BLOCK_RE = new RegExp(`<(\\/?)(${_BLOCK_TAGS.join('|')})(\\s[^>]*)?>`, 'gi');
 
+// Bound for nested-table depth — extraction and Markdown conversion both recurse
+// the DOM, so input deeper than this is trimmed before it reaches them (DoS guard).
+const MAX_TABLE_DEPTH = 25;
+
 // ponytail: shared article extraction — deduplicated from fast-path and fallback.
 // Loads cheerio, strips noise tags, returns {title, content, textContent, excerpt}.
 function _cheerioArticle(cleaned) {
@@ -166,6 +170,19 @@ export async function extractReadable(html, _url, diagnostics) {
   }
 }
 
+// RangeError degrades instead of crashing: deeply nested tables overflow parse5's
+// serializer stack inside extractReadable's fast path
+// (_cheerioArticle -> _preCleanHtml -> parse5 serializeChildNodes). Never let a
+// pathological table crash a scrape — degrade to empty content and continue.
+async function _extractReadableSafe(html, url, diagnostics) {
+  try {
+    return await extractReadable(html, url, diagnostics);
+  } catch (err) {
+    if (err instanceof RangeError) return { content: '', finalUrl: url };
+    throw err;
+  }
+}
+
 /**
  * Convert HTML to Markdown using turndown.
  * Uses ATX headings, fenced code blocks, asterisk emphasis, dash bullets.
@@ -173,7 +190,15 @@ export async function extractReadable(html, _url, diagnostics) {
  * @returns {string} Markdown text
  */
 export function htmlToMarkdown(html) {
-  return getTurndownInstance().turndown(html);
+  // Trim tables nested deeper than MAX_TABLE_DEPTH before turndown: turndown
+  // recurses the DOM, so pathological table nesting (reachable via /scrape +
+  // MCP scrape) used to hang Markdown conversion for >90s. Cap input depth
+  // instead of letting it block.
+  const $ = getCheerio().load(html);
+  $('table').each((_, table) => {
+    if (_tableNestingDepth(table) > MAX_TABLE_DEPTH) $(table).remove();
+  });
+  return getTurndownInstance().turndown($.html());
 }
 
 /**
@@ -268,9 +293,19 @@ export function extractTables(html) {
   return extractTablesFrom$({ $: getCheerio().load(html) });
 }
 
+// Count TABLE ancestors with raw DOM (no cheerio collection building — cheerio's
+// `.parents('table')` is quadratic on deep nesting and is the DoS vector itself).
+function _tableNestingDepth(el) {
+  let depth = 0;
+  for (let p = el.parentNode; p && p.tagName; p = p.parentNode) {
+    if (p.tagName === 'table') depth++; // htmlparser2 tag names are lowercase
+  }
+  return depth;
+}
 function extractTablesFrom$({ $ }) {
   const tables = [];
   $('table').each((_, table) => {
+    if (_tableNestingDepth(table) > MAX_TABLE_DEPTH) return; // skip deeply nested tables (DoS guard)
     const $table = $(table);
     const headers = [];
     const hasThead = $table.find('thead').length > 0;
@@ -292,17 +327,24 @@ function extractTablesFrom$({ $ }) {
 
     const rows = [];
     if (hasTbody) {
-      $table.find('tbody tr').each((_, row) => {
-        const cells = [];
-        $(row)
-          .find('td')
-          .each((_, cell) => {
-            cells.push($(cell).text().trim());
-          });
-        if (cells.length) rows.push(cells);
-      });
+      // ponytail: direct children only — nested tables' rows belong to their own
+      // table entry (bounded by MAX_TABLE_DEPTH), not flattened into the parent.
+      // $table.find('tbody tr') rescued every descendant tr, so a 300-deep nest
+      // extracted ~300 rows × nested cell text = O(n^2) DoS (~5s+ per table).
+      $table
+        .children('tbody')
+        .children('tr')
+        .each((_, row) => {
+          const cells = [];
+          $(row)
+            .find('td')
+            .each((_, cell) => {
+              cells.push($(cell).text().trim());
+            });
+          if (cells.length) rows.push(cells);
+        });
     } else {
-      const allRows = $table.find('tr');
+      const allRows = $table.children('tr');
       allRows.each((i, row) => {
         // Skip the header row we already captured
         if (headers.length > 0 && i === 0 && $(row).find('th').length > 0) return;
@@ -421,7 +463,7 @@ function _extractLinks({ $, url }) {
     // eslint-disable-next-line no-control-regex
     const rawHref = ($(el).attr('href') || '').replace(/^[\u0000-\u001f\u007f]+/, '');
     const href = _stripSchemeProbe(rawHref);
-    if (!href || href.startsWith('#') || /^javascript:/i.test(href)) return;
+    if (!href || href.startsWith('#') || /^javascript:/i.test(href) || /^data:/i.test(href)) return;
     let resolved;
     try {
       resolved = new URL(href, url).href;
@@ -435,7 +477,7 @@ function _extractLinks({ $, url }) {
 }
 
 async function formatJson({ $, html, url, metadata, scrapeMeta, truncated, origLen, diagnostics }) {
-  const article = await extractReadable(html, url, diagnostics);
+  const article = await _extractReadableSafe(html, url, diagnostics);
   const title = (article?.title || $('title').text().trim() || '').replace(/<[^>]*>/g, '');
   const description = ($('meta[name="description"]').attr('content') || '').replace(/<[^>]*>/g, '');
   const links = _extractLinks({ $, url });
@@ -498,12 +540,14 @@ async function formatMarkdown({ $, html, url, metadata, showMetadata, diagnostic
   // Original $ not needed after this point — metadata was already extracted by formatOutput.
   $(_PRUNE_SELECTORS).remove();
   const prunedHtml = $.html();
-  const article = await extractReadable(prunedHtml, url, diagnostics);
+  const article = await _extractReadableSafe(prunedHtml, url, diagnostics);
   if (article?.content && !_isArticleEmpty(article)) {
     return _buildMarkdown({ article, $, html: prunedHtml, url, metadata, showMetadata });
   }
   // fallback: no pruning — protects against over-aggressive removal
-  const articleRaw = article?.content ? article : await extractReadable(html, url, diagnostics);
+  const articleRaw = article?.content
+    ? article
+    : await _extractReadableSafe(html, url, diagnostics);
   return _buildMarkdown({ article: articleRaw, $, html, url, metadata, showMetadata });
 }
 
@@ -663,6 +707,7 @@ export async function formatOutput(
   { selector, showMetadata, scrapeMeta, diagnostics = {} } = {},
 ) {
   const _origLen = html.length; // track original size for empty-output guard
+  const _TRUNCATION_MARKER = '\n\n[Content truncated at 500K — full source exceeds limit]';
   // SEC-AUDIT: strip \0MD: prefix — pagehaul's own fetchLight (fetch.mjs:372) adds this
   // sentinel for markdown content-type, but no consumer exists to short-circuit the pipeline.
   // NOTE: _stripControlChars replaces \x00 with SPACE, so \0MD: becomes " MD:" — not stripped.
@@ -672,22 +717,22 @@ export async function formatOutput(
   }
   // ponytail: text/plain passthrough — llms.txt, robots.txt, etc. pass untouched.
   // Turndown corrupts underscores in URLs and aggressively wraps text into <p>/<ul>.
+  // 500K gate applies before return so oversized text is truncated like any other payload.
   if (html.startsWith('\x00TX:')) {
-    return _stripControlChars(html.slice(4));
+    const raw = html.slice(4);
+    const gated = raw.length > 500_000 ? raw.slice(0, 500_000) : raw;
+    const marker = raw.length > 500_000 ? _TRUNCATION_MARKER : '';
+    return _stripControlChars(gated) + marker;
   }
   // ponytail: application/json fence — JSON is not HTML, don't run Readability on it.
+  // 500K gate applies before return; machine formats get no prose marker (would corrupt JSON).
   if (html.startsWith('\x00JS:')) {
     const raw = html.slice(4);
-    const output = format === 'json' ? raw : '```json\n' + raw + '\n```';
-    return _stripControlChars(output);
-  }
-  // Size gate — prevent memory amplification from oversized single-page HTML.
-  // 500K keeps cheerio.load on the main thread within the 2.7GB RAM budget;
-  // the previous 5MB gate OOMed on adversarial pages (e.g. wiki-infobox-light, 998K).
-  let _sizeGateFired = false;
-  if (html.length > 500_000) {
-    html = html.slice(0, 500_000);
-    _sizeGateFired = true;
+    const gated = raw.length > 500_000 ? raw.slice(0, 500_000) : raw;
+    const marker =
+      format === 'json' || format === 'jsonl' ? '' : raw.length > 500_000 ? _TRUNCATION_MARKER : '';
+    const output = format === 'json' ? gated : '```json\n' + gated + '\n```';
+    return _stripControlChars(output) + marker;
   }
   // why: CSS selector scoping — extracts only matching element's HTML before processing
   // SEC-053: reject overly long selectors (DoS via ReDoS or catastrophic backtracking)
@@ -707,6 +752,16 @@ export async function formatOutput(
     }
     // ponytail: no-match re-parses same HTML — skip reuse optimization
     // (rare case, negligible cost vs code complexity)
+  }
+  // Size gate — applied AFTER selector scoping so _sizeGateFired reflects the
+  // scoped fragment length, not the original body length. A page >500K whose
+  // selector matches a small fragment does not fire the gate.
+  // 500K keeps cheerio.load on the main thread within the 2.7GB RAM budget;
+  // the previous 5MB gate OOMed on adversarial pages (e.g. wiki-infobox-light, 998K).
+  let _sizeGateFired = false;
+  if (html.length > 500_000) {
+    html = html.slice(0, 500_000);
+    _sizeGateFired = true;
   }
 
   const $ = getCheerio().load(html);
@@ -733,7 +788,6 @@ export async function formatOutput(
   // H3 guard: large page + empty output = worker OOM or Readability failure.
   // Return degraded body text instead of empty string to avoid silent data loss.
   // Append truncation marker if the size gate fired, so LLM consumers know content is incomplete
-  const _TRUNCATION_MARKER = '\n\n[Content truncated at 500K — full source exceeds limit]';
   const _strippedBase = _stripControlChars(_stripAnsi(output)); // strip ANSI then control chars for all formats
   // why: appending prose to a serialized document corrupts machine formats — a >500K page emitted
   // JSON that no consumer could parse. json carries the signal structurally (`_truncated`) instead.

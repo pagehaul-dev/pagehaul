@@ -240,7 +240,7 @@ ${color.bold('Crawl:')}
   ${color.cyan('--crawl-depth=<n>')}   Max crawl depth ${color.dim('(default: 2)')}
   ${color.cyan('--crawl-max-pages=<n>')}  Max pages to crawl ${color.dim('(default: 50)')}
   ${color.cyan('--delay=<ms>')}        Delay between requests ${color.dim('(default: 1000)')}
-  ${color.cyan('--max-concurrent=<n>')}  Max parallel requests ${color.dim('(default: 3, cap 10)')}
+  ${color.cyan('--max-concurrent=<n>')}  Max parallel requests ${color.dim('(only with --throttle; default: 3, cap 10)')}
   ${color.cyan('--checkpoint')}        Enable checkpoint saves during crawl
   ${color.cyan('--checkpoint-path=<f>')}  Checkpoint file path
   ${color.cyan('--checkpoint-interval=<n>')}  Pages between checkpoints

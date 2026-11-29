@@ -126,7 +126,12 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // capture-xhr, json-envelope, warm-pool, circuit-probe, browser-lifecycle, cdp, etc.)
 // 118 at 2026-11-23: re-measured after all campaign pins landed — family grew through
 // the factory, handWritten still 0 (no mock escaped the factory).
-const EXPECTED_FACTORY = 117;
+// 117 at 2026-11-28: Task 5 deleted crawl-page.mjs and its td-01 describe block,
+// which held mockLib('fetch.mjs', ...) in its before() hook — that site is gone;
+// fetch.mjs stays a target via scrape/engine/extract-cache-caller/cli-offline tests.
+// 116 at 2026-11-29: merge with main's 6160afc (compliance reframe) removed the
+// turnstile arm and its test — one fewer factory site.
+const EXPECTED_FACTORY = 116;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.

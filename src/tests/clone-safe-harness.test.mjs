@@ -110,7 +110,7 @@ describe('clone-safe harness: public artifact ships no private workspace state',
       if (!existsSync(doc)) continue;
       const firstLine = readFileSync(doc, 'utf8').split('\n')[0];
       assert.ok(
-        /^<!-- GENERATED from \.vault\//.test(firstLine),
+        /^<!-- GENERATED from private docs source/.test(firstLine),
         `${name} lacks the GENERATED banner — may be a hand-edited private mirror ` +
           'that sync-docs would clobber',
       );
@@ -122,10 +122,11 @@ describe('clone-safe harness: public artifact ships no private workspace state',
     const leaking = [];
     for (const f of md) {
       const text = readFileSync(join(REPO_ROOT, f), 'utf8');
-      // Sanctioned: root shadows name .vault/CLAUDE.md + .vault/AGENTS.md as the
-      // config-authority source of trust (config authority, not private state).
-      // Anything naming a private subdir (.vault/sessions/, .vault/agents/, etc.)
-      // would be leakage into a public doc.
+      // Root shadows are now fully clean: sync-docs strips every .vault/
+      // reference, so the former "sanctioned .vault/CLAUDE.md + .vault/AGENTS.md"
+      // set is empty. Any .vault/ subdir path in tracked markdown is leakage;
+      // the regex below is the detection surface (root shadows naming a bare
+      // .vault/ file are additionally caught by the detect-private backstop).
       for (const line of text.split('\n')) {
         if (
           /\.vault\/(sessions|agents|superpowers|execution|drafts|reviews|prompts)\//.test(line)
