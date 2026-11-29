@@ -6,7 +6,7 @@
 
 **8 dependencies. ~95-101MB for the HTTP tiers, ~520MB peak with a browser tier (2.7GB RAM recommended). ~2,472 tests. One scraper.**
 
-Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys, no Docker. pagehaul is a lightweight web scraping CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
+Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul is a lightweight web scraping CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
 
 **Zero cloud. No Docker required. Zero API keys. SSRF-safe by default.** The self-hosted web scraper that runs on the machine you already own.
 
@@ -100,7 +100,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | Feature | Details |
 |---------|---------|
 | **Scrape any page with one command** | Auto-detects the lightest tier that works. Most pages resolve at plain HTTP — no browser needed. |
-| **8 runtime dependencies** | Minimal footprint. Installs in seconds, no Docker required. |
+| **8 runtime dependencies** | Minimal footprint. Installs in seconds. Docker optional. |
 | **Built-in web crawler** | Best-first crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume. |
 | **Structured extraction** | Multi-field CSS selectors via `--extract`. field=selector\|attr format. |
 | **Multiple output formats** | Markdown (default), HTML, JSON, citation format (`text⟨n⟩` with deduplicated references). |
@@ -164,7 +164,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 
 ## Why pagehaul?
 
-Scraping shouldn't require a cloud account, an API key, or a dependency tree you have to audit. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 8 dependencies, no Docker, no API key — a self-hosted web scraper that runs on hardware you already own.
+Scraping shouldn't require a cloud account, an API key, or a dependency tree you have to audit. Today you pick between a paid SaaS (your data on their servers, a bill that grows with usage) and a framework that costs an afternoon to wire up. pagehaul is the third option: one install, 8 dependencies, no API key — a self-hosted web scraper that runs on hardware you already own.
 
 **The developer frustrations pagehaul solves:**
 
@@ -180,7 +180,7 @@ Scraping shouldn't require a cloud account, an API key, or a dependency tree you
 
 - **Most pages never need a browser.** 4-tier auto-escalation starts at plain HTTP (~95MB measured post-scrape) and escalates only when quality gates fail — headless browser automation without the configuration. Saves RAM, speeds up bulk scraping.
 - **Runs anywhere.** $5 VPS, laptop, Android/Termux. The HTTP tiers need under ~110MB; browser tiers peak at ~520MB tree RSS; 2.7GB is the recommended system minimum.
-- **MCP built in.** One config line — no Docker, no extra server. An MCP server for Claude Code and Cursor that feeds clean web content to any AI agent.
+- **MCP built in.** One config line — no extra server. An MCP server for Claude Code and Cursor that feeds clean web content to any AI agent.
 - **Security first.** SSRF-safe URL fetching for untrusted input — per-hop redirect validation, private IP blocking, built for AI agents from day one.
 - **Clean output by default.** Markdown, HTML, JSON, or citation format. Readability extraction — token-efficient output your LLM can actually use.
 
@@ -462,7 +462,7 @@ pagehaul diagnose <url>                            # Dry-run tier decision + dia
 | `--screenshot`        | Save full-page PNG (browser tiers)                                   |
 | `--session=<name>`    | Persistent browser session (cookies/state survive)                   |
 | `--session-clear=<n>` | Clear a named session's data before starting                         |
-| `--solve-cf`          | Solve Cloudflare Turnstile challenges (browser tiers)                |
+| `--solve-cf`          | Reserved, not wired — accepted but has no effect (see PAGEHAUL_2CAPTCHA_*) |
 | `--capture-xhr`       | Capture XHR/fetch responses during browser scraping                  |
 | `--no-check-robots`  | Opt-out of robots.txt + ai.txt compliance (crawl and map)                      |
 
