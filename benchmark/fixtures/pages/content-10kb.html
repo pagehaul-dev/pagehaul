@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Running a Postgres Cluster on a $5 VPS — A Practical Guide</title>
+<meta name="description" content="A step-by-step guide to deploying PostgreSQL on a small VPS, including tuning, backups, and monitoring for resource-constrained hosts.">
+<meta property="og:title" content="Running Postgres on a $5 VPS">
+<meta property="og:description" content="Step-by-step Postgres deployment on a small VPS.">
+<link rel="canonical" href="https://example.blog/postgres-vps-guide">
+</head>
+<body>
+<header>
+<nav role="navigation">
+<ul>
+<li><a href="/">Home</a></li>
+<li><a href="/blog">Blog</a></li>
+<li><a href="/about">About</a></li>
+<li><a href="/archive">Archive</a></li>
+<li><a href="/tags">Tags</a></li>
+</ul>
+</nav>
+<div id="sidebar-ad">Advertisement placeholder block that gets stripped by readability</div>
+</header>
+<main>
+<article>
+<h1>Running a Postgres Cluster on a $5 VPS</h1>
+<p>PostgreSQL is often described as heavyweight, but with the right configuration it runs comfortably on a single-core VPS with 1GB of RAM. This guide walks through installation, memory tuning, connection pooling, and automated backups.</p>
+<h2>1. Installation</h2>
+<p>Install the server package from your distribution repository. On Debian-based systems this is <code>postgresql</code> plus the <code>postgresql-contrib</code> extras. Initialize the data directory, start the service, and set a strong password for the <code>postgres</code> superuser before exposing any port.</p>
+<pre><code>sudo apt-get update
+sudo apt-get install -y postgresql postgresql-contrib
+sudo systemctl enable --now postgresql
+sudo -u postgres psql -c "ALTER USER postgres PASSWORD 'changeme';"</code></pre>
+<h2>2. Memory tuning for small hosts</h2>
+<p>On a $5 VPS the default <code>shared_buffers</code> of 128MB is too aggressive. Set it to 64MB, <code>work_mem</code> to 4MB, and <code>effective_cache_size</code> to 256MB in <code>postgresql.conf</code>. Restart the cluster and verify with <code>SHOW shared_buffers;</code>.</p>
+<p>Connection pooling matters more on small hosts: each Postgres backend consumes a few megabytes, so 50 concurrent connections can exhaust a 1GB box. Put PgBouncer in front and cap <code>max_connections</code> at 50.</p>
+<h2>3. Backups and monitoring</h2>
+<p>Schedule nightly logical backups with <code>pg_dumpall</code> to object storage, and monitor <code>pg_stat_activity</code> for idle-in-transaction sessions that hold locks and bloat the table storage.</p>
+<footer>© 2026 Example Blog. CC BY 4.0.</footer>
+</article>
+</main>
+<footer id="site-footer">
+<p>Example Blog &bull; <a href="/privacy">Privacy</a> &bull; <a href="/terms">Terms</a></p>
+<nav>
+<ul>
+<li><a href="/blog/1">Previous post</a></li>
+<li><a href="/blog/3">Next post</a></li>
+</ul>
+</nav>
+</footer>
+</body>
+</html>
