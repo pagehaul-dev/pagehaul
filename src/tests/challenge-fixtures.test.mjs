@@ -91,6 +91,11 @@ describe('V2: converted output of recorded failures is refused (imdb 202-empty f
         false,
         `imdb's 202-empty body converts to '# ' and must exit nonzero at every tier — got ${JSON.stringify(gate)}`,
       );
+      assert.strictEqual(
+        gate.reason,
+        'too-short',
+        `imdb's 202-empty body must refuse with too-short (zero prose), not another reason — got ${JSON.stringify(gate)}`,
+      );
     });
   }
 });
