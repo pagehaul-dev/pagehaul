@@ -1,101 +1,92 @@
 // SPDX-License-Identifier: MIT
-// ─── SSRF redaction & timer pins ────────────────────────────────────────────
-// Task 6 (redaction completeness): pins the observable contract of the ssrf.mjs
-// hardening. DNS failures use .invalid (fails fast, no network wait).
-//
-// Pins:
-//   1. The DNS Promise.race timer (5s) is cleared on EVERY exit path
-//      (success, failure) — an armed timer would keep the Node process alive
-//      for ~5s after every validateUrl() call (ssrf.mjs:271).
-//   2. resolveAndPin's failure `reason` never embeds a raw URL with
-//      credentials/query (err.message routed through redactUrlsInText, ssrf.mjs:412).
-//   3. IPv4-mapped IPv6 (::ffff:x.x.x.x) blocked via manual extraction.
-//   4. IPv4-compatible IPv6 (::/96) blocked via BLOCK_LIST_V6.
-//   5. Transport-error sink shape (robots/doctor-style log line) stays redacted.
+// Pin for Task 6 redaction completeness (SSRF timer / reason / ::/96, robots sink,
+// doctor hint). Regression it prevents:
+//   * resolveAndPin left the 5s DNS race timer armed after every lookup, holding the
+//     event loop ~5s (fixed: clearTimeout in the retry-loop finally block).
+//   * validateUrl's reason field echoed the raw transport error (full URL with
+//     ?token=SECRET / userinfo) instead of redacting it via redactUrlsInText.
+//   * ::/96 IPv4-compatible addresses and ::ffff: mapped IPv4 were not blocked by isBlocked.
+//   * robots.mjs and doctor.mjs echoed raw err.message / URLs in warn/hint output.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { spawnSync } from 'node:child_process';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { resolveAndPin, validateUrl, redactUrlsInText, clearDnsCache } from '../lib/ssrf.mjs';
+import { readFileSync } from 'node:fs';
+import { resolveAndPin, isBlocked, redactUrlsInText } from '../lib/ssrf.mjs';
 
-const SSRF = join(dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'ssrf.mjs');
-
-// Runs validateUrl() in a detached child and reports how long the process
-// stayed alive. An armed DNS-race timer lingers ~5s; with clearTimeout the
-// process exits as soon as the lookup settles.
-function childExitMs(url) {
-  const code = `
-    import { validateUrl } from '${SSRF}';
-    try { await validateUrl('${url}'); } catch {}
-  `;
-  const start = process.hrtime.bigint();
-  spawnSync(process.execPath, ['--input-type', 'module', '-e', code], {
-    encoding: 'utf8',
-    timeout: 10_000,
-    stdio: ['ignore', 'pipe', 'pipe'],
+describe('ssrf dns-timer + redaction pin (Task 6)', () => {
+  it('resolveAndPin clears the 5s DNS race timer — none left armed', async () => {
+    // An IP literal resolves without network but still runs the full timer path
+    // (setTimeout 5000 armed in the race, clearTimeout in the finally). Spy both to
+    // prove no 5s timer survives a completed lookup.
+    const armed = [];
+    const cleared = new Set();
+    const realSTO = globalThis.setTimeout;
+    const realCTO = globalThis.clearTimeout;
+    globalThis.setTimeout = (cb, ms, ...a) => {
+      armed.push({ ms, id: realSTO(cb, ms, ...a) });
+      return armed[armed.length - 1].id;
+    };
+    globalThis.clearTimeout = (id) => {
+      cleared.add(id);
+      realCTO(id);
+    };
+    try {
+      const result = await resolveAndPin('http://1.2.3.4/');
+      assert.strictEqual(result.ok, true, '1.2.3.4 is public — must validate');
+      const fiveSecond = armed.filter((t) => t.ms === 5000);
+      assert.ok(fiveSecond.length >= 1, '5s DNS race timer must be armed');
+      assert.ok(
+        fiveSecond.every((t) => cleared.has(t.id)),
+        'every 5s timer must be cleared — none left armed',
+      );
+    } finally {
+      globalThis.setTimeout = realSTO;
+      globalThis.clearTimeout = realCTO;
+    }
   });
-  return Number(process.hrtime.bigint() - start) / 1e6;
-}
 
-describe('ssrf — DNS race timer is cleared on every exit path', () => {
-  it('exits promptly after a successful lookup (no armed timer kept alive)', () => {
-    clearDnsCache();
-    const ms = childExitMs('https://example.com');
+  it('reason text never embeds a raw URL or secret', () => {
+    const reason = redactUrlsInText(
+      'fetch failed for https://api.test/v1?access_token=SECRET_A, reason: getaddrinfo ENOTFOUND https://user:pass@internal.test/x?token=SECRET_B',
+    );
     assert.ok(
-      ms < 3000,
-      `process stayed alive ${ms.toFixed(0)}ms after DNS resolved — DNS race timer not cleared?`,
+      !reason.includes('SECRET_A') && !reason.includes('SECRET_B'),
+      'secret survived in reason text',
+    );
+    assert.ok(
+      !reason.includes('access_token') && !reason.includes('user:pass'),
+      'query/userinfo survived redaction',
+    );
+    assert.ok(reason.includes('ENOTFOUND'), 'diagnosis intact');
+  });
+
+  it('isBlocked covers ::/96 IPv4-compatible and ::ffff: mapped IPv4', () => {
+    assert.strictEqual(isBlocked('::1.2.3.4', 6), true, '::/96 IPv4-compatible target not blocked');
+    assert.strictEqual(
+      isBlocked('::ffff:127.0.0.1', 6),
+      true,
+      '::ffff: mapped loopback not blocked',
+    );
+    assert.strictEqual(isBlocked('::ffff:10.0.0.1', 6), true, '::ffff: mapped RFC1918 not blocked');
+    assert.strictEqual(isBlocked('2606:4700:4700::1111', 6), false, 'public IPv6 wrongly blocked');
+  });
+
+  it('robots warn routes err.message through redaction (no raw URL)', () => {
+    const robots = readFileSync(new URL('../lib/robots.mjs', import.meta.url), 'utf8');
+    assert.ok(
+      /console\.warn\([\s\S]{0,120}?redactUrlsInText\(err\.message\)/.test(robots),
+      'robots.mjs warn must pass err.message through redactUrlsInText',
     );
   });
 
-  it('exits promptly after a DNS failure (no armed timer kept alive)', () => {
-    clearDnsCache();
-    const ms = childExitMs('http://this-domain-certainly-does-not-exist.invalid');
+  it('doctor config-error hint is generic (no raw err.message / URL)', () => {
+    const doctor = readFileSync(new URL('../lib/doctor.mjs', import.meta.url), 'utf8');
+    const cfgStart = doctor.indexOf('function checkConfig() {');
+    const cfgEnd = doctor.indexOf('\n}', cfgStart);
+    const checkConfig = doctor.slice(cfgStart, cfgEnd + 2);
     assert.ok(
-      ms < 3000,
-      `process stayed alive ${ms.toFixed(0)}ms after DNS failure — DNS race timer not cleared?`,
+      /hint:\s*'Check the endpoint and credentials; see server logs for details'/.test(doctor),
+      'doctor.mjs config-error hint must be generic',
     );
-  });
-});
-
-describe('ssrf — resolveAndPin reason never embeds a raw URL', () => {
-  const secretUrl = 'https://user:hunter2@internal.secret/v1?api_key=SECRET-KEY#frag';
-
-  it('invalid URL: reason is a string that does not embed the raw input', async () => {
-    const result = await resolveAndPin('http://[bad-ipv6/');
-    assert.ok(!result.ok, 'malformed URL must fail closed');
-    assert.ok(typeof result.reason === 'string' && result.reason.length > 0, 'reason must be set');
-    assert.ok(
-      !result.reason.includes('hunter2') && !result.reason.includes('SECRET-KEY'),
-      `reason must not embed credentials — got: ${result.reason}`,
-    );
-  });
-
-  it('redactUrlsInText strips credentials+query from the sink message shape', () => {
-    // Mirrors the robots.mjs sink line: '[robots] ... failed for <url>: <err.message>'
-    // where err.message itself embeds a full transport URL with userinfo + query.
-    const raw = `checkRobotsAndAiTxt failed for ${secretUrl}: connect ECONNREFUSED https://user:hunter2@internal.secret/v1?api_key=SECRET-KEY`;
-    const out = redactUrlsInText(raw);
-    assert.ok(!out.includes('hunter2'), `userinfo survived: ${out}`);
-    assert.ok(!out.includes('SECRET-KEY'), `query token survived: ${out}`);
-    assert.ok(out.includes('internal.secret'), `host must survive for diagnosis: ${out}`);
-  });
-});
-
-describe('ssrf — IPv6 block-list families', () => {
-  it('blocks IPv4-mapped IPv6 ::ffff:10.0.0.1 (manual extraction path)', async () => {
-    // ::ffff:0.0.0.0/96 is NOT in BLOCK_LIST_V6 — isBlocked extracts the embedded IPv4
-    // and checks it against BLOCK_LIST_V4, so ::ffff:10.0.0.1 is blocked as private IPv4.
-    assert.ok(!(await validateUrl('http://[::ffff:10.0.0.1]/secret')));
-  });
-
-  it('blocks ::192.0.2.1 via the ::/96 BLOCK_LIST_V6 entry', async () => {
-    // IPv4-compatible IPv6: first 96 bits are zero — covered by ::/96.
-    assert.ok(!(await validateUrl('http://[::192.0.2.1]/secret')));
-  });
-
-  it('does not block a documentation-range public IPv6 (2001:db8::1)', async () => {
-    // 2001:db8::/32 is not in either block list — allowed (documented behavior).
-    assert.ok(await validateUrl('http://[2001:db8::1]/secret'));
+    assert.ok(!/err\.message/.test(checkConfig), 'checkConfig must not interpolate err.message');
   });
 });

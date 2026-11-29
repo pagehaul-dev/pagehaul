@@ -318,10 +318,13 @@ describe('redactUrlsInText — family-parametrized pin', () => {
             // Check if this is a property-value position (preceded by : on the same line)
             // The match includes the leading comma, so we look at the part before the captured group
             const beforeMatch = code[i].slice(0, comma.index + comma[0].indexOf(comma[1]));
-            // Strip quoted segments first: a colon inside 'url:' or "msg: " is string
-            // content, not a property-value separator. Without this, console.error('url:',
-            // err.message) leaks pass the scan because the colon sits inside the quotes.
-            const unquoted = beforeMatch.slice(-50).replace(/['"][^'"]*['"]/g, '');
+            // Strip quoted segments from the WHOLE line before the 50-char window: a colon
+            // inside 'url:' or "msg: " is string content, not a property-value separator.
+            // Stripping after slice() lets a quote pair split across the window boundary
+            // (opening quote before the window, closing quote inside) leave a bare colon
+            // behind — that bare colon wrongly exempted real leaks, e.g.
+            // console.warn('[robots] ...', redactUrl(url), ':', err.message).
+            const unquoted = beforeMatch.replace(/['"][^'"]*['"]/g, '').slice(-50);
             if (/:/.test(unquoted)) {
               // Likely a property-value position (e.g., , message: err.message) — skip
               continue;
