@@ -110,7 +110,7 @@ This updates all dependencies. No update script is needed.
 We pin specific versions and audit dependencies before releases. See SECURITY.md for the full threat model.
 
 ### Does this send my data anywhere?
-No telemetry, no analytics, no data collection. By default the only network traffic is the URLs you explicitly provide. Three features make a request of their own, and all three are off unless you switch them on: `--solve-cf` (posts the challenge to your CAPTCHA token service), `PAGEHAUL_DNS_OVER_HTTPS=1` (resolves DNS over HTTPS through the configured resolver), and `doctor --online` (probes a target to test reachability).
+No telemetry, no analytics, no data collection. By default the only network traffic is the URLs you explicitly provide. Three features make a request of their own, and all three are off unless you switch them on: `--solve-cf` (reserved, not wired — accepted but has no effect), `PAGEHAUL_DNS_OVER_HTTPS=1` (resolves DNS over HTTPS through the configured resolver), and `doctor --online` (probes a target to test reachability).
 
 ### Can other apps access my scraped data?
 There is no disk cache — the cache is a per-process in-memory Map (5-minute TTL, HTTP tiers only). Scraped data never touches disk and vanishes when the process exits.
