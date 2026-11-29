@@ -4,7 +4,7 @@
 // Uses native fetch() — no dependencies.
 // Default-on compliance: robots.txt + ai.txt gate enforced unless explicitly opted out.
 
-import { validateUrl, redactUrl } from './ssrf.mjs';
+import { validateUrl, redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { fetchRaw, followRedirects, buildProxyFetchOpts } from './fetch.mjs';
 import { PagehaulError, WAF_BLOCKED, INVALID_PROXY_URL } from './errors.mjs';
 
@@ -260,7 +260,12 @@ export async function checkRobotsAndAiTxt(url, userAgent, options = {}) {
   } catch (err) {
     if (_isBlockingError(err)) throw err;
     // Fail-open: if check fails for any reason other than WAF, allow
-    console.warn('[robots] checkRobotsAndAiTxt failed for', redactUrl(url), ':', err.message);
+    console.warn(
+      '[robots] checkRobotsAndAiTxt failed for',
+      redactUrl(url),
+      ':',
+      redactUrlsInText(err.message),
+    );
     return {
       allowed: true,
       robotsState: 'not-found',
