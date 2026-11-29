@@ -451,10 +451,4 @@ function detectMalformedHTML(html) {
   return { detected: false };
 }
 
-export {
-  detectSoftBlock,
-  _SOFT_BLOCK_PATTERNS,
-  PAYWALL_PATTERNS,
-  INFINITE_SCROLL_PATTERNS,
-  WEB_COMPONENT_PATTERNS,
-};
+export { detectSoftBlock, _SOFT_BLOCK_PATTERNS };
