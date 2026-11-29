@@ -5,8 +5,9 @@
 // crawl.mjs log param and browser.mjs triggerShutdown logFn.
 
 // VULN-9 FIX: comprehensive control char + ANSI strip matching cli-utils.mjs and format.mjs
-// eslint-disable-next-line no-control-regex
-const _LOG_SANITIZE_RE = /[\x00-\x1f\x7f-\x9f]/g;
+const _LOG_SANITIZE_RE =
+  // eslint-disable-next-line no-control-regex -- SEC: intentional match for terminal injection prevention
+  /[\x00-\x1f\x7f-\x9f\u200B-\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069\uFEFF]/g;
 // ANSI escape sequences: CSI, OSC, DCS, PM, APC, ST, and single-byte ESC @-Z
 // Order matters: sequence introducers (CSI, OSC, DCS, PM, APC) MUST come before
 // the single-byte pattern, otherwise ESC ], ESC \, ESC ^, ESC _, ESC P are

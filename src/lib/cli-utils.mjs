@@ -55,8 +55,15 @@ export function setVerbosity({ quiet = false, verbose = false } = {}) {
 // to prevent terminal injection from adversarial upstream servers
 // ESC (0x1b) is in this range, so stripping it neutralizes every ANSI escape sequence
 export function sanitizeControlChars(str) {
-  // eslint-disable-next-line no-control-regex -- SEC: intentional match for terminal injection prevention
-  return str.replace(/[\x00-\x1f\x7f-\x9f]/g, ' ');
+  // Covers controls (\x00-\x1f, \x7f-\x9f) plus zero-width + bidi override
+  // code points (\u200B-\u200D ZWS-ZWNJ-ZWJ-\u200E\u200F LRM-RLM, \u2028\u2029 LS/PS,
+  // \u202A-\u202E LRE-RLO, \u2066-\u2069 LRI-RLI-FSI-PDI, \uFEFF BOM)
+  // that attackers inject via upstream content for terminal/bidi injection.
+  return str.replace(
+    // eslint-disable-next-line no-control-regex -- SEC: intentional match for terminal injection prevention
+    /[\x00-\x1f\x7f-\x9f\u200B-\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069\uFEFF]/g,
+    ' ',
+  );
 }
 
 /**

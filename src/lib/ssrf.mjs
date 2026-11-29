@@ -715,9 +715,15 @@ export function ssrfBlockedError(url) {
  */
 export function stripBidiChars(str) {
   if (typeof str !== 'string') return String(str);
-  // Strip bidi override chars: LRM, RLM, LRE, RLE, PDF, LRO, RLO
-  // \u200E (LRM), \u200F (RLM), \u202A-\u202E (LRE-RLO)
-  return str.replace(/[\u200E\u200F\u202A-\u202E]/g, '');
+  // Strip zero-width + bidi override code points:
+  // \\u200B-\\u200D ZWS, ZWNJ, ZWJ | \\u200E\\u200F LRM, RLM
+  // \\u2028\\u2029 line/paragraph separator
+  // \\u202A-\\u202E LRE-RLO bidi overrides
+  // \\u2066-\\u2069 LRI, RLI, FSI, PDI bidi isolates
+  // \\uFEFF BOM / zero-width no-break space
+  // Attackers inject these via page content to confuse bidi rendering
+  // or downstream parsers (zero-width injection / bidi attack).
+  return str.replace(/[\u200B-\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
 }
 
 /**
