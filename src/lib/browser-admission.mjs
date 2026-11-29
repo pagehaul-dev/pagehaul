@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // ─── Browser State & Admission Control ────────────────────────────────────────
 // Memory-adaptive admission with hysteresis (90%/95%/85%), active browser tracking, abort signal
+import * as os from 'node:os';
 import { MEMORY_PRESSURE_RSS_THRESHOLD } from './constants.mjs';
 
 /** @type {'normal' | 'pressure' | 'critical'} */
@@ -98,16 +99,17 @@ export async function withBrowserAdmission(fn) {
  * Check if a new browser-tier job can be admitted.
  * Uses hysteresis: enter pressure at 90%, recover at 85%.
  * Proactively drains warm pool when entering pressure/critical to prevent OOM.
- * @param {number} [totalMB=2765] - Total device RAM in MB (default: 2.7GB)
+ * @param {number} [totalMB] - Total device RAM in MB (default: os.totalmem())
  * @param {Object} [state] - External state for testing (activeBrowsers, pendingLaunches)
  * @returns {boolean} true if admission is allowed
  */
-export function canAdmitBrowser(totalMB = 2765, state = {}) {
+export function canAdmitBrowser(totalMB, state = {}) {
+  const effectiveTotalMB = totalMB ?? Math.round(os.totalmem() / 1048576);
   const activeBrowsers = state.activeBrowsers ?? _activeBrowsers.size; // why: the census lives in THIS module (Set at :16) — a defaulted 0 admits browsers the RAM budget cannot hold (FL-15); the explicit override still wins for tests
   const pendingLaunches = state.pendingLaunches ?? _pendingLaunches;
   // Chromium children ~300MB each (conservative, heavy tier ≈350MB)
   const rssMB = process.memoryUsage().rss / 1024 / 1024 + (activeBrowsers + pendingLaunches) * 300;
-  const ratio = rssMB / totalMB;
+  const ratio = rssMB / effectiveTotalMB;
 
   // why this ordering: the state machine lagged by one call. From `normal`,
   // ratio >= _MEM_PRESSURE_RATIO only set `pressure`, and the `pressure -> critical`
