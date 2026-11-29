@@ -29,8 +29,9 @@ process.env.PAGEHAUL_SSRF_BYPASS = '1';
 const { handleRequest } = await import('../lib/mcp.mjs');
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-// crawl handler (incl. its pinned accumulation cap) now lives in mcp-tools.mjs
-const MCP_SRC = readFileSync(join(__dirname, '..', 'lib', 'mcp-tools.mjs'), 'utf8');
+// crawl handler (incl. its pinned accumulation cap) now lives in mcp-tool-handlers.mjs
+// after the mcp-tools.mjs split (Task 12); mcp-tools.mjs is a barrel shim.
+const MCP_SRC = readFileSync(join(__dirname, '..', 'lib', 'mcp-tool-handlers.mjs'), 'utf8');
 
 const CRAWL_MAX_RESULTS = 50;
 
