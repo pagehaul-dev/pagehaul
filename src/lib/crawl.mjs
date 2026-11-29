@@ -30,7 +30,6 @@ import {
   INVALID_TIER,
 } from './errors.mjs';
 import { norm, scoreUrl, heapPush, heapPop, extractLinks } from './crawl-frontier.mjs';
-import { processCrawlPage } from './crawl-page.mjs';
 import {
   saveCheckpoint,
   loadCheckpoint,
@@ -411,7 +410,7 @@ export async function* crawl(seedUrl, opts = {}) {
         await assertProxyUrlSafe(proxy);
         html = await _autoEscalate(
           url,
-          // why proxy here: crawl-page.mjs and every HTTP tier already honour opts.proxy,
+          // why proxy here: every HTTP tier already honours opts.proxy,
           // but crawl() never put it in this object — so `--proxy` on a crawl was accepted,
           // printed nothing, and sent every page from the operator's real IP. Silent for the
           // whole crawl, not one request.

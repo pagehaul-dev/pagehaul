@@ -7,7 +7,7 @@
 | Surface | Examples | Stability |
 |---------|----------|-----------|
 | CLI flags (documented in `--help`) | `--tier`, `--format`, `--proxy`, `--capture-xhr` | Stable within 0.x |
-| MCP tool names + required params | `scrape`, `crawl`, `extract`, `map` | Stable |
+| MCP tool names + required params | `scrape`, `crawl`, `extract`, `map`, `watch`, `bulk_scrape` | Stable |
 | MCP `outputSchema` fields | `content`, `tier`, `waf` | Stable |
 | HTTP endpoint paths | `/scrape`, `/crawl`, `/extract`, `/map`, `/health`, `/metrics` | Stable |
 | HTTP response envelope | `{ ok, error, code }` | Stable |

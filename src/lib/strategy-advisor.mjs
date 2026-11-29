@@ -19,12 +19,12 @@ function _computeStartTier(state) {
   // only reach ultralight when explicitly requested (--tier=ultralight) or learned
   // as a domain's working tier. Explicit tier selection and learned working tiers
   // are unaffected.
-  if (!state) return 0;
+  if (!state) return 1;
   if (state.workingTier) {
     const idx = TIER_ORDER.indexOf(state.workingTier);
     if (idx >= 0) return idx;
   }
-  return 0;
+  return 1;
 }
 
 /**

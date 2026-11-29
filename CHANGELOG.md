@@ -31,7 +31,7 @@ here, not migrations you need to make.
 
 ### Added
 - **New fetch module architecture** — `lib/fetch.mjs` is now a re-export facade decomposed into 8 focused modules: `fetch-agents`, `fetch-body`, `fetch-cookies`, `fetch-hints`, `fetch-light`, `fetch-raw`, `fetch-redirects`, `fetch-transport`, `fetch-ultralight`. Improves testability, maintainability, and tree-shaking.
-- **New crawl module architecture** — `lib/crawl.mjs` decomposed into focused siblings: `crawl-checkpoint.mjs`, `crawl-frontier.mjs`, `crawl-page.mjs`. Priority-scored frontier (best-first, not BFS) with binary heap (`_heapPush`/`_heapPop`) for O(n log n) performance.
+- **New crawl module architecture** — `lib/crawl.mjs` decomposed into focused siblings: `crawl-checkpoint.mjs`, `crawl-frontier.mjs`. Priority-scored frontier (best-first, not BFS) with binary heap (`_heapPush`/`_heapPop`) for O(n log n) performance.
 - **Fetch transport abstraction** — Unified `_normalizeTransportError` classifier in `fetch.mjs` handles all transport failure shapes (impit Rust errors without `.code`, undici TypeErrors with `.cause.code`, AbortError, TimeoutError). A dead proxy fails closed with a coded error; retrying without the proxy requires an explicit `proxyFallback: true` opt-in.
 - **All-shapes transport wrap** — Every transport failure wrapped as coded `PagehaulError` with honest suggestion. Non-transport errors (HTTP 4xx/5xx) rethrown without wrapping.
 - **Tier-aware refusal suggestions** — Error suggestions now reflect current tier ("try `--tier=browser`" instead of generic suggestion).

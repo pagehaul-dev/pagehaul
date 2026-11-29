@@ -39,24 +39,26 @@ describe('public-clone safety (no .vault/ present)', () => {
     }
   });
 
-  it('docs-drift canary skips (not fails) without .vault/', () => {
-    // Behavioral: run the real canary file with --test in a vault-less cwd
-    // is not possible (the file resolves REPO_ROOT from its own location),
-    // so pin the guard contract the canary must keep: hasVault → it.skip.
-    // If someone removes the guard, public clones fail npm test again.
+  it('docs-drift canary has no vault-reading code (structural clone-safety)', () => {
+    // The canary was split: public docs-drift now carries zero private-vault
+    // references, so there is no vault code to crash on a clone. The old guard
+    // pinned `hasVault → it.skip` in the canary source; that runtime skip is no
+    // longer needed because the vault-reading canaries moved to a gitignored
+    // private file. Pin the structural property that replaces it: the public
+    // canary must stay free of vault code, or a clone could crash again.
     const src = execFileSync(
       'node',
       [
         '-e',
         "const {readFileSync}=require('node:fs');" +
           "const s=readFileSync(process.argv[1],'utf8');" +
-          "if(!/hasVault[\\s\\S]*it\\.skip/.test(s) || !s.includes('SKIPPED')) {" +
-          "console.error('guard missing'); process.exit(1);}" +
-          "console.log('guard intact')",
+          'if(/vaultIt|hasVault|\\.vault\\//.test(s)) {' +
+          "console.error('vault code present in public canary'); process.exit(1);}" +
+          "console.log('no vault code')",
         join(__dirname, 'docs-drift.test.mjs'),
       ],
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
     ).toString();
-    assert.match(src, /guard intact/);
+    assert.match(src, /no vault code/);
   });
 });

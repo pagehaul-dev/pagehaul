@@ -11,7 +11,7 @@ import { join } from 'node:path';
 // why this pin: `--proxy` and `--timeout` are both in crawl's advertised flag set, and both
 // were dropped between the CLI and the fetch.
 //
-//   --proxy:   crawl-page.mjs and every HTTP tier honour opts.proxy, but crawl() never put it
+//   --proxy:   every HTTP tier honours opts.proxy, but crawl() never put it
 //              in the per-fetch object. A `pagehaul crawl --proxy=…` therefore sent every page
 //              from the operator's real IP, for the whole crawl, silently. That is a privacy
 //              and compliance failure the user cannot observe.

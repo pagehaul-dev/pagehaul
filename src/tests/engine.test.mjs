@@ -126,11 +126,13 @@ describe('autoEscalate', () => {
     reset();
     const html = await autoEscalate('https://example.com');
     assert.ok(html.includes('Good content'));
-    assert.equal(fetchUltraLight.mock.callCount(), 1);
-    assert.equal(fetchLight.mock.callCount(), 0);
+    // why: cold start begins at tier 1 (light) per strategy-advisor intent — ultralight
+    // is opt-in (explicit --tier or learned), not the auto first tier.
+    assert.equal(fetchUltraLight.mock.callCount(), 0);
+    assert.equal(fetchLight.mock.callCount(), 1);
   });
 
-  it('escalates when ultralight fails, light passes', async () => {
+  it('escalates when light fails, balanced passes', async () => {
     if (!hasMockModule) return;
     reset();
     let call = 0;
@@ -148,8 +150,9 @@ describe('autoEscalate', () => {
       return { qualityPassed: true, hasRealContent: true, captchaDetected: false };
     });
     await autoEscalate('https://example.com');
-    assert.equal(fetchUltraLight.mock.callCount(), 1);
+    assert.equal(fetchUltraLight.mock.callCount(), 0);
     assert.equal(fetchLight.mock.callCount(), 1);
+    assert.equal(launchBrowser.mock.callCount(), 1);
   });
 
   // why V2r/T15: the CAPTCHA contract has two halves (pinned in captcha-refusal.test.mjs):
@@ -175,7 +178,11 @@ describe('autoEscalate', () => {
       code: 'CONTENT_BLOCKED',
     });
     // HTTP tiers continue the walk
-    assert.equal(fetchUltraLight.mock.callCount(), 1, 'ultralight must be tried');
+    assert.equal(
+      fetchUltraLight.mock.callCount(),
+      0,
+      'ultralight is opt-in, not tried on cold start',
+    );
     assert.equal(fetchLight.mock.callCount(), 1, 'light must be tried (HTTP tier continues)');
     // Browser tier (balanced) refuses
     assert.equal(launchBrowser.mock.callCount(), 1, 'browser tier must be reached and refuse');
@@ -183,7 +190,7 @@ describe('autoEscalate', () => {
 
   // why V2r/T15: CF Turnstile on HTTP tier gets ONE retry, then CONTINUES walk.
   // Browser tier refuses. Old test expected immediate refusal after retry.
-  it('retries once for Cloudflare Turnstile on HTTP tier, then continues to browser tier which refuses', async () => {
+  it('retries once for Cloudflare Turnstile on light tier, then continues to browser tier which refuses', async () => {
     if (!hasMockModule) return;
     reset();
     // CF Turnstile on ultralight → one retry (cfRetried latches), then continues
@@ -201,10 +208,14 @@ describe('autoEscalate', () => {
     await assert.rejects(() => autoEscalate('https://example.com'), {
       code: 'CONTENT_BLOCKED',
     });
-    // Exactly one CF retry on ultralight (original + 1 retry)
-    assert.equal(fetchUltraLight.mock.callCount(), 2, 'exactly one CF retry on ultralight');
+    // Exactly one CF retry on light (original + 1 retry); ultralight is opt-in
+    assert.equal(
+      fetchUltraLight.mock.callCount(),
+      0,
+      'ultralight is opt-in, not tried on cold start',
+    );
     // HTTP tiers continue walk
-    assert.equal(fetchLight.mock.callCount(), 1, 'light must be tried after CF retry failure');
+    assert.equal(fetchLight.mock.callCount(), 2, 'exactly one CF retry on light');
     // Browser tier refuses
     assert.equal(launchBrowser.mock.callCount(), 1, 'browser tier must be reached and refuse');
   });
@@ -227,8 +238,9 @@ describe('autoEscalate', () => {
       return { qualityPassed: true, hasRealContent: true, captchaDetected: false };
     });
     await autoEscalate('https://example.com');
-    assert.equal(fetchUltraLight.mock.callCount(), 1);
+    assert.equal(fetchUltraLight.mock.callCount(), 0);
     assert.equal(fetchLight.mock.callCount(), 1);
+    assert.equal(launchBrowser.mock.callCount(), 1);
   });
 
   it('escalates on SPA detection', async () => {
@@ -250,8 +262,8 @@ describe('autoEscalate', () => {
       return { qualityPassed: true, hasRealContent: true, captchaDetected: false };
     });
     await autoEscalate('https://example.com');
-    assert.equal(fetchUltraLight.mock.callCount(), 1);
-    assert.equal(fetchLight.mock.callCount(), 0);
+    assert.equal(fetchUltraLight.mock.callCount(), 0);
+    assert.equal(fetchLight.mock.callCount(), 1);
     assert.equal(launchBrowser.mock.callCount(), 1);
   });
 
@@ -379,7 +391,7 @@ describe('autoEscalate', () => {
     });
     await autoEscalate('https://example.com');
     assert.equal(retryArgs.length, 1);
-    assert.equal(retryArgs[0].tier, 'ultralight');
+    assert.equal(retryArgs[0].tier, 'light');
     assert.equal(retryArgs[0].retries, 2); // HTTP tiers get 2 retries (cheap, transient failures common)
   });
 
@@ -431,7 +443,8 @@ describe('autoEscalate', () => {
     });
     const html = await autoEscalate('https://example.com');
     assert.ok(html.includes('Good content'));
-    assert.equal(fetchLight.mock.callCount(), 0, 'light must be skipped, not tried');
+    assert.equal(fetchUltraLight.mock.callCount(), 0, 'ultralight is opt-in, not tried');
+    assert.equal(fetchLight.mock.callCount(), 1, 'light is first HTTP tier; WAF detected on it');
     assert.equal(launchBrowser.mock.callCount(), 1, 'browser tier must answer the WAF page');
   });
 
@@ -441,7 +454,8 @@ describe('autoEscalate', () => {
     detectWaf.mock.mockImplementation(() => null);
     const html = await autoEscalate('https://example.com');
     assert.ok(html.includes('Good content'));
-    assert.equal(fetchUltraLight.mock.callCount(), 1);
+    assert.equal(fetchUltraLight.mock.callCount(), 0);
+    assert.equal(fetchLight.mock.callCount(), 1);
   });
 
   // ─── Memory gate (canAdmitBrowser) ────────────────────────────────────────
@@ -480,7 +494,7 @@ describe('autoEscalate', () => {
     reset();
     canAdmitBrowser.mock.mockImplementation(() => false);
     // HTTP tier returns good content
-    fetchUltraLight.mock.mockImplementation(() => '<html><body>Good HTTP content</body></html>');
+    fetchLight.mock.mockImplementation(() => '<html><body>Good HTTP content</body></html>');
     assessContentQuality.mock.mockImplementation(() => ({
       qualityPassed: true,
       hasRealContent: true,
@@ -623,11 +637,13 @@ describe('autoEscalate CF Turnstile retry', () => {
     await assert.rejects(() => autoEscalate('https://example.com'), {
       code: 'CONTENT_BLOCKED',
     });
-    // the one-shot retry actually happened: original fetch + one CF retry
+    // the one-shot retry actually happened: original fetch + one CF retry (on light,
+    // the cold-start tier; ultralight is opt-in)
+    assert.equal(fetchUltraLight.mock.callCount(), 0, 'ultralight is opt-in, not tried');
     assert.equal(
-      fetchUltraLight.mock.callCount(),
+      fetchLight.mock.callCount(),
       2,
-      'exactly one CF retry on ultralight — cfRetried must latch, not loop',
+      'exactly one CF retry on light — cfRetried must latch, not loop',
     );
   });
 

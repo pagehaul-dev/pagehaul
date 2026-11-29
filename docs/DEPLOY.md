@@ -49,3 +49,42 @@ Both images include a `HEALTHCHECK`. The compose file sets a 2G memory limit and
 ## Release Pipeline Security
 
 The GitHub Actions release workflow (`release.yml`) runs `npm audit --audit-level=moderate` before publishing to npm. Packages with moderate or higher vulnerabilities are blocked from release. Additionally, `npm audit signatures` verifies package integrity.
+
+## systemd (Linux VPS)
+
+Run pagehaul as a system service with multi-user isolation:
+
+```ini
+[Unit]
+Description=pagehaul HTTP scrape API
+After=network.target
+
+[Service]
+Type=simple
+ExecStart=/usr/bin/pagehaul serve --host 127.0.0.1 --port 7717
+Environment=PAGEHAUL_COOKIE_JAR_ENABLE=0
+Environment=PAGEHAUL_CACHE_DISABLE=1
+Environment=PAGEHAUL_PORT=7717
+Environment=PAGEHAUL_HOST=127.0.0.1
+Restart=on-failure
+RestartSec=5
+# Multi-user isolation: per-user cookie jar and cache are disabled so
+# concurrent clients cannot share cookies or cached responses.
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/pagehaul /var/log/pagehaul
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Install at `/etc/systemd/system/pagehaul.service`, then:
+
+```bash
+sudo systemctl daemon-reload
+sudo systemctl enable --now pagehaul
+```
+
+Multi-user isolation is enforced by `PAGEHAUL_COOKIE_JAR_ENABLE=0` (disables the light-tier cookie jar entirely) and `PAGEHAUL_CACHE_DISABLE=1` (disables the disk cache). Without these, concurrent clients sharing the same server process could leak cookies or cached responses across requests.
+
+The server binds to `127.0.0.1` by default — never expose it on `0.0.0.0` without `--host` and `PAGEHAUL_API_KEY` set.

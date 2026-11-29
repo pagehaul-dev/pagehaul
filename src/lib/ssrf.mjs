@@ -64,13 +64,14 @@ for (const [ip, prefix] of [
   BLOCK_LIST_V4.addSubnet(ip, prefix, 'ipv4');
 }
 
-// IPv6 ranges (no ::ffff:0.0.0.0/96 — handled manually in isBlocked)
+// IPv6 ranges (::/96 included below; ::ffff:0.0.0.0/96 NOT here — handled manually in isBlocked)
 for (const [ip, prefix] of [
   ['::1', 128], // Loopback
   ['::', 128], // Unspecified
   ['fc00::', 7], // ULA (RFC 4193, fc00::/7 = fc00::/8 + fd00::/8)
   ['fe80::', 10], // Link-local (RFC 4291)
   ['fec0::', 10], // Deprecated site-local
+  ['::', 96], // IPv4-compatible IPv6 (RFC 4291 §3) — ::/96 blocks embedded IPv4 targets
   ['2001::', 32], // Teredo tunneling (RFC 4380) — embeds private IPv4
   ['2002::', 16], // 6to4 tunneling (RFC 3056) — embeds private IPv4
   ['64:ff9b::', 96], // NAT64 well-known prefix (RFC 6052) — embeds IPv4 in low 32 bits
@@ -267,11 +268,13 @@ async function _resolveAndCheckInner(hostname) {
   const DNS_TIMEOUT = 5000;
   const DNS_RETRY_DELAY = 500;
   for (let attempt = 0; attempt < 2; attempt++) {
+    let timer;
     try {
       results = await Promise.race([
         dns.lookup(lookupHost, { all: true, verbatim: true }),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('DNS lookup timeout')), DNS_TIMEOUT),
+        new Promise(
+          (_, reject) =>
+            (timer = setTimeout(() => reject(new Error('DNS lookup timeout')), DNS_TIMEOUT)),
         ),
       ]);
       break; // success — exit retry loop
@@ -286,6 +289,8 @@ async function _resolveAndCheckInner(hostname) {
         DNS_LOOKUP_FAILED,
         `DNS lookup failed for ${hostname}: ${err.code || err.message}`,
       );
+    } finally {
+      clearTimeout(timer); // never leave the 5s race timer armed across retries/exits
     }
   }
 
@@ -409,7 +414,7 @@ export async function resolveAndPin(url) {
     return { ok: true, ip, family: net.isIP(ip) || 4 };
   } catch (err) {
     if (err?.code === 'DNS_LOOKUP_FAILED') throw err;
-    return { ok: false, reason: err?.message || 'validation failed' };
+    return { ok: false, reason: redactUrlsInText(err?.message) || 'validation failed' };
   }
 }
 
@@ -710,9 +715,15 @@ export function ssrfBlockedError(url) {
  */
 export function stripBidiChars(str) {
   if (typeof str !== 'string') return String(str);
-  // Strip bidi override chars: LRM, RLM, LRE, RLE, PDF, LRO, RLO
-  // \u200E (LRM), \u200F (RLM), \u202A-\u202E (LRE-RLO)
-  return str.replace(/[\u200E\u200F\u202A-\u202E]/g, '');
+  // Strip zero-width + bidi override code points:
+  // \\u200B-\\u200D ZWS, ZWNJ, ZWJ | \\u200E\\u200F LRM, RLM
+  // \\u2028\\u2029 line/paragraph separator
+  // \\u202A-\\u202E LRE-RLO bidi overrides
+  // \\u2066-\\u2069 LRI, RLI, FSI, PDI bidi isolates
+  // \\uFEFF BOM / zero-width no-break space
+  // Attackers inject these via page content to confuse bidi rendering
+  // or downstream parsers (zero-width injection / bidi attack).
+  return str.replace(/[\u200B-\u200F\u2028\u2029\u202A-\u202E\u2066-\u2069\uFEFF]/g, '');
 }
 
 /**

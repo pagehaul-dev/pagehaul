@@ -30,6 +30,6 @@ If the runtime ever switches back to jsdom, re-evaluate whether DOMPurify should
 
 ## Related records
 
-- `.vault/reports/2026-08-26-group-b-consolidated.md` — Group B audit (DOMPurify finding executed)
+- Internal Group B audit (DOMPurify finding executed)
 - `format.mjs` — `cleanHtmlFrom$`, `_preCleanHtml`, `_ANSI_REGEX`, `_stripControlChars`
 - `src/tests/ad-blocklist.test.mjs` — ad-blocklist pin (blocking off by default, no bundled domain list)

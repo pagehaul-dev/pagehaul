@@ -30,7 +30,7 @@ scrape.mjs (CLI entry — subcommand dispatch, config, batch)
 src/
 ├── scrape.mjs              CLI entry: subcommand dispatch, config loading, batch mode (~447 lines)
 ├── serve.mjs               HTTP server: /scrape, /crawl, /extract, /map, /health (~204 lines)
-│   ├── serve-handlers.mjs  HTTP route handlers: handleScrape, handleCrawl, handleExtract, handleMap (~536 lines)
+│   ├── serve-handlers.mjs  barrel shim re-exporting serve-route-handlers.mjs + serve-handler-helpers.mjs (~13 lines); split keeps each half under the 800-line ceiling (route handlers ~599 lines, helpers ~229 lines)
 │   ├── serve-helpers.mjs   Auth, rate limiting, CORS, semaphore factory (~210 lines)
 ├── lib/
 │   ├── cli-handlers.mjs    CLI command barrel (~25 lines): cli-scrape.mjs (~542 lines) + cli-crawl.mjs (~130 lines) + cli-server.mjs (~161 lines)
@@ -83,7 +83,7 @@ src/
 │   ├── version.mjs         VERSION constant (~2 lines)
 │   ├── index.mjs           Public API re-exports (~45 lines)
 │   └── index.d.ts          TypeScript type declarations (~392 lines)
-├── tests/                  ~2,364 tests across unit, regression, adversarial, integration, security, compat, edge-cases, performance, reliability, E2E (+6 E2E with PAGEHAUL_E2E=1)
+├── tests/                  ~2,490 tests across unit, regression, adversarial, integration, security, compat, edge-cases, performance, reliability, E2E (+6 E2E with PAGEHAUL_E2E=1)
 └── package.json
 ```
 
@@ -115,7 +115,7 @@ src/
 ### lib/tier-decision.mjs (Shared Tier Engine — barrel)
 
 - **tier-walk.mjs**: tier walk/escalation loop — `autoEscalate` tries tiers in order (ultralight → light → balanced → heavy), checks the quality gate at each step, breaks early on CAPTCHA or login wall detection, enforces tierCap when set; also `validateTierHint`, `getRetryCount` (2× HTTP / 1× browser), `resolveTier`, `TIER_FETCH` (maps tier names to fetch functions in fetch.mjs).
-- **outcome-gate.mjs**: `assessFinalOutput` — format-aware quality gate: JSON output scores the parsed `content` field, HTML output scores tag-stripped text, everything else scores raw, so the exit code does not depend on the output format. Called at 4 chokepoints: scrapeUrl, autoEscalate, extractStructured pre-transform, CLI handler post-format.
+- **outcome-gate.mjs**: `assessFinalOutput` — format-aware quality gate: JSON output scores the parsed `content` field, HTML output scores tag-stripped text, everything else scores raw, so the exit code does not depend on the output format. Called at 3 chokepoints: scrape.mjs:131, cli-scrape.mjs:241, cli-scrape.mjs:435.
 - Acyclic import graph: tier-decision(barrel) ← tier-walk ← quality/captcha/waf/retry/ssrf/errors/strategy-advisor/robots/constants; tier-decision(barrel) ← outcome-gate ← tier-walk (_visibleText) ← quality/waf/constants. Neither leaf imports the barrel.
 
 ### lib/detect.mjs (Browser Detection)

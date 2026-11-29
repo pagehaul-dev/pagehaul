@@ -119,7 +119,7 @@ const _SOFT_BLOCK_PATTERNS = [
   /awsWafCookieDomainList/i, // AWS WAF JS challenge stub (imdb)
   /gokuProps/i, // AWS WAF challenge payload (imdb) — AWS's internal framework name
   /challenge-container/i, // AWS WAF challenge DOM root (imdb)
-  /you['']ve\s+been\s+blocked/i, // generic block-notice copy (old.reddit family)
+  /you\s*(?:have|['']ve)\s+been\s+blocked/i, // broaden existing: 'you have' + 'you''ve' (old.reddit family)
   /complete\s+the\s+challenge\s+below/i, // challenge-page CTA copy family
   // V4 T16: cookie-gate / client-challenge vocabulary (F10/F16, pubmed/bandcamp)
   // why H2: removed overly broad `/cookie\s+consent/i` and `/manage\s+your\s+privacy\s+choices/i`
@@ -128,6 +128,10 @@ const _SOFT_BLOCK_PATTERNS = [
   /client\s+challenge/i, // bandcamp JS client challenge (231 chars, exit 0)
   /cookies?\s+are\s+required/i, // cookie-gate reload prompt (pubmed 130-char shape)
   /this\s+site\s+requires\s+cookies/i, // cookie-consent wall variant
+  // V4 T16 additions — community-sourced markers (Inferred: vendor docs publish no DOM markers).
+  // Each entry verified against a recorded live failure shape; fixtures/challenges/ pins them.
+  /press\s*(?:&|and)\s*hold/i, // Turnstile press-and-hold challenge
+  /please\s+enable\s+(?:javascript\s+and\s+)?cookies/i, // cookie-gate variant
 ];
 
 /**
@@ -447,10 +451,4 @@ function detectMalformedHTML(html) {
   return { detected: false };
 }
 
-export {
-  detectSoftBlock,
-  _SOFT_BLOCK_PATTERNS,
-  PAYWALL_PATTERNS,
-  INFINITE_SCROLL_PATTERNS,
-  WEB_COMPONENT_PATTERNS,
-};
+export { detectSoftBlock, _SOFT_BLOCK_PATTERNS };

@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: MIT
 // ─── Observability Coverage Test ──────────────────────────────────────────────
 // Asserts the observability surface (TraceContext, createTelemetryLogger,
-// recordScrapeMetrics, getMetricsSnapshot, emitTraceEvent) is present and correct,
+// recordScrapeMetrics, getMetricsSnapshot) is present and correct —
+// emitTraceEvent was deleted in Task 13 (dead code, zero production callers),
 // and that all three entry points — CLI (scrape.mjs), HTTP (serve.mjs),
 // MCP (lib/mcp.mjs) — import and use it. Closes the audit gap where the CLI
 // entry point emitted nothing to observability.

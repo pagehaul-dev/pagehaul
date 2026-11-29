@@ -13,7 +13,7 @@ describe('strategy-advisor', () => {
 
   it('returns cold start for unknown domain with random profile', () => {
     const s = getStrategy('https://unknown.example.com');
-    assert.equal(s.startTierIdx, 0);
+    assert.equal(s.startTierIdx, 1);
     assert.equal(s.delayMs, 0);
     assert.ok(
       typeof s.profile === 'string' && s.profile.length > 0,

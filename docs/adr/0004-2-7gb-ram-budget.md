@@ -33,7 +33,7 @@ pagehaul runs on $5 VPS instances, laptops, and Android/Termux with a 2.7 GB RAM
 
 ## Related records
 
-- `.vault/CLAUDE.md` — "Memory: 2.7 GB RAM budget" hard rule
+- Internal config — "Memory: 2.7 GB RAM budget" hard rule
 - `src/lib/constants.mjs` — `MEMORY_PRESSURE_RSS_THRESHOLD`, `normalizeTimeout` (100 ms floor, 120 s clamp, 15 s fallback)
 - `src/tests/browser-scratch-lifetime.test.mjs` — warm-pool kill-path pin (7 paths)
 - `src/tests/warm-pool-health.test.mjs` — warm-pool page-count retirement pin

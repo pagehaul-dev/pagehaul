@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { detectSoftBlock } from '../lib/quality.mjs';
+import { detectWaf } from '../lib/waf.mjs';
 import { assessFinalOutput } from '../lib/tier-decision.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -31,6 +32,10 @@ const FIXTURES = [
   { file: 'client-challenge.html', shape: 'bandcamp-style "Client Challenge" interstitial' },
   // V4 T15/T16 additions: generic CAPTCHA challenge
   { file: 'generic-captcha.html', shape: 'generic CAPTCHA challenge interstitial' },
+  // Task 10: new challenge marker families (WAF + soft-block vocabulary)
+  { file: 'akamai-space.html', shape: 'Akamai "Reference # N" block page (space-tolerant)' },
+  { file: 'datadome.html', shape: 'DataDome captcha-delivery.com script marker' },
+  { file: 'turnstile.html', shape: 'Cloudflare Turnstile "Press & Hold" interstitial' },
 ];
 
 // Every tier value that can reach the gate. See outcome-gate.test.mjs for the
@@ -90,6 +95,11 @@ describe('V2: converted output of recorded failures is refused (imdb 202-empty f
         gate.ok,
         false,
         `imdb's 202-empty body converts to '# ' and must exit nonzero at every tier — got ${JSON.stringify(gate)}`,
+      );
+      assert.strictEqual(
+        gate.reason,
+        'too-short',
+        `imdb's 202-empty body must refuse with too-short (zero prose), not another reason — got ${JSON.stringify(gate)}`,
       );
     });
   }
@@ -268,5 +278,33 @@ describe('T18: extract field cap 1MB + truncation marker', () => {
     const result = assessFinalOutput(withMarker, { tier: 'balanced' });
     // Should pass - has visible text > 50 chars (the marker)
     assert.strictEqual(result.ok, true);
+  });
+});
+
+// ─── Task 10: new marker families assert the specific marker per fixture ────
+// Each fixture fires its own detector family; headers carry the Inferred label
+// (vendor docs publish no DOM markers for CF/DataDome/Akamai).
+describe('Task 10: new challenge marker families fire the right detectors', () => {
+  it('akamai-space fires detectWaf as Akamai via space-tolerant Reference #', () => {
+    const html = readFileSync(path.join(fixtureDir, 'akamai-space.html'), 'utf8');
+    const waf = detectWaf(html);
+    assert.strictEqual(waf.vendor, 'Akamai', `expected Akamai, got ${JSON.stringify(waf)}`);
+    assert.ok(
+      waf.evidence.some((e) => /Reference/.test(e)),
+      'evidence must cite the Reference marker',
+    );
+  });
+
+  it('datadome fires detectWaf as DataDome via captcha-delivery.com', () => {
+    const html = readFileSync(path.join(fixtureDir, 'datadome.html'), 'utf8');
+    const waf = detectWaf(html);
+    assert.strictEqual(waf.vendor, 'DataDome', `expected DataDome, got ${JSON.stringify(waf)}`);
+  });
+
+  it('turnstile fires detectSoftBlock via press-and-hold marker', () => {
+    const html = readFileSync(path.join(fixtureDir, 'turnstile.html'), 'utf8');
+    const soft = detectSoftBlock(html);
+    assert.ok(soft.detected, `turnstile must fire detectSoftBlock — got ${JSON.stringify(soft)}`);
+    assert.ok(soft.reason?.includes('press'), 'reason must cite press-and-hold marker');
   });
 });

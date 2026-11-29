@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// TD-01 coverage pin: lift fetch.mjs, crawl-page.mjs, cli-server.mjs above the 80% gate.
+// TD-01 coverage pin: lift fetch.mjs, cli-server.mjs above the 80% gate.
 // why pins: c8 flags these three modules (<80% lines/branches/functions/statements); a
 // regression that re-opens the gap must fail RED here, not silently in CI.
 // Family rule: each transport / error arm is exercised, not just one call-site.
@@ -27,7 +27,7 @@ process.env.NODE_ENV = 'test';
 process.env.PAGEHAUL_SSRF_BYPASS = '1';
 
 // ── mutable impls (one mock surface serves every arm) ───────────────────
-let validateUrlImpl = (u) => true; // SYNC: crawl-page calls validateUrl without await
+let validateUrlImpl = (u) => true; // SYNC: validateUrl called without await
 let fetchRawImpl = async () => ({
   body:
     '<html><head><title>Example</title><meta property="og:title" content="OG Title">' +
@@ -75,7 +75,7 @@ function reset() {
 
 afterEach(reset);
 
-// ssrf.mjs is mocked once and shared by crawl-page AND cli-server.
+// ssrf.mjs is mocked once and shared by cli-server.
 // validateUrl defaults to allow; tests flip it per arm.
 await mockLib('ssrf.mjs', {
   validateUrl: (u) => validateUrlImpl(u),
@@ -116,7 +116,7 @@ await mockExternal(serveHref, {
 });
 
 // ── fetch.mjs: transport + re-export surface ────────────────────────────
-// (imported REAL here, before crawl-page's before-hook re-mocks fetch.mjs for its section)
+// (imported REAL here)
 describe('fetch.mjs transport surface', () => {
   it('getTransport returns known transports and throws for unknown', async () => {
     const mod = await import('../lib/fetch.mjs');
@@ -162,141 +162,6 @@ describe('fetch.mjs transport surface', () => {
     assert.equal(await hasNativeTlsFingerprint('chrome131'), true);
     // unknown profile falls back to the default (chrome131, which has impitProfile)
     assert.equal(typeof (await hasNativeTlsFingerprint('nope')), 'boolean');
-  });
-});
-
-// ── crawl-page.mjs: processCrawlPage arms ───────────────────────────────
-// fetch.mjs is re-mocked HERE (after the fetch section measured it real) so crawl-page
-// never hits the network.
-describe('crawl-page.mjs processCrawlPage', () => {
-  let processCrawlPage;
-  const baseCrawlOpts = {
-    sameDomain: true,
-    obeyRobots: false,
-    robotsRules: {},
-    format: 'html',
-    includeMetadata: false,
-    tier: 'ultralight',
-    proxy: undefined,
-    timeout: 10_000,
-    includeXhr: false,
-    includeHeaders: false,
-    maxBodySize: undefined,
-    maxBytes: undefined,
-  };
-  const seedUrl = { host: 'example.com' };
-  const watchState = { results: [] };
-
-  before(async () => {
-    await mockLib('fetch.mjs', { fetchRaw: async (u, o) => fetchRawImpl(u, o) });
-    const mod = await import('../lib/crawl-page.mjs');
-    processCrawlPage = mod.processCrawlPage;
-  });
-
-  const call = (overrides = {}) =>
-    processCrawlPage({
-      url: 'http://example.com/page',
-      depth: 1,
-      crawlOpts: { ...baseCrawlOpts, ...overrides.crawlOpts },
-      seedUrl,
-      maxPages: overrides.maxPages ?? 10,
-      watchState: overrides.watchState ?? watchState,
-      saveActiveCheckpoint: async () => undefined,
-    });
-
-  it('returns null result when the page limit is hit', async () => {
-    const out = await call({
-      watchState: { results: [{ url: 'a' }, { url: 'b' }] },
-      maxPages: 2,
-    });
-    assert.equal(out.result, null);
-    assert.deepEqual(out.newLinks, []);
-    assert.equal(out.shouldContinue, false);
-  });
-
-  it('skips on DNS lookup failure', async () => {
-    fetchRawImpl = async () => {
-      throw new PagehaulError(DNS_LOOKUP_FAILED, 'DNS lookup failed', { suggestion: 'check DNS' });
-    };
-    const out = await call();
-    assert.equal(out.result.error.code, DNS_LOOKUP_FAILED);
-    assert.equal(out.shouldContinue, true);
-  });
-
-  it('skips on timeout', async () => {
-    fetchRawImpl = async () => {
-      throw new PagehaulError(TIMEOUT_ERROR, 'timed out', { suggestion: 'raise --timeout' });
-    };
-    const out = await call();
-    assert.equal(out.result.error.code, TIMEOUT_ERROR);
-    assert.equal(out.shouldContinue, true);
-  });
-
-  it('skips on invalid URL', async () => {
-    fetchRawImpl = async () => {
-      throw new PagehaulError(INVALID_URL, 'bad url', { suggestion: 'fix url' });
-    };
-    const out = await call();
-    assert.equal(out.result.error.code, INVALID_URL);
-    assert.equal(out.shouldContinue, true);
-  });
-
-  it('generic fetch error becomes FETCH_ERROR', async () => {
-    fetchRawImpl = async () => {
-      throw new Error('connection refused');
-    };
-    const out = await call();
-    assert.equal(out.result.error.code, 'FETCH_ERROR');
-    assert.equal(out.shouldContinue, true);
-  });
-
-  it('skips WAF challenge pages', async () => {
-    detectWafImpl = () => ({ detected: true, vendor: 'Cloudflare' });
-    const out = await call();
-    assert.equal(out.result.error.code, CONTENT_BLOCKED);
-    assert.match(out.result.error.message, /Cloudflare/);
-  });
-
-  it('skips soft blocks', async () => {
-    detectSoftBlockImpl = () => ({ detected: true, type: 'captcha' });
-    const out = await call();
-    assert.equal(out.result.error.code, CONTENT_BLOCKED);
-    assert.match(out.result.error.message, /captcha/);
-  });
-
-  it('skips content shorter than 50 chars', async () => {
-    fetchRawImpl = async () => ({ body: 'tiny', url: 'http://example.com/page', headers: {} });
-    const out = await call();
-    assert.equal(out.result.error.code, CONTENT_TOO_SHORT);
-  });
-
-  it('validates and filters extracted links (SSRF blocked dropped)', async () => {
-    // crawl-page calls validateUrl SYNCHRONOUSLY (no await), so the mock throws sync
-    // and crawl-page's try/catch drops the blocked link.
-    validateUrlImpl = (u) => {
-      if (u.includes('169.254.') || u.startsWith('javascript:')) {
-        throw new PagehaulError(SSRF_BLOCKED, 'blocked');
-      }
-      return true;
-    };
-    const out = await call();
-    assert.deepEqual(out.newLinks, ['http://example.com/keep']);
-  });
-
-  it('html format keeps raw content and extracts title + metadata', async () => {
-    baseCrawlOpts.format = 'html';
-    baseCrawlOpts.includeMetadata = true;
-    const out = await call();
-    assert.equal(out.result.content.includes('real content here'), true);
-    assert.equal(out.result.title, 'Example');
-    assert.equal(out.result.metadata.openGraph.title, 'OG Title');
-    assert.equal(out.result.metadata.twitter.card, 'summary');
-  });
-
-  it('non-html format runs extractReadable for content', async () => {
-    baseCrawlOpts.format = 'markdown';
-    const out = await call();
-    assert.equal(out.result.content, 'readable text');
   });
 });
 

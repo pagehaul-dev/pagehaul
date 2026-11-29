@@ -32,9 +32,6 @@ import {
 import { getStrategy, recordScrapeResult, recordFetchOutcome } from './strategy-advisor.mjs';
 import { checkRobotsAndAiTxt } from './robots.mjs';
 
-// Module-level regex constants — hoisted to avoid per-call compilation in hot path
-const PARAGRAPH_MIN_CHARS_REGEX = 29; // PARAGRAPH_MIN_CHARS(30) - 1, for the p-tag regex
-
 // Lazy-import browser.mjs — avoids loading patchright-core on HTTP tiers
 let _browserMod = null;
 async function _loadBrowser() {
@@ -360,9 +357,8 @@ async function _processTierResult(
     );
     await _recordSuccess(url, tier, elapsed, tenantId, fetchOpts.tlsProfile || null, log);
 
-    // T3b: Auto-tier outcome gate fix — run assessFinalOutput on browser-tier results.
-    // If browser tier passes quality checks but fails outcome gate (e.g., <50 chars),
-    // return bestHttpHtml instead if it exists.
+    // T3b: Graceful degradation — on browser tier (balanced/heavy), if visible text is
+    // below TOO_SHORT_THRESHOLD and bestHttpHtml exists, degrade to the HTTP-tier HTML.
     const degradationHtml = _checkGracefulDegradation(tier, html, bestHttpHtml);
     if (degradationHtml) {
       log(

@@ -37,7 +37,7 @@ export {
   TIMEOUT_ERROR,
   CONTENT_BLOCKED,
   CONTENT_TOO_SHORT,
-} from './errors.mjs'; // Public API — 20 of 42 error codes; rest are internal
+} from './errors.mjs'; // Public API — error codes; the rest are internal
 export { VERSION } from './version.mjs';
 export { bulkScrape } from './bulk.mjs';
 export { watchUrl } from './watch.mjs';
