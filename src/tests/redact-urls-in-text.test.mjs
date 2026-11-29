@@ -394,7 +394,7 @@ describe('redactUrlsInText — family-parametrized pin', () => {
     //
     // NOTE: Property-value positions (e.g., `{ error: err?.message }`) are not scanned
     // because most are internal (failure-classifier.mjs raw view, readability-worker.mjs
-    // IPC). Output-facing property-values (crawl-page.mjs, doctor.mjs) are covered by
+    // IPC). Output-facing property-values (doctor.mjs) are covered by
     // the comma-form scan when passed as arguments to output functions.
 
     assert.deepStrictEqual(
