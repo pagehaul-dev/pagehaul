@@ -30,7 +30,7 @@ scrape.mjs (CLI entry — subcommand dispatch, config, batch)
 src/
 ├── scrape.mjs              CLI entry: subcommand dispatch, config loading, batch mode (~447 lines)
 ├── serve.mjs               HTTP server: /scrape, /crawl, /extract, /map, /health (~204 lines)
-│   ├── serve-handlers.mjs  HTTP route handlers: handleScrape, handleCrawl, handleExtract, handleMap (~536 lines)
+│   ├── serve-handlers.mjs  barrel shim re-exporting serve-route-handlers.mjs + serve-handler-helpers.mjs (~13 lines); split keeps each half under the 800-line ceiling (route handlers ~599 lines, helpers ~229 lines)
 │   ├── serve-helpers.mjs   Auth, rate limiting, CORS, semaphore factory (~210 lines)
 ├── lib/
 │   ├── cli-handlers.mjs    CLI command barrel (~25 lines): cli-scrape.mjs (~542 lines) + cli-crawl.mjs (~130 lines) + cli-server.mjs (~161 lines)
