@@ -120,7 +120,9 @@ jobs:
           for job in ci-green release-gate-check benchmark-regression; do
             STATE=$(printf '%s' "$NEEDS_JSON" | jq -r --arg j "$job" '.[$j].result // "unknown"')
             echo "${job}: ${STATE}"
-            if [ "${STATE}" != "success" ]; then
+            # `skipped` is non-failing: upstream jobs are skipped when a PR
+            # closes without merging, and this gate still runs via `always()`.
+            if [ "${STATE}" != "success" ] && [ "${STATE}" != "skipped" ]; then
               echo "::error::Release gate job ${job} did not pass (${STATE})"
               FAIL=1
             fi
