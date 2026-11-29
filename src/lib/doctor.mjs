@@ -32,7 +32,7 @@ function checkConfig() {
     loadConfig();
     return { label: 'Config: parsed OK', ok: true, hint: null };
   } catch (err) {
-    return { label: 'Config: parse error', ok: false, hint: err.message };
+    return { label: 'Config: parse error', ok: false, hint: redactUrlsInText(err.message) };
   }
 }
 
