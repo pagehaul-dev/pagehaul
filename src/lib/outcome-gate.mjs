@@ -129,10 +129,11 @@ function _checkCaptchaLoginWall(output, lengthGate) {
  * Runs AFTER marker rules (markers refuse at any size).
  * @param {string} output - Raw output from fetch
  * @param {Object} opts - Options { tier, selector, format }
- * @param {string} payload - Gated payload from _gatePayload
+ * @param {string} _payload - Gated payload from _gatePayload (unused — HTTP tiers
+ *   are gated on `output` alone; kept for signature symmetry with the browser rules)
  * @returns {{ok: boolean, reason: string}|null} Success result or null to continue
  */
-function _checkSmallValidHttpGate(output, opts, payload) {
+function _checkSmallValidHttpGate(output, opts, _payload) {
   const { tier } = opts;
   // Resolved tier used by Rules 3.5 and 4 — 'auto' counts as browser-strict (V3)
   const resolvedTier =
@@ -205,13 +206,14 @@ function _checkSmallValidHtml(output, format) {
  * escalated to balanced/heavy and returned a near-empty browser render.
  * why V4: use _visibleText(payload).length for browser tiers — a browser-tier
  * challenge page can have large raw HTML but no visible content (JS shell/WAF).
- * @param {string} output - Raw output from fetch
+ * @param {string} _output - Raw output from fetch (unused — the check measures
+ *   `_visibleText(payload)`, not raw output)
  * @param {string} resolvedTier - 'browser' or 'http'
  * @param {string|undefined} selector - CSS selector if provided
  * @param {string} payload - Gated payload from _gatePayload
  * @returns {{ok: boolean, reason: string}|null} Failure result or null to continue
  */
-function _checkBrowserTooShort(output, resolvedTier, selector, payload) {
+function _checkBrowserTooShort(_output, resolvedTier, selector, payload) {
   if (
     resolvedTier === 'browser' &&
     _visibleText(payload).length < TOO_SHORT_THRESHOLD &&

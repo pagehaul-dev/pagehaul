@@ -32,9 +32,6 @@ import {
 import { getStrategy, recordScrapeResult, recordFetchOutcome } from './strategy-advisor.mjs';
 import { checkRobotsAndAiTxt } from './robots.mjs';
 
-// Module-level regex constants — hoisted to avoid per-call compilation in hot path
-const PARAGRAPH_MIN_CHARS_REGEX = 29; // PARAGRAPH_MIN_CHARS(30) - 1, for the p-tag regex
-
 // Lazy-import browser.mjs — avoids loading patchright-core on HTTP tiers
 let _browserMod = null;
 async function _loadBrowser() {

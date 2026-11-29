@@ -59,11 +59,7 @@ export function createTelemetryLogger(context = {}) {
   const logFn = (level, message, attributes = {}) => {
     const record = createOTLPLogRecord(level, message, attributes, context);
     const output = JSON.stringify(record);
-    if (context.output === 'file' && context.filePath) {
-      console.error(output);
-    } else {
-      console.error(output);
-    }
+    console.error(output);
   };
 
   return {
@@ -211,28 +207,6 @@ function percentile(sorted, p) {
   const idx = Math.ceil((p / 100) * sorted.length) - 1;
   return sorted[Math.max(0, idx)];
 }
-
-// Trace event emission
-export function emitTraceEvent(event) {
-  // event: { type, traceId, spanId, timestamp, attributes }
-  const logger = createTelemetryLogger({ module: 'trace' });
-  const attributes = { ...event.attributes };
-
-  // Ensure URL attributes are redacted
-  for (const key of Object.keys(attributes)) {
-    if (typeof attributes[key] === 'string' && (key.includes('url') || key.includes('URL'))) {
-      attributes[key] = redactUrlsInText(attributes[key]);
-    }
-  }
-
-  logger.log('DEBUG', `trace:${event.type}`, {
-    traceId: event.traceId,
-    spanId: event.spanId,
-    timestamp: event.timestamp,
-    ...attributes,
-  });
-}
-
 // Initialize start time for uptime metric
 if (!globalThis._pagehaulStartTime) {
   globalThis._pagehaulStartTime = Date.now();

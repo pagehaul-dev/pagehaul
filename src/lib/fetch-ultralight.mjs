@@ -6,7 +6,11 @@
 import { fetchLight } from './fetch-light.mjs';
 import { followRedirects } from './fetch-redirects.mjs';
 import { _readBodyWithLimit, _maxBytes, MAX_HTTP_BODY_SIZE } from './fetch-body.mjs';
-import { _withProxyFallback } from './fetch-transport.mjs';
+import {
+  _withProxyFallback,
+  _normalizeTransportError,
+  _wrapTransportError,
+} from './fetch-transport.mjs';
 import { validateFinalUrl, validateUrl, redactUrl } from './ssrf.mjs';
 import { getTlsProfile } from './tls-fingerprint.mjs';
 import { PagehaulError, TIMEOUT_ERROR, SSRF_BLOCKED, INVALID_URL } from './errors.mjs';
@@ -150,10 +154,8 @@ async function _fetchUltraLightImpl(url, options = {}) {
     // why: impit may throw TimeoutError for connection resets (not just timeouts).
     // Check transport classifier FIRST — if it's a transport error (ECONNRESET, etc.),
     // wrap as FETCH_FAILED, not TIMEOUT_ERROR.
-    const { _normalizeTransportError } = await import('./fetch-transport.mjs');
     const transportInfo = _normalizeTransportError(err);
     if (transportInfo.code !== null) {
-      const { _wrapTransportError } = await import('./fetch-transport.mjs');
       throw _wrapTransportError(err);
     }
     if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
@@ -165,7 +167,6 @@ async function _fetchUltraLightImpl(url, options = {}) {
     // why F8: non-timeout transport failures previously leaked RAW (bestbuy's
     // ~400-char uncoded hyper_util dump — no [CODE] prefix), breaking the
     // [CODE] message. Suggestion: contract AI agents parse.
-    const { _wrapTransportError } = await import('./fetch-transport.mjs');
     throw _wrapTransportError(err) ?? err;
   }
   // SEC: post-fetch DNS rebinding check — defense-in-depth. impit resolves DNS
@@ -213,7 +214,6 @@ async function _fetchUltraLightImpl(url, options = {}) {
         cause: err,
       });
     }
-    const { _wrapTransportError } = await import('./fetch-transport.mjs');
     throw _wrapTransportError(err) ?? err; // why F8: coded, never raw (same as connect)
   }
 }
