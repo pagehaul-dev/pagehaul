@@ -195,43 +195,50 @@ describe('T18: extract field cap 1MB + truncation marker', () => {
 });
 
 // ─── Additional edge cases for Rule 3.5 (small-valid gate) ──────────────────────
+// #37 mutation: deleting Rule 3.5 left all tests green because these four were
+// named "rejects" but only asserted ok === true. Rule 3.5 (_checkSmallValidHttpGate)
+// is pass-or-null only — it has NO rejection arm, so a "real rejection arm" is
+// impossible. The contract is fall-through: ok === true AND reason === null.
+// The reason === null assert is the load-bearing tooth: it catches a future
+// Rule 3.5 rejection arm. Deleting Rule 3.5 itself falls through to the final
+// `return { ok: true, reason: null }` and stays GREEN (documented in plan).
 
 describe('Rule 3.5 small-valid gate — edge cases', () => {
-  // Visible text < 300 chars should NOT pass small-valid gate
-  it('Rule 3.5 rejects HTTP tier with visible text < 300 chars even with <p> structure', () => {
+  // Visible text < 300 chars: small-valid gate declines (ceiling/floor), falls through
+  it('Rule 3.5 falls through for HTTP tier with visible text < 300 chars even with <p> structure', () => {
     const shortWithP = '<p>Short</p>';
     const result = assessFinalOutput(shortWithP, { tier: 'ultralight' });
-    // Should fall through to Rule 4 (but HTTP exempt) or Rule 5
-    // Since it has some prose, it passes Rule 5
-    // But small-valid gate doesn't apply, so it passes
+    // Rule 3.5 is pass-or-null only: small-valid gate declines, falls through to later rules.
     assert.strictEqual(result.ok, true);
+    assert.strictEqual(result.reason, null);
   });
 
-  // Visible text > 5000 chars should NOT pass small-valid gate (ceiling)
-  it('Rule 3.5 rejects HTTP tier with visible text > 5000 chars', () => {
+  // Visible text > 5000 chars: small-valid gate declines (ceiling), falls through
+  it('Rule 3.5 falls through for HTTP tier with visible text > 5000 chars', () => {
     const longWithP = '<p>' + 'x'.repeat(6000) + '</p>';
     const result = assessFinalOutput(longWithP, { tier: 'ultralight' });
-    // Falls through to other rules - visible text is long so passes Rule 4
-    // But small-valid gate doesn't apply due to ceiling
+    // Small-valid gate doesn't apply due to ceiling; falls through to later rules.
     assert.strictEqual(result.ok, true);
+    assert.strictEqual(result.reason, null);
   });
 
-  // Missing <p> structure should NOT pass small-valid gate
-  it('Rule 3.5 rejects HTTP tier with visible text 300-5000 but no <p> structure', () => {
+  // Missing <p> structure: small-valid gate declines, falls through
+  it('Rule 3.5 falls through for HTTP tier with visible text 300-5000 but no <p> structure', () => {
     const noPStructure = 'Real content without paragraph tags. '.repeat(20); // ~600 chars
     const result = assessFinalOutput(noPStructure, { tier: 'ultralight' });
-    // Small-valid gate requires <p> structure
-    // Falls through - should still pass since visible text is substantial
+    // Small-valid gate requires <p> structure; falls through - still passes.
     assert.strictEqual(result.ok, true);
+    assert.strictEqual(result.reason, null);
   });
 
-  // contentScore < 35 should NOT pass small-valid gate
-  it('Rule 3.5 rejects HTTP tier with contentScore < 35', () => {
+  // contentScore < 35: small-valid gate declines, falls through
+  it('Rule 3.5 falls through for HTTP tier with contentScore < 35', () => {
     // Low content score: lots of links, little text
     const lowScore = '<p>' + '<a href="#">link</a> '.repeat(50) + '</p>';
     const result = assessFinalOutput(lowScore, { tier: 'ultralight' });
-    // Small-valid gate requires contentScore >= 35
-    assert.strictEqual(result.ok, true); // Falls through, passes other gates
+    // Small-valid gate requires contentScore >= 35; falls through, passes other gates.
+    assert.strictEqual(result.ok, true);
+    assert.strictEqual(result.reason, null);
   });
 
   // Browser tier: small-valid gate does NOT apply, but content with <p> passes F30
