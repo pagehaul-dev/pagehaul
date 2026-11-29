@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // TD-02 coverage pin: lift serve-handlers functions above the 80% gate (currently
-// 79.31%) and pin mcp-tools helper branches. TD-01 covered fetch/crawl-page/cli-server.
+// 79.31%) and pin mcp-tools helper branches. TD-01 covered fetch/cli-server.
 // why: serve-handlers functions sits just under the gate; covering the handler
 // functions the existing suite doesn't reach (watch/metrics/health/root/inflight)
 // lifts it above 80% deterministically. mcp-tools helpers pinned for their error/
