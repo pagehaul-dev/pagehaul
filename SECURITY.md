@@ -19,6 +19,7 @@ Email pagehaul@protonmail.com with details. Do NOT post exploitable PoCs publicl
 - **Response time**: We aim to acknowledge reports within 48 hours (best effort — single-maintainer project)
 - **Disclosure policy**: We follow a coordinated 90-day disclosure policy
 - **Incident response**: See `docs/INCIDENT-CHECKLIST.md` for an incident response checklist
+- **CVE process**: GitHub is the CVE Numbering Authority (CNA) for pagehaul. File reports as private GitHub Security Advisories at github.com/pagehaul-dev/pagehaul/security/advisories/new — GHSA advisories are the CVE mechanism for this project. Email pagehaul@protonmail.com is an alternative private channel; do not post exploitable PoCs publicly.
 
 ---
 
