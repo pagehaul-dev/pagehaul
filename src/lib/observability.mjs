@@ -10,6 +10,7 @@
 import { randomBytes } from 'node:crypto';
 import { createLogger } from './logger.mjs';
 import { redactUrlsInText } from './ssrf.mjs';
+import packageJson from '../package.json' with { type: 'json' };
 
 // W3C trace-context singleton
 export const TraceContext = {
@@ -95,7 +96,7 @@ function createOTLPLogRecord(level, message, attributes, context) {
     attributes: redactedAttributes,
     resource: {
       'service.name': 'pagehaul',
-      'service.version': '1.0.0',
+      'service.version': packageJson.version,
       ...context.resource,
     },
   };
