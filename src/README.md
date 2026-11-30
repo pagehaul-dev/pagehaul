@@ -11,23 +11,23 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul 
 
 **Zero cloud. Zero API keys. SSRF-safe by design by default.** The self-hosted web scraper that runs on the machine you already own. Docker optional (see `Dockerfile.lite`/`Dockerfile.full`).
 
+**Security engineering, not security theater.** Every MCP tool result is nonce-framed as untrusted external data (prompt-injection defense), every URL in logs is redacted via mutation-proven pins, and the SSRF interceptor is the default — not a flag you have to remember. See [SECURITY.md](SECURITY.md) for the full threat model.
+
 **[Install](#-install)** · **[See how it compares →](#how-pagehaul-compares)**
 
 **4-tier auto-escalation · Built-in SSRF protection · Built-in MCP server**
 
 <p align="center">
-  <a href="https://github.com/pagehaul-dev/pagehaul/stargazers"><img src="https://img.shields.io/github/stars/pagehaul-dev/pagehaul?style=social" alt="GitHub stars"></a>
-</p>
-<p align="center">
   <a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="https://codecov.io/gh/pagehaul-dev/pagehaul"><img src="https://codecov.io/gh/pagehaul-dev/pagehaul/branch/main/graph/badge.svg" alt="Coverage"></a>
   <a href="https://securityscorecards.dev"><img src="https://api.scorecard.dev/projects/github.com/pagehaul-dev/pagehaul/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/v/pagehaul" alt="npm version"></a>
+  <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/dm/pagehaul" alt="npm downloads"></a>
+  <a href="https://nodejs.org"><img src="https://img.shields.io/node/v/pagehaul" alt="Node.js version"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP.md"><img src="https://img.shields.io/badge/MCP-server-blue" alt="MCP server"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-Welcome-brightgreen" alt="PRs welcome"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/SECURITY.md"><img src="https://img.shields.io/badge/Security-Policy-blue" alt="Security policy"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
-</p>
-<p align="center">
-  <a href="https://github.com/pagehaul-dev/pagehaul/forks"><img src="https://img.shields.io/github/forks/pagehaul-dev/pagehaul?style=flat" alt="Forks"></a>
-  <a href="https://github.com/pagehaul-dev/pagehaul/commits/main"><img src="https://img.shields.io/github/last-commit/pagehaul-dev/pagehaul?style=flat" alt="Last commit"></a>
-  <a href="https://github.com/pagehaul-dev/pagehaul/issues"><img src="https://img.shields.io/github/issues/pagehaul-dev/pagehaul?style=flat" alt="Issues"></a>
 </p>
 
 **[Install](#-install)** · **[Quick Start](#quick-start)** · **[Features](#-features)** · **[Why pagehaul?](#why-pagehaul)** · **[Comparison](#how-pagehaul-compares)** · **[How Auto-Tier Works](#-how-auto-tier-works)** · **[For AI Agents](#-web-scraper-for-ai-agents)** · **[Security](#-security--ssrf-protection)** · **[FAQ](#-faq)** · **[Sponsors](#-sponsors)**
@@ -645,9 +645,7 @@ Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions
 ---
 
 <p align="center">
-  <a href="https://github.com/pagehaul-dev"><img src="https://img.shields.io/badge/Built%20by-pagehaul--dev-blue?style=flat" alt="Built by pagehaul-dev"></a>
-  <a href="https://github.com/pagehaul-dev/pagehaul/graphs/contributors"><img src="https://img.shields.io/badge/Contributors-👥-green?style=flat" alt="Contributors"></a>
-  <a href="https://github.com/sponsors/pagehaul-dev"><img src="https://img.shields.io/badge/Sponsor-💖-pink?style=flat" alt="Sponsor"></a>
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-lightgrey?style=flat" alt="MIT License"></a>
-  <a href="https://github.com/pagehaul-dev/pagehaul/issues"><img src="https://img.shields.io/badge/Report%20a%20bug-🐛-orange?style=flat" alt="Report a bug"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/issues">Report a bug</a> ·
+  <a href="https://github.com/sponsors/pagehaul-dev">Sponsor</a> ·
+  <a href="https://github.com/pagehaul-dev/pagehaul/graphs/contributors">Contributors</a>
 </p>
