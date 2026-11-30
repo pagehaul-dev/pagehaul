@@ -2,11 +2,26 @@
 // SPDX-License-Identifier: MIT
 // Version-conditional test runner: adds --experimental-test-module-mocks on Node >= 24.17
 import { execFileSync } from 'node:child_process';
+import { join } from 'node:path';
+import { readdirSync } from 'node:fs';
 
 const [major, minor] = process.versions.node.split('.').map(Number);
 const hasMockModuleFlag = major > 24 || (major === 24 && minor >= 17);
 
 const args = process.argv.slice(2);
+if (args.length === 0) {
+  // Node-side discovery: cmd.exe on windows-latest does not expand
+  // $(...) shell substitutions, so `npm run test:ci` cannot shell out
+  // to `find`. Walk tests/ directly, excluding e2e (integration-only).
+  args.push(
+    ...readdirSync('tests', { recursive: true })
+      .filter((f) => f.endsWith('.test.mjs'))
+      .filter((f) => !f.split('/').includes('e2e'))
+      .filter((f) => f !== 'e2e-smoke.test.mjs')
+      .map((f) => join('tests', f)) // readdirSync drops the root dir — restore it
+      .sort(),
+  );
+}
 const nodeArgs = [
   '--max-old-space-size=4096',
   '--experimental-test-coverage',
