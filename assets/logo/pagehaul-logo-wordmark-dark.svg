@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="64" viewBox="0 0 280 64" role="img" aria-label="pagehaul wordmark">
+  <g transform="translate(0, 2)">
+    <path d="M0 20 L30 0 L60 20 L60 50 L30 70 L0 50 Z" fill="#FFFFFF"/>
+    <path d="M30 0 L60 20 L60 50 L30 70 L30 40 L45 30 L30 20 Z" fill="#A5A8FF"/>
+  </g>
+  <text x="76" y="46" font-family="Inter, system-ui, -apple-system, sans-serif" font-size="40" font-weight="600" fill="#FFFFFF" letter-spacing="-1.2">pagehaul</text>
+</svg>

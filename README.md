@@ -1,18 +1,18 @@
-# pagehaul — Open-Source Node.js Web Scraper with MCP Server for LLM Agents
+# pagehaul
 
 <p align="center">
-  <img src="assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
+  <img src="assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — adaptive web scraping for LLM agents" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
 </p>
 
-**8 dependencies. ~95-101MB for the HTTP tiers, ~520MB peak with a browser tier (2.7GB RAM recommended). ~2,472 tests. One scraper.**
+**One command. Clean Markdown. No API key.**
 
-Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul is a lightweight web scraping CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
+Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
 
 **Zero cloud. Zero API keys. SSRF-safe by design by default.** The self-hosted web scraper that runs on the machine you already own. Docker optional (see `Dockerfile.lite`/`Dockerfile.full`).
 
 **Security engineering, not security theater.** Every MCP tool result is nonce-framed as untrusted external data (prompt-injection defense), every URL in logs is redacted via mutation-proven pins, and the SSRF interceptor is the default — not a flag you have to remember. See [SECURITY.md](SECURITY.md) for the full threat model.
 
-**[Install](#-install)** · **[See how it compares →](#how-pagehaul-compares)**
+**[Install](#install)** · **[See how it compares →](#how-pagehaul-compares)**
 
 **4-tier auto-escalation · Built-in SSRF protection · Built-in MCP server**
 
@@ -27,13 +27,13 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul 
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
 </p>
 
-**[Install](#-install)** · **[Quick Start](#quick-start)** · **[Features](#-features)** · **[Why pagehaul?](#why-pagehaul)** · **[Comparison](#how-pagehaul-compares)** · **[How Auto-Tier Works](#-how-auto-tier-works)** · **[For AI Agents](#-web-scraper-for-ai-agents)** · **[Security](#-security--ssrf-protection)** · **[FAQ](#-faq)** · **[Sponsors](#-sponsors)**
+**[Install](#install)** · **[Quick Start](#quick-start)** · **[Features](#features)** · **[Why pagehaul?](#why-pagehaul)** · **[Comparison](#how-pagehaul-compares)** · **[How Auto-Tier Works](#how-auto-tier-works)** · **[For AI Agents](#web-scraper-for-ai-agents)** · **[Security](#security--ssrf-protection)** · **[FAQ](#faq)** · **[Sponsors](#sponsors)**
 
-> **Special Sponsor:** [<img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Zquare Design">](https://instagram.com/zquare.design) — [cover images & branding](#-sponsors)
+> **Special Sponsor:** [<img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Zquare Design">](https://instagram.com/zquare.design) — [cover images & branding](#sponsors)
 
 ---
 
-## 📦 Install
+## Install
 
 **[Node.js](https://nodejs.org) ≥ 22.12.0 required**
 
@@ -67,16 +67,6 @@ cd pagehaul/src && npm install && npm link
 ---
 
 ## Quick Start
-
-**MCP server** — add to your Claude Code or Cursor config:
-
-```json
-{
-  "mcpServers": {
-    "pagehaul": { "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
-  }
-}
-```
 
 ```bash
 # scrape any page — auto-detects the lightest tier that works
@@ -182,7 +172,7 @@ Scraping shouldn't require a cloud account, an API key, or a dependency tree you
 
 Built as a self-hosted web scraper for AI agents, privacy-sensitive scraping, and resource-constrained environments. Scraping runs locally; outbound requests go only to your targets (and any proxy/LLM endpoint you configure).
 
-**[Get started →](#-install)** · **[See how it compares →](#how-pagehaul-compares)**
+**[Get started →](#install)** · **[See how it compares →](#how-pagehaul-compares)**
 
 ---
 
@@ -270,11 +260,11 @@ Reproduction: `bash benchmark/run-audit.sh` · raw data: `benchmark/.fresh-audit
 If you want a hosted crawling API with a billing relationship and someone else paging at 3am, use one.
 pagehaul is the opposite trade: you run it, the data stays on your machine, and there is no account.
 
-**[Get started →](#-install)** · **[See how it compares →](#how-pagehaul-compares)**
+**[Get started →](#install)** · **[See how it compares →](#how-pagehaul-compares)**
 
 ---
 
-## 🔄 How Auto-Tier Works
+## How Auto-Tier Works
 
 ```
 ultralight ──→ light ──→ balanced ──→ heavy
@@ -296,21 +286,11 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 ---
 
-## 🤖 Web Scraper for AI Agents
+## Web Scraper for AI Agents
 
 See [CLAUDE.md](CLAUDE.md) for full agent onboarding guide.
 
-**MCP server for Claude Code / Cursor** — one line in your MCP config:
-
-```json
-{
-  "mcpServers": {
-    "pagehaul": { "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
-  }
-}
-```
-
-Or from source (for development):
+**MCP server for Claude Code / Cursor** — see [Install](#install) for the one-line config, or from source (for development):
 
 ```json
 {
@@ -344,7 +324,7 @@ curl "http://localhost:7717/scrape?url=https://example.com"
 
 ---
 
-## ⚡ Performance
+## Performance
 
 Measured on a 2-core VPS (2GB RAM), median of 3 runs with mock server. Idle RAM measured 2026-11-24 (WSL2, 3GB available) using three sampling methods: cold import, post-scrape Node-only, and server warm with parked Chromium.
 
@@ -363,7 +343,7 @@ Measured on a 2-core VPS (2GB RAM), median of 3 runs with mock server. Idle RAM 
 
 ---
 
-## 🔒 Security & SSRF Protection
+## Security & SSRF Protection
 
 pagehaul is built for untrusted URLs. **Every request passes through SSRF protection** before any network call — DNS + IP classification, per-hop redirect validation, NUL byte defense, and 5s DNS caching to prevent rebinding. CVE-2026-33626 (CVSS 7.5) is a live example: an SSRF in LMDeploy's vision module where `load_image()` fetched arbitrary URLs without validating internal IPs, with a proof of concept published at disclosure. pagehaul's SSRF protection is not optional, it's the default. See [SECURITY.md](SECURITY.md) for the full threat model, [docs/SECURITY-THREAT-MODEL.md](docs/SECURITY-THREAT-MODEL.md) for the browser-tier STRIDE model, and session trust boundaries.
 
@@ -385,7 +365,7 @@ pagehaul is built for untrusted URLs. **Every request passes through SSRF protec
 
 ---
 
-## 📊 Observability & Telemetry
+## Observability & Telemetry
 
 pagehaul emits local-only observability data — nothing is sent over the network.
 
@@ -426,7 +406,7 @@ All URLs in logs and error messages use `redactUrlsInText` from `src/lib/ssrf.mj
 
 ---
 
-## 💻 CLI Reference
+## CLI Reference
 
 ```bash
 pagehaul scrape <url>                              # Scrape (auto tier, markdown)
@@ -465,7 +445,7 @@ Full options: `pagehaul --help` | See [CONFIGURATION.md](docs/CONFIGURATION.md) 
 
 ---
 
-## ❓ FAQ
+## FAQ
 
 **Do I need a cloud account or API key?**
 No. pagehaul runs entirely on your device. There are no API keys, no subscriptions, no accounts. pagehaul runs on your machine and transmits nothing itself; you are responsible for where you point it.
@@ -495,7 +475,7 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 
 ---
 
-## 📚 Documentation
+## Documentation
 
 | Doc                                                                | Description                                                      |
 | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
@@ -533,7 +513,7 @@ mkdir -p .claude/skills/pagehaul && cp "$(npm root -g)/pagehaul/SKILL.md" .claud
 
 ---
 
-## 🐳 Containers
+## Containers
 
 > Docker users: all commands work with Docker too — `alias docker=podman` or use `docker` directly.
 
@@ -562,7 +542,7 @@ Or use Podman Compose: `podman compose up pagehaul-lite` (maps host 7718) or `po
 
 ---
 
-## 🗺️ Roadmap
+## Roadmap
 
 - [x] Session persistence for multi-turn crawl state
 - [x] Session lifecycle management (TTL, LRU, sweep, list)
@@ -576,13 +556,13 @@ See the [GitHub Projects](https://github.com/pagehaul-dev/pagehaul/projects) boa
 
 ---
 
-## 🤝 Contributing
+## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architecture overview.
 
 ---
 
-## 🙏 Sponsors
+## Sponsors
 
 ### Special Sponsor
 
@@ -606,13 +586,13 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architec
   <em>Want your logo here? <a href="https://github.com/sponsors/pagehaul-dev">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
 </p>
 
-## 📄 License
+## License
 
 MIT — see [LICENSE](LICENSE) for full terms.
 
 This tool fetches URLs you provide. You are responsible for complying with website terms, robots.txt, and applicable laws. pagehaul honors robots.txt and ai.txt by default and does not bypass authentication or CAPTCHAs — it detects and reports their presence. Scraping without authorization or bypassing access controls is out of scope. Respond to any cease-and-desist or takedown notice promptly.
 
-## ⚖️ Privacy & Legal
+## Privacy & Legal
 
 pagehaul collects no data, runs entirely on your machine, and transmits nothing externally. The maintainer has no access to data processed by this tool.
 
@@ -634,8 +614,11 @@ Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions
 **Enjoying pagehaul? [Give it a star ⭐](https://github.com/pagehaul-dev/pagehaul)** — one click, it's free, and it's how a solo project stays alive.
 
 <p align="center" style="margin-top:28px;display:flex;align-items:center;justify-content:center;gap:0.5em;">
-  <img src="assets/logo/pagehaul-logo-light.svg" alt="pagehaul logo" style="width:100%;max-width:48px;height:auto;" loading="lazy">
-  <span style="font-size:clamp(0.9rem,3.5vw,1.05rem);font-weight:500;letter-spacing:-0.02em;color:inherit;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">pagehaul • made with ❤️ for the open web</span>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/pagehaul-logo-dark.svg">
+    <img src="assets/logo/pagehaul-logo-light.svg" alt="pagehaul logo" style="width:100%;max-width:48px;height:auto;" loading="lazy">
+  </picture>
+  <span style="font-size:clamp(0.9rem,3.5vw,1.05rem);font-weight:500;letter-spacing:-0.02em;color:inherit;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">pagehaul • made with ❤️ for the open web</span>
 </p>
 
 ---
