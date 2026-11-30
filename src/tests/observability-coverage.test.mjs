@@ -12,6 +12,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import packageJson from '../package.json' with { type: 'json' };
+import { createLogger } from '../lib/logger.mjs';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SRC_ROOT = dirname(__dirname); // src/
@@ -102,6 +104,28 @@ describe('metrics surface', () => {
     const snap = getMcpMetricsSnapshot();
     assert.ok(typeof snap === 'object');
     assert.equal(Object.prototype.toString.call(snap), '[object Object]');
+  });
+
+  it('telemetry resource service.version matches package.json version', () => {
+    const captured = [];
+    const orig = console.error;
+    console.error = (m) => captured.push(JSON.parse(m));
+    const telemetry = observability.createTelemetryLogger({ module: 'pin' });
+    telemetry.info('pin');
+    console.error = orig;
+    assert.equal(captured.length, 1, 'telemetry should emit exactly one record');
+    assert.equal(captured[0].resource['service.version'], packageJson.version);
+  });
+
+  it('logger jsonl resource service.version matches package.json version', () => {
+    const captured = [];
+    const orig = console.error;
+    console.error = (m) => captured.push(JSON.parse(m));
+    const log = createLogger({ module: 'pin', format: 'jsonl' });
+    log('pin');
+    console.error = orig;
+    assert.equal(captured.length, 1, 'logger should emit exactly one record');
+    assert.equal(captured[0].resource['service.version'], packageJson.version);
   });
 });
 

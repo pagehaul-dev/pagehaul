@@ -21,6 +21,7 @@ export const _ANSI_RE = new RegExp(
 );
 
 import { redactUrlsInText } from './ssrf.mjs';
+import packageJson from '../package.json' with { type: 'json' };
 
 export function sanitizeForLog(msg) {
   if (typeof msg !== 'string') return String(msg);
@@ -62,7 +63,7 @@ export function createLogger(opts = {}) {
         spanId,
         body: safeMsg,
         attributes: safeExtra,
-        resource: { 'service.name': 'pagehaul', 'service.version': '1.0.0' },
+        resource: { 'service.name': 'pagehaul', 'service.version': packageJson.version },
       };
       const out = JSON.stringify(record);
       if (output === 'stderr') console.error(out);
