@@ -9,7 +9,7 @@
 
 Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul is a lightweight web scraping CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
 
-**Zero cloud. Zero API keys. SSRF-safe by default.** The self-hosted web scraper that runs on the machine you already own. Docker optional (see `Dockerfile.lite`/`Dockerfile.full`).
+**Zero cloud. Zero API keys. SSRF-safe by design by default.** The self-hosted web scraper that runs on the machine you already own. Docker optional (see `Dockerfile.lite`/`Dockerfile.full`).
 
 **[Install](#-install)** · **[See how it compares →](#how-pagehaul-compares)**
 
@@ -125,9 +125,9 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **Challenge detection** | Cookie-gate, client-challenge, and WAF challenge detection with bounded browser-tier retry. Refuses challenge pages instead of returning them as content. |
 | **XHR capture** | `--capture-xhr` — captures XHR/fetch responses during browser scraping. 50-response cap, 1MB body limit. |
 | **TLS fingerprint rotation** | 21 JA3/TLS profiles across 5 families (Chrome, Firefox, Safari, iOS, Edge), selected per-request by the strategy advisor — learned from each domain's outcomes. |
-| **UA rotation** | User-Agent rotation with fingerprint-matched browser version. Prevents mismatch detection. |
+| **UA rotation** | User-Agent rotation with fingerprint-matched browser version. Anti-detection hardening to reduce mismatch detection. |
 | **Warm-pool health** | Browser warm-pool liveness probe — dead/zombie browsers detected and relaunched before handout. |
-| **CDP connection** | Connect to existing Chrome/Chromium via `--cdp-endpoint` for remote debugging or pre-authenticated sessions. |
+| **CDP connection** | Connect to existing Chrome/Chromium via `--cdp-endpoint` for remote debugging. |
 
 ### Security & Privacy
 
@@ -379,7 +379,7 @@ pagehaul is built for untrusted URLs. **Every request passes through SSRF protec
 | **File URI blocking**                          | `file:///etc/passwd` and similar URIs are rejected                                               |
 | **Timing-safe auth**                           | Bearer token comparison uses `crypto.timingSafeEqual`                                            |
 | **URL redaction**                              | Credentials and tokens stripped from all logs and error messages                                 |
-| **No eval**                                    | Zero dynamic code execution anywhere in the codebase                                             |
+| **No eval**                                    | No eval, Function, or dynamic code execution in the codebase                                             |
 | **Session isolation**                          | `PAGEHAUL_COOKIE_JAR_ENABLE=0` prevents cross-user cookie leakage                                |
 | **Session retirement**                         | Sessions auto-retire on error threshold (default: 3 failures)                                    |
 | **Env-only secrets**                           | All secrets via env vars only — never written to disk, never logged, never in config files       |
@@ -471,7 +471,7 @@ Full options: `pagehaul --help` | See [CONFIGURATION.md](https://github.com/page
 ## ❓ FAQ
 
 **Do I need a cloud account or API key?**
-No. pagehaul runs entirely on your device. There are no API keys, no subscriptions, no accounts. Your data never leaves your machine.
+No. pagehaul runs entirely on your device. There are no API keys, no subscriptions, no accounts. pagehaul runs on your machine and transmits nothing itself; you are responsible for where you point it.
 
 **What's the minimum RAM?**
 2.7GB total including OS. The `ultralight` and `light` tiers use under ~110MB. The `balanced` tier uses ~200-350MB. `heavy` uses ~300-450MB — use sparingly on low-RAM devices.
@@ -618,9 +618,20 @@ This tool fetches URLs you provide. You are responsible for complying with websi
 
 ## ⚖️ Privacy & Legal
 
-pagehaul collects no data, runs entirely on your machine, and transmits nothing externally. The maintainer has no access to data processed by this tool. All scraping happens against URLs you explicitly provide. You bear responsibility for compliance with applicable data protection laws (GDPR, CCPA, etc.) and website terms of service.
+pagehaul collects no data, runs entirely on your machine, and transmits nothing externally. The maintainer has no access to data processed by this tool.
+
+All scraping happens against URLs **you** explicitly provide. You bear responsibility for compliance with applicable data protection laws (GDPR, CCPA, etc.) and website terms of service — pagehaul is a tool you operate, not a service that scrapes on your behalf, and nothing here authorizes scraping any site you do not have the right to access. Respond to any cease-and-desist or takedown notice promptly.
+
+pagehaul is built with safeguards that prevent common misuse and cannot be disabled at runtime:
+- **SSRF protection** — every URL is validated before any network call; private IPs, loopback, link-local, multicast and cloud metadata endpoints (e.g. 169.254.169.254) are blocked, `file://` and other non-http(s) schemes are rejected, and every redirect hop is re-validated. A dev-only bypass exists but is disabled in production.
+- **Robots.txt compliance** — honored by default (`--no-check-robots` opts out); ai.txt and sitemap discovery follow RFC 9309.
+- **No CAPTCHA or authentication bypass** — pagehaul detects and reports CAPTCHAs, login walls and WAF challenges; it never attempts to circumvent them.
+- **No dynamic code execution** — no `eval`, `Function` or similar anywhere in the codebase.
+- **Prompt-injection defense** — scraped content is framed as untrusted external data in MCP results so it cannot steer agent behavior.
 
 Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions (0o600/0o700) and are not encrypted at rest — treated as an accepted v0.2.0 risk assuming trusted host infrastructure.
+
+> **Not legal advice.** Web scraping legality varies by jurisdiction and depends on the target's terms of service, applicable copyright law, and data protection regulations. Consult qualified counsel before relying on any compliance claim.
 
 ---
 
