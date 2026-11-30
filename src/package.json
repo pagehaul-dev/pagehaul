@@ -38,7 +38,7 @@
     "mcp": "node lib/mcp.mjs",
     "sync:shipped-docs": "node ../scripts/sync-shipped-docs.mjs",
     "test": "node scripts/test-runner.mjs tests/*.mjs tests/regression/*.mjs tests/adversarial/*.mjs tests/security/*.mjs tests/integration/*.mjs tests/performance/*.mjs tests/edge-cases/*.mjs tests/e2e/*.mjs tests/reliability/*.mjs tests/compat/*.mjs",
-    "test:ci": "node scripts/test-runner.mjs $(find tests -name '*.test.mjs' -not -path '*/e2e/*' -not -name 'e2e-smoke.test.mjs' | sort)",
+    "test:ci": "node scripts/test-runner.mjs",
     "test:fast": "node scripts/test-runner.mjs $(find tests -name '*.test.mjs' -not -path '*/integration-*' -not -path '*/regression/*' -not -path '*/adversarial/*' | sort)",
     "test:regression": "node scripts/test-runner.mjs tests/regression/*.mjs",
     "test:adversarial": "node scripts/test-runner.mjs tests/adversarial/*.mjs",

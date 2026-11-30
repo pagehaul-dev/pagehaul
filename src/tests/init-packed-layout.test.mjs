@@ -43,7 +43,14 @@ const ENTRY = 'scrape.mjs';
 function runInitFromPackedLayout() {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pagehaul-pack-'));
   try {
-    execFileSync('npm', ['pack', '--pack-destination', tmp], { cwd: SRC, stdio: 'pipe' });
+    // shell: true — npm is npm.cmd on Windows, which execFileSync cannot
+    // launch directly; cmd.exe shims it. The pack destination is mkdtemp-made,
+    // so no user input reaches the shell.
+    execFileSync('npm', ['pack', '--pack-destination', tmp], {
+      cwd: SRC,
+      stdio: 'pipe',
+      shell: true,
+    });
     const tgz = fs.readdirSync(tmp).find((f) => f.endsWith('.tgz'));
     assert.ok(tgz, 'npm pack produced no tarball');
 
@@ -83,7 +90,14 @@ describe('T6 — `pagehaul init` in the packed layout', () => {
     // would pass.
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pagehaul-pack-probe-'));
     try {
-      execFileSync('npm', ['pack', '--pack-destination', tmp], { cwd: SRC, stdio: 'pipe' });
+      // shell: true — npm is npm.cmd on Windows, which execFileSync cannot
+      // launch directly; cmd.exe shims it. The pack destination is mkdtemp-made,
+      // so no user input reaches the shell.
+      execFileSync('npm', ['pack', '--pack-destination', tmp], {
+        cwd: SRC,
+        stdio: 'pipe',
+        shell: true,
+      });
       const tgz = fs.readdirSync(tmp).find((f) => f.endsWith('.tgz'));
       const names = execFileSync('tar', ['-tzf', path.join(tmp, tgz)], { encoding: 'utf8' })
         .split('\n')
