@@ -473,6 +473,7 @@ All items below must be true before tagging 1.0.0:
 - [ ] **The Unreleased `htmlLength` breaking change** shipped through a full deprecation cycle (see COMPATIBILITY.md deprecation policy), not inside a patch release.
 - [ ] **`docs/UPGRADING.md` carries a 0.3 → 1.0 migration section;** every README doc link resolves (the docs-drift canary enforces this on every `npm test`).
 - [ ] **COMPATIBILITY.md's "1.0+ SemVer strictly enforced" promise is honest** — nothing shipped in 0.x that 1.0 would have to break on day one.
+- [ ] **GitHub settings flipped before publishing** — branch protection on `main` (require PR, block force-push, require status checks; constrains maintainers too), required reviewers on the `release` environment, `NPM_TOKEN`/`GHCR` registry secrets, private vulnerability reporting, and auto-delete head branches. Secrets/environments/package-visibility are maintainer-only by design; the Actions “create/approve PRs” toggle is about the `github-actions[bot]` service principal, not people. Details: “GitHub Settings — Flip On at First Publish” above.
 
 **Explicitly out of scope for 1.0:** hosted Cloud API (post-1.0, optional — the CLI stays MIT); official Windows support; new MCP tools beyond the current six; new output formats; new tiers.
 
