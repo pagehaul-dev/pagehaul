@@ -203,7 +203,7 @@ All errors use the format `[CODE] message. Suggestion: action`.
 ### WAF blocked / CAPTCHA detected
 1. Try `--tier=heavy` (full Chromium with networkidle wait).
 2. Add a proxy: `--proxy=http://proxy:8080` or `--proxy-list=proxies.txt`.
-3. Use `--google-search` to send a Google referer (bypasses referer-checking anti-bot).
+3. Use `--google-search` to send a Google referer, which some sites' referer checks accept.
 
 ### Memory issues / OOM
 1. Use `--tier=ultralight` (~92-94MB) instead of browser tiers (~587-598MB).
