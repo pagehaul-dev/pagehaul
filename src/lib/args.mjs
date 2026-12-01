@@ -203,7 +203,7 @@ function printSubcommandHelp(subcommand) {
   ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
   ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}`;
   const stealthSection = `${color.bold('Advanced:')}
-  ${color.cyan('--google-search')}     Spoof Google referer header
+  ${color.cyan('--google-search')}     Send Google referer header
   ${color.cyan('--capture-xhr')}      Capture XHR/fetch responses (SPA scraping)
   ${color.cyan('--no-rotate-ua')}      Disable per-request UA rotation
   ${color.cyan('--header="K: V"')}     Custom HTTP header (repeatable)`;
