@@ -357,7 +357,7 @@ export function printBrowserInfo(options = {}) {
       ? 'available (patchright)'
       : 'unavailable (patchright is Chromium-only)';
     console.error(`[config] Browser: ${browser.name} (${browser.path}) ${browser.icon}`);
-    console.error(`[config] Stealth: ${stealthLabel}`);
+    console.error(`[config] Fingerprint coherence: ${stealthLabel}`);
     console.error('[config] Tiers: ultralight ⚡ | light 🟢 | balanced 🟡 | heavy 🔴');
   }
 }
