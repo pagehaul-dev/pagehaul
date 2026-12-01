@@ -160,11 +160,11 @@ export CHROMIUM_PATH=/path/to/your/browser
 ```
 pagehaul auto-detects Chrome, Chromium, Firefox, and Edge. Use `--browser=firefox` for lighter RAM usage.
 
-### Firefox stealth not available
+### Firefox fingerprint coherence not available
 ```
 [config] Stealth: unavailable (patchright is Chromium-only)
 ```
-This is expected — patchright stealth only works with Chromium. Firefox uses patchright-core's built-in fingerprinting instead. For sites requiring stealth, use Chromium.
+This is expected — patchright fingerprint coherence only works with Chromium. Firefox uses patchright-core's built-in fingerprinting instead. For sites requiring fingerprint coherence, use Chromium.
 
 ## Error Codes
 

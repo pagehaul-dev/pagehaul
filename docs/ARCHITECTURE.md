@@ -13,7 +13,7 @@ scrape.mjs (CLI entry — subcommand dispatch, config, batch)
              • SSRF validateUrl / validateRedirectUrl on every link (fail-closed)
              • robots.txt + ai.txt check (default on)
              • autoEscalate → fetch.mjs (ultralight: impit; light: fetch)
-                                or browser.mjs (balanced: Chromium+stealth; heavy: Chromium full;
+                                or browser.mjs (balanced: Chromium+fingerprint coherence; heavy: Chromium full;
                                                  Firefox fallback via patchright-core)
              • WAF detection on body
              • formatOutput: extractReadable → cheerio cleanHtml (XSS) → turndown → output
@@ -109,8 +109,8 @@ src/
 ### lib/fetch.mjs (Fetch Tiers)
 - **fetchUltraLight** (Tier 0): impit (TLS-compatible HTTP, browser TLS fingerprint), ~94MB RAM
 - **fetchLight** (Tier 1): native fetch(), ~92MB RAM, for static HTML
-- **launchScrape**: Shared browser launcher — lazy browser detection via `detect.mjs`. When Chromium detected: patchright-core (built-in stealth). When Firefox detected: patchright-core firefox
-- **launchBrowser** (Tier 2–3): Unified browser entry with per-tier closures. Chromium + stealth (~587MB RAM) for balanced, Chromium full (~598MB RAM) for heavy. Firefox fallback via patchright-core (not separately measured). Blocks images/fonts/analytics in balanced tier
+- **launchScrape**: Shared browser launcher — lazy browser detection via `detect.mjs`. When Chromium detected: patchright-core (built-in fingerprint coherence). When Firefox detected: patchright-core firefox
+- **launchBrowser** (Tier 2–3): Unified browser entry with per-tier closures. Chromium + fingerprint coherence (~587MB RAM) for balanced, Chromium full (~598MB RAM) for heavy. Firefox fallback via patchright-core (not separately measured). Blocks images/fonts/analytics in balanced tier
 
 ### lib/tier-decision.mjs (Shared Tier Engine — barrel)
 
@@ -122,7 +122,7 @@ src/
 - **detectBrowsers**: Scans PATH (Linux: `which`) and `/Applications/` (macOS) for Chromium, Chrome, Firefox, Edge. Results cached after first call.
 - **selectBrowser**: Returns best browser based on `PAGEHAUL_BROWSER` env var, `--browser` flag, or auto-detection preference order (Chrome > Chromium > Edge > Firefox)
 - **formatBrowserList**: Formats detected browsers for installer display
-- **printBrowserInfo**: Shows detected browser at startup with stealth compatibility info
+- **printBrowserInfo**: Shows detected browser at startup with fingerprint-coherence compatibility info
 
 ### lib/robots.mjs (Robots.txt Compliance)
 - **fetchRobotsTxt**: Fetches and parses robots.txt (cached per domain). Default-on; use `--no-check-robots` to opt out
@@ -162,7 +162,7 @@ User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
 1. scrape.mjs loads config file (cwd → ~/.scrape/config.json), merges with CLI args
 2. If --browser flag: set PAGEHAUL_BROWSER env var, reset detection cache
 4. Browser detection: detectBrowsers() scans PATH/Applications for Chromium/Chrome/Firefox/Edge (cached)
-5. Print browser info at startup (detected browser, stealth status)
+5. Print browser info at startup (detected browser, fingerprint-coherence status)
 6. If --proxy-list: load proxy file, create round-robin rotator
 7. If --header: parse headers, merge with config headers (CLI wins)
 8. SSRF check: validateUrl() blocks private IPs and non-HTTP schemes
@@ -174,7 +174,7 @@ User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
 14. assessContentQuality() checks: content score >= 40, no login wall, no CAPTCHA, real body content
 15. If CAPTCHA detected: log and break (escalation won't help)
 16. If quality gate passes: proceed. If not: escalate to light → balanced → heavy
-17. Balanced/heavy tiers: Chromium + stealth (or Firefox via patchright-core), random UA, custom headers, proxy rotated
+17. Balanced/heavy tiers: Chromium + fingerprint coherence (or Firefox via patchright-core), random UA, custom headers, proxy rotated
 18. Pass raw HTML through Readability → clean article HTML
 19. Pass clean HTML through Turndown → Markdown
 20. Link footer: deduplicate + resolve all hrefs against base URL
@@ -188,10 +188,10 @@ User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
 | Package | Version | Purpose | License |
 |---------|---------|---------|---------|
 | impit | 0.14.9 | TLS-compatible HTTP client | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
-| patchright-core | 1.61.1 | Playwright fork with built-in Chromium stealth | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
+| patchright-core | 1.61.1 | Playwright fork with built-in Chromium fingerprint coherence | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
 | cheerio | ^1.2.0 | HTML parsing for content extraction | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
 | @mozilla/readability | ^0.6.0 | Article content extraction | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
 | turndown | ^7.2.4 | HTML-to-Markdown conversion | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
-| patchright | 1.64.1 | Browser automation with built-in stealth (Chromium + Firefox) | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
+| patchright | 1.64.1 | Browser automation with built-in fingerprint coherence (Chromium + Firefox) | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
 | happy-dom | 20.14.0 | DOM implementation (no longer used for XSS sanitization) | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
 | undici | 7.30.2 | HTTP client (DNS resolution in light tier) | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |

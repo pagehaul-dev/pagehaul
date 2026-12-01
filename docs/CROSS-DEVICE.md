@@ -13,7 +13,7 @@ PAGEHAUL_BROWSER=firefox
 pagehaul scrape https://example.com --browser=firefox --tier=balanced
 ```
 
-Chromium's balanced tier measured ~587MB RSS; Firefox not separately measured. The tradeoff: patchright stealth is Chromium-only — Firefox uses patchright's built-in fingerprinting instead.
+Chromium's balanced tier measured ~587MB RSS; Firefox not separately measured. The tradeoff: patchright fingerprint coherence is Chromium-only — Firefox uses patchright's built-in fingerprinting instead.
 
 pagehaul auto-detects installed browsers. If Chromium is too heavy, install Firefox:
 ```bash

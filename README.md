@@ -122,7 +122,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **Challenge detection** | Cookie-gate, client-challenge, and WAF challenge detection with bounded browser-tier retry. Refuses challenge pages instead of returning them as content. |
 | **XHR capture** | `--capture-xhr` — captures XHR/fetch responses during browser scraping. 50-response cap, 1MB body limit. |
 | **TLS fingerprint rotation** | 21 JA3/TLS profiles across 5 families (Chrome, Firefox, Safari, iOS, Edge), selected per-request by the strategy advisor — learned from each domain's outcomes. |
-| **UA rotation** | User-Agent rotation with fingerprint-matched browser version. Anti-detection hardening to reduce mismatch detection. |
+| **UA rotation** | User-Agent rotation with fingerprint-matched browser version. Fingerprint-coherence hardening to reduce mismatch detection. |
 | **Warm-pool health** | Browser warm-pool liveness probe — dead/zombie browsers detected and relaunched before handout. |
 | **CDP connection** | Connect to existing Chrome/Chromium via `--cdp-endpoint` for remote debugging. |
 

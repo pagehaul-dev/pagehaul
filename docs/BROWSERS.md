@@ -10,8 +10,8 @@ pagehaul auto-detects installed browsers at startup:
 
 ## Supported Browsers
 
-- 🟡 Chromium (recommended — stealth evasion support)
-- 🟡 Google Chrome (stealth evasion support)
+- 🟡 Chromium (recommended — fingerprint-coherence support)
+- 🟡 Google Chrome (fingerprint-coherence support)
 - 🟢 Firefox (lighter alternative, not separately measured)
 - 🟡 Microsoft Edge
 
