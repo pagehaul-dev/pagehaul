@@ -173,7 +173,7 @@ here, not migrations you need to make.
 > All pre-release history is preserved below under Development History.
 
 ### Added
-- **4-tier auto-escalation** — ultralight (impit TLS fingerprint HTTP) → light (native fetch) → balanced (Chromium + patchright stealth) → heavy (Chromium full). Auto mode escalates only when quality gate fails
+- **4-tier auto-escalation** — ultralight (impit TLS fingerprint HTTP) → light (native fetch) → balanced (Chromium + patchright fingerprint coherence) → heavy (Chromium full). Auto mode escalates only when quality gate fails
 - **MCP server** — Model Context Protocol over stdio with 6 tools: `scrape`, `crawl`, `extract`, `map`. Native integration for Claude, Cline, Codex, Windsurf
 - **HTTP server** — `pagehaul serve` starts localhost API on port 7717 with `/scrape`, `/crawl`, `/extract`, `/map`, `/health` endpoints
 - **Programmatic API** — `lib/index.mjs` exports `scrapeUrl()`, `crawl()` (generator), `extractStructured()` for library use
@@ -208,9 +208,9 @@ here, not migrations you need to make.
 - **Session persistence** — `--session=<name>` preserves cookies/login state across scrapes via Playwright `userDataDir`
 - **WebRTC leak prevention** — `--block-webrtc` disables WebRTC to prevent real IP leaks through STUN/TURN
 - **Canvas fingerprint noise** — `--canvas-noise` injects uniform random noise into canvas fingerprint
-- **Google referer spoofing** — `--google-search` sends Google Referer on HTTP tiers
+- **Google referer header** — `--google-search` sends Google Referer on HTTP tiers
 - **Ad/tracker blocking** — `--block-ads` blocks ~300 known ad and tracker domains
-- **Cloudflare Turnstile solver** — `--solve-cf` attempts Cloudflare interstitial and Turnstile challenges (best-effort)
+- **CAPTCHA/Turnstile detection and reporting** — detects Cloudflare Turnstile interstitials and reports them; no solver ships (`--solve-cf` is reserved and inert)
 - **Mixed-mode tier routing** — `--tier-hint=<file>` maps domains to max tiers for crawl
 - **npm provenance** — Sigstore-backed build attestation via `npm publish --provenance`
 - **Pre-commit hooks** — Git hooks (`.githooks/`) run ESLint + Prettier on staged `.mjs` files
@@ -366,7 +366,7 @@ here, not migrations you need to make.
 - CLI subcommand migration — Modal flags replaced by proper subcommands
 
 #### Added
-- Env var proxy support, client hints headers, per-domain cookie jar, request throttling, CRLF header injection prevention, openGraph/twitterCard prototype pollution guard, configurable crawl memory limit, npm provenance, security regression test suite, WAF detection, pre-commit hooks, checkpoint v2, dependency-review CI, TypeScript declarations, error code module, benchmark script, URL fuzz tests, MCP tool metadata, HTTP /map endpoint, checkpoints & resume, persistent sessions, proxy strategies, WebRTC leak prevention, canvas fingerprint noise, Google referer spoofing, ad/tracker blocking, Cloudflare Turnstile solver, mixed-mode tier routing, per-domain throttling, integration tests, programmatic API, examples directory, CodeQL SAST scanning, Release Please, browser pool integration tests, MCP happy-path tool tests
+- Env var proxy support, client hints headers, per-domain cookie jar, request throttling, CRLF header injection prevention, openGraph/twitterCard prototype pollution guard, configurable crawl memory limit, npm provenance, security regression test suite, WAF detection, pre-commit hooks, checkpoint v2, dependency-review CI, TypeScript declarations, error code module, benchmark script, URL fuzz tests, MCP tool metadata, HTTP /map endpoint, checkpoints & resume, persistent sessions, proxy strategies, WebRTC leak prevention, canvas fingerprint noise, Google referer header, ad/tracker blocking, CAPTCHA/Turnstile detection, mixed-mode tier routing, per-domain throttling, integration tests, programmatic API, examples directory, CodeQL SAST scanning, Release Please, browser pool integration tests, MCP happy-path tool tests
 
 #### Security
 - CRLF header injection prevention, openGraph/twitterCard prototype pollution, env var proxy trust model, screenshot path validation, npm provenance attestation, auth bypass fix, MCP error sanitization, URL redaction, error message hardening, WebRTC IP leak prevention, canvas fingerprint noise, ad/tracker domain blocking, browser-tier SSRF interceptor, cleanHtml script/style stripping, MCP crawl minimum delay guard, timing-safe Bearer token comparison, crawl metrics double-count fix, structured error codes, validatePath fail-closed fix, IPv6 bracket stripping, NUL byte SSRF bypass guard, per-hop SSRF validation, rate limiting on /extract, orphaned semaphore cleanup, MCP 120s timeout, error message redaction in /crawl, crawl depth cap at 10
@@ -461,7 +461,7 @@ Internal version reset from earlier numbering.
 ### [Internal 2.0.0 (original)]
 
 #### Added
-- 4th tier (ultralight) via `got-scraping`, Markdown output, JSON output, Mozilla Readability, anti-detection (puppeteer-extra), disk cache, rate limiting, retry logic, memory cap, one-line installer, full test matrix, architecture docs
+- 4th tier (ultralight) via `got-scraping`, Markdown output, JSON output, Mozilla Readability, fingerprint coherence (puppeteer-extra), disk cache, rate limiting, retry logic, memory cap, one-line installer, full test matrix, architecture docs
 
 #### Changed
 - Tier system (3→4), CLI flags, error handling, Chromium fallback

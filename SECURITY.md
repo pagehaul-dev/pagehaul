@@ -116,7 +116,7 @@ pagehaul has two distinct cookie/state stores — do not conflate them:
 #### Light-tier fetch jar (ultralight/light tiers)
 
 In-memory `_cookieJar` Map shared across ALL HTTP requests in the process.
-Enables anti-detection session persistence (e.g., Cloudflare `__cf_bm`).
+Enables session persistence (e.g., Cloudflare `__cf_bm`).
 
 | State | Behavior | Toggle |
 |-------|----------|--------|
@@ -151,7 +151,7 @@ Sessions are isolated by session ID. However, if two requests share a session ID
 - Dependencies are pinned in `package.json`
 - Run `npm audit` before each release
 - **Lifecycle script isolation**: `npm ci --ignore-scripts` prevents postinstall hooks from executing supply-chain payloads. `npm rebuild --ignore-scripts=false` is NOT used (MED-8) — pagehaul has no native addons requiring rebuild.
-- **patchright-core supply chain**: Patchright is a Playwright fork (Apache-2.0) with built-in Chromium stealth — no external monkey-patching or runtime patcher script. Exact-pinned at 1.61.1 to prevent silent behavioral changes.
+- **patchright-core supply chain**: Patchright is a Playwright fork (Apache-2.0) with built-in Chromium fingerprint coherence — no external monkey-patching or runtime patcher script. Exact-pinned at 1.61.1 to prevent silent behavioral changes.
 - Known deprecations are tracked but not critical:
   - `glob@7` — widely used, no known vulnerability
   - `rimraf` pre-v4 — only used in transitive deps
@@ -159,7 +159,7 @@ Sessions are isolated by session ID. However, if two requests share a session ID
 ### Version Pinning Strategy
 
 Dependencies use two pinning levels based on execution risk:
-- **Exact-pin** (no caret/tilde): `impit` (0.14.3) — exec'd at runtime, supply-chain compromise = full process RCE. `patchright-core` (1.61.1) — Playwright fork with built-in stealth, exact-pinned to prevent silent behavioral changes. `happy-dom` (20.14.0) — pinned for sanitizer compatibility stability (migration from jsdom). Upgraded from 20.11.1 (Sep 2026) to fix 2 RCE CVEs (VM context escape, code injection).
+- **Exact-pin** (no caret/tilde): `impit` (0.14.3) — exec'd at runtime, supply-chain compromise = full process RCE. `patchright-core` (1.61.1) — Playwright fork with built-in fingerprint coherence, exact-pinned to prevent silent behavioral changes. `happy-dom` (20.14.0) — pinned for sanitizer compatibility stability (migration from jsdom). Upgraded from 20.11.1 (Sep 2026) to fix 2 RCE CVEs (VM context escape, code injection).
 - **Caret-pin** (`^`): packages whose code is imported as a library — `cheerio`, `@mozilla/readability`, `turndown`. These run in-memory with no system exec. Caret allows patch updates within semver range.
 
 This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surface; caret-pinning what you import allows security patches without manual intervention.
@@ -214,7 +214,7 @@ Pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 ### Anti-Bot Fingerprinting (Tier 1 Only)
 - **Client hints headers**: Tier 1 (light) sends `sec-ch-ua`, `sec-ch-ua-mobile`, `sec-ch-ua-platform`, `sec-fetch-dest`, `sec-fetch-mode`, `sec-fetch-site`, and `sec-fetch-user` headers. Values are derived from the active User-Agent string to match what real Chrome sends — anti-bot systems check header consistency
 - **Per-domain cookie jar**: In-memory Map with 30-minute TTL and 5,000 domain cap. Tier 1 stores `Set-Cookie` headers from responses and replays them on subsequent requests to the same domain. Enables session persistence for sites that set cookies on first visit (e.g., Cloudflare `__cf_bm`). No cross-domain cookie leakage — keys are hostname-scoped
-- **Cookie jar cross-session leakage**: In CLI mode, cookies from a crawl to `example.com` are reused on the next scrape of the same domain. In server mode, concurrent users share one cookie jar — User A's cookies may be sent with User B's requests to the same domain. Cookies are domain-scoped only (no Path/Secure/HttpOnly/SameSite semantics). This is acceptable for anti-detection scraping (cookies mimic a real browser session), but operators in multi-user server mode should be aware
+- **Cookie jar cross-session leakage**: In CLI mode, cookies from a crawl to `example.com` are reused on the next scrape of the same domain. In server mode, concurrent users share one cookie jar — User A's cookies may be sent with User B's requests to the same domain. Cookies are domain-scoped only (no Path/Secure/HttpOnly/SameSite semantics). This is acceptable for browser-session consistency (cookies mimic a real browser session), but operators in multi-user server mode should be aware
 - **Request throttling**: 200–800ms randomized delay between Tier 1 requests to the same domain. First request per domain is instantaneous (no prior timestamp). Prevents aggressive crawling patterns that trigger rate-limiting or IP bans
 
 ### Environment Variable Trust Model
