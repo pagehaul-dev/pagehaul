@@ -38,6 +38,7 @@ pagehaul bounds crawl resource use so one run cannot exhaust the 2.7GB budget:
 - **URL redaction**: All URLs in logs and error messages MUST use `redactUrl` from `src/lib/ssrf.mjs`. Never log raw URLs — they may contain API keys, tokens, or PII in query strings or userinfo.
 - **SPDX headers**: Every new source file MUST include `// SPDX-License-Identifier: MIT` as its first line. All existing source files already have this header.
 - **Publish guard**: Before any `git add.` or `git commit`, run `node scripts/detect-private.mjs --staged` to verify no private content is staged. The pre-commit hook runs this automatically, but verify manually before force-adding (`git add -f`) anything.
+- **No fabricated identity**: fingerprint coherence (consistent TLS/header ordering) is allowed; impersonating a specific real person/entity, forging credentials, or synthesizing identity for fraud is not. Detection and reporting of WAF/CAPTCHA is allowed; circumvention is not.
 
 
 ## Contributing
