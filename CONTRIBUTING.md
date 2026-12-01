@@ -297,7 +297,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | `src/lib/crawl.mjs`        | BFS crawl engine: async generator, checkpoint (~786 lines)          |
 | `src/lib/extract.mjs`      | Structured CSS extraction (~561 lines)                              |
 | `src/lib/mcp.mjs`          | MCP server: JSON-RPC 2.0 over stdio, 6 tools (~825 lines)          |
-| `src/lib/errors.mjs`       | `PagehaulError` class with 77 structured error codes    |
+| `src/lib/errors.mjs`       | `PagehaulError` class with 62 structured error codes    |
 | `src/lib/quality.mjs`      | Content quality scoring and login wall detection (~214 lines)       |
 | `src/lib/cache.mjs`        | Disk cache with LRU eviction (~146 lines)                           |
 | `src/lib/retry.mjs`        | Error classification and retry logic (~266 lines)                   |
