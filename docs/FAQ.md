@@ -66,7 +66,7 @@ Each URL is rate-limited (1.5s between requests) to avoid being blocked.
 ### Will this drain my battery?
 - `ultralight` tier: minimal battery impact (~94MB RAM, <1s per page)
 - `light` tier: negligible impact (~92MB RAM, <1s per page)
-- `balanced`/`heavy` tiers: ~587MB (balanced) / ~598MB (heavy) peak tree RSS with Chromium (measured 2026-11-24); latency figures exclude network RTT — ~2s end-to-end on the localhost mock server. Firefox not separately measured.
+- `balanced`/`heavy` tiers: ~587MB (balanced) / ~598MB (heavy) peak tree RSS with Chromium (measured 2026-11-23); latency figures exclude network RTT — ~2s end-to-end on the localhost mock server. Firefox not separately measured.
 For extended use, stick to `ultralight`. It handles most pages.
 
 ### What about RAM on my 2.7GB device?

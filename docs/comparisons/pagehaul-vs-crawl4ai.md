@@ -1,6 +1,6 @@
 # pagehaul vs Crawl4AI
 
-Honest head-to-head. Numbers are from the [README benchmark](../README.md#how-pagehaul-compares) (9-page local fixture corpus, 5 runs/page, median, measured 2026-11-24 on WSL2 3-core / 6-thread / 3GB). Reproduced with `bash benchmark/run-audit.sh`.
+Honest head-to-head. Numbers are from the [README benchmark](../README.md#how-pagehaul-compares) (9-page local fixture corpus, 5 runs/page, median, measured 2026-11-23 on WSL2 3-core / 6-thread / 3GB). Reproduced with `bash benchmark/run-audit.sh`.
 
 ## The short version
 

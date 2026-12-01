@@ -3,7 +3,7 @@
 // Shared streaming body read with size limits and binary content detection.
 // Extracted from fetch.mjs per Ponytail decomposition (Task 9).
 
-import { PagehaulError, FETCH_FAILED, UNSUPPORTED_CONTENT_TYPE } from './errors.mjs';
+import { PagehaulError, MAX_BODY_EXCEEDED, UNSUPPORTED_CONTENT_TYPE } from './errors.mjs';
 import { MAX_BODY_SIZE, MAX_HTTP_BODY_SIZE } from './constants.mjs';
 
 // ponytail: shared binary MIME detection — prevents raw binary dump to stdout/terminal
@@ -30,7 +30,8 @@ export function assertNotBinary(response) {
  */
 export async function _readBodyWithLimit(response, limit = MAX_BODY_SIZE) {
   const cl = parseInt(response.headers.get('content-length') || '0', 10);
-  if (cl > limit) throw new PagehaulError(FETCH_FAILED, `Response body exceeds ${limit} limit`);
+  if (cl > limit)
+    throw new PagehaulError(MAX_BODY_EXCEEDED, `Response body exceeds ${limit} limit`);
   assertNotBinary(response);
   const reader = response.body?.getReader?.();
   if (reader) {
@@ -42,7 +43,7 @@ export async function _readBodyWithLimit(response, limit = MAX_BODY_SIZE) {
       if (done) break;
       totalBytes += value.length;
       if (totalBytes > limit)
-        throw new PagehaulError(FETCH_FAILED, `Response body exceeds ${limit} limit`);
+        throw new PagehaulError(MAX_BODY_EXCEEDED, `Response body exceeds ${limit} limit`);
       chunks.push(value);
     }
     // Single concat + decode — avoids incremental decoder overhead and chunk array join
@@ -50,7 +51,7 @@ export async function _readBodyWithLimit(response, limit = MAX_BODY_SIZE) {
   }
   const text = await response.text();
   if (text.length > limit)
-    throw new PagehaulError(FETCH_FAILED, `Response body exceeds ${limit} limit`);
+    throw new PagehaulError(MAX_BODY_EXCEEDED, `Response body exceeds ${limit} limit`);
   return text;
 }
 

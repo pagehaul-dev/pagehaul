@@ -216,7 +216,7 @@ marketing page repeats. Every number in this README is pinned the same way: a te
 Same machine, same 9-page local fixture corpus (static, article, SPA, docs, JS-challenge, WAF block,
 heavy SPA, redirect chain, 2MB page), 5 runs per page, median reported. `tree_peak_kb` is the peak RSS
 of the full process tree including browser subprocesses — the fairest memory comparison across
-Node/Python/Rust runtimes. Measured 2026-11-24 on WSL2 (3-core/6-thread, 3 GB available).
+Node/Python/Rust runtimes. Measured 2026-11-23 on WSL2 (3-core/6-thread, 3 GB available).
 
 | Tool | Mode | Median wall time | Peak RSS (tree) | JS rendering | MCP |
 |------|------|-----------------|-----------------|--------------|-----|
@@ -283,14 +283,14 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 `auto` mode starts at light (native fetch, DNS-pinned) and escalates only when the quality gate fails. Most pages resolve at the HTTP tier — no browser needed. `ultralight` (impit TLS impersonation) is opt-in via `--tier=ultralight` or learned per-domain, for anti-WAF targets.
 
-> *Measured end-to-end (Node.js startup + fetch + formatting) against the local mock server — excludes network RTT; live latency varies by target, geography, and connection. RAM = peak tree RSS incl. Chromium subprocesses for browser tiers. Measured 2026-11-27, WSL2, Node v25.0.0: ultralight ~95MB/~0.9s, light ~101MB/~0.7s, balanced ~523MB/~1.9s, heavy ~526MB/~2.2s. (Prior validated run 2026-11-23: ultralight 95MB/593ms, light 96MB/538ms, balanced 587MB/1,471ms, heavy 598MB/1,925ms — same tier order, different fixture corpus.)
+> *Measured end-to-end (Node.js startup + fetch + formatting) against the local mock server — excludes network RTT; live latency varies by target, geography, and connection. RAM = peak tree RSS incl. Chromium subprocesses for browser tiers. Measured 2026-11-23, WSL2, Node v25.0.0: ultralight ~94MB/556ms, light ~92MB/518ms, balanced ~586MB/1,728ms, heavy ~598MB/2,173ms.
 
 | Tier         | RAM        | Latency  | Best For                            |
 | ------------ | ---------- | -------- | ----------------------------------- |
-| `ultralight` | ~95MB      | ~0.9s*   | Anti-WAF / TLS-fingerprint targets (impit; no DNS pin, no AbortSignal — opt-in) |
-| `light`      | ~101MB     | ~0.7s*   | Most pages — static + many JS-heavy (undici; DNS-pinned, abortable) |
-| `balanced`   | ~523MB     | ~1.9s*   | JS-rendered pages, Cloudflare sites |
-| `heavy`      | ~526MB     | ~2.2s*   | Complex SPAs, auth pages            |
+| `ultralight` | ~94MB      | ~0.6s*   | Anti-WAF / TLS-fingerprint targets (impit; no DNS pin, no AbortSignal — opt-in) |
+| `light`      | ~92MB      | ~0.5s*   | Most pages — static + many JS-heavy (undici; DNS-pinned, abortable) |
+| `balanced`   | ~586MB     | ~1.7s*   | JS-rendered pages, Cloudflare sites |
+| `heavy`      | ~598MB     | ~2.2s*   | Complex SPAs, auth pages            |
 
 ---
 
@@ -344,7 +344,7 @@ curl "http://localhost:7717/scrape?url=https://example.com"
 
 ## ⚡ Performance
 
-Measured on WSL2 (3-core/6-thread, 3 GB available), median of 3 runs with mock server. Idle RAM sampled 2026-11-24 on the same host using three methods: cold import, post-scrape Node-only, and server warm with parked Chromium.
+Measured on WSL2 (3-core/6-thread, 3 GB available), median of 5 runs with mock server. Idle RAM sampled 2026-11-24 on the same host using three methods: cold import, post-scrape Node-only, and server warm with parked Chromium.
 
 | Metric                   | Value                                                                   |
 | ------------------------ | ----------------------------------------------------------------------- |
@@ -477,7 +477,7 @@ pagehaul runs on Android via Termux. It detects Termux and adds `--no-sandbox` t
 **How does this compare to Firecrawl or Crawl4AI?**
 Both are scraping tools; pagehaul makes a different trade. It runs where you already run things — one
 `npm install`, no account, no API key, no per-request bill — and it escalates to a headless browser only
-when a page actually needs one, so the cheap path stays cheap. In a 2026-11-27 benchmark against
+when a page actually needs one, so the cheap path stays cheap. In a 2026-11-23 benchmark against
 Firecrawl Local, Crawl4AI, Crawlee, and Scrapy: Firecrawl is faster on static pages (107ms vs 593ms at
 the ultralight HTTP tier) but returns an empty shell on JavaScript-heavy pages where pagehaul escalates
 and renders (45,630 bytes vs 31 bytes on the same page). Crawl4AI renders everything but uses 1.1GB

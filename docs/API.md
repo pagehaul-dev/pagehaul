@@ -34,7 +34,7 @@ import {
 ## scrapeUrl
 
 ```js
-const result = await scrapeUrl(url, tier, format, { selector?, proxy?, captureXhr?, timeout?, _jar?, skipThrottle?, tenantId?, signal?, checkRobots? })
+const result = await scrapeUrl(url, tier, format, { selector?, proxy?, captureXhr?, timeout?, _jar?, skipThrottle?, tenantId?, signal?, checkRobots?, impersonate?, customHeaders?, googleSearch? })
 ```
 
 Scrape a single URL through the tier engine. Returns an object with formatted content and metadata.
@@ -286,7 +286,7 @@ Array of page results:
 ]
 ```
 
-Note: Crawl enforces a 100-second wall-time deadline. Pages exceeding this limit are skipped with a `$error` field in the NDJSON stream.
+Note: The HTTP `/crawl` route enforces a 100-second wall-time deadline on the NDJSON stream. When tripped, it writes a single `{"$error":"[SCRAPE_TIMEOUT] Crawl timeout — partial results returned"}` line and stops — partial results already emitted are preserved. This deadline is HTTP-handler-only; the CLI and MCP `crawl` paths have no such deadline.
 
 ### `extract` output
 
