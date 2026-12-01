@@ -24,7 +24,7 @@ pagehaul runs on $5 VPS instances, laptops, and Android/Termux with a 2.7 GB RAM
 
 **Positive:** Predictable memory footprint on the smallest target host; OOM scenarios degrade gracefully rather than crashing; no leaked connection pools (ProxyAgent LRU capped at 5 per proxy URL with `.close()` on eviction).
 
-**Trade-off:** Under memory pressure, browser-tier quality (JS rendering, stealth) is sacrificed for an HTTP-tier result — the caller gets a degraded-but-valid result, not an error.
+**Trade-off:** Under memory pressure, browser-tier quality (JS rendering, fingerprint coherence) is sacrificed for an HTTP-tier result — the caller gets a degraded-but-valid result, not an error.
 
 **Related gotchas:**
 - Warm-pool cleanup on CLI exit: `closeWarmPool()` must be called after single-scrape stdout write (the 30 s TTL eviction only fires on the next `_getWarmBrowser` call, which never happens for a single scrape).

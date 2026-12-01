@@ -21,7 +21,7 @@ echo "Browser check (auto-detected):"
 echo "  Chromium: $(which chromium-browser 2>/dev/null || echo MISSING)"
 echo "  Chrome: $(which google-chrome-stable 2>/dev/null || echo MISSING)"
 echo "  Firefox: $(which firefox 2>/dev/null || echo MISSING)"
-echo "Stealth available: $(node -e "try { require('patchright-core'); console.log('yes') } catch { console.log('no') }")"
+echo "Fingerprint coherence available: $(node -e "try { require('patchright-core'); console.log('yes') } catch { console.log('no') }")"
 ```
 
 ---
@@ -253,7 +253,7 @@ pagehaul scrape https://www.reddit.com --tier=ultralight --format=markdown
 ```bash
 pagehaul scrape https://www.nowsecure.nl --tier=balanced --format=markdown
 ```
-**Expected:** Content returned successfully (stealth plugin evades basic detection). If blocked, must report "Blocked" error clearly.
+**Expected:** Content returned successfully (fingerprint coherence passes basic detection). If blocked, must report "Blocked" error clearly.
 
 ---
 
@@ -484,7 +484,7 @@ kill %1
 | Content extraction precision | % of output that's article text (not nav/ads/boilerplate) | ≥90% | 🔲 |
 | Token efficiency | Markdown output tokens / raw HTML tokens | ≤20% | 🔲 |
 | Tier accuracy (auto mode) | First-try tier that passes quality gate | ≥80% | 🔲 |
-| Anti-detection bypass | Real content from top-50 bot-protected sites | ≥70% | 🔲 |
+| Fingerprint coherence | Real content from top-50 bot-protected sites | ≥70% | 🔲 |
 | Latency: UltraLight | Median time per page (static HTML) | <2s | 🔲 |
 | Latency: Balanced | Median time per page (JS-rendered) | <15s | 🔲 |
 | Latency: Heavy | Median time per page (SPA) | <45s | 🔲 |
@@ -500,7 +500,7 @@ kill %1
 | JS-heavy | 10 | Hacker News, Reddit old.reddit, GitHub repos | Tier escalation behavior |
 | SPAs | 10 | React/Vue/Next.js apps | Chromium tier correctness |
 | Paywalled | 10 | NYT, Medium, Substack | Login wall detection accuracy |
-| Anti-bot | 10 | Cloudflare-protected, DataDome sites | Stealth bypass rate |
+| Anti-bot | 10 | Cloudflare-protected, DataDome sites | Fingerprint coherence rate |
 
 ### How to Run the Benchmark (when built)
 

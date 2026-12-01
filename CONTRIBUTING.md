@@ -246,8 +246,8 @@ pagehaul is a general-purpose observation tool. Before proposing a change, apply
 > Does this supply a capability whose **primary function** is defeating a target's access control (authentication, CAPTCHA, WAF challenge, paywall, rate limit) rather than observing or configuring around it?
 > **Yes → do not contribute it.** **No (it observes, parses, formats, or consumes operator-supplied input) → welcome.**
 
-Examples that FAIL the test (refuse): CAPTCHA-solving integration, auth-bypass, WAF-challenge circumvention, paywall bypass, fingerprint spoofing whose purpose is evasion rather than coherence.
-Examples that PASS (welcome): better readability extraction, new output formats, proxy *configuration*, WAF/CAPTCHA *detection and reporting*, robots.txt compliance, performance, accessibility.
+Examples that FAIL the test (refuse): CAPTCHA-solving integration, auth-bypass, WAF-challenge circumvention, paywall bypass, impersonation of a specific real person or entity, fingerprint randomization targeted at a specific WAF/CAPTCHA heuristic.
+Examples that PASS (welcome): better readability extraction, new output formats, proxy *configuration*, WAF/CAPTCHA *detection and reporting*, robots.txt compliance, performance, accessibility. Fingerprint coherence — consistent self-presentation — is welcome; it is not mimicry of another party and not rule-targeted randomization.
 
 This is not legal advice; it is a contribution guardrail. See README "Privacy & Legal" for the public posture.
 

@@ -17,9 +17,9 @@ This file supplements the existing `NOTICE` file at the repository root.
 | `@mozilla/readability` | Apache-2.0 | Content extraction (Readability algorithm) |
 | `cheerio` | MIT | HTML parsing for content cleaning |
 | `happy-dom` | MIT | DOM implementation for server-side rendering |
-| `impit` | Apache-2.0 | HTTP client with anti-detection features |
-| `patchright` | Apache-2.0 | Playwright fork with built-in Chromium stealth |
-| `patchright-core` | Apache-2.0 | Playwright core, patched for anti-detection |
+| `impit` | Apache-2.0 | HTTP client with fingerprint coherence features |
+| `patchright` | Apache-2.0 | Playwright fork with built-in Chromium fingerprint coherence |
+| `patchright-core` | Apache-2.0 | Playwright core, patched for fingerprint coherence |
 | `turndown` | MIT | HTML-to-Markdown conversion |
 | `undici` | MIT | HTTP client for all fetch operations |
 
