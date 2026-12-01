@@ -239,6 +239,18 @@ Before submitting:
 - [ ] AGENTS.md Key Files table updated if files changed size significantly
 - [ ] COMPATIBILITY.md updated if API/CLI interface changed
 
+## ⚖️ Scope & Acceptable Use
+
+pagehaul is a general-purpose observation tool. Before proposing a change, apply this bright-line test:
+
+> Does this supply a capability whose **primary function** is defeating a target's access control (authentication, CAPTCHA, WAF challenge, paywall, rate limit) rather than observing or configuring around it?
+> **Yes → do not contribute it.** **No (it observes, parses, formats, or consumes operator-supplied input) → welcome.**
+
+Examples that FAIL the test (refuse): CAPTCHA-solving integration, auth-bypass, WAF-challenge circumvention, paywall bypass, fingerprint spoofing whose purpose is evasion rather than coherence.
+Examples that PASS (welcome): better readability extraction, new output formats, proxy *configuration*, WAF/CAPTCHA *detection and reporting*, robots.txt compliance, performance, accessibility.
+
+This is not legal advice; it is a contribution guardrail. See README "Privacy & Legal" for the public posture.
+
 ## 🐛 Reporting Issues
 
 - **Bugs**: Include device model, OS version, browser and version (`chromium-browser --version` or `firefox --version`), and the exact command + error output
