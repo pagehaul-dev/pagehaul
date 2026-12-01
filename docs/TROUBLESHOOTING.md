@@ -162,7 +162,7 @@ pagehaul auto-detects Chrome, Chromium, Firefox, and Edge. Use `--browser=firefo
 
 ### Firefox fingerprint coherence not available
 ```
-[config] Stealth: unavailable (patchright is Chromium-only)
+[config] Fingerprint coherence: unavailable (patchright is Chromium-only)
 ```
 This is expected — patchright fingerprint coherence only works with Chromium. Firefox uses patchright-core's built-in fingerprinting instead. For sites requiring fingerprint coherence, use Chromium.
 

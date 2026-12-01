@@ -4,7 +4,7 @@ pagehaul auto-detects installed browsers at startup:
 
 ```bash
 [config] Browser: Google Chrome (/usr/bin/google-chrome-stable) 🟡
-[config] Stealth: available (patchright)
+[config] Fingerprint coherence: available (patchright)
 [config] Tiers: ultralight ⚡ | light 🟢 | balanced 🟡 | heavy 🔴
 ```
 
