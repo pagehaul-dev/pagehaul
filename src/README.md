@@ -141,7 +141,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | Feature | Details |
 |---------|---------|
 | **Built-in MCP server** | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map`, `watch`, `bulk_scrape` tools. One config line for AI agents. |
-| **Structured error codes** | `SSRF_BLOCKED`, `BROWSER_POOL_EXHAUSTED`, `SESSION_IN_USE` — 79 machine-readable codes for AI agent retry logic. |
+| **Structured error codes** | `SSRF_BLOCKED`, `BROWSER_POOL_EXHAUSTED`, `SESSION_IN_USE` — 62 machine-readable codes for AI agent retry logic. |
 | **LLM token budgeting** | `SCRAPER_MAX_TOKENS` env var caps Markdown and citation output at ~4 characters per token. JSON and HTML ignore this budget. |
 | **JSON with CSV tables** | JSON output auto-converts HTML tables to CSV, includes full link graph, metadata, and formula-injection neutralization. |
 
@@ -354,7 +354,7 @@ Measured on WSL2 (3-core/6-thread, 3 GB available), median of 5 runs with mock s
 | **Idle RAM (post-scrape)** | 58.5MB (single HTTP-tier scrape, Node-only)                           |
 | **Idle RAM (server warm)** | 65.7MB (flat T+5/30/60s, Node-only)                                    |
 | **Minimum RAM**          | Under ~95MB for HTTP tiers; 2.7GB (including OS) for browser tiers      |
-| **Tests**                | ~2,477                                                                  |
+| **Tests**                | ~2,478                                                                  |
 | **Token savings**        | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) |
 | **License**              | MIT                                                                     |
 
