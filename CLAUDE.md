@@ -47,7 +47,7 @@ Public contributor workflow (fork, dev setup, PR checklist, release process) liv
 ## Commands
 
 ```bash
-cd src && npm test # ~2,416 tests across 216 test files (add PAGEHAUL_E2E=1 for +6 E2E); lint and format are separate scripts
+cd src && npm test # ~2,477 tests across 216 test files (add PAGEHAUL_E2E=1 for +6 E2E); lint and format are separate scripts
 cd src && npx eslint lib/ serve.mjs scrape.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path.gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight # Smoke test

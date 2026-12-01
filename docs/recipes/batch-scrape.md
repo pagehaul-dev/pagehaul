@@ -37,7 +37,7 @@ Processing 4 URLs with tier=auto, format=markdown, concurrency=4...
 
 Results are separated by `---` on stdout.
 
-**Note:** `--concurrency` controls parallel processing. The default is sequential (1 URL at a time). Concurrency above 4 is not recommended — each `balanced`/`heavy` tier request launches a Chromium instance (~200-350MB).
+**Note:** `--concurrency` controls parallel processing. The default is sequential (1 URL at a time). Concurrency above 4 is not recommended — each `balanced`/`heavy` tier request launches a Chromium instance (~587-598MB).
 
 ## Variations
 

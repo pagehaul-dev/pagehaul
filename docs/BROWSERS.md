@@ -12,7 +12,7 @@ pagehaul auto-detects installed browsers at startup:
 
 - 🟡 Chromium (recommended — stealth evasion support)
 - 🟡 Google Chrome (stealth evasion support)
-- 🟢 Firefox (lighter alternative, ~150-250MB)
+- 🟢 Firefox (lighter alternative, not separately measured)
 - 🟡 Microsoft Edge
 
 ## Choose a Specific Browser

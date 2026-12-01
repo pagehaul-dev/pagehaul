@@ -46,7 +46,7 @@ src/
 │   ├── scrape.mjs          Shared scrape orchestration: scrapeUrl (~156 lines)
 │   ├── ssrf.mjs            SSRF protection: validateUrl, redactUrl, DNS cache (~497 lines)
 │   ├── format.mjs          Format barrel (~30 lines): format-pipeline.mjs (~766 lines) + format-workers.mjs (~89 lines) — extractReadable, cleanHtml, htmlToMarkdown, formatOutput
-│   ├── format-pipeline.mjs Readability → turndown → output formatter, 5MB HTML size gate, CSS selector cap (~766 lines)
+│   ├── format-pipeline.mjs Readability → turndown → output formatter, 500KB HTML size gate, CSS selector cap (~766 lines)
 │   ├── format-workers.mjs  Readability worker thread, 10s hard timeout, unref()ed (~89 lines)
 │   ├── readability-worker.mjs  Worker thread: Readability extraction with 10s hard timeout (~24 lines)
 │   ├── crawl.mjs           Best-first crawl engine: async generator, priority-scored frontier (~722 lines)
@@ -60,10 +60,10 @@ src/
 │   ├── retry.mjs           Error classification: withRetry, rateLimit (~266 lines)
 │   ├── detect.mjs          Browser detection: detectBrowsers, selectBrowser (~361 lines)
 │   ├── config.mjs          Config loading: loadConfig, DEFAULTS (~106 lines)
-│   ├── errors.mjs          PagehaulError: 77 machine-readable codes
+│   ├── errors.mjs          PagehaulError: 79 machine-readable codes
 │   ├── robots.mjs          Robots.txt: fetchRobotsTxt, isAllowed (~235 lines)
 │   ├── proxy.mjs           Proxy rotation: loadProxyList, createRotator (~258 lines)
-│   ├── ua.mjs              User-Agent rotation: 33 real browser UAs (~96 lines)
+│   ├── ua.mjs              User-Agent rotation: 32 real browser UAs (~96 lines)
 │   ├── ad-blocklist.mjs    Ad/tracker blocking: matches a user-supplied hosts file, O(depth) suffix matching (~109 lines)
 │   ├── waf.mjs             WAF detection: 9 vendors (~95 lines)
 │   ├── captcha.mjs         CAPTCHA detection: reCAPTCHA, hCaptcha, Turnstile (~44 lines)
@@ -107,10 +107,10 @@ src/
 - **assessContentQuality**: Combines score + login wall + SPA detection + CAPTCHA detection → quality gate
 
 ### lib/fetch.mjs (Fetch Tiers)
-- **fetchUltraLight** (Tier 0): impit (TLS-compatible HTTP, browser TLS fingerprint), ~57-108MB RAM
-- **fetchLight** (Tier 1): native fetch(), ~57-108MB RAM, for static HTML
+- **fetchUltraLight** (Tier 0): impit (TLS-compatible HTTP, browser TLS fingerprint), ~94MB RAM
+- **fetchLight** (Tier 1): native fetch(), ~92MB RAM, for static HTML
 - **launchScrape**: Shared browser launcher — lazy browser detection via `detect.mjs`. When Chromium detected: patchright-core (built-in stealth). When Firefox detected: patchright-core firefox
-- **launchBrowser** (Tier 2–3): Unified browser entry with per-tier closures. Chromium + stealth (~200MB RAM) for balanced, Chromium full (~350MB RAM) for heavy. Firefox fallback via patchright-core (~150MB RAM). Blocks images/fonts/analytics in balanced tier
+- **launchBrowser** (Tier 2–3): Unified browser entry with per-tier closures. Chromium + stealth (~587MB RAM) for balanced, Chromium full (~598MB RAM) for heavy. Firefox fallback via patchright-core (not separately measured). Blocks images/fonts/analytics in balanced tier
 
 ### lib/tier-decision.mjs (Shared Tier Engine — barrel)
 
@@ -133,7 +133,7 @@ src/
 - **readability-worker.mjs**: Dedicated worker thread for Readability. Lazily initialized, `unref()`ed to not keep event loop alive. Auto-recreated on exit/error
 - **cleanHtml**: Cheerio defense-in-depth — strips script/style/noscript/iframe/object/embed tags, on* handlers, javascript: URIs, data: URIs
 - **htmlToMarkdown**: TurndownService singleton (module-level), strips data: URI links
-- **formatOutput**: **Async** (returns `Promise<string>`). Cheerio cleanHtml XSS sanitization, 5MB HTML size gate, CSS selector cap (200 chars), control-char stripping across all format paths
+- **formatOutput**: **Async** (returns `Promise<string>`). Cheerio cleanHtml XSS sanitization, 500KB HTML size gate, CSS selector cap (200 chars), control-char stripping across all format paths
 
 ### lib/retry.mjs (Error Handling)
 - **withRetry**: Classifies errors — SSL/DNS non-retryable, 429 exponential backoff, OOM bail, generic linear backoff
@@ -187,11 +187,11 @@ User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
 
 | Package | Version | Purpose | License |
 |---------|---------|---------|---------|
-| impit | 0.14.3 | TLS-compatible HTTP client | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
+| impit | 0.14.9 | TLS-compatible HTTP client | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
 | patchright-core | 1.61.1 | Playwright fork with built-in Chromium stealth | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
 | cheerio | ^1.2.0 | HTML parsing for content extraction | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
 | @mozilla/readability | ^0.6.0 | Article content extraction | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
 | turndown | ^7.2.4 | HTML-to-Markdown conversion | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
-| patchright | 1.61.1 | Browser automation with built-in stealth (Chromium + Firefox) | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
+| patchright | 1.64.1 | Browser automation with built-in stealth (Chromium + Firefox) | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
 | happy-dom | 20.14.0 | DOM implementation (no longer used for XSS sanitization) | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
-| undici | ^7.19.0 | HTTP client (DNS resolution in light tier) | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
+| undici | 7.30.2 | HTTP client (DNS resolution in light tier) | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |

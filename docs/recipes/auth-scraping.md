@@ -28,7 +28,7 @@ pagehaul scrape https://example.com/dashboard \
   --header="Cookie: session=abc123"
 ```
 
-`--tier=light` still uses plain HTTP, at under ~110MB — you do not need a browser to send a header.
+`--tier=light` still uses plain HTTP, at ~92MB — you do not need a browser to send a header.
 
 ## Keep the credential out of the process table
 

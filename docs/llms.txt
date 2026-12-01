@@ -1,0 +1,17 @@
+# pagehaul
+
+> Lightweight, SSRF-safe web scraper CLI with a built-in MCP server for AI agents. 8 runtime dependencies, ~92-94MB for the HTTP tiers, ~587MB peak with a browser tier (2.7GB RAM recommended). 4-tier auto-escalation: starts at plain HTTP and escalates to headless Chromium only when a page's content fails a quality gate. Outputs clean Markdown, HTML, JSON, JSONL, or citation format. MIT licensed. Runs on a $5 VPS, laptop, or Android/Termux. No cloud, no API keys.
+
+## Docs
+
+- [README](https://github.com/pagehaul-dev/pagehaul#readme): Project overview, install, quick start, features, benchmark comparison against Firecrawl/Scrapy/Crawlee/Crawl4AI, auto-tier explanation, security model, CLI reference, FAQ.
+- [QUICKSTART.md](https://github.com/pagehaul-dev/pagehaul/blob/main/QUICKSTART.md): Install pagehaul and run your first scrape in under 2 minutes.
+- [docs/MCP.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP.md): MCP server setup for Claude Code, Cursor, and custom clients. Tool schemas for all 6 tools (scrape, crawl, extract, map, watch, bulk_scrape). JSON-RPC 2.0 protocol over stdio. Prompt-injection framing.
+- [docs/MCP-AGENT.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP-AGENT.md): Agent onboarding guide — tool selection, parameter cheat sheet, error handling, token-budget guidance.
+- [docs/API.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/API.md): `scrapeUrl()` function signature, options, return shape, exit codes.
+- [docs/ERROR-CODES.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ERROR-CODES.md): All `[CODE]` values, messages, suggestions, and programmatic handling for agents.
+- [docs/comparisons/pagehaul-vs-firecrawl.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/comparisons/pagehaul-vs-firecrawl.md): Honest head-to-head vs Firecrawl (local/MIT/SSRF-default vs cloud/AGPL).
+- [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/FAQ.md): Answers to the questions new users actually ask (legality, RAM, browser choice, comparisons).
+- [SECURITY.md](https://github.com/pagehaul-dev/pagehaul/blob/main/SECURITY.md): Threat model, SSRF protection (DNS + CIDR + per-hop redirect validation, OWASP May 2025), XSS sanitization (cheerio cleanHtml), no eval, server bind 127.0.0.1.
+- [docs/pricing.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/pricing.md): Free. MIT. No paid tier. No API keys. No cloud bill.
+- [CONTRIBUTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIBUTING.md): Fork workflow, dev setup, PR checklist, release process.

@@ -26,7 +26,7 @@ mkdir -p ~/.scrape && cp scrape.config.json.example ~/.scrape/config.json
 | `headers`     | `[]`         | Default headers for all requests                                 |
 | `browser`     | `"auto"`     | Browser choice: `auto`, `chromium`, `chrome`, `firefox`, `edge`  |
 
-### Example Configuration
+## Example Configuration
 
 ```json
 {
@@ -54,7 +54,7 @@ CLI flags always take precedence:
 pagehaul scrape https://example.com --tier=light --format=json  # overrides config
 ```
 
-### Environment Variables
+## Environment Variables
 
 All environment variables recognized by pagehaul:
 
@@ -99,6 +99,6 @@ All environment variables recognized by pagehaul:
 | `PAGEHAUL_LOG_FORMAT` | `text` | HTTP server log format; `jsonl` emits OTLP-style JSON lines |
 | `PAGEHAUL_OLLAMA_MODEL` | `llama3.1:8b` | Model for the benchmark-side semantic-fidelity judge — dev/benchmark only, not used by scraping |
 
-### Config File Permissions
+## Config File Permissions
 
 Config files (`scrape.config.json`, `~/.scrape/config.json`) are created with `0o600` permissions (owner-only read/write). On shared systems, adjust umask if other users need access.
