@@ -232,7 +232,7 @@ Pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 ### Output Sanitization
 - **Control character stripping**: All output formats (HTML/JSON/Markdown) strip ANSI escape sequences (CSI, OSC, DCS, APC, PM, SS2/SS3), Unicode invisible characters (ZWJ, ZWNJ, bidi overrides, BOM), control chars (0x00-0x1F), DEL (`\x7f`), C1 controls (0x80-0x9F), CR (`\x0d`), and NEL (`\x85`) at the `formatOutput()` return point
 - **Data URI blocking**: All `data:` URIs are stripped from HTML output (defense-in-depth for SVG/script payloads that cheerio cleanHtml may miss)
-- **5MB HTML size gate**: Input HTML truncated at 5MB before processing to prevent memory amplification
+- **500KB HTML size gate**: Input HTML truncated at 500KB before processing to prevent memory amplification
 - **1MB Readability cap**: Readability input capped at 1MB to prevent DoS via adversarial HTML
 - **CLI error control char sanitization**: `formatCliError()` in `cli-utils.mjs` and `sanitizeForLog()` in `logger.mjs` both strip ANSI escape sequences (comprehensive: CSI/OSC/DCS/APC/PM/SS2/SS3), control characters (`\x00-\x1f`), DEL (`\x7f`), and C1 controls (`\x80-\x9f`) from error messages — prevents terminal injection via adversarial upstream servers
 - **JSON link array cap**: `formatJson` caps extracted links at 5,000 entries (returns early from `$('a[href]').each`) — prevents unbounded memory allocation on pages with 50K+ anchor tags

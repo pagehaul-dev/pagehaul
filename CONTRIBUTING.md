@@ -195,7 +195,7 @@ describe("autoEscalate", () => {
 | HTTP route handlers     | `src/lib/serve-handlers.mjs` → `handleScrape()`, `handleCrawl()` |
 | HTTP server helpers     | `src/lib/serve-helpers.mjs` → auth, rate limiting, CORS        |
 | Shared scrape logic     | `src/lib/scrape.mjs` → `scrapeUrl()`                          |
-| Error codes             | `src/lib/errors.mjs` → `PagehaulError` + 77 error codes       |
+| Error codes             | `src/lib/errors.mjs` → `PagehaulError` + 79 error codes       |
 | Config loading          | `src/lib/config.mjs` → `loadConfig()`                         |
 | Environment diagnostics | `src/lib/doctor.mjs` → `runDoctor()`                          |
 | Shell completions       | `src/lib/completions.mjs` → `generateCompletions()`           |
