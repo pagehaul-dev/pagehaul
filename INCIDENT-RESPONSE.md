@@ -144,7 +144,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 **Eradicate**
 - `npm update <pkg>` in `src/`, review the diff, run `npm audit` again.
 - For happy-dom/undici: verify the upgrade doesn't break the cheerio-cleanHtml sanitizer contract (DOMPurify removed; cheerio is the load-bearing XSS layer under happy-dom).
-- Re-run full test suite (~2,472 tests, 80%+ coverage gate).
+- Re-run full test suite (~2,478 tests, 80%+ coverage gate).
 
 **Recover**
 - Publish patch release; update lockfile; commit lockfile diff.

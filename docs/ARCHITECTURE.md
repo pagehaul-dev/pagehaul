@@ -60,7 +60,7 @@ src/
 │   ├── retry.mjs           Error classification: withRetry, rateLimit (~266 lines)
 │   ├── detect.mjs          Browser detection: detectBrowsers, selectBrowser (~361 lines)
 │   ├── config.mjs          Config loading: loadConfig, DEFAULTS (~106 lines)
-│   ├── errors.mjs          PagehaulError: 79 machine-readable codes
+│   ├── errors.mjs          PagehaulError: 62 machine-readable codes
 │   ├── robots.mjs          Robots.txt: fetchRobotsTxt, isAllowed (~235 lines)
 │   ├── proxy.mjs           Proxy rotation: loadProxyList, createRotator (~258 lines)
 │   ├── ua.mjs              User-Agent rotation: 32 real browser UAs (~96 lines)
@@ -83,7 +83,7 @@ src/
 │   ├── version.mjs         VERSION constant (~2 lines)
 │   ├── index.mjs           Public API re-exports (~45 lines)
 │   └── index.d.ts          TypeScript type declarations (~392 lines)
-├── tests/                  ~2,490 tests across unit, regression, adversarial, integration, security, compat, edge-cases, performance, reliability, E2E (+6 E2E with PAGEHAUL_E2E=1)
+├── tests/                  ~2,478 tests across unit, regression, adversarial, integration, security, compat, edge-cases, performance, reliability, E2E (+6 E2E with PAGEHAUL_E2E=1)
 └── package.json
 ```
 
