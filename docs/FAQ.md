@@ -9,7 +9,7 @@ A 4-tier web scraper CLI with built-in MCP server for AI agents. It runs anywher
 `curl` and `wget` don't render JavaScript. Over 60% of modern websites require JS execution to display content. Our scraper automatically escalates from HTTP to full browser rendering as needed.
 
 ### Why not crawl4ai?
-crawl4ai is great but heavier — 34+ runtime dependencies vs pagehaul's 8, requires Python and pip, and needs more RAM. pagehaul installs in seconds, uses ~55MB idle RAM (measured 2026-11-27), and runs on a phone with 2.7GB RAM. No API keys, no cloud services, no accounts. See the README performance section for benchmarks.
+crawl4ai is great but heavier — 34+ runtime dependencies vs pagehaul's 8, requires Python and pip, and needs more RAM. pagehaul installs in seconds, uses ~57MB idle RAM (cold import, measured 2026-11-24), and runs on a phone with 2.7GB RAM. No API keys, no cloud services, no accounts. See the README performance section for benchmarks.
 
 ### Do I need an API key?
 No. The CLI is free and open source — no API keys, no subscriptions, no accounts. It runs entirely on your device. A hosted cloud API is planned as an optional paid service.
@@ -20,7 +20,7 @@ Web scraping legality depends on the target website's terms of service and your 
 ## Installation
 
 ### Do I need Chromium?
-Not necessarily. pagehaul auto-detects any installed browser — Chromium, Chrome, Firefox, or Edge. If you have a browser installed, pagehaul finds it on the first browser-tier scrape. Chromium is only needed for the "balanced" and "heavy" tiers (JS rendering). Firefox is a lighter alternative (~150-250MB vs Chromium's ~200-350MB). The "ultralight" and "light" tiers don't need any browser at all.
+Not necessarily. pagehaul auto-detects any installed browser — Chromium, Chrome, Firefox, or Edge. If you have a browser installed, pagehaul finds it on the first browser-tier scrape. Chromium is only needed for the "balanced" and "heavy" tiers (JS rendering). Firefox is a lighter alternative (Chromium's balanced tier measured ~587MB; Firefox not separately measured). The "ultralight" and "light" tiers don't need any browser at all.
 
 ### Can I choose which browser to use?
 Yes. Use `--browser=auto|chromium|chrome|firefox|edge` or export `PAGEHAUL_BROWSER=firefox` in your environment. Default is `auto` — pagehaul picks the best available browser.
@@ -64,16 +64,16 @@ Each URL is rate-limited (1.5s between requests) to avoid being blocked.
 ## Performance
 
 ### Will this drain my battery?
-- `ultralight` tier: minimal battery impact (~30MB RAM, <3s per page)
-- `light` tier: negligible impact (~0MB RAM, <2s per page)
-- `balanced`/`heavy` tiers: ~520MB peak tree RSS with Chromium (measured 2026-11-27); latency figures exclude network RTT — ~2s end-to-end on the localhost mock server. Firefox (~150-250MB) is lighter than Chromium (~200-350MB).
+- `ultralight` tier: minimal battery impact (~94MB RAM, <1s per page)
+- `light` tier: negligible impact (~92MB RAM, <1s per page)
+- `balanced`/`heavy` tiers: ~587MB (balanced) / ~598MB (heavy) peak tree RSS with Chromium (measured 2026-11-24); latency figures exclude network RTT — ~2s end-to-end on the localhost mock server. Firefox not separately measured.
 For extended use, stick to `ultralight`. It handles most pages.
 
 ### What about RAM on my 2.7GB device?
-- `ultralight` and `light`: safe — ~70-120MB RAM
-- `balanced` with Firefox: better option (~150MB). Preferred on low-end devices.
-- `balanced` with Chromium: somewhat risky (~200MB). Works if other apps aren't running.
-- `heavy` with Chromium: risky (~350MB). Only use for pages that absolutely need it.
+- `ultralight` and `light`: safe — ~92-94MB RAM
+- `balanced` with Firefox: not separately measured — Chromium's balanced tier is ~587MB.
+- `balanced` with Chromium: risky (~587MB). Works if other apps aren't running.
+- `heavy` with Chromium: risky (~598MB). Only use for pages that absolutely need it.
 No heap cap is applied by default. On low-RAM devices prefer `--tier=ultralight`. Chromium itself runs with a 256MB V8 heap flag. Optionally export `NODE_OPTIONS=--max-old-space-size=512` in your shell — nothing reads it for you. Use `--browser=firefox` on low-end devices.
 
 ### Can I run this on a tablet?
@@ -140,7 +140,7 @@ It's uncommon — not used by Scrapy (6800), Chrome DevTools (9222), or common d
 ## Comparison
 
 ### How does this compare to crawl4ai?
-crawl4ai is a Python library with heavier dependencies (34 runtime deps). pagehaul is a single CLI with 8 runtime dependencies, runs on a phone with 2.7GB RAM, and has ~70-120MB idle footprint. crawl4ai requires Python and pip; pagehaul runs in any terminal with Node.js. Note: pagehaul is v0.2.0. See the roadmap.
+crawl4ai is a Python library with heavier dependencies (34 runtime deps). pagehaul is a single CLI with 8 runtime dependencies, runs on a phone with 2.7GB RAM, and has ~92-94MB HTTP-tier footprint (57-66MB idle). crawl4ai requires Python and pip; pagehaul runs in any terminal with Node.js. Note: pagehaul is v0.2.0. See the roadmap.
 
 
 ### How does this compare to ScrapingBee?

@@ -23,7 +23,7 @@ npm install -g pagehaul
 pagehaul scrape https://example.com
 ```
 
-HTTP tiers use ~70-120MB RAM and require no browser. Browser tiers auto-detect Chromium or Firefox and add ~150-450MB per instance. Zero cloud dependency. See [CROSS-DEVICE.md](CROSS-DEVICE.md) for device-specific notes.
+HTTP tiers use ~92-94MB RAM and require no browser. Browser tiers auto-detect Chromium or Firefox and add ~587-598MB per instance. Zero cloud dependency. See [CROSS-DEVICE.md](CROSS-DEVICE.md) for device-specific notes.
 
 ## Docker
 

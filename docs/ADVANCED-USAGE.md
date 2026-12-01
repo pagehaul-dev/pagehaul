@@ -121,7 +121,7 @@ The cache is in-memory (per-process Map, 5-minute TTL) — there is no disk cach
 
 ## Custom User Agents
 
-UA rotation is built-in — 33 real browser UAs are randomly selected per request. To disable rotation:
+UA rotation is built-in — 32 real browser UAs are randomly selected per request. To disable rotation:
 ```bash
 pagehaul scrape https://example.com --no-rotate-ua
 ```

@@ -1,19 +1,19 @@
 <!-- GENERATED from README.md — do not edit. Edit the root file, then run: node scripts/sync-shipped-docs.mjs -->
-# pagehaul
+# pagehaul: self-hosted web scraper with an MCP server
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — adaptive web scraping for LLM agents" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
+  <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
 </p>
 
-**One command. Clean Markdown. No API key.**
+**Point it at a URL. Get clean Markdown your agent can actually use. No cloud, no API key, runs on a $5 VPS.**
 
-Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
+Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul is a lightweight web scraping CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
 
-**Zero cloud. Zero API keys. SSRF-safe by design by default.** The self-hosted web scraper that runs on the machine you already own. Docker optional (see `Dockerfile.lite`/`Dockerfile.full`).
+**Zero cloud. Zero API keys. SSRF-safe by default.** The self-hosted web scraper that runs on the machine you already own. Docker optional (see `Dockerfile.lite`/`Dockerfile.full`).
 
-**Security engineering, not security theater.** Every MCP tool result is nonce-framed as untrusted external data (prompt-injection defense), every URL in logs is redacted via mutation-proven pins, and the SSRF interceptor is the default — not a flag you have to remember. See [SECURITY.md](SECURITY.md) for the full threat model.
+**Security engineering, not security theater.** Every MCP tool result is nonce-framed as untrusted external data (prompt-injection defense), every URL in logs is redacted before it is written, and the SSRF interceptor is the default — not a flag you have to remember. See [SECURITY.md](SECURITY.md) for the full threat model.
 
-**[Install](#install)** · **[See how it compares →](#how-pagehaul-compares)**
+**[Install](#-install)** · **[See how it compares →](#how-pagehaul-compares)**
 
 **4-tier auto-escalation · Built-in SSRF protection · Built-in MCP server**
 
@@ -28,13 +28,13 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul 
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
 </p>
 
-**[Install](#install)** · **[Quick Start](#quick-start)** · **[Features](#features)** · **[Why pagehaul?](#why-pagehaul)** · **[Comparison](#how-pagehaul-compares)** · **[How Auto-Tier Works](#how-auto-tier-works)** · **[For AI Agents](#web-scraper-for-ai-agents)** · **[Security](#security--ssrf-protection)** · **[FAQ](#faq)** · **[Sponsors](#sponsors)**
+**[Install](#-install)** · **[Quick Start](#quick-start)** · **[Features](#-features)** · **[Why pagehaul?](#why-pagehaul)** · **[Comparison](#how-pagehaul-compares)** · **[How Auto-Tier Works](#-how-auto-tier-works)** · **[For AI Agents](#-web-scraper-for-ai-agents)** · **[Security](#-security--ssrf-protection)** · **[FAQ](#-faq)** · **[Sponsors](#-sponsors)**
 
-> **Special Sponsor:** [<img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Zquare Design">](https://instagram.com/zquare.design) — [cover images & branding](#sponsors)
+> **Special Sponsor:** [<img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Zquare Design">](https://instagram.com/zquare.design) — [cover images & branding](#-sponsors)
 
 ---
 
-## Install
+## 📦 Install
 
 **[Node.js](https://nodejs.org) ≥ 22.12.0 required**
 
@@ -69,6 +69,16 @@ cd pagehaul/src && npm install && npm link
 
 ## Quick Start
 
+**MCP server** — add to your Claude Code or Cursor config:
+
+```json
+{
+  "mcpServers": {
+    "pagehaul": { "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+  }
+}
+```
+
 ```bash
 # scrape any page — auto-detects the lightest tier that works
 pagehaul scrape https://example.com
@@ -94,8 +104,8 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **Structured extraction** | Multi-field CSS selectors via `--extract`. field=selector\|attr format. |
 | **Multiple output formats** | Markdown (default), HTML, JSON, citation format (`text⟨n⟩` with deduplicated references). |
 | **Proxy rotation** | 4 strategies: adaptive (EMA latency tracking), round-robin, weighted, random. HTTP/HTTPS on every tier; SOCKS5 on `ultralight` and the browser tiers. |
-| **Session persistence** | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction, error-score retirement. |
-| **Cross-platform** | Linux, macOS, Android/Termux. ~110MB process RAM for HTTP tiers; 2.7GB device total recommended for browser tiers (Chromium). |
+| **Session persistence** | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction. |
+| **Cross-platform** | Linux, macOS, Android/Termux. ~95MB process RAM for HTTP tiers; 2.7GB device total recommended for browser tiers (Chromium). |
 | **Shell completions** | Bash, Zsh, Fish tab completion via `pagehaul completion`. |
 | **Watch mode** | Single-shot content change detection with hash-based diff. CLI loop, HTTP `/watch`, MCP `watch` tool. |
 | **Streaming JSONL** | Crawl outputs newline-delimited JSON for streaming consumers — no wait for full completion. |
@@ -131,7 +141,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | Feature | Details |
 |---------|---------|
 | **Built-in MCP server** | JSON-RPC 2.0 over stdio. `scrape`, `crawl`, `extract`, `map`, `watch`, `bulk_scrape` tools. One config line for AI agents. |
-| **Structured error codes** | `SSRF_BLOCKED`, `BROWSER_POOL_EXHAUSTED`, `SESSION_IN_USE` — 77 machine-readable codes for AI agent retry logic. |
+| **Structured error codes** | `SSRF_BLOCKED`, `BROWSER_POOL_EXHAUSTED`, `SESSION_IN_USE` — 79 machine-readable codes for AI agent retry logic. |
 | **LLM token budgeting** | `SCRAPER_MAX_TOKENS` env var caps Markdown and citation output at ~4 characters per token. JSON and HTML ignore this budget. |
 | **JSON with CSV tables** | JSON output auto-converts HTML tables to CSV, includes full link graph, metadata, and formula-injection neutralization. |
 
@@ -166,21 +176,21 @@ Scraping shouldn't require a cloud account, an API key, or a dependency tree you
 **Why teams choose pagehaul:**
 
 - **Most pages never need a browser.** 4-tier auto-escalation starts at plain HTTP (~95MB measured post-scrape) and escalates only when quality gates fail — headless browser automation without the configuration. Saves RAM, speeds up bulk scraping.
-- **Runs anywhere.** $5 VPS, laptop, Android/Termux. The HTTP tiers need under ~110MB; browser tiers peak at ~520MB tree RSS; 2.7GB is the recommended system minimum.
+- **Runs anywhere.** $5 VPS, laptop, Android/Termux. The HTTP tiers need under ~95MB; browser tiers peak at ~590MB tree RSS; 2.7GB is the recommended system minimum.
 - **MCP built in.** One config line — no extra server. An MCP server for Claude Code and Cursor that feeds clean web content to any AI agent.
 - **Security first.** SSRF-safe URL fetching for untrusted input — per-hop redirect validation, private IP blocking, built for AI agents from day one.
 - **Clean output by default.** Markdown, HTML, JSON, or citation format. Readability extraction — token-efficient output your LLM can actually use.
 
 Built as a self-hosted web scraper for AI agents, privacy-sensitive scraping, and resource-constrained environments. Scraping runs locally; outbound requests go only to your targets (and any proxy/LLM endpoint you configure).
 
-**[Get started →](#install)** · **[See how it compares →](#how-pagehaul-compares)**
+**[Get started →](#-install)** · **[See how it compares →](#how-pagehaul-compares)**
 
 ---
 
 ## How pagehaul compares
 
 Most scraping setups pick a mode and stay in it. A plain HTTP client is fast and cheap but returns an
-empty shell on any JavaScript-heavy page; a headless browser renders everything but costs ~520MB peak tree RSS and
+empty shell on any JavaScript-heavy page; a headless browser renders everything but costs ~590MB peak tree RSS and
 seconds per page, on every page. pagehaul starts at plain HTTP and escalates one tier only when the
 extracted content fails a quality gate — `autoEscalate` in `src/lib/tier-decision.mjs`, scored by
 `assessFinalOutput`. That is the whole design; the rest is plumbing.
@@ -200,35 +210,35 @@ The token figure is the one worth distrusting, so here is where it comes from. I
 five-page corpus recorded in `benchmark/corpus/README.md`, and "tokens" there means characters ÷ 4 — an
 approximation, not a tokenizer count. `src/tests/shipped-docs-parity.test.mjs` fails the suite if the
 number above drifts from the corpus file, so it is a number a test defends rather than a number a
-marketing page repeats.
+marketing page repeats. Every number in this README is pinned the same way: a test fails when it drifts.
 
 ### Benchmarked against the alternatives
 
 Same machine, same 9-page local fixture corpus (static, article, SPA, docs, JS-challenge, WAF block,
 heavy SPA, redirect chain, 2MB page), 5 runs per page, median reported. `tree_peak_kb` is the peak RSS
 of the full process tree including browser subprocesses — the fairest memory comparison across
-Node/Python/Rust runtimes. Measured 2026-11-24 on WSL2 (2-core, 3 GB available).
+Node/Python/Rust runtimes. Measured 2026-11-24 on WSL2 (3-core/6-thread, 3 GB available).
 
 | Tool | Mode | Median wall time | Peak RSS (tree) | JS rendering | MCP |
 |------|------|-----------------|-----------------|--------------|-----|
-| [pagehaul](https://github.com/light/pagehaul) (ultralight) | HTTP | 593ms | 95MB | escalates to browser only when the quality gate fails | ✅ 6 tools |
+| [pagehaul](https://github.com/light/pagehaul) (ultralight) | HTTP | 556ms | 94MB | escalates to browser only when the quality gate fails | ✅ 6 tools |
 | Firecrawl Local | HTTP | 107ms | 75MB | ❌ returns empty shell on JS pages | ❌ |
 | Scrapy | HTTP | 950ms | 87MB | ❌ HTTP only | ❌ |
 | Crawlee | HTTP | 2,585ms | 188MB | ❌ HTTP only | ❌ |
-| [pagehaul](https://github.com/light/pagehaul) (balanced) | browser | 1,471ms | 587MB | ✅ headless Chromium | ✅ 6 tools |
-| Crawl4AI | browser | 3,228ms | 1.1GB | ✅ always browser | ❌ |
+| [pagehaul](https://github.com/light/pagehaul) (balanced) | browser | 1,728ms | 586MB | ✅ headless Chromium | ✅ 6 tools |
+| Crawl4AI | browser | 3,147ms | 1.1GB | ✅ always browser | ❌ |
 
 Each row is one mode, compared like-for-like: pagehaul's HTTP tier beside the HTTP-only tools, its
-browser tier beside the always-browser tool. The pooled all-tier median (1,339ms / 220MB) is not a
-number any single invocation produces — it blends 80 fast HTTP runs with 88 browser/auto runs — so it is
+browser tier beside the always-browser tool. The pooled all-tier median is not a
+number any single invocation produces — it blends fast HTTP runs with slower browser/auto runs — so it is
 not a headline here. Full per-tier medians are in the appendix below; `auto` mode (escalate on
 quality-gate failure) is reported separately, never pooled into a tier row.
 
 **Where pagehaul wins:** On JavaScript-heavy pages, pagehaul escalates to browser tier and renders
 content — Firecrawl returns a 31-byte empty shell on the same page (`/spa-heavy`: pagehaul 45,630 bytes
 rendered, Firecrawl 31 bytes). Browser-to-browser, pagehaul-balanced peaks at 587MB vs Crawl4AI's
-1.1GB (**1.9× less**); against the HTTP default (ultralight, 95MB) the gap is **12×**. pagehaul is the
-only tool here with an MCP server (6 tools for AI agents), default-on SSRF protection, and 4-tier
+1.1GB (**1.9× less**); against the HTTP default (ultralight, 94MB) the gap is **6×**. pagehaul ships
+an MCP server (6 tools for AI agents), default-on SSRF protection, and 4-tier
 auto-escalation — start at HTTP, escalate only when the quality gate fails.
 
 **Where competitors win:** Firecrawl is ~5× faster on static HTTP pages (107ms vs 593ms) — it stays
@@ -240,37 +250,35 @@ single-mode HTTP client wins on speed and RAM; if they do, pagehaul's auto-escal
 browser costs on the easy pages.
 
 <details>
-<summary><b>Per-tier appendix — pagehaul medians by tier (n=40/40/35/35/18)</b></summary>
+<summary><b>Per-tier appendix — pagehaul medians by tier (n=45/45/40/40/27)</b></summary>
 
 | Tier | Mode | n | Median wall | Peak RSS | Body chars |
 |------|------|---|-------------|----------|------------|
-| `ultralight` | HTTP | 40 | 593ms | 95MB | 342 |
-| `light` | HTTP | 40 | 538ms | 96MB | 342 |
-| `balanced` | browser | 35 | 1,471ms | 587MB | 628 |
-| `heavy` | browser | 35 | 1,925ms | 598MB | 628 |
-| `auto` | mixed | 18 | 1,829ms | 297MB | 1,647 |
+| `ultralight` | HTTP | 45 | 556ms | 94MB | 331 |
+| `light` | HTTP | 45 | 518ms | 92MB | 331 |
+| `balanced` | browser | 40 | 1,728ms | 586MB | 494 |
+| `heavy` | browser | 40 | 2,173ms | 598MB | 494 |
+| `auto` | mixed | 27 | 2,084ms | 586MB | 360 |
 
 `auto` is shown for completeness, not as a comparator — its tier mix depends on which pages tripped
-the quality gate, so its composition drifts between corpora. The pooled all-tier median (168 runs,
-1,339ms, 220MB) is omitted from the headline because it is not reproducible by any single invocation.
+the quality gate, so its composition drifts between corpora. The pooled all-tier median is omitted from the headline because it is not reproducible by any single invocation.
 
 </details>
 
 Reproduction: `bash benchmark/run-audit.sh` · raw data: `benchmark/.fresh-audit/2026-11-23/raw/`
 
-If you want a hosted crawling API with a billing relationship and someone else paging at 3am, use one.
 pagehaul is the opposite trade: you run it, the data stays on your machine, and there is no account.
 
-**[Get started →](#install)** · **[See how it compares →](#how-pagehaul-compares)**
+**[Get started →](#-install)** · **[See how it compares →](#how-pagehaul-compares)**
 
 ---
 
-## How Auto-Tier Works
+## 🔄 How Auto-Tier Works
 
 ```
 ultralight ──→ light ──→ balanced ──→ heavy
    HTTP          HTTP      headless     full browser
-~57-108MB    ~57-108MB  ~218MB       ~300-506MB
+~94MB        ~92MB      ~586MB       ~598MB
    <300ms*      <300ms*     8-15s        15-45s
 ```
 
@@ -287,11 +295,21 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 ---
 
-## Web Scraper for AI Agents
+## 🤖 Web Scraper for AI Agents
 
 See [CLAUDE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CLAUDE.md) for full agent onboarding guide.
 
-**MCP server for Claude Code / Cursor** — see [Install](#install) for the one-line config, or from source (for development):
+**MCP server for Claude Code / Cursor** — one line in your MCP config:
+
+```json
+{
+  "mcpServers": {
+    "pagehaul": { "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+  }
+}
+```
+
+Or from source (for development):
 
 ```json
 {
@@ -325,18 +343,18 @@ curl "http://localhost:7717/scrape?url=https://example.com"
 
 ---
 
-## Performance
+## ⚡ Performance
 
-Measured on a 2-core VPS (2GB RAM), median of 3 runs with mock server. Idle RAM measured 2026-11-24 (WSL2, 3GB available) using three sampling methods: cold import, post-scrape Node-only, and server warm with parked Chromium.
+Measured on WSL2 (3-core/6-thread, 3 GB available), median of 3 runs with mock server. Idle RAM sampled 2026-11-24 on the same host using three methods: cold import, post-scrape Node-only, and server warm with parked Chromium.
 
 | Metric                   | Value                                                                   |
 | ------------------------ | ----------------------------------------------------------------------- |
 | **Runtime dependencies** | 8                                                                       |
 | **Idle RAM (cold CLI)**  | 57MB (import only, no browser)                                          |
-| **Idle RAM (post-scrape)** | 108MB (single HTTP-tier scrape, Node-only)                            |
-| **Idle RAM (server warm)** | 506MB with parked Chromium; 187MB after 30s TTL sweep                  |
-| **Minimum RAM**          | Under ~110MB for HTTP tiers; 2.7GB (including OS) for browser tiers     |
-| **Tests**                | ~2,472                                                                  |
+| **Idle RAM (post-scrape)** | 58.5MB (single HTTP-tier scrape, Node-only)                           |
+| **Idle RAM (server warm)** | 65.7MB (flat T+5/30/60s, Node-only)                                    |
+| **Minimum RAM**          | Under ~95MB for HTTP tiers; 2.7GB (including OS) for browser tiers      |
+| **Tests**                | ~2,477                                                                  |
 | **Token savings**        | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) |
 | **License**              | MIT                                                                     |
 
@@ -344,7 +362,7 @@ Measured on a 2-core VPS (2GB RAM), median of 3 runs with mock server. Idle RAM 
 
 ---
 
-## Security & SSRF Protection
+## 🔒 Security & SSRF Protection
 
 pagehaul is built for untrusted URLs. **Every request passes through SSRF protection** before any network call — DNS + IP classification, per-hop redirect validation, NUL byte defense, and 5s DNS caching to prevent rebinding. CVE-2026-33626 (CVSS 7.5) is a live example: an SSRF in LMDeploy's vision module where `load_image()` fetched arbitrary URLs without validating internal IPs, with a proof of concept published at disclosure. pagehaul's SSRF protection is not optional, it's the default. See [SECURITY.md](SECURITY.md) for the full threat model, [docs/SECURITY-THREAT-MODEL.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/SECURITY-THREAT-MODEL.md) for the browser-tier STRIDE model, and session trust boundaries.
 
@@ -366,7 +384,7 @@ pagehaul is built for untrusted URLs. **Every request passes through SSRF protec
 
 ---
 
-## Observability & Telemetry
+## 📊 Observability & Telemetry
 
 pagehaul emits local-only observability data — nothing is sent over the network.
 
@@ -407,7 +425,7 @@ All URLs in logs and error messages use `redactUrlsInText` from `src/lib/ssrf.mj
 
 ---
 
-## CLI Reference
+## 💻 CLI Reference
 
 ```bash
 pagehaul scrape <url>                              # Scrape (auto tier, markdown)
@@ -446,13 +464,13 @@ Full options: `pagehaul --help` | See [CONFIGURATION.md](https://github.com/page
 
 ---
 
-## FAQ
+## ❓ FAQ
 
 **Do I need a cloud account or API key?**
 No. pagehaul runs entirely on your device. There are no API keys, no subscriptions, no accounts. pagehaul runs on your machine and transmits nothing itself; you are responsible for where you point it.
 
 **What's the minimum RAM?**
-2.7GB total including OS. The `ultralight` and `light` tiers use under ~110MB. The `balanced` tier uses ~200-350MB. `heavy` uses ~300-450MB — use sparingly on low-RAM devices.
+2.7GB total including OS. The `ultralight` and `light` tiers use ~95MB. The `balanced` and `heavy` tiers peak at ~590MB — use sparingly on low-RAM devices.
 
 **Can I run this on Android?**
 pagehaul runs on Android via Termux. It detects Termux and adds `--no-sandbox` to Chromium's launch flags automatically — do not pass `--no-sandbox` to pagehaul itself (it is not a pagehaul flag and will be rejected as unknown). Not recommended for scraping untrusted sites on mobile.
@@ -464,9 +482,9 @@ when a page actually needs one, so the cheap path stays cheap. In a 2026-11-27 b
 Firecrawl Local, Crawl4AI, Crawlee, and Scrapy: Firecrawl is faster on static pages (107ms vs 593ms at
 the ultralight HTTP tier) but returns an empty shell on JavaScript-heavy pages where pagehaul escalates
 and renders (45,630 bytes vs 31 bytes on the same page). Crawl4AI renders everything but uses 1.1GB
-peak RSS — 1.9× pagehaul's balanced browser tier (587MB) and 12× the ultralight default (95MB).
-pagehaul is the only tool in that comparison with an MCP server, default-on SSRF protection, and
-4-tier auto-escalation. The cost is that you own the infrastructure: no managed proxy pool, no hosted
+peak RSS — 1.9× pagehaul's balanced browser tier (586MB) and 6× the ultralight default (94MB).
+pagehaul ships an MCP server, default-on SSRF protection, and 4-tier
+auto-escalation. The cost is that you own the infrastructure: no managed proxy pool, no hosted
 queue, no SLA. See [How pagehaul compares](#how-pagehaul-compares) for the full benchmark table.
 
 **Does it handle proxy rotation?**
@@ -476,7 +494,7 @@ More questions? See [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/
 
 ---
 
-## Documentation
+## 📚 Documentation
 
 | Doc                                                                | Description                                                      |
 | ------------------------------------------------------------------ | ---------------------------------------------------------------- |
@@ -501,6 +519,8 @@ More questions? See [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/
 | [TESTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/TESTING.md)                                           | 🏗️ Test matrix and procedures                                    |
 | [docs/ARCHITECTURE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ARCHITECTURE.md)                       | 📐 Architecture overview and module map                          |
 | [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/FAQ.md)                                         | ❓ Frequently asked questions                                    |
+| [docs/comparisons/pagehaul-vs-firecrawl.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/comparisons/pagehaul-vs-firecrawl.md) | ⚖️ pagehaul vs Firecrawl — honest head-to-head |
+| [docs/comparisons/pagehaul-vs-crawl4ai.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/comparisons/pagehaul-vs-crawl4ai.md) | ⚖️ pagehaul vs Crawl4AI — honest head-to-head |
 | [docs/CROSS-DEVICE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/CROSS-DEVICE.md)                       | 📱 Android/Termux and multi-device setup                         |
 
 **Agent skill (optional).** `SKILL.md` ships inside the npm package, but agents do not discover it from
@@ -514,9 +534,9 @@ mkdir -p .claude/skills/pagehaul && cp "$(npm root -g)/pagehaul/SKILL.md" .claud
 
 ---
 
-## Containers
+## 🐳 Containers
 
-> Docker users: all commands work with Docker too — `alias docker=podman` or use `docker` directly.
+> Docker users: all commands work with Docker too.
 
 Pull from GHCR or build locally. The `-e PAGEHAUL_HOST=0.0.0.0` is what makes the published port
 reachable — without it the server binds container loopback and the mapping is inert. It also means the
@@ -543,7 +563,7 @@ Or use Podman Compose: `podman compose up pagehaul-lite` (maps host 7718) or `po
 
 ---
 
-## Roadmap
+## 🗺️ Roadmap
 
 - [x] Session persistence for multi-turn crawl state
 - [x] Session lifecycle management (TTL, LRU, sweep, list)
@@ -557,13 +577,13 @@ See the [GitHub Projects](https://github.com/pagehaul-dev/pagehaul/projects) boa
 
 ---
 
-## Contributing
+## 🤝 Contributing
 
 See [CONTRIBUTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIBUTING.md) for dev setup, PR checklist, and architecture overview.
 
 ---
 
-## Sponsors
+## 🙏 Sponsors
 
 ### Special Sponsor
 
@@ -587,13 +607,13 @@ See [CONTRIBUTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIB
   <em>Want your logo here? <a href="https://github.com/sponsors/pagehaul-dev">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
 </p>
 
-## License
+## 📄 License
 
 MIT — see [LICENSE](LICENSE) for full terms.
 
 This tool fetches URLs you provide. You are responsible for complying with website terms, robots.txt, and applicable laws. pagehaul honors robots.txt and ai.txt by default and does not bypass authentication or CAPTCHAs — it detects and reports their presence. Scraping without authorization or bypassing access controls is out of scope. Respond to any cease-and-desist or takedown notice promptly.
 
-## Privacy & Legal
+## ⚖️ Privacy & Legal
 
 pagehaul collects no data, runs entirely on your machine, and transmits nothing externally. The maintainer has no access to data processed by this tool.
 
@@ -615,11 +635,8 @@ Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions
 **Enjoying pagehaul? [Give it a star ⭐](https://github.com/pagehaul-dev/pagehaul)** — one click, it's free, and it's how a solo project stays alive.
 
 <p align="center" style="margin-top:28px;display:flex;align-items:center;justify-content:center;gap:0.5em;">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/pagehaul-logo-dark.svg">
-    <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/logo/pagehaul-logo-light.svg" alt="pagehaul logo" style="width:100%;max-width:48px;height:auto;" loading="lazy">
-  </picture>
-  <span style="font-size:clamp(0.9rem,3.5vw,1.05rem);font-weight:500;letter-spacing:-0.02em;color:inherit;font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">pagehaul • made with ❤️ for the open web</span>
+  <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/logo/pagehaul-logo-light.svg" alt="pagehaul logo" style="width:100%;max-width:48px;height:auto;" loading="lazy">
+  <span style="font-size:clamp(0.9rem,3.5vw,1.05rem);font-weight:500;letter-spacing:-0.02em;color:inherit;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">pagehaul</span>
 </p>
 
 ---
@@ -627,5 +644,6 @@ Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions
 <p align="center">
   <a href="https://github.com/pagehaul-dev/pagehaul/issues">Report a bug</a> ·
   <a href="https://github.com/sponsors/pagehaul-dev">Sponsor</a> ·
-  <a href="https://github.com/pagehaul-dev/pagehaul/graphs/contributors">Contributors</a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/graphs/contributors">Contributors</a> ·
+  <a href="#readme">Back to Top</a>
 </p>

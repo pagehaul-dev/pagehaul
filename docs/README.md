@@ -16,11 +16,14 @@ Complete reference for pagehaul — the lightweight 4-tier web scraper CLI, HTTP
 | [ARCHITECTURE.md](ARCHITECTURE.md) | Contributors | Pipeline design, tier engine, module layout, data flow |
 | [BROWSERS.md](BROWSERS.md) | All users | Browser detection, engine selection (Chromium/Firefox), Playwright/patchright details |
 | [CONFIGURATION.md](CONFIGURATION.md) | All users | Config file format, all CLI flags, all environment variables |
+| [comparisons/pagehaul-vs-firecrawl.md](comparisons/pagehaul-vs-firecrawl.md) | Evaluators | Honest head-to-head vs Firecrawl — benchmark numbers, where each wins |
+| [comparisons/pagehaul-vs-crawl4ai.md](comparisons/pagehaul-vs-crawl4ai.md) | Evaluators | Honest head-to-head vs Crawl4AI — benchmark numbers, where each wins |
 | [CROSS-DEVICE.md](CROSS-DEVICE.md) | Termux/mobile users | Android/Termux setup, low-RAM tuning, `--no-sandbox` rationale |
 | [DEPLOY.md](DEPLOY.md) | DevOps | Docker, systemd, reverse-proxy, production hardening |
 | [ERROR-CODES.md](ERROR-CODES.md) | Developers + agents | All `[CODE]` values, messages, suggestions, and programmatic handling |
 | [INCIDENT-CHECKLIST.md](INCIDENT-CHECKLIST.md) | DevOps | Security/availability incident response steps |
 | [MCP.md](MCP.md) | AI-agent developers | MCP server setup, tool schemas, JSON-RPC protocol, prompt-injection framing |
+| [MCP-AGENT.md](MCP-AGENT.md) | AI agents | Tool-selection guide, parameter cheat sheet, error handling, output framing, token-budget guidance |
 | [PROXY.md](PROXY.md) | All users | Proxy configuration, rotation strategies, `--proxy-list` format |
 | [UPGRADING.md](UPGRADING.md) | All users | Breaking changes between minor versions and migration steps |
 
@@ -57,6 +60,7 @@ Task-oriented, copy-paste-ready workflows live in [recipes/](recipes/README.md):
 | Crawl an entire site | [recipes/crawl-sitemap.md](recipes/crawl-sitemap.md) |
 | Extract product prices / articles | [recipes/extract-structured-data.md](recipes/extract-structured-data.md) |
 | Connect Claude Code / Cursor to pagehaul | [recipes/mcp-server.md](recipes/mcp-server.md) |
+| Choose the right MCP tool / parameters | [MCP-AGENT.md](MCP-AGENT.md) |
 | Scrape behind a login | [recipes/auth-scraping.md](recipes/auth-scraping.md) |
 | Rotate proxies | [recipes/proxy-rotation.md](recipes/proxy-rotation.md) |
 | Monitor a page for changes | [recipes/page-monitor.md](recipes/page-monitor.md) |
@@ -66,6 +70,7 @@ Task-oriented, copy-paste-ready workflows live in [recipes/](recipes/README.md):
 | Handle an error code programmatically | [ERROR-CODES.md](ERROR-CODES.md) |
 | Upgrade from 0.1.x | [UPGRADING.md](UPGRADING.md) |
 | Contribute code | [CONTRIBUTING.md](../CONTRIBUTING.md) |
+| Compare pagehaul to Firecrawl / Crawl4AI | [comparisons/](comparisons/) |
 
 ## Contributing
 

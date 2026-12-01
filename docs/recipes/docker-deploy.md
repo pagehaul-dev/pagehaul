@@ -5,7 +5,7 @@
 ## Prerequisites
 
 - Docker or Podman installed
-- A VPS with 2.7GB+ RAM for the full image — the lite image is HTTP-only and stays under ~110MB
+- A VPS with 2.7GB+ RAM for the full image — the lite image is HTTP-only and stays under ~92MB
 
 ## Lite (HTTP-only, ~80MB image, no browser)
 

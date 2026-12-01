@@ -206,7 +206,7 @@ All errors use the format `[CODE] message. Suggestion: action`.
 3. Use `--google-search` to send a Google referer (bypasses referer-checking anti-bot).
 
 ### Memory issues / OOM
-1. Use `--tier=ultralight` (~70-120MB) instead of browser tiers (~200-450MB).
+1. Use `--tier=ultralight` (~92-94MB) instead of browser tiers (~587-598MB).
 2. Reduce `--crawl-max-pages` for crawl mode.
 3. Close background apps on low-RAM devices.
 4. Run `pagehaul doctor` to check available RAM.

@@ -109,7 +109,7 @@ Source of truth: code + passing tests. When this doc disagrees with code, code w
 ### B-12 — DENIAL OF SERVICE — Browser launch storm under memory pressure
 
 - **Asset:** A1 | **Severity:** MEDIUM
-- **Vector:** each Chromium launch ≈200MB RSS against a 2.7GB budget; concurrent scrapes (crawl, bulk, server) could OOM the host.
+- **Vector:** each Chromium launch ≈587MB RSS against a 2.7GB budget; concurrent scrapes (crawl, bulk, server) could OOM the host.
 - **Mitigation:** `canAdmitBrowser()` admission hysteresis (90%/95% RSS admit block, drain at 85%); memory-pressure-skip records browser-tier learning with `penalize: false` (domain not failing, RAM is); graceful degradation — autoEscalate returns best HTTP-tier result instead of TIER_EXCEEDED; browser tiers get only 1 retry; warm-pool TTL sweep + immediate drain under pressure; normalizeTimeout 100ms floor / 120s clamp.
 - **Residual:** MEDIUM — sustained pressure degrades to HTTP-only output; CLI has no out-of-process concurrency cap beyond admission hysteresis.
 
