@@ -28,7 +28,7 @@ pagehaul scrape --batch urls.txt --proxy-list=proxies.txt
 pagehaul scrape --batch urls.txt --proxy-list=proxies.txt --proxy-strategy=random
 ```
 
-**Precedence:** `--proxy` flag → `HTTP_PROXY` env → config file `proxy` key → no proxy (direct).
+**Precedence:** `--proxy` flag → config file `proxy` key → `HTTP_PROXY` env → no proxy (direct).
 
 ## Supported Protocols
 

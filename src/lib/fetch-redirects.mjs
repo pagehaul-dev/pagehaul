@@ -9,10 +9,10 @@ import {
   PagehaulError,
   SSRF_BLOCKED,
   FETCH_FAILED,
+  MAX_HOPS_EXCEEDED,
   WAF_BLOCKED,
   NOT_FOUND,
   UPSTREAM_ERROR,
-  DNS_LOOKUP_FAILED,
   RATE_LIMITED,
 } from './errors.mjs';
 import { MAX_HOPS } from './constants.mjs';
@@ -127,5 +127,5 @@ export async function followRedirects(startUrl, fetchFn) {
 
     return response;
   }
-  throw new PagehaulError(FETCH_FAILED, `Too many redirects (>${MAX_HOPS})`);
+  throw new PagehaulError(MAX_HOPS_EXCEEDED, `Too many redirects (>${MAX_HOPS})`);
 }

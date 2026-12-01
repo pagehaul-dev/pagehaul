@@ -58,9 +58,9 @@ Or from a local install:
 | `checkpoint` | boolean | false | Enable checkpoint saves (resume on restart) |
 | `tierHint` | object | — | Domain→tier mapping, e.g. `{"example.com":"balanced","*":"ultralight"}` |
 | `throttle` | number | 0 | Per-domain delay between crawl requests in ms |
-| `maxConcurrent` | number | 3 |
+| `maxConcurrent` | number | 3 | Max parallel crawl requests across domains (capped at 10) |
 | `tier` | string | — | Tier cap for all pages (default uncapped) |
-| `timeout` | number | 15000 | Per-page fetch timeout in ms (100ms floor, 120s max) | Max parallel crawl requests across domains (capped at 10) |
+| `timeout` | number | 15000 | Per-page fetch timeout in ms (100ms floor, 120s max) |
 
 ## Step 2: Use it
 

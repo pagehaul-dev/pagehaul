@@ -475,7 +475,7 @@ describe('family: every transport failure codes as FETCH_FAILED — never raw (F
   ]) {
     const [name, fn] = impl;
 
-    it(`${name} FL-10: body exceeding MAX_HTTP_BODY_SIZE throws FETCH_FAILED`, async () => {
+    it(`${name} FL-10: body exceeding MAX_HTTP_BODY_SIZE throws MAX_BODY_EXCEEDED`, async () => {
       // oversize-stream returns 2048 bytes with no content-length; maxBytes: 10
       // makes fetchRaw throw during streaming read. HTTP tiers use the same
       // _readBodyWithLimit with MAX_HTTP_BODY_SIZE (10MB) as the default limit.
@@ -488,7 +488,7 @@ describe('family: every transport failure codes as FETCH_FAILED — never raw (F
         () => fn(mock.url + '/oversize-stream', { timeout: 2000, maxBytes: 10 }),
         (err) => {
           assert.equal(err.name, 'PagehaulError', `${name} must throw PagehaulError`);
-          assert.equal(err.code, 'FETCH_FAILED', `${name} must code FETCH_FAILED`);
+          assert.equal(err.code, 'MAX_BODY_EXCEEDED', `${name} must code MAX_BODY_EXCEEDED`);
           assert.match(err.message, /Response body exceeds/, `${name} must enforce body limit`);
           return true;
         },

@@ -95,10 +95,10 @@ All environment variables recognized by pagehaul:
 | `PAGEHAUL_EXTRACT_VALUE_MAX` | `1048576` | Byte cap per extracted field value (clamped 1KB–10MB; values are truncated past it) |
 | `PAGEHAUL_2CAPTCHA_KEY` | — | Reserved, not wired — API key for a 2captcha-compatible CAPTCHA token service. No on-disk solver ships; the flag is accepted but has no effect |
 | `PAGEHAUL_2CAPTCHA_URL` | `https://2captcha.com` | Reserved, not wired — base URL of the CAPTCHA token service (see `PAGEHAUL_2CAPTCHA_KEY`) |
-| `PAGEHAUL_CAPTCHA_KEY` / `PAGEHAUL_CAPTCHA_URL` | — | Reserved, not wired — legacy aliases, still read as fallbacks for the two variables above |
+| `PAGEHAUL_CAPTCHA_KEY` / `PAGEHAUL_CAPTCHA_URL` | — | Reserved, not wired — no source file reads these names; the `PAGEHAUL_2CAPTCHA_*` pair above is the only CAPTCHA config (also reserved, not wired) |
 | `PAGEHAUL_LOG_FORMAT` | `text` | HTTP server log format; `jsonl` emits OTLP-style JSON lines |
 | `PAGEHAUL_OLLAMA_MODEL` | `llama3.1:8b` | Model for the benchmark-side semantic-fidelity judge — dev/benchmark only, not used by scraping |
 
 ## Config File Permissions
 
-Config files (`scrape.config.json`, `~/.scrape/config.json`) are created with `0o600` permissions (owner-only read/write). On shared systems, adjust umask if other users need access.
+`pagehaul init` creates `scrape.config.json` in the current working directory with `0o600` permissions (owner-only read/write). `~/.scrape/config.json` is not auto-created — copy it manually (`cp`), in which case your umask applies. On shared systems, adjust umask if other users need access.
