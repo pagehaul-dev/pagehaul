@@ -171,8 +171,8 @@ All configuration via `process.env`. Never hardcode secrets. See `.env.example` 
 | `PAGEHAUL_AD_BLOCK_DISABLE` | `0` | Disable ad/tracker blocklist |
 | `PAGEHAUL_DNS_OVER_HTTPS` | `0` | DNS-over-HTTPS (opt-in only, never default) |
 | `PAGEHAUL_SSRF_BYPASS` | `0` | Bypass SSRF validation (dev/test only, blocked in production) |
-| `PAGEHAUL_2CAPTCHA_KEY` | — | Reserved, not wired — API key for a 2captcha-compatible CAPTCHA token service. No on-disk solver ships (hosted-arm decision, a 2026-11 review); the flag is accepted but has no effect. |
-| `PAGEHAUL_2CAPTCHA_URL` | `https://2captcha.com` | Reserved, not wired — base URL of a 2captcha-compatible token service (see `PAGEHAUL_2CAPTCHA_KEY`). |
+| `PAGEHAUL_2CAPTCHA_KEY` | — | Will not be wired — API key for a 2captcha-compatible CAPTCHA token service. No on-disk solver ships (hosted-arm decision, a 2026-11 review); the flag is accepted but has no effect. No CAPTCHA-solving capability ships or is planned. |
+| `PAGEHAUL_2CAPTCHA_URL` | `https://2captcha.com` | Will not be wired — base URL of a 2captcha-compatible token service (see `PAGEHAUL_2CAPTCHA_KEY`). No CAPTCHA-solving capability ships or is planned. |
 | `PAGEHAUL_SESSION_TTL_HOURS` | `24` | Session TTL in hours (0 = disable age-based sweep) |
 | `PAGEHAUL_SESSION_MAX` | `10` | Max sessions before LRU eviction |
 | `PAGEHAUL_SESSION_SWEEP_ENABLE` | `0` | Enable periodic server sweep |
