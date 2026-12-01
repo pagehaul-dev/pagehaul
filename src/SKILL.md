@@ -72,7 +72,7 @@ scrape(url, tier?, format?, selector?, timeout?)
 
 **Tier guide:**
 - `ultralight` / `light` — HTTP only, fast, <5s. Use for static pages.
-- `balanced` — Chromium + stealth, ~200MB RAM. Use for JS-rendered SPAs.
+- `balanced` — Chromium + stealth, ~587MB RAM. Use for JS-rendered SPAs.
 - `heavy` — Chromium full load (networkidle). Use when `balanced` misses content.
 - `auto` — tries lightweight first, escalates automatically. **Use this unless you have a reason not to.**
 

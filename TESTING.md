@@ -533,7 +533,7 @@ The re-export barrel pattern (`fetch.mjs` re-exports from `browser.mjs` and `bro
 Separate from the main test suite. Runs contract tests that lock public API surfaces.
 
 ```bash
-cd src && npm run test:compat         # 63 cases across 5 test files
+cd src && npm run test:compat         # 71 cases across 5 test files
 ```
 
 | Test File | Cases | What It Locks |
