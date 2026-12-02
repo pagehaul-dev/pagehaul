@@ -3,7 +3,7 @@
   <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
 </p>
 
-# pagehaul: open-source, self-hosted web scraper with an MCP server
+<h3>pagehaul: open-source, self-hosted web scraper with an MCP server</h3>
 
 **Point it at a URL. Get clean Markdown your agent can actually use. No cloud, no API key, runs on a $5 VPS.**
 
@@ -11,7 +11,7 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul 
 
 **Security engineering, not security theater.** Every MCP tool result is nonce-framed as untrusted external data (prompt-injection defense), every URL in logs is redacted before it is written, and the SSRF interceptor is the default — not a flag you have to remember. See [SECURITY.md](SECURITY.md) for the full threat model.
 
-**[Install](#install)** · **[See how it compares →](#how-pagehaul-compares)**
+**[Install](#install)** · **[Features](#features)** · **[See how it compares →](#how-pagehaul-compares)**
 
 <p align="center">
   <a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
