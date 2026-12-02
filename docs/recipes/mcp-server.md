@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-- pagehaul installed ([install](../../README.md#-install))
+- pagehaul installed ([install](../../README.md#install))
 - Claude Code, Cursor, or any MCP client
 
 ## Step 1: Add to your MCP config

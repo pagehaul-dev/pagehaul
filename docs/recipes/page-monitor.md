@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-- pagehaul installed ([install](../../README.md#-install))
+- pagehaul installed ([install](../../README.md#install))
 - `curl` or a shell script
 - A cron job or loop
 

@@ -5,7 +5,7 @@
 
 ## Prerequisites
 
-- pagehaul installed ([install](../../README.md#-install))
+- pagehaul installed ([install](../../README.md#install))
 - A credential you obtained yourself: a `Cookie` header, an `Authorization` header, or a session
   cookie copied out of your browser's devtools while logged in
 - `--tier=light` or higher on every authenticated request (see the warning below — this is the
