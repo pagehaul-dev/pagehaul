@@ -68,15 +68,7 @@ cd pagehaul/src && npm install && npm link
 
 ## Quick Start
 
-**MCP server** — add to your Claude Code or Cursor config:
-
-```json
-{
-  "mcpServers": {
-    "pagehaul": { "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
-  }
-}
-```
+**MCP server** — add the config from [Install](#install) above, then:
 
 ```bash
 # scrape any page — auto-detects the lightest tier that works
@@ -298,17 +290,7 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 See [CLAUDE.md](CLAUDE.md) for full agent onboarding guide.
 
-**MCP server for Claude Code / Cursor** — one line in your MCP config:
-
-```json
-{
-  "mcpServers": {
-    "pagehaul": { "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
-  }
-}
-```
-
-Or from source (for development):
+**MCP server for Claude Code / Cursor** — use the `npx` config from [Install](#install) above, or from source (for development):
 
 ```json
 {
