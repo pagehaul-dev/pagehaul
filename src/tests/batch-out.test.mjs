@@ -176,7 +176,7 @@ describe('batch --out writes one file per URL (silent data-loss regression)', ()
     // Bound the scan by the CALL, not by a character count. The first draft used
     // `.slice(0, 600)` and FAILED against correct source: the explanatory comment I
     // had added to scrape.mjs pushed `out:` to offset 794. A fixed window is the
-    // window-scoped-scan trap the vault already warns about — it silently stops
+    // window-scoped-scan trap the project already warns about — it silently stops
     // covering the thing it exists to cover. The closing `});` is a delimiter that
     // cannot appear inside the argument object, so it is a sound bound.
     const callStart = scrapeSrc.indexOf('_DISPATCH.runBatch(');

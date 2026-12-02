@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: MIT
 // Clone-safe harness test: asserts the public artifact ships NO private
-// workspace state. Runs on a fresh clone too (plain `it`, not vaultIt) because
-// clone-safety is a publish property that must hold on the public artifact.
+// workspace state. Runs on a fresh clone too (plain `it`) because clone-safety
+// is a publish property that must hold on the public artifact.
 //
 // What it guards:
-//   - .vault/ (private source of truth) is not tracked and not shipped
+//   - the private doc dir (local source of truth) is not tracked and not shipped
 //   - .claude/ (local agent config) is not tracked and not shipped
-//   - .kilo/, .agents/, .superpowers/, .execution/, CLAUDE-SESSION.md,
-//     security-audit-plan.md, docs/superpowers/ are not tracked
-//   - root CLAUDE.md/AGENTS.md carry the GENERATED banner (they are shadows,
-//     not hand-edited private mirrors)
+//   - local agent/editor/scratch state dirs are not tracked
+//   - root CLAUDE.md/AGENTS.md carry the GENERATED banner (they are generated
+//     root docs, not hand-edited private mirrors)
 //
 // All checks are live-derived from git (ls-files / check-ignore), so they hold
 // on any clone regardless of what the maintainer's local machine has on disk.
@@ -68,9 +67,11 @@ describe('clone-safe harness: public artifact ships no private workspace state',
   const tracked = trackedFiles();
 
   // why: every assertion below is root-anchored. Resolving the root wrong makes them probe
-  // `src/<path>` and pass for the wrong reason, so the root itself is pinned.
+  // `src/<path>` and pass for the wrong reason, so the root itself is pinned. The root is
+  // identified structurally (holds src/ + .gitignore), never by directory name — a fork
+  // cloned into any other path must pass.
   it('REPO_ROOT resolves to the repository root, not the src/ cwd', () => {
-    assert.ok(REPO_ROOT.endsWith('pagehaul/'), `REPO_ROOT resolved to ${REPO_ROOT}`);
+    assert.ok(existsSync(join(REPO_ROOT, 'src')), `REPO_ROOT has no src/: ${REPO_ROOT}`);
     assert.ok(existsSync(join(REPO_ROOT, '.gitignore')), 'root must carry .gitignore');
   });
 
@@ -104,36 +105,39 @@ describe('clone-safe harness: public artifact ships no private workspace state',
     );
   });
 
-  it('root shadows carry the exact neutral GENERATED banner (not a private-vault advertisement)', () => {
-    const GENERATED_BANNER =
-      '<!-- GENERATED — do not edit directly. Regenerate with: node scripts/sync-docs.mjs -->';
-    const VAULT_ADVERTISING = /private|vault|source|confidential/i;
+  it('root docs carry a neutral GENERATED banner (no private-doc advertisement)', () => {
+    // Banner must be neutral: names no script, no private doc dir, no "source".
+    const BANNER_SHAPE =
+      /^<!-- GENERATED — do not edit directly\. Regenerate locally before release\. -->$/;
+    const ADVERTISING = /private|vault|sync-docs|source|confidential/i;
     for (const name of ['CLAUDE.md', 'AGENTS.md']) {
       const doc = join(REPO_ROOT, name);
       if (!existsSync(doc)) continue;
       const firstLine = readFileSync(doc, 'utf8').split('\n')[0];
-      assert.strictEqual(
+      assert.match(
         firstLine,
-        GENERATED_BANNER,
-        `${name} banner is not the exact neutral GENERATED banner: ${firstLine.slice(0, 160)}`,
+        BANNER_SHAPE,
+        `${name} banner is not the neutral GENERATED banner: ${firstLine.slice(0, 160)}`,
       );
       assert.ok(
-        !VAULT_ADVERTISING.test(firstLine),
-        `${name} banner advertises private-vault internals: ${firstLine.slice(0, 160)}`,
+        !ADVERTISING.test(firstLine),
+        `${name} banner advertises private-doc internals: ${firstLine.slice(0, 160)}`,
       );
     }
   });
 
-  it('.vault/ is not referenced as a tracked path anywhere in tracked markdown', () => {
+  it('private doc dir paths are not referenced in tracked markdown', () => {
+    // why: functional guard — names the private doc dir path by design to
+    // detect leakage in tracked markdown. The literal is the detection target,
+    // not an advertisement.
     const md = tracked.filter((f) => f.endsWith('.md'));
     const leaking = [];
     for (const f of md) {
       const text = readFileSync(join(REPO_ROOT, f), 'utf8');
-      // Root shadows are now fully clean: sync-docs strips every .vault/
-      // reference, so the former "sanctioned .vault/CLAUDE.md + .vault/AGENTS.md"
-      // set is empty. Any .vault/ subdir path in tracked markdown is leakage;
-      // the regex below is the detection surface (root shadows naming a bare
-      // .vault/ file are additionally caught by the detect-private backstop).
+      // Root docs are fully clean: the generator strips every private-dir
+      // reference. Any such subdir path in tracked markdown is leakage; the
+      // regex below is the detection surface (root docs naming a bare private
+      // doc file are additionally caught by the detect-private backstop).
       for (const line of text.split('\n')) {
         if (/\.vault\//.test(line)) {
           leaking.push(`${f}: ${line.trim().slice(0, 120)}`);
@@ -143,7 +147,7 @@ describe('clone-safe harness: public artifact ships no private workspace state',
     assert.deepStrictEqual(
       leaking,
       [],
-      `tracked markdown names private .vault/ subdirs:\n${leaking.join('\n')}`,
+      `tracked markdown names private doc subdirs:\n${leaking.join('\n')}`,
     );
   });
 });

@@ -63,7 +63,7 @@ here, not migrations you need to make.
 - **ANSI terminal-injection hardening** — `_ANSI_REGEX` in `format.mjs` now strips all sequence types: CSI (`ESC [`), OSC (`ESC ]`), DCS (`ESC P`), APC (`ESC _`), PM (`ESC ^`), and SS2/SS3 (`ESC N/O`). OSC/DCS/APC can inject terminal links and hyperlinks, not just CSI. (VULN-1 remediation)
 - **DEL/C1 control character stripping** — `_stripControlChars` extended to remove DEL (`\x7f`) and C1 control range (`\x80-\x9f`), closing terminal-control injection gaps beyond the base C0 range. (VULN-2 remediation)
 - **Log injection fix** — Comprehensive ANSI strip applied across sitemap output and all log/error paths, matching the `cli-utils.mjs:_sanitizeControlChars` range. `_stripControlChars` intentionally preserves tab (`\x09`) and newline (`\x0a`) as they are valid in markdown output. (VULN-9 remediation)
-- **Security docs updated** — SECURITY.md and root documentation shadows updated to reflect the hardened ANSI/control-character mitigation surface.
+- **Security docs updated** — SECURITY.md and root docs updated to reflect the hardened ANSI/control-character mitigation surface.
 
 ### Fixed
 - **`--cdp-endpoint` wiring** — Wired the `--cdp-endpoint` CLI flag through `buildScrapeOpts` → `runScrape` into the CDP bypass branch. Connects `connectCdp` → `extractFromContext` → `cdp.close()` so the flag is no longer dead.
@@ -87,7 +87,7 @@ here, not migrations you need to make.
 - **`scrapeUrl` JSDoc** — Documented the `scrapeUrl` signature/behavior to match the actual implementation.
 
 ### Chore
-- **Doc sync system** — Added a one-way private-source-to-root doc generation pipeline (`scripts/sync-docs.mjs` + `scripts/detect-private.mjs` workflow) so root doc shadows are generated from authoritative private sources.
+- **Doc sync system** — Root `CLAUDE.md` / `AGENTS.md` are generated from canonical local sources; a drift check keeps them in sync before release.
 
 ## [0.1.0] — 2026-08-30
 
@@ -303,7 +303,7 @@ here, not migrations you need to make.
 - puppeteer-extra dependency, unused test helper, unused imports
 
 #### Docs
-- Rewrote ARCHITECTURE.md dependency table, fixed dep count, added Responsible Use section, fixed SECURITY.md placeholder email, added SPDX license headers, added badges, fixed 6 misleading comments, synced CLAUDE.md root shadow
+- Rewrote ARCHITECTURE.md dependency table, fixed dep count, added Responsible Use section, fixed SECURITY.md placeholder email, added SPDX license headers, added badges, fixed 6 misleading comments, synced CLAUDE.md root doc
 
 ### [Internal 1.4.0]
 

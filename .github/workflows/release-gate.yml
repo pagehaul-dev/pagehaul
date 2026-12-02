@@ -64,8 +64,8 @@ jobs:
 
   # Release-specific checks not covered by ci.yml: version sync, npm pack
   # --dry-run, license compatibility (no GPL/AGPL), lockfile integrity,
-  # dangerous-pattern scan, security-test subset, CHANGELOG entry, vault docs
-  # sync, action pin entropy (FL-30). Implemented by scripts/release-gate-check.mjs,
+  # dangerous-pattern scan, security-test subset, CHANGELOG entry,
+  # action pin entropy (FL-30). Implemented by scripts/release-gate-check.mjs,
   # the same check release.yml's gate job runs.
   release-gate-check:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.merged == true }}
