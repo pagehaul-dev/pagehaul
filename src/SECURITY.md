@@ -15,18 +15,18 @@
 
 ## 🛡️ Reporting a Vulnerability
 
-Email pagehaul@protonmail.com with details. Do NOT post exploitable PoCs publicly or open a GitHub issue for security reports — private disclosure only.
+Report privately via [GitHub Security Advisories](https://github.com/pagehaul-dev/pagehaul/security/advisories/new). Do NOT post exploitable PoCs publicly or open a GitHub issue for security reports — private disclosure only.
 
 - **Response time**: We aim to acknowledge reports within 48 hours (best effort — single-maintainer project)
 - **Disclosure policy**: We follow a coordinated 90-day disclosure policy
 - **Incident response**: See `docs/INCIDENT-CHECKLIST.md` for an incident response checklist
-- **CVE process**: GitHub is the CVE Numbering Authority (CNA) for pagehaul. File reports as private GitHub Security Advisories at github.com/pagehaul-dev/pagehaul/security/advisories/new — GHSA advisories are the CVE mechanism for this project. Email pagehaul@protonmail.com is an alternative private channel; do not post exploitable PoCs publicly.
+- **CVE process**: GitHub is the CVE Numbering Authority (CNA) for pagehaul. File reports as private GitHub Security Advisories at github.com/pagehaul-dev/pagehaul/security/advisories/new — GHSA advisories are the CVE mechanism for this project. Do not post exploitable PoCs publicly.
 
 ---
 
 ## 📋 Reporting Abuse or Takedown
 
-If you believe pagehaul is being used to violate your rights (copyright, CFAA, GDPR, or website terms), email pagehaul@protonmail.com with details. We take reports seriously and will respond within 48 hours (best effort — single-maintainer project).
+If you believe pagehaul is being used to violate your rights (copyright, CFAA, GDPR, or website terms), report privately via [GitHub Security Advisories](https://github.com/pagehaul-dev/pagehaul/security/advisories/new). We take reports seriously and will respond within 48 hours (best effort — single-maintainer project).
 
 - **DMCA takedown notices**: Include the URL(s) in question, proof of ownership, and a statement of good-faith belief. Valid notices are handled per the DMCA.
 - **Acceptable use**: pagehaul ships with robots.txt compliance, SSRF protection, and rate limiting enabled by default. Operators are responsible for lawful use. Bypassing these defaults or scraping without authorization is out of scope.
@@ -74,7 +74,7 @@ When running `scrape serve`, an HTTP server listens on port 7717 (configurable).
 - **Format validation before fetch**: `scrapeUrl` validates `format` and `tier` arguments before making any network calls — fail-fast prevents wasting fetch + browser resources on invalid input
 - **Readability worker thread with hard timeout**: Readability extraction runs in a dedicated worker thread (`readability-worker.mjs`) with a 10-second hard timeout. On timeout, the thread is killed (not just a promise rejection), preventing adversarial HTML from hanging the main thread. `formatOutput` is now async. Worker is lazily initialized and `unref()`ed so it doesn't keep the event loop alive
 - **tierHint key count cap**: `validateTierHint` rejects tier hint files with >1,000 entries to prevent O(n) memory growth per request
-- **Private content detection (defense-in-depth)**: `detect-private.mjs` is a 3-layer scanner that runs on every commit (via pre-commit hook) and every push (via pre-push hook at blob level). Layer 1 blocks private workspace paths (the vault, editor/agent state, session files, audit plans). Layer 2 scans for secrets (API keys, tokens, PEM headers, high-entropy strings). Layer 3 verifies staged content is clean before commit. Pre-push hook scans committed blobs (not just the working tree) to prevent TOCTOU bypasses via `git add -f`. Combined with `.gitignore` (layer 0) and npm `files` field (layer 4), this provides 5-layer isolation between public OSS output and private workspace internals.
+- **Private content detection (defense-in-depth)**: `detect-private.mjs` is a 3-layer scanner that runs on every commit (via pre-commit hook) and every push (via pre-push hook at blob level). Layer 1 blocks local workspace paths (agent/editor state, session files, audit plans). Layer 2 scans for secrets (API keys, tokens, PEM headers, high-entropy strings). Layer 3 verifies staged content is clean before commit. Pre-push hook scans committed blobs (not just the working tree) to prevent TOCTOU bypasses via `git add -f`. Combined with `.gitignore` (layer 0) and npm `files` field (layer 4), this provides 5-layer isolation between public OSS output and local workspace internals.
 
 ### HTML Sanitization (Defense-in-Depth)
 - **cheerio** is the primary HTML sanitizer — strips `<script>`, `<style>`, `<noscript>`, `<iframe>`, `<object>`, `<embed>` tags, `on*` attributes, and dangerous URI schemes from all URI-bearing attributes (`href`, `src`, `formaction`, `xlink:href`). Required because DOMPurify under the happy-dom backend does NOT strip `<script>` tags, `on*` handlers, or `javascript:` URIs (measured 2026-10-05 against dompurify 3.4.13/3.4.16).

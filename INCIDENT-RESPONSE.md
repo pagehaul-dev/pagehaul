@@ -51,7 +51,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 **Notify**
 - Publish `SECURITY.md` advisory within 24h (P0) / 48h (P1).
 - File a private GitHub Security Advisory (https://github.com/pagehaul-dev/pagehaul/security/advisories/new).
-- Email pagehaul@protonmail.com is the inbound channel; outbound notices go via GitHub advisories + release notes.
+- GitHub Security Advisories is the inbound channel; outbound notices go via GitHub advisories + release notes.
 - Coordinated 90-day disclosure policy applies to externally reported issues.
 
 **Post-mortem**
@@ -64,7 +64,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 ### 2. Critical SSRF bypass discovered (attacker can reach internal services)
 
 **Detection**
-- Security researcher reports via pagehaul@protonmail.com (private disclosure only — no public PoC, no GitHub issue for security reports).
+- Security researcher reports via GitHub Security Advisories (private disclosure only — no public PoC, no GitHub issue for security reports).
 - Internal audit finds a code path where `validateUrl` is bypassed (e.g., new page-level `route()` using `route.continue()` instead of `route.fallback()` — see `browser.mjs` gotcha), CDP endpoint accepts userinfo, or `--proxy-server` launch flag added to `launchFlags` (Firefox ignores it → proxy bypass).
 - `redactUrl`/`redactUrlsInText` missing on an error sink (raw URL with query string/userinfo logged).
 
@@ -245,7 +245,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 
 | Purpose | Contact / method |
 |---------|------------------|
-| Vulnerability reporting (inbound) | pagehaul@protonmail.com — private disclosure only; do not post PoCs publicly or open GitHub issues for security reports |
+| Vulnerability reporting (inbound) | GitHub Security Advisories (https://github.com/pagehaul-dev/pagehaul/security/advisories/new) — private disclosure only; do not post PoCs publicly or open GitHub issues for security reports |
 | GitHub Security Advisory (outbound) | https://github.com/pagehaul-dev/pagehaul/security/advisories/new |
 | GitHub Support (repo compromise) | GitHub support portal |
 | npm support (package takeover / unpublish) | npm support via npmjs.com |
@@ -262,7 +262,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 
 ## Disclosure policy (from SECURITY.md)
 
-- Private disclosure only: email pagehaul@protonmail.com with details.
+- Private disclosure only: report via [GitHub Security Advisories](https://github.com/pagehaul-dev/pagehaul/security/advisories/new).
 - Do NOT post exploitable PoCs publicly or open a GitHub issue for security reports.
 - Coordinated 90-day disclosure.
 

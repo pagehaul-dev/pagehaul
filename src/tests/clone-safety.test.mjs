@@ -1,42 +1,32 @@
 // SPDX-License-Identifier: MIT
-// Pin: public-clone safety of the vault tooling.
+// Pin: public-clone safety of the doc tooling.
 // why: on 2026-09-10 a fresh clone was proven broken two ways —
-//   (1) `npm test` failed: docs-drift canary crashed without .vault/
-//   (2) EVERY commit was blocked: pre-commit hook ran sync-docs --check
-//       which exited 1 ("Vault file not found") → "Root shadows are stale".
-// Both must stay green on a repo checkout that has no .vault/ directory.
+//   (1) `npm test` failed: docs-drift canary crashed without the private doc dir
+//   (2) EVERY commit was blocked: pre-commit hook ran a sync check that
+//       exited 1 ("source not found") → "Root docs are stale".
+// Both must stay green on a repo checkout that has no private doc dir.
 // The simulation copies tracked files to a temp dir (like a real clone),
 // then runs the real scripts there via subprocess.
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, cpSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = join(__dirname, '..', '..');
 
-describe('public-clone safety (no .vault/ present)', () => {
-  const cloneDir = join(REPO_ROOT, 'src', 'tests', '.clone-sim-tmp');
-
-  it('sync-docs --check exits 0 without .vault/ (pre-commit hook depends on this)', () => {
-    rmSync(cloneDir, { recursive: true, force: true });
-    try {
-      mkdirSync(cloneDir, { recursive: true });
-      cpSync(join(REPO_ROOT, 'scripts', 'sync-docs.mjs'), join(cloneDir, 'sync-docs.mjs'));
-      // Minimal tree the script resolves against: ROOT = cloneDir.
-      // No .vault/ — exactly a public clone.
-      const out = execFileSync('node', ['sync-docs.mjs', '--check'], {
-        cwd: cloneDir,
-        encoding: 'utf8',
-        stdio: ['ignore', 'pipe', 'pipe'],
-      }).toString();
-      assert.ok(/no vault/i.test(out), `expected no-op message, got: ${out}`);
-    } finally {
-      rmSync(cloneDir, { recursive: true, force: true });
-    }
+describe('public-clone safety (no private doc dir present)', () => {
+  it('generator script is not tracked in the public tree (absence guarantees no-op)', () => {
+    // The sync generator moved to the private doc dir. A public clone has no
+    // generator to run, so the old runtime no-op is now a structural guarantee:
+    // the script simply is not present.
+    assert.ok(
+      !existsSync(join(REPO_ROOT, 'scripts', 'sync-docs.mjs')),
+      'sync-docs.mjs must not be tracked in the public tree',
+    );
   });
 
   it('docs-drift canary has no vault-reading code (structural clone-safety)', () => {
