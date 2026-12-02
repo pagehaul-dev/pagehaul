@@ -1,21 +1,17 @@
 <!-- GENERATED from README.md — do not edit. Edit the root file, then run: node scripts/sync-shipped-docs.mjs -->
-# pagehaul: self-hosted web scraper with an MCP server
-
 <p align="center">
   <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
 </p>
+
+# pagehaul: open-source, self-hosted web scraper with an MCP server
 
 **Point it at a URL. Get clean Markdown your agent can actually use. No cloud, no API key, runs on a $5 VPS.**
 
 Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul is a lightweight web scraping CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
 
-**Zero cloud. Zero API keys. SSRF-safe by default.** The self-hosted web scraper that runs on the machine you already own. Docker optional (see `Dockerfile.lite`/`Dockerfile.full`).
-
 **Security engineering, not security theater.** Every MCP tool result is nonce-framed as untrusted external data (prompt-injection defense), every URL in logs is redacted before it is written, and the SSRF interceptor is the default — not a flag you have to remember. See [SECURITY.md](SECURITY.md) for the full threat model.
 
 **[Install](#install)** · **[See how it compares →](#how-pagehaul-compares)**
-
-**4-tier auto-escalation · Built-in SSRF protection · Built-in MCP server**
 
 <p align="center">
   <a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
@@ -167,9 +163,9 @@ Scraping shouldn't require a cloud account, an API key, or a dependency tree you
 
 **Why teams choose pagehaul:**
 
-- **Most pages never need a browser.** 4-tier auto-escalation starts at plain HTTP (~95MB measured post-scrape) and escalates only when quality gates fail — headless browser automation without the configuration. Saves RAM, speeds up bulk scraping.
+- **Most pages never need a browser.** [4-tier auto-escalation](#how-auto-tier-works) starts at plain HTTP (~95MB measured post-scrape) and escalates only when quality gates fail — headless browser automation without the configuration. Saves RAM, speeds up bulk scraping.
 - **Runs anywhere.** $5 VPS, laptop, Android/Termux. The HTTP tiers need under ~95MB; browser tiers peak at ~590MB tree RSS; 2.7GB is the recommended system minimum.
-- **MCP built in.** One config line — no extra server. An MCP server for Claude Code and Cursor that feeds clean web content to any AI agent.
+- **MCP built in.** One config line — no extra server. An [MCP server](#web-scraper-for-ai-agents) for Claude Code and Cursor that feeds clean web content to any AI agent.
 - **Security first.** SSRF-safe URL fetching for untrusted input — per-hop redirect validation, private IP blocking, built for AI agents from day one.
 - **Clean output by default.** Markdown, HTML, JSON, or citation format. Readability extraction — token-efficient output your LLM can actually use.
 
@@ -627,5 +623,6 @@ Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions
   <a href="https://github.com/pagehaul-dev/pagehaul/issues">Report a bug</a> ·
   <a href="https://github.com/sponsors/pagehaul-dev">Sponsor</a> ·
   <a href="https://github.com/pagehaul-dev/pagehaul/graphs/contributors">Contributors</a> ·
+  <a href="#web-scraper-for-ai-agents">MCP server</a> ·
   <a href="#readme">Back to Top</a>
 </p>
