@@ -105,23 +105,24 @@ describe('clone-safe harness: public artifact ships no private workspace state',
     );
   });
 
-  it('root docs carry a neutral GENERATED banner (no private-doc advertisement)', () => {
-    // Banner must be neutral: names no script, no private doc dir, no "source".
-    const BANNER_SHAPE =
-      /^<!-- GENERATED — do not edit directly\. Regenerate locally before release\. -->$/;
-    const ADVERTISING = /private|vault|sync-docs|source|confidential/i;
+  it('root docs carry no GENERATED banner or private-doc advertisement', () => {
+    // why: root docs are the editable artifact for forks (which have no
+    // sync-docs.mjs). A "GENERATED — regenerate with…" banner is a broken
+    // reference in the public tree. The vault→root relationship is documented
+    // in the vault source, where local agents read it — not in public.
+    const BANNER = /GENERATED|sync-docs|do not edit directly/i;
+    const ADVERTISING = /private|vault|confidential/i;
     for (const name of ['CLAUDE.md', 'AGENTS.md']) {
       const doc = join(REPO_ROOT, name);
       if (!existsSync(doc)) continue;
       const firstLine = readFileSync(doc, 'utf8').split('\n')[0];
-      assert.match(
-        firstLine,
-        BANNER_SHAPE,
-        `${name} banner is not the neutral GENERATED banner: ${firstLine.slice(0, 160)}`,
+      assert.ok(
+        !BANNER.test(firstLine),
+        `${name} first line carries a generated/banner marker (unprofessional for public): ${firstLine.slice(0, 160)}`,
       );
       assert.ok(
         !ADVERTISING.test(firstLine),
-        `${name} banner advertises private-doc internals: ${firstLine.slice(0, 160)}`,
+        `${name} first line advertises private-doc internals: ${firstLine.slice(0, 160)}`,
       );
     }
   });
