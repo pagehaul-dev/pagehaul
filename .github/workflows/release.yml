@@ -75,7 +75,7 @@ jobs:
     # why: without this key the job runs unattended the instant the release PR merges,
     # and npm unpublish is effectively gone 72h after a publish. The key only helps if
     # the `release` environment carries required reviewers — that half is a repo
-    # setting, tracked in .vault/TODO.md section 0.
+    # setting tracked in the maintainer's release checklist.
     environment: release
     timeout-minutes: 15
     concurrency:

@@ -20,7 +20,7 @@ This Code applies to all project spaces — issues, pull requests, discussions, 
 
 ## Enforcement
 
-Report issues to [pagehaul@protonmail.com](mailto:pagehaul@protonmail.com). Reports will be reviewed promptly and confidentially.
+Report issues privately to the maintainer via [GitHub](https://github.com/pagehaul-dev/pagehaul) (do not open a public issue). Reports will be reviewed promptly and confidentially.
 
 To make a report actionable, include what happened, when, and any links or screenshots that exist. Do not open a public issue about a conduct report — a public thread is itself part of the harm. You will get a confirmation that the report was received and an outcome; your identity is not disclosed to the person reported without your agreement.
 

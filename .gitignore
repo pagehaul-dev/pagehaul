@@ -40,7 +40,7 @@ src/.githooks/
 # Windows metadata artifacts
 *:Zone.Identifier
 
-# ── Private workspace workflow (local only, never commit to public repo) ──────
+# ── Local-only workspace (never commit to public repo) ────────────────────────
 .vault/
 .claude/hooks/block-vault-placement.sh
 .claude/hooks/block-bash-vault-placement.sh
@@ -51,6 +51,8 @@ docs/superpowers/
 .superpowers/
 .execution/
 .agents/
+.reports/
+reports/
 
 # Temp files
 tmp/

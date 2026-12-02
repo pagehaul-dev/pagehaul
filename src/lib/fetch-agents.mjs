@@ -152,7 +152,7 @@ export function buildProxyFetchOpts(proxy, timeout = 10_000) {
   };
   // why no `&& ProxyAgent` guard: undici is a pinned hard dependency, so the guard could
   // only ever be false in an install we do not support — and there it silently dropped the
-  // caller's proxy and sent the request out with the real IP. The vault already rules that
+  // caller's proxy and sent the request out with the real IP. The project already rules that
   // a silent proxy bypass is a security leak. Fail loud instead.
   if (proxy) fetchOpts.dispatcher = _getProxyAgent(proxy);
   return fetchOpts;
