@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-- pagehaul installed ([install](../../README.md#-install))
+- pagehaul installed ([install](../../README.md#install))
 - Know the CSS selectors for the fields you want
 
 ## Step 1: Extract fields

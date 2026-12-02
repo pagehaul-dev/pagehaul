@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-- pagehaul installed ([install](../../README.md#-install))
+- pagehaul installed ([install](../../README.md#install))
 - A text file with URLs (one per line)
 
 ## Step 1: Create a URL list

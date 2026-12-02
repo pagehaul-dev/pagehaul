@@ -4,7 +4,7 @@
 
 ## Prerequisites
 
-- pagehaul installed ([install](../../README.md#-install))
+- pagehaul installed ([install](../../README.md#install))
 - A vector DB (Chroma, Qdrant, or similar) and an embedding model
 
 ## Step 1: Crawl the docs and collect Markdown
