@@ -518,7 +518,7 @@ mkdir -p .claude/skills/pagehaul && cp "$(npm root -g)/pagehaul/SKILL.md" .claud
 
 ## Containers
 
-> Docker users: all commands work with Docker too.
+> Docker users: substitute `docker` for `podman` in the commands below — everything else is identical.
 
 Pull from GHCR or build locally. The `-e PAGEHAUL_HOST=0.0.0.0` is what makes the published port
 reachable — without it the server binds container loopback and the mapping is inert. It also means the
