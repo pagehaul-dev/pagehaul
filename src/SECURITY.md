@@ -313,7 +313,7 @@ IP pinning (validate-and-pin via undici custom `Agent` lookup) covers the **undi
 | Proxy path | Unpinned by design | ProxyAgent handles DNS at the proxy — pinning the direct IP would bypass the proxy |
 | XHR capture | Rides browser path | Covered by the Chromium mitigation |
 
-Publish does not require closing these; it requires that this table stays accurate. See the 2026-09-09 publish-gate record in the vault (F13).
+Publish does not require closing these; it requires that this table stays accurate. See the 2026-09-09 publish-gate record (F13).
 
 ## 🚧 Known Limitations (Will Not Fix)
 

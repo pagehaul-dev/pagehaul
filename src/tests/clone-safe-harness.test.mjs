@@ -104,14 +104,22 @@ describe('clone-safe harness: public artifact ships no private workspace state',
     );
   });
 
-  it('root shadows carry the GENERATED banner (not hand-edited private mirrors)', () => {
+  it('root shadows carry the exact neutral GENERATED banner (not a private-vault advertisement)', () => {
+    const GENERATED_BANNER =
+      '<!-- GENERATED — do not edit directly. Regenerate with: node scripts/sync-docs.mjs -->';
+    const VAULT_ADVERTISING = /private|vault|source|confidential/i;
     for (const name of ['CLAUDE.md', 'AGENTS.md']) {
       const doc = join(REPO_ROOT, name);
       if (!existsSync(doc)) continue;
       const firstLine = readFileSync(doc, 'utf8').split('\n')[0];
+      assert.strictEqual(
+        firstLine,
+        GENERATED_BANNER,
+        `${name} banner is not the exact neutral GENERATED banner: ${firstLine.slice(0, 160)}`,
+      );
       assert.ok(
-        /^<!-- GENERATED — do not edit/.test(firstLine),
-        `${name} lacks the GENERATED banner — may be a hand-edited mirror that sync-docs would clobber`,
+        !VAULT_ADVERTISING.test(firstLine),
+        `${name} banner advertises private-vault internals: ${firstLine.slice(0, 160)}`,
       );
     }
   });
@@ -127,9 +135,7 @@ describe('clone-safe harness: public artifact ships no private workspace state',
       // the regex below is the detection surface (root shadows naming a bare
       // .vault/ file are additionally caught by the detect-private backstop).
       for (const line of text.split('\n')) {
-        if (
-          /\.vault\/(sessions|agents|superpowers|execution|drafts|reviews|prompts)\//.test(line)
-        ) {
+        if (/\.vault\//.test(line)) {
           leaking.push(`${f}: ${line.trim().slice(0, 120)}`);
         }
       }

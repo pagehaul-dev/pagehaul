@@ -165,7 +165,7 @@ here, not migrations you need to make.
 - **Cookie-gate challenge vocabulary** — `_SOFT_BLOCK_PATTERNS` in `quality.mjs` expanded with cookie-gate markers (`cookies are required`, `enable cookies`). Browser tier gets one bounded retry (≤3s wait or networkidle, one re-navigate) for cookie-gate and client-challenge pages. Crawl per-page path gets the same bounded retry. (T16, 95be610)
 
 ### Chore
-- **Vault sync system** — Added a one-way vault-to-root doc generation pipeline (`scripts/sync-docs.mjs` + `scripts/detect-private.mjs` workflow) so root doc shadows are generated from the authoritative `.vault/` sources.
+- **Doc sync system** — Added a one-way private-source-to-root doc generation pipeline (`scripts/sync-docs.mjs` + `scripts/detect-private.mjs` workflow) so root doc shadows are generated from authoritative private sources.
 
 ## [0.1.0] — 2026-08-30
 
