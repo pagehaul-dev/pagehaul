@@ -136,7 +136,7 @@ const CONTENT_SKIP_PATTERNS = [];
 // repo-wide `.vault/` content scan would false-positive on the sync scripts and
 // on this scanner's own path patterns, which legitimately name `.vault/`.
 const GENERATED_PUBLIC_OUTPUTS =
-  /^(?:\.\/)?(?:CLAUDE|AGENTS)\.md$|^src\/(?:README|SECURITY|QUICKSTART|SKILL)\.md$|^src\/(?:NOTICE|THIRD_PARTY_LICENSES\.md)$/;
+  /^(?:\.\/)?(?:CLAUDE|AGENTS|CHANGELOG)\.md$|^src\/(?:README|SECURITY|QUICKSTART|SKILL)\.md$|^src\/(?:NOTICE|THIRD_PARTY_LICENSES\.md)$/;
 
 const VAULT_LEAK_PATTERNS = [/\.vault\//i, /<!--\s*\/?VAULT-ONLY/i];
 

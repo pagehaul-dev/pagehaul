@@ -1,1 +1,0 @@
-[2026-11-19T09:18:08+00:00] > node /home/light/projects/pagehaul/benchmark/tree-rss.mjs -- node /home/light/projects/pagehaul/src/scrape.mjs scrape http://127.0.0.1:17717/pages/article.html --tier=light --format=markdown

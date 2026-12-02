@@ -1,4 +1,0 @@
-[INIT].... → Crawl4AI 0.9.6 
-[FETCH]... ↓ http://127.0.0.1:17717/docs/                                                                         | ✓ | ⏱: 0.48s 
-[SCRAPE].. ◆ http://127.0.0.1:17717/docs/                                                                         | ✓ | ⏱: 0.00s 
-[COMPLETE] ● http://127.0.0.1:17717/docs/                                                                         | ✓ | ⏱: 0.49s 

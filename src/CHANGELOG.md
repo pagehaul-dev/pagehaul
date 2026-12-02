@@ -87,7 +87,7 @@ here, not migrations you need to make.
 - **`scrapeUrl` JSDoc** — Documented the `scrapeUrl` signature/behavior to match the actual implementation.
 
 ### Chore
-- **Vault sync system** — Added a one-way vault-to-root doc generation pipeline (`scripts/sync-docs.mjs` + `scripts/detect-private.mjs` workflow) so root doc shadows are generated from the authoritative `.vault/` sources.
+- **Doc sync system** — Added a one-way private-source-to-root doc generation pipeline (`scripts/sync-docs.mjs` + `scripts/detect-private.mjs` workflow) so root doc shadows are generated from authoritative private sources.
 
 ## [0.1.0] — 2026-08-30
 
