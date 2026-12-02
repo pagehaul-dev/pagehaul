@@ -1,4 +1,3 @@
-<!-- GENERATED — do not edit directly. Regenerate locally before release. -->
 # CLAUDE.md — pagehaul
 
 ## Identity
