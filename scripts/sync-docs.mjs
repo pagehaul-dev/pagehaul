@@ -111,7 +111,7 @@ function main() {
     // so a hand-edited root file reports as drift even if the vault is unchanged.
     let stripped;
     try {
-      stripped = `<!-- GENERATED from private docs source — do not edit. Edit the source, then run: node scripts/sync-docs.mjs -->\n${stripVaultSections(vaultContent)}`;
+      stripped = `<!-- GENERATED — do not edit directly. Regenerate with: node scripts/sync-docs.mjs -->\n${stripVaultSections(vaultContent)}`;
     } catch (err) {
       process.stderr.write(`stripVaultSections: ${err.message}\n`);
       process.exit(1);
