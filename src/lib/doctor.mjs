@@ -78,7 +78,7 @@ async function checkNetwork({ online, probeUrl } = {}) {
     // Location: http://169.254.169.254/ and the guard the CLI applied is silently undone by
     // the transport. followRedirects validates EVERY hop (validateRedirectUrl) and re-checks
     // the final URL, which is what makes the entry-URL check meaningful. Reused rather than
-    // re-implemented — a hand-rolled `redirect: 'manual'` loop here is the vault's
+    // re-implemented — a hand-rolled `redirect: 'manual'` loop here is the project's
     // "never define ad-hoc logic where a canonical helper exists" rule, and it would be a
     // fourth redirect implementation to keep in sync.
     const { followRedirects } = await import('./fetch.mjs');

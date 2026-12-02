@@ -1,4 +1,4 @@
-<!-- GENERATED — do not edit directly. Regenerate with: node scripts/sync-docs.mjs -->
+<!-- GENERATED — do not edit directly. Regenerate locally before release. -->
 # CLAUDE.md — pagehaul
 
 ## Identity
@@ -43,7 +43,7 @@ pagehaul bounds crawl resource use so one run cannot exhaust the 2.7GB budget:
 
 ## Contributing
 
-Public contributor workflow (fork, dev setup, PR checklist, release process) lives in `CONTRIBUTING.md`. Maintainer-only git rules and trust tiers are private.
+Public contributor workflow (fork, dev setup, PR checklist, release process) lives in `CONTRIBUTING.md`.
 
 ## Commands
 

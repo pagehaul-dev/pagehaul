@@ -165,7 +165,7 @@ here, not migrations you need to make.
 - **Cookie-gate challenge vocabulary** — `_SOFT_BLOCK_PATTERNS` in `quality.mjs` expanded with cookie-gate markers (`cookies are required`, `enable cookies`). Browser tier gets one bounded retry (≤3s wait or networkidle, one re-navigate) for cookie-gate and client-challenge pages. Crawl per-page path gets the same bounded retry. (T16, 95be610)
 
 ### Chore
-- **Doc sync system** — Added a one-way private-source-to-root doc generation pipeline (`scripts/sync-docs.mjs` + `scripts/detect-private.mjs` workflow) so root doc shadows are generated from authoritative private sources.
+- **Doc sync system** — Root `CLAUDE.md` / `AGENTS.md` are generated from canonical local sources; a drift check keeps them in sync before release.
 
 ## [0.1.0] — 2026-08-30
 
@@ -381,7 +381,7 @@ here, not migrations you need to make.
 - puppeteer-extra dependency, unused test helper, unused imports
 
 #### Docs
-- Rewrote ARCHITECTURE.md dependency table, fixed dep count, added Responsible Use section, fixed SECURITY.md placeholder email, added SPDX license headers, added badges, fixed 6 misleading comments, synced CLAUDE.md root shadow
+- Rewrote ARCHITECTURE.md dependency table, fixed dep count, added Responsible Use section, fixed SECURITY.md placeholder email, added SPDX license headers, added badges, fixed 6 misleading comments, synced CLAUDE.md root doc
 
 ### [Internal 1.4.0]
 

@@ -116,7 +116,7 @@ const PATH_ALLOWLIST_PATTERNS = [
   /\.env\.example$/i,
   /\.gitignore$/i,
   /\.dockerignore$/i,
-  // root only — .vault/CLAUDE.md and .vault/AGENTS.md are NOT allowlisted
+  // root-only entries are not allowlisted (nested doc pairs excluded)
   /^(?:\.\/)?CLAUDE\.md$/i,
   /^(?:\.\/)?AGENTS\.md$/i,
   /scripts\/detect-private\.mjs$/i,
@@ -130,11 +130,11 @@ const PATH_ALLOWLIST_PATTERNS = [
 const CONTENT_SKIP_PATTERNS = [];
 
 // Generated public outputs — by construction these must NEVER contain a
-// `.vault/` path reference or a VAULT-ONLY marker. sync-docs strips the
-// markers; sync-shipped-docs copies from already-clean root docs. A leak here
-// means private content reached the public surface. Narrow scope on purpose: a
-// repo-wide `.vault/` content scan would false-positive on the sync scripts and
-// on this scanner's own path patterns, which legitimately name `.vault/`.
+// private doc dir path reference or an internal-only marker. The generator strips
+// the markers; the shipped-docs sync copies from already-clean root docs. A leak
+// here means private content reached the public surface. Narrow scope on purpose:
+// a repo-wide private-doc content scan would false-positive on the sync scripts
+// and on this scanner's own path patterns, which legitimately name the private dir.
 const GENERATED_PUBLIC_OUTPUTS =
   /^(?:\.\/)?(?:CLAUDE|AGENTS|CHANGELOG)\.md$|^src\/(?:README|SECURITY|QUICKSTART|SKILL)\.md$|^src\/(?:NOTICE|THIRD_PARTY_LICENSES\.md)$/;
 
@@ -470,9 +470,9 @@ for (const filePath of targetFiles) {
       continue;
     }
 
-    // Vault-content backstop: generated public outputs must be clean of
-    // `.vault/` references and VAULT-ONLY residue. Reuses the line scanner; the
-    // VALUE_SHAPE_EXCLUSIONS are keyed on other files and never skip these.
+    // Public-output backstop: generated public outputs must be clean of
+    // private-doc references and internal-only residue. Reuses the line scanner;
+    // the VALUE_SHAPE_EXCLUSIONS are keyed on other files and never skip these.
     if (GENERATED_PUBLIC_OUTPUTS.test(filePath)) {
       const leakLine = findSecretPattern(
         content,

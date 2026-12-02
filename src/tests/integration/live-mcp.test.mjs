@@ -15,7 +15,7 @@ import { createServer } from 'node:http';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MCP_PATH = resolve(__dirname, '../../lib/mcp.mjs');
 const PROJECT_ROOT = resolve(__dirname, '../../..');
-const RESULTS_PATH = resolve(PROJECT_ROOT, 'docs/superpowers/test-results/live-mcp.jsonl');
+const RESULTS_PATH = resolve(PROJECT_ROOT, 'reports/live-mcp.jsonl');
 
 // Ensure results directory exists
 try {

@@ -52,7 +52,7 @@ git push origin feat/my-feature       # hook prompts for confirmation
 Hooks auto-install via `npm install` in `src/` (sets `core.hooksPath .githooks`). To install manually: `git config core.hooksPath .githooks`.
 
 **Pre-commit** (`.githooks/pre-commit`):
-- Runs `detect-private.mjs --staged` — blocks private workspace paths (the vault, editor/agent state, session files), secrets, and high-entropy strings from being committed
+- Runs `detect-private.mjs --staged` — blocks local workspace paths (agent/editor state, session files), secrets, and high-entropy strings from being committed
 - Blocks commits to `main`/`master` (enforced via `git symbolic-ref`)
 - ESLint + Prettier on staged `.mjs` files
 
@@ -366,9 +366,8 @@ When a release-please PR merges to main, an automated gate runs before publishin
 6. **Dangerous patterns** — no eval/Function/vm/child_process in source
 7. **Security tests** — SSRF, supply chain, hardening suite pass
 8. **CHANGELOG entry** — entry exists for current version
-9. **Vault docs sync** — root `CLAUDE.md` / `AGENTS.md` match their vault sources
-10. **Action pin entropy** — every `uses:` is a 40-char commit SHA (FL-30)
-11. **Benchmark regression** — per-archetype content-recall scores vs the
+9. **Action pin entropy** — every `uses:` is a 40-char commit SHA (FL-30)
+10. **Benchmark regression** — per-archetype content-recall scores vs the
     committed baseline (`benchmark/run-quality-gate.mjs --ci`); fails on any
     archetype regressing beyond 2% (tighter than the 20% release-spec ceiling).
 
@@ -399,7 +398,7 @@ The CI workflow runs on every push to main and covers: full test suite (Node 22/
 When a release-please PR merges to `main`, `release-gate.yml` runs the automated gate before anything is published:
 
 - **ci-green** — `ci.yml` must be green for the merge commit (full test suite on all platforms, lint + format zero warnings, Docker build + Trivy scan, CodeQL, Gitleaks/secret scan — i.e., no CRITICAL/HIGH findings open).
-- **release-gate-check** — runs `scripts/release-gate-check.mjs` (the 11 release-specific checks above).
+- **release-gate-check** — runs `scripts/release-gate-check.mjs` (the 10 release-specific checks above).
 - **benchmark-regression** — runs `benchmark/run-quality-gate.mjs --ci`.
 - **gate** — aggregates the three jobs; any failure blocks publication and is reported in the run summary.
 

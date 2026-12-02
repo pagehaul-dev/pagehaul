@@ -12,8 +12,7 @@ For vulnerability reporting, see [SECURITY.md](../SECURITY.md) in the project ro
 ## Reporting
 
 If you discover a security vulnerability, please report it privately via
-[GitHub's private vulnerability reporting](https://github.com/pagehaul-dev/pagehaul/security/advisories/new)
-or by emailing pagehaul@protonmail.com.
+[GitHub's private vulnerability reporting](https://github.com/pagehaul-dev/pagehaul/security/advisories/new).
 
 **Do NOT** open a public issue for security reports.
 

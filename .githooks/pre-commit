@@ -10,18 +10,4 @@ esac
 
 node scripts/detect-private.mjs --staged || exit 1
 
-# Vault sync check — root shadows must match vault sources
-if [ -f scripts/sync-docs.mjs ] && node scripts/sync-docs.mjs --check 2>/dev/null; then
-  : # in sync
-elif [ -f scripts/sync-docs.mjs ]; then
-  echo "Root shadows are stale. Run: node scripts/sync-docs.mjs" >&2
-  exit 1
-fi
-
-# Private vault canary — guards .vault/ docs (maintainer-only, gitignored).
-# Skipped on public clones where .vault/ is absent.
-if [ -f .vault/tests/docs-drift-vault.test.mjs ]; then
-  node --test --test-reporter=dot .vault/tests/docs-drift-vault.test.mjs || exit 1
-fi
-
 _tmpf=$(mktemp); trap 'rm -f "$_tmpf"' EXIT; git diff --cached -z --name-only --diff-filter=ACMR | grep -z '\.mjs$' > "$_tmpf"; if [ -s "$_tmpf" ]; then xargs -0 src/node_modules/.bin/eslint --config src/eslint.config.mjs < "$_tmpf" && xargs -0 src/node_modules/.bin/prettier --write < "$_tmpf" && xargs -0 git add < "$_tmpf"; fi

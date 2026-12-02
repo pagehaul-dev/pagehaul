@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // ─── SOAK TEST ORCHESTRATOR ─────────────────────────────────────────────────────
 // Sustained load validation for 3 entry points × adversarial corpus.
-// Logs structured JSONL to .vault/reports/soak-<timestamp>.jsonl
+// Logs structured JSONL to .reports/soak-<timestamp>.jsonl
 
 import { fileURLToPath } from "node:url";
 import { dirname, join, resolve } from "node:path";
@@ -11,7 +11,7 @@ import { writeFileSync, existsSync, mkdirSync } from "node:fs";
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = resolve(__dirname, "..");
 const SRC_DIR = join(PROJECT_ROOT, "src");
-const REPORTS_DIR = join(PROJECT_ROOT, ".vault", "reports");
+const REPORTS_DIR = join(PROJECT_ROOT, ".reports");
 const NODE_BIN = "/home/light/.nvm/versions/node/v24.16.0/bin/node";
 
 if (!existsSync(REPORTS_DIR)) {
