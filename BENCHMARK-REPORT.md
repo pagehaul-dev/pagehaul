@@ -176,12 +176,12 @@
 | Secret management | Env vars only, never in code/logs | Env vars (user responsibility) |
 | CORS / X-Frame protection | DOMPurify on HTML output (DOMPurify removed 2026-11-11; cheerio cleanHtml) | No (raw HTML returned) |
 
-### Stealth & Content
+### Fingerprint Coherence & Content
 
 | Feature | pagehaul | scrapling |
 |---------|----------|-----------|
-| Stealth / anti-detection | Yes (canvas, WebGL, AudioContext noise) | Yes (curl_cffi TLS impersonation) |
-| Ad-block / tracker blocking | Yes (16k domain blocklist) | No |
+| Fingerprint coherence | Yes (consistent TLS/header ordering) | Yes (curl_cffi TLS impersonation) |
+| Ad-block / tracker blocking | Yes (opt-in hosts-file blocklist, off by default) | No |
 | Readability extraction | Yes (worker thread, 10s timeout) | No (raw HTML or manual parsing) |
 | XHR capture | Yes (xhr-capture.mjs, 50-response cap) | No |
 | Content pruning | Yes (nav/footer/aside stripping + fallback) | No |
