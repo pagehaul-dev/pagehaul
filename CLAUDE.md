@@ -1,4 +1,4 @@
-<!-- GENERATED from private docs source — do not edit. Edit the source, then run: node scripts/sync-docs.mjs -->
+<!-- GENERATED — do not edit directly. Regenerate with: node scripts/sync-docs.mjs -->
 # CLAUDE.md — pagehaul
 
 ## Identity
