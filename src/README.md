@@ -290,7 +290,7 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 | Tier         | RAM        | Latency  | Best For                            |
 | ------------ | ---------- | -------- | ----------------------------------- |
-| `ultralight` | ~94MB      | ~0.6s*   | Anti-WAF / TLS-fingerprint targets (impit; no DNS pin, no AbortSignal — opt-in) |
+| `ultralight` | ~94MB      | ~0.6s*   | TLS-fingerprint impersonation targets (impit; no DNS pin, no AbortSignal — opt-in) |
 | `light`      | ~92MB      | ~0.5s*   | Most pages — static + many JS-heavy (undici; DNS-pinned, abortable) |
 | `balanced`   | ~586MB     | ~1.7s*   | JS-rendered pages, Cloudflare sites |
 | `heavy`      | ~598MB     | ~2.2s*   | Complex SPAs, auth pages            |
@@ -608,7 +608,7 @@ See [CONTRIBUTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIB
 
 MIT — see [LICENSE](LICENSE) for full terms.
 
-This tool fetches URLs you provide. You are responsible for complying with website terms, robots.txt, and applicable laws. pagehaul honors robots.txt and ai.txt by default and does not bypass authentication or CAPTCHAs — it detects and reports their presence. Scraping without authorization or bypassing access controls is out of scope. Respond to any cease-and-desist or takedown notice promptly.
+This tool fetches URLs you provide. You are responsible for complying with website terms, robots.txt, and applicable laws. pagehaul honors robots.txt and ai.txt by default and does not bypass authentication or CAPTCHAs — it detects and reports their presence. The maintainers do not support bypassing these defaults, and scraping without authorization is out of scope. Respond to any cease-and-desist or takedown notice promptly.
 
 ## Privacy & Legal
 
