@@ -194,12 +194,12 @@ This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surf
 - **CORS Authorization header**: `Access-Control-Allow-Headers` includes `Authorization` — browser clients need to send Bearer tokens in preflight-allowed headers
 - **Health endpoint RSS stripped**: Deep health response reports `memory.ok` (boolean) only — numeric RSS bytes stripped to prevent memory-monitoring-based targeted DoS from unauthenticated callers
 - **HSTS is the reverse proxy's job, not the app's**: pagehaul never terminates TLS — it serves plain HTTP and warns on a non-loopback bind. It does **not** emit `Strict-Transport-Security`; browsers ignore HSTS delivered over plain HTTP, so the header only carries meaning at the TLS terminator. Set it in your reverse proxy, alongside TLS itself. *(Corrected 2026-10-05: this entry previously claimed pagehaul sent the header on non-loopback responses. It never has — no source file contains the string. Verified against the code, which is authoritative.)*
-- **Proxy silent fallback**: When a proxy connection fails with infrastructure errors (`ECONNREFUSED`, `ETIMEDOUT`, `ENOTFOUND`, `ECONNRESET`), the fetch silently retries without proxy. This exposes the server's real IP to the target. HTTP 4xx/5xx errors do NOT trigger fallback (they indicate the proxy connected successfully). Operators using proxies for IP anonymity should ensure proxy health monitoring is in place
+- **Proxy silent fallback (opt-in only)**: When a proxy connection fails with infrastructure errors (`ECONNREFUSED`, `ETIMEDOUT`, `ENOTFOUND`, `ECONNRESET`), the fetch retries without proxy **only when the caller passes `proxyFallback: true`** — otherwise the proxy error is thrown exactly as it arrived (`src/lib/fetch-transport.mjs`). The opt-in retry exposes the server's real IP to the target; no CLI/HTTP/MCP surface sets it. HTTP 4xx/5xx errors do NOT trigger fallback (they indicate the proxy connected successfully). Operators using proxies for IP anonymity should ensure proxy health monitoring is in place
 
 
 ### DNS Rebinding Defenses
 
-Pagehaul defends against DNS rebinding attacks across all tiers with tier-specific strategies:
+pagehaul defends against DNS rebinding attacks across all tiers with tier-specific strategies:
 
 - **Impit tier (Tier 0)**: Post-fetch URL validation via `validateFinalUrl()` catches DNS rebinding after connection. impit has no custom resolver API — this is defense-in-depth with a known residual TOCTOU gap (5s DNS cache TTL). DNS failures now throw `DNS_LOOKUP_FAILED` (fail-closed) instead of returning `false`.
 - **Light tier (Tier 1)**: Pinned DNS connections via undici custom `Agent` with `dnsGetAddresses()`. Cache miss triggers fresh resolution via `await validateUrl()` — ensures DNS cache is populated before `dnsGetAddresses()` check, preventing fallback to Node's unvalidated default resolver.

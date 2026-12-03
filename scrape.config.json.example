@@ -1,7 +1,7 @@
 {
   "tier": "auto",
   "format": "markdown",
-  "timeout": 15000,
+  "timeout": null,
   "waitUntil": null,
   "proxy": null,
   "concurrency": 1,

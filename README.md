@@ -197,7 +197,7 @@ The token figure is the one worth distrusting, so here is where it comes from. I
 five-page corpus recorded in `benchmark/corpus/README.md`, and "tokens" there means characters ÷ 4 — an
 approximation, not a tokenizer count. `src/tests/shipped-docs-parity.test.mjs` fails the suite if the
 number above drifts from the corpus file, so it is a number a test defends rather than a number a
-marketing page repeats. Every number in this README is pinned the same way: a test fails when it drifts.
+marketing page repeats. The token figure above is pinned the same way: a test fails when it drifts.
 
 ### Benchmarked against the alternatives
 
@@ -208,11 +208,11 @@ Node/Python/Rust runtimes. Measured 2026-11-23 on WSL2 (3-core/6-thread, 3 GB av
 
 | Tool | Mode | Median wall time | Peak RSS (tree) | JS rendering | MCP |
 |------|------|-----------------|-----------------|--------------|-----|
-| [pagehaul](https://github.com/light/pagehaul) (ultralight) | HTTP | 556ms | 94MB | escalates to browser only when the quality gate fails | ✅ 6 tools |
+| [pagehaul](https://github.com/pagehaul-dev/pagehaul) (ultralight) | HTTP | 556ms | 94MB | escalates to browser only when the quality gate fails | ✅ 6 tools |
 | Firecrawl Local | HTTP | 107ms | 75MB | ❌ returns empty shell on JS pages | ❌ |
 | Scrapy | HTTP | 950ms | 87MB | ❌ HTTP only | ❌ |
 | Crawlee | HTTP | 2,585ms | 188MB | ❌ HTTP only | ❌ |
-| [pagehaul](https://github.com/light/pagehaul) (balanced) | browser | 1,728ms | 586MB | ✅ headless Chromium | ✅ 6 tools |
+| [pagehaul](https://github.com/pagehaul-dev/pagehaul) (balanced) | browser | 1,728ms | 586MB | ✅ headless Chromium | ✅ 6 tools |
 | Crawl4AI | browser | 3,147ms | 1.1GB | ✅ always browser | ❌ |
 
 Each row is one mode, compared like-for-like: pagehaul's HTTP tier beside the HTTP-only tools, its
@@ -228,7 +228,7 @@ rendered, Firecrawl 31 bytes). Browser-to-browser, pagehaul-balanced peaks at 58
 an MCP server (6 tools for AI agents), default-on SSRF protection, and 4-tier
 auto-escalation — start at HTTP, escalate only when the quality gate fails.
 
-**Where competitors win:** Firecrawl is ~5× faster on static HTTP pages (107ms vs 593ms) — it stays
+**Where competitors win:** Firecrawl is ~5× faster on static HTTP pages (107ms vs 556ms) — it stays
 in HTTP mode and skips Readability extraction. Scrapy uses slightly less RAM than the ultralight tier
 (87MB vs 95MB) — no browser-tier capability to pay for. Crawl4AI captures more raw content
 (2,080 chars vs 628 on the browser tier) — it runs browser extraction on every page, which costs RAM
@@ -269,9 +269,9 @@ ultralight ──→ light ──→ balanced ──→ heavy
    <300ms*      <300ms*     8-15s        15-45s
 ```
 
-`auto` mode starts at light (native fetch, DNS-pinned) and escalates only when the quality gate fails. Most pages resolve at the HTTP tier — no browser needed. `ultralight` (impit TLS impersonation) is opt-in via `--tier=ultralight` or learned per-domain, for anti-WAF targets.
+`auto` mode starts at `ultralight` (impit TLS impersonation, the lightest tier) and escalates only when the quality gate fails. Most pages resolve at the HTTP tier — no browser needed. `light` (native fetch, DNS-pinned) is the next tier; both HTTP tiers are also selectable explicitly via `--tier`.
 
-> *Measured end-to-end (Node.js startup + fetch + formatting) against the local mock server — excludes network RTT; live latency varies by target, geography, and connection. RAM = peak tree RSS incl. Chromium subprocesses for browser tiers. Measured 2026-11-23, WSL2, Node v25.0.0: ultralight ~94MB/556ms, light ~92MB/518ms, balanced ~586MB/1,728ms, heavy ~598MB/2,173ms.
+> *Measured end-to-end (Node.js startup + fetch + formatting) against the local mock server — excludes network RTT; live latency varies by target, geography, and connection. RAM = peak tree RSS incl. Chromium subprocesses for browser tiers. Measured 2026-11-23, WSL2, Node v25.0.0: ultralight ~94MB/556ms, light ~92MB/518ms, balanced ~586MB/1,728ms, heavy ~598MB/2,173ms. Firecrawl's 75MB is a static-pages-only figure — it returns empty shells on JS pages, so it never pays browser-tier RAM.
 
 | Tier         | RAM        | Latency  | Best For                            |
 | ------------ | ---------- | -------- | ----------------------------------- |
@@ -435,7 +435,7 @@ pagehaul diagnose <url>                            # Dry-run tier decision + dia
 | `--session=<name>`    | Persistent browser session (cookies/state survive)                   |
 | `--session-clear=<n>` | Clear a named session's data before starting                         |
 | `--capture-xhr`       | Capture XHR/fetch responses during browser scraping                  |
-| `--no-check-robots`  | Opt-out of robots.txt + ai.txt compliance (crawl and map)                      |
+| `--no-check-robots`  | Opt-out of robots.txt + ai.txt compliance (scrape and crawl)                  |
 
 Full options: `pagehaul --help` | See [CONFIGURATION.md](docs/CONFIGURATION.md) for config file options.
 
@@ -456,7 +456,7 @@ pagehaul runs on Android via Termux. It detects Termux and adds `--no-sandbox` t
 Both are scraping tools; pagehaul makes a different trade. It runs where you already run things — one
 `npm install`, no account, no API key, no per-request bill — and it escalates to a headless browser only
 when a page actually needs one, so the cheap path stays cheap. In a 2026-11-23 benchmark against
-Firecrawl Local, Crawl4AI, Crawlee, and Scrapy: Firecrawl is faster on static pages (107ms vs 593ms at
+Firecrawl Local, Crawl4AI, Crawlee, and Scrapy: Firecrawl is faster on static pages (107ms vs 556ms at
 the ultralight HTTP tier) but returns an empty shell on JavaScript-heavy pages where pagehaul escalates
 and renders (45,630 bytes vs 31 bytes on the same page). Crawl4AI renders everything but uses 1.1GB
 peak RSS — 1.9× pagehaul's balanced browser tier (586MB) and 6× the ultralight default (94MB).

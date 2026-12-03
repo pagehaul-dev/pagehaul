@@ -77,6 +77,7 @@ const KNOWN_FLAGS = new Set([
   'session-clear',
   'google-search',
   'capture-xhr',
+  'solve-cf',
   'tier-hint',
   'throttle',
   'max-concurrent',

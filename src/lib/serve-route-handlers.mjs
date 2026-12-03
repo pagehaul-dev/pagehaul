@@ -44,6 +44,7 @@ export function handleRoot(_req, res) {
       'GET /crawl?url=<url>&depth=<n>&maxPages=<n>': 'Best-first deep crawl (streaming JSONL)',
       'GET /extract?url=<url>&extract=<spec>': 'Structured extraction (e.g. extract=title=h1|text)',
       'GET /map?url=<url>': 'Fetch sitemap.xml URLs',
+      'GET /watch?url=<url>&selector=<css>': 'Single-shot content change detection',
       'GET /metrics': 'Prometheus metrics (text format)',
     },
     defaults: { tier: 'auto', format: 'markdown' },

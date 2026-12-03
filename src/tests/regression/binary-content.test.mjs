@@ -66,7 +66,7 @@ describe('C1 regression: Binary content detection (FL-24)', () => {
             `${name} should throw UNSUPPORTED_CONTENT_TYPE, not FETCH_FAILED`,
           );
           assert.match(err.message, /^Unsupported content-type: image\/png/);
-          assert.match(err.fullMessage, /Suggestion: Pagehaul is an HTML scraper/);
+          assert.match(err.fullMessage, /Suggestion: pagehaul is an HTML scraper/);
           return true;
         },
       );

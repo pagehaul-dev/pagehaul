@@ -27,8 +27,7 @@
 //   http://127.0.0.1:9222/json/version. This row uses the working shape.
 const MOCK = "http://127.0.0.1:18932";
 const MOCKENV = { NODE_ENV: "", PAGEHAUL_SSRF_BYPASS: "1" };
-const CHROME =
-  "/home/light/.cache/ms-playwright/chromium-1228/chrome-linux64/chrome";
+const CHROME = process.env.CHROMIUM_PATH;
 
 export const tests = [
   // ---- capture-xhr x3 (browser tier; xhr-key presence recorded, not required) ----

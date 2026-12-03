@@ -11,7 +11,7 @@
 //   (c) alive for >= IDLE_MS (30 minutes)
 //
 // Cron suggestion (run as your user, every 10 min):
-//   */10 * * * * node /home/light/projects/pagehaul/scripts/mcp-reaper.mjs --apply >> /tmp/mcp-reaper.log 2>&1
+//   */10 * * * * node /path/to/pagehaul/scripts/mcp-reaper.mjs --apply >> /tmp/mcp-reaper.log 2>&1
 import { execFileSync } from "node:child_process";
 
 const APPLY = process.argv.includes("--apply");

@@ -101,7 +101,7 @@ async function main() {
     console.log("Install: sudo apt install chromium-browser");
     console.log("Or set CHROMIUM_PATH in .env");
     console.log(
-      "\nTo test HTTP-only comparison, use run-pagehaul.mjs + run-competitor-phase1.mjs",
+      "\nTo test HTTP-only comparison, use run-pagehaul.mjs + drive-firecrawl.mjs",
     );
     process.exit(0);
   }

@@ -15,7 +15,7 @@
 | -------------- | ------------------------------------------------------------------------------------------- |
 | 🐧 Linux          | Full support. Chromium auto-detected via PATH.                                              |
 | 🍎 macOS          | Full support. Browsers detected via `/Applications/`. BSD sed uses `.bak` suffix (handled). |
-| 📱 Android/Termux | Use `--no-sandbox` flag. Chromium via Termux packages. RAM budget: 2.7GB min.               |
+| 📱 Android/Termux | Auto-detected: adds `--no-sandbox` to Chromium. RAM budget: 2.7GB min.                  |
 
 ## Quick Start for Contributors
 

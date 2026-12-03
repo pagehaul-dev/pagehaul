@@ -15,7 +15,7 @@ Source of truth: code + passing tests. When this doc disagrees with code, code w
 - **A2** Scraped target content and its origin (SSRF targets, internal IPs)
 - **A3** User credentials/tokens embedded in target URLs (query strings, userinfo)
 - **A4** Cookies and session state (per-jar cookie handling, warm pool)
-- **A5** Pagehaul's own output stream (CLI stdout, HTTP JSON, MCP framed results)
+- **A5** pagehaul's own output stream (CLI stdout, HTTP JSON, MCP framed results)
 - **A6** Operator environment (env vars, CHROMIUM_FLAGS, --cdp-endpoint)
 
 ## Trust boundaries
@@ -39,7 +39,7 @@ Source of truth: code + passing tests. When this doc disagrees with code, code w
 ### B-02 — SPOOFING — Proxy URL spoofing to internal host
 
 - **Asset:** A2 | **Severity:** MEDIUM
-- **Vector:** PAGEHAUL_PROXY or per-scrape proxy set to `http://169.254.169.254/` or `socks5://localhost:1080`, leaking pagehaul's egress position.
+- **Vector:** `HTTP_PROXY`/`HTTPS_PROXY`/`ALL_PROXY` or per-scrape proxy set to `http://169.254.169.254/` or `socks5://localhost:1080`, leaking pagehaul's egress position.
 - **Mitigation:** assertProxyUrlSafe (ssrf.mjs) validates proxy URLs with `validateUrl(proxyUrl, { checkProtocol: false })` — socks4/socks5 allowed as schemes, but internal hosts still blocked via DNS + isBlocked(); DNS failure on proxy host = blocked proxy, fail closed.
 - **Residual:** LOW — proxy is operator-supplied configuration; env compromise is out of scope (operator controls the machine).
 

@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: pagehaul
+abstract: "Lightweight web scraper CLI for AI agents and servers. 4-tier auto-escalation (ultralight to light to balanced to heavy), LLM-friendly Markdown/HTML/JSON output."
+type: software
+authors:
+  - name: The pagehaul Authors
+    website: https://github.com/pagehaul-dev/pagehaul
+repository-code: https://github.com/pagehaul-dev/pagehaul
+license: MIT
+version: 0.2.0
+date-released: "2026-11-17"
