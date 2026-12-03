@@ -99,8 +99,8 @@ describe('V4+V5: robots.mjs fetches route through the shared machinery', () => {
       assert.ok(seen[0].opts.signal instanceof AbortSignal, 'timeout signal must be attached');
       assert.equal(seen[0].opts.redirect, 'manual', 'redirect must be manual (SSRF per-hop)');
       assert.ok(
-        seen[0].opts.headers['User-Agent']?.includes('Mozilla'),
-        'shared UA header must be sent',
+        seen[0].opts.headers['User-Agent']?.startsWith('pagehaul/'),
+        'shared honest UA header must be sent',
       );
       assert.ok(seen[0].opts.signal.aborted === false, 'signal must not be pre-aborted');
     });
