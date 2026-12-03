@@ -32,6 +32,9 @@ describe('crawl reports whether the yielded html was truncated', () => {
       const gen = crawl('https://example.com/big', {
         _autoEscalate: async () => html,
         maxPages: 1,
+        // why: hermetic — crawl's robots check would otherwise make a REAL
+        // fetch to example.com and flake on DNS under suite load.
+        checkRobots: false,
       });
       const { value } = await gen.next();
       assert.equal(value.html.length <= MAX_HTML_SIZE, true, 'html is capped at 500KB');
