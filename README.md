@@ -617,12 +617,12 @@ All scraping happens against URLs **you** explicitly provide. You bear responsib
 
 pagehaul ships with safeguards against common misuse, enabled by default and configurable at runtime:
 - **SSRF protection** — every URL is validated before any network call; private IPs, loopback, link-local, multicast and cloud metadata endpoints (e.g. 169.254.169.254) are blocked, `file://` and other non-http(s) schemes are rejected, and every redirect hop is re-validated. A dev-only bypass exists but is disabled in production.
-- **Robots.txt compliance** — honored by default (`--no-check-robots` opts out); ai.txt and sitemap discovery follow RFC 9309.
+- **Robots.txt compliance** — honored by default (`--no-check-robots` opts out); robots.txt and sitemap discovery follow RFC 9309; ai.txt is read as an additional opt-out signal.
 - **No CAPTCHA or authentication bypass** — pagehaul detects and reports CAPTCHAs, login walls and WAF challenges; it never attempts to circumvent them.
 - **No dynamic code execution** — no `eval`, `Function` or similar anywhere in the codebase.
 - **Prompt-injection defense** — scraped content is framed as untrusted external data in MCP results so it cannot steer agent behavior.
 
-Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions (0o600/0o700) and are not encrypted at rest — treated as an accepted v0.2.0 risk assuming trusted host infrastructure.
+Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions (0o600/0o700) and are not encrypted at rest — treated as an accepted v0.2.0 risk assuming trusted host infrastructure. Watch mode additionally stores per-URL content hashes under `~/.pagehaul/watch/` (no automatic expiry), and optional self-healing stores per-domain outcomes under `~/.pagehaul/domain-intel.json` (enable with `PAGEHAUL_DOMAIN_INTEL_PERSIST=1`).
 
 > **Not legal advice.** Web scraping legality varies by jurisdiction and depends on the target's terms of service, applicable copyright law, and data protection regulations. Consult qualified counsel before relying on any compliance claim.
 

@@ -46,3 +46,16 @@ test('content-block suggestion does not advise bypassing (F-1)', () => {
   assert.ok(!fc.includes('to bypass challenge'), 'suggestion must not say "bypass"');
   assert.ok(fc.includes('does not solve CAPTCHAs'), 'suggestion must state the honest posture');
 });
+
+test('README privacy discloses watch + domain-intel retention (F-8/F-9)', () => {
+  const readme = read('README.md');
+  assert.ok(
+    readme.includes('ai.txt is read as an additional opt-out signal'),
+    'RFC attribution must be correct',
+  );
+  assert.ok(readme.includes('~/.pagehaul/watch/'), 'watch hash retention must be disclosed');
+  assert.ok(
+    readme.includes('~/.pagehaul/domain-intel.json'),
+    'domain-intel retention must be disclosed',
+  );
+});
