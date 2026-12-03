@@ -50,7 +50,6 @@ async function scrapeUrl(
     checkRobots,
     impersonate,
     customHeaders,
-    googleSearch,
   } = {},
 ) {
   const _startMs = Date.now();
@@ -108,7 +107,6 @@ async function scrapeUrl(
     signal,
     impersonate,
     customHeaders,
-    googleSearch,
   };
   if (tier === 'auto') {
     html = await autoEscalate(url, fetchOpts, { tenantId, checkRobots });
