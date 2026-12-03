@@ -122,10 +122,11 @@ The cache is in-memory (per-process Map, 5-minute TTL) — there is no disk cach
 
 ## Custom User Agents
 
-UA rotation is built-in — 32 real browser UAs are randomly selected per request. To disable rotation:
+HTTP tiers send an honest `pagehaul/<version> (+https://github.com/pagehaul-dev/pagehaul)` User-Agent by default. To rotate real browser UAs instead (40 embedded Chrome/Firefox/Edge/Safari strings):
 ```bash
-pagehaul scrape https://example.com --no-rotate-ua
+pagehaul scrape https://example.com --rotate-ua
 ```
+`--no-rotate-ua` is accepted as an alias of the default. Browser tiers always use a real browser UA — a TLS/UA mismatch under the driven Chromium binary is itself a detection signal.
 
 ## Custom Viewport
 

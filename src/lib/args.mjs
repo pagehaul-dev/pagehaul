@@ -119,6 +119,7 @@ function parseArgs(args) {
       arg.startsWith('--') &&
       !arg.includes('=') &&
       arg !== '--no-rotate-ua' &&
+      arg !== '--rotate-ua' &&
       i + 1 < args.length &&
       !args[i + 1].startsWith('--') &&
       !SUBCOMMANDS.has(args[i + 1])
@@ -174,7 +175,11 @@ function parseArgs(args) {
       headers.push(arg.slice(9));
       continue;
     }
-    // why: --no-rotate-ua is a bare boolean flag (no =value possible)
+    // why: --rotate-ua / --no-rotate-ua are bare boolean flags (no =value possible)
+    if (arg === '--rotate-ua') {
+      out['rotate-ua'] = true;
+      continue;
+    }
     if (arg === '--no-rotate-ua') {
       out['no-rotate-ua'] = true;
       continue;
@@ -204,7 +209,8 @@ function printSubcommandHelp(subcommand) {
   ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}`;
   const stealthSection = `${color.bold('Advanced:')}
   ${color.cyan('--capture-xhr')}      Capture XHR/fetch responses (SPA scraping)
-  ${color.cyan('--no-rotate-ua')}      Disable per-request UA rotation
+  ${color.cyan('--rotate-ua')}       Rotate per-request UA (40 real browser UAs; default: honest pagehaul UA)
+  ${color.cyan('--no-rotate-ua')}     Accepted alias — rotation is already off by default
   ${color.cyan('--header="K: V"')}     Custom HTTP header (repeatable)`;
   const lines = {
     scrape: `pagehaul scrape <url> [options] — Scrape a single URL (default)
@@ -402,6 +408,7 @@ const SUBCOMMAND_FLAGS = {
     'selector',
     'screenshot',
     'no-rotate-ua',
+    'rotate-ua',
     'header',
     'batch',
     'concurrency',

@@ -4,7 +4,7 @@
 // Extracted from fetch.mjs per Ponytail decomposition (Task 9).
 
 import { getUndiciAgent, getUndiciProxyAgent, getImpit } from './lazy-deps.mjs';
-import { DEFAULT_USER_AGENT } from './ua.mjs';
+import { getHonestUA } from './ua.mjs';
 import { PagehaulError, INVALID_PROXY_URL } from './errors.mjs';
 
 // ponytail: impit client LRU — reuse clients keyed by {browser+proxy} to preserve
@@ -146,7 +146,7 @@ export function _getUndiciAgent() {
  */
 export function buildProxyFetchOpts(proxy, timeout = 10_000) {
   const fetchOpts = {
-    headers: { 'User-Agent': DEFAULT_USER_AGENT },
+    headers: { 'User-Agent': getHonestUA() },
     redirect: 'manual',
     signal: AbortSignal.timeout(timeout), // why: signal last — a later spread must never override the timeout (FL-12)
   };
@@ -158,7 +158,7 @@ export function buildProxyFetchOpts(proxy, timeout = 10_000) {
   return fetchOpts;
 }
 
-// Need to export DEFAULT_USER_AGENT for buildProxyFetchOpts
+// Re-exported for callers that pin the historical symbol; new code uses getHonestUA().
 export { DEFAULT_USER_AGENT } from './ua.mjs';
 
 export { IMPIT_PROFILES };

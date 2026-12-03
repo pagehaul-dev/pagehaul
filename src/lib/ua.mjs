@@ -92,6 +92,22 @@ export function matchUAVersion(ua) {
 export const DEFAULT_USER_AGENT =
   'Mozilla/5.0 (Linux; Android 14; Redmi 4) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36';
 
+// Honest UA for HTTP tiers: names the tool and a contact URL (Scrapy convention)
+// instead of posing as a browser. Browser tiers must keep real browser UAs — a
+// TLS/UA mismatch under patchright is itself a detection signal.
+let _honestUA = null;
+export function getHonestUA() {
+  if (_honestUA) return _honestUA;
+  let version = '0.0.0';
+  try {
+    version = require('../package.json').version;
+  } catch {
+    /* package.json unavailable — keep fallback */
+  }
+  _honestUA = `pagehaul/${version} (+https://github.com/pagehaul-dev/pagehaul)`;
+  return _honestUA;
+}
+
 export { UAS };
 
 // ponytail: getUAs() removed — callers can use randomUA() or access UAS via the module

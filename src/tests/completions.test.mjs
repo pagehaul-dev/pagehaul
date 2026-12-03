@@ -44,7 +44,7 @@ describe('shell completions', () => {
     // Acks outside KNOWN_FLAGS on purpose: --help is handled before parseArgs, and
     // --no-rotate-ua is matched as a bare boolean before the generic flag branch —
     // keeping it out of KNOWN_FLAGS is what makes `--no-rotate-ua=x` still exit 1.
-    const outsideParser = new Set(['help', 'no-rotate-ua']);
+    const outsideParser = new Set(['help', 'no-rotate-ua', 'rotate-ua']);
     for (const shell of ['bash', 'zsh', 'fish']) {
       const script = generateCompletions(shell);
       const offered = new Set(

@@ -11,7 +11,8 @@
  *   --tier=auto       → Auto-detect (default) — tries each, escalates on failure
  *
  * ANTI-DETECTION:
- *   --no-rotate-ua    Disable per-request UA rotation (40 real browser UAs)
+ *   --rotate-ua       Rotate per-request UA (40 real browser UAs; default: honest pagehaul UA)
+ *   --no-rotate-ua    Accepted alias — rotation is already off by default
  *   --header="K: V"   Custom HTTP header (repeatable, all tiers)
  *   --proxy-list=<f>  Rotate proxies from file (one per line, round-robin)
  *   --screenshot[=d]  Save full-page PNG after Chromium scrape
@@ -339,7 +340,9 @@ async function main() {
       : typeof merged.screenshot === 'string'
         ? merged.screenshot
         : undefined;
-  const noRotateUA = merged['no-rotate-ua'] || undefined;
+  // why: tri-state — undefined keeps each tier's default (HTTP: honest UA, browser: real
+  // browser UA), true forces rotation, false forces the fixed UA. --no-rotate-ua wins if both.
+  const rotateUA = merged['no-rotate-ua'] ? false : merged['rotate-ua'] ? true : undefined;
 
   // ponytail: fail-fast — subcommands requiring URL get a clear error instead of silent empty output.
   const URL_REQUIRED = new Set(['scrape', 'crawl', 'extract', 'map', 'watch']);
@@ -404,7 +407,7 @@ async function main() {
             hasCustomHeaders,
             customHeaders,
             screenshot,
-            noRotateUA,
+            rotateUA,
           }),
           proxy: merged.proxy || envProxy,
           concurrency: merged.concurrency,
@@ -435,7 +438,7 @@ async function main() {
               hasCustomHeaders,
               customHeaders,
               screenshot,
-              noRotateUA,
+              rotateUA,
             }),
             out: merged.out,
             proxy: merged.proxy || (rotator ? rotator.next() : undefined) || envProxy,

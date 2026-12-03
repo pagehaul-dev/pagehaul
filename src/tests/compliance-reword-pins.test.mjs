@@ -59,3 +59,20 @@ test('README privacy discloses watch + domain-intel retention (F-8/F-9)', () => 
     'domain-intel retention must be disclosed',
   );
 });
+
+test('HTTP tiers default to the honest pagehaul UA (T6)', async () => {
+  // why: an honest UA on HTTP tiers removes the misrepresentation; rotation is opt-in.
+  const { getHonestUA } = await import('../lib/ua.mjs');
+  assert.match(
+    getHonestUA(),
+    /^pagehaul\/\d+\.\d+\.\d+ \(\+https:\/\/github\.com\/pagehaul-dev\/pagehaul\)$/,
+  );
+  const fl = read('src/lib/fetch-light.mjs');
+  assert.ok(fl.includes('getHonestUA()'), 'fetch-light default UA must be the honest UA');
+  assert.ok(!fl.includes('DEFAULT_USER_AGENT'), 'fetch-light must not pin a browser UA');
+  // browser tiers keep a real browser UA — TLS/UA mismatch is itself a detection signal
+  assert.ok(
+    read('src/lib/browser-extract.mjs').includes('rotateUA === false'),
+    'browser default must stay a real browser UA',
+  );
+});

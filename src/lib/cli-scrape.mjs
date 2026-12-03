@@ -52,7 +52,8 @@ import {
  * @property {boolean} [showMetadata] - Include page metadata in output
  * @property {Object} [customHeaders] - Custom HTTP headers
  * @property {string|boolean} [screenshot] - Screenshot output path or true
- * @property {boolean} [noRotateUA] - Disable User-Agent rotation
+ * @property {boolean} [rotateUA] - Tri-state UA rotation: undefined = tier default
+ *   (HTTP: honest pagehaul UA, browser: real browser UA), true = force rotation, false = fixed UA
  * @property {boolean} [checkRobots] - Respect robots.txt
  * @property {string} [session] - Session ID for browser persistence
  * @property {boolean} [blockWebrtc] - Block WebRTC in browser tiers
@@ -157,7 +158,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
           timeout: opts.timeout,
           customHeaders: opts.customHeaders,
           screenshot: opts.screenshot,
-          noRotateUA: opts.noRotateUA,
+          rotateUA: opts.rotateUA,
           // Read from the tier config, not `opts` — nothing in runScrape ever sets
           // opts.behavioralFingerprint, so forwarding that forwards undefined forever.
           // BROWSER_TIER_CONFIG is the single source of truth for "what this tier
@@ -183,7 +184,7 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
           proxy,
           customHeaders: opts.customHeaders,
           screenshot: opts.screenshot,
-          noRotateUA: opts.noRotateUA,
+          rotateUA: opts.rotateUA,
           session: opts.session,
           blockWebrtc: opts.blockWebrtc,
           captureXhr: opts.captureXhr,
@@ -201,7 +202,8 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
       if (proxy) fetchOpts.proxy = proxy;
       if (opts.customHeaders) fetchOpts.customHeaders = opts.customHeaders;
       if (opts.screenshot) fetchOpts.screenshot = opts.screenshot;
-      if (opts.noRotateUA) fetchOpts.noRotateUA = opts.noRotateUA;
+      // why: !== undefined, not truthy — false (--no-rotate-ua) must reach the browser path
+      if (opts.rotateUA !== undefined) fetchOpts.rotateUA = opts.rotateUA;
       if (opts.session) fetchOpts.session = opts.session;
       if (opts.blockWebrtc) fetchOpts.blockWebrtc = true;
       if (opts.captureXhr) fetchOpts.captureXhr = true;
@@ -317,7 +319,7 @@ async function runBatch(
     showMetadata,
     customHeaders,
     screenshot,
-    noRotateUA,
+    rotateUA,
     rotator,
     checkRobots,
     session,
@@ -386,7 +388,7 @@ async function runBatch(
         showMetadata,
         customHeaders,
         screenshot,
-        noRotateUA,
+        rotateUA,
         checkRobots,
         session,
         blockWebrtc,
@@ -413,7 +415,7 @@ async function runBatch(
                     tier === 'balanced' ? BALANCED_BLOCK_PATTERNS : HEAVY_BLOCK_PATTERNS,
                   customHeaders,
                   screenshot,
-                  noRotateUA,
+                  rotateUA,
                   tier, // gates challenge auto-recovery to browser tiers
                 });
                 const poolOutput = await formatOutput(content, url, format, {
@@ -501,7 +503,7 @@ async function runBatch(
 // Proxy/rotator differs per path — caller adds it.
 function buildScrapeOpts(
   merged,
-  { maxTierIdx, tierCapSource, hasCustomHeaders, customHeaders, screenshot, noRotateUA },
+  { maxTierIdx, tierCapSource, hasCustomHeaders, customHeaders, screenshot, rotateUA },
 ) {
   // why: --solve-cf is reserved, not wired (hosted-arm decision, 2026-11-25 council).
   // Accepted so existing scripts don't break, but a no-op — warn so it isn't a silent failure.
@@ -523,7 +525,7 @@ function buildScrapeOpts(
     showMetadata: merged.metadata,
     customHeaders: hasCustomHeaders ? customHeaders : undefined,
     screenshot,
-    noRotateUA,
+    rotateUA,
     checkRobots: !merged['no-check-robots'],
     session: merged.session,
     cdpEndpoint: merged['cdp-endpoint'],
