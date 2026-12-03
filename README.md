@@ -2,15 +2,15 @@
   <img src="assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
 </p>
 
-<h3>pagehaul: open-source, self-hosted web scraper with an MCP server</h3>
+<h3>pagehaul: open-source, self-hosted web scraper &amp; crawler with an MCP server</h3>
 
 **Point it at a URL. Get clean Markdown your agent can actually use. No cloud, no API key, runs on a $5 VPS.**
 
-Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul is a lightweight web scraping CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
+Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul is a lightweight web scraping and crawling CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Pull one page, or crawl a whole site with depth and page limits. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
 
 **Security engineering, not security theater.** Every MCP tool result is nonce-framed as untrusted external data (prompt-injection defense), every URL in logs is redacted before it is written, and the SSRF interceptor is the default — not a flag you have to remember. See [SECURITY.md](SECURITY.md) for the full threat model.
 
-**[Install](#install)** · **[Features](#features)** · **[See how it compares →](#how-pagehaul-compares)**
+**[Install](#install)** · **[Features](#features)** · **[See how it compares (vs Firecrawl, Crawl4AI, Scrapy) →](#how-pagehaul-compares)**
 
 <p align="center">
   <a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
@@ -31,7 +31,7 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul 
 
 ## Install
 
-**[Node.js](https://nodejs.org) ≥ 22.12.0 required**
+**[Node.js](https://nodejs.org) ≥ 24.0.0 required**
 
 ```bash
 # Run directly — zero install
@@ -39,6 +39,12 @@ npx -y pagehaul scrape https://example.com
 
 # Or install globally
 npm install -g pagehaul
+```
+
+Crawl a whole site the same way — capped by depth and page limits, resumable via checkpoint:
+
+```bash
+pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 ```
 
 HTTP tiers (`ultralight`, `light`) work with nothing else installed. The browser tiers (`balanced`, `heavy`) need a browser: run `pagehaul browser-install` once, or point `--browser` at a system Chrome/Firefox.
@@ -86,8 +92,8 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | Feature | Details |
 |---------|---------|
 | **Scrape any page with one command** | Auto-detects the lightest tier that works. Most pages resolve at plain HTTP — no browser needed. |
+| **Crawl a whole site in one command** | Best-first crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume. |
 | **8 runtime dependencies** | Minimal footprint. Installs in seconds. Docker optional. |
-| **Built-in web crawler** | Best-first crawl with configurable depth, page limit, same-domain scoping, checkpoint/resume. |
 | **Structured extraction** | Multi-field CSS selectors via `--extract`. field=selector\|attr format. |
 | **Multiple output formats** | Markdown (default), HTML, JSON, citation format (`text⟨n⟩` with deduplicated references). |
 | **Proxy rotation** | 4 strategies: adaptive (EMA latency tracking), round-robin, weighted, random. HTTP/HTTPS on every tier; SOCKS5 on `ultralight` and the browser tiers. |
@@ -153,6 +159,7 @@ Scraping shouldn't require a cloud account, an API key, or a dependency tree you
 **The developer frustrations pagehaul solves:**
 
 - "I just need clean Markdown from one URL — why do I need Docker, a heavy dependency tree, and an API key?"
+- "I need every page of a docs site, not just one URL — why do I need a cloud crawler or a per-page bill?"
 - "My scraper broke because the target site added Cloudflare Turnstile."
 - "I'm paying $50/month for a scraping API when the data never leaves my VPS."
 - "I need to feed web content to my LLM but raw HTML is up to ~2x the tokens of Markdown."
@@ -163,6 +170,7 @@ Scraping shouldn't require a cloud account, an API key, or a dependency tree you
 **Why teams choose pagehaul:**
 
 - **Most pages never need a browser.** [4-tier auto-escalation](#how-auto-tier-works) starts at plain HTTP (~95MB measured post-scrape) and escalates only when quality gates fail — headless browser automation without the configuration. Saves RAM, speeds up bulk scraping.
+- **Whole-site pulls without the bill.** Best-first crawl from a seed URL — depth and page caps, same-domain scoping, checkpoint/resume. No queue, no cloud crawler.
 - **Runs anywhere.** $5 VPS, laptop, Android/Termux. The HTTP tiers need under ~95MB; browser tiers peak at ~590MB tree RSS; 2.7GB is the recommended system minimum.
 - **MCP built in.** One config line — no extra server. An [MCP server](#web-scraper-for-ai-agents) for Claude Code and Cursor that feeds clean web content to any AI agent.
 - **Security first.** SSRF-safe URL fetching for untrusted input — per-hop redirect validation, private IP blocking, built for AI agents from day one.
@@ -174,7 +182,7 @@ Built as a self-hosted web scraper for AI agents, privacy-sensitive scraping, an
 
 ---
 
-## How pagehaul compares
+## How pagehaul compares (Firecrawl, Crawl4AI alternatives — self-hosted, MIT, SSRF-safe)
 
 Most scraping setups pick a mode and stay in it. A plain HTTP client is fast and cheap but returns an
 empty shell on any JavaScript-heavy page; a headless browser renders everything but costs ~590MB peak tree RSS and
@@ -190,6 +198,7 @@ extracted content fails a quality gate — `autoEscalate` in `src/lib/tier-decis
 | MCP tools | 6 — `scrape`, `crawl`, `extract`, `map`, `watch`, `bulk_scrape` | `src/lib/mcp.mjs` |
 | TLS fingerprints | 21 | `src/lib/tls-fingerprint.mjs` |
 | Output formats | `markdown` (default), `html`, `json`, `jsonl`, `citation` | `src/lib/constants.mjs` `VALID_FORMATS` |
+| Crawl limits | `--crawl-depth` (default 2), `--crawl-max-pages` (default 50) | `src/lib/args.mjs` |
 | Token reduction | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) | `benchmark/corpus/README.md` |
 | License | MIT | `LICENSE` |
 
@@ -227,6 +236,9 @@ rendered, Firecrawl 31 bytes). Browser-to-browser, pagehaul-balanced peaks at 58
 1.1GB (**1.9× less**); against the HTTP default (ultralight, 94MB) the gap is **6×**. pagehaul ships
 an MCP server (6 tools for AI agents), default-on SSRF protection, and 4-tier
 auto-escalation — start at HTTP, escalate only when the quality gate fails.
+**Whole-site crawls without a cloud bill:** Crawl4AI and Scrapy crawl too, but pagehaul adds best-first
+frontier scoring, depth and page caps, same-domain scoping, and checkpoint/resume in the same one
+command — no queue, no per-page bill.
 
 **Where competitors win:** Firecrawl is ~5× faster on static HTTP pages (107ms vs 556ms) — it stays
 in HTTP mode and skips Readability extraction. Scrapy uses slightly less RAM than the ultralight tier
@@ -255,6 +267,8 @@ the quality gate, so its composition drifts between corpora. The pooled all-tier
 Reproduction: `bash benchmark/run-audit.sh` · raw data: `benchmark/.fresh-audit/2026-11-23/raw/`
 
 pagehaul is the opposite trade: you run it, the data stays on your machine, and there is no account.
+
+Looking for a Firecrawl or Crawl4AI alternative? pagehaul is self-hosted, MIT-licensed, SSRF-safe by default, and runs on a $5 VPS.
 
 **[Get started →](#install)** · **[See how it compares →](#how-pagehaul-compares)**
 
@@ -299,7 +313,7 @@ See [CLAUDE.md](CLAUDE.md) for full agent onboarding guide.
 | MCP Tool       | Description                                        | Key Parameters                                        |
 | -------------- | -------------------------------------------------- | ----------------------------------------------------- |
 | `scrape`       | Fetch a URL, return Markdown/HTML/JSON             | `url`, `tier`, `format`, `selector`                   |
-| `crawl`        | Best-first crawl from a seed URL (JSONL output)    | `url`, `maxDepth`, `maxPages`, `delay`, `tier`, `timeout` |
+| `crawl`        | Best-first crawl from a seed URL (array of page objects)    | `url`, `maxDepth`, `maxPages`, `delay`, `tier`, `timeout` |
 | `extract`      | Extract structured data via CSS selectors          | `url`, `spec` (field=selector\|attr), `preset`        |
 | `map`          | Discover URLs from sitemap.xml (robots `Sitemap:` + `/sitemap.xml` probe, per RFC 9309) | `url`                                |
 | `watch`        | Single-shot content change detection               | `url`, `selector`                                     |
@@ -406,7 +420,7 @@ All URLs in logs and error messages use `redactUrlsInText` from `src/lib/ssrf.mj
 
 ```bash
 pagehaul scrape <url>                              # Scrape (auto tier, markdown)
-pagehaul crawl <url>                               # Best-first crawl (JSONL output)
+pagehaul crawl <url> --crawl-depth=2 --crawl-max-pages=10   # Best-first crawl (streaming JSONL)
 pagehaul extract <url> --extract='field=selector|attr'  # Structured extraction
 pagehaul serve                                     # HTTP server on :7717
 pagehaul doctor                                    # Environment diagnostics
@@ -436,6 +450,10 @@ pagehaul diagnose <url>                            # Dry-run tier decision + dia
 | `--session-clear=<n>` | Clear a named session's data before starting                         |
 | `--capture-xhr`       | Capture XHR/fetch responses during browser scraping                  |
 | `--no-check-robots`  | Opt-out of robots.txt + ai.txt compliance (scrape and crawl)                  |
+| `--crawl-depth=<n>`  | Crawl link-follow depth from seed (default: 2, crawl only)                    |
+| `--crawl-max-pages=<n>` | Max pages to crawl (default: 50, crawl only)                               |
+| `--checkpoint`       | Save crawl progress; resume on restart (crawl only)                           |
+| `--throttle=<ms>`    | Per-domain delay between requests (crawl politeness)                          |
 
 Full options: `pagehaul --help` | See [CONFIGURATION.md](docs/CONFIGURATION.md) for config file options.
 
@@ -490,6 +508,7 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 | [COMPATIBILITY.md](COMPATIBILITY.md)                               | 🔄 Backward compatibility policy                                 |
 | [docs/UPGRADING.md](docs/UPGRADING.md)                             | 📝 v0.2 migration guide                                          |
 | [docs/recipes/README.md](docs/recipes/README.md)                   | 🍳 Usage recipe gallery (10 examples)                            |
+| [docs/recipes/crawl-sitemap.md](docs/recipes/crawl-sitemap.md)     | 🕸️ Crawl a site and walk its sitemap                              |
 | [docs/ERROR-CODES.md](docs/ERROR-CODES.md)                         | 🔢 Error code reference                                          |
 | [docs/INCIDENT-CHECKLIST.md](docs/INCIDENT-CHECKLIST.md)           | 🚨 Incident response checklist                                   |
 | [SKILL.md](SKILL.md)                                               | 🤖 MCP agent onboarding guide                                    |

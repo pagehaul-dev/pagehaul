@@ -139,6 +139,7 @@ Your AI agent can now call this same URL to scrape any website — no command-li
 
 ## What's Next?
 
+- **Crawl a whole site**: `pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10` — best-first crawl with depth/page caps, same-domain scoping, checkpoint/resume, streaming JSONL output
 - **Learn about tiers**: `pagehaul scrape https://example.com --tier=ultralight` (fastest) vs `--tier=heavy` (most thorough)
 - **Choose a browser**: `pagehaul scrape https://example.com --browser=firefox` (lighter on RAM)
 - **Scrape a list of URLs**: save them to a file, then `pagehaul scrape --batch urls.txt`
