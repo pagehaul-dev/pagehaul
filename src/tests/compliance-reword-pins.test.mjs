@@ -23,3 +23,20 @@ test('README contains no "cannot be disabled at runtime" claim (N-1)', () => {
     'README must state the defaults are configurable',
   );
 });
+
+test('--google-search referer forgery is fully deleted (F-4/N-4)', () => {
+  // why: referer forgery misrepresents the operator; the honest path is --header "Referer: ...".
+  for (const rel of [
+    'src/lib/fetch-light.mjs',
+    'src/lib/args.mjs',
+    'src/lib/cli-scrape.mjs',
+    'src/lib/scrape.mjs',
+  ]) {
+    assert.ok(!read(rel).includes('googleSearch'), `${rel} must not reference googleSearch`);
+  }
+  assert.ok(!read('src/lib/args.mjs').includes("'google-search'"), 'flag must be gone from args');
+  assert.ok(
+    !read('docs/TROUBLESHOOTING.md').includes('--google-search'),
+    'docs must not advise the flag',
+  );
+});

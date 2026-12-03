@@ -91,7 +91,6 @@ async function _fetchLightImpl(url, options = {}) {
     'Accept-Encoding': 'gzip, deflate, br',
     ...deriveClientHints(ua),
   };
-  if (opts.googleSearch) baseHeaders['Referer'] = 'https://www.google.com/';
   const storedCookies = getCookies(hostname, jar);
   if (storedCookies) baseHeaders['Cookie'] = storedCookies;
 

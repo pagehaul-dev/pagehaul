@@ -174,7 +174,7 @@ All errors use the format `[CODE] message. Suggestion: action`.
 |------|------------|
 | `SSRF_BLOCKED` | URL targets a private IP. Use a public URL, or check your network config. |
 | `BROWSER_TIMEOUT` | Site is slow or requires JS rendering. Try `--tier=ultralight` first, or increase `--timeout`. |
-| `WAF_BLOCKED` | Site has anti-bot protection. Try `--tier=heavy`, add a proxy, or use `--google-search`. |
+| `WAF_BLOCKED` | Site has anti-bot protection. Try `--tier=heavy` or add a proxy. |
 | `BROWSER_CRASH` | Browser process crashed. Retry or use an HTTP tier (`ultralight`/`light`). |
 | `BROWSER_UNAVAILABLE` | No browser found. Install Chromium or set the `CHROMIUM_PATH` environment variable. |
 | `FETCH_FAILED` | Network error. Check the URL and network connectivity. |
@@ -203,7 +203,7 @@ All errors use the format `[CODE] message. Suggestion: action`.
 ### WAF blocked / CAPTCHA detected
 1. Try `--tier=heavy` (full Chromium with networkidle wait).
 2. Add a proxy: `--proxy=http://proxy:8080` or `--proxy-list=proxies.txt`.
-3. Use `--google-search` to send a Google referer, which some sites' referer checks accept.
+3. If the site allows it, set an explicit referer with `--header="Referer: <url>"`.
 
 ### Memory issues / OOM
 1. Use `--tier=ultralight` (~92-94MB) instead of browser tiers (~587-598MB).

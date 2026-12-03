@@ -181,19 +181,4 @@ export const tests = [
     env: MOCKENV,
     expect: { exitFail: true, codes: ["CRAWL_ABORTED"] },
   },
-  // ---- google-search referer (v1: no effect; 1 confirmation) ----
-  {
-    name: "google-search referer on WAF site — confirm no bypass (expect still blocked)",
-    feature: "google-search",
-    url: "https://www.ebay.com/itm/233931088166",
-    tier: "light",
-    cmd: [
-      "$BIN",
-      "scrape",
-      "https://www.ebay.com/itm/233931088166",
-      "--google-search",
-      "--tier=light",
-    ],
-    expect: { exitFail: true },
-  },
 ];

@@ -56,7 +56,6 @@ import {
  * @property {boolean} [checkRobots] - Respect robots.txt
  * @property {string} [session] - Session ID for browser persistence
  * @property {boolean} [blockWebrtc] - Block WebRTC in browser tiers
- * @property {boolean} [googleSearch] - Use Google search User-Agent
  */
 
 /**
@@ -187,7 +186,6 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
           noRotateUA: opts.noRotateUA,
           session: opts.session,
           blockWebrtc: opts.blockWebrtc,
-          googleSearch: opts.googleSearch,
           captureXhr: opts.captureXhr,
           xhrResults,
           skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
@@ -206,7 +204,6 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
       if (opts.noRotateUA) fetchOpts.noRotateUA = opts.noRotateUA;
       if (opts.session) fetchOpts.session = opts.session;
       if (opts.blockWebrtc) fetchOpts.blockWebrtc = true;
-      if (opts.googleSearch) fetchOpts.googleSearch = true;
       if (opts.captureXhr) fetchOpts.captureXhr = true;
       if (xhrResults) fetchOpts.xhrResults = xhrResults;
       fetchOpts.skipThrottle = true; // single-scrape: throttle only matters for crawl politeness
@@ -325,7 +322,6 @@ async function runBatch(
     checkRobots,
     session,
     blockWebrtc,
-    googleSearch,
     captureXhr,
   },
 ) {
@@ -394,7 +390,6 @@ async function runBatch(
         checkRobots,
         session,
         blockWebrtc,
-        googleSearch,
         captureXhr,
       };
 
@@ -531,7 +526,6 @@ function buildScrapeOpts(
     noRotateUA,
     checkRobots: !merged['no-check-robots'],
     session: merged.session,
-    googleSearch: merged['google-search'],
     cdpEndpoint: merged['cdp-endpoint'],
     cdpCaFile: merged['cdp-ca-file'],
     captureXhr: merged['capture-xhr'],
