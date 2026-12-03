@@ -160,7 +160,7 @@ export async function extractFromContext(context, url, opts = {}) {
     blockPatterns = [],
     customHeaders = {},
     screenshot,
-    noRotateUA,
+    rotateUA,
     session,
     captureXhr,
     signal,
@@ -180,7 +180,9 @@ export async function extractFromContext(context, url, opts = {}) {
   try {
     await page.setViewportSize(DEFAULT_VIEWPORT);
 
-    const ua = noRotateUA ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomUA());
+    // tri-state: undefined = rotate (browser tiers keep a real browser UA — a TLS/UA
+    // mismatch is itself a detection signal), false = fixed browser UA.
+    const ua = rotateUA === false ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomUA());
     // SEC: CRLF injection — validate every custom header before forwarding to Chromium.
     for (const [name, value] of Object.entries(customHeaders ?? {})) {
       validateHeader(name, String(value));

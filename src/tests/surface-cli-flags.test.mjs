@@ -117,6 +117,7 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
       'proxy-list',
       'proxy-strategy',
       'quiet',
+      'rotate-ua',
       'screenshot',
       'selector',
       'session',

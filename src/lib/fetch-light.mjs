@@ -15,7 +15,7 @@ import {
   SSRF_BLOCKED,
   DNS_LOOKUP_FAILED,
 } from './errors.mjs';
-import { DEFAULT_USER_AGENT, matchUAVersion, randomUA, UAS } from './ua.mjs';
+import { getHonestUA, matchUAVersion, randomUA, UAS } from './ua.mjs';
 import { deriveClientHints } from './fetch-hints.mjs';
 import {
   setCookies,
@@ -71,10 +71,10 @@ async function _fetchLightImpl(url, options = {}) {
       // Default to Chrome UA for chrome profiles - filter to Chrome UAs only
       const chromeUas = UAS.filter((u) => u.includes('Chrome') && !u.includes('Edg/'));
       const randomChromeUa = chromeUas[Math.floor(Math.random() * chromeUas.length)];
-      ua = options.noRotateUA ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomChromeUa);
+      ua = options.rotateUA ? matchUAVersion(randomChromeUa) : getHonestUA();
     }
   } else {
-    ua = options.noRotateUA ? matchUAVersion(DEFAULT_USER_AGENT) : matchUAVersion(randomUA());
+    ua = options.rotateUA ? matchUAVersion(randomUA()) : getHonestUA();
   }
   // SEC-AUDIT: per-request cookie jar isolation — prevents cross-user leakage in server mode.
   // Server mode: each request gets its own jar via opts._jar (set by serve-handlers).

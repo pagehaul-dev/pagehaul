@@ -54,7 +54,7 @@ export async function launchScrape(url, _opts) {
     proxy,
     customHeaders,
     screenshot,
-    noRotateUA,
+    rotateUA,
     session,
     blockWebrtc,
     captureXhr,
@@ -143,7 +143,7 @@ export async function launchScrape(url, _opts) {
         blockPatterns,
         customHeaders,
         screenshot,
-        noRotateUA,
+        rotateUA,
         session,
         captureXhr,
         tier, // gates challenge auto-recovery to browser tiers
