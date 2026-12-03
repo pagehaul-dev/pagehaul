@@ -9,10 +9,18 @@
 import { formatOutput } from "../src/lib/format.mjs";
 import { saveGolden } from "../src/lib/scoring.mjs";
 import { readFile, readdir } from "node:fs/promises";
-import { join } from "node:path";
+import { join, dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const FIXTURES_DIR =
-  "/home/light/projects/pagehaul/src/tests/benchmark-corpus/fixtures";
+const __dirname = dirname(fileURLToPath(import.meta.url));
+const FIXTURES_DIR = resolve(
+  __dirname,
+  "..",
+  "src",
+  "tests",
+  "benchmark-corpus",
+  "fixtures",
+);
 
 // Map of archetype -> siteId -> url (from sites.json)
 const SITE_URLS = {

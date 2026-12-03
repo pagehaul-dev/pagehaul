@@ -79,7 +79,7 @@
     "anti-bot"
   ],
   "engines": {
-    "node": ">=22.12.0"
+    "node": ">=24.0.0"
   },
   "license": "MIT",
   "repository": {
@@ -92,8 +92,8 @@
   },
   "homepage": "https://github.com/pagehaul-dev/pagehaul#readme",
   "author": {
-    "name": "pandabuild",
-    "url": "https://github.com/pandabuild"
+    "name": "pagehaul-dev",
+    "url": "https://github.com/pagehaul-dev"
   },
   "funding": {
     "type": "github",

@@ -17,7 +17,7 @@ mkdir -p ~/.scrape && cp scrape.config.json.example ~/.scrape/config.json
 | `timeout`     | `null`       | Request timeout in ms (null = 15000 default)                     |
 | `waitUntil`   | `null`       | Browser wait strategy: `load`, `domcontentloaded`, `networkidle` |
 | `proxy`       | `null`       | Proxy URL: `http://host:port` / `https://host:port` on every tier; `socks5://host:port` only on `ultralight` and the browser tiers (light tier fails closed with `INVALID_PROXY_URL`) |
-| `concurrency` | `1`          | Max parallel scrapes in batch mode                               |
+| `concurrency` | `1`          | Max parallel scrapes in batch mode (capped at 4)                 |
 | `tierCap`     | `null`       | Maximum tier for auto mode (e.g., `"balanced"` skips heavy)      |
 | `noCache`     | `false`      | Disable in-memory cache                                               |
 | `noRateLimit` | `false`      | Disable rate limiting between scrapes                            |

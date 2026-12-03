@@ -15,7 +15,14 @@ import { pathToFileURL } from "node:url";
 // Crawlee lives in a throwaway directory outside the project (pure-npm
 // constraint: never added to src/package.json), so resolve it by absolute
 // path instead of a bare specifier Node would never find from benchmark/.
-const CRAWLEE_ROOT = "/home/light/bench-venvs/crawlee/node_modules/crawlee";
+// Set CRAWLEE_ROOT to that directory; fail loud if unset rather than
+// silently importing the wrong module.
+const CRAWLEE_ROOT = process.env.CRAWLEE_ROOT;
+if (!CRAWLEE_ROOT) {
+  throw new Error(
+    "CRAWLEE_ROOT env var required (absolute path to the crawlee module dir)",
+  );
+}
 const require = createRequire(import.meta.url);
 const CRAWLEE_VERSION = require(join(CRAWLEE_ROOT, "package.json")).version;
 const crawlee = await import(

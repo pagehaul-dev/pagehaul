@@ -61,13 +61,18 @@ const UNSHIPPED_IMAGES = /\bsrc="(assets\/[A-Za-z0-9_./-]+)"/g;
  * link rewriter is not warranted — these are the paths that ship without their referents.
  */
 function absolutizeLinks(content) {
-  return content
-    .replace(
-      /\]\((docs\/[A-Za-z0-9_./-]+\.md)\)/g,
-      (_, p) => `](${DOCS_BASE}${p})`,
-    )
-    .replace(UNSHIPPED_LINKS, (_, p) => `](${DOCS_BASE}${p})`)
-    .replace(UNSHIPPED_IMAGES, (_, p) => `src="${RAW_BASE}${p}"`);
+  return (
+    content
+      .replace(
+        /\]\((docs\/[A-Za-z0-9_./-]+\.md)\)/g,
+        (_, p) => `](${DOCS_BASE}${p})`,
+      )
+      .replace(UNSHIPPED_LINKS, (_, p) => `](${DOCS_BASE}${p})`)
+      .replace(UNSHIPPED_IMAGES, (_, p) => `src="${RAW_BASE}${p}"`)
+      // why: src/README.md ships INSIDE src/, so a root-relative `src/lib/...` link
+      // resolves to src/src/lib/... (broken). The shipped copy must drop the `src/` prefix.
+      .replace(/\]\(src\/lib\//g, "](lib/")
+  );
 }
 
 function diffLines(a, b) {

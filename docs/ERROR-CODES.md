@@ -66,7 +66,7 @@
 | `SSRF_BLOCKED` | No | Check the URL or use a proxy — the target IP/host is blocked |
 | `TIER_EXCEEDED` | No | Set tierCap in scrape.config.json or unset PROFILE=lite |
 | `TIMEOUT_ERROR` | Yes | — |
-| `UNSUPPORTED_CONTENT_TYPE` | No | Pagehaul is an HTML scraper — binary content is not supported |
+| `UNSUPPORTED_CONTENT_TYPE` | No | pagehaul is an HTML scraper — binary content is not supported |
 | `UPSTREAM_ERROR` | Yes | The server returned an error — retry later |
 | `URL_TOO_LONG` | No | — |
 | `WAF_BLOCKED` | No | Use a different tier or proxy |

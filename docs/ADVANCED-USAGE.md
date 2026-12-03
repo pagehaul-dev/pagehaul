@@ -26,6 +26,7 @@ PAGEHAUL_PORT=8888 pagehaul serve       # Via env var
 | GET | `/crawl` | `url` (required), `depth`, `maxPages`, `delay`, `tier`, `format`, `timeout` | Best-first crawl from seed URL (JSONL output) |
 | GET | `/extract` | `url` (required), `extract` | Extract structured data via CSS selectors |
 | GET | `/map` | `url` (required) | Discover URLs from sitemap.xml |
+| GET | `/watch` | `url` (required), `selector` | Single-shot content change detection (returns `{changed, hash, previousHash, diff, timestamp}`) |
 
 ### Response Format
 

@@ -1,17 +1,17 @@
 # Default owner for everything
-* @pandabuild
+* @pagehaul-dev
 
 # Security-sensitive paths require explicit review
-src/lib/ssrf.mjs @pandabuild
-src/lib/browser.mjs @pandabuild
-src/lib/browser-pool.mjs @pandabuild
-src/lib/detect.mjs @pandabuild
-src/lib/proxy.mjs @pandabuild
-src/serve.mjs @pandabuild
+src/lib/ssrf.mjs @pagehaul-dev
+src/lib/browser.mjs @pagehaul-dev
+src/lib/browser-pool.mjs @pagehaul-dev
+src/lib/detect.mjs @pagehaul-dev
+src/lib/proxy.mjs @pagehaul-dev
+src/serve.mjs @pagehaul-dev
 
 # Supply chain — install, deps, CI
-scripts/install.ps1 @pandabuild
-src/package.json @pandabuild
-src/package-lock.json @pandabuild
-scripts/ @pandabuild
-.github/workflows/ @pandabuild
+scripts/install.ps1 @pagehaul-dev
+src/package.json @pagehaul-dev
+src/package-lock.json @pagehaul-dev
+scripts/ @pagehaul-dev
+.github/workflows/ @pagehaul-dev

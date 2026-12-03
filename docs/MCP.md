@@ -148,7 +148,7 @@ Monitor a URL for content changes. Single-shot check — returns change detectio
 | `format` | string | `"markdown"` | Content format for hashing: `markdown`, `html`, `json` |
 | `selector` | string | — | CSS selector to scope content |
 
-**Output:** `{ changed: boolean, hash: string, previousHash: string|null, diff?: string, timestamp: string }`
+**Output:** `{ changed: boolean, hash: string, previousHash: string|null, diff?: Array<{type: string, line: number}>, timestamp: string }`
 
 ### `bulk_scrape`
 

@@ -2,7 +2,7 @@
 
 **Status:** Accepted (implemented)
 **Date:** 2026-11-20
-**Scope:** `src/package.json` (shipped product); benchmark tooling under `/home/light/bench-venvs/` (dev-only, never shipped)
+**Scope:** `src/package.json` (shipped product); benchmark tooling under a dev-only venv root such as `~/bench-venvs/` (never shipped)
 
 ## Context
 
@@ -10,7 +10,7 @@ pagehaul targets $5 VPS, laptops, and Android/Termux with a 2.7 GB RAM minimum. 
 
 ## Decision
 
-**The shipped product is a pure npm package with zero Python or other non-Node runtime dependencies.** `src/package.json` never lists crawl4ai, Scrapy, Crawlee, or any Python tooling. Competitor tooling is installed into throwaway venvs under `/home/light/bench-venvs/` for the benchmark comparison, run against the local fixture server (`http://127.0.0.1:17717`), and deleted after the comparison. Supply-chain installs (pip/npm) verify SHA-256 against an independent source (PyPI registry metadata / lockfile) before execution; never pipe fetched content to an interpreter; download → verify hash → execute.
+**The shipped product is a pure npm package with zero Python or other non-Node runtime dependencies.** `src/package.json` never lists crawl4ai, Scrapy, Crawlee, or any Python tooling. Competitor tooling is installed into throwaway venvs under a dev-only root (e.g. `~/bench-venvs/`) for the benchmark comparison, run against the local fixture server (`http://127.0.0.1:17717`), and deleted after the comparison. Supply-chain installs (pip/npm) verify SHA-256 against an independent source (PyPI registry metadata / lockfile) before execution; never pipe fetched content to an interpreter; download → verify hash → execute.
 
 ## Consequences
 

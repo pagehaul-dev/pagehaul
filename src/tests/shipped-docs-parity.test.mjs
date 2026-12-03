@@ -50,7 +50,10 @@ function expectedContent(name) {
     .replace(
       /\bsrc="(assets\/[A-Za-z0-9_./-]+)"/g,
       (_, p) => `src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/${p}"`,
-    );
+    )
+    // E1: src/README.md ships INSIDE src/, so a root-relative `src/lib/...` link
+    // resolves to src/src/lib/... (broken). The shipped copy must drop the `src/` prefix.
+    .replace(/\]\(src\/lib\//g, '](lib/');
   return `<!-- GENERATED from ${name} — do not edit. Edit the root file, then run: node scripts/sync-shipped-docs.mjs -->\n${absolutized}`;
 }
 

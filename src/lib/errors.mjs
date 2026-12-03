@@ -214,7 +214,7 @@ export const DEFAULT_SUGGESTIONS = {
   ROBOTS_BLOCKED: 'Use --no-check-robots to bypass, or check robots.txt/ai.txt at the target',
   ROBOTS_BODY_TOO_LARGE: 'Reduce robots.txt size or use --no-check-robots to disable checks',
   TIER_EXCEEDED: 'Set tierCap in scrape.config.json or unset PROFILE=lite',
-  UNSUPPORTED_CONTENT_TYPE: 'Pagehaul is an HTML scraper — binary content is not supported',
+  UNSUPPORTED_CONTENT_TYPE: 'pagehaul is an HTML scraper — binary content is not supported',
   // FORMAT_INVALID: derived from VALID_FORMATS in format.mjs
 };
 

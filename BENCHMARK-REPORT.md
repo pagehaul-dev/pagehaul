@@ -193,7 +193,7 @@
 | Markdown output | Yes (turndown, lazy-loaded) | Requires competitor[rag] extra |
 | Citation output | Yes (deduped references footer) | No |
 | JSON structured output | Yes (--format=json) | Yes (r.as_dict or manual) |
-| HTML output | Yes (--format=html, DOMPurified) | Yes (r.html_content) |
+| HTML output | Yes (--format=html, cheerio cleanHtml) | Yes (r.html_content) |
 | Text output | Yes (--format=text) | Yes (r.get_all_text()) |
 
 ### Interface
@@ -267,7 +267,7 @@ pagehaul's built-in crawl produces 400-1000× more content than scrapling's manu
 
 ### Priority 3: Latency optimization
 
-pagehaul's 2.4× latency gap vs scrapling is partly inherent (Node.js fetch vs curl_cffi C library) and partly feature overhead (SSRF validation, Readability, markdown conversion). Potential optimizations:
+pagehaul's ~2.1× latency gap vs scrapling is partly inherent (Node.js fetch vs curl_cffi C library) and partly feature overhead (SSRF validation, Readability, markdown conversion). Potential optimizations:
 - Parallel DNS resolution for light tier
 - Streaming markdown conversion for large pages
 - Caching SSRF validation results for repeated domains
@@ -281,12 +281,12 @@ pagehaul's 2.4× latency gap vs scrapling is partly inherent (Node.js fetch vs c
 | C1 | "~70-120MB idle RAM" | ✅ PASS | 74.6MB measured |
 | C2 | "ultralight ~100-120MB" | ✅ PASS | 108.4MB measured |
 | C3 | "light ~100-120MB" | ✅ PASS | 109.2MB measured |
-| C4 | "balanced ~200-350MB" | ⚠️ UNVERIFIED | No Chromium in test env |
-| C5 | "heavy ~300-450MB" | ⚠️ UNVERIFIED | No Chromium in test env |
+| C4 | "balanced ~200-350MB" | ❌ CLAIM WRONG | 586MB measured (2026-11-23, Chromium) — claim low ~1.7× |
+| C5 | "heavy ~300-450MB" | ❌ CLAIM WRONG | 598MB measured (2026-11-23, Chromium) — claim low |
 | C6 | "ultralight <300ms" | ✅ PASS (mock) | 76.51ms avg on mock |
 | C7 | "light <300ms" | ✅ PASS (mock) | 305.68ms avg on mock |
-| C8 | "balanced 8-15s" | ⚠️ UNVERIFIED | No Chromium in test env |
-| C9 | "heavy 15-45s" | ⚠️ UNVERIFIED | No Chromium in test env |
+| C8 | "balanced 8-15s" | ❌ CLAIM WRONG | 1.73s measured (2026-11-23) — claim high ~5× |
+| C9 | "heavy 15-45s" | ❌ CLAIM WRONG | 2.17s measured (2026-11-23) — claim high ~7× |
 | C10 | "8 runtime dependencies" | ✅ PASS | Verified in package.json |
 | C11 | "~1,180 tests" | ✅ PASS (snapshot) | ~1,180 it() calls at benchmark time (2026-08) — suite has since grown to ~1,400 |
 
@@ -300,9 +300,10 @@ pagehaul's 2.4× latency gap vs scrapling is partly inherent (Node.js fetch vs c
 |------|---------|
 | `benchmark/harness.mjs` | Node.js measurement: child-process isolation, wait4/rss, n=7 MAD |
 | `benchmark/run-pagehaul.mjs` | pagehaul tier×URL matrix runner |
-| `benchmark/run-competitor-phase1.mjs` | scrapling Fetcher + edge cases runner |
-| `benchmark/run-competitor-phase23.mjs` | scrapling crawl (manual BFS) + formats runner |
-| `benchmark/aggregate.mjs` | Unified comparison aggregation |
+| `benchmark/drive-firecrawl.mjs` · `drive-crawl4ai.py` · `drive-crawlee.mjs` · `drive-scrapy.py` | Competitor runners (Crawl4AI + Scrapy need Python venvs) |
+| `benchmark/drive-pagehaul.mjs` | pagehaul per-page runner |
+| `benchmark/aggregate.mjs` | Distributed benchmark aggregation (`--node-dir` cross-node merge) |
+| `benchmark/aggregate-fresh.mjs` | Competitor comparison aggregation |
 
 ### Known Limitations
 
@@ -315,12 +316,16 @@ pagehaul's 2.4× latency gap vs scrapling is partly inherent (Node.js fetch vs c
 ### Reproducing
 
 ```bash
-# Full audit (requires mock server running + scrapling venv)
+# Full audit (orchestrates every drive-* runner; competitors need their venvs)
+bash run-audit.sh
 cd benchmark
-node run-pagehaul.mjs                    # Phase 1: pagehaul tier×URL
-node run-competitor-phase1.mjs            # Phase 1: scrapling Fetcher + edges
-node run-competitor-phase23.mjs           # Phase 2+3: crawl + formats
-node aggregate.mjs                       # Aggregate all results
+node run-pagehaul.mjs                    # pagehaul tier×URL matrix
+node drive-firecrawl.mjs <url>           # Firecrawl Local
+node drive-crawl4ai.py <url>             # Crawl4AI (Python venv)
+node drive-crawlee.mjs <url>             # Crawlee
+node drive-scrapy.py <url>               # Scrapy (Python venv)
+node aggregate.mjs --node-dir=<dir>      # Distributed aggregation
+node aggregate-fresh.mjs                 # Competitor comparison aggregation
 
 # View results
 cat results/aggregate.json | node -e "process.stdin.resume(); let d=''; process.stdin.on('data',c=>d+=c); process.stdin.on('end',()=>console.log(JSON.stringify(JSON.parse(d),null,2)))"

@@ -80,9 +80,15 @@ export function normalizeCrawlParams(raw = {}, caps = {}) {
   maxConcurrent = Math.min(maxConcurrent, 10);
 
   const rawRobots = raw?.checkRobots ?? raw?.['check-robots'] ?? raw?.['no-check-robots'];
-  // Default-on: checkRobots is true unless explicitly disabled via no-check-robots
-  const checkRobots =
-    rawRobots === undefined ? true : raw?.['no-check-robots'] ? !rawRobots : !!rawRobots;
+  // Default-on: checkRobots is true unless explicitly disabled via no-check-robots.
+  // why: --no-check-robots=false must ENABLE robots (not disable it); the truthiness
+  // of the raw value alone is inverted, so branch on the flag's presence explicitly.
+  let checkRobots = true;
+  if (raw?.['no-check-robots'] !== undefined) {
+    checkRobots = !raw['no-check-robots'];
+  } else if (rawRobots !== undefined) {
+    checkRobots = !!rawRobots;
+  }
 
   return { depth, maxPages, delay, throttle, maxConcurrent, checkRobots };
 }

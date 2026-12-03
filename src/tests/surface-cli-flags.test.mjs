@@ -41,7 +41,7 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
     assert.deepEqual([...SUBCOMMANDS].sort(), expected);
   });
 
-  it('KNOWN_FLAGS is exactly the post-PATH-A set (50 flags)', () => {
+  it('KNOWN_FLAGS is exactly the post-PATH-A set (51 flags)', () => {
     const expected = [
       'all',
       'batch',
@@ -85,6 +85,7 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
       'selector',
       'session',
       'session-clear',
+      'solve-cf',
       'throttle',
       'tier',
       'tier-hint',

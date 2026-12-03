@@ -36,9 +36,9 @@ PAGES=(
   "$FIXTURE_BASE/large"            # >1MB body — truncation gates
 )
 N=5                       # runs per page per tier; first run discarded as warm-up
-CRAWL4AI_VENV="/home/light/bench-venvs/crawl4ai"
-CRAWLEE_ROOT="/home/light/bench-venvs/crawlee/node_modules/crawlee"
-SCRAPY_VENV="/home/light/bench-venvs/scrapy"
+CRAWL4AI_VENV="${CRAWL4AI_VENV:-}"
+CRAWLEE_ROOT="${CRAWLEE_ROOT:-}"
+SCRAPY_VENV="${SCRAPY_VENV:-}"
 
 DRY_RUN=0
 PAGEHAUL_ONLY=0

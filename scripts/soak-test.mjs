@@ -12,7 +12,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const PROJECT_ROOT = resolve(__dirname, "..");
 const SRC_DIR = join(PROJECT_ROOT, "src");
 const REPORTS_DIR = join(PROJECT_ROOT, ".reports");
-const NODE_BIN = "/home/light/.nvm/versions/node/v24.16.0/bin/node";
+const NODE_BIN = process.env.NODE_BIN || process.execPath;
 
 if (!existsSync(REPORTS_DIR)) {
   mkdirSync(REPORTS_DIR, { recursive: true, mode: 0o700 });
