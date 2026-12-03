@@ -2,7 +2,8 @@
 // ─── CHALLENGE AUTO-RECOVERY ───────────────────────────────────────────────────
 // Automatic challenge detection and recovery integrated with the auto-escalation
 // pipeline. Handles CAPTCHA, Cloudflare challenges, cookie gates, and other
-// soft blocks by attempting solver strategies and escalating tiers when needed.
+// soft blocks by escalating tiers within bounded retries; pagehaul does not solve
+// challenges — detection and reporting only.
 
 import { detectCaptcha } from './captcha.mjs';
 import { detectSoftBlock } from './quality.mjs';
