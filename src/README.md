@@ -616,7 +616,7 @@ pagehaul collects no data, runs entirely on your machine, and transmits nothing 
 
 All scraping happens against URLs **you** explicitly provide. You bear responsibility for compliance with applicable data protection laws (GDPR, CCPA, etc.) and website terms of service — pagehaul is a tool you operate, not a service that scrapes on your behalf, and nothing here authorizes scraping any site you do not have the right to access. Respond to any cease-and-desist or takedown notice promptly.
 
-pagehaul is built with safeguards that prevent common misuse and cannot be disabled at runtime:
+pagehaul ships with safeguards against common misuse, enabled by default and configurable at runtime:
 - **SSRF protection** — every URL is validated before any network call; private IPs, loopback, link-local, multicast and cloud metadata endpoints (e.g. 169.254.169.254) are blocked, `file://` and other non-http(s) schemes are rejected, and every redirect hop is re-validated. A dev-only bypass exists but is disabled in production.
 - **Robots.txt compliance** — honored by default (`--no-check-robots` opts out); ai.txt and sitemap discovery follow RFC 9309.
 - **No CAPTCHA or authentication bypass** — pagehaul detects and reports CAPTCHAs, login walls and WAF challenges; it never attempts to circumvent them.
