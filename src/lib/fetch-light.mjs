@@ -15,7 +15,7 @@ import {
   SSRF_BLOCKED,
   DNS_LOOKUP_FAILED,
 } from './errors.mjs';
-import { getHonestUA, matchUAVersion, randomUA, UAS } from './ua.mjs';
+import { DEFAULT_USER_AGENT, getHonestUA, matchUAVersion, randomUA, UAS } from './ua.mjs';
 import { deriveClientHints } from './fetch-hints.mjs';
 import {
   setCookies,
@@ -68,10 +68,14 @@ async function _fetchLightImpl(url, options = {}) {
       ua = UAS.filter((u) => /Safari/i.test(u) && !/Chrome/i.test(u) && !/Firefox/i.test(u));
       ua = ua[Math.floor(Math.random() * ua.length)];
     } else {
-      // Default to Chrome UA for chrome profiles - filter to Chrome UAs only
+      // Chrome profile is an explicit impersonation request — always a Chrome UA
+      // (Client Hints are derived from it); --no-rotate-ua pins the fixed one.
       const chromeUas = UAS.filter((u) => u.includes('Chrome') && !u.includes('Edg/'));
       const randomChromeUa = chromeUas[Math.floor(Math.random() * chromeUas.length)];
-      ua = options.rotateUA ? matchUAVersion(randomChromeUa) : getHonestUA();
+      ua =
+        options.rotateUA === false
+          ? matchUAVersion(DEFAULT_USER_AGENT)
+          : matchUAVersion(randomChromeUa);
     }
   } else {
     ua = options.rotateUA ? matchUAVersion(randomUA()) : getHonestUA();

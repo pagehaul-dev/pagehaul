@@ -70,8 +70,12 @@ test('HTTP tiers default to the honest pagehaul UA (T6)', async () => {
     /^pagehaul\/\d+\.\d+\.\d+ \(\+https:\/\/github\.com\/pagehaul-dev\/pagehaul\)$/,
   );
   const fl = read('src/lib/fetch-light.mjs');
-  assert.ok(fl.includes('getHonestUA()'), 'fetch-light default UA must be the honest UA');
-  assert.ok(!fl.includes('DEFAULT_USER_AGENT'), 'fetch-light must not pin a browser UA');
+  assert.ok(
+    fl.includes('options.rotateUA ? matchUAVersion(randomUA()) : getHonestUA()'),
+    'fetch-light default UA must be the honest UA',
+  );
+  // DEFAULT_USER_AGENT survives ONLY in the import + the explicit --impersonate=chrome branch
+  assert.equal(fl.split('DEFAULT_USER_AGENT').length - 1, 2, 'browser UA only for impersonate');
   // browser tiers keep a real browser UA — TLS/UA mismatch is itself a detection signal
   assert.ok(
     read('src/lib/browser-extract.mjs').includes('rotateUA === false'),
