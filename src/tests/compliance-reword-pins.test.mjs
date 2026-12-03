@@ -40,3 +40,9 @@ test('--google-search referer forgery is fully deleted (F-4/N-4)', () => {
     'docs must not advise the flag',
   );
 });
+
+test('content-block suggestion does not advise bypassing (F-1)', () => {
+  const fc = read('src/lib/failure-classifier.mjs');
+  assert.ok(!fc.includes('to bypass challenge'), 'suggestion must not say "bypass"');
+  assert.ok(fc.includes('does not solve CAPTCHAs'), 'suggestion must state the honest posture');
+});

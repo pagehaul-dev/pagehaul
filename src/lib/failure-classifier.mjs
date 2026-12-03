@@ -120,7 +120,8 @@ const _SUGGESTIONS = {
   'not-found': 'Verify the URL exists',
   'auth-required': 'Provide authentication credentials',
   'server-error': 'The server returned an error — retry later',
-  'content-block': 'Use browser tier (balanced/heavy) to bypass challenge',
+  'content-block':
+    'A challenge blocked this request — pagehaul does not solve CAPTCHAs; try a different source',
   'content-low': 'Use browser tier for SPA/dynamic content',
   oom: 'Reduce page complexity or crawl size',
   'ssrf-blocked': 'Check the URL or use a proxy',
