@@ -1,11 +1,13 @@
 # pagehaul
 
-> Lightweight, SSRF-safe web scraper CLI with a built-in MCP server for AI agents. 8 runtime dependencies, ~92-94MB for the HTTP tiers, ~587MB peak with a browser tier (2.7GB RAM recommended). 4-tier auto-escalation: starts at plain HTTP and escalates to headless Chromium only when a page's content fails a quality gate. Outputs clean Markdown, HTML, JSON, JSONL, or citation format. MIT licensed. Runs on a $5 VPS, laptop, or Android/Termux. No cloud, no API keys.
+> Lightweight, SSRF-safe web scraper & crawler CLI with a built-in MCP server for AI agents. 8 runtime dependencies, ~92-94MB for the HTTP tiers, ~587MB peak with a browser tier (2.7GB RAM recommended). 4-tier auto-escalation: starts at plain HTTP and escalates to headless Chromium only when a page's content fails a quality gate. Crawl whole sites with depth/page caps, same-domain scoping, checkpoint/resume, streaming JSONL. Structured extraction via CSS selectors (`--extract`). Outputs clean Markdown, HTML, JSON, JSONL, or citation format. MIT licensed. Runs on a $5 VPS, laptop, or Android/Termux. No cloud, no API keys.
 
 ## Docs
 
 - [README](https://github.com/pagehaul-dev/pagehaul#readme): Project overview, install, quick start, features, benchmark comparison against Firecrawl/Scrapy/Crawlee/Crawl4AI, auto-tier explanation, security model, CLI reference, FAQ.
 - [QUICKSTART.md](https://github.com/pagehaul-dev/pagehaul/blob/main/QUICKSTART.md): Install pagehaul and run your first scrape in under 2 minutes.
+- [docs/ADVANCED-USAGE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ADVANCED-USAGE.md): Crawling (depth/page caps, checkpoint/resume, NDJSON), proxy, caching, cron, agent integration.
+- [docs/recipes/crawl-sitemap.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/recipes/crawl-sitemap.md): Crawl a site and walk its sitemap.
 - [docs/MCP.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP.md): MCP server setup for Claude Code, Cursor, and custom clients. Tool schemas for all 6 tools (scrape, crawl, extract, map, watch, bulk_scrape). JSON-RPC 2.0 protocol over stdio. Prompt-injection framing.
 - [docs/MCP-AGENT.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP-AGENT.md): Agent onboarding guide — tool selection, parameter cheat sheet, error handling, token-budget guidance.
 - [docs/API.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/API.md): `scrapeUrl()` function signature, options, return shape, exit codes.

@@ -174,6 +174,32 @@ pagehaul scrape https://example.com --selector=article
 pagehaul scrape https://example.com --selector=.content-body
 ```
 
+## Crawling
+
+`pagehaul crawl` pulls a whole site from a seed URL — best-first frontier (keyword overlap, path
+depth, domain authority), same-domain scoping by default, bounded by depth and page caps:
+
+```bash
+# Crawl 2 levels deep, max 10 pages, streaming JSONL to stdout
+pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
+
+# Slow, polite crawl of a docs site
+pagehaul crawl https://docs.example.com --crawl-depth=3 --crawl-max-pages=50 --throttle=2000
+```
+
+Key flags (crawl only):
+
+- `--crawl-depth=<n>` — link-follow depth from the seed (default: 2)
+- `--crawl-max-pages=<n>` — hard cap on pages fetched (default: 50)
+- `--throttle=<ms>` — per-domain delay between requests (politeness)
+- `--checkpoint` / `--checkpoint-path=<f>` / `--checkpoint-interval=<n>` / `--checkpoint-cleanup` —
+  save progress during the crawl; re-run with `--checkpoint` to resume where it left off
+
+Output is newline-delimited JSON (one page object per line: `url`, `depth`, `links`, `truncated`)
+so streaming consumers see results as they arrive. The `truncated` flag is true when a page's HTML
+was cut at 500KB. The same engine backs the HTTP `POST /crawl` endpoint (also NDJSON) and the MCP
+`crawl` tool (returns an array of page objects, capped at 50 results or 10MB).
+
 ## Scheduled Scraping (via Cron)
 
 If you have `cronie` or `termux-services` installed:

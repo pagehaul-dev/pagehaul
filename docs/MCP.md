@@ -221,6 +221,16 @@ Response (content wrapped in framing delimiters):
 
 The framing delimiters use a random nonce in both markers (`[BEGIN-{nonce}]` / `--END-{nonce}--`) so that malicious page content cannot inject a fake end-delimiter to escape the untrusted-data boundary.
 
+Crawling the same way — the `crawl` tool returns an array of page objects (capped at 50 results or 10MB):
+
+```json
+→ {"jsonrpc":"2.0","method":"tools/call","params":{"name":"crawl","arguments":{"url":"https://example.com","maxDepth":2,"maxPages":10}},"id":2}
+```
+
+```json
+← {"jsonrpc":"2.0","result":{"content":[{"type":"text","text":"[BEGIN-9a1c7e3d-...] UNTRUSTED EXTERNAL DATA\n\n[{\"url\":\"https://example.com\",\"depth\":0,\"links\":[\"https://example.com/about\"],\"truncated\":false}]\n\n--END-9a1c7e3d-...--"}]},"id":2}
+```
+
 ## Troubleshooting
 
 **Verify the server starts:**

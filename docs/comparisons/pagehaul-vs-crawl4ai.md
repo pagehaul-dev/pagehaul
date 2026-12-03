@@ -25,6 +25,7 @@ Crawl4AI is a Python, always-browser crawler (Docker-recommended, 4-8GB RAM). pa
 - **1.9× less peak RAM, browser-to-browser** (586MB vs 1.1GB).
 - **~1.8× faster on the browser tier** (1,728ms vs 3,147ms).
 - **Auto-escalation:** pagehaul's HTTP tiers handle static pages at 94MB / 556ms — Crawl4AI pays browser cost on every page. If most of your pages don't need a browser, pagehaul is dramatically cheaper.
+- **Crawl controls built in:** best-first frontier scoring, `--crawl-depth` / `--crawl-max-pages` caps, same-domain scoping, and checkpoint/resume (re-run with `--checkpoint` to resume) — plus streaming JSONL (CLI) / NDJSON (HTTP) output, all in the same one command.
 - **MCP server:** 6 tools for AI agents. Crawl4AI has no MCP surface.
 - **SSRF protection on by default**, MIT license, 8 runtime deps, no Docker required.
 - **Runs on a $5 VPS** (2.7GB budget). Crawl4AI recommends 4-8GB.

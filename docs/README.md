@@ -1,6 +1,6 @@
 # pagehaul Documentation
 
-Complete reference for pagehaul — the lightweight 4-tier web scraper CLI, HTTP server, and MCP server for AI agents. Back to the [README](../README.md) for a project overview.
+Complete reference for pagehaul — the lightweight 4-tier web scraper & crawler CLI, HTTP server, and MCP server for AI agents. Back to the [README](../README.md) for a project overview.
 
 ## Start Here
 
