@@ -7,8 +7,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
 
 const ROOT = join(import.meta.dirname, '..', '..');
+const SRC = join(ROOT, 'src');
 
 const read = (rel) => readFileSync(join(ROOT, rel), 'utf8');
 
@@ -75,4 +77,17 @@ test('HTTP tiers default to the honest pagehaul UA (T6)', async () => {
     read('src/lib/browser-extract.mjs').includes('rotateUA === false'),
     'browser default must stay a real browser UA',
   );
+});
+
+test('--no-rate-limit is blocked in production (N-3)', () => {
+  // why: rate limiting is a shipped default; the flag is dev/testing only
+  // (mirrors the PAGEHAUL_SSRF_BYPASS NODE_ENV gate). --no-check-robots keeps
+  // the spawn network-free — the gate throws before any fetch.
+  const r = spawnSync(
+    process.execPath,
+    ['scrape.mjs', 'scrape', 'https://example.com', '--no-rate-limit', '--no-check-robots'],
+    { cwd: SRC, env: { ...process.env, NODE_ENV: 'production' }, encoding: 'utf8' },
+  );
+  assert.notEqual(r.status, 0, 'must exit non-zero under NODE_ENV=production');
+  assert.match(r.stderr, /--no-rate-limit is not allowed in "production"/);
 });

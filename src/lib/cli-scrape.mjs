@@ -124,6 +124,16 @@ async function runScrape(url, tier, format, { out, proxy, ...opts } = {}) {
     );
   }
 
+  // SEC: --no-rate-limit is dev/testing only — blocked in production and custom
+  // envs (mirrors the PAGEHAUL_SSRF_BYPASS gate in ssrf.mjs; unset NODE_ENV allowed
+  // locally). Must sit before the limiter call so the throw is deterministic.
+  if (opts.noRateLimit) {
+    const env = process.env.NODE_ENV;
+    if (env === 'production' || (env && env !== 'development' && env !== 'test'))
+      throw new Error(
+        `pagehaul: --no-rate-limit is not allowed in "${env}" environment. Unset NODE_ENV or set NODE_ENV=development`,
+      );
+  }
   if (!opts.noRateLimit) await rateLimit();
 
   logVerbose(
