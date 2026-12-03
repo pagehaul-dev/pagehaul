@@ -343,7 +343,6 @@ export async function* crawl(seedUrl, opts = {}) {
         throw err;
       }
 
-      // Robots.txt check (opt-in)
       let robotsCrawlDelay = 0;
       if (checkRobots) {
         try {

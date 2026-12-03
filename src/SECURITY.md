@@ -29,7 +29,7 @@ Report privately via [GitHub Security Advisories](https://github.com/pagehaul-de
 If you believe pagehaul is being used to violate your rights (copyright, CFAA, GDPR, or website terms), report privately via [GitHub Security Advisories](https://github.com/pagehaul-dev/pagehaul/security/advisories/new). We take reports seriously and will respond within 48 hours (best effort — single-maintainer project).
 
 - **DMCA takedown notices**: Include the URL(s) in question, proof of ownership, and a statement of good-faith belief. Valid notices are handled per the DMCA.
-- **Acceptable use**: pagehaul ships with robots.txt compliance, SSRF protection, and rate limiting enabled by default. Operators are responsible for lawful use. Bypassing these defaults or scraping without authorization is out of scope.
+- **Acceptable use**: pagehaul ships with robots.txt compliance, SSRF protection, and rate limiting enabled by default. Operators are responsible for lawful use. The maintainers do not support bypassing these defaults; scraping without authorization is out of scope.
 
 ---
 
