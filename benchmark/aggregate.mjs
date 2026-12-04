@@ -57,7 +57,7 @@ const EXPORT_GAP_MATRIX =
 //
 // Why the guard below is intent-vs-parsed and NOT a `>= 2` minimum: a single
 // `--node-dir` is a supported, documented invocation — `node aggregate.mjs` with
-// no arguments aggregates benchmark/results (BENCHMARK-REPORT.md:323), and four
+// no arguments aggregates benchmark/results (BENCHMARK-REPORT.md, reproduction section), and four
 // existing cases in tests/distributed-benchmark.test.mjs pass one `--node-dir`
 // (the parent holding the node subdirs). Requiring >= 2 would break all of them.
 // The hazard the guard must close is narrower and specific: flags the caller

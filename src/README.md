@@ -243,9 +243,9 @@ command — no queue, no per-page bill.
 
 **Where competitors win:** Firecrawl is ~5× faster on static HTTP pages (107ms vs 556ms) — it stays
 in HTTP mode and skips Readability extraction. Scrapy uses slightly less RAM than the ultralight tier
-(87MB vs 95MB) — no browser-tier capability to pay for. Crawl4AI captures more raw content
-(2,080 chars vs 628 on the browser tier) — it runs browser extraction on every page, which costs RAM
-but returns richer DOM. The right tool depends on whether your pages need a browser: if they don't, a
+(87MB vs 94MB) — no browser-tier capability to pay for. Crawl4AI captures more raw content on JS
+pages (2,080 chars vs 360 on the SPA fixture, body length) — it runs browser extraction on every
+page, which costs RAM but returns richer DOM. The right tool depends on whether your pages need a browser: if they don't, a
 single-mode HTTP client wins on speed and RAM; if they do, pagehaul's auto-escalation avoids paying
 browser costs on the easy pages.
 

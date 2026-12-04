@@ -1,7 +1,7 @@
 <!-- GENERATED from QUICKSTART.md — do not edit. Edit the root file, then run: node scripts/sync-shipped-docs.mjs -->
 # Quick Start — pagehaul
 
-9 steps from zero to your first scrape. Works on Linux, macOS, and Android/Termux.
+9 steps from zero to your first scrape with pagehaul, a self-hosted web scraper & crawler CLI with a built-in MCP server for AI agents. Works on Linux, macOS, and Android/Termux.
 
 ## Step 1: Install the runtime
 
