@@ -120,23 +120,23 @@ The mark is a document folded at the corner, shaped like a **P**, with speed-dot
 
 | File | Size | Purpose |
 |---|---|---|
-| `pagehaul-cover-final.svg` | 1280×640 | Animated README cover (final) |
-| `og-card-v2.png` | 1280×640 | GitHub social preview and link-preview image (under 1 MB) |
-| `favicon.svg` | scalable | Modern browsers |
-| `favicon.ico` | 16 / 32 / 48 | Legacy browsers |
-| `favicon-32.png` | 32×32 | PNG fallback |
-| `apple-touch-icon.png` | 180×180 | iOS home screen |
-| `icon-192.png`, `icon-512.png` | 192 / 512 | Web app manifest |
+| `cover/pagehaul-readme-cover.svg` | 1280×640 | Animated README cover (final) |
+| `og-card.png` | 1280×640 | GitHub social preview and link-preview image (under 1 MB) |
+| `favicons/favicon.svg` | scalable | Modern browsers |
+| `favicons/favicon.ico` | 16 / 32 / 48 | Legacy browsers |
+| `favicons/favicon-32.png` | 32×32 | PNG fallback |
+| `favicons/apple-touch-icon.png` | 180×180 | iOS home screen |
+| `favicons/icon-192.png`, `favicons/icon-512.png` | 192 / 512 | Web app manifest |
 
 **HTML head (docs site or landing page)**
 
 ```html
-<link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="icon" href="/favicon.ico" sizes="48x48">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="icon" href="/favicons/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="/favicons/favicon.ico" sizes="48x48">
+<link rel="apple-touch-icon" href="/favicons/apple-touch-icon.png">
 <meta property="og:title" content="pagehaul: open-source, self-hosted web scraper & crawler with an MCP server">
 <meta property="og:description" content="Point it at a URL. Get clean Markdown your agent can actually use. No cloud, no API key, runs on a $5 VPS.">
-<meta property="og:image" content="https://YOUR-DOMAIN/og-card-v2.png">
+<meta property="og:image" content="https://YOUR-DOMAIN/og-card.png">
 <meta name="twitter:card" content="summary_large_image">
 ```
 
@@ -144,8 +144,8 @@ The mark is a document folded at the corner, shaped like a **P**, with speed-dot
 
 ```md
 <p align="center">
-  <img src="assets/pagehaul-cover-final.svg" alt="pagehaul: any URL in, clean Markdown out" width="100%">
+  <img src="assets/cover/pagehaul-readme-cover.svg" alt="pagehaul: any URL in, clean Markdown out" width="100%">
 </p>
 ```
 
-**GitHub social preview:** Repository → Settings → Social preview → upload `og-card-v2.png`.
+**GitHub social preview:** Repository → Settings → Social preview → upload `og-card.png`.
