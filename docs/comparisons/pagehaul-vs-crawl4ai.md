@@ -17,7 +17,7 @@ Crawl4AI is a Python, always-browser crawler (Docker-recommended, 4-8GB RAM). pa
 
 ## Where Crawl4AI wins
 
-- **Richer raw content on the browser tier** (2,080 chars vs 628) — it runs browser extraction on every page, which costs RAM but returns more of the DOM.
+- **Richer raw content on JS pages** (2,080 chars vs 360 on the SPA fixture, body length) — it runs browser extraction on every page, which costs RAM but returns more of the DOM.
 - **Python ecosystem** — if your pipeline is already Python (Scrapy, BeautifulSoup, pandas), Crawl4AI fits without a runtime boundary.
 
 ## Where pagehaul wins

@@ -2,7 +2,7 @@
 
 **Free. MIT. No paid tier.**
 
-pagehaul is a free, MIT-licensed web scraper. There is no paid tier, no API key, no cloud bill, and no usage limit.
+pagehaul is a free, MIT-licensed web scraper & crawler. There is no paid tier, no API key, no cloud bill, and no usage limit.
 
 ## What "free" means here
 
