@@ -62,6 +62,8 @@ After=network.target
 [Service]
 Type=simple
 ExecStart=/usr/bin/pagehaul serve --host 127.0.0.1 --port 7717
+User=pagehaul
+StateDirectory=pagehaul
 Environment=PAGEHAUL_COOKIE_JAR_ENABLE=0
 Environment=PAGEHAUL_CACHE_DISABLE=1
 Environment=PAGEHAUL_PORT=7717

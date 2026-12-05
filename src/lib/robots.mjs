@@ -7,6 +7,7 @@
 import { validateUrl, redactUrl, redactUrlsInText } from './ssrf.mjs';
 import { fetchRaw, followRedirects, buildProxyFetchOpts } from './fetch.mjs';
 import { PagehaulError, WAF_BLOCKED, INVALID_PROXY_URL } from './errors.mjs';
+import { isQuiet } from './cli-utils.mjs';
 
 // why shared predicate: every catch below defaults to "no rules", which for a
 // WAF block or a bad --proxy scheme silently switches robots compliance off.
@@ -172,8 +173,11 @@ export async function fetchRobotsTxt(baseUrl, options = {}) {
   } catch (err) {
     // F24: blocked robots must surface — only non-coded failures get the permissive default
     if (_isBlockingError(err)) throw err;
-    // ponytail: log fetch failure — silent failure makes robots.txt debugging impossible
-    console.warn('[robots] fetch failed for', redactUrl(baseUrl));
+    // ponytail: log fetch failure — silent failure makes robots.txt debugging impossible.
+    // shortcut: 404 (no robots.txt) is the common path — stay silent; gate the rest on --quiet.
+    if (err?.code !== 'NOT_FOUND' && !isQuiet()) {
+      console.warn('[robots] fetch failed for', redactUrl(baseUrl));
+    }
     return { disallow: [], allow: [], sitemap: null };
   }
 }

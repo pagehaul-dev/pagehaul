@@ -409,7 +409,7 @@ pagehaul diagnose https://example.com --tier=heavy         # force a max tier fo
 ### Trace context & logging
 
 - W3C `traceparent` propagation across CLI → HTTP → MCP entry points (`TraceContext.inject`/`extract`)
-- OTLP JSONL logs on stdout — all URLs redacted before emission
+- OTLP JSONL logs on stderr — all URLs redacted before emission
 - In-flight scrape tracking with trace IDs visible in `/metrics`
 
 All URLs in logs and error messages use `redactUrlsInText` from `src/lib/ssrf.mjs` — credentials and tokens in query strings or userinfo are stripped before any log sink.
@@ -447,7 +447,7 @@ pagehaul diagnose <url>                            # Dry-run tier decision + dia
 | `--verbose`           | Show tier escalation and timing                                      |
 | `--screenshot`        | Save full-page PNG (browser tiers)                                   |
 | `--session=<name>`    | Persistent browser session (cookies/state survive)                   |
-| `--session-clear=<n>` | Clear a named session's data before starting                         |
+| `--session-clear=<n>` | Clear a named session's data and exit                         |
 | `--capture-xhr`       | Capture XHR/fetch responses during browser scraping                  |
 | `--no-check-robots`  | Opt-out of robots.txt + ai.txt compliance (scrape and crawl)                  |
 | `--crawl-depth=<n>`  | Crawl link-follow depth from seed (default: 2, crawl only)                    |

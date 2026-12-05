@@ -198,7 +198,7 @@ Key flags (crawl only):
 
 Output is newline-delimited JSON (one page object per line: `url`, `depth`, `links`, `truncated`)
 so streaming consumers see results as they arrive. The `truncated` flag is true when a page's HTML
-was cut at 500KB. The same engine backs the HTTP `POST /crawl` endpoint (also NDJSON) and the MCP
+was cut at 500KB. The same engine backs the HTTP `GET /crawl` endpoint (also NDJSON) and the MCP
 `crawl` tool (returns an array of page objects, capped at 50 results or 10MB).
 
 ## Scheduled Scraping (via Cron)
@@ -222,7 +222,7 @@ MCP (Model Context Protocol) is the open standard for connecting AI agents to to
   "mcpServers": {
     "pagehaul": {
       "command": "node",
-      "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"]
+      "args": ["/absolute/path/to/pagehaul/src/lib/mcp.mjs"]
     }
   }
 }

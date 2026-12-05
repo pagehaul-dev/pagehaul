@@ -34,12 +34,12 @@ Each line contains:
 {"url":"https://docs.example.com/guide","depth":1,"links":[],"content":"# Getting Started\n\n..."}
 ```
 
-**Note:** The `content` field is conditional — it appears only when `--format` is set to `markdown` or `json`. Without `--format`, crawl output contains `url`, `depth`, and `links` only.
+**Note:** The `content` field is present by default (markdown); it is omitted only for `--format=html`/`jsonl`.
 
 ## Step 2: Or use batch mode for a curated URL list
 
 ```bash
-pagehaul scrape https://docs.example.com --batch=doc-urls.txt --format=markdown --out=docs/
+pagehaul scrape --batch=doc-urls.txt --format=markdown --out=docs/
 ```
 
 ## Step 3: Or extract specific content with selectors

@@ -43,7 +43,7 @@ pagehaul scrape https://example.com --proxy-list=proxies.txt --proxy-strategy=ra
 pagehaul scrape https://example.com --proxy=http://proxy1.example.com:8080
 
 # Batch scrape with proxy rotation — each URL gets a different proxy
-pagehaul scrape https://example.com --batch=urls.txt --proxy-list=proxies.txt
+pagehaul scrape --batch=urls.txt --proxy-list=proxies.txt
 
 # Crawl through one fixed proxy — crawl does not rotate
 pagehaul crawl https://example.com --proxy=http://proxy-a:8080 --crawl-depth=2

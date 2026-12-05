@@ -21,7 +21,7 @@ https://example.com/page-4
 ## Step 2: Batch scrape
 
 ```bash
-pagehaul scrape https://example.com --batch=urls.txt --concurrency=4 --verbose
+pagehaul scrape --batch=urls.txt --concurrency=4 --verbose
 ```
 
 **Expected output:**
@@ -43,16 +43,16 @@ Results are separated by `---` on stdout.
 
 ```bash
 # Sequential (concurrency=1, default) — lower RAM usage
-pagehaul scrape https://example.com --batch=urls.txt
+pagehaul scrape --batch=urls.txt
 
 # Batch with proxy rotation
-pagehaul scrape https://example.com --batch=urls.txt --proxy-list=proxies.txt --concurrency=4
+pagehaul scrape --batch=urls.txt --proxy-list=proxies.txt --concurrency=4
 
 # Batch with JSON output — --out is a DIRECTORY in batch mode (one file per URL)
-pagehaul scrape https://example.com --batch=urls.txt --format=json --out=results/
+pagehaul scrape --batch=urls.txt --format=json --out=results/
 
 # Batch with browser tier (for JS-heavy sites, max 4 concurrent)
-pagehaul scrape https://example.com --batch=urls.txt --tier=balanced --concurrency=4
+pagehaul scrape --batch=urls.txt --tier=balanced --concurrency=4
 ```
 
 ## Learn more

@@ -81,6 +81,13 @@ storage/
 .checkpoint-*.json
 .gstack/
 
+# Private key material (defense in depth; detect-private.mjs is the commit gate)
+*.pem
+*.key
+*.p12
+*.pfx
+*.cert
+
 # Benchmark corpus fixtures (raw HTML never committed)
 src/tests/benchmark-corpus/fixtures/
 .corpus-checkpoint.json

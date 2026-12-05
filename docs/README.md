@@ -68,7 +68,7 @@ Task-oriented, copy-paste-ready workflows live in [recipes/](recipes/README.md):
 | Deploy as a server / Docker container | [recipes/docker-deploy.md](recipes/docker-deploy.md) |
 | Run on Android / Termux | [CROSS-DEVICE.md](CROSS-DEVICE.md) |
 | Handle an error code programmatically | [ERROR-CODES.md](ERROR-CODES.md) |
-| Upgrade from 0.1.x | [UPGRADING.md](UPGRADING.md) |
+| Migrating to 0.2 | [UPGRADING.md](UPGRADING.md) |
 | Contribute code | [CONTRIBUTING.md](../CONTRIBUTING.md) |
 | Compare pagehaul to Firecrawl / Crawl4AI | [comparisons/](comparisons/) |
 

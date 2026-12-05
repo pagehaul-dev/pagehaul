@@ -8,7 +8,7 @@ Lightweight web scraper & crawler CLI with a built-in MCP server, built for AI a
 
 | Layer | Tech |
 |-------|------|
-| Runtime | Node.js >=22.12.0 (ES modules, `.mjs`, engine enforcement) |
+| Runtime | Node.js >=24.0.0 (ES modules, `.mjs`, engine enforcement) |
 | HTTP | impit (TLS fingerprint impersonation, replaces got-scraping), native fetch |
 | Browser | patchright-core (Playwright fork with built-in Chromium fingerprint coherence) |
 | HTML | happy-dom (DOM backend, replaces jsdom), cheerio (cleanup), @mozilla/readability (article extraction) |
@@ -82,7 +82,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (6 tools: scrape, craw
 | `src/lib/doh.mjs` | DNS-over-HTTPS: resolveViaDoH resolves via Cloudflare DoH endpoint. Opt-in (PAGEHAUL_DNS_OVER_HTTPS=1). Pre-resolves DoH endpoint IP via system DNS. Populates DNS_CACHE. Used by ssrf.mjs DNS resolution |
 | `src/lib/lazy-deps.mjs` | Lazy dependency loader: deferred imports for heavy modules (cheerio, turndown, happy-dom) — saves ~100KB on import when not needed for the current tier. ~26 lines |
 | `src/.npmrc` | npm config hardening: ignore-scripts=true, save-exact=true, provenance=true — supply chain security |
-| `src/package.json` | Package manifest: 8 runtime deps, `sideEffects: false` for tree-shaking, `exports` field with `.` conditional export (types + default), `files` array includes CHANGELOG.md/SECURITY.md/QUICKSTART.md, `funding` (GitHub sponsors), 16 keywords (incl crawl4ai-alternative, ssrf, ssrf-protection, secure, self-hosted), 15 test scripts (test:fast, test:regression, test:adversarial, test:integration, test:performance, test:edge-cases, test:e2e, test:reliability, test:security, test:compat, test:count, test:ci, test:fast), engine enforcement (node >=22.12.0), prepare script sets git core.hooksPath .githooks. patchright-core 1.61.1 replaces playwright-core |
+| `src/package.json` | Package manifest: 8 runtime deps, `sideEffects: false` for tree-shaking, `exports` field with `.` conditional export (types + default), `files` array includes CHANGELOG.md/SECURITY.md/QUICKSTART.md, `funding` (GitHub sponsors), 19 keywords (incl crawl4ai-alternative, ssrf, ssrf-protection, secure, self-hosted), 15 test scripts (test, test:ci, test:fast, test:regression, test:adversarial, test:integration, test:performance, test:edge-cases, test:e2e, test:reliability, test:security, test:compat, test:count, test:quality-gate, test:quality-gate:ci), engine enforcement (node >=24.0.0), prepare script sets git core.hooksPath .githooks. patchright-core 1.61.1 replaces playwright-core |
 | `src/SECURITY.md` | Security policy for the `src/` package — mirrors root SECURITY.md with version 0.1.x, disclosure contacts (pagehaul-dev), threat model (SSRF/DoS/auth), mitigations (input sanitization, HTML sanitization, browser security, npm dependency pinning, server hardening), LAN/TLS reverse proxy patterns, known limitations |
 | `.dockerignore` | Docker build context exclusions — keeps context lean by excluding node_modules, .cache, .git, .github, .claude, Dockerfile*, docker-compose* |
 | `Dockerfile.full` | Full multi-stage Dockerfile (~450MB final): all 4 tiers with Chromium, multi-arch (linux/amd64+arm64), ARG NODE_VERSION, OCI labels (6 fields), STOPSIGNAL SIGTERM, non-root pagehaul user, HEALTHCHECK, EXPOSE 7717 |
@@ -94,7 +94,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (6 tools: scrape, craw
 ## Commands
 
 ```bash
-cd src && npm test                    # ~2,478 tests across 277 test files (add PAGEHAUL_E2E=1 for +6 E2E); lint and format are separate scripts
+cd src && npm test                    # ~2,478 tests across 277 test files (PAGEHAUL_E2E=1 enables live-network E2E tests); lint and format are separate scripts
 cd src && npx eslint lib/ serve.mjs scrape.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight  # Smoke test
@@ -121,7 +121,7 @@ docker build -f Dockerfile.full -t pagehaul/scrape:full .  # Build full image
 ## Testing
 
 ```bash
-cd src && npm test    # Run all tests (ESLint + Prettier + ~2,478 tests: unit, regression, adversarial, security, performance, edge-cases, reliability; PAGEHAUL_E2E=1 adds +6 E2E)
+cd src && npm test    # Run all tests (ESLint + Prettier + ~2,478 tests: unit, regression, adversarial, security, performance, edge-cases, reliability; PAGEHAUL_E2E=1 enables live-network E2E tests)
 cd src && npm run test:fast    # Fast subset: unit tests only (excludes integration, regression, adversarial, E2E smoke)
 cd src && npm run test:regression    # Issue-traced regression tests (20 tests)
 cd src && npm run test:adversarial    # Hostile input tests (131 tests)

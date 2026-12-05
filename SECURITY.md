@@ -3,13 +3,13 @@
 <a href="https://github.com/pagehaul-dev/pagehaul/security/policy"><img src="https://img.shields.io/badge/Security-Policy-blue?style=flat" alt="Security Policy"></a>
 <a href="https://github.com/pagehaul-dev/pagehaul/security/advisories/new"><img src="https://img.shields.io/badge/Disclosure-Private-red?style=flat" alt="Private Disclosure"></a>
 
-**SSRF protection in plain English:** SSRF (Server-Side Request Forgery) lets attackers trick your server into making requests to internal services — databases, cloud metadata endpoints, admin panels. pagehaul blocks every URL through DNS resolution + CIDR blocking + per-hop redirect validation before any request is made. This protected against CVE-2026-33626 in MCP server mode.
+**SSRF protection in plain English:** SSRF (Server-Side Request Forgery) lets attackers trick your server into making requests to internal services — databases, cloud metadata endpoints, admin panels. pagehaul blocks every URL through DNS resolution + CIDR blocking + per-hop redirect validation before any request is made. This is the control that prevents the class of bug seen in CVE-2026-33626 (an SSRF in LMDeploy's vision module) from reaching an internal target.
 
 ## ✅ Supported Versions
 
 | Version | Supported          |
 |---------|--------------------|
-| 0.1.x   | ✅                 |
+| 0.1.x   | :x:                |
 | 0.2.x   | ✅                 |
 
 ## 🛡️ Reporting a Vulnerability
@@ -45,7 +45,7 @@ This scraper runs CLI commands on your Linux, macOS, or Android/Termux device. T
 
 ### HTTP Server Mode Threats
 
-When running `scrape serve`, an HTTP server listens on port 7717 (configurable). Additional threats:
+When running `pagehaul serve`, an HTTP server listens on port 7717 (configurable). Additional threats:
 
 5. **SSRF via query parameters** — An attacker could craft `GET /scrape?url=http://127.0.0.1/admin` to scan internal services. **Mitigated** by `validateUrl()` in `serve.mjs` — all incoming URLs pass through DNS resolution + `net.BlockList` CIDR checking (OWASP May 2025 compliant). Private IPs, localhost, non-HTTP schemes, IPv4-mapped IPv6, and DNS rebinding (5s cache window) are all blocked. IPv6 transition and tunnelling prefixes are blocked alongside them, because each embeds a full IPv4 address in the low 32 bits and would otherwise tunnel a private target past an IPv4-only check: NAT64 well-known `64:ff9b::/96` (RFC 6052), NAT64 local-use `64:ff9b:1::/48` (RFC 8215), 6to4 `2002::/16` (RFC 3056), and Teredo `2001::/32` (RFC 4380). Fail-closed: DNS errors default to blocked. Additionally, DNS lookups are deduplicated per-hostname via an in-flight mutex to prevent TOCTOU race conditions (MED-1), and blocked entries are retained in the LRU cache under pressure to prevent cache eviction bypasses (GAP-9). See **DNS Rebinding Defenses** in Mitigations for tier-specific defense details.
 6. **Cross-origin requests** — External websites could call the server via JavaScript. **Mitigated** by CORS headers that only allow `localhost` and `127.0.0.1` origins. External origins receive no CORS headers and are blocked by browser same-origin policy.

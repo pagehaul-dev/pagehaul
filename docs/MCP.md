@@ -72,7 +72,7 @@ Point your MCP config at the local script:
   "mcpServers": {
     "pagehaul": {
       "command": "node",
-      "args": ["-p", "pagehaul", "pagehaul-mcp"]
+      "args": ["/absolute/path/to/pagehaul/src/lib/mcp.mjs"]
     }
   }
 }

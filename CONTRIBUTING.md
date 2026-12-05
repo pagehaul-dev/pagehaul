@@ -4,7 +4,7 @@
 
 ## 🔧 Prerequisites
 
-- **Node.js >= 22.12.0** (maintenance LTS; `mock.module()` tests are gated via `test-runner.mjs` — automatically enabled on Node 24.17+)
+- **Node.js >= 24.0.0** (Current; `mock.module()` tests are gated via `test-runner.mjs` — automatically enabled on Node 24.17+)
 - **npm** (comes with Node)
 - **Chromium or Firefox** (for browser tier testing — `pagehaul` auto-detects installed browsers)
 - **Git**
@@ -49,7 +49,7 @@ git push origin feat/my-feature       # hook prompts for confirmation
 
 ## 🪝 Git Hooks
 
-Hooks auto-install via `npm install` in `src/` (sets `core.hooksPath .githooks`). To install manually: `git config core.hooksPath .githooks`.
+Hooks are inert until you pin them: `git config core.hooksPath .githooks` (`npm install` cannot do it — `src/.npmrc` sets `ignore-scripts=true`).
 
 **Pre-commit** (`.githooks/pre-commit`):
 - Runs `detect-private.mjs --staged` — blocks local workspace paths (agent/editor state, session files), secrets, and high-entropy strings from being committed
@@ -471,7 +471,7 @@ matter. Maintainer-only escape hatch for a deliberate protected-branch delete:
 The `.claude/` directory holds this maintainer's Claude Code agent configuration
 (PreToolUse hooks, permission rules). It is **fully gitignored** and never part of
 the public artifact or a fresh clone. Agent-local hooks are convenience tooling;
-the authoritative, clone-traveling guards live in `src/.githooks/` (pinned via
+the authoritative, clone-traveling guards live in `.githooks/` (pinned via
 `core.hooksPath` on `npm install`). Do not commit `.claude/` contents.
 
 ## 🏁 Path to 1.0

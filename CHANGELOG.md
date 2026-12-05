@@ -27,7 +27,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 **First public release.** The 0.0.x and 0.1.x lines were developed privately and never published
 to npm — 0.2.0 is the first version on the public registry. The entries below describe how it got
-here, not migrations you need to make.
+here, not migrations you need to make. Pre-release history is preserved under Development History.
 
 ### Added
 - **New fetch module architecture** — `lib/fetch.mjs` is now a re-export facade decomposed into 8 focused modules: `fetch-agents`, `fetch-body`, `fetch-cookies`, `fetch-hints`, `fetch-light`, `fetch-raw`, `fetch-redirects`, `fetch-transport`, `fetch-ultralight`. Improves testability, maintainability, and tree-shaking.
@@ -75,12 +75,12 @@ here, not migrations you need to make.
 - **Comparison and migration pages** — `docs/comparisons/` and `docs/migration/` (9 files, 1,477 lines) are not part of this release. They carried claims about other projects that could not be kept true on a release schedule — one stated another project had no CLI or MCP server when it has both, others pointed at an MCP invocation that hangs a stdio client. They return after the 0.2.1 reference sweep, rewritten against a dated claim inventory.
 
 ### Chore
-- **Test count** — ~1,917 `it()` calls across 208 test files (was ~1,180).
+- **Test count** — 3,666 executed cases across 277 test files (Node 25 / Linux; 66 gated: live E2E, container, and feature gates; 0 failures in a clean run; PAGEHAUL_E2E=1 enables live-network E2E tests). Docs carry the static `it()` count (~2,478) — the reproducible figure.
 - **Release gate** — 9/9 checks pass (`scripts/release-gate-check.mjs`).
 - **Mock-surface parity** — Census asserts exactly 90 factory call sites; hand-written project-module mocks = 0 (empty family).
 - **Pin-test convention** — Family-parametrized pin tests loop sibling family, mock-free (real error shapes: hang servers, flushed-partial-body routes, `.invalid` TLDs).
 
-## [0.1.1] — 2026-09-22
+## [0.1.1] — 2026-09-22 (private, never published)
 
 ### Added
 - **Monitor/Watch mode** — `pagehaul watch <url> --interval=5m` CLI, MCP `watch` tool (single-shot content change detection), HTTP `GET /watch?url=...&interval=5m`. Hash-based change detection with optional diff output. Store in `.pagehaul/watch/` directory.
@@ -167,10 +167,10 @@ here, not migrations you need to make.
 ### Chore
 - **Doc sync system** — Root `CLAUDE.md` / `AGENTS.md` are generated from canonical local sources; a drift check keeps them in sync before release.
 
-## [0.1.0] — 2026-08-30
+## [0.1.0] — 2026-08-30 (private, never published)
 
-> First public release. npm + GitHub debut. Version numbering reset from internal pre-release (1.x/2.x).
-> All pre-release history is preserved below under Development History.
+> Developed privately; never published to npm or GitHub. Version numbering was reset from internal pre-release (1.x/2.x).
+> Pre-release history is preserved below under Development History.
 
 ### Added
 - **4-tier auto-escalation** — ultralight (impit TLS fingerprint HTTP) → light (native fetch) → balanced (Chromium + patchright fingerprint coherence) → heavy (Chromium full). Auto mode escalates only when quality gate fails
@@ -477,5 +477,5 @@ Internal version reset from earlier numbering.
 - Batch mode for URL lists
 - Shell wrapper and maintenance scripts
 
-[Unreleased]: https://github.com/pagehaul-dev/pagehaul/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/pagehaul-dev/pagehaul/compare/v0.2.0...HEAD
 [0.1.0]: https://github.com/pagehaul-dev/pagehaul/releases/tag/v0.1.0
