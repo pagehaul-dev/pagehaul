@@ -10,14 +10,12 @@
 //   format(barrel) ← format-pipeline ← lazy-deps/sanitize-html/ssrf/errors/logger/TurndownRuleRegistry/format-workers
 //   format-workers ← ssrf (format-pipeline does NOT import format-workers' barrel — only _dispatchWorkerImpl)
 
-import { createRequire } from 'node:module';
-const require = createRequire(import.meta.url);
 import { getCheerio } from './lazy-deps.mjs';
-import { sanitizeHtml$, ALLOWED_TAGS, ALLOWED_ATTR } from './sanitize-html.mjs';
+import { sanitizeHtml$ } from './sanitize-html.mjs';
 import { stripUrlCredentials as stripCredentials, redactUrlsInText } from './ssrf.mjs';
 import { PagehaulError, FORMAT_INVALID } from './errors.mjs';
 import { _ANSI_RE } from './logger.mjs';
-import { getTurndownInstance, resetTurndownInstance } from './TurndownRuleRegistry.mjs';
+import { getTurndownInstance } from './TurndownRuleRegistry.mjs';
 import { _dispatchWorkerImpl } from './format-workers.mjs';
 import { extractTablesFrom$, _tableNestingDepth, MAX_TABLE_DEPTH } from './format-tables.mjs';
 
