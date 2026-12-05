@@ -99,7 +99,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **Multiple output formats** | Markdown (default), HTML, JSON, citation format (`text⟨n⟩` with deduplicated references). |
 | **Proxy rotation** | 4 strategies: adaptive (EMA latency tracking), round-robin, weighted, random. HTTP/HTTPS on every tier; SOCKS5 on `ultralight` and the browser tiers. |
 | **Session persistence** | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction. |
-| **Cross-platform** | Linux, macOS, Android/Termux. ~95MB process RAM for HTTP tiers; 2.7GB device total recommended for browser tiers (Chromium). |
+| **Cross-platform** | Linux, macOS, Android/Termux. Windows is not officially supported yet (tracked for post-1.0). ~95MB process RAM for HTTP tiers; 2.7GB device total recommended for browser tiers (Chromium). |
 | **Shell completions** | Bash, Zsh, Fish tab completion via `pagehaul completion`. |
 | **Watch mode** | Single-shot content change detection with hash-based diff. CLI loop, HTTP `/watch`, MCP `watch` tool. |
 | **Streaming JSONL** | Crawl outputs newline-delimited JSON for streaming consumers — no wait for full completion. |
@@ -205,9 +205,7 @@ extracted content fails a quality gate — `autoEscalate` in `src/lib/tier-decis
 
 The token figure is the one worth distrusting, so here is where it comes from. It was measured over a
 five-page corpus recorded in `benchmark/corpus/README.md`, and "tokens" there means characters ÷ 4 — an
-approximation, not a tokenizer count. `src/tests/shipped-docs-parity.test.mjs` fails the suite if the
-number above drifts from the corpus file, so it is a number a test defends rather than a number a
-marketing page repeats. The token figure above is pinned the same way: a test fails when it drifts.
+approximation, not a tokenizer count. The token figure above is pinned the same way: a test fails when it drifts.
 
 ### Benchmarked against the alternatives
 
@@ -265,7 +263,7 @@ the quality gate, so its composition drifts between corpora. The pooled all-tier
 
 </details>
 
-Reproduction: `bash benchmark/run-audit.sh` · raw data: `benchmark/.fresh-audit/2026-11-23/raw/`
+Reproduction: see `benchmark/corpus/README.md` · raw data: `benchmark/.fresh-audit/2026-11-23/raw/`
 
 pagehaul is the opposite trade: you run it, the data stays on your machine, and there is no account.
 

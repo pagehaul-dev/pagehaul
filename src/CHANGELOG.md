@@ -8,21 +8,6 @@ All notable changes to pagehaul are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
-
-### Breaking Changes
-- **`htmlLength` is the true source length** — on pages over 500K, `htmlLength` used to report the length of the *sliced* HTML it went on to format, so any consumer computing a text/html ratio got a different number on oversized pages. It now reports the pre-slice length. `textLength` is unchanged and still measured on the extracted content, so ratios computed from the pair now track the real document.
-
-### Added
-- **Truncation and degradation signals on JSON output** — top-level `_truncated` (payload is not the whole source) and `_degraded` (Readability fell back) booleans, both absent on the normal path. `formatOutput` also accepts an in-process `diagnostics` out-param so callers that are not the CLI can observe degradation; `scrapeUrl` forwards it as `result.degraded` and MCP surfaces it as `_meta.degraded`. Degradation also emits a log-spaced `[format] readability degraded` warning (1st, 10th, 100th, 1000th — a once-per-process flag would leave a long-lived server silent).
-- **Diagnose command** — `pagehaul diagnose <url>` simulates the tier decision without network calls, reporting tier decision (requested/resolved tier, escalation path, memory pressure), browser health (circuit breaker, warm pool, memory hysteresis), strategy advisor recommendation, runtime info, and config snapshot. Output is redacted by default (URLs stripped from logs and errors). Supports `--format=text|json`.
-- **Observability & telemetry** — W3C `traceparent` propagation across CLI (scrape.mjs), HTTP (serve.mjs), and MCP (lib/mcp.mjs) entry points via `TraceContext.inject`/`extract`; OTLP JSONL logs on stdout with all URLs redacted via `redactUrlsInText`; `/health` (shallow + `?deep=true` readiness) and `/metrics` (Prometheus + JSON) endpoints on the HTTP server.
-
-### Fixed
-- **Crawl per-fetch timeout enforcement** — `crawl.mjs` now creates a per-fetch `AbortSignal` with `AbortSignal.timeout(timeout)` combined with the caller's signal via `AbortSignal.any()`. This enforces the `--timeout` parameter on every HTTP-tier fetch during crawl, preventing slow responses from stalling the crawl pipeline. Previously the timeout was passed but no `AbortSignal` was created, so HTTP fetches ignored the timeout.
-- **JSON output from pages over 500K was unparseable** — the truncation marker was appended to the *serialized* document for every format, so `--format=json` on an oversized page emitted text no consumer could parse (`SyntaxError: Unexpected non-whitespace character after JSON`). Machine formats now carry the signal structurally as `_truncated`; text formats keep the prose marker, their only in-band channel. The MCP entry point had the same defect at a second site (a 500K byte-slice of the serialized envelope) and now truncates structurally too: duplicate `tables`/`links`/`textContent` are dropped, then `content` is bisected down until the payload fits.
-- **The H3 degraded fallback was unreachable and dropped the marker** — the guard measured body text *after* the 57-char marker had been appended, making `bodyTextLen < 50` impossible on exactly the >500K pages it exists for. Measuring the pre-marker text makes the guard reachable; the fallback now also carries the truncation marker, and no longer applies to machine formats, where appending prose would re-break the JSON contract.
-
 ## [0.2.0] — 2026-11-17
 
 **First public release.** The 0.0.x and 0.1.x lines were developed privately and never published
@@ -477,5 +462,4 @@ Internal version reset from earlier numbering.
 - Batch mode for URL lists
 - Shell wrapper and maintenance scripts
 
-[Unreleased]: https://github.com/pagehaul-dev/pagehaul/compare/v0.2.0...HEAD
 [0.1.0]: https://github.com/pagehaul-dev/pagehaul/releases/tag/v0.1.0

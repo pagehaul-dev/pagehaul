@@ -533,16 +533,16 @@ The re-export barrel pattern (`fetch.mjs` re-exports from `browser.mjs` and `bro
 Separate from the main test suite. Runs contract tests that lock public API surfaces.
 
 ```bash
-cd src && npm run test:compat         # 71 cases across 5 test files
+cd src && npm run test:compat         # 5 contract test files (tests/compat/)
 ```
 
-| Test File | Cases | What It Locks |
-|-----------|-------|---------------|
-| `cli-flags.test.mjs` | 10 | Flag parsing, deprecated flags, subcommands, unknown flags |
-| `config-schema.test.mjs` | 8 | 13 config keys, prototype pollution, invalid tier/concurrency fallback |
-| `mcp-protocol.test.mjs` | 18 | Protocol version, tool schemas, error codes, content framing, truncation |
-| `http-api.test.mjs` | 12 | Security headers (5), error codes (2), CORS origin behavior (4) |
-| `output-format.test.mjs` | 15 | JSON 12-key contract, link caps, Markdown structure, HTML sanitization |
+| Test File | What It Locks |
+|-----------|---------------|
+| `cli-flags.test.mjs` | Flag parsing, deprecated flags, subcommands, unknown flags |
+| `config-schema.test.mjs` | 13 config keys, prototype pollution, invalid tier/concurrency fallback |
+| `mcp-protocol.test.mjs` | Protocol version, tool schemas, error codes, content framing, truncation |
+| `http-api.test.mjs` | Security headers (5), error codes (2), CORS origin behavior (4) |
+| `output-format.test.mjs` | JSON 12-key contract, link caps, Markdown structure, HTML sanitization |
 
 **When to update:** Tests that check schema stability (tool names, response envelope, output keys) are designed to **fail on intentional breaking changes** — forcing the team to update compat tests as part of the breaking change PR.
 

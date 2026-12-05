@@ -165,9 +165,23 @@ export async function handleScrape(req, res) {
         traceId,
         spanId,
       })
-        .then(({ content, tier, waf, format, contentLength, elapsed }) => {
-          return { content, tier, waf, format, contentLength, elapsed };
-        })
+        .then(
+          ({ content, tier, waf, format, contentLength, elapsed, degraded, truncated, xhr }) => {
+            // why: degraded/truncated/xhr must reach HTTP clients — without them a
+            // consumer cannot tell a clean scrape from a fallback-degraded or cut one.
+            return {
+              content,
+              tier,
+              waf,
+              format,
+              contentLength,
+              elapsed,
+              ...(degraded ? { degraded } : {}),
+              ...(truncated ? { truncated } : {}),
+              ...(xhr ? { xhr } : {}),
+            };
+          },
+        )
         .catch((err) => {
           clearTimeout(cleanupTimer);
           if (_inflight.get(dedupKey) === inflightPromise) {
@@ -204,6 +218,9 @@ export async function handleScrape(req, res) {
       format: fmt,
       contentLength,
       elapsed,
+      degraded,
+      truncated,
+      xhr,
     } = await Promise.race([
       inflightPromise,
       new Promise((_, reject) =>
@@ -239,6 +256,11 @@ export async function handleScrape(req, res) {
       waf,
       contentLength,
       elapsed,
+      // why: surface the same degradation/truncation/xhr signals the programmatic
+      // scrapeUrl result carries — additive fields, existing consumers unaffected.
+      ...(degraded ? { degraded } : {}),
+      ...(truncated ? { truncated } : {}),
+      ...(xhr ? { xhr } : {}),
     });
   } catch (err) {
     const redacted = params?.url ? redactUrl(params.url) : 'unknown';

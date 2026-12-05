@@ -56,7 +56,6 @@
     "format:check": "cd .. && src/node_modules/.bin/prettier --check 'src/**/*.mjs' 'scripts/**/*.mjs' 'benchmark/**/*.mjs' 'examples/**/*.mjs' 'tests/**/*.mjs' --ignore-path .gitignore",
     "coverage": "c8 --branches 80 --functions 80 --lines 80 --statements 80 node scripts/test-runner.mjs tests/*.mjs tests/regression/*.mjs tests/adversarial/*.mjs tests/security/*.mjs tests/integration/*.mjs tests/performance/*.mjs tests/edge-cases/*.mjs tests/e2e/*.mjs tests/reliability/*.mjs tests/compat/*.mjs",
     "prepublishOnly": "npm test",
-    "prepare": "git config core.hooksPath .githooks 2>/dev/null || true",
     "test:quality-gate": "node ../benchmark/run-quality-gate.mjs",
     "test:quality-gate:ci": "node ../benchmark/run-quality-gate.mjs --ci"
   },

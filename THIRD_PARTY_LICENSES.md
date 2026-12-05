@@ -5,9 +5,9 @@ MIT-licensed dependencies are noted in the table below but their full text
 is not included (MIT is permissive and short — see https://opensource.org/licenses/MIT).
 
 Apache-2.0 dependencies require license text distribution per Apache
-License 2.0 Section 4. Every runtime dependency in this package is either
-Apache-2.0 (full text below) or MIT, which permits the notice to stand as the
-attribution above.
+License 2.0 Section 4. Direct runtime dependencies are MIT or Apache-2.0
+(full text below); transitive dependencies carry their own licenses, listed
+in the "Transitive production dependencies" section below.
 This file supplements the existing `NOTICE` file at the repository root.
 
 ## Runtime Dependencies
@@ -22,6 +22,49 @@ This file supplements the existing `NOTICE` file at the repository root.
 | `patchright-core` | Apache-2.0 | Playwright core, patched for fingerprint coherence |
 | `turndown` | MIT | HTML-to-Markdown conversion |
 | `undici` | MIT | HTTP client for all fetch operations |
+
+## Transitive production dependencies
+
+Every production package installed transitively by the direct dependencies
+above, with its own license. 42 distinct packages; the direct dependencies
+above are excluded here.
+
+| Dependency | License |
+|-----------|---------|
+| `@mixmark-io/domino` | BSD-2-Clause |
+| `@types/node` | MIT |
+| `@types/whatwg-mimetype` | MIT |
+| `@types/ws` | MIT |
+| `boolbase` | ISC |
+| `buffer-image-size` | MIT |
+| `cheerio-select` | BSD-2-Clause |
+| `css-select` | BSD-2-Clause |
+| `css-what` | BSD-2-Clause |
+| `dom-serializer` | MIT |
+| `domelementtype` | BSD-2-Clause |
+| `domhandler` | BSD-2-Clause |
+| `domutils` | BSD-2-Clause |
+| `encoding-sniffer` | MIT |
+| `entities` | BSD-2-Clause |
+| `htmlparser2` | MIT |
+| `iconv-lite` | MIT |
+| `impit-darwin-arm64` | Apache-2.0 |
+| `impit-darwin-x64` | Apache-2.0 |
+| `impit-linux-arm64-gnu` | Apache-2.0 |
+| `impit-linux-arm64-musl` | Apache-2.0 |
+| `impit-linux-x64-gnu` | Apache-2.0 |
+| `impit-linux-x64-musl` | Apache-2.0 |
+| `impit-win32-arm64-msvc` | Apache-2.0 |
+| `impit-win32-x64-msvc` | Apache-2.0 |
+| `nth-check` | BSD-2-Clause |
+| `parse5` | MIT |
+| `parse5-htmlparser2-tree-adapter` | MIT |
+| `parse5-parser-stream` | MIT |
+| `safer-buffer` | MIT |
+| `undici-types` | MIT |
+| `whatwg-encoding` | MIT |
+| `whatwg-mimetype` | MIT |
+| `ws` | MIT |
 
 ## Non-Runtime Dependencies (media/docs only)
 

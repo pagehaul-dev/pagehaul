@@ -109,3 +109,16 @@ Environment variables are part of the public contract. Renaming or removing an e
 | `PAGEHAUL_2CAPTCHA_URL` | Inert — accepted, no effect; no CAPTCHA-solving capability ships | `https://2captcha.com` |
 | `PAGEHAUL_SSRF_BYPASS` | Bypass SSRF checks (dev/test only) | `0` (disabled) |
 | `PAGEHAUL_WARM_POOL_TTL_MS` | Warm-pool TTL in ms (0 disables pooling) | `30000` |
+| `PAGEHAUL_LOG_FORMAT` | HTTP server log format (`text`\|`json`) | `text` |
+| `PAGEHAUL_TENANT_ID` | Tenant identifier for multi-tenant isolation | `default`/`mcp`/`cli` |
+| `PAGEHAUL_DISABLE_DOMAIN_RATE` | Disable per-domain rate limiting | `0` (enabled) |
+| `PAGEHAUL_EXTRACT_VALUE_MAX` | Max CSS-extraction field value in bytes | `1048576` |
+| `PAGEHAUL_OLLAMA_MODEL` | Ollama model for LLM-judge benchmarking (benchmark-only) | (none) |
+| `CHROMIUM_FLAGS` | Extra Chromium launch flags | (none) |
+| `PUPPETEER_EXECUTABLE_PATH` | Override Chromium executable path | (none) |
+| `PAGEHAUL_BLOCKLIST_FILE` | Path to a hosts-format blocklist file | (none) |
+| `PAGEHAUL_WATCH_HASH_DIR` | Watch-mode hash store directory | `~/.pagehaul/watch` |
+| `PAGEHAUL_DOMAIN_INTEL_PERSIST` | Persist domain-intel to disk | `0` (disabled) |
+| `NO_COLOR` | Disable ANSI color output | (none) |
+| `SCRAPER_MAX_TOKENS` | Truncate markdown output to N tokens | (none) |
+| `PAGEHAUL_E2E` | Test-only — gates live-network E2E tests; not read by product code | `0` (disabled) |

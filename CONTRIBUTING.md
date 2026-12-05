@@ -27,16 +27,19 @@ cd pagehaul
 # 2. Install dependencies
 cd src && npm install
 
-# 3. Run tests — should all pass
+# 3. Pin the git hooks (pre-commit secret scan; ignore-scripts=true prevents auto-pin)
+git config core.hooksPath .githooks
+
+# 4. Run tests — should all pass
 npm test
 
-# 4. Create a feature branch
+# 5. Create a feature branch
 git checkout -b feat/my-feature
 
-# 5. Make changes, run tests again
+# 6. Make changes, run tests again
 npm test
 
-# 6. Commit and push
+# 7. Commit and push
 git add <file>          # or: git add -p  (never git add .)
 git commit -m "feat: description"
 
@@ -44,7 +47,7 @@ git commit -m "feat: description"
 git log --oneline @{upstream}..HEAD   # review what you're pushing
 git push origin feat/my-feature       # hook prompts for confirmation
 
-# 7. Open a Pull Request
+# 8. Open a Pull Request
 ```
 
 ## 🪝 Git Hooks
@@ -108,7 +111,7 @@ refactor: rename _yv to _escapeYamlValue
 
 ```bash
 cd src && npm test                    # Full test suite (~2,478 tests)
-cd src && npm run test:compat         # Backward compat tests (66 cases)
+cd src && npm run test:compat         # Backward compat tests (5 contract test files in tests/compat/)
 cd src && npx eslint lib/ serve.mjs scrape.mjs  # Lint
 cd src && npx prettier --check '**/*.mjs' --ignore-path .gitignore  # Format check
 ```
@@ -391,7 +394,7 @@ to catch a bad `NPM_TOKEN` before a version is burned.
 
 ### What CI Already Covers (Not Duplicated in Gate)
 
-The CI workflow runs on every push to main and covers: full test suite (Node 22/24/25 on Linux + macOS + three Windows legs), ESLint, Prettier, npm audit, Docker build + Trivy CVE scan, CodeQL SAST, Gitleaks secret scan, shell script lint, and dependency review. The release gate adds release-specific checks only.
+The CI workflow runs on every push to main and covers: full test suite (Node 24/25 on Linux + macOS 24 + two Windows legs), ESLint, Prettier, npm audit, Docker build + Trivy CVE scan, CodeQL SAST, Gitleaks secret scan, shell script lint, and dependency review. The release gate adds release-specific checks only.
 
 ### Automated release gate (`.github/workflows/release-gate.yml`)
 
@@ -480,7 +483,7 @@ All items below must be true before tagging 1.0.0:
 
 - [ ] **API stable for at least one full minor (0.3.0 → 1.0.0):** CLI flags, MCP tools, HTTP endpoints, and output formats identical — the COMPATIBILITY.md surfaces.
 - [ ] **No open CRITICAL or HIGH severity bugs; no open security advisories.** (GAP-1 / HIGH-1 from SECURITY.md — session/checkpoint encryption at rest, accepted risk for v0.2.0, remediation tracked for v1.0 — closed or explicitly accepted in writing. GAP-2 GDPR data-subject rights accepted for v0.2.0.)
-- [ ] **CI green on every supported platform** (Node 22/24/25 × Linux + macOS), including `test:compat`, CodeQL, npm audit, and the Trivy image scan.
+- [ ] **CI green on every supported platform** (Node 24/25 × Linux + macOS 24 + two Windows legs), including `test:compat`, CodeQL, npm audit, and the Trivy image scan.
 - [ ] **The Unreleased `htmlLength` breaking change** shipped through a full deprecation cycle (see COMPATIBILITY.md deprecation policy), not inside a patch release.
 - [ ] **`docs/UPGRADING.md` carries a 0.3 → 1.0 migration section;** every README doc link resolves (the docs-drift canary enforces this on every `npm test`).
 - [ ] **COMPATIBILITY.md's "1.0+ SemVer strictly enforced" promise is honest** — nothing shipped in 0.x that 1.0 would have to break on day one.

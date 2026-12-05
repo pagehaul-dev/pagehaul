@@ -179,6 +179,20 @@ All configuration via `process.env`. Never hardcode secrets. See `.env.example` 
 | `PAGEHAUL_SESSION_SWEEP_DISABLE` | `0` | Disable CLI sweep |
 | `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT` | `0` | Allow sweep as root |
 | `PAGEHAUL_WARM_POOL_TTL_MS` | `30000` | Warm-pool TTL in ms (clamped 0–600000; `0` disables pooling and kills Chromium on return) |
+| `PAGEHAUL_LOG_FORMAT` | `text` | HTTP server log format (`text`\|`json`) (`serve.mjs`) |
+| `PAGEHAUL_TENANT_ID` | `default`/`mcp`/`cli` | Tenant identifier for multi-tenant isolation (`serve.mjs`, `mcp-tool-handlers.mjs`, `cli-scrape.mjs`) |
+| `PAGEHAUL_DISABLE_DOMAIN_RATE` | `0` | Disable per-domain rate limiting (`serve-handler-helpers.mjs`) |
+| `PAGEHAUL_EXTRACT_VALUE_MAX` | `1048576` | Max CSS-extraction field value in bytes (`constants.mjs`) |
+| `PAGEHAUL_OLLAMA_MODEL` | — | Ollama model for LLM-judge benchmarking (`llm-judge.mjs`, benchmark-only) |
+| `CHROMIUM_FLAGS` | — | Extra Chromium launch flags (`browser-launch.mjs`) |
+| `PUPPETEER_EXECUTABLE_PATH` | — | Override Chromium executable path (`detect.mjs`) |
+| `PAGEHAUL_BLOCKLIST_FILE` | — | Path to a hosts-format blocklist file (`ad-blocklist.mjs`) |
+| `PAGEHAUL_WATCH_HASH_DIR` | `~/.pagehaul/watch` | Watch-mode hash store directory (`watch.mjs`) |
+| `PAGEHAUL_DOMAIN_INTEL_PERSIST` | `0` | Persist domain-intel to `~/.pagehaul/domain-intel.json` (`serve.mjs`) |
+| `NO_COLOR` | — | Disable ANSI color output (`args.mjs`) |
+| `SCRAPER_MAX_TOKENS` | — | Truncate markdown output to N tokens (`format-pipeline.mjs`) |
+| `PAGEHAUL_E2E` | `0` | Test-only — gates live-network E2E tests; not read by product code |
+| `PAGEHAUL_LIVE` | `0` | Test-only — gates live-network integration tests; not read by product code |
 
 ## References
 

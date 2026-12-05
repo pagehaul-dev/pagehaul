@@ -30,13 +30,12 @@ import {
   INVALID_TIER,
 } from './errors.mjs';
 import { norm, scoreUrl, heapPush, heapPop, extractLinks } from './crawl-frontier.mjs';
-import {
-  saveCheckpoint,
-  loadCheckpoint,
-  saveActiveCheckpoint,
-  createCheckpointPath,
-  hasCheckpoint,
-} from './crawl-checkpoint.mjs';
+import { loadCheckpoint, saveActiveCheckpoint, writeCrawlCheckpoint } from './crawl-checkpoint.mjs';
+import { getWatchState } from './crawl-state.mjs';
+
+// Re-exported for existing consumers (scrape.mjs SIGINT handler, tests) —
+// defined in crawl-state.mjs / crawl-checkpoint.mjs to break the import cycle.
+export { getWatchState, saveActiveCheckpoint };
 
 // ponytail: native Set — O(1) lookup, proportional memory, iterable for checkpoint
 
@@ -94,31 +93,11 @@ export function normalizeCrawlParams(raw = {}, caps = {}) {
 }
 
 // ─── SHARED STATE FOR SIGINT CHECKPOINT SAVE ──────────────────────────────────
-// Crawl state is lifted to a shared object so the SIGINT handler in scrape.mjs
-// can access it mid-await and save a checkpoint on Ctrl+C.
-// Pattern: same as _crawlState in browser.mjs for memory tracking.
-/** @type {{ frontier: object[]|null, visited: Set|null, results: object[]|null, seedUrl: string|null, cpPath: string|null, checkpoint: boolean, checkpointInterval: number, maxDepth: number, maxPages: number, pagesFetched: number, _active: boolean }} */
-const _watchState = {
-  frontier: null,
-  visited: null,
-  results: null,
-  seedUrl: null,
-  cpPath: null,
-  checkpoint: false,
-  checkpointInterval: 10,
-  maxDepth: 2,
-  maxPages: 50,
-  pagesFetched: 0,
-  _active: false,
-};
-
-/**
- * Get current crawl state for SIGINT checkpoint save.
- * Returns the shared mutable _watchState — caller must check _active before saving.
- */
-export function getWatchState() {
-  return _watchState;
-}
+// _watchState lives in crawl-state.mjs (imported above, re-exported below) so
+// crawl-checkpoint.mjs can read it without importing crawl.mjs — the previous
+// cycle (crawl → crawl-checkpoint → crawl) is broken.
+// The SIGINT handler in scrape.mjs reaches it through crawl.mjs's re-export.
+const _watchState = getWatchState();
 
 /**
  * Crawl starting from seed URL. Yields {url, html, depth, links}.
@@ -493,19 +472,16 @@ export async function* crawl(seedUrl, opts = {}) {
         log(`[crawl] WARNING: high memory usage (${rssMB}MB RSS + ${chromiumMB}MB chromium)`);
         // Flush checkpoint to disk when memory is high — prevents accumulated results from OOMing
         if (checkpoint && cpPath && results.length > 0) {
-          await saveCheckpoint(cpPath, {
-            queue: frontier.map((q) => ({
-              url: q.url,
-              depth: q.depth,
-              retries: q.retries || 0,
-              score: q.score ?? 0,
-            })),
-            visited: [...visited],
+          await writeCrawlCheckpoint(
+            cpPath,
+            frontier,
+            visited,
             results,
-            head: 0,
-            meta: { seedUrl, maxDepth, maxPages, pagesFetched },
+            seedUrl,
+            maxDepth,
+            maxPages,
             pagesFetched,
-          });
+          );
           log(`[checkpoint] flushed at ${rssMB}MB RSS — ${results.length} results saved`);
           results.length = 0; // ponytail: clear after flush — prevents unbounded accumulation
         }
@@ -576,19 +552,16 @@ export async function* crawl(seedUrl, opts = {}) {
 
       // Checkpoint save: every checkpointInterval pages
       if (checkpoint && cpPath && pagesFetched % checkpointInterval === 0) {
-        await saveCheckpoint(cpPath, {
-          queue: frontier.map((q) => ({
-            url: q.url,
-            depth: q.depth,
-            retries: q.retries || 0,
-            score: q.score ?? 0,
-          })),
-          visited: [...visited],
+        await writeCrawlCheckpoint(
+          cpPath,
+          frontier,
+          visited,
           results,
-          head: 0,
-          meta: { seedUrl, maxDepth, maxPages, pagesFetched },
+          seedUrl,
+          maxDepth,
+          maxPages,
           pagesFetched,
-        });
+        );
         log(`[checkpoint] saved at page ${pagesFetched} — frontier=${frontier.length}`);
       }
 
@@ -610,19 +583,16 @@ export async function* crawl(seedUrl, opts = {}) {
 
     // H6: save final checkpoint — ensures short crawls (< checkpointInterval) produce a file
     if (checkpoint && cpPath && results.length > 0) {
-      await saveCheckpoint(cpPath, {
-        queue: frontier.map((q) => ({
-          url: q.url,
-          depth: q.depth,
-          retries: q.retries || 0,
-          score: q.score ?? 0,
-        })),
-        visited: [...visited],
+      await writeCrawlCheckpoint(
+        cpPath,
+        frontier,
+        visited,
         results,
-        head: 0,
-        meta: { seedUrl, maxDepth, maxPages, pagesFetched },
+        seedUrl,
+        maxDepth,
+        maxPages,
         pagesFetched,
-      });
+      );
       log(`[checkpoint] final save at page ${pagesFetched} — frontier=${frontier.length}`);
     }
 
@@ -633,19 +603,16 @@ export async function* crawl(seedUrl, opts = {}) {
       // best-effort checkpoint save on throw — bounded by existing caps
       if (checkpoint && cpPath) {
         try {
-          await saveCheckpoint(cpPath, {
-            queue: frontier.map((q) => ({
-              url: q.url,
-              depth: q.depth,
-              retries: q.retries || 0,
-              score: q.score ?? 0,
-            })),
-            visited: [...visited],
+          await writeCrawlCheckpoint(
+            cpPath,
+            frontier,
+            visited,
             results,
-            head: 0,
-            meta: { seedUrl, maxDepth, maxPages, pagesFetched },
+            seedUrl,
+            maxDepth,
+            maxPages,
             pagesFetched,
-          });
+          );
         } catch {
           /* best-effort */
         }
