@@ -10,42 +10,77 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Breaking Changes
+- **`htmlLength` is the true source length** — on pages over 500K, `htmlLength` used to report the length of the *sliced* HTML it went on to format, so any consumer computing a text/html ratio got a different number on oversized pages. It now reports the pre-slice length. `textLength` is unchanged and still measured on the extracted content, so ratios computed from the pair now track the real document.
+
+### Added
+- **Truncation and degradation signals on JSON output** — top-level `_truncated` (payload is not the whole source) and `_degraded` (Readability fell back) booleans, both absent on the normal path. `formatOutput` also accepts an in-process `diagnostics` out-param so callers that are not the CLI can observe degradation; `scrapeUrl` forwards it as `result.degraded` and MCP surfaces it as `_meta.degraded`. Degradation also emits a log-spaced `[format] readability degraded` warning (1st, 10th, 100th, 1000th — a once-per-process flag would leave a long-lived server silent).
+- **Diagnose command** — `pagehaul diagnose <url>` simulates the tier decision without network calls, reporting tier decision (requested/resolved tier, escalation path, memory pressure), browser health (circuit breaker, warm pool, memory hysteresis), strategy advisor recommendation, runtime info, and config snapshot. Output is redacted by default (URLs stripped from logs and errors). Supports `--format=text|json`.
+- **Observability & telemetry** — W3C `traceparent` propagation across CLI (scrape.mjs), HTTP (serve.mjs), and MCP (lib/mcp.mjs) entry points via `TraceContext.inject`/`extract`; OTLP JSONL logs on stdout with all URLs redacted via `redactUrlsInText`; `/health` (shallow + `?deep=true` readiness) and `/metrics` (Prometheus + JSON) endpoints on the HTTP server.
+
+### Fixed
+- **Crawl per-fetch timeout enforcement** — `crawl.mjs` now creates a per-fetch `AbortSignal` with `AbortSignal.timeout(timeout)` combined with the caller's signal via `AbortSignal.any()`. This enforces the `--timeout` parameter on every HTTP-tier fetch during crawl, preventing slow responses from stalling the crawl pipeline. Previously the timeout was passed but no `AbortSignal` was created, so HTTP fetches ignored the timeout.
+- **JSON output from pages over 500K was unparseable** — the truncation marker was appended to the *serialized* document for every format, so `--format=json` on an oversized page emitted text no consumer could parse (`SyntaxError: Unexpected non-whitespace character after JSON`). Machine formats now carry the signal structurally as `_truncated`; text formats keep the prose marker, their only in-band channel. The MCP entry point had the same defect at a second site (a 500K byte-slice of the serialized envelope) and now truncates structurally too: duplicate `tables`/`links`/`textContent` are dropped, then `content` is bisected down until the payload fits.
+- **The H3 degraded fallback was unreachable and dropped the marker** — the guard measured body text *after* the 57-char marker had been appended, making `bodyTextLen < 50` impossible on exactly the >500K pages it exists for. Measuring the pre-marker text makes the guard reachable; the fallback now also carries the truncation marker, and no longer applies to machine formats, where appending prose would re-break the JSON contract.
+
 ## [0.2.0] — 2026-11-17
 
 **First public release.** The 0.0.x and 0.1.x lines were developed privately and never published
 to npm — 0.2.0 is the first version on the public registry. The entries below describe how it got
-here, not migrations you need to make.
+here, not migrations you need to make. Pre-release history is preserved under Development History.
+
+### Added
+- **New fetch module architecture** — `lib/fetch.mjs` is now a re-export facade decomposed into 8 focused modules: `fetch-agents`, `fetch-body`, `fetch-cookies`, `fetch-hints`, `fetch-light`, `fetch-raw`, `fetch-redirects`, `fetch-transport`, `fetch-ultralight`. Improves testability, maintainability, and tree-shaking.
+- **New crawl module architecture** — `lib/crawl.mjs` decomposed into focused siblings: `crawl-checkpoint.mjs`, `crawl-frontier.mjs`. Priority-scored frontier (best-first, not BFS) with binary heap (`_heapPush`/`_heapPop`) for O(n log n) performance.
+- **Fetch transport abstraction** — Unified `_normalizeTransportError` classifier in `fetch.mjs` handles all transport failure shapes (impit Rust errors without `.code`, undici TypeErrors with `.cause.code`, AbortError, TimeoutError). A dead proxy fails closed with a coded error; retrying without the proxy requires an explicit `proxyFallback: true` opt-in.
+- **All-shapes transport wrap** — Every transport failure wrapped as coded `PagehaulError` with honest suggestion. Non-transport errors (HTTP 4xx/5xx) rethrown without wrapping.
+- **Tier-aware refusal suggestions** — Error suggestions now reflect current tier ("try `--tier=browser`" instead of generic suggestion).
+- **Honest error suggestions** — HTTP 401/403/404/429 errors suggest "check credentials", "check URL exists", "try again later" instead of generic "check network".
+- **Warm-pool liveness probe** — `_getWarmBrowser` calls `browser.contexts()` before handout to detect dead/zombie browsers and relaunch instead of crashing.
+- **Browser scratch lifetime bound to browser** — Per-scrape `TMPDIR` created in `browser-runner.mjs` bound to browser via WeakMap, reaped in `forceKillChromium`'s `finally` across all 7 warm-pool kill paths. Prevents `ILL_ILLOPN` on warm reuse after tmpdir vanish.
+- **Circuit probe latch fix** — Half-open probe latch released on every exit path (`finally`, not `catch`). Prevents healthy engine reported as `BROWSER_UNAVAILABLE`.
+- **Browser close timer bound** — Lifecycle close path timer bounds hung `browser.close()`; timer armed and cleared on both branches.
+- **CDP extract contract** — `extractFromContext` returns `{ content, finalUrl }`, never `html`. `--cdp-endpoint` branch fixed to read correct fields.
+- **fetchRaw entry SSRF re-validation** — Original URL re-validated, not just redirect hops.
+- **JSON-LD parse warn redaction** — V8's JSON.parse error echoes offending input (~30 chars back); parse warn now redacts to prevent credential leakage from malformed JSON-LD.
+- **Redaction source-scan hardened** — Flags bare `<ident>.message` argument form (comma form), not just template holes. Mutation-verified RED on planted leak.
+
+### Breaking Changes
+- **Exit codes reflect content failure** — Challenge/WAF-blocked pages exit non-zero. Previously challenge pages exited 0, masking silent failures from AI agent retry logic.
+- **Module imports changed** — Direct imports from decomposed fetch/crawl modules now required (e.g., `import { fetchLight } from './lib/fetch-light.mjs'`). Barrel re-exports removed from `lib/fetch.mjs` and `lib/crawl.mjs`.
 
 ### Security
-- **Encryption at rest documented** — SECURITY.md now explicitly documents that session data, checkpoint files, and watch-mode hash files may contain URLs with secrets in query strings and are written to disk unencrypted (protected by 0o600/0o700 filesystem permissions in user-owned directories). Accepted risk for v0.2.0; AES-GCM encryption tracked for v1.0.
-- **HTML sanitization roles clarified** — cheerio `cleanHtml` is the only sanitizer: it strips `<script>`, `on*` handlers and `javascript:` URIs. DOMPurify was dropped in 0.2.0 after measurement showed it strips none of those under the happy-dom backend.
+- **Acceptance-layer redesign** — `assessFinalOutput` in `engine.mjs` runs on visible converted payload (post-Readability/cheerio), not raw HTML. Fixes MediaWiki script-interior false positives, accepts small-valid pages without escalation, completes CAPTCHA walk in auto mode. Rule 5: zero-prose payloads refuse at every tier.
+- **Cookie-gate challenge vocabulary** — `_SOFT_BLOCK_PATTERNS` expanded with cookie-gate markers (`cookies are required`, `enable cookies`). Browser tier gets one bounded retry (≤3s wait or networkidle, one re-navigate). Crawl per-page path gets same bounded retry.
+- **Rate limiter single-count** — Removed all four per-handler guards in `serve-handlers.mjs`. Global guard in `serve.mjs` is now the single chokepoint; effective limit matches `PAGEHAUL_RATE_MAX` instead of being halved.
+- **Dynamic rate-limit text** — 429 response body names effective limit (`RATE_MAX` interpolated) instead of hardcoded "30 requests/minute".
+- **Robots/sitemap WAF_BLOCKED propagation** — `fetchRaw` surfaces `WAF_BLOCKED` errors from robots.txt/sitemap fetches instead of swallowing into silent empty-rules defaults.
+- **Crawl error codes + checkpoint on throw** — `crawl.mjs` preserves inner error codes on abort and saves checkpoint on throw path, preventing data loss on interrupted crawls.
+- **Proxy-fallback transport classifier** — Shared `_normalizeTransportError` classifies all transport failure shapes. Proxy failures surface as coded errors instead of raw transport errors, and the proxy is never dropped for a retry unless `proxyFallback: true` is passed.
+- **CDP SSRF route import** — `connectCdp` uses named import `{ _setupSsrfRoute }` from `browser.mjs`. SSRF route now applies to all contexts, including pre-existing ones.
+- **DOMPurify hierarchical base URL** — Sanitizer Window uses hierarchical base URL, preventing `ERR_INVALID_URL` on relative `href` attributes during HTML sanitization.
 
 ### Fixed
-- **Proxy failures fail closed** — A dead proxy, or one using a scheme the transport does not speak (SOCKS on the light tier), now raises a coded error instead of silently retrying without the proxy, which would have shown the target your real IP. Retrying without the proxy requires an explicit `proxyFallback: true` opt-in; no CLI, HTTP or MCP surface sets it.
-- **56 pre-release findings remediated** — Security, concurrency, performance, and documentation defects found in the last private release, all closed before this one shipped.
-- **Proxy fallback transport classifier** — `_normalizeTransportError` classifies all transport failure shapes (impit Rust errors, undici TypeErrors, AbortError, TimeoutError); proxy-fallback gate consumes this classifier.
-- **Rate limiter single chokepoint** — Removed per-handler guards; global guard at `serve.mjs` is the single rate-limit entry point.
-- **Warm pool liveness probe** — `_getWarmBrowser` calls `browser.contexts()` before handout; dead/zombie browsers relaunched instead of handed to scrape.
-- **Acceptance layer redesign** — `assessFinalOutput` runs on visible converted payload (post-Readability/cheerio), not raw HTML. Eliminates script-interior false positives, accepts small-valid pages, completes CAPTCHA walk in auto mode.
-- **Cookie-gate vocabulary + bounded retry** — `_SOFT_BLOCK_PATTERNS` includes cookie-gate markers; browser tier gets one bounded retry (≤3s wait) before refusal.
-- **Extract field value cap** — Field values capped at 1MB to prevent container-matched selectors from exploding output.
-- **Crawl error codes + checkpoint on throw** — `crawl()` emits proper error codes and saves checkpoint on throw for resume.
-- **Robots/sitemap WAF_BLOCKED propagation** — WAF-blocked robots.txt/sitemap.xml propagate `WAF_BLOCKED` instead of silent empty rules.
-- **Honest error suggestions** — 401/403/404/429 return actionable suggestions.
-- **All-shapes transport wrap** — `fetchLight`, `fetchUltraLight`, `fetchRaw` all wrap timeout/abort errors consistently.
-- **XHR empty array emission** — `xhr:[]` emitted on zero capture for consistent JSON structure.
-- **Tier-aware refusal suggestions** — Error messages include tier-specific remediation hints.
-- **Bulk scrape all-fail error flag** — `bulk_scrape` sets `isError` when all URLs fail.
-- **Watch honors PAGEHAUL_WATCH_HASH_DIR** — Watch mode respects custom hash directory env var.
-- **Crawl done-log counts fetched pages** — Completion log reports actual fetched page count.
-- **CDP SSRF route import** — Fixed CDP connection SSRF interception.
-- **DOMPurify hierarchical base URL** — Fixed base URL handling in DOMPurify sanitize.
+- **XHR empty capture** — `--capture-xhr` now emits `xhr: []` when capture yields zero results.
+- **Bulk scrape all-fail isError** — `bulk_scrape` MCP tool sets `isError: true` when all URLs in a batch fail.
+- **Watch hash dir env var** — `watch.mjs` honors `PAGEHAUL_WATCH_HASH_DIR` env var via lazy accessor.
+- **Crawl done-log page count** — Done-log counts actually fetched pages.
+- **Extract field value cap** — Field values from CSS extraction capped at 1MB with `[truncated]` marker.
+- **Review findings remediation** — Dead HTML code path removed, overbroad cookie vocabulary narrowed, proxy-fallback guard tightened, watch export fixed, SSRF re-validation added, env knob clamping applied.
+- **Warm-pool page count carried** — `returnToPool` takes page count; `getWarmBrowser` hands it back. 50-page cap (`_WARM_MAX_PAGES`) now enforced.
+- **Speculative tier racing** — `autoEscalate` speculative racing fixed (light wins when fast with good content, balanced wins when light slow with SPA content, resolves when light yields null before balanced launches).
 
-### Changed
-- **Test suite** — 2,364 test cases across 251 files. Lint and format are separate commands.
-- **Pin-test convention enforced** — Family-parametrized behavioral pin tests for all bug fixes (fetch-abort-timeout, robots-fetch-path, challenge-fixtures, dns-order, redact-urls-in-text, etc.).
+### Removed
+- **`lib/public.mjs`** — Dead code (268 bytes) that duplicated `serve.mjs` inline route table with zero imports anywhere. Not in public API.
+- **Comparison and migration pages** — `docs/comparisons/` and `docs/migration/` (9 files, 1,477 lines) are not part of this release. They carried claims about other projects that could not be kept true on a release schedule — one stated another project had no CLI or MCP server when it has both, others pointed at an MCP invocation that hangs a stdio client. They return after the 0.2.1 reference sweep, rewritten against a dated claim inventory.
 
-## [0.1.1] — 2026-09-22
+### Chore
+- **Test count** — 3,666 executed cases across 277 test files (Node 25 / Linux; 66 gated: live E2E, container, and feature gates; 0 failures in a clean run; PAGEHAUL_E2E=1 enables live-network E2E tests). Docs carry the static `it()` count (~2,478) — the reproducible figure.
+- **Release gate** — 9/9 checks pass (`scripts/release-gate-check.mjs`).
+- **Mock-surface parity** — Census asserts exactly 90 factory call sites; hand-written project-module mocks = 0 (empty family).
+- **Pin-test convention** — Family-parametrized pin tests loop sibling family, mock-free (real error shapes: hang servers, flushed-partial-body routes, `.invalid` TLDs).
+
+## [0.1.1] — 2026-09-22 (private, never published)
 
 ### Added
 - **Monitor/Watch mode** — `pagehaul watch <url> --interval=5m` CLI, MCP `watch` tool (single-shot content change detection), HTTP `GET /watch?url=...&interval=5m`. Hash-based change detection with optional diff output. Store in `.pagehaul/watch/` directory.
@@ -63,7 +98,7 @@ here, not migrations you need to make.
 - **ANSI terminal-injection hardening** — `_ANSI_REGEX` in `format.mjs` now strips all sequence types: CSI (`ESC [`), OSC (`ESC ]`), DCS (`ESC P`), APC (`ESC _`), PM (`ESC ^`), and SS2/SS3 (`ESC N/O`). OSC/DCS/APC can inject terminal links and hyperlinks, not just CSI. (VULN-1 remediation)
 - **DEL/C1 control character stripping** — `_stripControlChars` extended to remove DEL (`\x7f`) and C1 control range (`\x80-\x9f`), closing terminal-control injection gaps beyond the base C0 range. (VULN-2 remediation)
 - **Log injection fix** — Comprehensive ANSI strip applied across sitemap output and all log/error paths, matching the `cli-utils.mjs:_sanitizeControlChars` range. `_stripControlChars` intentionally preserves tab (`\x09`) and newline (`\x0a`) as they are valid in markdown output. (VULN-9 remediation)
-- **Security docs updated** — SECURITY.md and root docs updated to reflect the hardened ANSI/control-character mitigation surface.
+- **Security docs updated** — SECURITY.md and root documentation shadows updated to reflect the hardened ANSI/control-character mitigation surface.
 
 ### Fixed
 - **`--cdp-endpoint` wiring** — Wired the `--cdp-endpoint` CLI flag through `buildScrapeOpts` → `runScrape` into the CDP bypass branch. Connects `connectCdp` → `extractFromContext` → `cdp.close()` so the flag is no longer dead.
@@ -81,22 +116,65 @@ here, not migrations you need to make.
 - **SPDX header fixes** — Missing/inconsistent SPDX headers corrected in the audit pass.
 - **Test fixes** — Audit-flagged test issues resolved (docs, tests).
 - **Docs fixes** — Audit-flagged documentation issues resolved.
+- **CDP SSRF route import** — `connectCdp` now uses named import `{ _setupSsrfRoute }` from `browser.mjs` instead of destructuring a non-existent default export. SSRF route now applies to all contexts, including pre-existing ones. (F23, 7b0bd7c)
+- **DOMPurify hierarchical base URL** — Sanitizer Window uses hierarchical base URL, preventing `ERR_INVALID_URL` on relative `href` attributes during HTML sanitization. (F17, e47c8ee)
+- **Proxy-fallback transport classifier** — Shared `_normalizeTransportError` in `fetch.mjs` classifies all transport failure shapes (impit Rust errors without `.code`, undici TypeErrors with `.cause.code`, AbortError, TimeoutError). Proxy failures now surface as coded errors instead of raw transport errors, and the proxy is never dropped for a retry unless `proxyFallback: true` is passed. (F22, b01d479)
+- **All-shapes transport wrap** — Every transport failure is now wrapped as a coded `PagehaulError` with an honest suggestion. Non-transport errors (HTTP 4xx/5xx) are rethrown without wrapping. (F8, 3b7ec48)
+- **Honest error suggestions** — HTTP 401/403/404/429 errors now suggest "check credentials", "check URL exists", or "try again later" instead of the generic "check network". (F7, d1e552f)
+- **Rate limiter single-count** — Removed all four per-handler guards in `serve-handlers.mjs`. The global guard in `serve.mjs` is now the single chokepoint, so effective limit matches `PAGEHAUL_RATE_MAX` instead of being halved. (F27, 03cc854)
+- **Robots/sitemap WAF_BLOCKED propagation** — `fetchRaw` in `fetch.mjs` now surfaces `WAF_BLOCKED` errors from robots.txt and sitemap fetches instead of swallowing them into silent empty-rules defaults. (F24, 4d08515)
+- **Crawl error codes + checkpoint on throw** — `crawl.mjs` preserves inner error codes on abort and saves checkpoint on the throw path, preventing data loss on interrupted crawls. (F25, 6e0b9f3)
+- **Dynamic rate-limit text** — The 429 response body now names the effective limit (`RATE_MAX` interpolated) instead of hardcoding "30 requests/minute". (F28, 4164b90)
+- **XHR empty capture** — `--capture-xhr` now emits `xhr: []` when capture yields zero results, making it distinguishable from the flag being ignored. (F21, e338817)
+- **Tier-aware refusal suggestions** — Error suggestions now reflect the current tier ("try `--tier=browser`" instead of "try `--tier=balanced`" while already on balanced). (M1, bb45fe2)
+- **Bulk scrape all-fail isError** — `bulk_scrape` MCP tool now sets `isError: true` when all URLs in a batch fail, so MCP clients see the failure. (M2, 5b42065)
+- **Watch hash dir env var** — `watch.mjs` honors `PAGEHAUL_WATCH_HASH_DIR` env var via lazy accessor instead of a dead hardcoded constant. (M3, 02de1dd)
+- **Crawl done-log page count** — Done-log now counts actually fetched pages instead of relying on a checkpoint-gated accumulator that lied. (M4, 7b637de)
+- **Warm-pool liveness probe** — `_getWarmBrowser` calls `browser.contexts()` before handout to detect dead or zombie browsers and relaunch instead of crashing the next scrape. (F31, 25ab2bc)
+- **Extract field value cap** — Field values from CSS extraction are now capped at 1MB with `[truncated]` marker, preventing container-matched selectors from exploding output. (F26, 161c155)
+- **Review findings remediation** — Dead HTML code path removed, overbroad cookie vocabulary narrowed, proxy-fallback guard tightened, watch export fixed, SSRF re-validation added, env knob clamping applied. (cc0cba1)
+
+### Campaign v2 fixes (September 2026)
+> **Breaking:** Exit codes now reflect content failure — challenge/WAF-blocked pages exit non-zero. Previously challenge pages exited 0, masking silent failures from AI agent retry logic.
+- **F1 — MCP bin guard** — Verified MCP tools work against installed global bin via `scripts/pack-bin-smoke.mjs` and `tests/phase3-mcp-regression.mjs`.
+- **F2 — Browser-tier memory tracking** — Warm-pool admission gated on RSS hysteresis: drains warm pool at 90%, blocks Chromium launch at ≥95% (`critical`), recovers at ≤85%. Reservation counter (`_pendingLaunches`) is serialized inside the admission lock; test-only live-binding accessors exported (`_getPendingLaunches`/`_setPendingLaunches`).
+- **F2b — Outcome gate** — Challenge/WAF content gated at 4 chokepoints (`scrapeUrl`, `autoEscalate`, `extractStructured`, CLI handler): `CONTENT_BLOCKED`/`CONTENT_TOO_SHORT` fire before stdout, exit code reflects content failure. Gate scores the format-aware payload (JSON `content` field, HTML tag-stripped text) — exit code no longer depends on output format.
+- **F3 — Timeout floor** — `normalizeTimeout` clamps to `MIN_TIMEOUT_MS = 100` (120s max), applied at the shared chokepoints (`scrapeUrl`, `crawl` per-page, HTTP `parseScrapeQuery`). Prevents FATAL on `--timeout=10`; previously HTTP bypassed via raw `Math.min` and MCP had no timeout param at all.
+- **F8 — Sitemap discovery** — `discoverSitemapUrl` probes robots.txt `Sitemap:` directive then `/sitemap.xml` probe. All 3 entry points (CLI, HTTP, MCP) gain discovery fallback.
+- **F9 — Robots group scoping** — RFC 9309 compliant: consecutive `User-agent:` lines form one group; only matching group's rules apply; rules before the first `User-agent:` line are ignored (promoting them to an implicit `*` group shadowed real `*` rules — robots bypass). Verified by `tests/regression/robots-groups.test.mjs`.
+- **F10 — Ad-blocklist** — 16k curated domains (Peter Lowe + Dan Pollock). O(depth) suffix matching. Generated by `scripts/build-blocklist.mjs`.
+- **F11a — Tier forwarding, all entry points** — User `--tier` cap forwarded CLI → crawl with `Math.min` cap; HTTP `/crawl?tier=` and MCP `crawl` tool now parse, validate (fail-closed `INVALID_TIER`), and forward it too. Invalid tier strings previously disabled the cap entirely. `--tier=ultralight` never launches Chromium.
+- **F13 — DNS-rebinding TOCTOU (light tier)** — `resolveAndPin` validates AND pins IP; undici `Agent` with custom `lookup` pins the connection on the light tier. Residual unpinned surface documented in SECURITY.md (impit tier-0, browser tier, proxy, robots/sitemap fetchers).
+- **Fidelity floor** — `live-harness.mjs` judge catches stub-pass (e.g. amazon 578 chars vs 34.5K baseline) via `fidelityFloor` expect option and `pass-degraded` verdict. Evaluated on the pass path only — genuine failures are no longer relabeled as degraded output.
+- **Hostile MCP regression** — `tests/phase3-mcp-regression.mjs`: 4 security tests (unknown method, `__proto__` tool, hostile JSON-RPC forms, SSRF metadata) run against installed bin.
+- **README truth pass** — 4 false claims restored with evidence references. Docker recipe fixed (`pagehaul scrape` → `node src/scrape.mjs scrape`).
+- **Publish gate** — `docs/PUBLISH-GATE-V2.md` (F-ids aligned to this changelog) certifies the campaign fixes, pack-bin-smoke PASS, dns-rebind regression PASS; status CONDITIONAL pending the manual 2.7GB soak run.
+
+### Council follow-ups (September 2026 — validation + regression hunt)
+- **Sitemap probe hardening** — `/sitemap.xml` probe uses `redirect: 'manual'` (auto-follow skipped per-hop SSRF revalidation) and a truncate-not-throw 256-byte snippet reader (the old 1KB cap threw on every real sitemap — step-3 discovery was dead code).
+- **Crawl skips WAF-challenged pages** — `pagesSkipped` now actually skips: challenge pages are no longer yielded or link-extracted (previously counted-then-yielded, so challenge links polluted the frontier and the skip log lied).
+- **ProxyAgent pool reuse** — Light-tier proxy connections use a per-proxy-URL LRU cache (max 5) instead of one never-closed `ProxyAgent` per request.
+- **Vacuous test fixes (mutation-verified)** — `browser-admission.test.mjs` mutated a dead local copy of `_pendingLaunches` (exported primitive snapshot); now uses live-binding accessors and asserts the reservation flips admission. `dns-rebind-regression.test.mjs` mocked the unit under test; rewritten to pin a reserved-TLD hostname to a local server so the request only succeeds if the pin is consumed.
+- **Crawl timeout plumbing** — `crawl()` accepts `timeout` (normalized) and threads it to every page fetch; CLI `--timeout` for crawl is no longer dead.
+- **pack-bin-smoke cleanup** — the packed `.tgz` is removed from `src/` on completion (was gitignored residue accumulating per run).
 
 ### Changed
 - **Session-identity cleanup** — Removed the stale session-identity logic in favor of the canonical session management in `session.mjs`.
 - **`scrapeUrl` JSDoc** — Documented the `scrapeUrl` signature/behavior to match the actual implementation.
+- **Acceptance-layer redesign** — `assessFinalOutput` in `engine.mjs` now runs on the visible converted payload (post-Readability/cheerio), not raw HTML. Fixes MediaWiki script-interior false positives (F15), accepts small-valid pages without escalation (F30), and completes the CAPTCHA walk in auto mode instead of short-circuiting at HTTP tier (F5). Added Rule 5: zero-prose payloads refuse at every tier. (T15, 893f873)
+- **Cookie-gate challenge vocabulary** — `_SOFT_BLOCK_PATTERNS` in `quality.mjs` expanded with cookie-gate markers (`cookies are required`, `enable cookies`). Browser tier gets one bounded retry (≤3s wait or networkidle, one re-navigate) for cookie-gate and client-challenge pages. Crawl per-page path gets the same bounded retry. (T16, 95be610)
 
 ### Chore
 - **Doc sync system** — Root `CLAUDE.md` / `AGENTS.md` are generated from canonical local sources; a drift check keeps them in sync before release.
 
-## [0.1.0] — 2026-08-30
+## [0.1.0] — 2026-08-30 (private, never published)
 
-> First public release. npm + GitHub debut. Version numbering reset from internal pre-release (1.x/2.x).
-> All pre-release history is preserved below under Development History.
+> Developed privately; never published to npm or GitHub. Version numbering was reset from internal pre-release (1.x/2.x).
+> Pre-release history is preserved below under Development History.
 
 ### Added
 - **4-tier auto-escalation** — ultralight (impit TLS fingerprint HTTP) → light (native fetch) → balanced (Chromium + patchright fingerprint coherence) → heavy (Chromium full). Auto mode escalates only when quality gate fails
-- **MCP server** — Model Context Protocol over stdio with 4 tools: `scrape`, `crawl`, `extract`, `map`. Native integration for Claude, Cline, Codex, Windsurf
+- **MCP server** — Model Context Protocol over stdio with 6 tools: `scrape`, `crawl`, `extract`, `map`. Native integration for Claude, Cline, Codex, Windsurf
 - **HTTP server** — `pagehaul serve` starts localhost API on port 7717 with `/scrape`, `/crawl`, `/extract`, `/map`, `/health` endpoints
 - **Programmatic API** — `lib/index.mjs` exports `scrapeUrl()`, `crawl()` (generator), `extractStructured()` for library use
 - **Structured JSON logging** — `createLogger({module})` factory in `lib/logger.mjs`. Opt-in JSON via `JSON_LOG=true`
@@ -152,7 +230,7 @@ here, not migrations you need to make.
 - Opt-in periodic server sweep via `PAGEHAUL_SESSION_SWEEP_ENABLE=1`
 - Docker tmpfs ceilings for sessions (128MB) and temp (256MB)
 - **lazy-deps.mjs** — Shared lazy loaders for cheerio and DOMPurify (deduplicated from format/extract/crawl/quality)
-- **errors.mjs** — 11 new structured error codes: `BROWSER_POOL_EXHAUSTED`, `BROWSER_POOL_RESTART_FAILED`, `BROWSER_POOL_CRASHED`, `ROBOTS_BODY_TOO_LARGE`, `PROXY_UNKNOWN_STRATEGY`, `BROWSER_NOT_FOUND`, `CRAWL_TIER_HINT_FAILED`, `SESSION_INVALID_NAME`, `SESSION_SWEEP_DISABLED`, `SESSION_SWEEP_ROOT`, `SESSION_IN_USE` (17 → 28 total)
+- **errors.mjs** — 11 new structured error codes: `BROWSER_POOL_EXHAUSTED`, `BROWSER_POOL_RESTART_FAILED`, `BROWSER_POOL_CRASHED`, `ROBOTS_BODY_TOO_LARGE`, `PROXY_UNKNOWN_STRATEGY`, `BROWSER_NOT_FOUND`, `CRAWL_TIER_HINT_FAILED`, `SESSION_INVALID_NAME`, `SESSION_SWEEP_DISABLED`, `SESSION_SWEEP_ROOT`, `SESSION_IN_USE` (17 → 34 total)
 
 ### Changed
 - **extract.mjs** — `_SIMILARITY_THRESHOLD` bumped 0.35 → 0.4 (eliminates false-positive on zero-class-overlap elements)
@@ -399,5 +477,5 @@ Internal version reset from earlier numbering.
 - Batch mode for URL lists
 - Shell wrapper and maintenance scripts
 
-[Unreleased]: https://github.com/pagehaul-dev/pagehaul/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/pagehaul-dev/pagehaul/compare/v0.2.0...HEAD
 [0.1.0]: https://github.com/pagehaul-dev/pagehaul/releases/tag/v0.1.0

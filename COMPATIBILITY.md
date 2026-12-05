@@ -93,12 +93,19 @@ Environment variables are part of the public contract. Renaming or removing an e
 | `PAGEHAUL_PORT` | Server listen port | `7717` |
 | `PAGEHAUL_HOST` | Server bind address | `127.0.0.1` |
 | `PAGEHAUL_API_KEY` | Bearer token for auth | (none) |
+| `PAGEHAUL_BROWSER` | Browser selection | `auto` |
 | `PAGEHAUL_COOKIE_JAR_ENABLE` | Enable/disable light-tier cookie jar | `1` (enabled) |
+| `PAGEHAUL_CACHE_DISABLE` | Disable disk cache (multi-user isolation) | `0` (enabled) |
+| `PAGEHAUL_LIVE` | Gate live-network integration tests (not a product mode) | `0` (disabled) |
+| `PAGEHAUL_AD_BLOCK_DISABLE` | Disable ad/tracker blocklist | `0` (enabled) |
 | `PAGEHAUL_SESSION_SWEEP_ENABLE` | Enable server-side session sweep | `0` (disabled) |
+| `PAGEHAUL_SESSION_SWEEP_DISABLE` | Disable CLI session sweep | `0` (enabled) |
+| `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT` | Allow sweep running as root | `0` (disabled) |
 | `PAGEHAUL_SESSION_TTL_HOURS` | Session TTL | `24` |
 | `PAGEHAUL_SESSION_MAX` | Max session count | `10` |
 | `PAGEHAUL_RATE_MAX` | Max requests per window | `30` |
 | `PAGEHAUL_DNS_OVER_HTTPS` | Enable DNS-over-HTTPS resolution | `0` (disabled) |
-| `PAGEHAUL_2CAPTCHA_KEY` | 2captcha-compatible CAPTCHA token service API key | (none) |
-| `PAGEHAUL_2CAPTCHA_URL` | 2captcha-compatible token service base URL | `https://2captcha.com` |
+| `PAGEHAUL_2CAPTCHA_KEY` | Inert — accepted, no effect; no CAPTCHA-solving capability ships | (none) |
+| `PAGEHAUL_2CAPTCHA_URL` | Inert — accepted, no effect; no CAPTCHA-solving capability ships | `https://2captcha.com` |
 | `PAGEHAUL_SSRF_BYPASS` | Bypass SSRF checks (dev/test only) | `0` (disabled) |
+| `PAGEHAUL_WARM_POOL_TTL_MS` | Warm-pool TTL in ms (0 disables pooling) | `30000` |

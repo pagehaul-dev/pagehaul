@@ -253,12 +253,13 @@ export async function handleBrowserInstall(cli) {
  * Initialize scrape.config.json from example template.
  * Uses import.meta.url to locate the example — must be called from the admin-commands module context.
  */
-export async function handleInit() {
+export async function handleInit(options = {}) {
   const fs = await import('node:fs');
   const pathMod = await import('node:path');
   const { fileURLToPath } = await import('node:url');
 
   const targetPath = pathMod.default.join(process.cwd(), 'scrape.config.json');
+  const dryRun = options.dryRun || options['dry-run'] || false;
 
   try {
     // why one level, not three: the example ships at the PACKAGE ROOT — `files[]`
@@ -278,6 +279,14 @@ export async function handleInit() {
         'Example config not found. See https://github.com/pagehaul-dev/pagehaul#configuration',
       );
       process.exit(1);
+    }
+
+    if (dryRun) {
+      console.log(`[dry-run] Would create ${targetPath}`);
+      console.log(
+        '[dry-run] Would wire pagehaul into MCP client configs (Claude Code, Cursor, Windsurf).',
+      );
+      return;
     }
 
     // SEC: restrict config permissions — scrape.config.json may contain proxy credentials
@@ -309,7 +318,14 @@ export async function handleInit() {
   console.log("Edit scrape.config.json to customize. Most users don't need to — defaults work.");
   console.log('Docs: https://github.com/pagehaul-dev/pagehaul#configuration');
 
-  // Wire MCP client configs so AI agents can use pagehaul immediately
+  // Wire MCP client configs so AI agents can use pagehaul immediately.
+  // Non-interactive without --yes: print the entry and skip out-of-cwd writes.
+  if (!options.yes && !process.stdin.isTTY) {
+    console.log('Skipping MCP client wiring (non-interactive; pass --yes to write).');
+    console.log('Add to your MCP client config:');
+    console.log(JSON.stringify({ command: 'npx', args: ['-y', 'pagehaul-mcp'] }));
+    return;
+  }
   await _wireMcpClients();
 }
 
@@ -326,7 +342,7 @@ async function _wireMcpClients() {
   const home = os.homedir();
   const mcpEntry = {
     command: 'npx',
-    args: ['-y', '-p', 'pagehaul', 'pagehaul-mcp'],
+    args: ['-y', 'pagehaul-mcp'],
   };
 
   // Known MCP client config locations and their JSON structure

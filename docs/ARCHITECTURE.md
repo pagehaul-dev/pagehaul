@@ -45,8 +45,9 @@ src/
 │   ├── browser-pool.mjs    Browser pool: createBrowserPool, closeBrowserPool (~204 lines)
 │   ├── scrape.mjs          Shared scrape orchestration: scrapeUrl (~156 lines)
 │   ├── ssrf.mjs            SSRF protection: validateUrl, redactUrl, DNS cache (~497 lines)
-│   ├── format.mjs          Format barrel (~30 lines): format-pipeline.mjs (~766 lines) + format-workers.mjs (~89 lines) — extractReadable, cleanHtml, htmlToMarkdown, formatOutput
-│   ├── format-pipeline.mjs Readability → turndown → output formatter, 500KB HTML size gate, CSS selector cap (~766 lines)
+│   ├── format.mjs          Format barrel (~30 lines): format-pipeline.mjs (~760 lines) + format-workers.mjs (~89 lines) — extractReadable, cleanHtml, htmlToMarkdown, formatOutput
+│   ├── format-pipeline.mjs Readability → turndown → output formatter, 500KB HTML size gate, CSS selector cap (~760 lines)
+│   ├── format-tables.mjs   HTML table extraction: extractTables, _tableNestingDepth, MAX_TABLE_DEPTH (~102 lines)
 │   ├── format-workers.mjs  Readability worker thread, 10s hard timeout, unref()ed (~89 lines)
 │   ├── readability-worker.mjs  Worker thread: Readability extraction with 10s hard timeout (~24 lines)
 │   ├── crawl.mjs           Best-first crawl engine: async generator, priority-scored frontier (~667 lines)
@@ -83,7 +84,7 @@ src/
 │   ├── version.mjs         VERSION constant (~2 lines)
 │   ├── index.mjs           Public API re-exports (~45 lines)
 │   └── index.d.ts          TypeScript type declarations (~392 lines)
-├── tests/                  ~2,478 tests across unit, regression, adversarial, integration, security, compat, edge-cases, performance, reliability, E2E (+6 E2E with PAGEHAUL_E2E=1)
+├── tests/                  ~2,478 tests across unit, regression, adversarial, integration, security, compat, edge-cases, performance, reliability, E2E (PAGEHAUL_E2E=1 enables live-network E2E tests)
 └── package.json
 ```
 

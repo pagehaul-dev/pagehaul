@@ -66,7 +66,7 @@ The MCP protocol version (`2026-07-28`) is unchanged. Tool names, schemas, and r
 
 ## Migrating from 0.2 to 0.3 (unreleased)
 
-pagehaul 0.3.0 is unreleased; the changes below are tracked in `CHANGELOG.md` under **[Unreleased]**. Each breaking change has a before/after example; additive changes are listed separately. No deprecation warning exists yet for the `htmlLength` behavior change (see advisory A-01 in report #28).
+pagehaul 0.3.0 is unreleased; the changes below are tracked in `CHANGELOG.md` under **[Unreleased]**. Each breaking change has a before/after example; additive changes are listed separately.
 
 ### `htmlLength` now reports pre-slice length
 
@@ -84,13 +84,13 @@ const ratio = result.textLength / result.htmlLength;
 
 **Action:** No code change required unless you compute ratios from `htmlLength` — results on >500K pages change (increase).
 
-### OTLP JSONL logs on stdout
+### OTLP JSONL logs on stderr
 
 Before: stdout carried only the scrape result (JSON/Markdown/HTML/citation per `--format`).
 
-After: W3C `traceparent` propagation plus OTLP JSONL log lines are emitted on stdout; all URLs are redacted via `redactUrlsInText` from `lib/ssrf.mjs`.
+After: W3C `traceparent` propagation plus OTLP JSONL log lines are emitted on stderr; all URLs are redacted via `redactUrlsInText` from `lib/ssrf.mjs`.
 
-**Action:** Consumers that parse stdout as a single JSON document must now read stdout line-by-line and skip log lines, or consume a dedicated log sink. Machine formats (`json`/`jsonl`) for the scrape result itself are unchanged.
+**Action:** Consumers that capture stderr for diagnostics should filter out OTLP JSONL log lines, or consume a dedicated log sink. Machine formats (`json`/`jsonl`) for the scrape result itself are unchanged.
 
 ### `diagnose` command (new CLI subcommand)
 

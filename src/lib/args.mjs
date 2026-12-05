@@ -84,6 +84,7 @@ const KNOWN_FLAGS = new Set([
   'port',
   'delay',
   'dry-run',
+  'yes',
   'raw',
   'path',
   'interval',
@@ -369,6 +370,7 @@ ${color.bold('Subcommands:')}
   ${color.bold('map')} <url>        Fetch sitemap URLs
   ${color.bold('serve')}            Start HTTP server
   ${color.bold('doctor')}           Check environment and diagnose issues
+  ${color.bold('diagnose')} <url>   Diagnose why a URL fails to scrape
   ${color.bold('config')}           Show resolved configuration
   ${color.bold('completion')} <sh>  Generate shell completions (bash/zsh/fish)
   ${color.bold('init')}             Create default configuration file
@@ -459,7 +461,7 @@ const SUBCOMMAND_FLAGS = {
   doctor: ['online', 'probe'],
   config: ['raw', 'path'],
   completion: [],
-  init: [],
+  init: ['dry-run', 'yes'],
   'session-sweep': ['dry-run'],
   'session-list': ['all'],
   watch: ['tier', 'format', 'timeout', 'proxy', 'interval', 'selector', 'verbose', 'quiet'],

@@ -41,7 +41,7 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
     assert.deepEqual([...SUBCOMMANDS].sort(), expected);
   });
 
-  it('KNOWN_FLAGS is exactly the post-PATH-A set (51 flags)', () => {
+  it('KNOWN_FLAGS is exactly the post-PATH-A set (52 flags)', () => {
     const expected = [
       'all',
       'batch',
@@ -93,6 +93,7 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
       'verbose',
       'version',
       'wait-until',
+      'yes',
     ];
     assert.deepEqual([...KNOWN_FLAGS].sort(), expected);
   });
@@ -169,7 +170,7 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
     // completion
     assert.deepEqual(SUBCOMMAND_FLAGS.completion, []);
     // init
-    assert.deepEqual(SUBCOMMAND_FLAGS.init, []);
+    assert.deepEqual(SUBCOMMAND_FLAGS.init.sort(), ['dry-run', 'yes']);
     // session-sweep
     assert.deepEqual(SUBCOMMAND_FLAGS['session-sweep'].sort(), ['dry-run']);
     // session-list

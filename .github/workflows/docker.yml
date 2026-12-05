@@ -4,10 +4,11 @@ name: Docker Build & Push
 on:
   push:
     tags:
-      # release-please tags a single-package config as `v<version>` by default, but
-      # may emit `<package>-v<version>` (e.g. `src-v0.2.0`) depending on version and
-      # config. Accept both so the Docker publish path always fires on a release —
-      # an image that never gets built is a broken product surface.
+      # release-please with release-type node + package-name pagehaul emits
+      # `pagehaul-v<version>`. Accept that plus the generic `v*` and `src-v*` forms
+      # so the Docker publish path always fires on a release — an image that never
+      # gets built is a broken product surface.
+      - "pagehaul-v*"
       - "v*"
       - "src-v*"
   pull_request:

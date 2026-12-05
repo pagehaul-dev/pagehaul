@@ -133,6 +133,23 @@ async function main() {
 
   // why: bare "pagehaul <url>" defaults to scrape — no deprecation warning
   let subcommand = cli.subcommand;
+
+  // why: a non-URL bare token that isn't a subcommand is a typo'd subcommand, not a URL —
+  // "pagehaul scrapt" should say so instead of failing with DNS_LOOKUP_FAILED. Must run
+  // BEFORE the bare-URL defaulting below, which would otherwise set subcommand='scrape'
+  // for any bare token and make this guard unreachable.
+  if (
+    !subcommand &&
+    args[0] &&
+    !args[0].startsWith('-') &&
+    !args[0].includes('://') &&
+    !args[0].includes('.') &&
+    !args[0].includes(':')
+  ) {
+    console.error(`Unknown subcommand '${args[0]}'. Run 'pagehaul --help' for valid options.`);
+    process.exit(2);
+  }
+
   if (!subcommand && cli.url) subcommand = 'scrape';
 
   // why: warn on unknown flags (e.g. --tiem instead of --tier) — silent typos break scraping
@@ -445,13 +462,14 @@ async function main() {
           },
         );
         process.stdout.write(result);
-        obsLog.info('scrape complete', {
-          traceId,
-          spanId,
-          tier: merged.tier || 'auto',
-          format: merged.format || 'markdown',
-          latencyMs: Date.now() - startTime,
-        });
+        if (!cli.quiet)
+          obsLog.info('scrape complete', {
+            traceId,
+            spanId,
+            tier: merged.tier || 'auto',
+            format: merged.format || 'markdown',
+            latencyMs: Date.now() - startTime,
+          });
         recordScrapeMetrics({
           tier: merged.tier || 'auto',
           latencyMs: Date.now() - startTime,
@@ -462,13 +480,14 @@ async function main() {
       } catch (err) {
         outcome = 'error';
         errorTaxonomy = err?.code || 'unknown';
-        obsLog.error('scrape failed', {
-          traceId,
-          spanId,
-          error: formatCliError(err),
-          errorTaxonomy,
-          latencyMs: Date.now() - startTime,
-        });
+        if (!cli.quiet)
+          obsLog.error('scrape failed', {
+            traceId,
+            spanId,
+            error: formatCliError(err),
+            errorTaxonomy,
+            latencyMs: Date.now() - startTime,
+          });
         recordScrapeMetrics({
           tier: merged.tier || 'auto',
           latencyMs: Date.now() - startTime,

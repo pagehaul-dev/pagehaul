@@ -83,6 +83,15 @@ Disables the default-on robots.txt and ai.txt compliance check. When this flag i
 4. **\`BROWSER_TIMEOUT\`/\`BROWSER_CRASH\`** → retry with HTTP tier (ultralight/light)
 5. **\`WAF_BLOCKED\`** → try a higher tier or different proxy
 6. **\`TIER_EXCEEDED\`** → all tiers failed, page may be inaccessible
+
+## Exit Codes
+
+| Code | Meaning |
+|------|---------|
+| \`0\`  | Success |
+| \`1\`  | General error |
+| \`2\`  | Client error (HTTP 4xx, missing URL, unknown subcommand) |
+| \`3\`  | Server error (HTTP 5xx) |
 `;
 
 function _retriable(code) {
