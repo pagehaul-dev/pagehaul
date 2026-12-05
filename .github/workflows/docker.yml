@@ -72,6 +72,10 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
+            # release-please tags are `pagehaul-v0.2.0`, which the semver
+            # patterns above never match — strip the prefix so :0.2.0 and
+            # :0.2 are pushed alongside :latest.
+            type=match,pattern=pagehaul-v(\d+.\d+.\d+),group=1
             type=sha,prefix=
             # `latest` so the documented `docker pull ghcr.io/pagehaul-dev/pagehaul:latest`
             # (and ...-full:latest) resolves to a real tag on every release.

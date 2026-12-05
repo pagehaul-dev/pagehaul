@@ -103,6 +103,7 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
     assert.deepEqual(SUBCOMMAND_FLAGS.scrape.sort(), [
       'batch',
       'browser',
+      'capture-xhr',
       'cdp-ca-file',
       'cdp-endpoint',
       'concurrency',

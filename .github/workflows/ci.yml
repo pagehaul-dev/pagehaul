@@ -30,6 +30,7 @@ jobs:
         # looks installed and exports nothing. helpers/module-mock.mjs now probes
         # the runtime for the honoured key, and this leg is what catches the next
         # rename before a developer hits it on a default install.
+        # Matrix: ubuntu 24/25, macos 24, windows 24/25 (5 legs, no Node 22).
         os: [ubuntu-latest]
         node-version: [24, 25]
         include:
@@ -51,7 +52,7 @@ jobs:
       - name: Shell script lint
         # why `== 'Linux'` and not `!= 'Windows'`: the macOS runner image ships no
         # shellcheck, so this step exited 127 on every macOS leg. Narrowing to Linux
-        # loses no coverage — ubuntu-latest is in the matrix three times (node 22/24/25),
+        # loses no coverage — ubuntu-latest is in the matrix twice (node 24/25),
         # so the same check still runs on every push and PR. Left as-is deliberately:
         # the `bash -n` syntax check below and the redactUrl grep both keep the wider
         # `!= 'Windows'` gate, because macOS has bash and BSD grep and both work there.

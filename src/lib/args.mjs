@@ -222,6 +222,7 @@ ${color.bold('Output:')}
   ${color.cyan('--out=<file>')}        Save output to file
   ${color.cyan('--selector=<css>')}    Scope extraction to CSS selector
   ${color.cyan('--screenshot[=dir]')}  Save full-page PNG (Chromium tiers)
+  ${color.cyan('--metadata')}          Include YAML front matter in markdown output
 ${stealthSection}
 ${color.bold('Impersonation:')}
   ${color.cyan('--impersonate=<browser>')}  chrome|firefox|safari|ios|auto ${color.dim('(default: none, HTTP tiers only)')}
@@ -232,7 +233,8 @@ ${color.bold('Advanced:')}
   ${color.cyan('--session=<name>')}    Persistent browser session
   ${color.cyan('--session-clear=<n>')} Clear a named session's data
   ${color.cyan('--no-rate-limit')}     Disable rate limiting ${color.dim('(dev/testing)')}
-  ${color.cyan('--wait-until=<evt>')}  Load event: load|domcontentloaded|networkidle`,
+  ${color.cyan('--wait-until=<evt>')}  Load event: load|domcontentloaded|networkidle
+  ${color.cyan('--solve-cf')}          ${color.dim('Reserved — accepted but not wired; no CAPTCHA solving ships.')}`,
     // why not the shared fetchSection: crawl has no browser/session seam — one scrapeUrl
     // call owns those, and crawl fetches page by page. Listing --browser here advertised a
     // selector that could never take effect.
@@ -409,6 +411,7 @@ const SUBCOMMAND_FLAGS = {
     'out',
     'selector',
     'screenshot',
+    'capture-xhr',
     'no-rotate-ua',
     'rotate-ua',
     'header',
