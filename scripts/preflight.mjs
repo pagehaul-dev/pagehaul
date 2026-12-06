@@ -159,12 +159,22 @@ function internalTokensCheck() {
 
 function docsSyncCheck() {
   const problems = [];
+  const vaultScript = join(REPO_ROOT, ".vault", "scripts", "sync-docs.mjs");
   const steps = [
-    ["node", join(".vault", "scripts", "sync-docs.mjs"), "--check"],
-    ["node", "scripts/sync-shipped-docs.mjs", "--check"],
+    {
+      cmd: ["node", join(".vault", "scripts", "sync-docs.mjs"), "--check"],
+      skip: !existsSync(vaultScript),
+      skipNote:
+        ".vault/scripts/sync-docs.mjs not present — local-only maintainer tooling",
+    },
+    { cmd: ["node", "scripts/sync-shipped-docs.mjs", "--check"] },
   ];
-  for (const cmd of steps) {
-    const res = spawnSync(cmd[0], cmd.slice(1), {
+  for (const step of steps) {
+    if (step.skip) {
+      process.stderr.write(`PASS docs-sync (skipped: ${step.skipNote})\n`);
+      continue;
+    }
+    const res = spawnSync(step.cmd[0], step.cmd.slice(1), {
       cwd: REPO_ROOT,
       encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],

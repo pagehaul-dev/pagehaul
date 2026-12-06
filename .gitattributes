@@ -5,3 +5,7 @@
 
 # Shell scripts (including hooks): always store with LF line endings.
 *.sh text eol=lf
+
+# Extensionless hook files (e.g. .githooks/pre-push): LF so CRLF checkouts
+# on WSL2 never break the hook shebang (bad interpreter: ^M).
+.githooks/* text eol=lf

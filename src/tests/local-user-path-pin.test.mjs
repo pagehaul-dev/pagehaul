@@ -76,6 +76,9 @@ function flaggedPaths() {
   return [
     ['', 'home', 'light', 'x'].join(SEP),
     ['', 'Users', 'light', 'x'].join(SEP),
+    // End of string with no trailing separator — must still be flagged.
+    ['', 'home', 'light'].join(SEP),
+    ['', 'Users', 'light'].join(SEP),
     'C:' + BS + 'Users' + BS + 'light' + BS + 'x',
     ['', 'mnt', 'c', 'Users', 'light', 'x'].join(SEP),
     ['', 'HOME', 'LIGHT', 'x'].join(SEP),

@@ -219,7 +219,7 @@ const FP_EXCLUSIONS = [
 // or placeholder segments (pagehaul, root, username, user, example, <...>)
 // are not flagged.
 const LOCAL_USER_PATH_FAMILIES = [
-  /(?:^|[/\\])(?:home|Users)[/\\]([^/\\]+)[/\\]/i,
+  /(?:^|[/\\])(?:home|Users)[/\\]([^/\\]+)(?:[/\\]|$)/i,
   /(?:^|[/\\])mnt[/\\]wsl[/\\]/i,
   /\\\\wsl\$[/\\]/i,
   /\\\\wsl\.localhost[/\\]/i,
