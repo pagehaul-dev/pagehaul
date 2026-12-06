@@ -24,19 +24,32 @@ import { extname } from "node:path";
 // ── CLI args ────────────────────────────────────────────────────────────────
 
 const args = process.argv.slice(2);
-const FIX = args.includes("--fix");
-const STAGED = args.includes("--staged");
-const QUIET = args.includes("--quiet");
+
+// -- marks end of options: everything after the first `--` is a positional
+// file path, never a flag. Without this a repo file literally named
+// `--staged` would flip scanner modes (argument injection).
+const dashDashIdx = args.indexOf("--");
+let positional, options;
+if (dashDashIdx !== -1) {
+  // `--` ends options: everything after it is a positional file path.
+  options = args.slice(0, dashDashIdx);
+  positional = args.slice(dashDashIdx + 1);
+} else {
+  // No `--`: `--*` args are options, everything else is a file path.
+  options = args.filter((a) => a.startsWith("--"));
+  positional = args.filter((a) => !a.startsWith("--"));
+}
+const FIX = options.includes("--fix");
+const STAGED = options.includes("--staged");
+const QUIET = options.includes("--quiet");
 
 // --at-commit mode: scan pushed blobs instead of worktree
-const AT_COMMIT_IDX = args.indexOf("--at-commit");
-const AT_COMMIT = AT_COMMIT_IDX !== -1 ? args[AT_COMMIT_IDX + 1] : null;
-const SINCE_IDX = args.indexOf("--since");
-const SINCE = SINCE_IDX !== -1 ? args[SINCE_IDX + 1] : null;
+const AT_COMMIT_IDX = options.indexOf("--at-commit");
+const AT_COMMIT = AT_COMMIT_IDX !== -1 ? options[AT_COMMIT_IDX + 1] : null;
+const SINCE_IDX = options.indexOf("--since");
+const SINCE = SINCE_IDX !== -1 ? options[SINCE_IDX + 1] : null;
 
-const FILES = args.filter(
-  (a) => !a.startsWith("--") && a !== AT_COMMIT && a !== SINCE,
-);
+const FILES = positional.filter((a) => a !== AT_COMMIT && a !== SINCE);
 
 // ── File path patterns ──────────────────────────────────────────────────────
 // Match if the tracked file path contains any of these (case-insensitive).
