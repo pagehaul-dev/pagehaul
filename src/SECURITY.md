@@ -346,3 +346,18 @@ npm audit
 npm outdated
 grep -c 'version' node_modules/*/package.json | sort -t: -k2 -rn | head -5
 ```
+
+---
+
+## 🛑 Guardrail Residual Risk
+
+The private-content guard (`scripts/detect-private.mjs`, pre-commit + pre-push hooks) scans staged and committed files for sensitive paths, secret patterns, high-entropy strings, and concrete local-user paths (e.g. `/home/<username>/...`). It is a net, not a seal — it does **not** catch:
+
+- **Obfuscation** — base64, hex, ROT13, or otherwise encoded secrets pass through as inert text; the guard runs no decoder.
+- **Split strings** — a secret assembled at runtime from fragments (`"sk-" + "live_" + "..."`) never appears whole in any scanned line.
+- **Prose descriptions** — a credential spelled out in prose ("my API key is sk-...") matches no pattern and is not flagged.
+- **Commit metadata** — author name, committer email, and timestamps live outside file content and are never scanned.
+- **Untracked, gitignored files** — the scanner only sees tracked files and the staging area; a secret in an untracked, gitignored file is invisible to both hooks.
+- **`git push --no-verify`** — the raw-terminal flag skips the pre-push hook entirely; nothing in the guard can stop it.
+
+**Docs policy (one line):** dev-tree path examples in docs and commit messages use `~/projects/pagehaul` or `/home/<username>/...` — never a real username, host name, or concrete local path.
