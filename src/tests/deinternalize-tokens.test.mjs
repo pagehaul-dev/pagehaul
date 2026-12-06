@@ -32,11 +32,11 @@ const INTERNAL_TOKENS = [
   /\(ingested\)/, // dangling (ingested)
   /\(council follow-ups\)/, // dangling parenthetical
   /council 20\d\d-\d\d-\d\d/, // dated council references
-  /`[0-9a-f]{7}`/, // backtick commit hashes
+  /`(?![0-9]{7}`)[0-9a-f]{7}`/, // backtick commit hashes (not all-decimal values like 1048576)
 ];
 
 describe('public root shadows carry no internal tokens', () => {
-  for (const name of ['CLAUDE.md', 'AGENTS.md']) {
+  for (const name of ['CLAUDE.md', 'AGENTS.md', 'README.md', 'QUICKSTART.md']) {
     it(`${name} is free of internal PR/T/FL/OC/H3/Phase/campaign/date/hash tokens`, () => {
       const doc = join(REPO_ROOT, name);
       if (!existsSync(doc)) return;
