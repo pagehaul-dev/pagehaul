@@ -195,6 +195,52 @@ const FP_EXCLUSIONS = [
   /integrity\s+(?:sha\d+-)/i,
 ];
 
+// ── Local-user-path leak patterns ─────────────────────────────────────────
+// Concrete paths that reveal the operator's local username:
+//   /home/<user>/..., /Users/<user>/..., C:\Users\<user>\...,
+//   /mnt/c/Users/<user>/..., \\wsl$ and \\wsl.localhost UNC roots
+// Case-insensitive, unanchored: run against scanned content, never against
+// file paths themselves.
+//
+// The captured segment is checked against the segment allowlist, so generic
+// or placeholder segments (pagehaul, root, username, user, example, <...>)
+// are not flagged.
+const LOCAL_USER_PATH_FAMILIES = [
+  /(?:^|[/\\])(?:home|Users)[/\\]([^/\\]+)[/\\]/i,
+  /(?:^|[/\\])mnt[/\\]wsl[/\\]/i,
+  /\\\\wsl\$[/\\]/i,
+  /\\\\wsl\.localhost[/\\]/i,
+];
+
+const LOCAL_USER_PATH_ALLOWLIST = new Set([
+  "pagehaul",
+  "root",
+  "username",
+  "user",
+  "example",
+]);
+
+/** First line containing a concrete local-user path, else null. */
+function findLocalUserPath(content) {
+  const lines = content.split("\n");
+  for (let i = 0; i < lines.length; i++) {
+    for (const pat of LOCAL_USER_PATH_FAMILIES) {
+      const m = pat.exec(lines[i]);
+      if (!m) continue;
+      const seg = m[1];
+      // Families without a capture group (wsl) flag on match alone.
+      if (seg === undefined) return i + 1;
+      // <...> placeholders are allowlisted; the capture group can swallow
+      // trailing text, so a segment starting with "<" is treated as a
+      // placeholder and skipped.
+      if (seg.startsWith("<")) continue;
+      if (LOCAL_USER_PATH_ALLOWLIST.has(seg.toLowerCase())) continue;
+      return i + 1;
+    }
+  }
+  return null;
+}
+
 // Value-shape exclusions: (file, line-shape) pairs exempt from the secret
 // patterns. A real credential on any other line of the same file is still
 // caught — only the specific line shape that produced a false positive is exempt.
@@ -466,6 +512,17 @@ for (const filePath of targetFiles) {
         file: filePath,
         type: "secret pattern",
         detail: `line ${secretLine}`,
+      });
+      continue;
+    }
+
+    // Local-user path leak (/home/<user>, C:\Users\<user>, \\wsl$ and \\wsl.localhost UNC roots).
+    const localPathLine = findLocalUserPath(content);
+    if (localPathLine) {
+      violations.push({
+        file: filePath,
+        type: "local user path",
+        detail: `line ${localPathLine}`,
       });
       continue;
     }
