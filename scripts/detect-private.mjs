@@ -35,8 +35,11 @@ if (dashDashIdx !== -1) {
   options = args.slice(0, dashDashIdx);
   positional = args.slice(dashDashIdx + 1);
 } else {
-  // No `--`: `--*` args are options, everything else is a file path.
-  options = args.filter((a) => a.startsWith("--"));
+  // No `--`: `--*` args are options with their values, everything else
+  // is a file path. Keep the full args (values included) so a flag's
+  // value is readable at options[idx + 1] — filtering to `--`-prefixed
+  // args made --at-commit/--since read the *next flag* as their value.
+  options = args;
   positional = args.filter((a) => !a.startsWith("--"));
 }
 const FIX = options.includes("--fix");
