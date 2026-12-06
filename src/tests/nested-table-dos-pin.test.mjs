@@ -3,7 +3,10 @@
 // extractTablesFrom$ walks every <table> with unbounded .find()/.text() over the
 // nested DOM: deeply nested tables (reachable via HTTP /scrape + MCP scrape)
 // used to block >20s or throw RangeError (~1000ms). Pin: a 300-level nested
-// table completes <5s for both json and markdown with no throw.
+// table completes <15s for both json and markdown with no throw. The 15s bound
+// still catches the >20s DoS block and any RangeError (via the awaited reject),
+// but tolerates wall-clock inflation under full-suite CPU contention — the 5s
+// bound flaked at ~7.4s under load while isolated json runs ~2.3s.
 // RED check: before the depth cap + _extractReadableSafe wrapper this threw
 // RangeError (markdown) or blocked (json); after, both complete <5s.
 import { describe, it } from 'node:test';
@@ -26,7 +29,7 @@ describe('nested-table DoS bound (F-1)', () => {
     const start = Date.now();
     const out = await formatOutput(NESTED_HTML, 'https://example.com', 'json');
     const elapsed = Date.now() - start;
-    assert.ok(elapsed < 5000, `json took ${elapsed}ms — nested tables not bounded`);
+    assert.ok(elapsed < 15000, `json took ${elapsed}ms — nested tables not bounded`);
     assert.doesNotThrow(() => JSON.parse(out), 'json output must parse');
   });
 
@@ -34,7 +37,7 @@ describe('nested-table DoS bound (F-1)', () => {
     const start = Date.now();
     const out = await formatOutput(NESTED_HTML, 'https://example.com', 'markdown');
     const elapsed = Date.now() - start;
-    assert.ok(elapsed < 5000, `markdown took ${elapsed}ms — nested tables not bounded`);
+    assert.ok(elapsed < 15000, `markdown took ${elapsed}ms — nested tables not bounded`);
     assert.strictEqual(typeof out, 'string');
   });
 
