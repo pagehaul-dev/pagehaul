@@ -88,4 +88,12 @@ describe('first-push gate', () => {
       '.gitattributes missing the *.sh text eol=lf rule',
     );
   });
+
+  it('.gitattributes contains the .githooks/* text eol=lf rule', () => {
+    const content = readFileSync(GITATTRIBUTES, 'utf8');
+    assert.ok(
+      content.includes('.githooks/* text eol=lf'),
+      '.gitattributes missing the .githooks/* text eol=lf rule',
+    );
+  });
 });
