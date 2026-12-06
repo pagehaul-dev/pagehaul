@@ -41,4 +41,18 @@ while read local_ref local_oid remote_ref remote_oid; do
   }
 done
 
+# Guardrail battery (Task 3): fast preflight, then the first-push gate.
+node scripts/preflight.mjs --fast || {
+  echo "" >&2
+  echo "  Push blocked: preflight fast battery failed — see the FAIL lines above." >&2
+  echo "  Fix the failures, then push again." >&2
+  echo "" >&2
+  exit 1
+}
+
+# First-push gate: one-time acknowledgement of what the guard does not catch.
+# Reads the remote name from /dev/tty (never stdin — stdin carries the refs);
+# falls back to warn + proceed after 30s or without a tty (CI).
+node scripts/first-push-gate.mjs || exit 1
+
 exit 0

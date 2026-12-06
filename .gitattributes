@@ -2,3 +2,6 @@
 *.jpg binary
 *.svg binary
 *.webp binary
+
+# Shell scripts (including hooks): always store with LF line endings.
+*.sh text eol=lf
