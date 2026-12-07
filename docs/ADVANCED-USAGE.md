@@ -106,7 +106,7 @@ The default inter-request delay is 1500ms. To change it, edit the `DEFAULT_RATE_
 const DEFAULT_RATE_LIMIT_MS = 3000; // 3 seconds between scrapes
 ```
 
-Or bypass rate limiting entirely:
+Or disable the built-in inter-request delay (development/testing only — blocked when NODE_ENV is set to anything other than `development` or `test`, including `production`):
 ```bash
 pagehaul scrape https://example.com --no-rate-limit
 ```

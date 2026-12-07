@@ -108,7 +108,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **Doctor diagnostics** | `pagehaul doctor` — checks Chromium, dependencies, environment health. `pagehaul diagnose <url>` — dry-run tier decision, circuit breaker state, warm pool, strategy advisor. |
 | **Expanded TypeScript types** | Standalone `.d.ts` declarations for all 41 exported symbols including crawl, extract, format, and MCP modules. |
 
-### Browser & Anti-Bot
+### Browser Rendering & Challenge Detection
 
 | Feature | Details |
 |---------|---------|
@@ -117,7 +117,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **Challenge detection** | Cookie-gate, client-challenge, and WAF challenge detection with bounded browser-tier retry. Refuses challenge pages instead of returning them as content. |
 | **XHR capture** | `--capture-xhr` — captures XHR/fetch responses during browser scraping. 50-response cap, 1MB body limit. |
 | **TLS fingerprint rotation** | 21 JA3/TLS profiles across 5 families (Chrome, Firefox, Safari, iOS, Edge), selected per-request by the strategy advisor — learned from each domain's outcomes. |
-| **UA rotation** | User-Agent rotation with fingerprint-matched browser version. Fingerprint-coherence hardening to reduce mismatch detection. |
+| **UA rotation** | User-Agent rotation with fingerprint-matched browser version. Fingerprint-coherence hardening — UA, TLS client hints and JA3 profile are mutually consistent so sites see a coherent browser profile. |
 | **Warm-pool health** | Browser warm-pool liveness probe — dead/zombie browsers detected and relaunched before handout. |
 | **CDP connection** | Connect to existing Chrome/Chromium via `--cdp-endpoint` for remote debugging. |
 
@@ -161,7 +161,7 @@ Scraping shouldn't require a cloud account, an API key, or a dependency tree you
 
 - "I just need clean Markdown from one URL — why do I need Docker, a heavy dependency tree, and an API key?"
 - "I need every page of a docs site, not just one URL — why do I need a cloud crawler or a per-page bill?"
-- "My scraper broke because the target site added Cloudflare Turnstile."
+- "My scraper broke because the target site added Cloudflare Turnstile — I need to know a page is blocked, not receive an empty shell."
 - "I'm paying $50/month for a scraping API when the data never leaves my VPS."
 - "I need to feed web content to my LLM but raw HTML is up to ~2x the tokens of Markdown."
 - "I need a web scraper without an API key that runs on my $5 VPS."
