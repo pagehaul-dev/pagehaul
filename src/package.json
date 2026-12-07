@@ -75,7 +75,8 @@
     "crawl4ai-alternative",
     "data-extraction",
     "ai-tools",
-    "anti-bot",
+    "waf-detection",
+    "challenge-detection",
     "termux",
     "android",
     "vps"

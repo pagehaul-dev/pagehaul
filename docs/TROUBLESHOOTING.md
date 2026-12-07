@@ -174,7 +174,7 @@ All errors use the format `[CODE] message. Suggestion: action`.
 |------|------------|
 | `SSRF_BLOCKED` | URL targets a private IP. Use a public URL, or check your network config. |
 | `BROWSER_TIMEOUT` | Site is slow or requires JS rendering. Try `--tier=ultralight` first, or increase `--timeout`. |
-| `WAF_BLOCKED` | Site has anti-bot protection. Try `--tier=heavy` or add a proxy. |
+| `WAF_BLOCKED` | Site returned a WAF/challenge page. pagehaul detects and refuses challenge pages; try --tier=balanced, and only scrape sites you are authorized to access. |
 | `BROWSER_CRASH` | Browser process crashed. Retry or use an HTTP tier (`ultralight`/`light`). |
 | `BROWSER_UNAVAILABLE` | No browser found. Install Chromium or set the `CHROMIUM_PATH` environment variable. |
 | `FETCH_FAILED` | Network error. Check the URL and network connectivity. |

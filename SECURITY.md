@@ -211,7 +211,7 @@ pagehaul defends against DNS rebinding attacks across all tiers with tier-specif
 - `Content-Length` header is checked first but can be spoofed — streaming read is the real enforcement
 - Malicious servers streaming 100MB+ while declaring `Content-Length: 100` are caught mid-stream
 
-### Anti-Bot Fingerprinting (Tier 1 Only)
+### Fingerprint Coherence & Session Handling (Tier 1 Only)
 - **Client hints headers**: Tier 1 (light) sends `sec-ch-ua`, `sec-ch-ua-mobile`, `sec-ch-ua-platform`, `sec-fetch-dest`, `sec-fetch-mode`, `sec-fetch-site`, and `sec-fetch-user` headers. Values are derived from the active User-Agent string to match what real Chrome sends — anti-bot systems check header consistency
 - **Per-domain cookie jar**: In-memory Map with 30-minute TTL and 5,000 domain cap. Tier 1 stores `Set-Cookie` headers from responses and replays them on subsequent requests to the same domain. Enables session persistence for sites that set cookies on first visit (e.g., Cloudflare `__cf_bm`). No cross-domain cookie leakage — keys are hostname-scoped
 - **Cookie jar cross-session leakage**: In CLI mode, cookies from a crawl to `example.com` are reused on the next scrape of the same domain. In server mode, concurrent users share one cookie jar — User A's cookies may be sent with User B's requests to the same domain. Cookies are domain-scoped only (no Path/Secure/HttpOnly/SameSite semantics). This is acceptable for browser-session consistency (cookies mimic a real browser session), but operators in multi-user server mode should be aware

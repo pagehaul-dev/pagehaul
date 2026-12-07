@@ -82,7 +82,7 @@ Point your MCP config at the local script:
 
 ### `scrape`
 
-Fetch a URL and return its content as Markdown, HTML, or JSON. Handles anti-bot detection, JavaScript rendering, and content extraction automatically.
+Fetch a URL and return its content as Markdown, HTML, or JSON. Detects WAF/challenge pages and reports them instead of returning challenge content; renders JavaScript and extracts content automatically.
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|

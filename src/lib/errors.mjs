@@ -211,7 +211,8 @@ export const DEFAULT_SUGGESTIONS = {
   CONFIG_INVALID: 'Ensure scrape.config.json is a valid JSON object (not an array)',
   CONTENT_BLOCKED: 'try --tier=balanced',
   CONTENT_TOO_SHORT: 'try --tier=balanced',
-  ROBOTS_BLOCKED: 'Use --no-check-robots to bypass, or check robots.txt/ai.txt at the target',
+  ROBOTS_BLOCKED:
+    'Path disallowed by robots.txt/ai.txt. If this is your site, check its robots.txt/ai.txt; --no-check-robots disables the check.',
   ROBOTS_BODY_TOO_LARGE: 'Reduce robots.txt size or use --no-check-robots to disable checks',
   TIER_EXCEEDED: 'Set tierCap in scrape.config.json or unset PROFILE=lite',
   UNSUPPORTED_CONTENT_TYPE: 'pagehaul is an HTML scraper — binary content is not supported',

@@ -55,7 +55,7 @@
 | `PORT_UNAVAILABLE` | No | — |
 | `PROXY_UNKNOWN_STRATEGY` | No | — |
 | `RATE_LIMITED` | Yes | Target rate-limited — retry later or reduce request rate |
-| `ROBOTS_BLOCKED` | No | Use --no-check-robots to bypass, or check robots.txt/ai.txt at the target |
+| `ROBOTS_BLOCKED` | No | Path disallowed by robots.txt/ai.txt. If this is your site, check its robots.txt/ai.txt; --no-check-robots disables the check. |
 | `ROBOTS_BODY_TOO_LARGE` | No | Reduce robots.txt size or use --no-check-robots to disable checks |
 | `SCRAPE_TIMEOUT` | No | — |
 | `SESSION_INVALID_NAME` | No | — |
