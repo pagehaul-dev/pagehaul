@@ -100,7 +100,7 @@ When running `pagehaul serve`, an HTTP server listens on port 7717 (configurable
 - **CDP endpoint validation**: `connectCdp` validates the endpoint URL with both a `ws://` prefix check and a full `new URL()` parse. Rejects endpoints containing userinfo (`parsed.username` or `parsed.password`) — prevents `ws://localhost:9222@evil.com:9223` bypass where the attacker uses `@` to embed a different host while passing the prefix check.
 - **Browser scheme whitelist**: `extractFromContext` blocks non-HTTP schemes (`file://`, `data:`, `blob:`, `javascript:`) via fast string prefix check before SSRF validation — pagehaul is an HTTP-only scraper; non-HTTP schemes are never legitimate
 - **validateUrl replaces validateFinalUrl**: All 4 browser-tier SSRF checks use `validateUrl` (checkProtocol: true) instead of `validateFinalUrl` (checkProtocol: false) — blocks `file://` URLs that bypass IP-based SSRF checks
-- **Post-solve SSRF re-validation**: After Cloudflare Turnstile solve (30s window), `page.url()` is re-validated via `validateUrl` — page may have navigated during the solve window to an internal URL
+- **Challenge handling**: CAPTCHA/Turnstile/WAF challenge pages are detected and refused, not solved. The OSS build ships no solver (`recoverable: false`); escalation retries through the next tier, and every fetch still passes `validateUrl` SSRF checks before any network call.
 - **Circuit breaker error classification**: Browser circuit breaker only trips on infrastructure errors (timeout, crash, OOM, AbortError via `raceSignal?.aborted` or `err.name === 'AbortError'`) — content errors (DOM too large, SSRF block, "Response too large") indicate the page loaded but isn't usable, not that the browser engine is broken. Bare `/Target closed/i` regex intentionally omitted — memory-pressure kills produce this error too and must trip the circuit breaker, not be misclassified as intentional aborts
 - **Firefox alternative**: When Firefox is detected or selected via `--browser`, Chromium sandbox issues are avoided entirely. Firefox uses playwright's built-in fingerprinting.
 - **Browser auto-detection**: `lib/detect.mjs` scans PATH and macOS `/Applications/` for installed browsers. Results are cached after first call.
@@ -159,7 +159,7 @@ Sessions are isolated by session ID. However, if two requests share a session ID
 ### Version Pinning Strategy
 
 Dependencies use two pinning levels based on execution risk:
-- **Exact-pin** (no caret/tilde): `impit` (0.14.3) — exec'd at runtime, supply-chain compromise = full process RCE. `patchright-core` (1.61.1) — Playwright fork with built-in fingerprint coherence, exact-pinned to prevent silent behavioral changes. `happy-dom` (20.14.0) — pinned for sanitizer compatibility stability (migration from jsdom). Upgraded from 20.11.1 (Sep 2026) to fix 2 RCE CVEs (VM context escape, code injection).
+- **Exact-pin** (no caret/tilde): `impit` (0.14.9) — exec'd at runtime, supply-chain compromise = full process RCE. `patchright-core` (1.61.1) — Playwright fork with built-in fingerprint coherence, exact-pinned to prevent silent behavioral changes. `happy-dom` (21.0.4) — pinned for sanitizer compatibility stability (migration from jsdom). happy-dom upgraded 20.14.0 → 21.0.4 (2026-12-07) to fix GHSA-834v-8h66-3h79 (CWE-94, via import-alias resolution on untrusted HTML), GHSA-c8p4-j97h-3vg8 (SSRF via iframe/link stylesheet fetch at parse), GHSA-5fpq-26gf-qwcr.
 - **Caret-pin** (`^`): packages whose code is imported as a library — `cheerio`, `@mozilla/readability`, `turndown`. These run in-memory with no system exec. Caret allows patch updates within semver range.
 
 This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surface; caret-pinning what you import allows security patches without manual intervention.
@@ -306,7 +306,7 @@ IP pinning (validate-and-pin via undici custom `Agent` lookup) covers the **undi
 | Path | Status | Note |
 |------|--------|------|
 | undici light tier (`_fetchLightImpl`) | **Pinned** | `resolveAndPin` + custom Agent `lookup` consume the validated IP |
-| `impit` tier-0 fetches | Unpinned | impit v0.14.3 has no custom-resolver API; post-fetch `validateFinalUrl` is defense-in-depth only (fires after connect) |
+| `impit` tier-0 fetches | Unpinned | impit v0.14.9 has no custom-resolver API; post-fetch `validateFinalUrl` is defense-in-depth only (fires after connect) |
 | Browser-tier Chromium DNS | Unpinned | Mitigated in-flight by `context.route()` re-validation; Chromium resolves DNS per-context |
 | robots.txt / sitemap.xml fetchers (`robots.mjs`) | Unpinned | `redirect: 'manual'` + per-hop `validateRedirectUrl` on every hop, but connections are not IP-pinned |
 | Proxy path | Unpinned by design | ProxyAgent handles DNS at the proxy — pinning the direct IP would bypass the proxy |
