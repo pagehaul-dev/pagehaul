@@ -616,7 +616,7 @@ All scraping happens against URLs **you** explicitly provide. You bear responsib
 
 pagehaul ships with safeguards against common misuse, enabled by default and configurable at runtime:
 - **SSRF protection** — every URL is validated before any network call; private IPs, loopback, link-local, multicast and cloud metadata endpoints (e.g. 169.254.169.254) are blocked, `file://` and other non-http(s) schemes are rejected, and every redirect hop is re-validated. A dev-only bypass exists but is disabled in production.
-- **Robots.txt compliance** — honored by default (`--no-check-robots` opts out); robots.txt and sitemap discovery follow RFC 9309; ai.txt is read as an additional opt-out signal.
+- **Robots.txt compliance** — honored by default (`--no-check-robots` opts out); robots.txt and sitemap discovery follow RFC 9309; ai.txt is read as an additional opt-out signal. If robots.txt/ai.txt cannot be fetched (network or server error), pagehaul logs a warning and proceeds without robots restrictions; a fetch blocked by WAF rules surfaces as an error instead of silently discarding the check; SSRF-blocked robots/ai.txt URLs fail open to empty restrictions.
 - **No CAPTCHA or authentication bypass** — pagehaul detects and reports CAPTCHAs, login walls and WAF challenges; it never attempts to circumvent them.
 - **No dynamic code execution** — no `eval`, `Function` or similar anywhere in the codebase.
 - **Prompt-injection defense** — scraped content is framed as untrusted external data in MCP results so it cannot steer agent behavior.
