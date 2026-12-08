@@ -1,6 +1,6 @@
 <!-- GENERATED from README.md — do not edit. Edit the root file, then run: node scripts/sync-shipped-docs.mjs -->
 <p align="center">
-  <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
+  <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/cover/pagehaul-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
 </p>
 
 <h3>pagehaul: open-source, self-hosted web scraper &amp; crawler with an MCP server</h3>

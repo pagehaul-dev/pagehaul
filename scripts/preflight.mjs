@@ -14,6 +14,8 @@
  *   2. internal-tokens public root docs free of internal PR/T/FL/OC/H3 tokens
  *   3. docs-sync    .vault/scripts/sync-docs.mjs --check
  *                     + scripts/sync-shipped-docs.mjs --check
+ *                     (drift auto-heals via the generators under --fast/--fix;
+ *                     full battery without either flag stays strict)
  *   4. lint-format  npm run lint + format:check in src/ (Prettier drift
  *                     auto-heals via `npm run format` under --fast/--fix so a
  *                     style-only failure can never deadlock the Bash gate)
@@ -186,6 +188,54 @@ function docsSyncCheck() {
     });
     if (res.status !== 0) {
       problems.push((res.stderr || res.stdout || "").trim().split("\n")[0]);
+    }
+  }
+  // Self-heal (council option F extended to docs-sync, 2026-12-08): generated
+  // docs drift deterministically from their sources, and the per-Bash hook
+  // blocks the generator command that fixes it — same deadlock class as the
+  // lint-format heal. Under --fast (per-Bash hook) or --fix, regenerate once
+  // and re-check. Full battery without either flag stays strict (pre-push
+  // gate). Vault sync is local-only maintainer tooling; heal it only if present.
+  if (
+    problems.length > 0 &&
+    (FAST || FIX) &&
+    existsSync(join(REPO_ROOT, "scripts", "sync-shipped-docs.mjs"))
+  ) {
+    const heal = (args) =>
+      spawnSync("node", args, {
+        cwd: REPO_ROOT,
+        encoding: "utf8",
+        stdio: ["pipe", "pipe", "pipe"],
+        timeout: QUICK_TIMEOUT_MS,
+      });
+    const shipped = heal(["scripts/sync-shipped-docs.mjs"]);
+    const vaultScriptPath2 = join(
+      REPO_ROOT,
+      ".vault",
+      "scripts",
+      "sync-docs.mjs",
+    );
+    const vault =
+      shipped.status === 0 && existsSync(vaultScriptPath2)
+        ? heal([join(".vault", "scripts", "sync-docs.mjs")])
+        : null;
+    if (shipped.status === 0 && (vault === null || vault.status === 0)) {
+      const recheck = spawnSync(
+        "node",
+        ["scripts/sync-shipped-docs.mjs", "--check"],
+        {
+          cwd: REPO_ROOT,
+          encoding: "utf8",
+          stdio: ["pipe", "pipe", "pipe"],
+          timeout: QUICK_TIMEOUT_MS,
+        },
+      );
+      if (recheck.status === 0) {
+        process.stderr.write(
+          "  docs-sync: generated docs auto-healed (sync-shipped-docs)\n",
+        );
+        return { ok: true };
+      }
     }
   }
   if (problems.length === 0) return { ok: true };
