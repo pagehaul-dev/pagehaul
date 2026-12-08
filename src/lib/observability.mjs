@@ -8,7 +8,6 @@
  */
 
 import { randomBytes } from 'node:crypto';
-import { createLogger } from './logger.mjs';
 import { redactUrlsInText } from './ssrf.mjs';
 import packageJson from '../package.json' with { type: 'json' };
 
@@ -55,8 +54,6 @@ export const TraceContext = {
 
 // OTLP Log Record format (simplified subset of OTLP 1.0)
 export function createTelemetryLogger(context = {}) {
-  const baseLogger = createLogger({ module: context.module || 'obs', ...context });
-
   const logFn = (level, message, attributes = {}) => {
     const record = createOTLPLogRecord(level, message, attributes, context);
     const output = JSON.stringify(record);

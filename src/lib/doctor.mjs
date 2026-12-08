@@ -31,7 +31,8 @@ function checkConfig() {
   try {
     loadConfig();
     return { label: 'Config: parsed OK', ok: true, hint: null };
-  } catch (_err) {
+  } catch {
+    // error intentionally ignored; static hint returned
     return {
       label: 'Config: parse error',
       ok: false,

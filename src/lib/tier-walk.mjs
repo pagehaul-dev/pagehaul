@@ -12,7 +12,6 @@ import {
   TIER_ORDER,
   VISIBLE_CONTENT_THRESHOLD,
   TOO_SHORT_THRESHOLD,
-  COOKIE_RETRY_TIMEOUT_MS,
   CF_RETRY_DELAY_MS,
   MAX_TIER_HINT_ENTRIES,
 } from './constants.mjs';
@@ -479,7 +478,6 @@ async function _walkTiers(tiers, startIdx, url, fetchOpts, log, maxTierIdx, tena
 
   for (let idx = startIdx; idx < tiers.length; idx++) {
     const tier = tiers[idx];
-    const isLast = idx === tiers.length - 1;
     const tierStart = Date.now();
 
     try {

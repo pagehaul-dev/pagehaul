@@ -14,14 +14,12 @@ import {
 } from './ssrf.mjs';
 import { sanitizeForLog } from './logger.mjs';
 import { PagehaulError } from './errors.mjs';
-import { formatCliError } from './cli-utils.mjs';
 import { createSemaphore } from './serve-helpers.mjs';
 import {
   _frameContent,
   _truncateJsonFields,
   _structuralTruncateJson,
   rpcResult,
-  rpcError,
   config,
 } from './mcp-tool-defs.mjs';
 

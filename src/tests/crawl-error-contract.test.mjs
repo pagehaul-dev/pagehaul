@@ -16,6 +16,7 @@ process.env.PAGEHAUL_SSRF_BYPASS = '1';
 
 async function _collectCrawlError(url, opts) {
   try {
+    // reason: draining the generator is the action
     // eslint-disable-next-line no-unused-vars
     for await (const _ of crawl(url, opts)) {
       /* drain generator — throw happens at end */

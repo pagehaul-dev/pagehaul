@@ -100,4 +100,28 @@ describe('detect-private pin (D1/D2/D3)', () => {
       }
     });
   }
+
+  it('--staged: staged secret with clean worktree still RED (index, not worktree)', () => {
+    let staged = false;
+    try {
+      // Stage the secret, then clean the worktree: the index holds the secret
+      // while the worktree no longer contains it. --staged scans `git show :<path>`
+      // index blobs, so it must still be RED — no TOCTOU bypass via worktree rewrite.
+      setFixture(plantedSecret());
+      gitAdd(FIXTURE);
+      staged = true;
+      setFixture(''); // worktree clean of the secret; index untouched
+      const red = runScanner(['--staged']);
+      assert.equal(red.status, 1, '--staged: expected RED on staged secret with clean worktree');
+    } finally {
+      if (staged) {
+        try {
+          gitUnstage(FIXTURE);
+        } catch {
+          /* ignore if already not staged */
+        }
+      }
+      removeFixture();
+    }
+  });
 });

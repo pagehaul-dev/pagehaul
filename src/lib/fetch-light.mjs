@@ -22,11 +22,10 @@ import {
   getCookies,
   throttleRequest,
   COOKIE_JAR_ENABLED,
-  DOMAIN_MAP_MAX,
   _cookieJar,
 } from './fetch-cookies.mjs';
 import { HTTP_LIGHT_TIMEOUT_MS } from './constants.mjs';
-import { _getProxyAgent, _getUndiciAgent, buildProxyFetchOpts } from './fetch-agents.mjs';
+import { _getUndiciAgent, buildProxyFetchOpts } from './fetch-agents.mjs';
 
 /** Tier 1: native fetch(), ~57-108MB RAM. Fastest for static HTML. @returns {Promise<string>} Raw HTML */
 export function fetchLight(url, options = {}) {

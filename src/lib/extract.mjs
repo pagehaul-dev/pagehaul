@@ -6,7 +6,7 @@
 // Format: --extract 'title=h1|text,price=.price|text'
 
 import { getCheerio } from './lazy-deps.mjs';
-import { sanitizeHtml$, ALLOWED_TAGS, ALLOWED_ATTR } from './sanitize-html.mjs';
+import { sanitizeHtml$ } from './sanitize-html.mjs';
 import { PagehaulError, EXTRACTION_FAILED, CONTENT_BLOCKED } from './errors.mjs';
 import { detectWaf } from './waf.mjs';
 import { MAX_EXTRACT_VALUE_BYTES } from './constants.mjs';

@@ -2,7 +2,7 @@
 /**
  * preflight.mjs — pre-push guardrail battery runner.
  *
- * Usage: node scripts/preflight.mjs [--fast]
+ * Usage: node scripts/preflight.mjs [--fast] [--fix]
  *
  * Runs the guardrail battery in order, runs ALL checks (no stop-at-first),
  * prints per-check PASS/FAIL to stderr with file:line + fix command where
@@ -14,7 +14,9 @@
  *   2. internal-tokens public root docs free of internal PR/T/FL/OC/H3 tokens
  *   3. docs-sync    .vault/scripts/sync-docs.mjs --check
  *                     + scripts/sync-shipped-docs.mjs --check
- *   4. lint-format  npm run lint + format:check in src/
+ *   4. lint-format  npm run lint + format:check in src/ (Prettier drift
+ *                     auto-heals via `npm run format` under --fast/--fix so a
+ *                     style-only failure can never deadlock the Bash gate)
  *   5. release-gate node scripts/release-gate-check.mjs
  *   6. tests        npm test in src/ (full mode only — skipped under --fast)
  *
@@ -37,6 +39,8 @@ const REPO_ROOT = join(__dirname, "..");
 const SRC = join(REPO_ROOT, "src");
 
 const FAST = process.argv.includes("--fast");
+// --fix: explicit self-heal (same heal the --fast hook gate applies).
+const FIX = process.argv.includes("--fix");
 const QUICK_TIMEOUT_MS = 60_000; // per-check cap for spawned quick checks
 const TESTS_TIMEOUT_MS = 10 * 60_000; // the full suite needs the whole budget
 
@@ -194,17 +198,38 @@ function docsSyncCheck() {
 // ── Check 4: lint + format ─────────────────────────────────────────────────
 
 function lintFormatCheck() {
-  for (const script of ["lint", "format:check"]) {
-    const res = spawnSync("npm", ["run", script], {
+  const run = (script) =>
+    spawnSync("npm", ["run", script], {
       cwd: SRC,
       encoding: "utf8",
       stdio: ["pipe", "pipe", "pipe"],
       timeout: 180_000,
     });
-    if (res.status !== 0) {
-      return { ok: false, detail: (res.stderr || res.stdout || "").trim() };
-    }
+  const lint = run("lint");
+  if (lint.status !== 0) {
+    return { ok: false, detail: (lint.stderr || lint.stdout || "").trim() };
   }
+  let fmt = run("format:check");
+  if (fmt.status === 0) return { ok: true };
+  // Self-heal (council option F, 2026-12-08): a style-only failure must never
+  // deadlock the Bash gate — the formatter IS the fix, and the hook blocks the
+  // very command that would run it. Under --fast (per-Bash hook) or --fix,
+  // heal Prettier drift deterministically, then re-check once. Full battery
+  // without either flag stays strict (pre-push gate). Leak-scan unaffected.
+  if (!FAST && !FIX) {
+    return { ok: false, detail: (fmt.stderr || fmt.stdout || "").trim() };
+  }
+  const healed = run("format");
+  if (healed.status !== 0) {
+    return { ok: false, detail: (healed.stderr || healed.stdout || "").trim() };
+  }
+  fmt = run("format:check");
+  if (fmt.status !== 0) {
+    return { ok: false, detail: (fmt.stderr || fmt.stdout || "").trim() };
+  }
+  process.stderr.write(
+    "  lint-format: Prettier drift auto-healed (npm run format)\n",
+  );
   return { ok: true };
 }
 

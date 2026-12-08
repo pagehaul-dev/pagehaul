@@ -456,36 +456,6 @@ export const BULK_LIMIT: string;
 export const TIMEOUT_ERROR: string;
 export const CONTENT_BLOCKED: string;
 export const CONTENT_TOO_SHORT: string;
-export const BROWSER_NOT_FOUND: string;
-export const BROWSER_POOL_CRASHED: string;
-export const BROWSER_POOL_EXHAUSTED: string;
-export const BROWSER_POOL_RESTART_FAILED: string;
-export const CDP_ENDPOINT: string;
-export const CONFIG_INVALID: string;
-export const CRAWL_STREAM_ERROR: string;
-export const CRAWL_TIER_HINT_FAILED: string;
-export const DNS_LOOKUP_FAILED: string;
-export const FORMAT_INVALID: string;
-export const HEADER_INVALID: string;
-export const INVALID_CONFIG: string;
-export const INVALID_PROXY_URL: string;
-export const INVALID_SCORING_METHOD: string;
-export const INVALID_SITE_ID: string;
-export const MAX_BODY_EXCEEDED: string;
-export const MAX_HOPS_EXCEEDED: string;
-export const MISSING_FIELD: string;
-export const PORT_UNAVAILABLE: string;
-export const PROXY_UNKNOWN_STRATEGY: string;
-export const RATE_LIMITED: string;
-export const ROBOTS_BLOCKED: string;
-export const ROBOTS_BODY_TOO_LARGE: string;
-export const SCRAPE_TIMEOUT: string;
-export const SESSION_INVALID_NAME: string;
-export const SESSION_IN_USE: string;
-export const SESSION_SWEEP_DISABLED: string;
-export const SESSION_SWEEP_ROOT: string;
-export const UNSUPPORTED_CONTENT_TYPE: string;
-export const URL_TOO_LONG: string;
 
 // ─── VERSION ────────────────────────────────────────────────────────────────
 

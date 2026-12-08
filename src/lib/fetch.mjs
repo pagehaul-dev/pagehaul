@@ -6,36 +6,12 @@
 //
 // This module re-exports all fetch functionality from decomposed modules
 // for backward compatibility. Per Ponytail decomposition (Task 9).
-
 import {
   getTlsProfile,
   buildCoherentHeaders,
   TLS_PROFILES,
   TLS_PROFILE_KEYS,
 } from './tls-fingerprint.mjs';
-import { withRetry } from './retry.mjs';
-import {
-  PagehaulError,
-  SSRF_BLOCKED,
-  DNS_LOOKUP_FAILED,
-  FETCH_FAILED,
-  UPSTREAM_ERROR,
-  WAF_BLOCKED,
-  TIMEOUT_ERROR,
-  UNSUPPORTED_CONTENT_TYPE,
-  NOT_FOUND,
-  INVALID_URL,
-} from './errors.mjs';
-import { getImpit, getUndiciAgent, getUndiciProxyAgent } from './lazy-deps.mjs';
-import { DEFAULT_USER_AGENT, randomUA, matchUAVersion, UAS } from './ua.mjs';
-import {
-  MAX_HOPS,
-  MAX_BODY_SIZE,
-  HTTP_ULTRALIGHT_TIMEOUT_MS,
-  HTTP_LIGHT_TIMEOUT_MS,
-  IMPERSONATE_PROFILES,
-} from './constants.mjs';
-import { validateUrl, validateRedirectUrl, validateFinalUrl, redactUrl } from './ssrf.mjs';
 
 // ─── Re-export from fetch-agents.mjs (agent/pool management) ────────────────────
 export {

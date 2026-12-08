@@ -11,9 +11,6 @@ import { PagehaulError, INVALID_PROXY_URL } from './errors.mjs';
 // TLS connection pooling and cookie continuity across requests (Crawlee pattern).
 export const _impitClients = new Map(); // key → { client, lastUsed } — exported for test verification
 const IMPIT_CLIENT_MAX = 10;
-// why: warn once per process on the first tier-0 degrade, so a 100-page crawl
-// prints the signal once instead of silently poisoning domain-intel on every hit.
-const _warnedImpitMissing = false;
 // why async: impit is now loaded on demand (no static import — see lazy-deps.getImpit),
 // and every caller must await the null-client case. Returning null means tier 0 is
 // unavailable; callers fall through to tier 1 instead of crashing at module load.

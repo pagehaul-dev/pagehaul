@@ -6,13 +6,7 @@
  * to provide visibility into tier selection, memory state, and browser health.
  */
 
-import {
-  autoEscalate,
-  resolveTier,
-  assessFinalOutput,
-  getRetryCount,
-  TIER_FETCH,
-} from './tier-decision.mjs';
+import { resolveTier } from './tier-decision.mjs';
 import { getDiagnosisSnapshot } from './browser.mjs';
 import { TIER_ORDER, MAX_HOPS, MAX_BODY_SIZE } from './constants.mjs';
 
@@ -43,7 +37,6 @@ export async function diagnoseUrl(url, opts = {}) {
 
   // Get starting tier from strategy advisor
   let startIdx = 0;
-  let fetchOpts = { ...scrapeOpts };
   try {
     const { getStrategy } = await import('./strategy-advisor.mjs');
     const advisorResult = getStrategy(url, {
@@ -51,9 +44,6 @@ export async function diagnoseUrl(url, opts = {}) {
       canAdmitBrowser: () => browserSnapshot.memory.canAdmit,
     });
     startIdx = Math.max(0, advisorResult.startTierIdx);
-    if (advisorResult.profile) {
-      fetchOpts = { ...fetchOpts, tlsProfile: advisorResult.profile };
-    }
   } catch {
     // Strategy advisor not available
   }

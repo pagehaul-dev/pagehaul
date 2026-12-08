@@ -5,7 +5,7 @@
 
 import { fetchLight } from './fetch-light.mjs';
 import { followRedirects } from './fetch-redirects.mjs';
-import { _readBodyWithLimit, _maxBytes, MAX_HTTP_BODY_SIZE } from './fetch-body.mjs';
+import { _readBodyWithLimit, _maxBytes } from './fetch-body.mjs';
 import {
   _withProxyFallback,
   _normalizeTransportError,
