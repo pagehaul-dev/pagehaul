@@ -77,22 +77,14 @@ import {
   getAbortSignal,
   triggerShutdown,
   _getMemoryState,
-  _getActiveBrowserCount,
-  _getPendingLaunches,
 } from './browser-admission.mjs';
 export { _trackBrowser, _untrackBrowser, getAbortSignal, triggerShutdown };
 
 // Warm pool diagnostics
-import {
-  _getPoolSize,
-  _clearPool,
-  _WARM_POOL_TTL_MS,
-  _WARM_MAX_PAGES,
-  _getWarmPool,
-} from './browser-pool.mjs';
+import { _WARM_POOL_TTL_MS, _WARM_MAX_PAGES, _getWarmPool } from './browser-pool.mjs';
 
 // Circuit breaker diagnostics
-import { _getCircuitBreaker, _resetCircuitBreakers } from './browser-circuit.mjs';
+import { _getCircuitBreaker } from './browser-circuit.mjs';
 
 // Batch pool (legacy browser-pool.mjs module, not warm pool)
 export { closeBrowserPool } from './browser-pool.mjs';
@@ -123,7 +115,6 @@ export async function getDiagnosisSnapshot() {
   };
 
   // Warm pool entries
-  const poolSize = _getPoolSize();
   const warmPoolMap = _getWarmPool();
   const warmPoolEntries = [];
   for (const [name, entry] of warmPoolMap) {

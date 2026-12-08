@@ -23,6 +23,7 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { log } from '../lib/cli-utils.mjs';
 
 // ─── Mocks (BEFORE dynamic import) ────────────────────────────────────────────
 // Mock variables hoisted to module scope so _resetAll() can access them.
@@ -437,10 +438,28 @@ describe('runCrawl', () => {
     await assert.rejects(() => runCrawl({ url: 'http://127.0.0.1/admin' }), /SSRF protection/);
   });
 
-  it('clamps depth and maxPages without throwing', async () => {
+  it('clamps depth and maxPages and forwards normalized opts to crawl', async () => {
     if (!hasMockModule) return;
     _resetAll();
     await runCrawl({ url: 'https://example.com', 'crawl-depth': '100', 'crawl-max-pages': '999' });
+    const [seed, opts] = _mockCrawl.mock.calls[0].arguments;
+    assert.equal(seed, 'https://example.com');
+    assert.deepStrictEqual(opts, {
+      maxDepth: 2,
+      maxPages: 50,
+      delay: 1000,
+      checkRobots: undefined,
+      log,
+      checkpoint: false,
+      checkpointPath: null,
+      checkpointInterval: 10,
+      tierHintFile: null,
+      tier: 'auto',
+      throttle: 0,
+      maxConcurrent: 3,
+      timeout: undefined,
+      proxy: undefined,
+    });
   });
 
   it('handles crawl errors', async () => {

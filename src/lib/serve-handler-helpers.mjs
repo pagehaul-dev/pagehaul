@@ -3,8 +3,8 @@
 // concurrency semaphore, in-flight tracking, and /metrics. Imported by
 // serve-route-handlers.mjs; re-exported intact via serve-handlers.mjs so no
 // consumer surface changes.
-import { jsonRes, jsonError, parseQuery, createSemaphore } from './serve-helpers.mjs';
-import { validateUrl, redactUrl, redactUrlsInText, ssrfBlockedError } from './ssrf.mjs';
+import { jsonRes, createSemaphore } from './serve-helpers.mjs';
+import { validateUrl, redactUrl, ssrfBlockedError } from './ssrf.mjs';
 import {
   VALID_TIERS,
   VALID_FORMATS,
@@ -20,7 +20,6 @@ import {
   DNS_LOOKUP_FAILED,
   URL_TOO_LONG,
 } from './errors.mjs';
-import { normalizeUrl } from './cache.mjs';
 import { handleMetricsResponse } from './metrics.mjs';
 import { DOMAIN_MAP_MAX } from './fetch-cookies.mjs';
 

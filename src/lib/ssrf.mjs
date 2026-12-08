@@ -18,7 +18,6 @@ import {
   HEADER_INVALID,
   SSRF_BLOCKED,
   DNS_LOOKUP_FAILED,
-  INVALID_URL,
 } from './errors.mjs';
 
 // SSRF bypass warning — loud and visible

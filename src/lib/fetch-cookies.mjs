@@ -2,8 +2,6 @@
 // ─── COOKIE JAR + REQUEST THROTTLING (Tier 1 only) ───────────────────────────────
 // Extracted from fetch.mjs per Ponytail decomposition (Task 9).
 
-import { UAS } from './ua.mjs';
-
 // SEC-AUDIT: cookie jar toggle — PAGEHAUL_COOKIE_JAR_ENABLE=0 disables entirely.
 // Default: enabled (preserves existing behavior). Disable for multi-user server isolation.
 export const COOKIE_JAR_ENABLED = process.env.PAGEHAUL_COOKIE_JAR_ENABLE !== '0';

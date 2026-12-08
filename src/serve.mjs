@@ -32,8 +32,6 @@ import {
   handleMap,
   handleWatch,
   handleMetrics,
-  getActiveCount,
-  getInflightScrapes,
 } from './lib/serve-handlers.mjs';
 import { TraceContext } from './lib/observability.mjs';
 import { sweepSessions, SESSION_SWEEP_INTERVAL_MS } from './lib/session.mjs';

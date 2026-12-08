@@ -529,7 +529,7 @@ export async function handleCrawl(req, res) {
         outcome = 'timeout';
         break;
       }
-      const { html: _html, ...safeResult } = result; // eslint-disable-line no-unused-vars -- strip html for XSS safety
+      const { html: _html, ...safeResult } = result; // eslint-disable-line no-unused-vars
       // SEC: strip bidi override chars from discovered links AND the result url — shared via item 4.
       stripBidiFromResult(safeResult);
       res.write(JSON.stringify(safeResult) + '\n');

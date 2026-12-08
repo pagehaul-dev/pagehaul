@@ -70,7 +70,7 @@ describe('FL-03: context-level WebSocket blocker (replaces per-page)', () => {
       1,
       'context.routeWebSocket must be called exactly once',
     );
-    const [pattern, _handler] = ctx.routeWebSocket.mock.calls[0].arguments;
+    const [pattern] = ctx.routeWebSocket.mock.calls[0].arguments;
     assert.equal(pattern, '**', 'routeWebSocket pattern must be **');
 
     // context.on('page') must NOT be used for WebSocket blocking

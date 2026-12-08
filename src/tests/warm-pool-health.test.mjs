@@ -9,6 +9,7 @@
 // is unavailable on Node <24.17 so Playwright cannot be stubbed portably.
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -142,31 +143,48 @@ describe('T17: warm-pool liveness probe (newContext before handout)', () => {
         await forceKillChromium(result2.browser).catch(() => {});
       });
 
-      it('TTL expiry: browser past 30s TTL is evicted, not handed out', async () => {
-        await closeWarmPool();
-        await _clearPool();
-
-        // Launch and return a browser to pool
-        const browser = await primePoolWithBrowser(engine);
-        if (!browser) {
-          console.log(`[SKIP] ${engine}: engine not available on this system`);
+      it('TTL expiry: PAGEHAUL_WARM_POOL_TTL_MS=1 evicts stale entry, pool empty', async () => {
+        // TTL is resolved at browser-pool.mjs:35-46 at module load, so the child
+        // process runs with PAGEHAUL_WARM_POOL_TTL_MS=1. The Chromium launch takes
+        // far longer than the 1 ms TTL; after sleeping past it, getWarmBrowser must
+        // evict the stale entry and hand out nothing. Existing seams only, no new
+        // harness: _buildBrowserEngines + returnToPool prime the pool (mirrors
+        // primePoolWithBrowser), then getWarmBrowser + _getPoolSize assert eviction.
+        const libDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'lib');
+        const child = `
+import { getWarmBrowser, returnToPool, _getPoolSize, closeWarmPool } from '${join(libDir, 'browser-pool.mjs')}';
+import { _buildBrowserEngines, _getEffectiveBaseFlags, CHROMIUM_COMMON_FLAGS } from '${join(libDir, 'browser.mjs')}';
+import { forceKillChromium } from '${join(libDir, 'browser-lifecycle.mjs')}';
+try {
+  const baseFlags = [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS];
+  const { engines } = await _buildBrowserEngines(baseFlags, null);
+  const engine = engines.find((e) => e.name === 'playwright-chromium') || engines.find((e) => e.name === 'playwright-chromium-fallback');
+  if (!engine) { console.log(JSON.stringify({ skip: 'no chromium engine' })); process.exit(0); }
+  const browser = await engine.launch();
+  returnToPool('chromium', browser);
+  await new Promise((resolve) => setTimeout(resolve, 50)); // age the entry past the 1 ms TTL
+  const result = await getWarmBrowser('chromium');
+  console.log(JSON.stringify({ result: result === null ? null : 'browser', size: _getPoolSize() }));
+  await forceKillChromium(browser).catch(() => {});
+  await closeWarmPool();
+  process.exit(0);
+} catch (err) {
+  console.error(String(err));
+  process.exit(1);
+}
+`;
+        const res = spawnSync(process.execPath, ['--input-type=module', '-e', child], {
+          env: { ...process.env, PAGEHAUL_WARM_POOL_TTL_MS: '1' },
+          encoding: 'utf8',
+        });
+        if (res.status !== 0) throw new Error(`TTL child exited ${res.status}: ${res.stderr}`);
+        const out = JSON.parse(res.stdout.trim());
+        if (out.skip) {
+          console.log(`[SKIP] ${engine}: ${out.skip}`);
           return;
         }
-
-        // Manually adjust the pool entry's createdAt to be past TTL
-        // We can't easily access internal state, so we test the logic via
-        // the public API behavior: a browser that was returned but is old
-        // should be evicted on next getWarmBrowser call.
-        // Since we can't manipulate time, we verify the TTL check exists
-        // by ensuring the code path is exercised (the 30s is tested implicitly).
-
-        // Get it immediately — should work
-        const result = await getWarmBrowser(engine);
-        assert.ok(result !== null, `${engine}: fresh entry should pass`);
-        await forceKillChromium(result.browser).catch(() => {});
-
-        // Pool should now be empty
-        assert.equal(_getPoolSize(), 0, `${engine}: pool should be empty after retrieval`);
+        assert.equal(out.result, null, `${engine}: TTL-expired entry must not be handed out`);
+        assert.equal(out.size, 0, `${engine}: pool must be empty after TTL eviction`);
       });
 
       it('pageCount limit: browser at max pages is retired, not handed out', async () => {
