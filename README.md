@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/cover/pagehaul-readme-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
+  <img src="assets/cover/pagehaul-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
 </p>
 
 <h3>pagehaul: open-source, self-hosted web scraper &amp; crawler with an MCP server</h3>
