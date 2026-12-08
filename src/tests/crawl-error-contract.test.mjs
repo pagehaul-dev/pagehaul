@@ -128,6 +128,7 @@ describe('FL-10: shared body cap — crawl family hits _readBodyWithLimit 10MB c
       let threw = false;
       try {
         // Do NOT inject _autoEscalate - exercise the REAL fetch path
+        // eslint-disable-next-line no-unused-vars
         for await (const _ of crawl(url, { tier, maxPages: 1, timeout: 15000 })) {
           // drain generator
         }
