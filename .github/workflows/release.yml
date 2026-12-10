@@ -97,6 +97,14 @@ jobs:
       - run: npm audit signatures
       - run: npm audit --audit-level=moderate
       - run: npm test
+      # Publish gate: leak-scan the content before it ships. prepublishOnly is not
+      # trusted here — src/.npmrc sets ignore-scripts=true, so lifecycle scripts are
+      # not automatically honored. settings.json's Bash(npm publish*) deny is
+      # permission-layer defense-in-depth for Claude Code only; this step is the
+      # repo-traveling control that runs in CI and cannot be bypassed by publishing
+      # from a terminal or another runner.
+      - name: Leak-scan publish payload
+        run: node ../scripts/detect-private.mjs
       # why two steps instead of one with an interpolated flag: a `${{ }}` inside a
       # `run:` line is substituted into the shell command, which
       # src/tests/security/workflow-interpolation.test.mjs exists to prevent.
