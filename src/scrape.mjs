@@ -10,8 +10,8 @@
  *   --tier=heavy      → Chromium, full features (~300-450MB RAM)
  *   --tier=auto       → Auto-detect (default) — tries each, escalates on failure
  *
- * ANTI-DETECTION:
- *   --rotate-ua       Rotate per-request UA (40 real browser UAs; default: honest pagehaul UA)
+ * Request identity:
+ *   --rotate-ua       Rotate per-request UA (32 real browser UAs; default: honest pagehaul UA)
  *   --no-rotate-ua    Accepted alias — rotation is already off by default
  *   --header="K: V"   Custom HTTP header (repeatable, all tiers)
  *   --proxy-list=<f>  Rotate proxies from file (one per line, round-robin)

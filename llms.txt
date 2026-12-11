@@ -1,5 +1,5 @@
 # pagehaul
 
-> Self-hosted web scraper & crawler CLI with a built-in MCP server for AI agents. 4-tier auto-escalation (ultralight→light→balanced→heavy), LLM-friendly Markdown/HTML/JSON output, SSRF-safe by default. Runs on a $5 VPS, laptop, or Android/Termux. MIT.
+> Self-hosted web scraper & crawler CLI with a built-in MCP server for AI agents. 4-tier auto-escalation (ultralight→light→balanced→heavy), LLM-friendly Markdown/HTML/JSON output, SSRF-safe by default. Runs on a $5 VPS, laptop, or Android/Termux. MIT. Supports --scrape, --crawl, --extract, --map, --watch, --bulk-scrape.
 
 [README](README.md) · [Docs](docs/README.md) · [Full llms.txt](docs/llms.txt)
