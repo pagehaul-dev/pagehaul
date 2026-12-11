@@ -122,7 +122,7 @@ The cache is in-memory (per-process Map, 5-minute TTL) — there is no disk cach
 
 ## Custom User Agents
 
-HTTP tiers send an honest `pagehaul/<version> (+https://github.com/pagehaul-dev/pagehaul)` User-Agent by default. To rotate real browser UAs instead (40 embedded Chrome/Firefox/Edge/Safari strings):
+HTTP tiers send an honest `pagehaul/<version> (+https://github.com/pagehaul-dev/pagehaul)` User-Agent by default. To rotate real browser UAs instead (32 embedded Chrome/Firefox/Edge/Safari strings):
 ```bash
 pagehaul scrape https://example.com --rotate-ua
 ```

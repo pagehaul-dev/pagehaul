@@ -210,7 +210,7 @@ function printSubcommandHelp(subcommand) {
   ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}`;
   const stealthSection = `${color.bold('Advanced:')}
   ${color.cyan('--capture-xhr')}      Capture XHR/fetch responses (SPA scraping)
-  ${color.cyan('--rotate-ua')}       Rotate per-request UA (40 real browser UAs; default: honest pagehaul UA)
+  ${color.cyan('--rotate-ua')}       Rotate per-request UA (32 real browser UAs; default: honest pagehaul UA)
   ${color.cyan('--no-rotate-ua')}     Accepted alias — rotation is already off by default
   ${color.cyan('--header="K: V"')}     Custom HTTP header (repeatable)`;
   const lines = {
@@ -224,7 +224,7 @@ ${color.bold('Output:')}
   ${color.cyan('--screenshot[=dir]')}  Save full-page PNG (Chromium tiers)
   ${color.cyan('--metadata')}          Include YAML front matter in markdown output
 ${stealthSection}
-${color.bold('Impersonation:')}
+${color.bold('TLS fingerprint (impit):')}
   ${color.cyan('--impersonate=<browser>')}  chrome|firefox|safari|ios|auto ${color.dim('(default: none, HTTP tiers only)')}
 ${color.bold('Advanced:')}
   ${color.cyan('--batch=<file>')}      Process URL list (one per line)
@@ -232,7 +232,7 @@ ${color.bold('Advanced:')}
   ${color.cyan('--proxy-strategy=s')}  round-robin|random|weighted|adaptive ${color.dim('(default: round-robin)')}
   ${color.cyan('--session=<name>')}    Persistent browser session
   ${color.cyan('--session-clear=<n>')} Clear a named session's data
-  ${color.cyan('--no-rate-limit')}     Disable rate limiting ${color.dim('(dev/testing)')}
+  ${color.cyan('--no-rate-limit')}     Disable rate limiting ${color.dim('(dev/testing; blocked when NODE_ENV=production or custom)')}
   ${color.cyan('--wait-until=<evt>')}  Load event: load|domcontentloaded|networkidle
   ${color.cyan('--solve-cf')}          ${color.dim('Reserved — accepted but not wired; no CAPTCHA solving ships.')}`,
     // why not the shared fetchSection: crawl has no browser/session seam — one scrapeUrl

@@ -115,7 +115,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **Quality scoring** | Content quality score 0–100, SPA detection, login wall detection, CAPTCHA/Turnstile detection. |
 | **Challenge detection** | Cookie-gate, client-challenge, and WAF challenge detection with bounded browser-tier retry. Refuses challenge pages instead of returning them as content. |
 | **XHR capture** | `--capture-xhr` — captures XHR/fetch responses during browser scraping. 50-response cap, 1MB body limit. |
-| **TLS fingerprint rotation** | 21 JA3/TLS profiles across 5 families (Chrome, Firefox, Safari, iOS, Edge), selected per-request by the strategy advisor — learned from each domain's outcomes. |
+| **TLS fingerprint rotation** | 22 JA3/TLS profiles across 5 families (Chrome, Firefox, Safari, iOS, Edge), selected per-request by the strategy advisor — learned from each domain's outcomes. |
 | **UA rotation** | User-Agent rotation with fingerprint-matched browser version. Fingerprint-coherence hardening — UA, TLS client hints and JA3 profile are mutually consistent so sites see a coherent browser profile. |
 | **Warm-pool health** | Browser warm-pool liveness probe — dead/zombie browsers detected and relaunched before handout. |
 | **CDP connection** | Connect to existing Chrome/Chromium via `--cdp-endpoint` for remote debugging. |
@@ -343,7 +343,7 @@ Measured on WSL2 (3-core/6-thread, 3 GB available), median of 5 runs with mock s
 | **Idle RAM (post-scrape)** | 58.5MB (single HTTP-tier scrape, Node-only)                           |
 | **Idle RAM (server warm)** | 65.7MB (flat T+5/30/60s, Node-only)                                    |
 | **Minimum RAM**          | Under ~95MB for HTTP tiers; 2.7GB (including OS) for browser tiers      |
-| **Tests**                | ~2,478                                                                  |
+| **Tests**                | ~2,520 executed / 285 test files                                        |
 | **Token savings**        | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) |
 | **License**              | MIT                                                                     |
 
@@ -640,5 +640,5 @@ Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions
   <a href="https://github.com/sponsors/pagehaul-dev">Sponsor</a> ·
   <a href="https://github.com/pagehaul-dev/pagehaul/graphs/contributors">Contributors</a> ·
   <a href="#web-scraper-for-ai-agents">MCP server</a> ·
-  <a href="#readme">Back to Top</a>
+  <a id="readme"></a><a href="#readme">Back to Top</a>
 </p>
