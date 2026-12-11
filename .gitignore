@@ -76,6 +76,8 @@ benchmark/results-browser-node*/
 benchmark/test-distributed-output/
 benchmark/golden/
 benchmark/.fresh-audit/
+benchmark/.baselines.json
+benchmark/.baselines.history.json
 storage/
 *.bak
 .checkpoint-*.json
