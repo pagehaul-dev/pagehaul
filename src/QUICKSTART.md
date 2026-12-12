@@ -5,19 +5,7 @@
 
 ## Step 1: Install the runtime
 
-pagehaul needs Node.js ≥ 24.0.0 (the program that runs pagehaul). Check yours:
-
-```bash
-node --version
-```
-
-If it's below 24, install Node ≥ 24.0.0 first:
-
-```bash
-# Linux/macOS — use your package manager
-# Termux:
-pkg install nodejs -y
-```
+pagehaul needs Node.js (the program that runs pagehaul).
 
 ## Step 2: Install pagehaul
 
