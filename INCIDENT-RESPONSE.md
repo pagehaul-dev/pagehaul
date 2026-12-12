@@ -49,7 +49,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 - Add regression test / lockfile pin to prevent reintroduction.
 
 **Notify**
-- Publish `SECURITY.md` advisory within 24h (P0) / 48h (P1).
+- Publish `SECURITY.md` advisory as soon as possible after triage (best effort — single maintainer).
 - File a private GitHub Security Advisory (https://github.com/pagehaul-dev/pagehaul/security/advisories/new).
 - GitHub Security Advisories is the inbound channel; outbound notices go via GitHub advisories + release notes.
 - Coordinated 90-day disclosure policy applies to externally reported issues.
@@ -85,7 +85,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 - Add regression test: plant the bug shape, confirm the test goes RED before fix and GREEN after (mutation-proven pin, per the redaction-scan lesson).
 
 **Notify**
-- Private GitHub Security Advisory; `SECURITY.md` advisory; email reporter acknowledgment within 48h.
+- Private GitHub Security Advisory; `SECURITY.md` advisory; reporter acknowledgment as soon as possible (best effort).
 - 90-day coordinated disclosure from report date.
 
 **Post-mortem**
@@ -152,7 +152,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 
 **Notify**
 - `SECURITY.md` advisory; release notes naming the dep and fixed version.
-- If the CVE was externally reported: 90-day coordinated disclosure, acknowledgment within 48h.
+- If the CVE was externally reported: 90-day coordinated disclosure, acknowledgment as soon as possible (best effort).
 
 **Post-mortem**
 - Why the dep wasn't already at the fixed version; add `npm outdated` review to the release checklist.
@@ -254,8 +254,8 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 
 ## Response timeline (best effort, single maintainer)
 
-- Acknowledge incoming report: within 48h.
-- Publish `SECURITY.md` advisory: within 24h (P0) / 48h (P1).
+- Acknowledge incoming report: as soon as possible (best effort, single maintainer).
+- Publish `SECURITY.md` advisory: as soon as possible after triage (best effort).
 - Patch release: P0 immediately after containment; P1 within 1 week; P2 within 2 weeks; P3 next release.
 - Post-mortem: within 1 week (P0) / 2 weeks (P1).
 - Coordinated disclosure: 90 days from report date for externally reported issues.

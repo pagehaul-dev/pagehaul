@@ -18,5 +18,5 @@ If you discover a security vulnerability, please report it privately via
 
 ## Response Timeline
 
-- **Acknowledgment**: within 48 hours
+- **Acknowledgment**: Best effort — single-maintainer project
 - **Disclosure policy**: coordinated 90-day disclosure
