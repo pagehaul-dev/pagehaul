@@ -8,7 +8,7 @@
 
 Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul is a lightweight web scraping and crawling CLI for Node.js that auto-escalates from plain HTTP to headless browser only when a page's content fails a quality gate — you never configure, tune, or babysit. Pull one page, or crawl a whole site with depth and page limits. Output is clean Markdown, HTML, or JSON, ready for LLM pipelines.
 
-**Security engineering, not security theater.** Every MCP tool result is nonce-framed as untrusted external data (prompt-injection defense), every URL in logs is redacted before it is written, and the SSRF interceptor is the default — not a flag you have to remember. See [SECURITY.md](SECURITY.md) for the full threat model.
+**SSRF-safe by default — every URL is validated before any network call (private IPs, cloud metadata, redirect chains blocked, not flagged), every URL in logs is redacted before it's written, and every MCP tool result is nonce-framed as untrusted external data.** See [SECURITY.md](SECURITY.md) for the full threat model.
 
 **[Install](#install)** · **[Features](#features)** · **[See how it compares (vs Firecrawl, Crawl4AI, Scrapy) →](#how-pagehaul-compares)**
 
@@ -115,7 +115,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **Quality scoring** | Content quality score 0–100, SPA detection, login wall detection, CAPTCHA/Turnstile detection. |
 | **Challenge detection** | Cookie-gate, client-challenge, and WAF challenge detection with bounded browser-tier retry. Refuses challenge pages instead of returning them as content. |
 | **XHR capture** | `--capture-xhr` — captures XHR/fetch responses during browser scraping. 50-response cap, 1MB body limit. |
-| **TLS fingerprint rotation** | 22 JA3/TLS profiles across 5 families (Chrome, Firefox, Safari, iOS, Edge), selected per-request by the strategy advisor — learned from each domain's outcomes. |
+| **TLS fingerprint rotation** | 21 JA3/TLS profiles across 5 families (Chrome, Firefox, Safari, iOS, Edge), selected per-request by the strategy advisor — learned from each domain's outcomes. |
 | **UA rotation** | User-Agent rotation with fingerprint-matched browser version. Fingerprint-coherence hardening — UA, TLS client hints and JA3 profile are mutually consistent so sites see a coherent browser profile. |
 | **Warm-pool health** | Browser warm-pool liveness probe — dead/zombie browsers detected and relaunched before handout. |
 | **CDP connection** | Connect to existing Chrome/Chromium via `--cdp-endpoint` for remote debugging. |

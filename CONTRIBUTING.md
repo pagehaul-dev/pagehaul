@@ -68,7 +68,7 @@ Hooks are inert until you pin them: `git config core.hooksPath .githooks` (`npm 
 pagehaul has 3 entry points sharing one pipeline:
 
 ```
-CLI:      scrape.sh → scrape.mjs → [Admin dispatch: doctor/config/completion/init/session-sweep/session-list/browser-install]
+CLI:      scrape.mjs → [Admin dispatch: doctor/config/completion/init/session-sweep/session-list/browser-install]
                               ↓ (scrape pipeline)
                           tier-decision.mjs → [Tier 0..3] → format.mjs → stdout
 HTTP:     serve.mjs → serve-handlers.mjs → [handleScrape|handleCrawl|handleExtract|handleMap] → shared pipeline
@@ -284,22 +284,22 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 
 | Module                     | Purpose                                                             |
 | -------------------------- | ------------------------------------------------------------------- |
-| `src/scrape.mjs`           | Entry point: subcommand dispatch (~447 lines)                       |
-| `src/serve.mjs`            | HTTP server: /scrape, /crawl, /extract, /map, /health (~212 lines)  |
-| `src/lib/cli-handlers.mjs` | CLI command implementations (~653 lines)                             |
-| `src/lib/admin-commands.mjs`| Admin subcommands: doctor, config, completion, init (~231 lines)   |
+| `src/scrape.mjs`           | Entry point: subcommand dispatch (~578 lines)                       |
+| `src/serve.mjs`            | HTTP server: /scrape, /crawl, /extract, /map, /health (~342 lines)  |
+| `src/lib/cli-handlers.mjs` | CLI command implementations (~25 lines)                             |
+| `src/lib/admin-commands.mjs`| Admin subcommands: doctor, config, completion, init (~412 lines)   |
 | `src/lib/cli-utils.mjs`    | CLI utility functions (~73 lines)                                   |
 | `src/lib/args.mjs`         | CLI argument parsing, help text (~436 lines)                        |
-| `src/lib/tier-decision.mjs`       | Shared tier engine: autoEscalate, TIER_ORDER (~869 lines)           |
-| `src/lib/fetch.mjs`        | HTTP tiers + browser re-exports (~770 lines)                        |
-| `src/lib/browser.mjs`      | Browser tiers via patchright-core (~1,195 lines)                    |
+| `src/lib/tier-decision.mjs`       | Shared tier engine: autoEscalate, TIER_ORDER (~25 lines)           |
+| `src/lib/fetch.mjs`        | HTTP tiers + browser re-exports (~302 lines)                        |
+| `src/lib/browser.mjs`      | Browser tiers via patchright-core (~183 lines)                    |
 | `src/lib/browser-pool.mjs` | Browser instance pooling for batch mode (~204 lines)                |
-| `src/lib/scrape.mjs`       | Shared scrape orchestration: scrapeUrl (~94 lines)                  |
-| `src/lib/ssrf.mjs`         | SSRF protection: validateUrl, redactUrl, DNS cache (~497 lines)     |
-| `src/lib/format.mjs`       | Output: Readability + turndown + cheerio cleanHtml (~838 lines)     |
-| `src/lib/crawl.mjs`        | BFS crawl engine: async generator, checkpoint (~786 lines)          |
-| `src/lib/extract.mjs`      | Structured CSS extraction (~561 lines)                              |
-| `src/lib/mcp.mjs`          | MCP server: JSON-RPC 2.0 over stdio, 6 tools (~825 lines)          |
+| `src/lib/scrape.mjs`       | Shared scrape orchestration: scrapeUrl (~157 lines)                 |
+| `src/lib/ssrf.mjs`         | SSRF protection: validateUrl, redactUrl, DNS cache (~781 lines)     |
+| `src/lib/format.mjs`       | Output: Readability + turndown + cheerio cleanHtml (~30 lines)      |
+| `src/lib/crawl.mjs`        | BFS crawl engine: async generator, checkpoint (~639 lines)          |
+| `src/lib/extract.mjs`      | Structured CSS extraction (~358 lines)                              |
+| `src/lib/mcp.mjs`          | MCP server: JSON-RPC 2.0 over stdio, 6 tools (~57 lines)          |
 | `src/lib/errors.mjs`       | `PagehaulError` class with 62 structured error codes    |
 | `src/lib/quality.mjs`      | Content quality scoring and login wall detection (~214 lines)       |
 | `src/lib/cache.mjs`        | Disk cache with LRU eviction (~146 lines)                           |
@@ -464,7 +464,7 @@ gh secret list --env release
 
 All guards live in `.githooks/` (commit-blocking, push-blocking, and
 main-deletion-blocking via `reference-transaction`). They are inert until
-`core.hooksPath` is pinned — `npm install` does this via the `prepare` script.
+`core.hooksPath` is pinned — `npm install` does NOT do this because `src/.npmrc` sets `ignore-scripts=true`, so the `prepare` script never runs. Pin manually: `git config core.hooksPath .githooks`.
 After cloning, run `npm install` (in `src/`) before any git operations that
 matter. Maintainer-only escape hatch for a deliberate protected-branch delete:
 `git -c core.hooksPath=/dev/null branch -D <branch>`.
