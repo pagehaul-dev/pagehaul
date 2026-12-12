@@ -17,7 +17,7 @@ Print this page. Keep it next to your keyboard.
 - [ ] Notify affected users (if known)
 - [ ] File GitHub Security Advisory (private)
 
-### Follow-up (48-72h)
+### Follow-up
 - [ ] Patch release via npm + GHCR
 - [ ] Add regression test
 - [ ] Run full test suite
@@ -33,7 +33,7 @@ Print this page. Keep it next to your keyboard.
 - [ ] Draft SECURITY.md advisory
 - [ ] `npm audit signatures` + `npm audit --audit-level=critical`
 
-### Communication (within 48h)
+### Communication (as soon as possible)
 - [ ] Publish SECURITY.md advisory
 - [ ] Open GitHub issue labeled `security`
 

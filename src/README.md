@@ -183,7 +183,7 @@ Built as a self-hosted web scraper for AI agents, privacy-sensitive scraping, an
 
 ---
 
-## How pagehaul compares (Firecrawl, Crawl4AI alternatives — self-hosted, MIT, SSRF-safe)
+## How pagehaul compares
 
 Most scraping setups pick a mode and stay in it. A plain HTTP client is fast and cheap but returns an
 empty shell on any JavaScript-heavy page; a headless browser renders everything but costs ~590MB peak tree RSS and

@@ -17,7 +17,7 @@
 
 Report privately via [GitHub Security Advisories](https://github.com/pagehaul-dev/pagehaul/security/advisories/new). Do NOT post exploitable PoCs publicly or open a GitHub issue for security reports — private disclosure only.
 
-- **Response time**: We aim to acknowledge reports within 48 hours (best effort — single-maintainer project)
+- **Response time**: We aim to acknowledge reports as soon as possible (best effort — single-maintainer project)
 - **Disclosure policy**: We follow a coordinated 90-day disclosure policy
 - **Incident response**: See `docs/INCIDENT-CHECKLIST.md` for an incident response checklist
 - **CVE process**: GitHub is the CVE Numbering Authority (CNA) for pagehaul. File reports as private GitHub Security Advisories at github.com/pagehaul-dev/pagehaul/security/advisories/new — GHSA advisories are the CVE mechanism for this project. Do not post exploitable PoCs publicly.
@@ -26,7 +26,7 @@ Report privately via [GitHub Security Advisories](https://github.com/pagehaul-de
 
 ## 📋 Reporting Abuse or Takedown
 
-If you believe pagehaul is being used to violate your rights (copyright, CFAA, GDPR, or website terms), report privately via [GitHub Security Advisories](https://github.com/pagehaul-dev/pagehaul/security/advisories/new). We take reports seriously and will respond within 48 hours (best effort — single-maintainer project).
+If you believe pagehaul is being used to violate your rights (copyright, CFAA, GDPR, or website terms), report privately via [GitHub Security Advisories](https://github.com/pagehaul-dev/pagehaul/security/advisories/new). We take reports seriously and will respond as soon as we can (best effort — single-maintainer project).
 
 - **DMCA takedown notices**: Include the URL(s) in question, proof of ownership, and a statement of good-faith belief. Valid notices are handled per the DMCA.
 - **Acceptable use**: pagehaul ships with robots.txt compliance, SSRF protection, and rate limiting enabled by default. Operators are responsible for lawful use. The maintainers do not support bypassing these defaults; scraping without authorization is out of scope.
