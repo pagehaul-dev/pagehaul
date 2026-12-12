@@ -6,6 +6,12 @@
 
 pagehaul needs Node.js (the program that runs pagehaul).
 
+```bash
+# Linux/macOS — use your package manager
+# Termux:
+pkg install nodejs -y
+```
+
 ## Step 2: Install pagehaul
 
 ```bash
