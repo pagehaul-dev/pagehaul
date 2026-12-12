@@ -4,7 +4,13 @@
 
 ## Step 1: Install the runtime
 
-pagehaul needs Node.js (the program that runs pagehaul).
+pagehaul needs Node.js ≥ 24.0.0 (the program that runs pagehaul). Check yours:
+
+```bash
+node --version
+```
+
+If it's below 24, install Node ≥ 24.0.0 first:
 
 ```bash
 # Linux/macOS — use your package manager
@@ -134,6 +140,20 @@ You'll see:
 ```
 
 Your AI agent can now call this same URL to scrape any website — no command-line knowledge needed. Just `GET http://localhost:7717/scrape?url=<whatever>`.
+
+## Step 10: Connect pagehaul to your AI agent via MCP
+
+pagehaul includes a built-in MCP server that runs over stdio — no HTTP port needed. Add it to your Claude Code or Cursor config:
+
+```json
+{
+  "mcpServers": {
+    "pagehaul": { "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+  }
+}
+```
+
+Your agent can now scrape any website through the `pagehaul_mcp` tool — no command-line knowledge needed.
 
 ---
 

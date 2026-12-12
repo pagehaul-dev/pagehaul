@@ -48,6 +48,9 @@ async function writeCache(key, result) {
   }
 }
 
+// Intentional SSRF bypass: a localhost-only, hardcoded Ollama endpoint that is
+// never derived from user input. Out of scope for validateUrl — must stay
+// localhost-hardcoded; do not parameterize from config or CLI.
 const OLLAMA_HOST = 'http://localhost:11434';
 const OLLAMA_MODEL = process.env.PAGEHAUL_OLLAMA_MODEL || 'llama3.1:8b';
 const REQUEST_TIMEOUT_MS = 30000;
