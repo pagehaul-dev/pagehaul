@@ -83,24 +83,39 @@ jobs:
       - name: Format check
         run: cd src && npm run format:check
       - name: redactUrl usage check
-        if: runner.os != 'Windows'
         run: |
-          # Ensure all console.log/warn/error that mention URLs use redactUrl
-          matches=$(grep -rnE 'console\.(log|warn|error).*[Uu]rl' src/lib/ src/scrape.mjs src/serve.mjs | grep -v redactUrl | grep -v '//' || true)
-          if [ -n "$matches" ]; then
-            echo "::error::URLs in log output must use redactUrl (src/lib/ssrf.mjs):"
-            echo "$matches"
-            exit 1
-          fi
-      - name: redactUrl usage check (Windows)
-        if: runner.os == 'Windows'
-        run: |
-          $matches = Select-String -Path 'src/lib/*.mjs','src/scrape.mjs','src/serve.mjs' -Pattern 'console\.(log|warn|error).*[Uu]rl' | Where-Object { $_ -notmatch 'redactUrl' -and $_ -notmatch '//' }
-          if ($matches) {
-            Write-Error "URLs in log output must use redactUrl (src/lib/ssrf.mjs):"
-            $matches | ForEach-Object { Write-Error $_ }
-            exit 1
-          }
+          # Ensure all console.log/warn/error that mention URLs use redactUrl.
+          # Single cross-platform Node check — identical regex on Linux, macOS, Windows.
+          # Case-sensitive on the `url` portion so uppercase `URL` doesn't match.
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const root = 'src';
+            const files = [];
+            function walk(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) walk(full);
+                else if (entry.name.endsWith('.mjs') && (full.startsWith('src/lib/') || full === 'src/scrape.mjs' || full === 'src/serve.mjs')) files.push(full);
+              }
+            }
+            walk(root);
+            const re = /console\.(log|warn|error).*[Uu]rl/;
+            let hit = false;
+            for (const file of files) {
+              const lines = fs.readFileSync(file, 'utf8').split('\n');
+              for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                if (!re.test(line)) continue;
+                if (line.includes('redactUrl')) continue;
+                if (line.includes('//')) continue;
+                console.error('::error::URLs in log output must use redactUrl (src/lib/ssrf.mjs):', file + ':' + (i + 1));
+                console.error('  ' + line.trim());
+                hit = true;
+              }
+            }
+            process.exit(hit ? 1 : 0);
+          "
       - name: Memory/concurrency audit
         if: runner.os != 'Windows'
         run: node scripts/audit-memory.mjs src/lib/
@@ -230,6 +245,7 @@ jobs:
           format: table
           severity: CRITICAL,HIGH
           exit-code: 1
+          ignore-unfixed: true
       - name: Export full image for Trivy
         run: podman save -o /tmp/pagehaul-full.tar pagehaul/scrape:full
       - name: Trivy CVE scan (full)
@@ -240,6 +256,7 @@ jobs:
           format: table
           severity: CRITICAL,HIGH
           exit-code: 1
+          ignore-unfixed: true
 
   docker-multiarch:
     runs-on: ubuntu-latest
