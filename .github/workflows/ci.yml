@@ -192,7 +192,7 @@ jobs:
       - name: Build lite image
         run: podman build -f Dockerfile.lite -t pagehaul/scrape:lite .
       - name: Test lite image (HTTP tier)
-        run: podman run --rm pagehaul/scrape:lite /nodejs/bin/node src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
+        run: podman run --rm pagehaul/scrape:lite src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
       - name: Test lite image health endpoint
         run: |
           podman rm -f pagehaul-health 2>/dev/null || true
@@ -203,7 +203,7 @@ jobs:
           # (Dockerfile.lite:47-48). An explicit --host is what makes a non-loopback bind legal under
           # the project's bind rule. /health needs no PAGEHAUL_API_KEY (serve.mjs:148, 248-251).
           podman run -d --name pagehaul-health -p 7717:7717 pagehaul/scrape:lite \
-            node src/serve.mjs --host 0.0.0.0
+            src/serve.mjs --host 0.0.0.0
           ok=0
           for i in $(seq 1 20); do
             if curl -fsS http://127.0.0.1:7717/health; then ok=1; break; fi
@@ -260,6 +260,6 @@ jobs:
           tags: pagehaul/scrape:full
           provenance: false
       - name: Test multi-arch lite
-        run: docker run --rm --platform linux/amd64 pagehaul/scrape:lite /nodejs/bin/node src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
+        run: docker run --rm --platform linux/amd64 pagehaul/scrape:lite src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
       - name: Test multi-arch full
         run: docker run --rm --platform linux/amd64 pagehaul/scrape:full src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown

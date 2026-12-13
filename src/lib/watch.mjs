@@ -135,7 +135,7 @@ export async function watchUrl(url, opts = {}) {
   const { content } = await scrapeUrl(url, tier, format, {
     selector,
     proxy,
-    _jar: new Map(),
+    _jar: new Map(), // bounded: per-check cookie jar, GC'd after operation
     skipThrottle: true,
     timeout: normalizeTimeout(timeout),
     tenantId,

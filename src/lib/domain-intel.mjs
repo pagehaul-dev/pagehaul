@@ -45,7 +45,7 @@ const _store = new Map(); // Map<tenantId, Map<domain, DomainState>>
 function _getTenantStore(tenantId) {
   let tenantStore = _store.get(tenantId);
   if (!tenantStore) {
-    tenantStore = new Map();
+    tenantStore = new Map(); // capped by MAX_DOMAINS via _evictIfNeeded
     _store.set(tenantId, tenantStore);
   }
   return tenantStore;

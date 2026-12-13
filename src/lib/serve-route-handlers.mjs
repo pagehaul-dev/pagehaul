@@ -325,7 +325,7 @@ export async function handleExtract(req, res) {
     const result = await Promise.race([
       fetchAndExtract(url, extractSpec, {
         timeout: Math.min(Number(query.timeout) || 15000, 60000),
-        _jar: new Map(),
+        _jar: new Map(), // bounded: per-request cookie jar, GC'd after operation
         tenantId,
         traceId,
         spanId,
@@ -516,7 +516,7 @@ export async function handleCrawl(req, res) {
       throttle,
       maxConcurrent,
       checkRobots,
-      _jar: new Map(),
+      _jar: new Map(), // bounded: per-crawl cookie jar, GC'd after operation
       tenantId,
       traceId,
       spanId,
