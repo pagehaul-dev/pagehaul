@@ -201,13 +201,15 @@ jobs:
           # container's eth0 - so the runner's curl is refused no matter how healthy the container is.
           # The image's own HEALTHCHECK passes precisely because it curls from inside
           # (Dockerfile.lite:47-48). An explicit --host is what makes a non-loopback bind legal under
-          # the project's bind rule. Non-loopback binds require PAGEHAUL_API_KEY (SEC-042), so /health
-          # is authenticated too — set a test key and send it in the curl (serve-helpers.mjs:17-31).
-          podman run -d --name pagehaul-health -p 7717:7717 -e PAGEHAUL_API_KEY=test-key pagehaul/scrape:lite \
-            src/serve.mjs --host 0.0.0.0
+          # the project's bind rule. /health is public (no PAGEHAUL_API_KEY) — the shallow probe
+          # skips checkAuth (serve-route-handlers.mjs:54-67); only ?deep=true requires auth.
+          # --host=0.0.0.0 (equal form) because serve.mjs's CLI parser now accepts both
+          # --host=0.0.0.0 and --host 0.0.0.0 (src/serve.mjs parseCliArg).
+          podman run -d --name pagehaul-health -p 7717:7717 pagehaul/scrape:lite \
+            src/serve.mjs --host=0.0.0.0
           ok=0
           for i in $(seq 1 20); do
-            if curl -fsS -H "Authorization: Bearer test-key" http://127.0.0.1:7717/health; then ok=1; break; fi
+            if curl -fsS http://127.0.0.1:7717/health; then ok=1; break; fi
             sleep 1
           done
           podman logs pagehaul-health || true

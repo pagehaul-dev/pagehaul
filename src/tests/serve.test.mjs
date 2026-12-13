@@ -82,6 +82,7 @@ let parseScrapeQuery,
   scrapeUrl,
   startServer,
   handleRequest,
+  parseCliArg,
   _setAuthRequired;
 if (hasMockModule) {
   // Read the REAL redaction helpers BEFORE the mock replaces ssrf.mjs. Mocking a
@@ -190,7 +191,7 @@ if (hasMockModule) {
   ({ parseScrapeQuery, MAX_CONCURRENT } = await import('../lib/serve-handlers.mjs'));
   ({ VERSION } = await import('../lib/version.mjs'));
   ({ scrapeUrl } = await import('../lib/scrape.mjs'));
-  ({ startServer, handleRequest, _setAuthRequired } = await import('../serve.mjs'));
+  ({ startServer, handleRequest, parseCliArg, _setAuthRequired } = await import('../serve.mjs'));
 }
 
 const _resetScrapeMocks = () => {
@@ -249,6 +250,39 @@ describe('parseQuery', () => {
     if (!hasMockModule) return;
     const q = parseQuery('/scrape?url=https%3A%2F%2Fx.com');
     assert.equal(q.url, 'https://x.com');
+  });
+});
+
+// ─── parseCliArg ───────────────────────────────────────────────────────────────
+
+describe('parseCliArg', () => {
+  it('parses --key=value form', () => {
+    if (!hasMockModule) return;
+    assert.equal(parseCliArg(['--host=0.0.0.0', '--port=7717'], 'host'), '0.0.0.0');
+    assert.equal(parseCliArg(['--host=0.0.0.0', '--port=7717'], 'port'), '7717');
+  });
+
+  it('parses --key value form', () => {
+    if (!hasMockModule) return;
+    assert.equal(parseCliArg(['--host', '0.0.0.0', '--port', '7717'], 'host'), '0.0.0.0');
+    assert.equal(parseCliArg(['--host', '0.0.0.0', '--port', '7717'], 'port'), '7717');
+  });
+
+  it('returns undefined when key is absent', () => {
+    if (!hasMockModule) return;
+    assert.equal(parseCliArg(['--port=7717'], 'host'), undefined);
+    assert.equal(parseCliArg(['--host=0.0.0.0'], 'port'), undefined);
+    assert.equal(parseCliArg([], 'host'), undefined);
+  });
+
+  it('prefers --key=value over --key value when both appear', () => {
+    if (!hasMockModule) return;
+    assert.equal(parseCliArg(['--host=0.0.0.0', '--host', '127.0.0.1'], 'host'), '0.0.0.0');
+  });
+
+  it('does not treat a later flag as a value', () => {
+    if (!hasMockModule) return;
+    assert.equal(parseCliArg(['--host', '--port'], 'host'), '--port');
   });
 });
 
