@@ -42,13 +42,6 @@ jobs:
             node-version: 25
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.2.2
-      - name: Dependency review
-        if: github.event_name == 'pull_request'
-        uses: actions/dependency-review-action@ce3cf9537a52e8119d91fd484ab5b8a807627bf8 # v4.6.0
-        permissions:
-          pull-requests: write
-        with:
-          fail-on-severity: moderate
       - name: Shell script lint
         # why `== 'Linux'` and not `!= 'Windows'`: the macOS runner image ships no
         # shellcheck, so this step exited 127 on every macOS leg. Narrowing to Linux
@@ -116,6 +109,20 @@ jobs:
         run: node scripts/audit-memory.mjs src/lib/
       - name: Test (CI subset — excludes E2E)
         run: cd src && npm run test:ci -- --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=80
+
+  dependency-review:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.2.2
+      - name: Dependency review
+        uses: actions/dependency-review-action@ce3cf9537a52e8119d91fd484ab5b8a807627bf8 # v4.6.0
+        with:
+          fail-on-severity: moderate
 
   secret-scan:
     runs-on: ubuntu-latest
