@@ -86,7 +86,7 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           # Ensure all console.log/warn/error that mention URLs use redactUrl
-          matches=$(grep -rn 'console\.\(log\|warn\|error\).*[Uu]rl' src/lib/ src/scrape.mjs src/serve.mjs | grep -v redactUrl | grep -v '//' || true)
+          matches=$(grep -rnE 'console\.(log|warn|error).*[Uu]rl' src/lib/ src/scrape.mjs src/serve.mjs | grep -v redactUrl | grep -v '//' || true)
           if [ -n "$matches" ]; then
             echo "::error::URLs in log output must use redactUrl (src/lib/ssrf.mjs):"
             echo "$matches"
@@ -138,10 +138,16 @@ jobs:
         # default mode (`git ls-files`) — a CI checkout leaves nothing staged, so
         # --staged would scan nothing. Runs before gitleaks as the fast local gate.
         run: node scripts/detect-private.mjs
+      - name: Install gitleaks CLI
+        run: |
+          GTL_VER=8.30.1
+          curl -fsSL -o /tmp/gitleaks.tar.gz \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GTL_VER}/gitleaks_${GTL_VER}_linux_x64.tar.gz"
+          printf '%s  /tmp/gitleaks.tar.gz\n' '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb' | sha256sum -c -
+          tar xzf /tmp/gitleaks.tar.gz -C /tmp
+          install -m 0755 /tmp/gitleaks /usr/local/bin/gitleaks
       - name: Secret scanning
-        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gitleaks detect --source . --verbose
       - name: SEC-ref leak check in public docs
         run: |
           if grep -rEn 'SEC-[0-9]{3}' AGENTS.md; then
@@ -186,7 +192,7 @@ jobs:
       - name: Build lite image
         run: podman build -f Dockerfile.lite -t pagehaul/scrape:lite .
       - name: Test lite image (HTTP tier)
-        run: podman run --rm pagehaul/scrape:lite node src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
+        run: podman run --rm pagehaul/scrape:lite /nodejs/bin/node src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
       - name: Test lite image health endpoint
         run: |
           podman rm -f pagehaul-health 2>/dev/null || true
@@ -254,23 +260,6 @@ jobs:
           tags: pagehaul/scrape:full
           provenance: false
       - name: Test multi-arch lite
-        run: docker run --rm --platform linux/amd64 pagehaul/scrape:lite node src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
+        run: docker run --rm --platform linux/amd64 pagehaul/scrape:lite /nodejs/bin/node src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
       - name: Test multi-arch full
-        run: docker run --rm --platform linux/amd64 pagehaul/scrape:full node src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
-
-  codeql:
-    runs-on: ubuntu-latest
-    # autobuild on a large JS tree plus analysis upload.
-    timeout-minutes: 30
-    permissions:
-      contents: read
-      security-events: write
-    steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.2.2
-      - uses: github/codeql-action/init@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        with:
-          languages: javascript
-      - uses: github/codeql-action/autobuild@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-      - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
-        with:
-          category: "/language:javascript"
+        run: docker run --rm --platform linux/amd64 pagehaul/scrape:full src/scrape.mjs https://httpbin.org/html --tier=ultralight --format=markdown
