@@ -162,4 +162,5 @@ Your agent can now scrape any website through the `pagehaul_mcp` tool — no com
 - **Check server health**: `GET http://localhost:7717/health` — shallow liveness probe; add `?deep=true` for DNS + memory checks
 - **Read server metrics**: `GET http://localhost:7717/metrics` — Prometheus-format scrape targets, tier escalations, errors, latency histograms (add `?format=json` for JSON)
 - **Connect your agent**: see [ADVANCED-USAGE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ADVANCED-USAGE.md) for Hermes, Claude Code, and OpenAI integration examples
+- **Pricing & license**: free, MIT, no paid tier — see [docs/PRICING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/PRICING.md)
 - **Something wrong?**: see [TROUBLESHOOTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/TROUBLESHOOTING.md)

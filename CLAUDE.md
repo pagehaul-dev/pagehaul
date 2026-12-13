@@ -9,7 +9,7 @@ Lightweight web scraper & crawler CLI with a built-in MCP server for AI agents a
 Three entry points sharing one pipeline: CLI (`scrape.mjs`), HTTP (`serve.mjs`), MCP (`lib/mcp.mjs`). Business logic lives in `src/lib/`. Entry points dispatch to the shared tier engine. Shared constants in `src/lib/constants.mjs`. Config: CLI flags > `scrape.config.json` > `~/.scrape/config.json` > defaults.
 
 ```
-CLI: scrape.sh → scrape.mjs → tier-decision.mjs → [Tier 0..3] → format.mjs → stdout
+CLI: scrape.mjs → tier-decision.mjs → [Tier 0..3] → format.mjs → stdout
 HTTP: serve.mjs → serve-handlers.mjs → [handleScrape|handleCrawl|handleExtract|handleMap] → shared pipeline
 MCP: lib/mcp.mjs → JSON-RPC 2.0 over stdio → tools/call → shared pipeline
 Shared constants: constants.mjs (MAX_HOPS, MAX_BODY_SIZE)
@@ -19,7 +19,7 @@ format.mjs → readability-worker.mjs (worker thread, 10s timeout)
 ## Crawl caps
 
 pagehaul bounds crawl resource use so one run cannot exhaust the 2.7GB budget:
-- `MAX_HOPS = 10` (`src/lib/constants.mjs`) — hard cap on pages crawled per run (frontier limit).
+- `MAX_HOPS = 10` (`src/lib/constants.mjs`) — max redirect hops per fetch request (SSRF per-hop validation bound), not a page crawl cap.
 - `MAX_BODY_SIZE = 50 MB` (`src/lib/constants.mjs`) — ceiling on any single fetched body; OOM prevention for browser tiers.
 - `MAX_HTML_SIZE = 500 KB` (local const in `src/lib/crawl.mjs`) — each page's HTML is sliced to this before extraction; the slice sets crawl's `truncated` signal.
 - `normalizeTimeout(v, fallback)` (`src/lib/constants.mjs`) — 100 ms floor, 120 s clamp, 15 s default; applied at scrapeUrl, per-page crawl fetches, and the HTTP query parser.

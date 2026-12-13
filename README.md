@@ -20,6 +20,8 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul 
   <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP.md"><img src="https://img.shields.io/badge/MCP-server-blue" alt="MCP server"></a>
   <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-Welcome-brightgreen" alt="PRs welcome"></a>
   <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/SECURITY.md"><img src="https://img.shields.io/badge/Security-Policy-blue" alt="Security policy"></a>
+  <a href="https://github.com/sponsors/pagehaul-dev"><img src="https://img.shields.io/github/sponsors/pagehaul-dev" alt="GitHub sponsors"></a>
+  <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/dm/pagehaul" alt="npm downloads"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
 </p>
 
@@ -84,6 +86,8 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 ```
 
 ---
+
+> One command, four tiers, zero cloud — HTTP first, headless browser only when the quality gate fails.
 
 ## Features
 
@@ -262,7 +266,9 @@ the quality gate, so its composition drifts between corpora. The pooled all-tier
 
 </details>
 
-Reproduction: see `benchmark/corpus/README.md` · raw data: `benchmark/.fresh-audit/2026-11-23/raw/`
+Reproduction: see `benchmark/corpus/README.md` · raw data: `benchmark/.fresh-audit/2026-11-23/raw/`.
+
+Deeper head-to-heads: [pagehaul vs Firecrawl](docs/comparisons/pagehaul-vs-firecrawl.md) · [pagehaul vs Crawl4AI](docs/comparisons/pagehaul-vs-crawl4ai.md).
 
 pagehaul is the opposite trade: you run it, the data stays on your machine, and there is no account.
 
@@ -342,7 +348,7 @@ Measured on WSL2 (3-core/6-thread, 3 GB available), median of 5 runs with mock s
 | **Idle RAM (cold CLI)**  | 57MB (import only, no browser)                                          |
 | **Idle RAM (post-scrape)** | 58.5MB (single HTTP-tier scrape, Node-only)                           |
 | **Idle RAM (server warm)** | 65.7MB (flat T+5/30/60s, Node-only)                                    |
-| **Minimum RAM**          | Under ~95MB for HTTP tiers; 2.7GB (including OS) for browser tiers      |
+| **Minimum RAM**          | ~57MB Node-only idle for HTTP tiers (~94MB peak tree RSS); 2.7GB (including OS) minimum for browser tiers |
 | **Tests**                | ~2,520 executed / 285 test files                                        |
 | **Token savings**        | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) |
 | **License**              | MIT                                                                     |
@@ -463,7 +469,7 @@ Full options: `pagehaul --help` | See [CONFIGURATION.md](docs/CONFIGURATION.md) 
 No. pagehaul runs entirely on your device. There are no API keys, no subscriptions, no accounts. pagehaul runs on your machine and transmits nothing itself; you are responsible for where you point it.
 
 **What's the minimum RAM?**
-2.7GB total including OS. The `ultralight` and `light` tiers use ~95MB. The `balanced` and `heavy` tiers peak at ~590MB — use sparingly on low-RAM devices.
+2.7GB total including OS. The `ultralight` and `light` tiers use ~57MB Node-only at idle (~94MB peak tree RSS). The `balanced` and `heavy` tiers peak at ~590MB — use sparingly on low-RAM devices.
 
 **Can I run this on Android?**
 pagehaul runs on Android via Termux. It detects Termux and adds `--no-sandbox` to Chromium's launch flags automatically — do not pass `--no-sandbox` to pagehaul itself (it is not a pagehaul flag and will be rejected as unknown). Not recommended for scraping untrusted sites on mobile.
@@ -509,6 +515,7 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 | [docs/recipes/crawl-sitemap.md](docs/recipes/crawl-sitemap.md)     | 🕸️ Crawl a site and walk its sitemap                              |
 | [docs/ERROR-CODES.md](docs/ERROR-CODES.md)                         | 🔢 Error code reference                                          |
 | [docs/INCIDENT-CHECKLIST.md](docs/INCIDENT-CHECKLIST.md)           | 🚨 Incident response checklist                                   |
+| [docs/PRICING.md](docs/PRICING.md)                                 | 💰 Free, MIT, no paid tier                                       |
 | [SKILL.md](SKILL.md)                                               | 🤖 MCP agent onboarding guide                                    |
 | [TESTING.md](TESTING.md)                                           | 🏗️ Test matrix and procedures                                    |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)                       | 📐 Architecture overview and module map                          |

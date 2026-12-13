@@ -20,6 +20,9 @@ import { mockLib } from './helpers/module-mock.mjs';
 
 let createXhrCapture;
 let redactUrl;
+// Mutable per-test URL that makes the mocked validateUrl throw (DNS failure).
+// Reset to null after each test so it never leaks between tests.
+let dnsFailUrl = null;
 
 if (hasMockModule) {
   // Read real redaction helpers BEFORE mock replaces ssrf.mjs
@@ -33,7 +36,11 @@ if (hasMockModule) {
   await mockLib('ssrf.mjs', {
     redactUrlsInText,
     stripUrlCredentials,
-    validateUrl: mock.fn(async (url) => !url.includes('169.254.169.254')),
+    validateUrl: mock.fn(async (url) => {
+      if (dnsFailUrl && url === dnsFailUrl)
+        throw new Error('DNS_LOOKUP_FAILED: simulated DNS failure');
+      return !url.includes('169.254.169.254');
+    }),
     validateFinalUrl: mock.fn(async (url) => !url.includes('169.254.169.254')),
     redactUrl: realRedactUrl,
     ssrfBlockedError: (u) => `URL blocked by SSRF protection — ${u}`,
@@ -543,6 +550,44 @@ describe('xhr-capture', () => {
 
       const results = capture.getResults();
       assert.equal(results.length, 0, 'SSRF-blocked URL must not be captured');
+    });
+
+    it('skips capture when validateUrl throws (DNS failure) — MED-1 pin', async () => {
+      if (!hasMockModule) return;
+      // why: validateUrl throws PagehaulError(DNS_LOOKUP_FAILED) instead of returning
+      // false. Before the MED-1 fix the throw escaped the per-URL try/catch as an
+      // unhandled rejection (process-killing on Node 25), killing the whole batch.
+      // After the fix one DNS-failed URL is skipped and the rest continues; no
+      // unhandled rejection may surface.
+      let unhandledRejection;
+      const onUnhandled = (reason) => {
+        unhandledRejection = reason;
+      };
+      process.on('unhandledRejection', onUnhandled);
+      dnsFailUrl = 'http://does-not-exist.invalid/page';
+      try {
+        const capture = createXhrCapture();
+        const mockPage = createMockPage();
+
+        capture.attach(mockPage);
+        // DNS failure — validateUrl throws, but this must NOT surface as an
+        // unhandled rejection; the remaining URL must still be captured.
+        await emitXhrResponse(mockPage, dnsFailUrl, 200, 'should be skipped');
+        await emitXhrResponse(mockPage, 'https://api.example.com/ok', 200, '{"ok":true}');
+        // Flush microtasks so any unhandled rejection from the async handler fires.
+        await new Promise((resolve) => setImmediate(resolve));
+
+        const results = capture.getResults();
+        assert.equal(results.length, 1, 'DNS-failed URL skipped, valid URL still captured');
+        assert.equal(results[0].url, 'https://api.example.com/ok');
+        assert.ok(
+          !unhandledRejection,
+          `no unhandled rejection should occur, got: ${unhandledRejection}`,
+        );
+      } finally {
+        dnsFailUrl = null;
+        process.removeListener('unhandledRejection', onUnhandled);
+      }
     });
   });
 
