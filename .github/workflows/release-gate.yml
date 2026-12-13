@@ -13,7 +13,6 @@ concurrency:
 
 permissions:
   contents: read
-  actions: read
 
 jobs:
   # ci.yml already ran against the PR before it merged (branch protection).
@@ -26,6 +25,9 @@ jobs:
   ci-green:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.merged == true }}
     runs-on: ubuntu-latest
+    # ci-green polls the GitHub API (gh api) to confirm ci.yml is green.
+    permissions:
+      actions: read
     timeout-minutes: 50
     steps:
       - name: Verify ci.yml passed for this commit
@@ -74,7 +76,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -95,7 +97,7 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
