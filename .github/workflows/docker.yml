@@ -24,11 +24,12 @@ env:
 
 permissions:
   contents: read
-  packages: write
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      packages: write
     # why no `if:` here: it was `github.event_name == 'push'`, so this job — the ONLY
     # Docker job in the repo — was skipped on every pull_request despite the `on:`
     # block declaring one with `paths:` filters. A Dockerfile break reached main
