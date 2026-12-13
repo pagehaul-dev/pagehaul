@@ -272,6 +272,75 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 - Run one tabletop drill per year: pick a scenario, walk the steps against the real tooling, note where the playbook lies.
 - After every real incident or drill, update this file the same week — a playbook that was wrong once and not fixed is worse than none.
 
+## Quick Reference — Threat Scenarios
+
+| Domain | # | Scenario | Severity | First Action |
+|--------|---|----------|----------|-------------|
+| Supply Chain | 1 | npm package compromise | P0 | `npm unpublish` + rotate NPM_TOKEN |
+| Supply Chain | 2 | Dependency CVE | P1 | `npm audit` + patch |
+| Supply Chain | 3 | Retroactive dependency compromise | P0 | `npm audit signatures` + rebuild |
+| Supply Chain | 4 | GitHub Action supply chain | P1 | Pin action SHA + audit workflow |
+| Network / SSRF | 5 | SSRF bypass | P0 | Stop server + patch ssrf.mjs |
+| Network / SSRF | 6 | Proxy fallback IP leak | P1 | Disable proxy + audit fallback path |
+| Network / SSRF | 7 | DNS hijack of installer | P1 | Verify installer hashes + rotate |
+| Data / Secrets | 8 | Secret in published package | P0 | `npm unpublish` + rotate secret |
+| Data / Secrets | 9 | Cookie jar cross-user leakage | P1 | `PAGEHAUL_COOKIE_JAR_ENABLE=0` + patch |
+| Data / Secrets | 10 | Session tampering | P3 | Verify session isolation |
+| Runtime / Infrastructure | 11 | Docker base image compromise | P1 | Rebuild with pinned digest |
+| Runtime / Infrastructure | 12 | Chromium 0-day | P1 | Update patchright + rebuild |
+| Runtime / Infrastructure | 13 | Session exhaustion DoS | P2 | Tune PAGEHAUL_SESSION_MAX |
+| Runtime / Infrastructure | 14 | Readability worker OOM | P2 | Check 10s timeout + memory limits |
+| AI-Specific | 15 | MCP prompt injection via content | P0 | Audit content framing + nonce-delimited output |
+| AI-Specific | 16 | Installer hash verification non-blocking | P0 | Fix to abort on hash mismatch |
+
+## Secret Rotation
+
+Rotate within 24h of P0 breach detection.
+
+### PAGEHAUL_API_KEY
+
+```bash
+# Generate new key
+openssl rand -hex 32
+# Update env var (no restart needed for new requests)
+export PAGEHAUL_API_KEY=<new-key>
+# Update any .env files, Docker configs, MCP client configs
+```
+
+### npm Publish Token
+
+```bash
+npm token revoke <token-id>
+# Generate new at https://www.npmjs.com/settings/tokens
+```
+
+### GitHub PAT
+
+```
+Settings → Developer settings → Personal access tokens → Revoke
+Generate new with repo + workflow scopes
+```
+
+### GHCR Token
+
+Automatically rotated by GitHub — no manual action needed.
+Verify: `podman login ghcr.io` with new token after PAT rotation.
+
+## Realistic Timelines (Solo Maintainer)
+
+| Phase | P0 | P1 | P2 | P3 |
+|-------|----|----|----|----|
+| Contain | 4h | 24h | 72h | Next release |
+| Eradicate | 24-48h | 2-5 days | 1-2 weeks | Backlog |
+| Patch release | 48-72h | 1 week | 2 weeks | Next minor |
+| Post-mortem | 1 week | 2 weeks | Optional | Skip |
+
+## Escalation
+
+- **P0 with active data exfil:** Consider publishing emergency advisory immediately, even before patch
+- **P0 supply chain:** Contact npm support for unpublish extension beyond 72h
+- **Dependency CVE with no fix:** Fork + patch, or document workaround in SECURITY.md
+
 ## Related
 
 - `SECURITY.md` — threat model, mitigations, dependency security checks (`npm audit`, `npm outdated` before releases).
