@@ -19,13 +19,9 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
-  pull-requests: write
-  # why no `id-token: write` here: a top-level grant is inherited by every job that
-  # declares no `permissions:` of its own — here that is `release-please`, which mints
-  # no attestation. Only `publish` (`npm publish --provenance`) and `podman` need OIDC,
-  # and both declare it at job level already. Removing it here narrows the default
-  # without changing either job that actually uses it.
+  contents: read
+  # release-please (contents: write + pull-requests: write) and the publish/podman jobs
+  # declare their elevated perms at job level; top-level stays read-only.
 
 jobs:
   release-please:
@@ -46,6 +42,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
+    permissions:
+      contents: write
+      pull-requests: write
     steps:
       - uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
         with:
@@ -60,8 +59,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
       - run: npm ci
@@ -88,8 +87,8 @@ jobs:
       contents: read
       id-token: write # OIDC provenance (Sigstore attestation)
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.2.2
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -130,9 +129,8 @@ jobs:
     permissions:
       contents: read
       packages: write
-      id-token: write
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.2.2
       - name: Register QEMU for multi-arch builds
         run: podman run --rm --privileged multiarch/qemu-user-static --reset -p yes
       - name: Log in to GHCR

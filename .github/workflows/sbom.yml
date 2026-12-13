@@ -6,12 +6,15 @@ on:
     types: [published]
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   sbom:
     runs-on: ubuntu-latest
     # npm ci --ignore-scripts plus a cdxgen run over the dependency tree.
+    # Uploading the SBOM release asset needs contents: write; kept at job level.
+    permissions:
+      contents: write
     timeout-minutes: 20
     steps:
       - name: Checkout
@@ -33,6 +36,6 @@ jobs:
         run: npx cdxgen@11.4.1 -o sbom.json -t npm --spec-version 1_5
 
       - name: Attach SBOM to release
-        uses: softprops/action-gh-release@da05d552573ad5aba039eaac05058a918a7bf631 # v2.0.6
-        with:
-          files: src/sbom.json
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload "${{ github.ref_name }}" src/sbom.json --clobber
