@@ -28,9 +28,11 @@ export function createXhrCapture(opts = {}) {
         // SEC: only capture XHR/fetch requests, not document/stylesheet/script/image
         const type = response.request().resourceType();
         if (type !== 'xhr' && type !== 'fetch') return;
-        // SEC: validate URL against SSRF before capturing
-        if (!(await validateUrl(url))) return;
+        // SEC: validate URL against SSRF before capturing — DNS failures
+        // (validateUrl throws) are caught below so one bad URL skips instead
+        // of surfacing as an unhandled rejection that kills the capture batch.
         try {
+          if (!(await validateUrl(url))) return;
           const contentType = response.headers()['content-type'] || '';
           if (
             !contentType.includes('json') &&
