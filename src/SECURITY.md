@@ -42,7 +42,7 @@ This scraper runs CLI commands on your Linux, macOS, or Android/Termux device. T
 3. **Data exfiltration via scraped content being sent to malicious servers** — (scraper fetches URLs you provide; only your input dictates destinations)
 4. **Chromium browser process escaping sandbox** — Chromium runs in headless mode with sandbox disabled (`--no-sandbox` due to Termux constraints). This is a known limitation.
 5. **Supply chain compromise via HTTP smuggling** — Attacker-controlled pages served during scraping can exploit HTTP response smuggling in undici <7.29.1. **Mitigated** by upgrading to undici@7.29.1 (Sep 2026).
-6. **happy-dom RCE CVEs (VM context escape)** — happy-dom <20.14.0 has RCE CVEs via VM context escape. **Mitigated** by upgrading to happy-dom@20.14.0 (Sep 2026). Cheerio cleanHtml is the primary sanitizer (DOMPurify removed 2026-11-11).
+6. **happy-dom RCE CVEs (VM context escape)** — happy-dom <21.0.4 has RCE CVEs via VM context escape. **Mitigated** by upgrading to happy-dom@21.0.4 (2026-12-07), fixing GHSA-834v-8h66-3h79, GHSA-c8p4-j97h-3vg8, GHSA-5fpq-26gf-qwcr. Cheerio cleanHtml is the primary sanitizer (DOMPurify removed 2026-11-11).
 
 ### HTTP Server Mode Threats
 

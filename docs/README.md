@@ -24,6 +24,7 @@ Complete reference for pagehaul — the lightweight 4-tier web scraper & crawler
 | [INCIDENT-CHECKLIST.md](INCIDENT-CHECKLIST.md) | DevOps | Security/availability incident response steps |
 | [MCP.md](MCP.md) | AI-agent developers | MCP server setup, tool schemas, JSON-RPC protocol, prompt-injection framing |
 | [MCP-AGENT.md](MCP-AGENT.md) | AI agents | Tool-selection guide, parameter cheat sheet, error handling, output framing, token-budget guidance |
+| [PRICING.md](PRICING.md) | All users | Free, MIT, no paid tier — what "free" means, support, license |
 | [PROXY.md](PROXY.md) | All users | Proxy configuration, rotation strategies, `--proxy-list` format |
 | [UPGRADING.md](UPGRADING.md) | All users | Breaking changes between minor versions and migration steps |
 

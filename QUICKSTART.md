@@ -135,6 +135,20 @@ You'll see:
 
 Your AI agent can now call this same URL to scrape any website — no command-line knowledge needed. Just `GET http://localhost:7717/scrape?url=<whatever>`.
 
+## Step 10: Connect pagehaul to your AI agent via MCP
+
+pagehaul includes a built-in MCP server that runs over stdio — no HTTP port needed. Add it to your Claude Code or Cursor config:
+
+```json
+{
+  "mcpServers": {
+    "pagehaul": { "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+  }
+}
+```
+
+Your agent can now scrape any website through the `pagehaul_mcp` tool — no command-line knowledge needed.
+
 ---
 
 ## What's Next?
@@ -147,4 +161,5 @@ Your AI agent can now call this same URL to scrape any website — no command-li
 - **Check server health**: `GET http://localhost:7717/health` — shallow liveness probe; add `?deep=true` for DNS + memory checks
 - **Read server metrics**: `GET http://localhost:7717/metrics` — Prometheus-format scrape targets, tier escalations, errors, latency histograms (add `?format=json` for JSON)
 - **Connect your agent**: see [ADVANCED-USAGE.md](docs/ADVANCED-USAGE.md) for Hermes, Claude Code, and OpenAI integration examples
+- **Pricing & license**: free, MIT, no paid tier — see [docs/PRICING.md](docs/PRICING.md)
 - **Something wrong?**: see [TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md)
