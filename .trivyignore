@@ -1,0 +1,3 @@
+# OpenSSL DTLS (UDP) retransmission flaw — pagehaul only uses HTTP/HTTPS (TCP), never DTLS;
+# pending upstream gcr.io/distroless/nodejs24-debian12 rebuild.
+CVE-2026-84782 exp:2027-02-01

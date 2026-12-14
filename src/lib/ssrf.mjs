@@ -679,9 +679,19 @@ export function validatePath(filePath) {
     }
   }
 
-  const cwd = process.cwd() + path.sep;
-  const home = os.homedir() + path.sep;
-  const tmp = os.tmpdir() + path.sep;
+  // Normalize allowed base dirs through realpathSync so symlinked system
+  // dirs (e.g. macOS /var -> /private/var) match the resolved path below.
+  // Fall back to path.resolve if the dir doesn't exist yet.
+  const resolveBase = (dir) => {
+    try {
+      return fs.realpathSync(dir) + path.sep;
+    } catch {
+      return path.resolve(dir) + path.sep;
+    }
+  };
+  const cwd = resolveBase(process.cwd());
+  const home = resolveBase(os.homedir());
+  const tmp = resolveBase(os.tmpdir());
   const inCwd = real.startsWith(cwd) || real === cwd.slice(0, -1);
   const inHome = real.startsWith(home) || real === home.slice(0, -1);
   // Allow tmpdir unless TMPDIR=/ (would open every path) or overlaps cwd/home

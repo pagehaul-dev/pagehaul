@@ -30,6 +30,9 @@ jobs:
         # looks installed and exports nothing. helpers/module-mock.mjs now probes
         # the runtime for the honoured key, and this leg is what catches the next
         # rename before a developer hits it on a default install.
+        # fail-fast: false so all 5 OS/Node legs always run to completion —
+        # one failing leg must not hide another leg's result (matrix whack-a-mole).
+        fail-fast: false
         # Matrix: ubuntu 24/25, macos 24, windows 24/25 (5 legs, no Node 22).
         os: [ubuntu-latest]
         node-version: [24, 25]
@@ -246,6 +249,7 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: 1
           ignore-unfixed: true
+          trivyignores: .trivyignore
       - name: Export full image for Trivy
         run: podman save -o /tmp/pagehaul-full.tar pagehaul/scrape:full
       - name: Trivy CVE scan (full)
@@ -257,6 +261,7 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: 1
           ignore-unfixed: true
+          trivyignores: .trivyignore
 
   docker-multiarch:
     runs-on: ubuntu-latest
