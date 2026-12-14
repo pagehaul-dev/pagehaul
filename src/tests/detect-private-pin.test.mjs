@@ -14,7 +14,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync, unlinkSync, existsSync } from 'node:fs';
+import { writeFileSync, unlinkSync, existsSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -40,6 +40,8 @@ function runScanner(args) {
 }
 
 function setFixture(content) {
+  const dir = dirname(FIXTURE);
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   writeFileSync(FIXTURE, content);
 }
 
