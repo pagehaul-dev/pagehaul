@@ -106,9 +106,10 @@ describe('launchScrape contracts (mock-free source assertions)', () => {
     assert.ok(!errorBlock.includes('_returnToPool'), 'error block must NOT call _returnToPool');
   });
 
-  // 5. Firefox fallback uses independently detected Firefox binary, not Chromium path
-  it('Firefox fallback launch uses detected Firefox path, not Chromium path', () => {
-    // Firefox fallback launchFirefox uses firefoxPath (independently detected)
+  // 5. Firefox launch delegates to _firefoxLaunchOptions, which only passes executablePath
+  //    for patchright-managed Firefox (stock system Firefox is intentionally omitted — it lacks
+  //    Playwright's juggler patches and would hang on -juggler-pipe until timeout).
+  it('Firefox launch delegates executablePath to _firefoxLaunchOptions', () => {
     assert.ok(
       LAUNCH_SRC.includes('const launchFirefox = async () => {'),
       'launchFirefox function must exist',
@@ -119,12 +120,30 @@ describe('launchScrape contracts (mock-free source assertions)', () => {
       'const launchFirefoxPersistent = async',
     );
     assert.ok(
-      launchFirefoxBody.includes('executablePath: isFirefox ? browser.path : firefoxPath'),
-      'Firefox launch must use independently detected firefoxPath, not Chromium path',
+      launchFirefoxBody.includes('_firefoxLaunchOptions(isFirefox ? browser.path : firefoxPath)'),
+      'Firefox launch must delegate executablePath to _firefoxLaunchOptions',
+    );
+    // System (non-ms-playwright) Firefox must NOT be passed as executablePath
+    assert.ok(
+      !launchFirefoxBody.includes('executablePath: isFirefox ? browser.path : firefoxPath'),
+      'system Firefox must not be passed inline as executablePath',
+    );
+  });
+
+  // 5b. _firefoxLaunchOptions conditionally sets executablePath only for managed Firefox
+  it('_firefoxLaunchOptions sets executablePath only for ms-playwright Firefox', () => {
+    const i = LAUNCH_SRC.indexOf('function _firefoxLaunchOptions');
+    assert.ok(i > -1, '_firefoxLaunchOptions must exist');
+    const end = LAUNCH_SRC.indexOf('}', LAUNCH_SRC.indexOf('return opts', i));
+    assert.ok(end > -1, '_firefoxLaunchOptions closing brace not found');
+    const body = LAUNCH_SRC.slice(i, end + 1);
+    assert.ok(
+      body.includes('_isManagedFirefoxPath'),
+      '_firefoxLaunchOptions must guard with _isManagedFirefoxPath',
     );
     assert.ok(
-      launchFirefoxBody.includes('timeout: BROWSER_LAUNCH_TIMEOUT_MS'),
-      'Firefox launch must carry BROWSER_LAUNCH_TIMEOUT_MS',
+      body.includes('opts.executablePath = executablePath'),
+      '_firefoxLaunchOptions must conditionally assign executablePath',
     );
   });
 

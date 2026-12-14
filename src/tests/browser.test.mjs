@@ -595,12 +595,14 @@ describe('_buildBrowserEngines', () => {
       await fallback.launch();
       assert.equal(mockLaunch.mock.callCount(), 1);
       const opts = mockLaunch.mock.calls[0].arguments[0];
-      // CRITICAL-2: the fallback must point at the independently-detected Firefox
-      // binary — reusing browser.path (Chromium) launched Chromium 'as Firefox'.
+      // System (non-patchright-managed) Firefox is NOT passed as executablePath —
+      // stock Firefox lacks Playwright's juggler patches and would hang on
+      // -juggler-pipe until timeout. Playwright resolves its own managed Firefox
+      // binary instead (clean "not found" error if absent).
       assert.equal(
         opts.executablePath,
-        '/usr/bin/firefox-mock',
-        'must use the detected Firefox binary path',
+        undefined,
+        'system Firefox must not be passed as executablePath',
       );
       assert.ok(
         opts.executablePath !== process.env.CHROMIUM_PATH,

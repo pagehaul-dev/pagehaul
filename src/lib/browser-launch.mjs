@@ -187,28 +187,38 @@ export async function buildBrowserEngines(launchFlags = [], proxyUrl = null, env
     return ff?.path || null;
   })();
 
-  const launchFirefox = async () => {
-    const { firefox } = require('patchright-core');
-    return firefox.launch({
-      executablePath: isFirefox ? browser.path : firefoxPath,
+  // why: stock system Firefox lacks Playwright's juggler patches — passing it as
+  // executablePath sends -juggler-pipe and hangs until TimeoutError. Only pass
+  // executablePath for patchright-managed Firefox binaries (under ms-playwright);
+  // otherwise omit it so Playwright resolves its own managed Firefox (clean "not
+  // found" error instead of a hang).
+  function _isManagedFirefoxPath(p) {
+    return typeof p === 'string' && p.includes('ms-playwright') && p.includes('firefox');
+  }
+
+  function _firefoxLaunchOptions(executablePath) {
+    const opts = {
       headless: true,
       proxy: proxyOption,
       args: firefoxFlags,
       env: env || undefined,
       timeout: BROWSER_LAUNCH_TIMEOUT_MS,
-    });
+    };
+    if (_isManagedFirefoxPath(executablePath)) opts.executablePath = executablePath;
+    return opts;
+  }
+
+  const launchFirefox = async () => {
+    const { firefox } = require('patchright-core');
+    return firefox.launch(_firefoxLaunchOptions(isFirefox ? browser.path : firefoxPath));
   };
 
   const launchFirefoxPersistent = async (userDataDir) => {
     const { firefox } = require('patchright-core');
-    return firefox.launchPersistentContext(userDataDir, {
-      executablePath: isFirefox ? browser.path : firefoxPath,
-      headless: true,
-      proxy: proxyOption,
-      args: firefoxFlags,
-      env: env || undefined,
-      timeout: BROWSER_LAUNCH_TIMEOUT_MS,
-    });
+    return firefox.launchPersistentContext(
+      userDataDir,
+      _firefoxLaunchOptions(isFirefox ? browser.path : firefoxPath),
+    );
   };
 
   const engines = [];
