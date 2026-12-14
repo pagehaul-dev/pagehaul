@@ -257,7 +257,11 @@ export async function buildBrowserEngines(launchFlags = [], proxyUrl = null, env
     });
   }
 
-  // Firefox fallback — when Chromium is selected, append Firefox as last resort
+  // Firefox fallback — when Chromium is selected, append Firefox as last resort.
+  // _firefoxLaunchOptions already omits executablePath for system (non-managed)
+  // Firefox, letting Playwright resolve its own managed binary (clean "not found"
+  // error if absent instead of a juggler hang). Pool priming catches launch errors
+  // separately (primePoolWithBrowser try/catch), so CI never crashes on it.
   if (!isFirefox && firefoxPath) {
     engines.push({
       name: 'playwright-firefox-fallback',

@@ -61,7 +61,13 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pagehaul/browsers
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
-RUN node node_modules/.bin/patchright-core install chromium chromium-headless-shell
+# why: transient ECONNRESET on linux/arm64 QEMU can fail the browser install;
+# retry up to 3 times with 5-10s backoff before giving up.
+RUN for i in 1 2 3; do \
+      node node_modules/.bin/patchright-core install chromium chromium-headless-shell && break; \
+      if [ "$i" -eq 3 ]; then exit 1; fi; \
+      sleep $((i * 5)); \
+    done
 # why V6: belt-and-braces — give launch a stable literal path to the installed binary
 # even if cache-scan detection ever regresses. ENV can't glob, so pin the symlink RUN
 # creates (the glob expands in /bin/sh — one chromium-<revision> dir exists post-install).

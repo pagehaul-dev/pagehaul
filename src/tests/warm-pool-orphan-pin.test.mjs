@@ -26,6 +26,20 @@ import { createServer } from 'node:http';
 import { once } from 'node:events';
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
+import {
+  _buildBrowserEngines,
+  _getEffectiveBaseFlags,
+  CHROMIUM_COMMON_FLAGS,
+} from '../lib/browser.mjs';
+
+// why: browser tiers require an installed Chromium/Firefox. On CI or Windows
+// without Playwright browsers, the scrape fails with exit code 1 — not a warm-pool
+// bug. Skip the warm-pool orphan test when no browser engine is available.
+async function browserAvailable() {
+  const baseFlags = [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS];
+  const { engines } = await _buildBrowserEngines(baseFlags, null);
+  return engines.length > 0;
+}
 
 const SCRAPE = join(import.meta.dirname, '..', 'scrape.mjs');
 const ROOT = join(import.meta.dirname, '..', '..');
@@ -67,6 +81,10 @@ function exitWithin(proc, maxMs) {
 
 describe('warm-pool orphan pin — closeWarmPool on CLI exit paths', () => {
   it('exits after a single scrape (warm pool closed at src/scrape.mjs:481)', async () => {
+    if (!(await browserAvailable())) {
+      console.log('[SKIP] single scrape: no browser engine available on this system');
+      return;
+    }
     const server = createServer((req, res) => {
       res.setHeader('content-type', 'text/html');
       res.end(
