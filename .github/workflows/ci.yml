@@ -247,7 +247,6 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: 1
           ignore-unfixed: true
-          trivyignores: .trivyignore
       - name: Export full image for Trivy
         run: podman save -o /tmp/pagehaul-full.tar pagehaul/scrape:full
       - name: Trivy CVE scan (full)
@@ -259,7 +258,6 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: 1
           ignore-unfixed: true
-          trivyignores: .trivyignore
 
   docker-multiarch:
     runs-on: ubuntu-latest
