@@ -47,6 +47,7 @@ const SHOW_REPORT = flag("report");
 const CHECK_AVAILABILITY = flag("check-availability");
 const CATEGORY_FILTER = flagVal("category");
 const ITERATIONS = parseInt(flagVal("iterations") || "3", 10);
+const LIMIT = parseInt(flagVal("limit") || "0", 10);
 const TIERS_FLAG = flagVal("tiers") || "all";
 const OUT_DIR = flagVal("out") || "benchmark/results";
 
@@ -344,7 +345,8 @@ async function main() {
     // ─── URL Registry Mode ──────────────────────────────────────────────────
     // why: HTTP-only tiers + fuzzy matching against expectedContent
 
-    for (const entry of urlRegistry) {
+    const urls = LIMIT > 0 ? urlRegistry.slice(0, LIMIT) : urlRegistry;
+    for (const entry of urls) {
       const url = USE_MOCK ? `${mockServer.url}/html` : entry.url;
       process.stderr.write(
         `[${entry.description}] bench ${tiers.length} tiers...\n`,

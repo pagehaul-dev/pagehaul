@@ -33,8 +33,10 @@ WORKDIR /app
 RUN groupadd -r pagehaul && useradd -r -g pagehaul -m pagehaul
 
 # why: Chromium system deps — libglib, libnss, libatk, etc. Required by Playwright's Chromium.
-# These are the runtime dependencies Playwright documents for Debian-based distros.
-RUN apt-get update && apt-get install -y --no-install-recommends \
+# why Fix #1: apt-get upgrade -y moves tar past the 7.5.22 bug that breaks npm in the
+# base image; stripping npm from the runtime stage removes an unneeded attack surface
+# (pagehaul runs purely on Node at runtime).
+RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
     libnss3 \
     libnspr4 \
@@ -54,6 +56,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libcairo2 \
     libasound2 \
     libwayland-client0 \
+  && apt-get remove -y --purge npm \
   && rm -rf /var/lib/apt/lists/*
 
 # why: install Chromium via patchright-core (Playwright fork with stealth) — copy node_modules

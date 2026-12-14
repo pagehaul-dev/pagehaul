@@ -16,7 +16,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 const LIB = path.resolve(
@@ -28,7 +28,7 @@ const LIB = path.resolve(
 
 /** Launch flags as computed in a fresh process with exactly these env vars applied. */
 function flagsWith(env) {
-  const script = `import { _getEffectiveBaseFlags } from ${JSON.stringify(LIB)};
+  const script = `import { _getEffectiveBaseFlags } from ${JSON.stringify(pathToFileURL(LIB).href)};
 console.log(JSON.stringify(_getEffectiveBaseFlags()));`;
   const out = execFileSync(process.execPath, ['--input-type=module', '-e', script], {
     encoding: 'utf8',

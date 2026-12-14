@@ -361,6 +361,17 @@ export async function validateUrl(url, { checkProtocol = true } = {}) {
 
     const hostname = parsed.hostname;
 
+    // Hostless URIs (data:, blob:, about:, file:, javascript:) have no resolvable host.
+    // Fail-closed: throw DNS_LOOKUP_FAILED so callers treat them as blocked on every
+    // Node version — dns.lookup('') throws ERR_INVALID_ARG_VALUE on Node 25.x but may
+    // resolve or return empty on Node 24.x, so don't depend on version-specific DNS behavior.
+    if (!hostname) {
+      throw new PagehaulError(
+        DNS_LOOKUP_FAILED,
+        `DNS lookup failed for (hostless): ${redactUrl(url)}`,
+      );
+    }
+
     // why: localhost is always unsafe — check before DNS to avoid lookup overhead
     if (/^(localhost|0)$/i.test(hostname)) return false;
 
