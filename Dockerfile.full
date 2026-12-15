@@ -56,7 +56,6 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     libcairo2 \
     libasound2 \
     libwayland-client0 \
-  && apt-get remove -y --purge npm \
   && rm -rf /var/lib/apt/lists/*
 
 # why: install Chromium via patchright-core (Playwright fork with stealth) — copy node_modules
@@ -71,6 +70,11 @@ RUN for i in 1 2 3; do \
       if [ "$i" -eq 3 ]; then exit 1; fi; \
       sleep $((i * 5)); \
     done
+# why: official node:24-slim does NOT install npm via apt — it lives in
+# /usr/local/lib/node_modules/npm, so `apt-get remove --purge npm` is a no-op that
+# leaves tar 7.5.22 (and its 22 Trivy CVEs) behind. patchright-core's install above
+# uses `node` directly, so npm is no longer needed; remove the whole npm tree here.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 # why V6: belt-and-braces — give launch a stable literal path to the installed binary
 # even if cache-scan detection ever regresses. ENV can't glob, so pin the symlink RUN
 # creates (the glob expands in /bin/sh — one chromium-<revision> dir exists post-install).
