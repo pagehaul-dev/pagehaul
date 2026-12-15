@@ -6,6 +6,7 @@
 import { describe, it, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 // Detect available container runtime (podman > docker > skip)
 function detectContainerRuntime() {
@@ -56,7 +57,7 @@ const skipReason = !runtime
     ? 'npm registry unreachable — container build requires network (set PAGEHAUL_CONTAINER_FORCE=1 to override)'
     : false;
 
-const PROJECT_ROOT = new URL('../../../', import.meta.url).pathname;
+const PROJECT_ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 // why: podman rejects short image names (pagehaul/test:lite) unless
 // unqualified-search-registries is configured. Qualify with localhost/ so
 // `podman run` can resolve locally-built images without registries.conf edits.

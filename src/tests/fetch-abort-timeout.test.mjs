@@ -412,8 +412,12 @@ describe('family: every transport failure codes as FETCH_FAILED — never raw (F
     const [name, fn] = impl;
 
     it(`${name}: connection refused (dead port) → FETCH_FAILED 'ECONNREFUSED: …'`, async () => {
+      // On Windows, connect() to a closed loopback port takes ~1-2s to return
+      // ECONNREFUSED — a 2s timeout can fire first and mask the refusal. Give it
+      // headroom there; keep 2s elsewhere for fast CI.
+      const connectTimeout = process.platform === 'win32' ? 5000 : 2000;
       await assert.rejects(
-        () => fn(`http://127.0.0.1:${deadPort}/`, { timeout: 2000, skipThrottle: true }),
+        () => fn(`http://127.0.0.1:${deadPort}/`, { timeout: connectTimeout, skipThrottle: true }),
         (err) => {
           assert.equal(err.name, 'PagehaulError', `got ${err.name}: ${err.message}`);
           assert.equal(err.code, 'FETCH_FAILED');

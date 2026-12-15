@@ -183,9 +183,11 @@ describe('integration: session directory operations', () => {
       const dir = getSessionDir(name);
       assert.ok(fs.existsSync(dir), 'session dir created');
       const stat = fs.statSync(dir);
-      // Check owner-only permissions (0o700 = 448 decimal)
-      const mode = stat.mode & 0o777;
-      assert.equal(mode, 0o700, `session dir permissions = 0o700, got 0o${mode.toString(8)}`);
+      if (process.platform !== 'win32') {
+        // NTFS has no POSIX permission bits — skip mode assertion on Windows
+        const mode = stat.mode & 0o777;
+        assert.equal(mode, 0o700, `session dir permissions = 0o700, got 0o${mode.toString(8)}`);
+      }
     } finally {
       clearSession(name);
     }

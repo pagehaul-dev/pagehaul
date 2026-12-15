@@ -2,6 +2,7 @@
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 
 const PORT = 19877;
 const BASE = `http://127.0.0.1:${PORT}`;
@@ -9,7 +10,7 @@ const BASE = `http://127.0.0.1:${PORT}`;
 let server;
 
 before(async () => {
-  const srcDir = new URL('../../', import.meta.url).pathname;
+  const srcDir = fileURLToPath(new URL('../../', import.meta.url));
   server = spawn('node', [`${srcDir}serve.mjs`], {
     cwd: srcDir,
     stdio: 'pipe',

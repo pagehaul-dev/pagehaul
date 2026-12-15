@@ -25,13 +25,13 @@ import { join } from 'node:path';
 // Linux names come from common package manager outputs.
 const CANDIDATES = [
   // Chromium-family (Linux)
-  { name: 'chromium-browser', id: 'chromium', engine: 'chromium', stealth: true },
-  { name: 'chromium', id: 'chromium', engine: 'chromium', stealth: true },
-  { name: 'google-chrome-stable', id: 'chrome', engine: 'chromium', stealth: true },
-  { name: 'google-chrome', id: 'chrome', engine: 'chromium', stealth: true },
-  { name: 'microsoft-edge-stable', id: 'edge', engine: 'chromium', stealth: false },
+  { name: 'chromium-browser', id: 'chromium', engine: 'chromium', fingerprintCoherent: true },
+  { name: 'chromium', id: 'chromium', engine: 'chromium', fingerprintCoherent: true },
+  { name: 'google-chrome-stable', id: 'chrome', engine: 'chromium', fingerprintCoherent: true },
+  { name: 'google-chrome', id: 'chrome', engine: 'chromium', fingerprintCoherent: true },
+  { name: 'microsoft-edge-stable', id: 'edge', engine: 'chromium', fingerprintCoherent: false },
   // Firefox (cross-platform)
-  { name: 'firefox', id: 'firefox', engine: 'firefox', stealth: false },
+  { name: 'firefox', id: 'firefox', engine: 'firefox', fingerprintCoherent: false },
 ];
 
 // why: macOS has predictable application bundle paths — no `which` needed
@@ -40,28 +40,28 @@ const MACOS_PATHS = [
     path: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     id: 'chrome',
     engine: 'chromium',
-    stealth: true,
+    fingerprintCoherent: true,
     name: 'Google Chrome',
   },
   {
     path: '/Applications/Chromium.app/Contents/MacOS/Chromium',
     id: 'chromium',
     engine: 'chromium',
-    stealth: true,
+    fingerprintCoherent: true,
     name: 'Chromium',
   },
   {
     path: '/Applications/Firefox.app/Contents/MacOS/firefox',
     id: 'firefox',
     engine: 'firefox',
-    stealth: false,
+    fingerprintCoherent: false,
     name: 'Firefox',
   },
   {
     path: '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
     id: 'edge',
     engine: 'chromium',
-    stealth: false,
+    fingerprintCoherent: false,
     name: 'Microsoft Edge',
   },
 ];
@@ -116,7 +116,7 @@ const _PATCHRIGHT_BROWSERS = [
     dirPattern: /^chromium_headless_shell-(\d+)$/,
     id: 'chromium',
     engine: 'chromium',
-    stealth: true,
+    fingerprintCoherent: true,
     // why: headless shell saves ~50-100MB vs full chromium — preferred for headless: "shell"
     binaryRel: join(_chromeHeadlessBinDir, _chromeHeadlessBin),
   },
@@ -124,14 +124,14 @@ const _PATCHRIGHT_BROWSERS = [
     dirPattern: /^chromium-(\d+)$/,
     id: 'chromium',
     engine: 'chromium',
-    stealth: true,
+    fingerprintCoherent: true,
     binaryRel: join(_chromeBinDir, _chromeBin),
   },
   {
     dirPattern: /^firefox-(\d+)$/,
     id: 'firefox',
     engine: 'firefox',
-    stealth: false,
+    fingerprintCoherent: false,
     binaryRel: join('firefox', _firefoxBin),
   },
 ];
@@ -189,7 +189,7 @@ let _cachedBrowsers = null;
  * Returns an array of BrowserInfo objects sorted by preference.
  * Results are cached after first call (detection is expensive).
  *
- * @returns {Array<{ id: string, name: string, path: string, engine: string, stealth: boolean, version: string|null, ram: { balanced: number, heavy: number }, tier: string, icon: string }>}
+ * @returns {Array<{ id: string, name: string, path: string, engine: string, fingerprintCoherent: boolean, version: string|null, ram: { balanced: number, heavy: number }, tier: string, icon: string }>}
  */
 export function detectBrowsers() {
   if (_cachedBrowsers) return _cachedBrowsers;
@@ -202,21 +202,25 @@ export function detectBrowsers() {
   if (envPath && fs.existsSync(envPath)) {
     // why: env vars override detection — trust the user's explicit configuration
     const candidate = envPath.includes('firefox')
-      ? { id: 'firefox', engine: 'firefox', stealth: false }
+      ? { id: 'firefox', engine: 'firefox', fingerprintCoherent: false }
       : envPath.includes('edge')
-        ? { id: 'edge', engine: 'chromium', stealth: false }
-        : { id: 'chromium', engine: 'chromium', stealth: true };
+        ? { id: 'edge', engine: 'chromium', fingerprintCoherent: false }
+        : { id: 'chromium', engine: 'chromium', fingerprintCoherent: true };
     const version = probeVersion(envPath);
     results.push({
       id: candidate.id,
       name: DISPLAY_NAMES[candidate.id],
       path: envPath,
       engine: candidate.engine,
-      stealth: candidate.stealth,
+      fingerprintCoherent: candidate.fingerprintCoherent,
       version,
       ...RESOURCE_MAP[candidate.id],
     });
-    seen.add(candidate.id);
+    // CHROMIUM_PATH/PUPPETEER_EXECUTABLE_PATH is an explicit user override — it
+    // takes priority over PATH, /Applications, and the cache scan, so return it
+    // alone. Without this, macOS real /Applications browsers (chrome/firefox/edge)
+    // leak in as extra results and the override is not exclusive.
+    return results;
   }
 
   // 2. PATH scan (Linux / cross-platform)
@@ -230,7 +234,7 @@ export function detectBrowsers() {
       name: DISPLAY_NAMES[c.id],
       path: binPath,
       engine: c.engine,
-      stealth: c.stealth,
+      fingerprintCoherent: c.fingerprintCoherent,
       version,
       ...RESOURCE_MAP[c.id],
     });
@@ -247,7 +251,7 @@ export function detectBrowsers() {
       name: m.name,
       path: m.path,
       engine: m.engine,
-      stealth: m.stealth,
+      fingerprintCoherent: m.fingerprintCoherent,
       version,
       ...RESOURCE_MAP[m.id],
     });
@@ -276,7 +280,7 @@ export function detectBrowsers() {
         name: DISPLAY_NAMES[cfg.id],
         path: binPath,
         engine: cfg.engine,
-        stealth: cfg.stealth,
+        fingerprintCoherent: cfg.fingerprintCoherent,
         version,
         ...RESOURCE_MAP[cfg.id],
       });
@@ -298,7 +302,7 @@ export function detectBrowsers() {
           name: DISPLAY_NAMES[cfg.id],
           path: binPath,
           engine: cfg.engine,
-          stealth: cfg.stealth,
+          fingerprintCoherent: cfg.fingerprintCoherent,
           version,
           ...RESOURCE_MAP[cfg.id],
         });
@@ -310,7 +314,7 @@ export function detectBrowsers() {
     // cache dir may not exist — not an error
   }
 
-  // why: preference sort — Chromium (stealth) > Chrome > Firefox > Edge
+  // why: preference sort — Chromium (fingerprint coherence) > Chrome > Firefox > Edge
   // Tiebreakers are not needed since each id is unique after dedup
   const order = { chromium: 0, chrome: 1, firefox: 2, edge: 3 };
   results.sort((a, b) => (order[a.id] ?? 99) - (order[b.id] ?? 99));
@@ -370,11 +374,11 @@ export function printBrowserInfo(options = {}) {
   }
 
   if (!options.quiet) {
-    const stealthLabel = browser.stealth
+    const coherenceLabel = browser.fingerprintCoherent
       ? 'available (patchright)'
       : 'unavailable (patchright is Chromium-only)';
     console.error(`[config] Browser: ${browser.name} (${browser.path}) ${browser.icon}`);
-    console.error(`[config] Fingerprint coherence: ${stealthLabel}`);
+    console.error(`[config] Fingerprint coherence: ${coherenceLabel}`);
     console.error('[config] Tiers: ultralight ⚡ | light 🟢 | balanced 🟡 | heavy 🔴');
   }
 }

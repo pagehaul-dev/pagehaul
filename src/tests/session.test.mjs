@@ -79,8 +79,11 @@ describe('getSessionDir', () => {
     try {
       const dir = getSessionDir(name);
       const stat = fs.statSync(dir);
-      const mode = (stat.mode & 0o777).toString(8);
-      assert.equal(mode, '700');
+      if (process.platform !== 'win32') {
+        // NTFS has no POSIX permission bits — skip mode assertion on Windows
+        const mode = (stat.mode & 0o777).toString(8);
+        assert.equal(mode, '700');
+      }
     } finally {
       try {
         clearSession(name);

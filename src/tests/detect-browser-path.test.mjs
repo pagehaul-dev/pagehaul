@@ -18,11 +18,24 @@ import * as path from 'node:path';
 import { detectBrowsers, _resetDetectionCache } from '../lib/detect.mjs';
 
 // ─── fixture: a playwright browser-tree with a chrome binary that answers --version ──
+// Patchright names browser dirs/binaries per platform:
+//   Linux:    chrome-linux64/chrome
+//   macOS:    chrome-mac/chrome
+//   Windows:  chrome-win64/chrome.exe (.bat is directly executable on Windows)
 function plantBrowserTree(root) {
-  const binDir = path.join(root, 'chromium-1208', 'chrome-linux64');
+  const isWin = process.platform === 'win32';
+  const isMac = process.platform === 'darwin';
+  const binDir = path.join(
+    root,
+    'chromium-1208',
+    isWin ? 'chrome-win64' : isMac ? 'chrome-mac' : 'chrome-linux64',
+  );
   mkdirSync(binDir, { recursive: true });
-  const bin = path.join(binDir, 'chrome');
-  writeFileSync(bin, '#!/bin/sh\necho "Chromium 120.0.6099.210"\n');
+  const bin = path.join(binDir, isWin ? 'chrome.exe' : 'chrome');
+  const content = isWin
+    ? '@echo off\necho Chromium 120.0.6099.210\n'
+    : '#!/bin/sh\necho "Chromium 120.0.6099.210"\n';
+  writeFileSync(bin, content);
   chmodSync(bin, 0o755);
   return bin;
 }
@@ -105,8 +118,12 @@ describe('V6: patchright cache scan honors PLAYWRIGHT_BROWSERS_PATH', () => {
       plantBrowserTree(path.join(tmp, '.cache', 'ms-playwright'));
       process.env.HOME = tmp;
       // a competing explicit binary — must override the cache-scan candidate
-      const explicit = path.join(tmp, 'explicit-chrome');
-      writeFileSync(explicit, '#!/bin/sh\necho "Chromium 121.0.0.0"\n');
+      const isWin = process.platform === 'win32';
+      const explicit = path.join(tmp, isWin ? 'explicit-chrome.bat' : 'explicit-chrome');
+      writeFileSync(
+        explicit,
+        isWin ? '@echo off\necho Chromium 121.0.0.0\n' : '#!/bin/sh\necho "Chromium 121.0.0.0"\n',
+      );
       chmodSync(explicit, 0o755);
       process.env.CHROMIUM_PATH = explicit;
       const results = detectBrowsers();

@@ -101,13 +101,14 @@ const hasRegisterHooks = typeof registerHooks === 'function';
 // Runs the given child source in a FRESH process and returns the JSON it wrote. A child is
 // required: loader hooks are process-global and must be installed before lib/format.mjs is
 // first imported, which this test file has already done at module scope.
-function captureOptions(source) {
+function captureOptions(source, html) {
   if (!hasRegisterHooks) return [];
   try {
     const out = execFileSync('node', ['--input-type=module', '-e', source], {
       encoding: 'utf8',
       timeout: 120_000,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
+      input: html,
     });
     return JSON.parse(out);
   } catch {
@@ -198,12 +199,17 @@ describe('the worker is constructed with a memory cap, not a V8 flag', () => {
         };
       },
     });
+    import { readFileSync } from 'node:fs';
     const { extractReadable } = await import(${JSON.stringify(FORMAT_URL)});
-    await extractReadable(${JSON.stringify(buildFixture({ paras: 120, comments: 200, spa: false }).html)}, 'https://example.invalid/post');
+    const html = readFileSync(0, 'utf8'); // stdin, avoids 32KB CLI arg limit on Windows
+    await extractReadable(html, 'https://example.invalid/post');
     process.stdout.write(JSON.stringify(globalThis.__OPTS__));
   `;
 
-  const captured = captureOptions(CAPTURE);
+  const captured = captureOptions(
+    CAPTURE,
+    buildFixture({ paras: 120, comments: 200, spa: false }).html,
+  );
 
   it('captures the Worker construction at runtime (the arms below are not vacuous)', () => {
     assert.ok(

@@ -155,7 +155,10 @@ function census() {
   const targets = new Set();
 
   for (const path of files.sort()) {
-    const rel = relative(SRC, path);
+    // Normalise separators: on Windows `relative()` yields backslashes while
+    // CENSUS_SKIP uses forward slashes, so unnormalised names skip nothing and
+    // browser-pool.test.mjs (3 mockLib sites) leaks into the count → 119 vs 116.
+    const rel = relative(SRC, path).replace(/\\/g, '/');
     if (CENSUS_SKIP.has(rel)) continue;
     const code = stripNonCalls(readFileSync(path, 'utf8'));
 

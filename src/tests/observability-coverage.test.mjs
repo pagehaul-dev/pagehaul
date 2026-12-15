@@ -10,7 +10,7 @@
 import { describe, it, before } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 import packageJson from '../package.json' with { type: 'json' };
 import { createLogger } from '../lib/logger.mjs';
@@ -30,7 +30,7 @@ async function readSource(path) {
 // Observable module under test
 let observability;
 before(async () => {
-  observability = await import(OBS_PATH);
+  observability = await import(pathToFileURL(OBS_PATH).href);
 });
 
 describe('TraceContext (W3C trace-context)', () => {
@@ -100,7 +100,7 @@ describe('metrics surface', () => {
   });
 
   it('getMcpMetricsSnapshot returns a per-tool map', async () => {
-    const { getMcpMetricsSnapshot } = await import(MCP_PATH);
+    const { getMcpMetricsSnapshot } = await import(pathToFileURL(MCP_PATH).href);
     const snap = getMcpMetricsSnapshot();
     assert.ok(typeof snap === 'object');
     assert.equal(Object.prototype.toString.call(snap), '[object Object]');

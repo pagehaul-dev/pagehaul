@@ -28,7 +28,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, utimesSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const SESSION_MJS = resolve(__dirname, '..', 'lib', 'session.mjs');
@@ -96,7 +96,7 @@ function runSweep({ uid, allowRoot }) {
   try {
     const script = `
       ${uid === null ? 'delete process.getuid;' : `process.getuid = () => ${uid};`}
-      const { sweepSessions, _isRoot, SESSION_SWEEP_ALLOW_ROOT } = await import(${JSON.stringify(SESSION_MJS)});
+      const { sweepSessions, _isRoot, SESSION_SWEEP_ALLOW_ROOT } = await import(${JSON.stringify(pathToFileURL(SESSION_MJS).href)});
       const fs = await import('node:fs');
       let threw = null;
       try {

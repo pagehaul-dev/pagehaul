@@ -690,27 +690,32 @@ export function validatePath(filePath) {
     }
   }
 
-  // Normalize allowed base dirs through realpathSync so symlinked system
-  // dirs (e.g. macOS /var -> /private/var) match the resolved path below.
-  // Fall back to path.resolve if the dir doesn't exist yet.
+  // On Windows, drive-letter casing (C:\ vs c:\) and 8.3 short names can differ
+  // between the candidate path and the allowed roots. realpathSync expands 8.3
+  // to long form but does not normalize case, so compare lowercased on win32.
+  // Symlinked system dirs (macOS /var -> /private/var) are resolved on both
+  // sides via realpathSync so they match consistently.
+  const isWin = process.platform === 'win32';
+  const norm = (p) => (isWin ? p.toLowerCase() : p);
   const resolveBase = (dir) => {
     try {
-      return fs.realpathSync(dir) + path.sep;
+      return norm(fs.realpathSync(dir)) + path.sep;
     } catch {
-      return path.resolve(dir) + path.sep;
+      return norm(path.resolve(dir)) + path.sep;
     }
   };
   const cwd = resolveBase(process.cwd());
   const home = resolveBase(os.homedir());
   const tmp = resolveBase(os.tmpdir());
-  const inCwd = real.startsWith(cwd) || real === cwd.slice(0, -1);
-  const inHome = real.startsWith(home) || real === home.slice(0, -1);
+  const nReal = norm(real);
+  const inCwd = nReal.startsWith(cwd) || nReal === cwd.slice(0, -1);
+  const inHome = nReal.startsWith(home) || nReal === home.slice(0, -1);
   // Allow tmpdir unless TMPDIR=/ (would open every path) or overlaps cwd/home
   const inTmp =
     tmp !== '/' &&
     tmp !== cwd &&
     tmp !== home &&
-    (real.startsWith(tmp) || real === tmp.slice(0, -1));
+    (nReal.startsWith(tmp) || nReal === tmp.slice(0, -1));
   if (!inCwd && !inHome && !inTmp) {
     throw new PagehaulError(PATH_TRAVERSAL, 'Path outside safe boundary');
   }
