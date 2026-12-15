@@ -26,6 +26,7 @@
 import { describe, it, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import os from 'node:os';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
@@ -240,9 +241,9 @@ describe('handleCrawl tierHint — the temp file it writes for the duration of a
 
   /** Paths of the tierHint files holding `marker`, right now. */
   const ours = (marker) =>
-    readdirSync('/tmp')
+    readdirSync(os.tmpdir())
       .filter((f) => f.startsWith('pagehaul-tierhint-'))
-      .map((f) => `/tmp/${f}`)
+      .map((f) => `${os.tmpdir()}/${f}`)
       .filter((p) => {
         try {
           return readFileSync(p, 'utf8').includes(marker);

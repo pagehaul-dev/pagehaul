@@ -39,7 +39,7 @@ describe('validatePath', () => {
     // Absolute paths that aren't under cwd, home, or tmpdir are rejected
     assert.throws(() => validatePath('/'));
     // /tmp is allowed — it's a standard temp directory
-    assert.ok(validatePath('/tmp'));
+    assert.ok(validatePath(os.tmpdir()));
   });
 
   it('rejects relative path traversal that escapes cwd', () => {

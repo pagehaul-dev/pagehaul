@@ -20,7 +20,7 @@ import { PagehaulError, FETCH_FAILED } from './errors.mjs';
 // proxy-less retry (SEC-047: double-fetch + real-IP exposure on HTTP errors).
 const _TRANSPORT_ERRNO_RE = /\b(ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND)\b/;
 const _TRANSPORT_TEXT_RE =
-  /source: TimedOut|error sending request|connect timeout|Failed to connect to the server|tcp connect error|hyper_util|bad port|ConnectionReset|ConnectionRefused|ConnectionAborted|ConnectionTimedOut|RemoteProtocolError/i;
+  /source: TimedOut|error sending request|connect timeout|Failed to connect to the server|tcp connect error|hyper_util|bad port|ConnectionReset|ConnectionRefused|ConnectionAborted|ConnectionTimedOut|RemoteProtocolError|os error 10061|actively refused/i;
 // Rust Os kinds embedded in impit dumps → Node errno names
 const _RUST_KIND_ERRNOS = {
   ConnectionRefused: 'ECONNREFUSED',

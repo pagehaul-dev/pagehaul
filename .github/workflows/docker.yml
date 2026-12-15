@@ -159,7 +159,7 @@ jobs:
             'http://127.0.0.1:7717/scrape?url=https://example.com' > /dev/null
           # The image's own HEALTHCHECK has to be able to run at all. This is the assertion
           # that fails when the probe is written in a shell the image does not contain.
-          for i in $(seq 1 15); do
+          for i in $(seq 1 30); do
             status=$(docker inspect --format '{{.State.Health.Status}}' inv-${{ matrix.variant }})
             test "$status" = healthy && break
             sleep 2

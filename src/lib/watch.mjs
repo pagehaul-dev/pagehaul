@@ -8,6 +8,7 @@ import { join, resolve, sep } from 'node:path';
 import * as os from 'node:os';
 import { scrapeUrl } from './scrape.mjs';
 import { validatePath, redactUrl, redactUrlsInText } from './ssrf.mjs';
+import { PagehaulError, PATH_TRAVERSAL } from './errors.mjs';
 import { normalizeTimeout } from './constants.mjs';
 import { logError } from './cli-utils.mjs';
 
@@ -15,6 +16,11 @@ import { logError } from './cli-utils.mjs';
 const WATCH_HASH_DIR_DEFAULT = join(os.homedir(), '.pagehaul', 'watch');
 const watchHashDir = () => {
   const dir = process.env.PAGEHAUL_WATCH_HASH_DIR || WATCH_HASH_DIR_DEFAULT;
+  // Reject traversal patterns in the raw dir string — even if they resolve
+  // within an allowed boundary, '..' segments are a traversal attempt.
+  if (dir.split(sep).includes('..')) {
+    throw new PagehaulError(PATH_TRAVERSAL, 'Path rejected — traversal segments');
+  }
   try {
     return validatePath(dir);
   } catch (err) {

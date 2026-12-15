@@ -20,14 +20,14 @@ describe('validatePath — path traversal guard', () => {
   it('rejects path escaping both cwd and home via deep ../', () => {
     // This resolves to /etc/shadow, which is outside both cwd and homedir
     assert.throws(
-      () => validatePath('../../../../etc/shadow'),
+      () => validatePath('../../../../../../../../../../etc/shadow'),
       /outside safe boundary|cannot resolve|broken symlink/,
     );
   });
 
   it('allows absolute paths within tmpdir', () => {
     // /tmp is a standard temp directory — allowed for batch files, checkpoints, etc.
-    const result = validatePath('/tmp/exfil.json');
+    const result = validatePath(path.join(os.tmpdir(), 'exfil.json'));
     assert.ok(typeof result === 'string', 'returns resolved path');
   });
 

@@ -67,6 +67,7 @@ before(() => {
       cwd: SRC,
       stdio: 'pipe',
       timeout: PACK_TIMEOUT,
+      shell: process.platform === 'win32',
     },
   );
   const tgz = fs.readdirSync(room.tmp).find((f) => f.endsWith('.tgz'));

@@ -638,29 +638,57 @@ export function stripUrlCredentials(url) {
 // Shared validation for file paths — prevents writes outside safe boundaries.
 // Used by checkpoint.mjs (checkpoint files) and scrape.mjs (output files).
 
-// why: walk up to the nearest existing ancestor directory when the target
-// path doesn't exist yet (e.g. /tmp/exfil.json where /tmp exists but the
-// file does not). Recursive — one level isn't enough on Windows where
-// C:\tmp may not exist but C:\ does.
-function nearestExistingAncestor(filePath) {
-  let p = path.resolve(filePath);
+// canonicalize resolves the real (symlink-free) path of `p`. When `p` or
+// intermediate components don't exist yet, it walks up to the nearest
+// existing ancestor, realpaths it via realpathSync.native, then re-appends
+// the remaining segments. Fail-closed: any non-ENOENT/ENOTDIR error throws
+// PATH_TRAVERSAL so no path can slip through validation.
+function canonicalize(p) {
+  const abs = path.resolve(p);
+  const trailing = [];
+  let cur = abs;
+  let real;
   while (true) {
     try {
-      fs.statSync(p);
-      return p;
-    } catch {
-      const parent = path.dirname(p);
-      if (parent === p) return p; // filesystem root
-      p = parent;
+      real = fs.realpathSync.native(cur);
+      break;
+    } catch (err) {
+      if (err.code === 'ENOENT' || err.code === 'ENOTDIR') {
+        // Broken symlink: lstat says it's a symlink but the target doesn't
+        // exist — fail-closed instead of walking up past it.
+        let isBrokenLink = false;
+        try {
+          isBrokenLink = fs.lstatSync(cur).isSymbolicLink();
+        } catch {
+          // lstat also failed — path genuinely doesn't exist, walk up
+        }
+        if (isBrokenLink) {
+          throw new PagehaulError(PATH_TRAVERSAL, 'Path rejected — broken symlink');
+        }
+        const parent = path.dirname(cur);
+        if (parent === cur) {
+          throw new PagehaulError(PATH_TRAVERSAL, 'Path rejected — cannot resolve');
+        }
+        trailing.push(path.basename(cur));
+        cur = parent;
+      } else {
+        throw new PagehaulError(PATH_TRAVERSAL, 'Path rejected — cannot resolve');
+      }
     }
   }
+  if (trailing.length) {
+    return path.join(real, ...trailing.reverse());
+  }
+  return real;
 }
 
 /**
- * Validate a file path is within allowed directories (cwd or homedir).
- * Resolves symlinks via realpathSync.native. Fail-closed: throws on escape.
+ * Validate a file path is within allowed directories (cwd, homedir, tmpdir).
+ * All paths — target and allowed roots — are canonicalized through the same
+ * helper so symlinks, drive-letter casing and 8.3 short names match on both
+ * sides. Fail-closed: throws PATH_TRAVERSAL on escape.
  * @param {string} filePath - The path to validate
- * @returns {string} Resolved realpath
+ * @returns {string} Canonicalized path
  * @throws {Error} If path escapes allowed directories
  */
 export function validatePath(filePath) {
@@ -671,77 +699,26 @@ export function validatePath(filePath) {
     throw new PagehaulError(PATH_TRAVERSAL, 'Path rejected — contains null bytes');
   }
 
-  const resolved = path.resolve(filePath);
+  const target = canonicalize(filePath);
 
-  let real;
-  try {
-    real = fs.realpathSync(resolved);
-  } catch (err) {
-    if (err.code === 'ENOENT') {
-      // Distinguish broken symlink from genuinely non-existent path
-      let isBrokenLink = false;
-      try {
-        isBrokenLink = fs.lstatSync(resolved).isSymbolicLink();
-      } catch {
-        // lstat also failed — path genuinely doesn't exist, resolve via parent
-      }
-      if (isBrokenLink) {
-        throw new PagehaulError(PATH_TRAVERSAL, 'Path rejected — broken symlink');
-      }
-      // Path doesn't exist — walk up to the nearest existing ancestor,
-      // realpath it via .native, then re-append remaining segments.
-      const ancestor = nearestExistingAncestor(resolved);
-      const realParent = fs.realpathSync.native(ancestor);
-      const remaining = path.relative(ancestor, resolved);
-      real = remaining ? path.join(realParent, remaining) : realParent;
-    } else {
-      // fail-closed: broken symlink or permission issue → reject
-      throw new PagehaulError(
-        PATH_TRAVERSAL,
-        'Path rejected — cannot resolve, broken symlink or permission denied',
-      );
-    }
-  }
-
-  // On Windows, drive-letter casing (C:\ vs c:\) and 8.3 short names can differ
-  // between the candidate path and the allowed roots. realpathSync expands 8.3
-  // to long form but does not normalize case, so compare lowercased on win32.
-  // Symlinked system dirs (macOS /var -> /private/var) are resolved on both
-  // sides via realpathSync so they match consistently.
   const isWin = process.platform === 'win32';
   const norm = (p) => (isWin ? p.toLowerCase() : p);
-  const resolveBase = (dir) => {
-    try {
-      return norm(fs.realpathSync.native(dir)) + path.sep;
-    } catch {
-      return norm(path.resolve(dir)) + path.sep;
-    }
-  };
-  const cwd = resolveBase(process.cwd());
-  const home = resolveBase(os.homedir());
-  const tmp = resolveBase(os.tmpdir());
-  // /tmp is a conventional temp directory on all platforms; on macOS it is a
-  // symlink to /private/tmp which differs from os.tmpdir() (usually
-  // /private/var/folders/...), and on Windows os.tmpdir() may not cover C:\tmp.
-  const osTmp = resolveBase('/tmp');
-  const nReal = norm(real);
-  const inCwd = nReal.startsWith(cwd) || nReal === cwd.slice(0, -1);
-  const inHome = nReal.startsWith(home) || nReal === home.slice(0, -1);
-  const inTmp =
-    tmp !== '/' &&
-    tmp !== cwd &&
-    tmp !== home &&
-    (nReal.startsWith(tmp) || nReal === tmp.slice(0, -1));
-  const inOsTmp =
-    osTmp !== '/' &&
-    osTmp !== cwd &&
-    osTmp !== home &&
-    osTmp !== tmp &&
-    (nReal.startsWith(osTmp) || nReal === osTmp.slice(0, -1));
-  if (!inCwd && !inHome && !inTmp && !inOsTmp) {
+
+  const roots = [process.cwd(), os.homedir(), os.tmpdir()].map((dir) => norm(canonicalize(dir)));
+
+  const nTarget = norm(target);
+  const contained = roots.some((root) => {
+    // Never allow "/" or an empty root as an allowed prefix — it would
+    // match everything and defeat the boundary check.
+    if (!root || root === '/') return false;
+    const prefix = root.endsWith(path.sep) ? root : root + path.sep;
+    return nTarget === root || nTarget.startsWith(prefix);
+  });
+
+  if (!contained) {
     throw new PagehaulError(PATH_TRAVERSAL, 'Path outside safe boundary');
   }
-  return real;
+  return target;
 }
 
 /**

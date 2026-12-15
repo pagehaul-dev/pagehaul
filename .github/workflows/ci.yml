@@ -23,24 +23,24 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      # Node 24 (Current) + 25: engines requires >=24.0.0
+      # Node 24 (Current) + 26: engines requires >=24.0.0
       matrix:
-        # Node 25 earns its minutes as a REGRESSION CATCHER, not a compatibility
-        # prover: mock.module renamed its option key at 24.17 -> 25.0, and 25.0
+        # Node 26 earns its minutes as a REGRESSION CATCHER, not a compatibility
+        # prover: mock.module renamed its option key at 24.17 -> 26.0, and 26.0
         # ACCEPTS the old key while resolving to an EMPTY surface — a mock that
         # looks installed and exports nothing. helpers/module-mock.mjs now probes
         # the runtime for the honoured key, and this leg is what catches the next
         # rename before a developer hits it on a default install.
-        # Matrix: ubuntu 24/25, macos 24, windows 24/25 (5 legs, no Node 22).
+        # Matrix: ubuntu 24/26, macos 24, windows 24/26 (5 legs, no Node 22).
         os: [ubuntu-latest]
-        node-version: [24, 25]
+        node-version: [24, 26]
         include:
           - os: macos-latest
             node-version: 24
           - os: windows-latest
             node-version: 24
           - os: windows-latest
-            node-version: 25
+            node-version: 26
     steps:
       - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.2.2
       - name: Shell script lint

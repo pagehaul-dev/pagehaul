@@ -315,7 +315,8 @@ describe('the worker path lets the process exit naturally', () => {
     // Writing the child source to a temp file instead of passing via `node -e`
     // avoids the ~32KB Windows command-line limit (ENAMETOOLONG) that the
     // embedded WORKER_HTML (~33KB+) would exceed.
-    const tmpFile = path.join(os.tmpdir(), `ph-worker-test-${process.pid}.mjs`);
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ph-worker-test-'));
+    const tmpFile = path.join(tmpDir, 'child.mjs');
     let out;
     try {
       fs.writeFileSync(tmpFile, CHILD_SOURCE);
@@ -332,7 +333,7 @@ describe('the worker path lets the process exit naturally', () => {
           err.message,
       );
     } finally {
-      fs.rmSync(tmpFile, { force: true });
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
     assert.match(out, /"ok":true/, 'child did not report a successful extraction');
   });

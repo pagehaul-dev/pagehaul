@@ -90,8 +90,6 @@ async function _fetchUltraLightImpl(url, options = {}) {
   // TLS Impersonation (Task 1): options.impersonate maps to impit profile.
   // Omit browser when unset to preserve impit's native default for backward compatibility.
   const timeout = Number(options.timeout) || HTTP_ULTRALIGHT_TIMEOUT_MS;
-  // impit handles its own internal timeout; external signals are raced in below
-  // (impit has no AbortSignal API in v0.14.3 — see _raceSignal).
   let impersonateProfile;
   if (options.impersonate) {
     const mapped = IMPERSONATE_PROFILES[options.impersonate];
