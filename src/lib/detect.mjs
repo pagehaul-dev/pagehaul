@@ -25,13 +25,13 @@ import { join } from 'node:path';
 // Linux names come from common package manager outputs.
 const CANDIDATES = [
   // Chromium-family (Linux)
-  { name: 'chromium-browser', id: 'chromium', engine: 'chromium', fingerprintCoherent: true },
-  { name: 'chromium', id: 'chromium', engine: 'chromium', fingerprintCoherent: true },
-  { name: 'google-chrome-stable', id: 'chrome', engine: 'chromium', fingerprintCoherent: true },
-  { name: 'google-chrome', id: 'chrome', engine: 'chromium', fingerprintCoherent: true },
-  { name: 'microsoft-edge-stable', id: 'edge', engine: 'chromium', fingerprintCoherent: false },
+  { name: 'chromium-browser', id: 'chromium', engine: 'chromium', stealth: true },
+  { name: 'chromium', id: 'chromium', engine: 'chromium', stealth: true },
+  { name: 'google-chrome-stable', id: 'chrome', engine: 'chromium', stealth: true },
+  { name: 'google-chrome', id: 'chrome', engine: 'chromium', stealth: true },
+  { name: 'microsoft-edge-stable', id: 'edge', engine: 'chromium', stealth: false },
   // Firefox (cross-platform)
-  { name: 'firefox', id: 'firefox', engine: 'firefox', fingerprintCoherent: false },
+  { name: 'firefox', id: 'firefox', engine: 'firefox', stealth: false },
 ];
 
 // why: macOS has predictable application bundle paths — no `which` needed
@@ -40,28 +40,28 @@ const MACOS_PATHS = [
     path: '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
     id: 'chrome',
     engine: 'chromium',
-    fingerprintCoherent: true,
+    stealth: true,
     name: 'Google Chrome',
   },
   {
     path: '/Applications/Chromium.app/Contents/MacOS/Chromium',
     id: 'chromium',
     engine: 'chromium',
-    fingerprintCoherent: true,
+    stealth: true,
     name: 'Chromium',
   },
   {
     path: '/Applications/Firefox.app/Contents/MacOS/firefox',
     id: 'firefox',
     engine: 'firefox',
-    fingerprintCoherent: false,
+    stealth: false,
     name: 'Firefox',
   },
   {
     path: '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
     id: 'edge',
     engine: 'chromium',
-    fingerprintCoherent: false,
+    stealth: false,
     name: 'Microsoft Edge',
   },
 ];
@@ -116,7 +116,7 @@ const _PATCHRIGHT_BROWSERS = [
     dirPattern: /^chromium_headless_shell-(\d+)$/,
     id: 'chromium',
     engine: 'chromium',
-    fingerprintCoherent: true,
+    stealth: true,
     // why: headless shell saves ~50-100MB vs full chromium — preferred for headless: "shell"
     binaryRel: join(_chromeHeadlessBinDir, _chromeHeadlessBin),
   },
@@ -124,14 +124,14 @@ const _PATCHRIGHT_BROWSERS = [
     dirPattern: /^chromium-(\d+)$/,
     id: 'chromium',
     engine: 'chromium',
-    fingerprintCoherent: true,
+    stealth: true,
     binaryRel: join(_chromeBinDir, _chromeBin),
   },
   {
     dirPattern: /^firefox-(\d+)$/,
     id: 'firefox',
     engine: 'firefox',
-    fingerprintCoherent: false,
+    stealth: false,
     binaryRel: join('firefox', _firefoxBin),
   },
 ];
@@ -189,7 +189,7 @@ let _cachedBrowsers = null;
  * Returns an array of BrowserInfo objects sorted by preference.
  * Results are cached after first call (detection is expensive).
  *
- * @returns {Array<{ id: string, name: string, path: string, engine: string, fingerprintCoherent: boolean, version: string|null, ram: { balanced: number, heavy: number }, tier: string, icon: string }>}
+ * @returns {Array<{ id: string, name: string, path: string, engine: string, stealth: boolean, version: string|null, ram: { balanced: number, heavy: number }, tier: string, icon: string }>}
  */
 export function detectBrowsers() {
   if (_cachedBrowsers) return _cachedBrowsers;
@@ -202,17 +202,17 @@ export function detectBrowsers() {
   if (envPath && fs.existsSync(envPath)) {
     // why: env vars override detection — trust the user's explicit configuration
     const candidate = envPath.includes('firefox')
-      ? { id: 'firefox', engine: 'firefox', fingerprintCoherent: false }
+      ? { id: 'firefox', engine: 'firefox', stealth: false }
       : envPath.includes('edge')
-        ? { id: 'edge', engine: 'chromium', fingerprintCoherent: false }
-        : { id: 'chromium', engine: 'chromium', fingerprintCoherent: true };
+        ? { id: 'edge', engine: 'chromium', stealth: false }
+        : { id: 'chromium', engine: 'chromium', stealth: true };
     const version = probeVersion(envPath);
     results.push({
       id: candidate.id,
       name: DISPLAY_NAMES[candidate.id],
       path: envPath,
       engine: candidate.engine,
-      fingerprintCoherent: candidate.fingerprintCoherent,
+      stealth: candidate.stealth,
       version,
       ...RESOURCE_MAP[candidate.id],
     });
@@ -234,7 +234,7 @@ export function detectBrowsers() {
       name: DISPLAY_NAMES[c.id],
       path: binPath,
       engine: c.engine,
-      fingerprintCoherent: c.fingerprintCoherent,
+      stealth: c.stealth,
       version,
       ...RESOURCE_MAP[c.id],
     });
@@ -251,7 +251,7 @@ export function detectBrowsers() {
       name: m.name,
       path: m.path,
       engine: m.engine,
-      fingerprintCoherent: m.fingerprintCoherent,
+      stealth: m.stealth,
       version,
       ...RESOURCE_MAP[m.id],
     });
@@ -280,7 +280,7 @@ export function detectBrowsers() {
         name: DISPLAY_NAMES[cfg.id],
         path: binPath,
         engine: cfg.engine,
-        fingerprintCoherent: cfg.fingerprintCoherent,
+        stealth: cfg.stealth,
         version,
         ...RESOURCE_MAP[cfg.id],
       });
@@ -302,7 +302,7 @@ export function detectBrowsers() {
           name: DISPLAY_NAMES[cfg.id],
           path: binPath,
           engine: cfg.engine,
-          fingerprintCoherent: cfg.fingerprintCoherent,
+          stealth: cfg.stealth,
           version,
           ...RESOURCE_MAP[cfg.id],
         });
@@ -374,7 +374,7 @@ export function printBrowserInfo(options = {}) {
   }
 
   if (!options.quiet) {
-    const coherenceLabel = browser.fingerprintCoherent
+    const coherenceLabel = browser.stealth
       ? 'available (patchright)'
       : 'unavailable (patchright is Chromium-only)';
     console.error(`[config] Browser: ${browser.name} (${browser.path}) ${browser.icon}`);

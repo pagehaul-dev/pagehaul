@@ -88,6 +88,7 @@ describe('V6: patchright cache scan honors PLAYWRIGHT_BROWSERS_PATH', () => {
         // fake HOME so the default resolution lands in our temp tree
         const bin = plantBrowserTree(path.join(root, '.cache', 'ms-playwright'));
         process.env.HOME = root;
+        if (process.platform === 'win32') process.env.USERPROFILE = root;
         return bin;
       },
     },
@@ -105,7 +106,11 @@ describe('V6: patchright cache scan honors PLAYWRIGHT_BROWSERS_PATH', () => {
           `cache scan must find the planted chromium at ${bin} — got ${JSON.stringify(results.map((b) => b.path))}`,
         );
         assert.equal(found.id, 'chromium');
-        assert.equal(found.version, '120.0.6099.210');
+        // Windows cannot execute batch content named chrome.exe via execFileSync;
+        // the path detection is what matters on that platform.
+        if (process.platform !== 'win32') {
+          assert.equal(found.version, '120.0.6099.210');
+        }
       } finally {
         rmSync(tmp, { recursive: true, force: true });
       }
@@ -133,7 +138,9 @@ describe('V6: patchright cache scan honors PLAYWRIGHT_BROWSERS_PATH', () => {
         `CHROMIUM_PATH is priority 1 — cache scan must be skipped, got ${results.length}`,
       );
       assert.equal(results[0].path, explicit);
-      assert.equal(results[0].version, '121.0.0.0');
+      if (process.platform !== 'win32') {
+        assert.equal(results[0].version, '121.0.0.0');
+      }
     } finally {
       rmSync(tmp, { recursive: true, force: true });
     }

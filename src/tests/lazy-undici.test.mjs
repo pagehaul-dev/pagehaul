@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { buildProxyFetchOpts } from '../lib/fetch.mjs';
 
@@ -31,6 +31,7 @@ import { buildProxyFetchOpts } from '../lib/fetch.mjs';
 // samples; that is how a wall-clock pin dies under parallel `node --test` load.
 
 const LIB = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'lib');
+const FETCH_URL = pathToFileURL(path.join(LIB, 'fetch.mjs')).href;
 const RSS_CEILING_MB = 38;
 
 /**
@@ -69,7 +70,7 @@ function probeFreshImport(exercise) {
     const count = () => Object.keys(require.cache).filter((k) => k.includes('undici')).length;
     (async () => {
       const before = process.memoryUsage().rss;
-      const m = await import(${JSON.stringify(path.join(LIB, 'fetch.mjs'))});
+      const m = await import(${JSON.stringify(FETCH_URL)});
       const after = process.memoryUsage().rss;
       const atImport = count();
       let built = null;

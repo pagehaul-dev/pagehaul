@@ -32,7 +32,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const SRC = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PACK_TIMEOUT = 180_000;
@@ -60,11 +60,15 @@ before(() => {
   );
 
   room.tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pagehaul-cleanroom-'));
-  execFileSync('npm', ['pack', '--pack-destination', room.tmp], {
-    cwd: SRC,
-    stdio: 'pipe',
-    timeout: PACK_TIMEOUT,
-  });
+  execFileSync(
+    process.platform === 'win32' ? 'npm.cmd' : 'npm',
+    ['pack', '--pack-destination', room.tmp],
+    {
+      cwd: SRC,
+      stdio: 'pipe',
+      timeout: PACK_TIMEOUT,
+    },
+  );
   const tgz = fs.readdirSync(room.tmp).find((f) => f.endsWith('.tgz'));
   assert.ok(tgz, 'npm pack produced no tarball');
 
@@ -116,8 +120,11 @@ describe('T12 — the packed tarball runs from a clean install', () => {
     assert.equal(r.status, 0, `import('pagehaul') failed in the packed layout:\n${r.stderr}`);
     const { count, resolved } = JSON.parse(r.stdout.trim());
     assert.ok(count >= 41, `packed entry exports ${count} names, expected >= 41`);
+    // fs.realpathSync resolves macOS /var -> /private/var symlinks; pathToFileURL
+    // normalizes Windows backslashes into forward slashes inside file:// URLs.
+    const pkgRootUrl = pathToFileURL(fs.realpathSync(room.pkgRoot)).href;
     assert.ok(
-      resolved.startsWith(`file://${room.pkgRoot}${path.sep}`),
+      resolved.startsWith(pkgRootUrl),
       `pagehaul resolved to ${resolved}, which is OUTSIDE the extracted package (${room.pkgRoot})`,
     );
   });

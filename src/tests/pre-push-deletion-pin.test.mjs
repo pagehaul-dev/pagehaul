@@ -31,13 +31,19 @@ function deletionLine(branch) {
 }
 
 describe('pre-push deletion-safe pin (D13)', () => {
+  // .githooks/pre-push is a POSIX shell script — `sh` is not available natively
+  // on Windows, so the hook cannot run there. Skip cleanly on win32.
+  const skipWin = () => process.platform === 'win32';
+
   it('deletion of main is blocked (exit 1 + blocked message)', () => {
+    if (skipWin()) return;
     const result = runPrePush(deletionLine('main'));
     assert.strictEqual(result.status, 1, 'main deletion must exit 1');
     assert.ok(/blocked/i.test(result.stderr + result.stdout), 'main deletion must mention blocked');
   });
 
   it('deletion of master is blocked (exit 1 + blocked message)', () => {
+    if (skipWin()) return;
     const result = runPrePush(deletionLine('master'));
     assert.strictEqual(result.status, 1, 'master deletion must exit 1');
     assert.ok(
@@ -47,6 +53,7 @@ describe('pre-push deletion-safe pin (D13)', () => {
   });
 
   it('normal push line on clean tree exits 0 (no crash)', () => {
+    if (skipWin()) return;
     const { stdout } = spawnSync('git', ['rev-parse', 'HEAD'], {
       cwd: REPO_ROOT,
       encoding: 'utf8',
@@ -57,6 +64,7 @@ describe('pre-push deletion-safe pin (D13)', () => {
   });
 
   it('all-zero remote_oid (new branch) does not crash', () => {
+    if (skipWin()) return;
     const { stdout } = spawnSync('git', ['rev-parse', 'HEAD'], {
       cwd: REPO_ROOT,
       encoding: 'utf8',

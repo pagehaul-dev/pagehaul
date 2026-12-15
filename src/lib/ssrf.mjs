@@ -638,9 +638,27 @@ export function stripUrlCredentials(url) {
 // Shared validation for file paths — prevents writes outside safe boundaries.
 // Used by checkpoint.mjs (checkpoint files) and scrape.mjs (output files).
 
+// why: walk up to the nearest existing ancestor directory when the target
+// path doesn't exist yet (e.g. /tmp/exfil.json where /tmp exists but the
+// file does not). Recursive — one level isn't enough on Windows where
+// C:\tmp may not exist but C:\ does.
+function nearestExistingAncestor(filePath) {
+  let p = path.resolve(filePath);
+  while (true) {
+    try {
+      fs.statSync(p);
+      return p;
+    } catch {
+      const parent = path.dirname(p);
+      if (parent === p) return p; // filesystem root
+      p = parent;
+    }
+  }
+}
+
 /**
  * Validate a file path is within allowed directories (cwd or homedir).
- * Resolves symlinks via realpathSync. Fail-closed: throws on escape.
+ * Resolves symlinks via realpathSync.native. Fail-closed: throws on escape.
  * @param {string} filePath - The path to validate
  * @returns {string} Resolved realpath
  * @throws {Error} If path escapes allowed directories
@@ -670,17 +688,12 @@ export function validatePath(filePath) {
       if (isBrokenLink) {
         throw new PagehaulError(PATH_TRAVERSAL, 'Path rejected — broken symlink');
       }
-      // Path doesn't exist — resolve parent for symlink-safe canonical path
-      const parent = path.dirname(resolved);
-      try {
-        const realParent = parent === resolved ? resolved : fs.realpathSync(parent);
-        real = path.join(realParent, path.basename(resolved));
-      } catch {
-        throw new PagehaulError(
-          PATH_TRAVERSAL,
-          'Path rejected — cannot resolve, broken symlink or permission denied',
-        );
-      }
+      // Path doesn't exist — walk up to the nearest existing ancestor,
+      // realpath it via .native, then re-append remaining segments.
+      const ancestor = nearestExistingAncestor(resolved);
+      const realParent = fs.realpathSync.native(ancestor);
+      const remaining = path.relative(ancestor, resolved);
+      real = remaining ? path.join(realParent, remaining) : realParent;
     } else {
       // fail-closed: broken symlink or permission issue → reject
       throw new PagehaulError(
@@ -699,7 +712,7 @@ export function validatePath(filePath) {
   const norm = (p) => (isWin ? p.toLowerCase() : p);
   const resolveBase = (dir) => {
     try {
-      return norm(fs.realpathSync(dir)) + path.sep;
+      return norm(fs.realpathSync.native(dir)) + path.sep;
     } catch {
       return norm(path.resolve(dir)) + path.sep;
     }
@@ -707,16 +720,25 @@ export function validatePath(filePath) {
   const cwd = resolveBase(process.cwd());
   const home = resolveBase(os.homedir());
   const tmp = resolveBase(os.tmpdir());
+  // /tmp is a conventional temp directory on all platforms; on macOS it is a
+  // symlink to /private/tmp which differs from os.tmpdir() (usually
+  // /private/var/folders/...), and on Windows os.tmpdir() may not cover C:\tmp.
+  const osTmp = resolveBase('/tmp');
   const nReal = norm(real);
   const inCwd = nReal.startsWith(cwd) || nReal === cwd.slice(0, -1);
   const inHome = nReal.startsWith(home) || nReal === home.slice(0, -1);
-  // Allow tmpdir unless TMPDIR=/ (would open every path) or overlaps cwd/home
   const inTmp =
     tmp !== '/' &&
     tmp !== cwd &&
     tmp !== home &&
     (nReal.startsWith(tmp) || nReal === tmp.slice(0, -1));
-  if (!inCwd && !inHome && !inTmp) {
+  const inOsTmp =
+    osTmp !== '/' &&
+    osTmp !== cwd &&
+    osTmp !== home &&
+    osTmp !== tmp &&
+    (nReal.startsWith(osTmp) || nReal === osTmp.slice(0, -1));
+  if (!inCwd && !inHome && !inTmp && !inOsTmp) {
     throw new PagehaulError(PATH_TRAVERSAL, 'Path outside safe boundary');
   }
   return real;

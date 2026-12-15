@@ -70,9 +70,9 @@ describe('validatePath', () => {
     // treated as `..` by path.resolve — they're just a directory name.
     // If the implementation only checks for `../` as a substring, this
     // would bypass. Since path.resolve handles them as literal chars,
-    // the resolved path stays within bounds or gets caught by the
-    // boundary check.
-    assert.throws(() => validatePath('．．/../../etc/passwd'));
+    // the `..` segments do real traversal and escape every boundary.
+    // Enough `..` to reach the filesystem root from any cwd depth.
+    assert.throws(() => validatePath('．．/../../../../../../../../etc/passwd'));
   });
 
   it('returns canonical realpath, not unresolved path', () => {

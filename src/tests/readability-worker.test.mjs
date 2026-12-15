@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 import { registerHooks } from 'node:module';
 import { extractReadable, _setWorkerDispatchForTest, _dispatchWorker } from '../lib/format.mjs';
 
@@ -309,9 +312,14 @@ describe('the worker path lets the process exit naturally', () => {
   `;
 
   it('exits after the worker path without hanging', () => {
+    // Writing the child source to a temp file instead of passing via `node -e`
+    // avoids the ~32KB Windows command-line limit (ENAMETOOLONG) that the
+    // embedded WORKER_HTML (~33KB+) would exceed.
+    const tmpFile = path.join(os.tmpdir(), `ph-worker-test-${process.pid}.mjs`);
     let out;
     try {
-      out = execFileSync('node', ['--input-type=module', '-e', CHILD_SOURCE], {
+      fs.writeFileSync(tmpFile, CHILD_SOURCE);
+      out = execFileSync('node', [tmpFile], {
         encoding: 'utf8',
         timeout: 60_000,
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -323,6 +331,8 @@ describe('the worker path lets the process exit naturally', () => {
           'it (lib/format.mjs _worker.on("message")). Child error: ' +
           err.message,
       );
+    } finally {
+      fs.rmSync(tmpFile, { force: true });
     }
     assert.match(out, /"ok":true/, 'child did not report a successful extraction');
   });
