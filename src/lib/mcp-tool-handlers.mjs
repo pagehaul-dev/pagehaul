@@ -107,7 +107,7 @@ export const TOOL_HANDLERS = {
             _jar: new Map(), // SEC: per-request cookie isolation for multi-user MCP server
             skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
             tenantId: MCP_TENANT_ID,
-            impersonate: args.impersonate,
+            tlsProfile: args.tlsProfile,
             signal: args.signal, // propagate abort signal for timeout cancellation
             checkRobots,
           },

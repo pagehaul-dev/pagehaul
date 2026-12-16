@@ -91,7 +91,7 @@ const KNOWN_FLAGS = new Set([
   'cdp-endpoint',
   'cdp-ca-file',
   'preset',
-  'impersonate',
+  'tls-profile',
   'online',
   'probe',
 ]);
@@ -208,7 +208,7 @@ function printSubcommandHelp(subcommand) {
   ${color.cyan('--timeout=<ms>')}      Request timeout ${color.dim('(min: 100, default: 15000)')}
   ${color.cyan('--proxy=<url>')}       Proxy URL (http:// or socks5://)
   ${color.cyan('--browser=<name>')}    auto|chromium|chrome|firefox|edge ${color.dim('(default: auto)')}`;
-  const stealthSection = `${color.bold('Advanced:')}
+  const advancedSection = `${color.bold('Advanced:')}
   ${color.cyan('--capture-xhr')}      Capture XHR/fetch responses (SPA scraping)
   ${color.cyan('--rotate-ua')}       Rotate per-request UA (32 real browser UAs; default: honest pagehaul UA)
   ${color.cyan('--no-rotate-ua')}     Accepted alias — rotation is already off by default
@@ -223,9 +223,9 @@ ${color.bold('Output:')}
   ${color.cyan('--selector=<css>')}    Scope extraction to CSS selector
   ${color.cyan('--screenshot[=dir]')}  Save full-page PNG (Chromium tiers)
   ${color.cyan('--metadata')}          Include YAML front matter in markdown output
-${stealthSection}
+${advancedSection}
 ${color.bold('TLS fingerprint (impit):')}
-  ${color.cyan('--impersonate=<browser>')}  chrome|firefox|safari|ios|auto ${color.dim('(default: none, HTTP tiers only)')}
+  ${color.cyan('--tls-profile=<browser>')}  chrome|firefox|safari|ios|auto ${color.dim('(default: none, HTTP tiers only)')}
 ${color.bold('Advanced:')}
   ${color.cyan('--batch=<file>')}      Process URL list (one per line)
   ${color.cyan('--proxy-list=<f>')}    Rotate proxies from file (one per line)
@@ -255,10 +255,10 @@ ${color.bold('Crawl:')}
   ${color.cyan('--checkpoint-cleanup')}  Delete checkpoint after successful crawl
   ${color.cyan('--throttle=<ms>')}     Per-domain crawl delay ${color.dim('(default: 0 = disabled)')}
   ${color.cyan('--out=<file>')}        Tee the JSONL stream to a file ${color.dim('(appends on resume)')}
-${stealthSection}`,
+${advancedSection}`,
     // why: extract fetches through a fixed light→ultralight path (see fetchAndExtract) that takes
-    // only a timeout — so the shared Fetch block's --tier/--proxy/--browser and the whole Stealth
-    // block were advertised here but reach nothing on this subcommand.
+    // only a timeout — so the shared Fetch block's --tier/--proxy/--browser and the whole TLS
+    // fingerprint block were advertised here but reach nothing on this subcommand.
     extract: `pagehaul extract <url> [options] — Multi-field CSS extraction
 
 ${color.bold('Fetch:')}
@@ -432,7 +432,7 @@ const SUBCOMMAND_FLAGS = {
     'wait-until',
     'cdp-endpoint',
     'cdp-ca-file',
-    'impersonate',
+    'tls-profile',
   ],
   // why no browser/session/wait-until/proxy-list/proxy-strategy: crawl() has no seam for
   // them — engine choice, persistent context and proxy rotation all live inside a single

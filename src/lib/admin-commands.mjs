@@ -244,8 +244,8 @@ export async function handleBrowserInstall(cli) {
     console.log('');
     console.log('Detected browsers:');
     for (const b of found) {
-      const stealth = b.stealth ? ' (fingerprint coherence)' : '';
-      console.log(`  ${b.icon} ${b.name} — ${b.path}${stealth}`);
+      const coherence = b.fingerprintCoherent ? ' (fingerprint coherence)' : '';
+      console.log(`  ${b.icon} ${b.name} — ${b.path}${coherence}`);
     }
   } else {
     console.warn('');

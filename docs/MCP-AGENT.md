@@ -27,7 +27,7 @@ The server speaks JSON-RPC 2.0 over **stdio only** — no HTTP port, no network 
 | `format` | `markdown` | `markdown` \| `html` \| `json` \| `citation` \| `jsonl`. |
 | `selector` | — | CSS selector to scope extraction (e.g. `article`, `.main-content`). |
 | `timeout` | `15000` | Per-request ms. 100 ms floor, 120 s max. |
-| `impersonate` | — | TLS profile: `chrome`/`firefox`/`safari`/`ios`/`auto` (or versioned, e.g. `chrome131`). Requires impit. |
+| `tlsProfile` | — | TLS profile: `chrome`/`firefox`/`safari`/`ios`/`auto` (or versioned, e.g. `chrome131`). Requires impit. |
 | `no-check-robots` | `false` | Disable robots.txt/ai.txt compliance. Leave `false` unless you have a reason. |
 
 ### `crawl`

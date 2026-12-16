@@ -150,7 +150,7 @@ export const TOOLS = [
           default: 15000,
           description: 'Per-request timeout in ms (100ms floor, 120s max)',
         },
-        impersonate: {
+        tlsProfile: {
           type: 'string',
           enum: [
             'chrome',
@@ -169,7 +169,7 @@ export const TOOLS = [
             'auto',
           ],
           description:
-            'TLS impersonation profile for fingerprint coherence (requires impit). Chrome profiles also send matching Client Hints headers.',
+            'TLS client fingerprint profile for connection coherence (requires impit). Chrome profiles also send matching Client Hints headers.',
         },
         'no-check-robots': {
           type: 'boolean',

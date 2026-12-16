@@ -138,7 +138,7 @@ export async function handleScrape(req, res) {
     scrapeStartTime = Date.now();
 
     // why: in-flight dedup — if an identical scrape is already running, wait for it
-    const dedupKey = `${normalizeUrl(params.url)}|${params.tier}|${params.format}|${params.selector || ''}|${params.impersonate || ''}|${tenantId}`;
+    const dedupKey = `${normalizeUrl(params.url)}|${params.tier}|${params.format}|${params.selector || ''}|${params.tlsProfile || ''}|${tenantId}`;
     let inflightPromise = _inflight.get(dedupKey);
     if (!inflightPromise) {
       // ponytail: 150s TTL — above server 120s requestTimeout, prevents stale entries
@@ -161,7 +161,7 @@ export async function handleScrape(req, res) {
         _jar: new Map(),
         skipThrottle: true, // single-scrape: throttle only matters for crawl politeness
         tenantId,
-        impersonate: params.impersonate,
+        tlsProfile: params.tlsProfile,
         checkRobots,
         traceId,
         spanId,

@@ -311,7 +311,11 @@ async function _applyStrategyAdvice(url, maxTierIdx, tenantId, log, options) {
   // _fetchUltraLightImpl → getTlsProfile(tlsProfile).impitProfile → impit `browser`. Copy,
   // never mutate `options` — it is the caller's object.
   const advisorProfile = advisorResult.profile || null;
-  const fetchOpts = advisorProfile ? { ...options, tlsProfile: advisorProfile } : options;
+  // CLI/MCP-sent tlsProfile takes priority; advisor only fills in when unset.
+  const fetchOpts =
+    advisorProfile && options.tlsProfile == null
+      ? { ...options, tlsProfile: advisorProfile }
+      : options;
   return { startIdx, fetchOpts };
 }
 
@@ -558,7 +562,7 @@ async function _walkTiers(tiers, startIdx, url, fetchOpts, log, maxTierIdx, tena
  * Auto-detect the best tier by escalating through TIER_ORDER up to maxTierIdx.
  * Stops at the first tier that produces acceptable content.
  * @param {string} url - URL to scrape
- * @param {Object} [options] - Options forwarded to all tiers (timeout, waitUntil, proxy, impersonate)
+ * @param {Object} [options] - Options forwarded to all tiers (timeout, waitUntil, proxy, tlsProfile)
  * @param {Object} [opts] - Engine options
  * @param {Function} [opts.log] - Logger function (msg) => void
  * @param {number} [opts.maxTierIdx=3] - Maximum tier index to attempt

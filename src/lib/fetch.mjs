@@ -74,7 +74,7 @@ export {
   MAX_BODY_SIZE,
   HTTP_ULTRALIGHT_TIMEOUT_MS,
   HTTP_LIGHT_TIMEOUT_MS,
-  IMPERSONATE_PROFILES,
+  TLS_PROFILES,
 } from './constants.mjs';
 
 // ─── TRANSPORT LAYER (moved from transport.mjs to break import cycle) ────────────

@@ -109,8 +109,8 @@ export interface ScrapeOpts {
   signal?: AbortSignal;
   /** Respect robots.txt. Default: true */
   checkRobots?: boolean;
-  /** Browser name for impersonation: chrome|firefox|safari|ios|auto */
-  impersonate?: string;
+  /** TLS client fingerprint profile: chrome|firefox|safari|ios|auto */
+  tlsProfile?: string;
   /** Custom HTTP headers (object or array of "K: V" strings) */
   customHeaders?: Record<string, string> | string[];
   /** Per-request cookie jar (internal; used by server/MCP for isolation) */

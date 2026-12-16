@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
-// Family pin: TLS impersonation profiles work across all fetch impls.
+// Family pin: TLS client profiles work across all fetch impls.
 // why sibling-parametrized: impit (Tier 0) and native fetch (Tier 1) both
-// support impersonate option — a fix must verify both, plus fetchRaw for parity.
+// support tlsProfile option — a fix must verify both, plus fetchRaw for parity.
 // Mock-free: impit can't be stubbed on Node <24.17 (no mock.module).
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ process.env.NODE_ENV = 'test';
 process.env.PAGEHAUL_SSRF_BYPASS = '1';
 
 const { fetchLight, fetchUltraLight, fetchRaw } = await import('../lib/fetch.mjs');
-const { IMPERSONATE_PROFILES } = await import('../lib/constants.mjs');
+const { TLS_PROFILES } = await import('../lib/constants.mjs');
 
 let mock;
 
@@ -38,10 +38,10 @@ after(() => {
   mock?.close();
 });
 
-describe('family: TLS impersonation profiles applied correctly', () => {
+describe('family: TLS client profiles applied correctly', () => {
   // impit (fetchUltraLight) applies full TLS fingerprint via --tls-client
   // fetchLight applies Client Hints headers only (no native TLS context in Node <22)
-  // fetchRaw doesn't use impersonation (metadata fetches)
+  // fetchRaw doesn't use a TLS client profile (metadata fetches)
 
   const profilesToTest = ['chrome', 'firefox', 'safari', 'ios'];
 
@@ -52,16 +52,16 @@ describe('family: TLS impersonation profiles applied correctly', () => {
     ]) {
       const [name, fn] = impl;
 
-      it(`${name}: impersonate=${profile} sends matching Client Hints`, async () => {
+      it(`${name}: tlsProfile=${profile} sends matching Client Hints`, async () => {
         const result = await fn(mock.url + '/echo-headers', {
-          impersonate: profile,
+          tlsProfile: profile,
           timeout: 10000,
           skipThrottle: true,
         });
         const parsed = JSON.parse(result);
         const headers = parsed.headers;
 
-        // Verify sec-ch-ua header matches the impersonated browser
+        // Verify sec-ch-ua header matches the tlsProfile browser
         const secChUa = headers['sec-ch-ua'] || '';
         const secChUaPlatform = headers['sec-ch-ua-platform'] || '';
         const userAgent = headers['user-agent'] || '';
@@ -84,9 +84,9 @@ describe('family: TLS impersonation profiles applied correctly', () => {
     }
   }
 
-  it('fetchUltraLight: impersonate=auto uses default profile without error', async () => {
+  it('fetchUltraLight: tlsProfile=auto uses default profile without error', async () => {
     const result = await fetchUltraLight(mock.url + '/echo-headers', {
-      impersonate: 'auto',
+      tlsProfile: 'auto',
       timeout: 10000,
       skipThrottle: true,
     });
@@ -94,9 +94,9 @@ describe('family: TLS impersonation profiles applied correctly', () => {
     assert.ok(parsed.headers['user-agent']);
   });
 
-  it('fetchLight: impersonate=auto uses default profile without error', async () => {
+  it('fetchLight: tlsProfile=auto uses default profile without error', async () => {
     const result = await fetchLight(mock.url + '/echo-headers', {
-      impersonate: 'auto',
+      tlsProfile: 'auto',
       timeout: 10000,
       skipThrottle: true,
     });
@@ -104,7 +104,7 @@ describe('family: TLS impersonation profiles applied correctly', () => {
     assert.ok(parsed.headers['user-agent']);
   });
 
-  it('fetchRaw: does not use impersonation (no sec-ch-ua by default)', async () => {
+  it('fetchRaw: does not use a TLS client profile (no sec-ch-ua by default)', async () => {
     const result = await fetchRaw(mock.url + '/echo-headers', {
       timeout: 10000,
     });
@@ -114,17 +114,17 @@ describe('family: TLS impersonation profiles applied correctly', () => {
     // sec-ch-ua may or may not be present depending on UA, but not forced
   });
 
-  it('IMPERSONATE_PROFILES map contains expected profiles', () => {
-    assert.ok(IMPERSONATE_PROFILES.chrome);
-    assert.ok(IMPERSONATE_PROFILES.firefox);
-    assert.ok(IMPERSONATE_PROFILES.safari);
-    assert.ok(IMPERSONATE_PROFILES.ios);
-    assert.ok(IMPERSONATE_PROFILES.auto);
-    assert.ok(IMPERSONATE_PROFILES.chrome116);
-    assert.ok(IMPERSONATE_PROFILES.chrome124);
-    assert.ok(IMPERSONATE_PROFILES.chrome131);
-    assert.ok(IMPERSONATE_PROFILES.chrome136);
-    assert.ok(IMPERSONATE_PROFILES.chrome142);
-    assert.ok(IMPERSONATE_PROFILES.firefox128);
+  it('TLS client profiles map contains expected profiles', () => {
+    assert.ok(TLS_PROFILES.chrome);
+    assert.ok(TLS_PROFILES.firefox);
+    assert.ok(TLS_PROFILES.safari);
+    assert.ok(TLS_PROFILES.ios);
+    assert.ok(TLS_PROFILES.auto);
+    assert.ok(TLS_PROFILES.chrome116);
+    assert.ok(TLS_PROFILES.chrome124);
+    assert.ok(TLS_PROFILES.chrome131);
+    assert.ok(TLS_PROFILES.chrome136);
+    assert.ok(TLS_PROFILES.chrome142);
+    assert.ok(TLS_PROFILES.firefox128);
   });
 });
