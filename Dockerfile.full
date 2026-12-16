@@ -61,14 +61,23 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
 # why: install Chromium via patchright-core (Playwright fork with stealth) — copy node_modules
 # first so we use the pinned version, not whatever npx resolves.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pagehaul/browsers
+# why: large Patchright binaries over linux/arm64 QEMU drop sockets
+# (ECONNRESET) mid-download. A socket timeout lets the transfer recover
+# instead of failing the build on the first hang-up.
+ENV PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=120000
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
-# why: transient ECONNRESET on linux/arm64 QEMU can fail the browser install;
-# retry up to 3 times with 5-10s backoff before giving up.
-RUN for i in 1 2 3; do \
-      node node_modules/.bin/patchright-core install chromium chromium-headless-shell && break; \
-      if [ "$i" -eq 3 ]; then exit 1; fi; \
-      sleep $((i * 5)); \
+# why: install each browser target with its own retry loop (+backoff) so a
+# drop on chromium-headless-shell never redoes an already-fetched chromium;
+# after 5 attempts per target the build fails loud rather than hiding a
+# flaky network. (PLAYWRIGHT_CHROMIUM_DOWNLOAD_HOST / PLAYWRIGHT_DOWNLOAD_HOST
+# remain available as a mirror escape hatch if the Microsoft CDN is unreachable.)
+RUN for target in chromium chromium-headless-shell; do \
+      for i in 1 2 3 4 5; do \
+        node node_modules/.bin/patchright-core install "$target" && break; \
+        if [ "$i" -eq 5 ]; then exit 1; fi; \
+        sleep $((i * 5)); \
+      done; \
     done
 # why: official node:24-slim does NOT install npm via apt — it lives in
 # /usr/local/lib/node_modules/npm, so `apt-get remove --purge npm` is a no-op that
