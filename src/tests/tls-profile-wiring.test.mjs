@@ -59,10 +59,11 @@ describe('family: learned tlsProfile reaches the ultralight impit transport', ()
 
   for (const k of CASES) {
     it(`tlsProfile=${k} selects impit browser ${getTlsProfile(k).impitProfile}`, async () => {
-      // Cache key is `${browser}:${proxyUrl||''}` — no proxy ⇒ trailing colon. Cleared first
-      // so the exact-match assertion pins THIS call, not some earlier one.
+      // Cache key is `${browser}:${proxyUrl||''}:${timeout}:${followRedirects}` — no proxy
+      // ⇒ empty middle segment, timeout and followRedirects always present (fetch-ultralight sets both).
+      // Cleared first so the exact-match assertion pins THIS call, not some earlier one.
       _impitClients.clear();
-      const expected = `${getTlsProfile(k).impitProfile}:`;
+      const expected = `${getTlsProfile(k).impitProfile}::10000:false`;
       await fetchUltraLight(mock.url + '/page', {
         tlsProfile: k,
         impersonate: undefined,
