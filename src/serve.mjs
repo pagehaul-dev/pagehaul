@@ -319,19 +319,31 @@ export { checkAuth, _setAuthRequired } from './lib/serve-helpers.mjs';
 // through a real listener, so exporting it cannot let the wiring rot untested.
 export { handleRequest };
 
+// Parse a CLI argument supporting both --key=value and --key value forms.
+// why: only handling `--host=0.0.0.0` silently dropped `--host 0.0.0.0` (passed
+// as two argv entries), so the server bound 127.0.0.1 inside the container and
+// the health check from outside was refused. Supports --port the same way.
+export function parseCliArg(args, key) {
+  const prefix = `--${key}=`;
+  const eq = args.find((a) => a.startsWith(prefix));
+  if (eq) return eq.slice(prefix.length);
+  const idx = args.indexOf(`--${key}`);
+  if (idx !== -1 && idx + 1 < args.length) return args[idx + 1];
+  return undefined;
+}
+
 // why: guard prevents startServer from running when imported by scrape.mjs or tests
 if (process.argv[1] && process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
-  const get = (key) => {
-    const a = args.find((a) => a.startsWith(`--${key}=`));
-    return a ? a.split('=').slice(1).join('=') : null;
-  };
-  const port = get('port')
-    ? Number(get('port'))
-    : process.env.PAGEHAUL_PORT
-      ? Number(process.env.PAGEHAUL_PORT)
-      : undefined;
-  const host = get('host') || process.env.PAGEHAUL_HOST || undefined;
+  const portArg = parseCliArg(args, 'port');
+  const hostArg = parseCliArg(args, 'host');
+  const port =
+    portArg !== undefined
+      ? Number(portArg)
+      : process.env.PAGEHAUL_PORT
+        ? Number(process.env.PAGEHAUL_PORT)
+        : undefined;
+  const host = hostArg !== undefined ? hostArg : process.env.PAGEHAUL_HOST || undefined;
   startServer({ port, host }).catch((err) => {
     // why formatCliError and not err.message: this is a CLI error sink, and
     // reading .message directly drops the code prefix and the suggestion — which

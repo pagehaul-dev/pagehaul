@@ -86,6 +86,7 @@ describe('saveCheckpoint / loadCheckpoint', () => {
   });
 
   it('file permissions are 0o600', () => {
+    if (process.platform === 'win32') return; // 0o600 not meaningful on Windows NTFS
     const p = path.join(TMP_DIR, 'perms.json');
     trackFile(p);
 

@@ -7,8 +7,10 @@ import { getUndiciAgent, getUndiciProxyAgent, getImpit } from './lazy-deps.mjs';
 import { getHonestUA } from './ua.mjs';
 import { PagehaulError, INVALID_PROXY_URL } from './errors.mjs';
 
-// ponytail: impit client LRU — reuse clients keyed by {browser+proxy} to preserve
-// TLS connection pooling and cookie continuity across requests (Crawlee pattern).
+// ponytail: impit client LRU — reuse clients keyed by {browser+proxy+timeout+followRedirects}
+// to preserve TLS connection pooling and cookie continuity across requests (Crawlee pattern).
+// timeout IS part of the key: a short-timeout client must never poison a longer-timeout call
+// into a premature TIMEOUT_ERROR (see fetch-abort-timeout regression test).
 export const _impitClients = new Map(); // key → { client, lastUsed } — exported for test verification
 const IMPIT_CLIENT_MAX = 10;
 // why async: impit is now loaded on demand (no static import — see lazy-deps.getImpit),
@@ -17,7 +19,12 @@ const IMPIT_CLIENT_MAX = 10;
 export const _getImpitClient = async (opts) => {
   const Impit = getImpit();
   if (!Impit) return null;
-  const key = `${opts.browser}:${opts.proxyUrl || ''}`;
+  const key = [
+    opts.browser || '',
+    opts.proxyUrl || '',
+    Number.isFinite(opts.timeout) ? opts.timeout : 0,
+    opts.followRedirects ?? false,
+  ].join(':');
   const cached = _impitClients.get(key);
   if (cached) {
     cached.lastUsed = Date.now();

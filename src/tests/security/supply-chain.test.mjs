@@ -4,9 +4,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { execSync } from 'node:child_process';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 describe('SEC-400 to SEC-403: Supply chain verification', () => {
-  const srcDir = new URL('../../', import.meta.url).pathname;
+  const srcDir = fileURLToPath(new URL('../../', import.meta.url));
 
   it('SEC-401: no eval() or Function() in dependency source', () => {
     // Scan node_modules for eval/Function (excluding test files and known-safe patterns)

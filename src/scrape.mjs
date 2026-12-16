@@ -182,7 +182,9 @@ async function main() {
         const { diagnoseUrl, formatDiagnosis } = await import('./lib/diagnose.mjs');
         const { redactUrlsInText } = await import('./lib/ssrf.mjs');
         if (!cli.url) {
-          console.error('pagehaul diagnose requires a URL. Usage: pagehaul diagnose <url>');
+          console.error(
+            'pagehaul diagnose requires a target address. Usage: pagehaul diagnose <address>',
+          );
           process.exit(2);
         }
         const diagnosis = await diagnoseUrl(cli.url, {
@@ -364,7 +366,9 @@ async function main() {
   // ponytail: fail-fast — subcommands requiring URL get a clear error instead of silent empty output.
   const URL_REQUIRED = new Set(['scrape', 'crawl', 'extract', 'map', 'watch']);
   if (URL_REQUIRED.has(subcommand) && !merged.url && !merged.batch) {
-    console.error(`'pagehaul ${subcommand}' requires a URL. Usage: pagehaul ${subcommand} <url>`);
+    console.error(
+      `'pagehaul ${subcommand}' requires a target address. Usage: pagehaul ${subcommand} <address>`,
+    );
     process.exit(2);
   }
 

@@ -313,6 +313,6 @@ describe('Surface: CLI flags (post-PATH-A)', () => {
       timeout: 30_000,
     });
     assert.doesNotMatch(r.stderr, /extract always outputs JSON/);
-    assert.match(r.stderr, /requires a URL/);
+    assert.match(r.stderr, /requires a target address/);
   });
 });

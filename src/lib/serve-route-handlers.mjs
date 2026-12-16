@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Serve route handlers: scrape, crawl, extract, map, watch, health, and root.
 // Imported by serve-handlers.mjs; re-exported intact so no consumer surface changes.
+import os from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { createSemaphore } from './serve-helpers.mjs';
 
@@ -325,7 +326,7 @@ export async function handleExtract(req, res) {
     const result = await Promise.race([
       fetchAndExtract(url, extractSpec, {
         timeout: Math.min(Number(query.timeout) || 15000, 60000),
-        _jar: new Map(),
+        _jar: new Map(), // bounded: per-request cookie jar, GC'd after operation
         tenantId,
         traceId,
         spanId,
@@ -488,7 +489,7 @@ export async function handleCrawl(req, res) {
       validateTierHint(parsed);
       const { writeFile } = await import('node:fs/promises');
       const { join } = await import('node:path');
-      tierHintFile = join('/tmp', `pagehaul-tierhint-${randomUUID()}.json`);
+      tierHintFile = join(os.tmpdir(), `pagehaul-tierhint-${randomUUID()}.json`);
       await writeFile(tierHintFile, JSON.stringify(parsed), { flag: 'wx', mode: 0o600 });
     } catch (err) {
       if (err.message.includes('Invalid tier'))
@@ -516,7 +517,7 @@ export async function handleCrawl(req, res) {
       throttle,
       maxConcurrent,
       checkRobots,
-      _jar: new Map(),
+      _jar: new Map(), // bounded: per-crawl cookie jar, GC'd after operation
       tenantId,
       traceId,
       spanId,

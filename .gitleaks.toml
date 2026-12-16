@@ -1,0 +1,33 @@
+# SPDX-License-Identifier: MIT
+# Gitleaks allowlist — narrowly scoped to known false positives and
+# synthetic test fixtures. One entry per file:rule pair. No broad allowlists.
+
+[[allowlists]]
+  description = "ci-not-a-secret in docker workflow test recipe; not a real secret"
+  paths = ["\\.github/workflows/docker\\.yml"]
+  regexes = ["curl-auth-header"]
+
+[[allowlists]]
+  description = "change-me placeholder in docker-deploy docs; not a real secret"
+  paths = ["docs/recipes/docker-deploy\\.md"]
+  regexes = ["curl-auth-header"]
+
+[[allowlists]]
+  description = "synthetic api_key test fixture in scoring test; not a real secret"
+  paths = ["src/tests/scoring\\.test\\.mjs"]
+  regexes = ["generic-api-key"]
+
+[[allowlists]]
+  description = "WAF challenge HTML fixture with synthetic base64 key; not a real secret"
+  paths = ["src/tests/fixtures/challenges/imdb-aws-waf\\.html"]
+  regexes = ["generic-api-key"]
+
+[[allowlists]]
+  description = "ad blocklist domain names flagged as high-entropy; not secrets"
+  paths = ["src/lib/ad-blocklist\\.json"]
+  regexes = ["generic-api-key"]
+
+[[allowlists]]
+  description = "DOMPurify+cheerio library names in AGENTS.md; not a secret"
+  paths = ["AGENTS\\.md"]
+  regexes = ["generic-api-key"]

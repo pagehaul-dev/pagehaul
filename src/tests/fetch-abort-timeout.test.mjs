@@ -359,9 +359,10 @@ describe('FL-12: AbortSignal fires for both fetch option call shapes', () => {
         },
       },
     });
-    // why clear cache: _getImpitClient keys on browser:proxyUrl (NOT timeout), so
-    // the family-loop tests' cached client (timeout 300) would be reused and this
-    // test's timeout: 600 ignored. Clearing forces a fresh client with our timeout.
+    // why clear cache: _getImpitClient now keys on browser:proxyUrl:timeout:followRedirects,
+    // so a timeout:600 call no longer reuses a timeout:300 client from the family loop above.
+    // The clear is defensive isolation — this FL-12 test pins its own 600ms client regardless
+    // of whatever earlier calls in the file left cached.
     _impitClients.clear();
     const ctrl = new AbortController();
     const started = Date.now();
@@ -412,8 +413,12 @@ describe('family: every transport failure codes as FETCH_FAILED — never raw (F
     const [name, fn] = impl;
 
     it(`${name}: connection refused (dead port) → FETCH_FAILED 'ECONNREFUSED: …'`, async () => {
+      // On Windows, connect() to a closed loopback port takes ~1-2s to return
+      // ECONNREFUSED — a 2s timeout can fire first and mask the refusal. Give it
+      // headroom there; keep 2s elsewhere for fast CI.
+      const connectTimeout = process.platform === 'win32' ? 5000 : 2000;
       await assert.rejects(
-        () => fn(`http://127.0.0.1:${deadPort}/`, { timeout: 2000, skipThrottle: true }),
+        () => fn(`http://127.0.0.1:${deadPort}/`, { timeout: connectTimeout, skipThrottle: true }),
         (err) => {
           assert.equal(err.name, 'PagehaulError', `got ${err.name}: ${err.message}`);
           assert.equal(err.code, 'FETCH_FAILED');
@@ -423,6 +428,47 @@ describe('family: every transport failure codes as FETCH_FAILED — never raw (F
       );
     });
   }
+
+  // ─── Regression: impit client cache keyed by timeout (Windows dead-port incident) ───
+  // A short-timeout fetchUltraLight call must not poison a later longer-timeout call by
+  // reusing its cached impit client — _getImpitClient now keys on timeout too.
+  // Deterministic proof (no platform-dependent ECONNREFUSED timing): distinct timeouts
+  // produce distinct cache entries, and each call behaves under its OWN timeout.
+  it('fetchUltraLight: timeout 600 then 5000 does NOT reuse the 600ms client', async () => {
+    _impitClients.clear();
+    const mock5 = await createMockServer({
+      routes: {
+        '/hang': () => {}, // never responds — impit times out at its own timeout
+        '/page': (req, res) => {
+          res.setHeader('content-type', 'text/html');
+          res.end('<html><body>ok</body></html>');
+        },
+      },
+    });
+    // First call: 600ms timeout against /hang → TIMEOUT_ERROR at ~600ms,
+    // caches a client keyed by timeout 600.
+    await assert.rejects(
+      () => fetchUltraLight(mock5.url + '/hang', { timeout: 600, skipThrottle: true }),
+      (err) => err.code === 'TIMEOUT_ERROR',
+    );
+    assert.equal(_impitClients.size, 1, 'one client cached after first call');
+    const firstKey = [..._impitClients.keys()][0];
+    assert.match(firstKey, /:600:false$/, 'first client keyed by timeout 600');
+
+    // Second call: 5000ms timeout. If the 600ms client were reused this would
+    // throw TIMEOUT_ERROR at ~600ms instead of succeeding on a quick response.
+    // It succeeds (own 5000ms client) and adds a SECOND distinct cache entry.
+    const out = await fetchUltraLight(mock5.url + '/page', {
+      timeout: 5000,
+      skipThrottle: true,
+    });
+    assert.equal(out.includes('<html>'), true, '5000ms call behaves under its own timeout');
+    const keys = [..._impitClients.keys()];
+    assert.equal(keys.length, 2, 'distinct timeouts create distinct cached clients');
+    assert.equal(keys[0], firstKey, 'original 600ms client entry preserved (not clobbered)');
+    assert.match(keys[1], /:5000:false$/, 'second call created a new client keyed by timeout 5000');
+    mock5.close();
+  });
 
   it('fetchLight: undici well-known-port refusal → FETCH_FAILED "TRANSPORT: bad port"', async () => {
     // port 9 is in undici's bad-port blocklist — refused client-side with a bare

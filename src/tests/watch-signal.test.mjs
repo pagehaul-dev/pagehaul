@@ -42,10 +42,16 @@ function runWatchLoopChild(signal) {
 
 describe('watchLoop signal handling', () => {
   for (const signal of ['SIGTERM', 'SIGINT', 'SIGHUP']) {
-    it(`exits cleanly on ${signal} (interval cleared, no orphaned timer)`, async () => {
-      const { code, stdout, stderr } = await runWatchLoopChild(signal);
-      assert.equal(code, 0, `expected exit 0, got ${code}; stderr: ${stderr}`);
-      assert.match(stdout, /CLEAN_EXIT/, `watchLoop did not resolve after ${signal}`);
-    });
+    it(
+      `exits cleanly on ${signal} (interval cleared, no orphaned timer)`,
+      {
+        skip: process.platform === 'win32' ? 'POSIX signals unsupported on Windows' : false,
+      },
+      async () => {
+        const { code, stdout, stderr } = await runWatchLoopChild(signal);
+        assert.equal(code, 0, `expected exit 0, got ${code}; stderr: ${stderr}`);
+        assert.match(stdout, /CLEAN_EXIT/, `watchLoop did not resolve after ${signal}`);
+      },
+    );
   }
 });

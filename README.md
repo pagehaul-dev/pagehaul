@@ -20,14 +20,12 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul 
   <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP.md"><img src="https://img.shields.io/badge/MCP-server-blue" alt="MCP server"></a>
   <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-Welcome-brightgreen" alt="PRs welcome"></a>
   <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/SECURITY.md"><img src="https://img.shields.io/badge/Security-Policy-blue" alt="Security policy"></a>
-  <a href="https://github.com/sponsors/pagehaul-dev"><img src="https://img.shields.io/github/sponsors/pagehaul-dev" alt="GitHub sponsors"></a>
   <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/dm/pagehaul" alt="npm downloads"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
 </p>
 
 **[Install](#install)** · **[Quick Start](#quick-start)** · **[Features](#features)** · **[Why pagehaul?](#why-pagehaul)** · **[Comparison](#how-pagehaul-compares)** · **[How Auto-Tier Works](#how-auto-tier-works)** · **[For AI Agents](#web-scraper-for-ai-agents)** · **[Security](#security--ssrf-protection)** · **[FAQ](#faq)** · **[Sponsors](#sponsors)**
 
-> **Special Sponsor:** [<img src="https://img.shields.io/badge/%40zquare.design-E4405F?style=social&logo=instagram&logoColor=white" alt="Zquare Design">](https://instagram.com/zquare.design) — [cover images & branding](#sponsors)
 
 ---
 

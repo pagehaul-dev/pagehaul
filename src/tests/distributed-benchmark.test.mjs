@@ -268,6 +268,7 @@ test('distributed benchmark: end-to-end flow with multiple tiers', async () => {
     '--mock',
     '--tiers=browser',
     '--iterations=1',
+    '--limit=3',
     `--out=${node2Dir}`,
     `--urls=${MOCK_URLS}`,
     '--category=docs',
@@ -327,11 +328,12 @@ test('distributed benchmark: --tiers flag supports all/http/browser/comma-separa
   cleanup();
   mkdirSync(TEST_OUT_DIR, { recursive: true });
 
-  // Test "all" tiers
+  // Test "all" tiers — limit URLs to keep runtime bounded
   let result = runBench([
     '--mock',
     '--tiers=all',
     '--iterations=1',
+    '--limit=3',
     `--out=${TEST_OUT_DIR}/node-all`,
     `--urls=${MOCK_URLS}`,
     '--category=docs',
@@ -354,6 +356,7 @@ test('distributed benchmark: --tiers flag supports all/http/browser/comma-separa
     '--mock',
     '--tiers=browser',
     '--iterations=1',
+    '--limit=3',
     `--out=${TEST_OUT_DIR}/node-browser`,
     `--urls=${MOCK_URLS}`,
     '--category=docs',

@@ -92,6 +92,23 @@ const VERSION_TIMEOUT = 2000;
 // headless: "shell" requires chromium_headless_shell binary specifically
 // why V6: lazy getter — env must be readable at detection time, and tests need to
 // vary it between calls without re-importing the module.
+// Patchright (like Playwright) names browser dirs/binaries per platform (V6):
+//   Linux:    chrome-linux64/chrome, chrome-headless-shell-linux64/chrome-headless-shell, firefox/firefox
+//   Windows:  chrome-win64/chrome.exe, chrome-headless-shell-win64/chrome-headless-shell.exe, firefox/firefox.exe
+//   macOS:    chrome-mac/chrome, chrome-headless-shell-mac/chrome-headless-shell, firefox/firefox
+const _isWin = process.platform === 'win32';
+const _isMac = process.platform === 'darwin';
+const _exe = _isWin ? '.exe' : '';
+const _chromeBinDir = _isWin ? 'chrome-win64' : _isMac ? 'chrome-mac' : 'chrome-linux64';
+const _chromeHeadlessBinDir = _isWin
+  ? 'chrome-headless-shell-win64'
+  : _isMac
+    ? 'chrome-headless-shell-mac'
+    : 'chrome-headless-shell-linux64';
+const _chromeBin = `chrome${_exe}`;
+const _chromeHeadlessBin = `chrome-headless-shell${_exe}`;
+const _firefoxBin = `firefox${_exe}`;
+
 const _PATCHRIGHT_CACHE_DIR = () =>
   process.env.PLAYWRIGHT_BROWSERS_PATH || join(homedir(), '.cache', 'ms-playwright');
 const _PATCHRIGHT_BROWSERS = [
@@ -101,21 +118,21 @@ const _PATCHRIGHT_BROWSERS = [
     engine: 'chromium',
     stealth: true,
     // why: headless shell saves ~50-100MB vs full chromium — preferred for headless: "shell"
-    binaryRel: join('chrome-headless-shell-linux64', 'chrome-headless-shell'),
+    binaryRel: join(_chromeHeadlessBinDir, _chromeHeadlessBin),
   },
   {
     dirPattern: /^chromium-(\d+)$/,
     id: 'chromium',
     engine: 'chromium',
     stealth: true,
-    binaryRel: join('chrome-linux64', 'chrome'),
+    binaryRel: join(_chromeBinDir, _chromeBin),
   },
   {
     dirPattern: /^firefox-(\d+)$/,
     id: 'firefox',
     engine: 'firefox',
     stealth: false,
-    binaryRel: join('firefox', 'firefox'),
+    binaryRel: join('firefox', _firefoxBin),
   },
 ];
 
@@ -199,7 +216,11 @@ export function detectBrowsers() {
       version,
       ...RESOURCE_MAP[candidate.id],
     });
-    seen.add(candidate.id);
+    // CHROMIUM_PATH/PUPPETEER_EXECUTABLE_PATH is an explicit user override — it
+    // takes priority over PATH, /Applications, and the cache scan, so return it
+    // alone. Without this, macOS real /Applications browsers (chrome/firefox/edge)
+    // leak in as extra results and the override is not exclusive.
+    return results;
   }
 
   // 2. PATH scan (Linux / cross-platform)
@@ -293,7 +314,7 @@ export function detectBrowsers() {
     // cache dir may not exist — not an error
   }
 
-  // why: preference sort — Chromium (stealth) > Chrome > Firefox > Edge
+  // why: preference sort — Chromium (fingerprint coherence) > Chrome > Firefox > Edge
   // Tiebreakers are not needed since each id is unique after dedup
   const order = { chromium: 0, chrome: 1, firefox: 2, edge: 3 };
   results.sort((a, b) => (order[a.id] ?? 99) - (order[b.id] ?? 99));
@@ -353,11 +374,11 @@ export function printBrowserInfo(options = {}) {
   }
 
   if (!options.quiet) {
-    const stealthLabel = browser.stealth
+    const coherenceLabel = browser.stealth
       ? 'available (patchright)'
       : 'unavailable (patchright is Chromium-only)';
     console.error(`[config] Browser: ${browser.name} (${browser.path}) ${browser.icon}`);
-    console.error(`[config] Fingerprint coherence: ${stealthLabel}`);
+    console.error(`[config] Fingerprint coherence: ${coherenceLabel}`);
     console.error('[config] Tiers: ultralight ⚡ | light 🟢 | balanced 🟡 | heavy 🔴');
   }
 }

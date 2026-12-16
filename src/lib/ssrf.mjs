@@ -361,6 +361,17 @@ export async function validateUrl(url, { checkProtocol = true } = {}) {
 
     const hostname = parsed.hostname;
 
+    // Hostless URIs (data:, blob:, about:, file:, javascript:) have no resolvable host.
+    // Fail-closed: throw DNS_LOOKUP_FAILED so callers treat them as blocked on every
+    // Node version — dns.lookup('') throws ERR_INVALID_ARG_VALUE on Node 25.x but may
+    // resolve or return empty on Node 24.x, so don't depend on version-specific DNS behavior.
+    if (!hostname) {
+      throw new PagehaulError(
+        DNS_LOOKUP_FAILED,
+        `DNS lookup failed for (hostless): ${redactUrl(url)}`,
+      );
+    }
+
     // why: localhost is always unsafe — check before DNS to avoid lookup overhead
     if (/^(localhost|0)$/i.test(hostname)) return false;
 
@@ -627,11 +638,57 @@ export function stripUrlCredentials(url) {
 // Shared validation for file paths — prevents writes outside safe boundaries.
 // Used by checkpoint.mjs (checkpoint files) and scrape.mjs (output files).
 
+// canonicalize resolves the real (symlink-free) path of `p`. When `p` or
+// intermediate components don't exist yet, it walks up to the nearest
+// existing ancestor, realpaths it via realpathSync.native, then re-appends
+// the remaining segments. Fail-closed: any non-ENOENT/ENOTDIR error throws
+// PATH_TRAVERSAL so no path can slip through validation.
+function canonicalize(p) {
+  const abs = path.resolve(p);
+  const trailing = [];
+  let cur = abs;
+  let real;
+  while (true) {
+    try {
+      real = fs.realpathSync.native(cur);
+      break;
+    } catch (err) {
+      if (err.code === 'ENOENT' || err.code === 'ENOTDIR') {
+        // Broken symlink: lstat says it's a symlink but the target doesn't
+        // exist — fail-closed instead of walking up past it.
+        let isBrokenLink = false;
+        try {
+          isBrokenLink = fs.lstatSync(cur).isSymbolicLink();
+        } catch {
+          // lstat also failed — path genuinely doesn't exist, walk up
+        }
+        if (isBrokenLink) {
+          throw new PagehaulError(PATH_TRAVERSAL, 'Path rejected — broken symlink');
+        }
+        const parent = path.dirname(cur);
+        if (parent === cur) {
+          throw new PagehaulError(PATH_TRAVERSAL, 'Path rejected — cannot resolve');
+        }
+        trailing.push(path.basename(cur));
+        cur = parent;
+      } else {
+        throw new PagehaulError(PATH_TRAVERSAL, 'Path rejected — cannot resolve');
+      }
+    }
+  }
+  if (trailing.length) {
+    return path.join(real, ...trailing.reverse());
+  }
+  return real;
+}
+
 /**
- * Validate a file path is within allowed directories (cwd or homedir).
- * Resolves symlinks via realpathSync. Fail-closed: throws on escape.
+ * Validate a file path is within allowed directories (cwd, homedir, tmpdir).
+ * All paths — target and allowed roots — are canonicalized through the same
+ * helper so symlinks, drive-letter casing and 8.3 short names match on both
+ * sides. Fail-closed: throws PATH_TRAVERSAL on escape.
  * @param {string} filePath - The path to validate
- * @returns {string} Resolved realpath
+ * @returns {string} Canonicalized path
  * @throws {Error} If path escapes allowed directories
  */
 export function validatePath(filePath) {
@@ -642,58 +699,26 @@ export function validatePath(filePath) {
     throw new PagehaulError(PATH_TRAVERSAL, 'Path rejected — contains null bytes');
   }
 
-  const resolved = path.resolve(filePath);
+  const target = canonicalize(filePath);
 
-  let real;
-  try {
-    real = fs.realpathSync(resolved);
-  } catch (err) {
-    if (err.code === 'ENOENT') {
-      // Distinguish broken symlink from genuinely non-existent path
-      let isBrokenLink = false;
-      try {
-        isBrokenLink = fs.lstatSync(resolved).isSymbolicLink();
-      } catch {
-        // lstat also failed — path genuinely doesn't exist, resolve via parent
-      }
-      if (isBrokenLink) {
-        throw new PagehaulError(PATH_TRAVERSAL, 'Path rejected — broken symlink');
-      }
-      // Path doesn't exist — resolve parent for symlink-safe canonical path
-      const parent = path.dirname(resolved);
-      try {
-        const realParent = parent === resolved ? resolved : fs.realpathSync(parent);
-        real = path.join(realParent, path.basename(resolved));
-      } catch {
-        throw new PagehaulError(
-          PATH_TRAVERSAL,
-          'Path rejected — cannot resolve, broken symlink or permission denied',
-        );
-      }
-    } else {
-      // fail-closed: broken symlink or permission issue → reject
-      throw new PagehaulError(
-        PATH_TRAVERSAL,
-        'Path rejected — cannot resolve, broken symlink or permission denied',
-      );
-    }
-  }
+  const isWin = process.platform === 'win32';
+  const norm = (p) => (isWin ? p.toLowerCase() : p);
 
-  const cwd = process.cwd() + path.sep;
-  const home = os.homedir() + path.sep;
-  const tmp = os.tmpdir() + path.sep;
-  const inCwd = real.startsWith(cwd) || real === cwd.slice(0, -1);
-  const inHome = real.startsWith(home) || real === home.slice(0, -1);
-  // Allow tmpdir unless TMPDIR=/ (would open every path) or overlaps cwd/home
-  const inTmp =
-    tmp !== '/' &&
-    tmp !== cwd &&
-    tmp !== home &&
-    (real.startsWith(tmp) || real === tmp.slice(0, -1));
-  if (!inCwd && !inHome && !inTmp) {
+  const roots = [process.cwd(), os.homedir(), os.tmpdir()].map((dir) => norm(canonicalize(dir)));
+
+  const nTarget = norm(target);
+  const contained = roots.some((root) => {
+    // Never allow "/" or an empty root as an allowed prefix — it would
+    // match everything and defeat the boundary check.
+    if (!root || root === '/') return false;
+    const prefix = root.endsWith(path.sep) ? root : root + path.sep;
+    return nTarget === root || nTarget.startsWith(prefix);
+  });
+
+  if (!contained) {
     throw new PagehaulError(PATH_TRAVERSAL, 'Path outside safe boundary');
   }
-  return real;
+  return target;
 }
 
 /**

@@ -6,10 +6,11 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 
 const exec = promisify(execFile);
-const CLI = new URL('../../scrape.mjs', import.meta.url).pathname;
+const CLI = fileURLToPath(new URL('../../scrape.mjs', import.meta.url));
 
 // why: PAGEHAUL_E2E=1 gate — httpbin.org may be unavailable; tests must not break CI
 const itIfE2E = process.env.PAGEHAUL_E2E === '1' ? it : it.skip;

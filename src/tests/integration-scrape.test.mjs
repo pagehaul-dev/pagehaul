@@ -195,7 +195,23 @@ describe('integration: file-write path validation (MED-7)', () => {
 
   it('rejects traversal via deep ../ to /etc/shadow before write', () => {
     // why: 5 levels up from .pagehaul-test-out + /etc/shadow escapes both cwd, homedir, AND tmpdir
-    const maliciousPath = path.join(testDir, '..', '..', '..', '..', '..', 'etc', 'shadow');
+    const maliciousPath = path.join(
+      testDir,
+      '..',
+      '..',
+      '..',
+      '..',
+      '..',
+      '..',
+      '..',
+      '..',
+      '..',
+      '..',
+      '..',
+      '..',
+      'etc',
+      'shadow',
+    );
     assert.throws(
       () => validatePath(maliciousPath),
       /Path rejected|Path outside safe boundary/,

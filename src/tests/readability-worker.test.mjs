@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: MIT
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import * as fs from 'node:fs';
 import { execFileSync } from 'node:child_process';
+import os from 'node:os';
+import path from 'node:path';
 import { registerHooks } from 'node:module';
 import { extractReadable, _setWorkerDispatchForTest, _dispatchWorker } from '../lib/format.mjs';
 
@@ -101,13 +104,14 @@ const hasRegisterHooks = typeof registerHooks === 'function';
 // Runs the given child source in a FRESH process and returns the JSON it wrote. A child is
 // required: loader hooks are process-global and must be installed before lib/format.mjs is
 // first imported, which this test file has already done at module scope.
-function captureOptions(source) {
+function captureOptions(source, html) {
   if (!hasRegisterHooks) return [];
   try {
     const out = execFileSync('node', ['--input-type=module', '-e', source], {
       encoding: 'utf8',
       timeout: 120_000,
-      stdio: ['ignore', 'pipe', 'pipe'],
+      stdio: ['pipe', 'pipe', 'pipe'],
+      input: html,
     });
     return JSON.parse(out);
   } catch {
@@ -198,12 +202,17 @@ describe('the worker is constructed with a memory cap, not a V8 flag', () => {
         };
       },
     });
+    import { readFileSync } from 'node:fs';
     const { extractReadable } = await import(${JSON.stringify(FORMAT_URL)});
-    await extractReadable(${JSON.stringify(buildFixture({ paras: 120, comments: 200, spa: false }).html)}, 'https://example.invalid/post');
+    const html = readFileSync(0, 'utf8'); // stdin, avoids 32KB CLI arg limit on Windows
+    await extractReadable(html, 'https://example.invalid/post');
     process.stdout.write(JSON.stringify(globalThis.__OPTS__));
   `;
 
-  const captured = captureOptions(CAPTURE);
+  const captured = captureOptions(
+    CAPTURE,
+    buildFixture({ paras: 120, comments: 200, spa: false }).html,
+  );
 
   it('captures the Worker construction at runtime (the arms below are not vacuous)', () => {
     assert.ok(
@@ -303,9 +312,15 @@ describe('the worker path lets the process exit naturally', () => {
   `;
 
   it('exits after the worker path without hanging', () => {
+    // Writing the child source to a temp file instead of passing via `node -e`
+    // avoids the ~32KB Windows command-line limit (ENAMETOOLONG) that the
+    // embedded WORKER_HTML (~33KB+) would exceed.
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ph-worker-test-'));
+    const tmpFile = path.join(tmpDir, 'child.mjs');
     let out;
     try {
-      out = execFileSync('node', ['--input-type=module', '-e', CHILD_SOURCE], {
+      fs.writeFileSync(tmpFile, CHILD_SOURCE);
+      out = execFileSync('node', [tmpFile], {
         encoding: 'utf8',
         timeout: 60_000,
         stdio: ['ignore', 'pipe', 'pipe'],
@@ -317,6 +332,8 @@ describe('the worker path lets the process exit naturally', () => {
           'it (lib/format.mjs _worker.on("message")). Child error: ' +
           err.message,
       );
+    } finally {
+      fs.rmSync(tmpDir, { recursive: true, force: true });
     }
     assert.match(out, /"ok":true/, 'child did not report a successful extraction');
   });

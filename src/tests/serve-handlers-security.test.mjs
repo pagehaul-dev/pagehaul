@@ -26,6 +26,7 @@
 import { describe, it, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
+import os from 'node:os';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
@@ -39,7 +40,7 @@ import {
 
 // A valid page body: past quality.mjs's MIN_VALID_HTML_LENGTH (500) so the
 // crawler does not reject it for being thin, and > 900 chars so the TLS
-// impersonate decision in fetch.mjs does not route tier 0 to a real Chrome
+// tlsProfile decision in fetch.mjs does not route tier 0 to a real Chrome
 // handshake against a plaintext server. It never matters to the assertions —
 // the assertions are about the tierHint FILE, and the page exists only to give
 // the crawler something to be busy with while the file is observable.
@@ -240,9 +241,9 @@ describe('handleCrawl tierHint — the temp file it writes for the duration of a
 
   /** Paths of the tierHint files holding `marker`, right now. */
   const ours = (marker) =>
-    readdirSync('/tmp')
+    readdirSync(os.tmpdir())
       .filter((f) => f.startsWith('pagehaul-tierhint-'))
-      .map((f) => `/tmp/${f}`)
+      .map((f) => `${os.tmpdir()}/${f}`)
       .filter((p) => {
         try {
           return readFileSync(p, 'utf8').includes(marker);
@@ -290,7 +291,14 @@ describe('handleCrawl tierHint — the temp file it writes for the duration of a
       1,
       `expected 1 tierhint file of ours mid-crawl, saw ${midCrawl && midCrawl.length}`,
     );
-    assert.equal(midCrawl[0].mode, 0o600, `tierhint file was mode ${midCrawl[0].mode.toString(8)}`);
+    if (process.platform !== 'win32') {
+      // NTFS has no POSIX permission bits — skip mode assertion on Windows
+      assert.equal(
+        midCrawl[0].mode,
+        0o600,
+        `tierhint file was mode ${midCrawl[0].mode.toString(8)}`,
+      );
+    }
     assert.deepEqual(
       JSON.parse(midCrawl[0].body),
       HINT,

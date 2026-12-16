@@ -14,7 +14,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { execFileSync } from 'node:child_process';
-import { writeFileSync, unlinkSync, existsSync } from 'node:fs';
+import { writeFileSync, existsSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -40,11 +40,9 @@ function runScanner(args) {
 }
 
 function setFixture(content) {
+  const dir = dirname(FIXTURE);
+  if (!existsSync(dir)) mkdirSync(dir, { recursive: true });
   writeFileSync(FIXTURE, content);
-}
-
-function removeFixture() {
-  if (existsSync(FIXTURE)) unlinkSync(FIXTURE);
 }
 
 function gitAdd(path) {
@@ -54,11 +52,18 @@ function gitAdd(path) {
   });
 }
 
-function gitUnstage(path) {
-  execFileSync('git', ['rm', '--cached', '--', path], {
-    cwd: REPO_ROOT,
-    stdio: 'pipe',
-  });
+// Restore the fixture to its committed (empty) state in both index and working
+// tree, leaving no index pollution. The fixture is committed empty (c0a0c4c),
+// so checking out from HEAD returns it to clean.
+function restoreFixture() {
+  try {
+    execFileSync('git', ['checkout', '-q', 'HEAD', '--', FIXTURE], {
+      cwd: REPO_ROOT,
+      stdio: 'pipe',
+    });
+  } catch {
+    /* not tracked yet — nothing to restore */
+  }
 }
 
 describe('detect-private pin (D1/D2/D3)', () => {
@@ -88,40 +93,23 @@ describe('detect-private pin (D1/D2/D3)', () => {
         const green = runScanner(args);
         assert.equal(green.status, 0, `${label}: expected GREEN (exit 0) after secret removed`);
       } finally {
-        // Restore: unstage + delete fixture so the tree is left clean
-        if (staged) {
-          try {
-            gitUnstage(FIXTURE);
-          } catch {
-            /* ignore if already not staged */
-          }
-        }
-        removeFixture();
+        restoreFixture();
       }
     });
   }
 
   it('--staged: staged secret with clean worktree still RED (index, not worktree)', () => {
-    let staged = false;
     try {
       // Stage the secret, then clean the worktree: the index holds the secret
       // while the worktree no longer contains it. --staged scans `git show :<path>`
       // index blobs, so it must still be RED — no TOCTOU bypass via worktree rewrite.
       setFixture(plantedSecret());
       gitAdd(FIXTURE);
-      staged = true;
       setFixture(''); // worktree clean of the secret; index untouched
       const red = runScanner(['--staged']);
       assert.equal(red.status, 1, '--staged: expected RED on staged secret with clean worktree');
     } finally {
-      if (staged) {
-        try {
-          gitUnstage(FIXTURE);
-        } catch {
-          /* ignore if already not staged */
-        }
-      }
-      removeFixture();
+      restoreFixture();
     }
   });
 });

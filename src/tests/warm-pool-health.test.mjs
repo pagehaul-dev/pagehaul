@@ -12,7 +12,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import {
   getWarmBrowser,
   returnToPool,
@@ -45,9 +45,13 @@ async function primePoolWithBrowser(engineName) {
   if (!engine) {
     return null; // Engine not available
   }
-  const browser = await engine.launch();
-  returnToPool(engineName, browser);
-  return browser;
+  try {
+    const browser = await engine.launch();
+    returnToPool(engineName, browser);
+    return browser;
+  } catch {
+    return null; // Browser not available (e.g., Firefox not installed on CI)
+  }
 }
 
 describe('T17: warm-pool liveness probe (newContext before handout)', () => {
@@ -151,10 +155,15 @@ describe('T17: warm-pool liveness probe (newContext before handout)', () => {
         // harness: _buildBrowserEngines + returnToPool prime the pool (mirrors
         // primePoolWithBrowser), then getWarmBrowser + _getPoolSize assert eviction.
         const libDir = join(dirname(fileURLToPath(import.meta.url)), '..', 'lib');
+        // why: pathToFileURL().href — raw filesystem paths (e.g. backslash paths on
+        // Windows) are invalid ESM import specifiers; file: URLs work cross-platform.
+        const browserPoolUrl = pathToFileURL(join(libDir, 'browser-pool.mjs')).href;
+        const browserUrl = pathToFileURL(join(libDir, 'browser.mjs')).href;
+        const browserLifecycleUrl = pathToFileURL(join(libDir, 'browser-lifecycle.mjs')).href;
         const child = `
-import { getWarmBrowser, returnToPool, _getPoolSize, closeWarmPool } from '${join(libDir, 'browser-pool.mjs')}';
-import { _buildBrowserEngines, _getEffectiveBaseFlags, CHROMIUM_COMMON_FLAGS } from '${join(libDir, 'browser.mjs')}';
-import { forceKillChromium } from '${join(libDir, 'browser-lifecycle.mjs')}';
+import { getWarmBrowser, returnToPool, _getPoolSize, closeWarmPool } from '${browserPoolUrl}';
+import { _buildBrowserEngines, _getEffectiveBaseFlags, CHROMIUM_COMMON_FLAGS } from '${browserUrl}';
+import { forceKillChromium } from '${browserLifecycleUrl}';
 try {
   const baseFlags = [..._getEffectiveBaseFlags(), ...CHROMIUM_COMMON_FLAGS];
   const { engines } = await _buildBrowserEngines(baseFlags, null);

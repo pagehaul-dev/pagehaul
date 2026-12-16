@@ -23,7 +23,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, join } from 'node:path';
 
 import { mockLib } from './helpers/module-mock.mjs';
@@ -60,7 +60,7 @@ test('RED arm: an incomplete surface fails at load in a transitive importer', ()
     mock.module(${JSON.stringify(SSRF_HREF)}, {
       exports: { validateUrl: async () => true },
     });
-    await import(${JSON.stringify(FIXTURE)});
+    await import(${JSON.stringify(pathToFileURL(FIXTURE).href)});
   `);
 
   assert.notEqual(status, 0, 'an incomplete surface must fail the child process');
@@ -79,7 +79,7 @@ test('GREEN arm: mockLib with no overrides loads the same fixture cleanly', () =
       new URL('./helpers/module-mock.mjs', import.meta.url).href,
     )};
     await mockLib('ssrf.mjs');
-    await import(${JSON.stringify(FIXTURE)});
+    await import(${JSON.stringify(pathToFileURL(FIXTURE).href)});
     console.log('loaded');
   `);
 

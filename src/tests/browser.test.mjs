@@ -595,12 +595,14 @@ describe('_buildBrowserEngines', () => {
       await fallback.launch();
       assert.equal(mockLaunch.mock.callCount(), 1);
       const opts = mockLaunch.mock.calls[0].arguments[0];
-      // CRITICAL-2: the fallback must point at the independently-detected Firefox
-      // binary — reusing browser.path (Chromium) launched Chromium 'as Firefox'.
+      // System (non-patchright-managed) Firefox is NOT passed as executablePath —
+      // stock Firefox lacks Playwright's juggler patches and would hang on
+      // -juggler-pipe until timeout. Playwright resolves its own managed Firefox
+      // binary instead (clean "not found" error if absent).
       assert.equal(
         opts.executablePath,
-        '/usr/bin/firefox-mock',
-        'must use the detected Firefox binary path',
+        undefined,
+        'system Firefox must not be passed as executablePath',
       );
       assert.ok(
         opts.executablePath !== process.env.CHROMIUM_PATH,
@@ -615,6 +617,39 @@ describe('_buildBrowserEngines', () => {
       assert.equal(opts.headless, true);
     } finally {
       firefox.launch = savedLaunch;
+    }
+  });
+
+  it('passes ms-playwright-managed Firefox path as executablePath', async () => {
+    if (!hasMockModule) return;
+    const msPlaywrightPath = '/root/.cache/ms-playwright/firefox-1450/firefox/firefox';
+    const savedBrowsers = mockDetectedBrowsers;
+    mockDetectedBrowsers = [
+      { id: 'firefox', name: 'Firefox', engine: 'firefox', path: msPlaywrightPath },
+    ];
+    try {
+      const { engines } = await _buildBrowserEngines(['--disable-gpu']);
+      const fallback = engines.find((e) => e.name === 'playwright-firefox-fallback');
+      assert.ok(fallback, 'Firefox fallback must be present when Firefox is detected');
+
+      const { firefox } = await import('patchright-core');
+      const savedLaunch = firefox.launch;
+      const mockLaunch = mock.fn(async () => ({ close: mock.fn() }));
+      firefox.launch = mockLaunch;
+      try {
+        await fallback.launch();
+        assert.equal(mockLaunch.mock.callCount(), 1);
+        const opts = mockLaunch.mock.calls[0].arguments[0];
+        assert.equal(
+          opts.executablePath,
+          msPlaywrightPath,
+          'managed Firefox must be passed as executablePath',
+        );
+      } finally {
+        firefox.launch = savedLaunch;
+      }
+    } finally {
+      mockDetectedBrowsers = savedBrowsers;
     }
   });
 });

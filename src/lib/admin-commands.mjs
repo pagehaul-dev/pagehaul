@@ -159,7 +159,11 @@ export function _resolvePatchrightCli(req) {
     err.code = 'ERR_NO_BIN_ENTRY';
     throw err;
   }
-  return path.join(path.dirname(pkgJsonPath), rel);
+  // path.join emits backslashes on Windows; normalize to forward slashes so the
+  // resolved CLI works identically on Windows, macOS, and Linux. execFileSync and
+  // fs.accept forward slashes on Windows, and the callers/tests assert on the
+  // forward-slash `cli.js` ending.
+  return path.join(path.dirname(pkgJsonPath), rel).replace(/\\/g, '/');
 }
 
 /**

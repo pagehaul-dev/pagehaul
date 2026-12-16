@@ -16,6 +16,7 @@ import {
   readdirSync,
   readFileSync,
   writeFileSync,
+  mkdirSync,
   realpathSync,
 } from "node:fs";
 import { resolve, dirname, sep } from "node:path";
@@ -26,6 +27,12 @@ const RESULTS_DIR = resolve(__dirname, "results");
 const BENCHMARK_DIR = resolve(__dirname);
 const BASELINE_HISTORY_PATH = resolve(__dirname, ".baselines.history.json");
 const BENCHMARK_DIR_REAL = realpathSync(BENCHMARK_DIR);
+
+// RESULTS_DIR (benchmark/results/) is gitignored build output — a fresh checkout
+// (CI) does not have it. writeFileSync never creates parent directories, so create
+// it here so every invocation is self-contained instead of depending on a leftover
+// dir from a prior run.
+mkdirSync(RESULTS_DIR, { recursive: true });
 
 // Keys that must never be used to index a plain object. A result file's `tool`,
 // `tier` and `network_type` are DATA read from JSON on disk (loadResults parses

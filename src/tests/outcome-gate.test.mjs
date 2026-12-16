@@ -5,6 +5,7 @@
 // propagate CONTENT_BLOCKED.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { fileURLToPath } from 'node:url';
 import { assessFinalOutput } from '../lib/tier-decision.mjs';
 
 describe('assessFinalOutput', () => {
@@ -228,7 +229,7 @@ Please stand by, while we are checking your browser. Verification required.</div
     const url = `http://127.0.0.1:${port}/challenge`;
 
     try {
-      const cli = new URL('../scrape.mjs', import.meta.url).pathname;
+      const cli = fileURLToPath(new URL('../scrape.mjs', import.meta.url));
       // tier=light keeps this off the browser path; WAF text + structural poverty
       // fires Rule 1 regardless of tier.
       // SSRF_BYPASS: test-scoped (NODE_ENV unset) — the gate must still fire

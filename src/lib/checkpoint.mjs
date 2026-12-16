@@ -68,7 +68,8 @@ export function saveCheckpoint(checkpointPath, state) {
   // SEC: randomUUID temp name defeats symlink TOCTOU — unpredictable, no EEXIST race.
   // openSync('wx') fails if path is a symlink; no 'w' fallback (symlink attack surface).
   const tmpPath = checkpointPath + '.' + randomUUID() + '.tmp';
-  const fd = fs.openSync(tmpPath, 'wx', 0o600);
+  // 0o600 POSIX bits are meaningless on Windows NTFS — skip the mode there.
+  const fd = fs.openSync(tmpPath, 'wx', process.platform === 'win32' ? 0o666 : 0o600);
   try {
     fs.writeSync(fd, json, undefined, undefined, 0);
   } finally {
