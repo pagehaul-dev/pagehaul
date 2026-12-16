@@ -13,7 +13,7 @@ import { dnsGetAddresses, _evictDnsEntryTest, redactUrl } from '../lib/ssrf.mjs'
 import { color } from '../lib/args.mjs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { writeFileSync, unlinkSync } from 'node:fs';
+import { writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 
 describe('lib helper coverage pins', () => {
   describe('tls-fingerprint.mjs: getRandomTlsProfile', () => {
@@ -70,13 +70,15 @@ describe('lib helper coverage pins', () => {
     });
 
     it('loadProxyList reads a validated temp file', () => {
-      const listFile = join(tmpdir(), 'pagehaul-coverage-proxy-list.txt');
+      // mkdtempSync avoids a predictable temp filename (CWE-377)
+      const dir = mkdtempSync(join(tmpdir(), 'pagehaul-cov-'));
+      const listFile = join(dir, 'proxy-list.txt');
       writeFileSync(listFile, '# comment line\nhttp://c:3130\n   \n');
       try {
         const { urls } = loadProxyList(listFile);
         assert.deepEqual(urls, ['http://c:3130']);
       } finally {
-        unlinkSync(listFile);
+        rmSync(dir, { recursive: true, force: true });
       }
     });
 
