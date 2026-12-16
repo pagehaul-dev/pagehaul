@@ -10,8 +10,6 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul 
 
 **SSRF-safe by default — every URL is validated before any network call (private IPs, cloud metadata, redirect chains blocked, not flagged), every URL in logs is redacted before it's written, and every MCP tool result is nonce-framed as untrusted external data.** See [SECURITY.md](SECURITY.md) for the full threat model.
 
-**[Install](#install)** · **[Features](#features)** · **[See how it compares (vs Firecrawl, Crawl4AI, Scrapy) →](#how-pagehaul-compares)**
-
 <p align="center">
   <a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="https://securityscorecards.dev"><img src="https://api.scorecard.dev/projects/github.com/pagehaul-dev/pagehaul/badge" alt="OpenSSF Scorecard"></a>
@@ -70,7 +68,7 @@ cd pagehaul/src && npm install && npm link
 
 ## Quick Start
 
-**MCP server** — add the config from [Install](#install) above, then:
+**MCP server**:
 
 ```bash
 # scrape any page — auto-detects the lightest tier that works
@@ -100,7 +98,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **Multiple output formats** | Markdown (default), HTML, JSON, citation format (`text⟨n⟩` with deduplicated references). |
 | **Proxy rotation** | 4 strategies: adaptive (EMA latency tracking), round-robin, weighted, random. HTTP/HTTPS on every tier; SOCKS5 on `ultralight` and the browser tiers. |
 | **Session persistence** | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction. |
-| **Cross-platform** | Linux, macOS, Android/Termux, and Windows (Node 24 & 26). ~95MB process RAM for HTTP tiers; 2.7GB device total recommended for browser tiers (Chromium). |
+| **Cross-platform** | Linux, macOS, Windows (Node 24 & 26 verified in CI), and Android/Termux. ~95MB process RAM for HTTP tiers; 2.7GB device total recommended for browser tiers (Chromium). |
 | **Shell completions** | Bash, Zsh, Fish tab completion via `pagehaul completion`. |
 | **Watch mode** | Single-shot content change detection with hash-based diff. CLI loop, HTTP `/watch`, MCP `watch` tool. |
 | **Streaming JSONL** | Crawl outputs newline-delimited JSON for streaming consumers — no wait for full completion. |
@@ -232,7 +230,7 @@ quality-gate failure) is reported separately, never pooled into a tier row.
 
 **Where pagehaul wins:** On JavaScript-heavy pages, pagehaul escalates to browser tier and renders
 content — Firecrawl returns a 31-byte empty shell on the same page (`/spa-heavy`: pagehaul 45,630 bytes
-rendered, Firecrawl 31 bytes). Browser-to-browser, pagehaul-balanced peaks at 587MB vs Crawl4AI's
+rendered, Firecrawl 31 bytes). Browser-to-browser, pagehaul-balanced peaks at 586MB vs Crawl4AI's
 1.1GB (**1.9× less**); against the HTTP default (ultralight, 94MB) the gap is **6×**. pagehaul ships
 an MCP server (6 tools for AI agents), default-on SSRF protection, and 4-tier
 auto-escalation — start at HTTP, escalate only when the quality gate fails.
@@ -282,16 +280,16 @@ Looking for a Firecrawl or Crawl4AI alternative? pagehaul is self-hosted, MIT-li
 ultralight ──→ light ──→ balanced ──→ heavy
    HTTP          HTTP      headless     full browser
 ~94MB        ~92MB      ~586MB       ~598MB
-   <300ms*      <300ms*     8-15s        15-45s
+   ~0.6s*       ~0.5s*     8-15s        15-45s
 ```
 
-`auto` mode starts at `ultralight` (impit TLS impersonation, the lightest tier) and escalates only when the quality gate fails. Most pages resolve at the HTTP tier — no browser needed. `light` (native fetch, DNS-pinned) is the next tier; both HTTP tiers are also selectable explicitly via `--tier`.
+`auto` mode starts at `ultralight` (impit TLS profile, the lightest tier) and escalates only when the quality gate fails. Most pages resolve at the HTTP tier — no browser needed. `light` (native fetch, DNS-pinned) is the next tier; both HTTP tiers are also selectable explicitly via `--tier`.
 
 > *Measured end-to-end (Node.js startup + fetch + formatting) against the local mock server — excludes network RTT; live latency varies by target, geography, and connection. RAM = peak tree RSS incl. Chromium subprocesses for browser tiers. Measured 2026-11-23, WSL2, Node v25.0.0: ultralight ~94MB/556ms, light ~92MB/518ms, balanced ~586MB/1,728ms, heavy ~598MB/2,173ms. Firecrawl's 75MB is a static-pages-only figure — it returns empty shells on JS pages, so it never pays browser-tier RAM.
 
 | Tier         | RAM        | Latency  | Best For                            |
 | ------------ | ---------- | -------- | ----------------------------------- |
-| `ultralight` | ~94MB      | ~0.6s*   | TLS-fingerprint impersonation targets (impit; no DNS pin, no AbortSignal — opt-in) |
+| `ultralight` | ~94MB      | ~0.6s*   | Fingerprint-coherent TLS targets via impit (impit; no DNS pin, no AbortSignal — opt-in) |
 | `light`      | ~92MB      | ~0.5s*   | Most pages — static + many JS-heavy (undici; DNS-pinned, abortable) |
 | `balanced`   | ~586MB     | ~1.7s*   | JS-rendered pages, Cloudflare sites |
 | `heavy`      | ~598MB     | ~2.2s*   | Complex SPAs, auth pages            |
@@ -375,8 +373,6 @@ pagehaul is built for untrusted URLs. **Every request passes through SSRF protec
 
 ---
 
----
-
 ## Observability & Telemetry
 
 pagehaul emits local-only observability data — nothing is sent over the network.
@@ -439,6 +435,7 @@ pagehaul diagnose <url>                            # Dry-run tier decision + dia
 | Flag                  | Description                                                          |
 | --------------------- | -------------------------------------------------------------------- |
 | `--tier=<tier>`       | `ultralight`, `light`, `balanced`, `heavy`, `auto` (default: `auto`) |
+| `--tls-profile=<p>`   | impit TLS profile: `auto`, `none`, `chrome`, `firefox`, `edge` (ultralight tier) |
 | `--format=<fmt>`      | `markdown` (default), `html`, `json`, `citation`, `jsonl` (`jsonl` applies to crawl output) |
 | `--browser=<br>`      | `auto`, `chromium`, `chrome`, `firefox`, `edge`                      |
 | `--proxy=<url>`       | HTTP/HTTPS on every tier; SOCKS5 on `ultralight` and the browser tiers |
@@ -570,9 +567,6 @@ Or use Podman Compose: `podman compose up pagehaul-lite` (maps host 7718) or `po
 - [x] CLI subcommand migration for cleaner UX
 - [x] WAF detection and tier fallback
 - [x] Checkpoint/resume for large crawls
-- [ ] Cloud API (hosted, optional — CLI remains MIT)
-
-See the [GitHub Projects](https://github.com/pagehaul-dev/pagehaul/projects) board for current progress.
 
 ---
 
@@ -625,7 +619,7 @@ pagehaul ships with safeguards against common misuse, enabled by default and con
 - **No dynamic code execution** — no `eval`, `Function` or similar anywhere in the codebase.
 - **Prompt-injection defense** — scraped content is framed as untrusted external data in MCP results so it cannot steer agent behavior.
 
-Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions (0o600/0o700) and are not encrypted at rest — treated as an accepted v0.2.0 risk assuming trusted host infrastructure. Watch mode additionally stores per-URL content hashes under `~/.pagehaul/watch/` (no automatic expiry), and optional self-healing stores per-domain outcomes under `~/.pagehaul/domain-intel.json` (enable with `PAGEHAUL_DOMAIN_INTEL_PERSIST=1`).
+Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions (`0o600` files / `0o700` directories on POSIX) and are not encrypted at rest — treated as an accepted v0.2.0 risk assuming trusted host infrastructure. Watch mode additionally stores per-URL content hashes under `~/.pagehaul/watch/` (no automatic expiry), and optional self-healing stores per-domain outcomes under `~/.pagehaul/domain-intel.json` (enable with `PAGEHAUL_DOMAIN_INTEL_PERSIST=1`).
 
 > **Not legal advice.** Web scraping legality varies by jurisdiction and depends on the target's terms of service, applicable copyright law, and data protection regulations. Consult qualified counsel before relying on any compliance claim.
 
