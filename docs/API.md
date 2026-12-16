@@ -34,7 +34,7 @@ import {
 ## scrapeUrl
 
 ```js
-const result = await scrapeUrl(url, tier, format, { selector?, proxy?, captureXhr?, timeout?, _jar?, skipThrottle?, tenantId?, signal?, checkRobots?, impersonate?, customHeaders? })
+const result = await scrapeUrl(url, tier, format, { selector?, proxy?, captureXhr?, timeout?, _jar?, skipThrottle?, tenantId?, signal?, checkRobots?, tlsProfile?, customHeaders? })
 ```
 
 Scrape a single URL through the tier engine. Returns an object with formatted content and metadata.

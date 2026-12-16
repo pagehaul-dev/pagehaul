@@ -541,7 +541,7 @@ function buildScrapeOpts(
     cdpEndpoint: merged['cdp-endpoint'],
     cdpCaFile: merged['cdp-ca-file'],
     captureXhr: merged['capture-xhr'],
-    impersonate: merged.impersonate,
+    tlsProfile: merged.tlsProfile,
     tenantId: merged['tenant-id'] || process.env.PAGEHAUL_TENANT_ID || 'cli',
   };
 }

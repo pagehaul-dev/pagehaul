@@ -47,7 +47,7 @@ export const MAX_CRAWL_DELAY_MS = 600_000; // 10 min max
 // impit Browser type: chrome, chrome100-142, firefox, firefox128/133/135/144, okhttp, okhttp3-5, ios18
 // We use Chrome profiles for header/fingerprint coherence (sec-ch-ua matches)
 // safari18 is NOT in impit's Browser type — use ios18 for iOS Safari emulation
-export const IMPERSONATE_PROFILES = {
+export const TLS_PROFILES = {
   chrome: 'chrome124',
   chrome116: 'chrome116',
   chrome124: 'chrome124',

@@ -48,7 +48,7 @@ async function scrapeUrl(
     tenantId,
     signal,
     checkRobots,
-    impersonate,
+    tlsProfile,
     customHeaders,
   } = {},
 ) {
@@ -105,7 +105,7 @@ async function scrapeUrl(
     skipThrottle,
     timeout: timeout === undefined ? undefined : normalizeTimeout(timeout),
     signal,
-    impersonate,
+    tlsProfile,
     customHeaders,
   };
   if (tier === 'auto') {

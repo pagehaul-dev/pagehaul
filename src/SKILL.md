@@ -65,7 +65,7 @@ scrape(url, tier?, format?, selector?, timeout?)
 | `format` | `markdown` · `html` · `json` · `citation` · `jsonl` | `markdown` | |
 | `selector` | CSS selector | — | Scope to one element, e.g. `"article"`, `".price"` |
 | `timeout` | number (ms) | `15000` | Per-request timeout (100ms floor, 120s max) |
-| `impersonate` | `auto` · `chrome` · `chrome116` · `chrome124` · `chrome131` · `chrome136` · `chrome142` · `firefox` · `firefox128` · `firefox133` · `firefox135` · `firefox144` · `safari` · `ios` | `auto` | TLS impersonation profile for fingerprint coherence (requires impit). Chrome profiles also send matching Client Hints. |
+| `tlsProfile` | `auto` · `chrome` · `chrome116` · `chrome124` · `chrome131` · `chrome136` · `chrome142` · `firefox` · `firefox128` · `firefox133` · `firefox135` · `firefox144` · `safari` · `ios` | `auto` | TLS client fingerprint profile for connection coherence (requires impit). Chrome profiles also send matching Client Hints. |
 | `no-check-robots` | boolean | `false` | Set `true` to disable robots.txt/ai.txt compliance — checks are ON by default. |
 
 **Output:** `content` (framed text), `_meta: { tier, format, waf, degraded?, truncated? }` — `degraded` and `truncated` appear only when set.

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // Family pin: the advisor's learned TLS profile reaches the impit transport.
-// why: tier-decision.mjs sets options.tlsProfile from the advisor's per-domain pick, but tier 0
-// (_fetchUltraLightImpl) read only options.impersonate — the learned fingerprint was
-// computed, selected, then silently discarded on every ultralight scrape. Mock-free: impit
+// why: tier-decision.mjs sets options.tlsProfile from the advisor's per-domain pick, and tier 0
+// (_fetchUltraLightImpl) now reads options.tlsProfile directly — the learned profile drives
+// tier 0 instead of being silently discarded on every ultralight scrape. Mock-free: impit
 // can't be stubbed on Node <24.17 (no mock.module), so the observable is the impit client
 // cache, which key caching is the same code path the profile drives.
 import { describe, it, before, after } from 'node:test';
@@ -66,7 +66,6 @@ describe('family: learned tlsProfile reaches the ultralight impit transport', ()
       const expected = `${getTlsProfile(k).impitProfile}::10000:false`;
       await fetchUltraLight(mock.url + '/page', {
         tlsProfile: k,
-        impersonate: undefined,
         timeout: 10000,
         skipThrottle: true,
         _jar: new Map(),

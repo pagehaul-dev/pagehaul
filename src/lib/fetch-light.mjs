@@ -45,14 +45,14 @@ async function _fetchLightImpl(url, options = {}) {
   if (!(await validateUrl(url))) {
     throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: ${redactUrl(url)}`);
   }
-  // TLS Impersonation (Task 1): for native fetch, apply TLS fingerprint via undici Agent
-  // Note: full TLS impersonation requires Node 22+ with custom TLS context; for now
+  // TLS client profile (Task 1): for native fetch, apply TLS fingerprint via undici Agent
+  // Note: full fingerprint coherence requires Node 22+ with custom TLS context; for now
   // we apply matching Client Hints headers. impit (Tier 0) provides full fingerprint.
-  // Select UA based on impersonate profile
+  // Select UA based on tlsProfile
   let ua;
-  if (options.impersonate && options.impersonate !== 'auto') {
-    const profile = options.impersonate;
-    // Map impersonate profile to appropriate UA
+  if (options.tlsProfile && options.tlsProfile !== 'auto') {
+    const profile = options.tlsProfile;
+    // Map tlsProfile to appropriate UA
     if (profile.startsWith('firefox')) {
       // Use a Firefox UA for firefox profiles
       // why: drawn from the shared UAS pool, not an inline list — 9 Firefox UAs spanning
@@ -63,7 +63,7 @@ async function _fetchLightImpl(url, options = {}) {
     } else if (profile.startsWith('safari') || profile === 'ios') {
       // Use Safari UA for safari/ios profiles
       // why: the Safari filter MUST exclude Chrome (Chrome UAs embed "Safari/537.36") and
-      // Firefox, or a Safari-impersonation request sends a Chromium UA.
+      // Firefox, or a Safari-tlsProfile request sends a Chromium UA.
       ua = UAS.filter((u) => /Safari/i.test(u) && !/Chrome/i.test(u) && !/Firefox/i.test(u));
       ua = ua[Math.floor(Math.random() * ua.length)];
     } else {

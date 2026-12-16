@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Surface contract: post-PATH-A MCP surface (FL-36b/c)
-// why: pins the exact MCP tool registry, impersonate enum, safeId contract,
+// why: pins the exact MCP tool registry, tlsProfile enum, safeId contract,
 // hostile payload defense, proto pollution guard, tool-result framing,
 // unknown method error code, blocked URL handling, and bare-word oracle contract
 
@@ -36,12 +36,12 @@ describe('Surface: MCP (post-PATH-A)', () => {
     assert.deepEqual(reqs.bulk_scrape, ['urls']);
   });
 
-  // ---- Impersonate enum exact-set ----
+  // ---- TLS client profile enum exact-set ----
 
-  it('impersonate enum has exactly 14 values', async () => {
+  it('tlsProfile enum has exactly 14 values', async () => {
     const { TOOLS } = await import('../lib/mcp.mjs');
     const scrapeTool = TOOLS.find((t) => t.name === 'scrape');
-    const enumVals = scrapeTool.inputSchema.properties.impersonate.enum;
+    const enumVals = scrapeTool.inputSchema.properties.tlsProfile.enum;
     const expected = [
       'auto',
       'chrome',

@@ -101,7 +101,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **Multiple output formats** | Markdown (default), HTML, JSON, citation format (`text⟨n⟩` with deduplicated references). |
 | **Proxy rotation** | 4 strategies: adaptive (EMA latency tracking), round-robin, weighted, random. HTTP/HTTPS on every tier; SOCKS5 on `ultralight` and the browser tiers. |
 | **Session persistence** | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction. |
-| **Cross-platform** | Linux, macOS, Android/Termux. Windows is not officially supported yet (tracked for post-1.0). ~95MB process RAM for HTTP tiers; 2.7GB device total recommended for browser tiers (Chromium). |
+| **Cross-platform** | Linux, macOS, Android/Termux, and Windows (Node 24 & 26). ~95MB process RAM for HTTP tiers; 2.7GB device total recommended for browser tiers (Chromium). |
 | **Shell completions** | Bash, Zsh, Fish tab completion via `pagehaul completion`. |
 | **Watch mode** | Single-shot content change detection with hash-based diff. CLI loop, HTTP `/watch`, MCP `watch` tool. |
 | **Streaming JSONL** | Crawl outputs newline-delimited JSON for streaming consumers — no wait for full completion. |

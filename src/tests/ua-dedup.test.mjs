@@ -49,13 +49,13 @@ describe('family: light-tier UA comes from the shared UAS pool', () => {
 
   const FAMILIES = [
     {
-      impersonate: 'firefox',
+      tlsProfile: 'firefox',
       coherences: [/Firefox\/\d+/],
       forbidden: [/Chrome\/\d+/, /Safari\/\d+/i],
       inline: INLINE_FIREFOX,
     },
     {
-      impersonate: 'safari',
+      tlsProfile: 'safari',
       coherences: [/Safari/],
       forbidden: [/Chrome\/\d+/, /Firefox/],
       // both inline Safari strings are already in UAS, so the composition assertion against the
@@ -67,19 +67,19 @@ describe('family: light-tier UA comes from the shared UAS pool', () => {
     },
     {
       // ios shares the safari branch
-      impersonate: 'ios',
+      tlsProfile: 'ios',
       coherences: [/Safari/],
       forbidden: [/Chrome\/\d+/, /Firefox/],
       inline: [],
     },
   ];
 
-  for (const { impersonate, coherences, forbidden, inline } of FAMILIES) {
-    it(`impersonate=${impersonate}: coherent, UAS-sourced, pool-shaped`, async () => {
+  for (const { tlsProfile, coherences, forbidden, inline } of FAMILIES) {
+    it(`tlsProfile=${tlsProfile}: coherent, UAS-sourced, pool-shaped`, async () => {
       const draws = [];
       for (let i = 0; i < DRAWS; i++) {
         const ua = await fetchLight(mock.url + '/echo-ua', {
-          impersonate,
+          tlsProfile,
           timeout: 10000,
           skipThrottle: true,
         });
@@ -89,10 +89,9 @@ describe('family: light-tier UA comes from the shared UAS pool', () => {
 
       // 1. coherence — a firefox request must never emit a Chromium/Safari UA, and vice versa.
       for (const ua of draws) {
-        for (const re of coherences)
-          assert.match(ua, re, `incoherent UA for ${impersonate}: ${ua}`);
+        for (const re of coherences) assert.match(ua, re, `incoherent UA for ${tlsProfile}: ${ua}`);
         for (const re of forbidden) {
-          assert.doesNotMatch(ua, re, `incoherent UA for ${impersonate}: ${ua}`);
+          assert.doesNotMatch(ua, re, `incoherent UA for ${tlsProfile}: ${ua}`);
         }
       }
 

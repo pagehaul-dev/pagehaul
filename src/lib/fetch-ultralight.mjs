@@ -12,9 +12,9 @@ import {
   _wrapTransportError,
 } from './fetch-transport.mjs';
 import { validateFinalUrl, validateUrl, redactUrl } from './ssrf.mjs';
-import { getTlsProfile } from './tls-fingerprint.mjs';
 import { PagehaulError, TIMEOUT_ERROR, SSRF_BLOCKED, INVALID_URL } from './errors.mjs';
-import { IMPERSONATE_PROFILES, HTTP_ULTRALIGHT_TIMEOUT_MS } from './constants.mjs';
+import { getTlsProfile } from './tls-fingerprint.mjs';
+import { TLS_PROFILES, HTTP_ULTRALIGHT_TIMEOUT_MS } from './constants.mjs';
 import { _getImpitClient, _nextImpitProfile, _resetImpitProfileIndex } from './fetch-agents.mjs';
 import {
   setCookies,
@@ -87,35 +87,37 @@ async function _fetchUltraLightImpl(url, options = {}) {
   const headers = {};
   if (storedCookies) headers['Cookie'] = storedCookies;
 
-  // TLS Impersonation (Task 1): options.impersonate maps to impit profile.
+  // TLS client profile (impit): options.tlsProfile maps to impit profile.
   // Omit browser when unset to preserve impit's native default for backward compatibility.
   const timeout = Number(options.timeout) || HTTP_ULTRALIGHT_TIMEOUT_MS;
-  let impersonateProfile;
-  if (options.impersonate) {
-    const mapped = IMPERSONATE_PROFILES[options.impersonate];
+  // impit handles its own internal timeout; external signals are raced in below
+  // (impit has no AbortSignal API in v0.14.3 — see _raceSignal).
+  let tlsProfile;
+  if (options.tlsProfile) {
+    const mapped = TLS_PROFILES[options.tlsProfile];
     if (mapped && mapped !== 'auto') {
-      impersonateProfile = mapped;
-    } else if (options.impersonate === 'auto') {
-      impersonateProfile = 'chrome124';
+      tlsProfile = mapped;
+    } else if (options.tlsProfile === 'auto') {
+      tlsProfile = 'chrome124';
     } else {
-      // Invalid profile — fall back to default without echoing attacker-controlled input.
-      console.error('[pagehaul] Unknown impersonate profile — using default');
-      impersonateProfile = 'chrome124';
+      // Alias key from advisor map (firefox120, safari18, edge130…) not in the flat
+      // constants table — resolve via getTlsProfile which maps alias→impitProfile and
+      // warns+drops unknown keys without echoing attacker-controlled input.
+      const learned = getTlsProfile(options.tlsProfile);
+      if (learned.impitProfile) tlsProfile = learned.impitProfile;
+      else {
+        console.error('[pagehaul] Unknown tlsProfile — using default');
+        tlsProfile = 'chrome124';
+      }
     }
-  } else if (options.tlsProfile) {
-    // why: tier-decision.mjs sets options.tlsProfile from the advisor's learned per-domain pick,
-    // but nothing in tier 0 read it — the learned fingerprint was computed and discarded.
-    // transport.mjs is deleted, so the cycle is broken — static import is safe now.
-    const learned = getTlsProfile(options.tlsProfile);
-    if (learned?.impitProfile) impersonateProfile = learned.impitProfile;
   } else if (options.randomizeProfile) {
-    impersonateProfile = _nextImpitProfile();
+    tlsProfile = _nextImpitProfile();
   }
   const impitOpts = {
     timeout,
     followRedirects: false,
   };
-  if (impersonateProfile) impitOpts.browser = impersonateProfile;
+  if (tlsProfile) impitOpts.browser = tlsProfile;
   // ponytail: pass full credentials to proxy client; redactUrl handles logging
   if (options.proxy) impitOpts.proxyUrl = options.proxy;
   // SEC-AUDIT: DNS rebinding TOCTOU — impit resolves DNS independently.

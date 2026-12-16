@@ -72,8 +72,8 @@ test('HTTP tiers default to the honest pagehaul UA (T6)', async () => {
     fl.includes('options.rotateUA ? matchUAVersion(randomUA()) : getHonestUA()'),
     'fetch-light default UA must be the honest UA',
   );
-  // DEFAULT_USER_AGENT survives ONLY in the import + the explicit --impersonate=chrome branch
-  assert.equal(fl.split('DEFAULT_USER_AGENT').length - 1, 2, 'browser UA only for impersonate');
+  // DEFAULT_USER_AGENT survives ONLY in the import + the explicit --tls-profile=chrome branch
+  assert.equal(fl.split('DEFAULT_USER_AGENT').length - 1, 2, 'browser UA only for tls-profile');
   // browser tiers keep a real browser UA — TLS/UA mismatch is itself a detection signal
   assert.ok(
     read('src/lib/browser-extract.mjs').includes('rotateUA === false'),

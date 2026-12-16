@@ -67,7 +67,7 @@ describe('detectBrowsers', () => {
     assert.equal(result[0].id, 'chromium');
     assert.equal(result[0].path, '/usr/bin/chromium-browser');
     assert.equal(result[0].engine, 'chromium');
-    assert.equal(result[0].stealth, true);
+    assert.equal(result[0].fingerprintCoherent, true);
     assert.equal(result[0].version, '120.0.6099.210');
     assert.equal(result[0].icon, '🟡');
   });
@@ -84,7 +84,7 @@ describe('detectBrowsers', () => {
     assert.equal(result[0].id, 'chrome');
     assert.equal(result[0].path, '/usr/bin/google-chrome-stable');
     assert.equal(result[0].engine, 'chromium');
-    assert.equal(result[0].stealth, true);
+    assert.equal(result[0].fingerprintCoherent, true);
     assert.equal(result[0].version, '120.0.6099.109');
   });
 
@@ -100,7 +100,7 @@ describe('detectBrowsers', () => {
     assert.equal(result[0].id, 'firefox');
     assert.equal(result[0].path, '/usr/bin/firefox');
     assert.equal(result[0].engine, 'firefox');
-    assert.equal(result[0].stealth, false);
+    assert.equal(result[0].fingerprintCoherent, false);
     assert.equal(result[0].icon, '🟢');
     assert.equal(result[0].tier, 'light');
   });
