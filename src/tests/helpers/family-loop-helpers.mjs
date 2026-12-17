@@ -56,7 +56,7 @@ export async function forEachTier(testFn) {
  */
 export async function createHangServer() {
   const { createServer } = await import('node:net');
-  const server = createServer((socket) => {
+  const server = createServer((_socket) => {
     // Never respond — socket stays open until client's timeout fires
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));

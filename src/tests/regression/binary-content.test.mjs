@@ -13,8 +13,7 @@ import { mockLib } from '../helpers/module-mock.mjs';
 // the real function while every other importer got the mock's stubs. Same fix as
 // integration-scrape.test.mjs: read them explicitly, then hand the real ones to
 // the override so the mock is not a downgrade for the rest of the process.
-const { validatePath, stripUrlCredentials, redactUrlsInText, resolveAndPin } =
-  await import('../../lib/ssrf.mjs');
+const { validatePath, stripUrlCredentials, redactUrlsInText } = await import('../../lib/ssrf.mjs');
 
 // SSRF mock: allow mock server URLs (127.0.0.1) through validation.
 if (hasMockModule) {

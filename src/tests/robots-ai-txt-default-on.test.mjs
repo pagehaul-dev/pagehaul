@@ -170,6 +170,7 @@ for (const entryPoint of ENTRY_POINTS) {
           checkRobots: true, // default is now true
           delay: 0,
         })) {
+          void _;
           pageCount++;
         }
         // Crawl silently skips blocked URLs, so 0 pages fetched
@@ -271,6 +272,7 @@ for (const entryPoint of ENTRY_POINTS) {
           checkRobots: false, // opt-out
           delay: 0,
         })) {
+          void _;
           pageCount++;
         }
         // With checkRobots=false, crawl should fetch the page

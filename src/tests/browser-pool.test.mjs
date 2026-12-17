@@ -11,7 +11,7 @@ import { mockLib } from './helpers/module-mock.mjs';
 
 let _mockLaunchCount = 0;
 let _mockBrowser;
-let createBrowserPool, closeBrowserPool, POOL_CONTEXT_TIMEOUT_MS, _POOL_CLOSE_TIMEOUT_MS;
+let createBrowserPool, closeBrowserPool, POOL_CONTEXT_TIMEOUT_MS;
 let forceKillChromiumSpy;
 
 // Factory to create a fresh mock browser for each test file run
@@ -70,7 +70,6 @@ if (hasMockModule) {
     createBrowserPool = mod.createBrowserPool;
     closeBrowserPool = mod.closeBrowserPool;
     POOL_CONTEXT_TIMEOUT_MS = mod.POOL_CONTEXT_TIMEOUT_MS;
-    _POOL_CLOSE_TIMEOUT_MS = mod.POOL_CLOSE_TIMEOUT_MS;
   }
 }
 

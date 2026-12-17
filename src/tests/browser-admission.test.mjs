@@ -2,7 +2,7 @@
 // ─── Admission Serialization Behavior Test ──────────────────────────────────
 // Validates withBrowserAdmission: serial check+reserve, reservation visibility,
 // and counter cleanup after launch success/failure.
-import { describe, it, beforeEach, before, after } from 'node:test';
+import { describe, it, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -276,7 +276,7 @@ describe(
 
       // With 2 tracked browsers, ratio = 2 * 300 / 500 = 120% → critical → blocks
       // First call at ≥95% from 'normal' enters 'critical' and blocks
-      const first = canAdmitBrowser(totalMB);
+      void canAdmitBrowser(totalMB);
       const second = canAdmitBrowser(totalMB);
       // First may admit (entering pressure), second MUST block (critical)
       assert.strictEqual(
@@ -315,7 +315,7 @@ describe(
       );
 
       // Explicit activeBrowsers=3 should block (3 * 300 / 500 = 180%)
-      const first = canAdmitBrowser(totalMB, { activeBrowsers: 3 });
+      void canAdmitBrowser(totalMB, { activeBrowsers: 3 });
       const second = canAdmitBrowser(totalMB, { activeBrowsers: 3 });
       assert.strictEqual(second, false, 'explicit activeBrowsers=3 must block');
 
@@ -352,14 +352,6 @@ describe(
   'FL-15: family loop — all production callers use live census',
   { skip: !hasMockModule && 'requires --experimental-test-module-mocks' },
   () => {
-    let _getActiveBrowserCount, _getMemoryState;
-
-    before(async () => {
-      const mod = await import('../lib/browser.mjs');
-      _getActiveBrowserCount = mod._getActiveBrowserCount;
-      _getMemoryState = mod._getMemoryState;
-    });
-
     beforeEach(() => {
       // Clear tracked browsers by using a huge totalMB to reset state
       canAdmitBrowser(1_000_000);
@@ -381,7 +373,7 @@ describe(
       const b2 = { id: 'test-browser-runner-2' };
       _trackBrowser(b2);
 
-      const first = canAdmitBrowser(totalMB);
+      void canAdmitBrowser(totalMB);
       const second = canAdmitBrowser(totalMB);
       assert.strictEqual(second, false, 'browser-runner call path must reflect 2 tracked browsers');
 
@@ -398,7 +390,7 @@ describe(
       const b2 = { id: 'test-crawl-2' };
       _trackBrowser(b2);
 
-      const first = canAdmitBrowser(totalMB);
+      void canAdmitBrowser(totalMB);
       const second = canAdmitBrowser(totalMB);
       assert.strictEqual(second, false, 'crawl call path must reflect 2 tracked browsers');
 
@@ -415,7 +407,7 @@ describe(
       const b2 = { id: 'test-engine-plain-2' };
       _trackBrowser(b2);
 
-      const first = canAdmitBrowser(totalMB);
+      void canAdmitBrowser(totalMB);
       const second = canAdmitBrowser(totalMB);
       assert.strictEqual(second, false, 'engine plain call path must reflect 2 tracked browsers');
 
@@ -434,7 +426,7 @@ describe(
       const b2 = { id: 'test-engine-opt-2' };
       _trackBrowser(b2);
 
-      const first = canAdmitBrowser(totalMB);
+      void canAdmitBrowser(totalMB);
       const second = canAdmitBrowser(totalMB);
       assert.strictEqual(
         second,
@@ -458,7 +450,7 @@ describe(
       const b2 = { id: 'test-strategy-2' };
       _trackBrowser(b2);
 
-      const first = canAdmitBrowser(totalMB);
+      void canAdmitBrowser(totalMB);
       const second = canAdmitBrowser(totalMB);
       assert.strictEqual(
         second,

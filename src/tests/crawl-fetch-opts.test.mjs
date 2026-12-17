@@ -97,6 +97,7 @@ describe('crawl hands proxy and timeout to the per-page fetch', () => {
       },
     });
     for await (const _ of gen) {
+      void _;
       /* drain — the assertion is on the opts autoEscalate received */
     }
 

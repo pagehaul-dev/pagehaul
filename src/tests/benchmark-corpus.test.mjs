@@ -11,7 +11,6 @@ import { readFile, access } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { dirname, join, resolve } from 'node:path';
 import { createHash } from 'node:crypto';
-import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
 
 // LLM-as-Judge import (optional - handles Ollama unavailability gracefully)
 let scoreSemanticFidelity;
@@ -38,7 +37,6 @@ const TIERS = ['ultralight', 'light', 'balanced', 'heavy'];
 let sitesData;
 let scrapeUrl;
 let compareGolden;
-let sanitizeForGolden;
 
 // Load test dependencies
 before(async () => {
@@ -48,7 +46,7 @@ before(async () => {
   sitesData = JSON.parse(jsonContent);
 
   ({ scrapeUrl } = await import('../lib/scrape.mjs'));
-  ({ compareGolden, sanitizeForGolden } = await import('../lib/scoring.mjs'));
+  ({ compareGolden } = await import('../lib/scoring.mjs'));
 });
 
 // Helper: compute SHA256 hash
@@ -215,7 +213,7 @@ describe('Adversarial Benchmark Corpus', () => {
           const { id, archetype, fixtureHashes } = site;
           const hasFixture = await fixtureExists(archetype, id, tier);
           if (!hasFixture) continue; // Skip tiers without fixtures
-          await it(`${id} (${archetype}) @ ${tier}`, async (t) => {
+          await it(`${id} (${archetype}) @ ${tier}`, async () => {
             if (!fixturesExist) {
               console.log(`[skip] ${id}@${tier}: fixtures not built yet`);
               return;
@@ -315,10 +313,10 @@ describe('Adversarial Benchmark Corpus', () => {
       const runContentScoring = async () => {
         if (!testCases || testCases.length === 0) return;
         for (const { site, tier } of testCases) {
-          const { id, archetype, recallThreshold } = site;
+          const { id, archetype } = site;
           const hasFixture = await fixtureExists(archetype, id, tier);
           if (!hasFixture) continue; // Skip tiers without fixtures
-          await it(`${id} (${archetype}) @ ${tier}`, async (t) => {
+          await it(`${id} (${archetype}) @ ${tier}`, async () => {
             if (!fixturesExist) {
               console.log(`[skip] ${id}@${tier}: fixtures not built yet`);
               return;
@@ -397,10 +395,10 @@ describe('Adversarial Benchmark Corpus', () => {
           return;
         }
         for (const { site, tier } of testCases) {
-          const { id, archetype, recallThreshold } = site;
+          const { id, archetype } = site;
           const hasFixture = await fixtureExists(archetype, id, tier);
           if (!hasFixture) continue; // Skip tiers without fixtures
-          await it(`${id} (${archetype}) @ ${tier}`, async (t) => {
+          await it(`${id} (${archetype}) @ ${tier}`, async () => {
             if (!fixturesExist) {
               console.log(`[skip] ${id}@${tier}: fixtures not built yet`);
               return;

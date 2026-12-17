@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: MIT
 // LLM-as-Judge Semantic Fidelity Scoring Tests
 
-import { describe, it, before, mock } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { scoreSemanticFidelity, OLLAMA_HOST, OLLAMA_MODEL } from '../lib/llm-judge.mjs';
+import { scoreSemanticFidelity, OLLAMA_MODEL } from '../lib/llm-judge.mjs';
 
 describe('LLM-as-Judge Semantic Fidelity', () => {
   const golden = `# Test Document
@@ -39,9 +39,6 @@ See [MDN Web Docs](https://developer.mozilla.org) for more info.
 `;
 
   const extractedPerfect = golden;
-  const extractedMissingTable = golden.replace(/\| Column A.*\| Cell 4 {3}\|/gs, '');
-  const extractedMissingCode = golden.replace(/```javascript.*```/gs, '');
-  const extractedEmpty = '';
 
   describe('scoreSemanticFidelity', () => {
     it('returns fallback when Ollama unavailable', async () => {
