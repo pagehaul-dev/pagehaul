@@ -17,12 +17,7 @@
         { "type": "ci", "section": "CI/CD", "hidden": true }
       ],
       "extra-files": [
-        { "filepath": "lib/version.mjs", "version-type": "text" },
-        { "filepath": "SKILL.md", "version-type": "text" },
-        { "filepath": "CHANGELOG.md", "version-type": "text" },
-        { "filepath": "../CITATION.cff", "version-type": "text" },
-        { "filepath": "../SKILL.md", "version-type": "text" },
-        { "filepath": "../CHANGELOG.md", "version-type": "text" }
+        { "type": "generic", "path": "lib/version.mjs" }
       ]
     }
   }
