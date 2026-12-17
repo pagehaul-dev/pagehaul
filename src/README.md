@@ -602,7 +602,7 @@ See [CONTRIBUTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIB
 <!-- Future regular sponsors: logo grid goes here -->
 
 <p align="center">
-  <em>Want your logo here? <a href="https://github.com/sponsors/pagehaul-dev">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
+  <em>Want your logo here? <a href="https://github.com/sponsors/pandabuild">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
 </p>
 
 ## License
@@ -642,7 +642,7 @@ Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions
 
 <p align="center">
   <a href="https://github.com/pagehaul-dev/pagehaul/issues">Report a bug</a> ·
-  <a href="https://github.com/sponsors/pagehaul-dev">Sponsor</a> ·
+  <a href="https://github.com/sponsors/pandabuild">Sponsor</a> ·
   <a href="https://github.com/pagehaul-dev/pagehaul/graphs/contributors">Contributors</a> ·
   <a href="TRADEMARKS.md">Brand &amp; trademarks</a> ·
   <a href="#web-scraper-for-ai-agents">MCP server</a> ·

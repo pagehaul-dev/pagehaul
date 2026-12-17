@@ -13,7 +13,7 @@ pagehaul is a free, MIT-licensed web scraper & crawler. There is no paid tier, n
 
 ## Support
 
-pagehaul is built and maintained by a single maintainer. If you find it useful, [sponsor the project on GitHub](https://github.com/sponsors/pagehaul-dev) or [contribute](https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIBUTING.md).
+pagehaul is built and maintained by a single maintainer. If you find it useful, [sponsor the project on GitHub](https://github.com/sponsors/pandabuild) or [contribute](https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIBUTING.md).
 
 ## License
 
