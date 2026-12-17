@@ -121,6 +121,32 @@ function ci95(arr) {
   return (t * std) / Math.sqrt(arr.length);
 }
 
+function collectJsonFiles(dir) {
+  // Recursively collect .json files under `dir`. CI's download-artifact nests
+  // each artifact's files under its name subdir, so result JSONs live at
+  // benchmark/results-raw/<artifact>/benchmark/results/*.json rather than directly
+  // in the --node-dir. A non-recursive readdirSync would find zero files there,
+  // producing a green aggregate over nothing. Fail-closed: skip unreadable dirs.
+  const collected = [];
+  try {
+    const entries = readdirSync(dir, { withFileTypes: true });
+    for (const entry of entries) {
+      const fullPath = resolve(dir, entry.name);
+      if (entry.isDirectory()) {
+        collected.push(...collectJsonFiles(fullPath));
+      } else if (
+        entry.name.endsWith(".json") &&
+        entry.name !== "aggregate.json"
+      ) {
+        collected.push(fullPath);
+      }
+    }
+  } catch {
+    // skip directories that can't be read
+  }
+  return collected;
+}
+
 function loadResults(nodeDirs = NODE_DIRS) {
   // If nodeDirs specified (from matrix), load from each; otherwise fall back to RESULTS_DIR
   const dirs = nodeDirs.length > 0 ? nodeDirs : [RESULTS_DIR];
@@ -138,43 +164,36 @@ function loadResults(nodeDirs = NODE_DIRS) {
       continue;
     }
 
-    try {
-      const files = readdirSync(absDir).filter(
-        (f) => f.endsWith(".json") && f !== "aggregate.json",
-      );
-
-      for (const f of files) {
-        try {
-          const data = JSON.parse(readFileSync(resolve(absDir, f), "utf8"));
-          // Reject prototype-polluting key names HERE, at the single point every
-          // result object enters the program. Six downstream aggregators bucket
-          // by these fields into plain `{}` accumulators (crossNodeStats :221,
-          // entry.tools :280, byTool :327, profiles :440, analysis :469), and on a
-          // plain object "__proto__" resolves to Object.prototype rather than
-          // creating an own key — so the `if (!obj[k]) obj[k] = …` guard never
-          // fires and the assignment lands on the global prototype. Guarding at
-          // load is the whole fix: no aggregator can be reached with a hostile
-          // key, so there is no sibling left to patch.
-          if (
-            !isSafeKey(data.tool) ||
-            !isSafeKey(data.tier) ||
-            !isSafeKey(data.mode) ||
-            !isSafeKey(data.network_type)
-          ) {
-            console.error(
-              `Skipping ${f}: prototype-polluting key name in tool/tier/mode/network_type`,
-            );
-            continue;
-          }
-          data._filename = f;
-          data._nodeDir = dir; // Track which node directory this came from
-          results.push(data);
-        } catch {
-          // skip malformed
+    const files = collectJsonFiles(absDir);
+    for (const filePath of files) {
+      try {
+        const data = JSON.parse(readFileSync(filePath, "utf8"));
+        // Reject prototype-polluting key names HERE, at the single point every
+        // result object enters the program. Six downstream aggregators bucket
+        // by these fields into plain `{}` accumulators (crossNodeStats :221,
+        // entry.tools :280, byTool :327, profiles :440, analysis :469), and on a
+        // plain object "__proto__" resolves to Object.prototype rather than
+        // creating an own key — so the `if (!obj[k]) obj[k] = …` guard never
+        // fires and the assignment lands on the global prototype. Guarding at
+        // load is the whole fix: no aggregator can be reached with a hostile
+        // key, so there is no sibling left to patch.
+        if (
+          !isSafeKey(data.tool) ||
+          !isSafeKey(data.tier) ||
+          !isSafeKey(data.mode) ||
+          !isSafeKey(data.network_type)
+        ) {
+          console.error(
+            `Skipping ${filePath}: prototype-polluting key name in tool/tier/mode/network_type`,
+          );
+          continue;
         }
+        data._filename = filePath;
+        data._nodeDir = dir; // Track which node directory this came from
+        results.push(data);
+      } catch {
+        // skip malformed
       }
-    } catch {
-      // skip directories that can't be read
     }
   }
   return results;

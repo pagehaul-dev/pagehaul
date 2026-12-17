@@ -33,7 +33,10 @@ jobs:
 
       - name: Generate CycloneDX SBOM
         working-directory: src
-        run: npx cdxgen@11.4.1 -o sbom.json -t npm --spec-version 1_5
+        # npx downloads and runs the package's binary; ignore-scripts=true in
+        # src/.npmrc only skips lifecycle scripts during `npm install`, so the
+        # cdxgen CLI binary executes normally.
+        run: npx @cyclonedx/cdxgen@12.9.3 -o sbom.json -t npm --spec-version 1.5
 
       - name: Attach SBOM to release
         env:
