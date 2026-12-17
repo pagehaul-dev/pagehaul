@@ -31,7 +31,7 @@ MCP: node lib/mcp.mjs → [handleRequest] → [tools/list (6 tools: scrape, craw
 - **Config**: `scrape.config.json` in cwd or `~/.scrape/config.json` (CLI always wins); `scrape.config.json.example` ships with the repo as a documented template
 
 - **Tier 0** (ultralight / Instant): impit (replaces got-scraping), ~30MB, 10s timeout. Proxy fallback: opt-in only (`proxyFallback: true`; off by default — a proxy failure is thrown as-is, never silently retried without the proxy, which would leak the real IP).
-- **Tier 1** (light / Light): native fetch, ~0MB, 15s timeout. Proxy fallback: retries without proxy on proxy failure. Native markdown detection via `Accept: text/markdown` header.
+- **Tier 1** (light / Light): native fetch, ~0MB, 15s timeout. Proxy fallback: opt-in only (`proxyFallback: true`; off by default — a proxy failure is thrown as-is, never silently retried without the proxy, which would leak the real IP). Native markdown detection via `Accept: text/markdown` header.
 - **Tier 2** (balanced / Medium): Chromium + fingerprint coherence, ~587MB, blocks images/fonts/analytics. Firefox via patchright-core (not separately measured) when detected/selected.
 - **Tier 3** (heavy / Heavy): Chromium full, ~598MB, networkidle wait
 - **Auto mode**: tries tiers in order, escalates on quality failure. SPA detected by HTTP tier skips remaining HTTP tiers and jumps to first browser tier (balanced). CAPTCHA detection stops escalation immediately. Browser detection is lazy (first scrape call, not module import) so CLI flags can override before detection runs.
