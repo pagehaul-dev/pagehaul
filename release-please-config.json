@@ -18,8 +18,8 @@
       ],
       "extra-files": [
         { "type": "generic", "path": "lib/version.mjs" },
-        { "type": "json", "path": "../server.json", "jsonpath": "$.version" },
-        { "type": "json", "path": "../server.json", "jsonpath": "$.packages[0].version" }
+        { "type": "json", "path": "/server.json", "jsonpath": "$.version" },
+        { "type": "json", "path": "/server.json", "jsonpath": "$.packages[0].version" }
       ]
     }
   }
