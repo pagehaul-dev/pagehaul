@@ -72,7 +72,7 @@ describe('MCP scrape handler is gated by _mcpScrapeSemaphore (REDTEAM-11)', () =
 
     // Mock scrapeUrl to track concurrency — registered BEFORE mcp-tools.mjs import
     await mockLib('scrape.mjs', {
-      scrapeUrl: mock.fn(async (url, tier, format, opts) => {
+      scrapeUrl: mock.fn(async (url, _tier, _format, _opts) => {
         concurrent++;
         maxConcurrent = Math.max(maxConcurrent, concurrent);
         callUrls.push(url);

@@ -7,7 +7,7 @@ description: >
   change monitoring, and bulk scraping.
   Triggers on: scrape, crawl, extract, map, watch, bulk, fetch url, read website,
   parse page, get content, crawl site, sitemap, web data, parse html, monitor.
-version: 0.2.0
+version: 0.2.1
 tags: [scraping, web, extraction, crawl, mcp, local, ssrf-protected, watch, bulk]
 permissions: [network]
 ---
@@ -21,8 +21,19 @@ All output is SSRF-protected (internal/private IPs blocked) and framed as untrus
 
 ## How to connect
 
-MCP server: `node src/lib/mcp.mjs` over stdio — JSON-RPC 2.0, no HTTP port, no network listener.
-Client config (adjust the path to your pagehaul checkout):
+MCP server over stdio — JSON-RPC 2.0, no HTTP port, no network listener.
+
+**Published package (primary):** add to your Claude Code / Cursor config:
+
+```json
+{
+  "mcpServers": {
+    "pagehaul": { "command": "npx", "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"] }
+  }
+}
+```
+
+**From source (contributors/development):**
 
 ```json
 { "command": "node", "args": ["/absolute/path/to/pagehaul/src/lib/mcp.mjs"] }

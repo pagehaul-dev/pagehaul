@@ -53,7 +53,9 @@ jobs:
             echo "::error::ci.yml run ${RUN_ID} concluded ${CONCLUSION}"
             exit 1
           fi
-          for job in test secret-scan container docker-multiarch codeql; do
+          # CodeQL runs via GitHub Default setup (zero duplicate workflow
+          # maintenance), not via a ci.yml job — so it is not checked here.
+          for job in test secret-scan container docker-multiarch; do
             JC=$(gh api "repos/${OWNER_REPO}/actions/runs/${RUN_ID}/jobs" \
               --jq '[.jobs[] | select(.name=="'${job}'")] | .[0]?.conclusion // "not-run"')
             echo "ci job ${job}: ${JC}"
@@ -62,7 +64,25 @@ jobs:
               exit 1
             fi
           done
-          echo "::notice::ci.yml run ${RUN_ID} green — tests (all platforms), lint, format, Docker build + Trivy scan, CodeQL, secret-scan all passed"
+
+          # CodeQL runs via GitHub Default setup, surfaced as check runs on the
+          # commit rather than ci.yml jobs. Fail-closed: each named check run
+          # must exist and report success, otherwise the gate fails (missing
+          # check-run is treated as failure — never silently skipped).
+          for check in "Analyze (javascript-typescript)" "Analyze (actions)" "Analyze (python)"; do
+            RESULT=$(gh api "repos/${OWNER_REPO}/commits/${SHA}/check-runs?per_page=100" \
+              --arg name "${check}" \
+              --jq '[.check_runs[] | select(.name == $name)] | .[0] // {status:"missing", conclusion:"missing"}')
+            STATUS=$(printf '%s' "$RESULT" | jq -r '.status // "missing"')
+            CONCLUSION=$(printf '%s' "$RESULT" | jq -r '.conclusion // "missing"')
+            echo "check-run ${check}: status=${STATUS} conclusion=${CONCLUSION}"
+            if [ "${STATUS}" != "completed" ] || [ "${CONCLUSION}" != "success" ]; then
+              echo "::error::CodeQL default-setup check-run ${check} is not success (status=${STATUS} conclusion=${CONCLUSION})"
+              exit 1
+            fi
+          done
+
+          echo "::notice::ci.yml run ${RUN_ID} green — tests (all platforms), lint, format, Docker build + Trivy scan, CodeQL default-setup check-runs, secret-scan all passed"
 
   # Release-specific checks not covered by ci.yml: version sync, npm pack
   # --dry-run, license compatibility (no GPL/AGPL), lockfile integrity,
@@ -75,8 +95,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.2.2
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org
@@ -96,8 +116,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.2.2
-      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
           registry-url: https://registry.npmjs.org

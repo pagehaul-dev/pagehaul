@@ -173,3 +173,5 @@ The mark is a document with a folded corner, shaped like a **P**. Speed-dots tra
 ```
 
 **GitHub social preview:** Repository → Settings → Social preview → upload `og-card.png`.
+
+Brand assets (name, logo, artwork) are reserved brand assets, not covered by the MIT License — see [TRADEMARKS.md](TRADEMARKS.md).

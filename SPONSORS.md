@@ -1,6 +1,6 @@
 # Sponsors
 
-<a href="https://github.com/sponsors/pagehaul-dev"><img src="https://img.shields.io/badge/Sponsors-1-blueviolet?style=flat" alt="Sponsor count"></a>
+<a href="https://github.com/sponsors/pandabuild"><img src="https://img.shields.io/badge/Sponsors-1-blueviolet?style=flat" alt="Sponsor count"></a>
 
 pagehaul is a solo-maintained, dependency-light web scraper that runs on a $5 VPS or your phone. No cloud account. No API keys. Sponsorship keeps it free and open.
 
@@ -26,31 +26,31 @@ pagehaul is a solo-maintained, dependency-light web scraper that runs on a $5 VP
 
 > Premium card with logo, description, and special placement at the top of the README.
 
-*(No platinum sponsors yet — [become one](https://github.com/sponsors/pagehaul-dev))*
+*(No platinum sponsors yet — [become one](https://github.com/sponsors/pandabuild))*
 
 ### 🥇 Gold Sponsors
 
 > Logo featured in README and SPONSORS.md with a short description.
 
-*(No gold sponsors yet — [become one](https://github.com/sponsors/pagehaul-dev))*
+*(No gold sponsors yet — [become one](https://github.com/sponsors/pandabuild))*
 
 ### 🥈 Silver Sponsors
 
 > Logo featured on SPONSORS.md.
 
-*(No silver sponsors yet — [become one](https://github.com/sponsors/pagehaul-dev))*
+*(No silver sponsors yet — [become one](https://github.com/sponsors/pandabuild))*
 
 ### 🥉 Bronze Sponsors
 
 > Name + clickable link in SPONSORS.md.
 
-*(No bronze sponsors yet — [become one](https://github.com/sponsors/pagehaul-dev))*
+*(No bronze sponsors yet — [become one](https://github.com/sponsors/pandabuild))*
 
 ### 🌱 Supporters
 
 > Name listed in SPONSORS.md.
 
-*(No supporters yet — [become one](https://github.com/sponsors/pagehaul-dev))*
+*(No supporters yet — [become one](https://github.com/sponsors/pandabuild))*
 
 <!-- SPONSORS:END -->
 
@@ -88,4 +88,4 @@ pagehaul is a solo-maintained, dependency-light web scraper that runs on a $5 VP
 | **Alt text** | Every logo must include `alt="Name — one-line description"` |
 | **Loading** | `loading="lazy"` on all images |
 
-Interested? [Sponsor pagehaul on GitHub](https://github.com/sponsors/pagehaul-dev) — your support keeps it free, dependency-light, and open for everyone.
+Interested? [Sponsor pagehaul on GitHub](https://github.com/sponsors/pandabuild) — your support keeps it free, dependency-light, and open for everyone.

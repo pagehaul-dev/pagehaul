@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-import { describe, it, before } from 'node:test';
+import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { getCheerio } from '../lib/lazy-deps.mjs';
 import { sanitizeHtml$, ALLOWED_TAGS, ALLOWED_ATTR } from '../lib/sanitize-html.mjs';

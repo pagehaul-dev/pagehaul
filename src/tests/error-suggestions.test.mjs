@@ -297,7 +297,7 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
       // Connection refused causes FETCH_FAILED on all tiers → TIER_EXCEEDED.
       // Use tier=light to avoid slow browser launches — HTTP tiers fail fast.
       // timeout=100ms (normalized) causes fast failure on HTTP tiers.
-      makeReq: async (baseUrl, targetUrl) => {
+      makeReq: async (baseUrl, _targetUrl) => {
         // Use a connection-refused URL (public IP, closed port) to trigger FETCH_FAILED
         const res = await fetch(`${baseUrl}/crawl?url=http://1.2.3.4:9/&timeout=1&tier=light`);
         const text = await res.text();
@@ -352,6 +352,7 @@ describe('ad-hoc error literals are replaced with PagehaulError constants (FL-25
           });
           try {
             for await (const __ of gen) {
+              void __;
               // should not yield
             }
             return { code: 'NO_ERROR_THROWN' };

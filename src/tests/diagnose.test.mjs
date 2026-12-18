@@ -1,17 +1,15 @@
 // SPDX-License-Identifier: MIT
 // Diagnose command tests
 
-import { describe, it, before, after, mock } from 'node:test';
+import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert';
 import { diagnoseUrl, formatDiagnosis } from '../lib/diagnose.mjs';
 
 // Mock browser.mjs getDiagnosisSnapshot
-let originalBrowser;
-let originalTierDecision;
 
 before(async () => {
-  originalBrowser = await import('../lib/browser.mjs');
-  originalTierDecision = await import('../lib/tier-decision.mjs');
+  await import('../lib/browser.mjs');
+  await import('../lib/tier-decision.mjs');
 });
 
 after(async () => {

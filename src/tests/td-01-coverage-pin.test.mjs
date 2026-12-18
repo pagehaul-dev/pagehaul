@@ -12,31 +12,13 @@ import { describe, it, before, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { mockLib, mockExternal } from './helpers/module-mock.mjs';
 
-import {
-  PagehaulError,
-  DNS_LOOKUP_FAILED,
-  TIMEOUT_ERROR,
-  INVALID_URL,
-  SSRF_BLOCKED,
-  MISSING_FIELD,
-  CONTENT_BLOCKED,
-  CONTENT_TOO_SHORT,
-} from '../lib/errors.mjs';
+import { PagehaulError, SSRF_BLOCKED, MISSING_FIELD } from '../lib/errors.mjs';
 
 process.env.NODE_ENV = 'test';
 process.env.PAGEHAUL_SSRF_BYPASS = '1';
 
 // ── mutable impls (one mock surface serves every arm) ───────────────────
-let validateUrlImpl = (u) => true; // SYNC: validateUrl called without await
-let fetchRawImpl = async () => ({
-  body:
-    '<html><head><title>Example</title><meta property="og:title" content="OG Title">' +
-    '<meta name="twitter:card" content="summary"></head>' +
-    '<body><a href="http://example.com/keep">keep</a><a href="http://169.254.169.254/">block</a>' +
-    '<article>real content here</article></body></html>',
-  url: 'http://example.com/page',
-  headers: {},
-});
+let validateUrlImpl = (_u) => true; // SYNC: validateUrl called without await
 let detectWafImpl = () => ({ detected: false, vendor: null });
 let detectSoftBlockImpl = () => ({ detected: false, type: null });
 let extractLinksImpl = () => [
@@ -50,16 +32,7 @@ let sitemapDiscovered = null;
 let startServerImpl = async () => undefined;
 
 function reset() {
-  validateUrlImpl = (u) => true;
-  fetchRawImpl = async () => ({
-    body:
-      '<html><head><title>Example</title><meta property="og:title" content="OG Title">' +
-      '<meta name="twitter:card" content="summary"></head>' +
-      '<body><a href="http://example.com/keep">keep</a><a href="http://169.254.169.254/">block</a>' +
-      '<article>real content here</article></body></html>',
-    url: 'http://example.com/page',
-    headers: {},
-  });
+  validateUrlImpl = (_u) => true;
   detectWafImpl = () => ({ detected: false, vendor: null });
   detectSoftBlockImpl = () => ({ detected: false, type: null });
   extractLinksImpl = () => [
@@ -177,7 +150,7 @@ describe('cli-server.mjs', () => {
   });
 
   it('runSitemap writes sitemap URLs through the injectable sink', async () => {
-    validateUrlImpl = (u) => true;
+    validateUrlImpl = (_u) => true;
     sitemapResult = ['http://example.com/a', 'http://example.com/b'];
     sitemapDiscovered = null;
     const written = [];
@@ -189,7 +162,7 @@ describe('cli-server.mjs', () => {
   });
 
   it('runSitemap reads merged.url when no sitemap given', async () => {
-    validateUrlImpl = (u) => true;
+    validateUrlImpl = (_u) => true;
     sitemapResult = ['http://example.com/a'];
     sitemapDiscovered = null;
     const written = [];
@@ -212,7 +185,7 @@ describe('cli-server.mjs', () => {
   });
 
   it('runSitemap _sitemapFail on fetchSitemap throw', async () => {
-    validateUrlImpl = (u) => true;
+    validateUrlImpl = (_u) => true;
     sitemapResult = null;
     sitemapResultThrows = new Error('upstream down');
     sitemapDiscovered = null;
@@ -230,7 +203,7 @@ describe('cli-server.mjs', () => {
   });
 
   it('runSitemap discovers via robots.txt then exits when nothing found', async () => {
-    validateUrlImpl = (u) => true;
+    validateUrlImpl = (_u) => true;
     sitemapResult = [];
     sitemapResultThrows = null;
     sitemapDiscovered = 'http://example.com/discovered.xml';
@@ -282,7 +255,7 @@ describe('cli-server.mjs', () => {
   });
 
   it('runExtract writes JSON through its injectable sink', async () => {
-    validateUrlImpl = (u) => true;
+    validateUrlImpl = (_u) => true;
     const calls = [];
     await runExtract({ url: 'http://example.com/page' }, (chunk) => {
       calls.push(chunk);

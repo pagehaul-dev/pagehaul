@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/cover/pagehaul-cover.svg" alt="pagehaul — lightweight web scraper CLI" style="width:100%;max-width:1400px;height:auto;" loading="lazy">
+  <img src="assets/cover/pagehaul-cover.svg" alt="pagehaul — lightweight web scraper CLI" width="100%" loading="lazy">
 </p>
 
 <h3>pagehaul: open-source, self-hosted web scraper &amp; crawler with an MCP server</h3>
@@ -298,7 +298,7 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 ## Web Scraper for AI Agents
 
-See [CLAUDE.md](CLAUDE.md) for full agent onboarding guide.
+See [SKILL.md](SKILL.md) for full agent onboarding guide.
 
 **MCP server for Claude Code / Cursor** — use the `npx` config from [Install](#install) above, or from source (for development):
 
@@ -540,10 +540,14 @@ container is reachable from outside, so set `PAGEHAUL_API_KEY` when that port is
 
 ```bash
 # HTTP-only (~60MB distroless image) — ultralight + light tiers, multi-arch (amd64/arm64)
+podman pull ghcr.io/pagehaul-dev/pagehaul:lite
+podman run --rm -p 7718:7717 -e PAGEHAUL_HOST=0.0.0.0 ghcr.io/pagehaul-dev/pagehaul:lite
 podman build -f Dockerfile.lite -t pagehaul:lite .
 podman run --rm -p 7718:7717 -e PAGEHAUL_HOST=0.0.0.0 pagehaul:lite
 
 # Full (~450MB image) — all 4 tiers with Chromium, multi-arch (amd64/arm64)
+podman pull ghcr.io/pagehaul-dev/pagehaul:full
+podman run --rm -p 7717:7717 -e PAGEHAUL_HOST=0.0.0.0 ghcr.io/pagehaul-dev/pagehaul:full
 podman build -f Dockerfile.full -t pagehaul:full .
 podman run --rm -p 7717:7717 -e PAGEHAUL_HOST=0.0.0.0 pagehaul:full
 ```
@@ -584,7 +588,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architec
   <a href="https://instagram.com/zquare.design">
     <img src="assets/sponsors/zquare-design.png"
          alt="Zquare Design — Cover image and branding design"
-         style="width:100%;max-width:800px;height:auto;" loading="lazy">
+         width="800" loading="lazy">
   </a>
 </p>
 
@@ -597,7 +601,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architec
 <!-- Future regular sponsors: logo grid goes here -->
 
 <p align="center">
-  <em>Want your logo here? <a href="https://github.com/sponsors/pagehaul-dev">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
+  <em>Want your logo here? <a href="https://github.com/sponsors/pandabuild">Sponsor pagehaul on GitHub</a> — your support keeps it free, dependency-light, and open for everyone.</em>
 </p>
 
 ## License
@@ -627,17 +631,19 @@ Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions
 
 **Enjoying pagehaul? [Give it a star ⭐](https://github.com/pagehaul-dev/pagehaul)** — one click, it's free, and it's how a solo project stays alive.
 
-<p align="center" style="margin-top:28px;display:flex;align-items:center;justify-content:center;gap:0.5em;">
-  <img src="assets/logo/pagehaul-logo-light.svg" alt="pagehaul logo" style="width:100%;max-width:48px;height:auto;" loading="lazy">
-  <span style="font-size:clamp(0.9rem,3.5vw,1.05rem);font-weight:500;letter-spacing:-0.02em;color:inherit;font-family:system-ui,-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif;">pagehaul</span>
+<p align="center">
+  <img src="assets/logo/pagehaul-logo-light.svg" alt="pagehaul logo" width="48" height="48">
+  <br>
+  <strong>pagehaul</strong>
 </p>
 
 ---
 
 <p align="center">
   <a href="https://github.com/pagehaul-dev/pagehaul/issues">Report a bug</a> ·
-  <a href="https://github.com/sponsors/pagehaul-dev">Sponsor</a> ·
+  <a href="https://github.com/sponsors/pandabuild">Sponsor</a> ·
   <a href="https://github.com/pagehaul-dev/pagehaul/graphs/contributors">Contributors</a> ·
+  <a href="TRADEMARKS.md">Brand &amp; trademarks</a> ·
   <a href="#web-scraper-for-ai-agents">MCP server</a> ·
   <a id="readme"></a><a href="#readme">Back to Top</a>
 </p>
