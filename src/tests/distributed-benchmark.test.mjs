@@ -529,6 +529,71 @@ for (const [label, argvFor] of FLAG_FORMS) {
   });
 }
 
+test('aggregate.mjs resolves benchmark-relative --node-dir (CI shape)', () => {
+  // CI downloads each artifact to benchmark/results-raw/<artifact-name>/ and nests
+  // its files under that name subdir, so result JSONs live at
+  // benchmark/results-raw/<artifact>/benchmark/results/*.json. aggregate.mjs
+  // resolves --node-dir against __dirname (the benchmark dir), so CI must pass
+  // benchmark-relative paths ("results-raw/<artifact>"). Repo-root-relative paths
+  // ("benchmark/results-raw/<artifact>") double-prefix "benchmark", the dir does
+  // not exist, realpathSync throws ENOENT and the run fails closed — this is the
+  // Incident A CI failure (ENOENT at loadResults / aggregate.mjs:157).
+  const rawDir = join(BENCH_DIR, 'results-raw');
+  const httpArt = join(rawDir, 'bench-http-node1');
+  const browserArt = join(rawDir, 'bench-browser-node1');
+  const httpResults = join(httpArt, 'benchmark', 'results');
+  const browserResults = join(browserArt, 'benchmark', 'results');
+  mkdirSync(httpResults, { recursive: true });
+  mkdirSync(browserResults, { recursive: true });
+
+  const base = { ...FIXTURE_BASE, phase: 1, timing: { median_ms: 10 }, output: { chars: 100 } };
+  writeFileSync(
+    join(httpResults, 'pagehaul-phase1-1-ultralight-1.json'),
+    JSON.stringify({ ...base, tool: 'pagehaul', tier: 'ultralight' }),
+  );
+  writeFileSync(
+    join(browserResults, 'competitor-phase1-1-balanced-1.json'),
+    JSON.stringify({ ...base, tool: 'competitor', tier: 'balanced' }),
+  );
+
+  try {
+    // Benchmark-relative (the fix): .../benchmark/results-raw/<artifact> exists → loads both.
+    const fixed = runAggregate([
+      '--node-dir',
+      'results-raw/bench-http-node1',
+      '--node-dir',
+      'results-raw/bench-browser-node1',
+    ]);
+    assert.strictEqual(fixed.code, 0, `benchmark-relative aggregate failed: ${fixed.stderr}`);
+    assert.match(
+      fixed.stdout,
+      /Loaded 2 result files/,
+      `did not load one file per node dir: ${fixed.stdout}`,
+    );
+    const agg = JSON.parse(readFileSync(join(BENCH_DIR, 'results', 'aggregate.json'), 'utf8'));
+    const tools = Object.keys(agg.crossNodeStats || {}).sort();
+    assert.deepEqual(
+      tools,
+      ['competitor', 'pagehaul'],
+      `crossNodeStats covers ${JSON.stringify(tools)} — one --node-dir was not read`,
+    );
+
+    // Repo-root-relative (the old CI bug): double-prefixes "benchmark", ENOENT → fail-closed.
+    const broken = runAggregate(['--node-dir', 'benchmark/results-raw/bench-http-node1']);
+    assert.notStrictEqual(
+      broken.code,
+      0,
+      'repo-root-relative --node-dir aggregated over zero directories',
+    );
+  } finally {
+    try {
+      rmSync(rawDir, { recursive: true, force: true });
+    } catch {
+      /* ignore */
+    }
+  }
+});
+
 test('aggregate.mjs fails closed when a --node-dir flag has no directory', () => {
   // The hazard is a GREEN run over ZERO directories, which is what the space-
   // form bug produced. A trailing `--node-dir` with no value is the same shape
