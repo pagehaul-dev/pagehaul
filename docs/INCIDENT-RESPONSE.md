@@ -304,7 +304,7 @@ Rotate within 24h of P0 breach detection.
 openssl rand -hex 32
 # Update env var (no restart needed for new requests)
 export PAGEHAUL_API_KEY=<new-key>
-# Update any .env files, Docker configs, MCP client configs
+# Update env var, Docker configs, MCP client configs
 ```
 
 ### npm Publish Token
