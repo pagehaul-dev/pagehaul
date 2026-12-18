@@ -182,7 +182,10 @@ function detectSoftBlock(html) {
  * @returns {boolean} True if a login/paywall pattern is detected
  */
 export function detectLoginWall(html) {
-  // Strip tags/scripts to avoid false positives from attributes/metadata
+  // Strip tags/scripts to avoid false positives from attributes/metadata.
+  // NOTE: this is a content heuristic for quality gating, NOT a security boundary —
+  // it never produces attacker-controlled output, so regex HTML stripping is acceptable
+  // here (Cheerio parse per page would regress the hot per-page path).
   const text = html.replace(/<script[\s\S]*?<\/script>/gi, ' ').replace(/<[^>]*>/g, ' ');
   return LOGIN_WALL_PATTERNS.some((p) => p.test(text));
 }
@@ -432,7 +435,7 @@ function detectMalformedHTML(html) {
   let totalOpened = 0;
 
   for (const [openTag, closeTag] of tagPairs) {
-    const openCount = (lower.match(new RegExp(openTag.replace('<', '<'), 'g')) || []).length;
+    const openCount = (lower.match(new RegExp(openTag, 'g')) || []).length;
     const closeCount = (lower.match(new RegExp(closeTag, 'g')) || []).length;
     totalOpened += openCount;
     totalUnclosed += Math.max(0, openCount - closeCount);

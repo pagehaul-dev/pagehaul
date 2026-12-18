@@ -484,6 +484,7 @@ function _buildMarkdown({ article, $, html, url, metadata, showMetadata }) {
     const _sanitizeMd = (s) => {
       if (!s) return '';
       return s
+        .replace(/\\/g, '\\\\') // escape backslash FIRST — an input backslash must not neutralize the escapes we add below
         .replace(/[\r\n]+/g, ' ') // newlines → spaces
         .replace(/`/g, '\\`') // escape backticks
         .replace(/[()[\]]/g, '\\$&'); // escape brackets
@@ -527,6 +528,7 @@ function _buildMarkdown({ article, $, html, url, metadata, showMetadata }) {
       $(el)
         .text()
         .replace(/[\r\n]+/g, ' ')
+        .replace(/\\/g, '\\\\') // escape backslash FIRST — bracket escapes below must not be neutralized by input backslashes
         .replace(/[\[\]]/g, '\\$&') // eslint-disable-line no-useless-escape -- GAP-8: escape brackets
         .trim()
         .slice(0, 80) || resolved;

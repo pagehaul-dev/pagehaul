@@ -49,7 +49,9 @@ async function _shouldSkipBrowserTier() {
 // F15/F6/F30: visible-text extraction — strip <script>/<style> + tags for
 // acceptance decisions. Avoids FPs from script-interior config blobs and
 // gives a fair length check on what the user actually sees.
-// Shared with outcome-gate.mjs (imports _visibleText from here).
+// NOTE: content heuristic for the outcome gate, NOT a security boundary — no
+// attacker-controlled output is produced, so regex stripping is acceptable.
+// Kept as regex (not Cheerio) because this runs on the hot per-page path.
 export function _visibleText(html) {
   return html
     .replace(/<script[\s\S]*?<\/script>/gi, ' ')

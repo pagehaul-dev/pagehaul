@@ -91,6 +91,21 @@ describe('format pipeline — _sizeGateFired after selector scoping', () => {
   });
 });
 
+describe('format pipeline — markdown escaping: backslash first (CodeQL incomplete string escaping)', () => {
+  it('escapes input backslash before backtick/bracket so it cannot neutralize the added escapes', async () => {
+    const html =
+      '<html><head><title>50\\% off\\` [deal]</title></head><body><article>Body text here.</article></html>';
+    const out = await formatOutput(html, 'https://example.com', 'markdown');
+    // FIXED: backslash doubled before %, then backtick escaped (odd backslashes before backtick).
+    // BROKEN: single backslashes — an input backtick preceded by a backtick-neutralizing backslash
+    //         would open an unescaped code span in the rendered markdown.
+    assert.ok(
+      out.includes('50\\\\% off\\\\\\` \\[deal\\]'),
+      'backslash must be escaped before backtick/bracket in markdown title',
+    );
+  });
+});
+
 describe('format pipeline — JSON.parse pin for \\x00JS: passthrough', () => {
   it('valid JSON <=500K parses after passthrough', async () => {
     const raw = JSON.stringify({ ok: true, n: 42 });
