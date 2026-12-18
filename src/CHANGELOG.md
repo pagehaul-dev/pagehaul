@@ -8,6 +8,14 @@ All notable changes to pagehaul are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.1...pagehaul-v0.2.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* accumulate repeated --extract flags, clean CLI stdout/stderr UX, and stabilize startup tests ([#16](https://github.com/pagehaul-dev/pagehaul/issues/16)) ([b068dc3](https://github.com/pagehaul-dev/pagehaul/commit/b068dc39bf299861a7076e5053d96e72d88e71b5))
+* **ci:** resolve benchmark-relative --node-dir paths in aggregate CI step ([#18](https://github.com/pagehaul-dev/pagehaul/issues/18)) ([2de32f7](https://github.com/pagehaul-dev/pagehaul/commit/2de32f7f12b951575114f2a763c13694a66b670a))
+
 ## [0.2.1](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.0...pagehaul-v0.2.1) (2026-12-17)
 
 
