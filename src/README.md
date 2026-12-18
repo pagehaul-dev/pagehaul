@@ -624,7 +624,7 @@ pagehaul ships with safeguards against common misuse, enabled by default and con
 - **No dynamic code execution** — no `eval`, `Function` or similar anywhere in the codebase.
 - **Prompt-injection defense** — scraped content is framed as untrusted external data in MCP results so it cannot steer agent behavior.
 
-Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions (`0o600` files / `0o700` directories on POSIX) and are not encrypted at rest — treated as an accepted v0.2.0 risk assuming trusted host infrastructure. Watch mode additionally stores per-URL content hashes under `~/.pagehaul/watch/` (no automatic expiry), and optional self-healing stores per-domain outcomes under `~/.pagehaul/domain-intel.json` (enable with `PAGEHAUL_DOMAIN_INTEL_PERSIST=1`).
+Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions (`0o600` files / `0o700` directories on POSIX) and are not encrypted at rest — treated as an accepted risk since v0.2.0 assuming trusted host infrastructure. Watch mode additionally stores per-URL content hashes under `~/.pagehaul/watch/` (no automatic expiry), and optional self-healing stores per-domain outcomes under `~/.pagehaul/domain-intel.json` (enable with `PAGEHAUL_DOMAIN_INTEL_PERSIST=1`).
 
 > **Not legal advice.** Web scraping legality varies by jurisdiction and depends on the target's terms of service, applicable copyright law, and data protection regulations. Consult qualified counsel before relying on any compliance claim.
 
@@ -633,9 +633,10 @@ Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions
 **Enjoying pagehaul? [Give it a star ⭐](https://github.com/pagehaul-dev/pagehaul)** — one click, it's free, and it's how a solo project stays alive.
 
 <p align="center">
-  <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/logo/pagehaul-logo-light.svg" alt="pagehaul logo" width="48" height="48">
-  <br>
-  <strong>pagehaul</strong>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/pagehaul-lockup-dark.svg">
+    <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/logo/pagehaul-lockup-light.svg" alt="pagehaul" width="444" height="101">
+  </picture>
 </p>
 
 ---
