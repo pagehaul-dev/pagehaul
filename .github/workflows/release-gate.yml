@@ -64,7 +64,25 @@ jobs:
               exit 1
             fi
           done
-          echo "::notice::ci.yml run ${RUN_ID} green — tests (all platforms), lint, format, Docker build + Trivy scan, CodeQL, secret-scan all passed"
+
+          # CodeQL runs via GitHub Default setup, surfaced as check runs on the
+          # commit rather than ci.yml jobs. Fail-closed: each named check run
+          # must exist and report success, otherwise the gate fails (missing
+          # check-run is treated as failure — never silently skipped).
+          for check in "Analyze (javascript-typescript)" "Analyze (actions)" "Analyze (python)"; do
+            RESULT=$(gh api "repos/${OWNER_REPO}/commits/${SHA}/check-runs?per_page=100" \
+              --arg name "${check}" \
+              --jq '[.check_runs[] | select(.name == $name)] | .[0] // {status:"missing", conclusion:"missing"}')
+            STATUS=$(printf '%s' "$RESULT" | jq -r '.status // "missing"')
+            CONCLUSION=$(printf '%s' "$RESULT" | jq -r '.conclusion // "missing"')
+            echo "check-run ${check}: status=${STATUS} conclusion=${CONCLUSION}"
+            if [ "${STATUS}" != "completed" ] || [ "${CONCLUSION}" != "success" ]; then
+              echo "::error::CodeQL default-setup check-run ${check} is not success (status=${STATUS} conclusion=${CONCLUSION})"
+              exit 1
+            fi
+          done
+
+          echo "::notice::ci.yml run ${RUN_ID} green — tests (all platforms), lint, format, Docker build + Trivy scan, CodeQL default-setup check-runs, secret-scan all passed"
 
   # Release-specific checks not covered by ci.yml: version sync, npm pack
   # --dry-run, license compatibility (no GPL/AGPL), lockfile integrity,
