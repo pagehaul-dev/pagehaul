@@ -1,0 +1,10 @@
+{
+  "$schema": "https://registry.mcp.tools/schema.json",
+  "name": "io.github.pagehaul-dev/pagehaul",
+  "description": "SSRF-safe web scraper & crawler MCP server for AI agents",
+  "package": "pagehaul",
+  "transport": "stdio",
+  "command": "npx",
+  "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"],
+  "version": "0.2.2"
+}

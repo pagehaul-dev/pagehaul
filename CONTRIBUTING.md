@@ -237,14 +237,14 @@ Before submitting:
 - [ ] Code follows style guide
 - [ ] All existing tests pass
 - [ ] New tests added for new functionality
-- [ ] TESTING.md updated if behavior changed
+- [ ] docs/TESTING.md updated if behavior changed
 - [ ] CHANGELOG.md updated
 - [ ] README examples updated if CLI flags changed
 - [ ] Tested on actual Android device (not just simulation)
 - [ ] Security-sensitive changes flagged for review
 - [ ] SECURITY.md updated if security-sensitive change
 - [ ] AGENTS.md Key Files table updated if files changed size significantly
-- [ ] COMPATIBILITY.md updated if API/CLI interface changed
+- [ ] docs/COMPATIBILITY.md updated if API/CLI interface changed
 
 ## ⚖️ Scope & Acceptable Use
 
@@ -266,7 +266,7 @@ This is not legal advice; it is a contribution guardrail. See README "Privacy & 
 
 ## 💖 Sponsorship
 
-Support pagehaul's development through [GitHub Sponsors](https://github.com/sponsors/pandabuild). See [SPONSORS.md](SPONSORS.md) for sponsor tiers.
+Support pagehaul's development through [GitHub Sponsors](https://github.com/sponsors/pandabuild). See [SPONSORS.md](docs/SPONSORS.md) for sponsor tiers.
 
 ## ➕ Adding a New Tier
 
@@ -274,7 +274,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 2. Add the tier name to `TIER_ORDER` in `src/lib/constants.mjs` and to the CLI parser in `src/lib/args.mjs`
 3. Register the tier in `TIER_FETCH` in `src/lib/tier-decision.mjs`
 4. Add performance expectations to README tier table
-5. Add test cases to TESTING.md
+5. Add test cases to docs/TESTING.md
 6. Update docs/ARCHITECTURE.md
 
 ## 📤 Adding a New Output Format
@@ -282,7 +282,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 1. Create a formatter function in `src/lib/format.mjs` (e.g., `function formatAsCSV(html, url)`)
 2. Add the format name to CLI parser and help text in `scrape.mjs`
 3. Add to `formatOutput()` function in `src/lib/format.mjs`
-4. Add test cases with example output to TESTING.md
+4. Add test cases with example output to docs/TESTING.md
 
 ## 📦 Key Modules
 
@@ -485,12 +485,12 @@ the authoritative, clone-traveling guards live in `.githooks/` (pinned via
 
 All items below must be true before tagging 1.0.0:
 
-- [ ] **API stable for at least one full minor (0.3.0 → 1.0.0):** CLI flags, MCP tools, HTTP endpoints, and output formats identical — the COMPATIBILITY.md surfaces.
+- [ ] **API stable for at least one full minor (0.3.0 → 1.0.0):** CLI flags, MCP tools, HTTP endpoints, and output formats identical — the docs/COMPATIBILITY.md surfaces.
 - [ ] **No open CRITICAL or HIGH severity bugs; no open security advisories.** (GAP-1 / HIGH-1 from SECURITY.md — session/checkpoint encryption at rest, accepted risk for v0.2.0, remediation tracked for v1.0 — closed or explicitly accepted in writing. GAP-2 GDPR data-subject rights accepted for v0.2.0.)
 - [ ] **CI green on every supported platform** (Node 24/25 × Linux + macOS 24 + two Windows legs), including `test:compat`, CodeQL, npm audit, and the Trivy image scan.
-- [ ] **The Unreleased `htmlLength` breaking change** shipped through a full deprecation cycle (see COMPATIBILITY.md deprecation policy), not inside a patch release.
+- [ ] **The Unreleased `htmlLength` breaking change** shipped through a full deprecation cycle (see docs/COMPATIBILITY.md deprecation policy), not inside a patch release.
 - [ ] **`docs/UPGRADING.md` carries a 0.3 → 1.0 migration section;** every README doc link resolves (the docs-drift canary enforces this on every `npm test`).
-- [ ] **COMPATIBILITY.md's "1.0+ SemVer strictly enforced" promise is honest** — nothing shipped in 0.x that 1.0 would have to break on day one.
+- [ ] **docs/COMPATIBILITY.md's "1.0+ SemVer strictly enforced" promise is honest** — nothing shipped in 0.x that 1.0 would have to break on day one.
 - [ ] **GitHub settings flipped before publishing** — branch protection on `main` (require PR, block force-push, require status checks; constrains maintainers too), required reviewers on the `release` environment, `NPM_TOKEN`/`GHCR` registry secrets, private vulnerability reporting, and auto-delete head branches. Secrets/environments/package-visibility are maintainer-only by design; the Actions “create/approve PRs” toggle is about the `github-actions[bot]` service principal, not people. Details: “GitHub Settings — Flip On at First Publish” above.
 
 **Explicitly out of scope for 1.0:** hosted Cloud API (post-1.0, optional — the CLI stays MIT); official Windows support; new MCP tools beyond the current six; new output formats; new tiers.

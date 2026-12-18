@@ -17,7 +17,8 @@
         { "type": "ci", "section": "CI/CD", "hidden": true }
       ],
       "extra-files": [
-        { "type": "generic", "path": "lib/version.mjs" }
+        { "type": "generic", "path": "lib/version.mjs" },
+        { "type": "json", "path": "../server.json", "jsonpath": "$.version" }
       ]
     }
   }
