@@ -17,7 +17,6 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul 
   <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/v/pagehaul" alt="npm version"></a>
   <a href="https://nodejs.org"><img src="https://img.shields.io/node/v/pagehaul" alt="Node.js version"></a>
   <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP.md"><img src="https://img.shields.io/badge/MCP-server-blue" alt="MCP server"></a>
-  <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIBUTING.md"><img src="https://img.shields.io/badge/PRs-Welcome-brightgreen" alt="PRs welcome"></a>
   <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/SECURITY.md"><img src="https://img.shields.io/badge/Security-Policy-blue" alt="Security policy"></a>
   <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/dm/pagehaul" alt="npm downloads"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
@@ -635,7 +634,7 @@ Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/logo/pagehaul-lockup-dark.svg">
-    <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/logo/pagehaul-lockup-light.svg" alt="pagehaul" width="444" height="101">
+    <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/logo/pagehaul-lockup-light.svg" alt="pagehaul" width="200" height="45">
   </picture>
 </p>
 

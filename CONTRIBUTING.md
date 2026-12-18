@@ -1,7 +1,5 @@
 # Contributing — pagehaul
 
-<a href="https://github.com/pagehaul-dev/pagehaul/pulls"><img src="https://img.shields.io/badge/PRs-Welcome-brightgreen?style=flat" alt="PRs Welcome"></a>
-
 ## 🔧 Prerequisites
 
 - **Node.js >= 24.0.0** (Current; `mock.module()` tests are gated via `test-runner.mjs` — automatically enabled on Node 24.17+)
@@ -49,6 +47,12 @@ git push origin feat/my-feature       # hook prompts for confirmation
 
 # 8. Open a Pull Request
 ```
+
+## Pull Requests & Licensing
+
+Please open an issue to discuss your change before submitting a PR — especially for large PRs. Unrequested large PRs may be closed without review so we can keep the surface small and reviewable.
+
+Accepted contributions are licensed under MIT (inbound = outbound). By submitting a PR you certify that you have the legal right to submit the work and that it does not include copied proprietary code.
 
 ## 🪝 Git Hooks
 
