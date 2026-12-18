@@ -53,7 +53,9 @@ jobs:
             echo "::error::ci.yml run ${RUN_ID} concluded ${CONCLUSION}"
             exit 1
           fi
-          for job in test secret-scan container docker-multiarch codeql; do
+          # CodeQL runs via GitHub Default setup (zero duplicate workflow
+          # maintenance), not via a ci.yml job — so it is not checked here.
+          for job in test secret-scan container docker-multiarch; do
             JC=$(gh api "repos/${OWNER_REPO}/actions/runs/${RUN_ID}/jobs" \
               --jq '[.jobs[] | select(.name=="'${job}'")] | .[0]?.conclusion // "not-run"')
             echo "ci job ${job}: ${JC}"

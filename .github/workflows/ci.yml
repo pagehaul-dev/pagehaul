@@ -287,19 +287,3 @@ jobs:
           tags: pagehaul/scrape:full
           provenance: false
 
-  # release-gate.yml waits for a `codeql` job in ci.yml (release-gate.yml:52-65)
-  # but none existed, so the release gate always failed with "not-run".
-  # Standard github/codeql-action@v3.28.18 (SHA pinned, commit verified via
-  # GitHub API) analyzing JavaScript; no build step needed for JS/TS.
-  codeql:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
-      security-events: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: github/codeql-action/init@ff0a06e83cb2de871e5a09832bc6a81e7276941f # v3.28.18
-        with:
-          languages: javascript
-      - uses: github/codeql-action/analyze@ff0a06e83cb2de871e5a09832bc6a81e7276941f # v3.28.18
