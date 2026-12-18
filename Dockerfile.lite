@@ -24,7 +24,7 @@ RUN node -e "import('./lib/version.mjs').then(m => console.log('build-ok v' + m.
 # ─── Stage 2: Runtime ────────────────────────────────────────────────────────
 # why: distroless-nodejs24-debian13 — minimal attack surface, no shell, no package manager
 # (renovate: datasource=docker depName=gcr.io/distroless/nodejs24-debian13 versioning=semver)
-FROM gcr.io/distroless/nodejs24-debian13@sha256:5fdb66b60fd1637afb585b529db7d4a3c58df77d6deecae93e6fb918844497fe AS runtime
+FROM gcr.io/distroless/nodejs24-debian13@sha256:51e7a46572a894c9c7be64145d557fc3f9ae167d52b86aa9dcf8daea99d06e55 AS runtime
 WORKDIR /app
 
 # why: non-root user — container security baseline. Distroless provides nonroot user.
