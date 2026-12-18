@@ -117,7 +117,7 @@ jobs:
           mkdir -p benchmark/results
           # aggregate.mjs will read from the downloaded node directories via --node-dir
           # Pass all downloaded node directories to aggregate
-          node benchmark/aggregate.mjs --all --node-dir benchmark/results-raw/benchmark-http-results-node1 --node-dir benchmark/results-raw/benchmark-http-results-node2 --node-dir benchmark/results-raw/benchmark-http-results-node3 --node-dir benchmark/results-raw/benchmark-http-results-node4 --node-dir benchmark/results-raw/benchmark-browser-results-node1 --node-dir benchmark/results-raw/benchmark-browser-results-node2 --node-dir benchmark/results-raw/benchmark-browser-results-node3 --node-dir benchmark/results-raw/benchmark-browser-results-node4
+          node benchmark/aggregate.mjs --all --node-dir results-raw/benchmark-http-results-node1 --node-dir results-raw/benchmark-http-results-node2 --node-dir results-raw/benchmark-http-results-node3 --node-dir results-raw/benchmark-http-results-node4 --node-dir results-raw/benchmark-browser-results-node1 --node-dir results-raw/benchmark-browser-results-node2 --node-dir results-raw/benchmark-browser-results-node3 --node-dir results-raw/benchmark-browser-results-node4
 
       - name: Upload aggregate results
         if: always()
