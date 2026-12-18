@@ -1,10 +1,21 @@
 {
-  "$schema": "https://registry.mcp.tools/schema.json",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.pagehaul-dev/pagehaul",
-  "description": "SSRF-safe web scraper & crawler MCP server for AI agents",
-  "package": "pagehaul",
-  "transport": "stdio",
-  "command": "npx",
-  "args": ["-y", "-p", "pagehaul", "pagehaul-mcp"],
-  "version": "0.2.2"
+  "title": "PageHaul",
+  "description": "Self-hosted web scraper and crawler CLI with SSRF-safe stdio MCP server for AI agents.",
+  "repository": {
+    "url": "https://github.com/pagehaul-dev/pagehaul",
+    "source": "github"
+  },
+  "version": "0.2.2",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "pagehaul",
+      "version": "0.2.2",
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
 }
