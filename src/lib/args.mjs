@@ -99,6 +99,10 @@ const KNOWN_FLAGS = new Set([
 // why: these flags take a filesystem path, so the URL heuristic below must not apply —
 // a bare filename like `urls.txt` is not a host, and eating it as a URL left the flag
 // valueless (`--batch urls.txt` became `{batch: true, url: 'urls.txt'}`).
+// why: repeated flags of these accumulate instead of overwriting — --extract
+// once per field preserves the comma-separated syntax within each spec.
+export const REPEATABLE_FLAGS = new Set(['extract']);
+
 const PATH_VALUE_FLAGS = new Set([
   'batch',
   'proxy-list',
@@ -193,8 +197,16 @@ function parseArgs(args) {
       if (!KNOWN_FLAGS.has(name)) unknown.push(name);
     } else {
       const name = arg.slice(2, eqIdx);
-      out[name] = arg.slice(eqIdx + 1);
-      if (!KNOWN_FLAGS.has(name)) unknown.push(name);
+      // REPEATABLE_FLAGS accumulate instead of overwriting so repeated --extract
+      // flags all reach the extraction layer (joined by ',', preserving the
+      // existing comma-separated syntax inside each --extract spec).
+      if (REPEATABLE_FLAGS.has(name)) {
+        if (!out[name]) out[name] = arg.slice(eqIdx + 1);
+        else out[name] = `${out[name]},${arg.slice(eqIdx + 1)}`;
+      } else {
+        out[name] = arg.slice(eqIdx + 1);
+        if (!KNOWN_FLAGS.has(name)) unknown.push(name);
+      }
     }
   }
   if (headers.length > 0) out.headers = headers;
@@ -382,6 +394,8 @@ ${color.bold('Subcommands:')}
   ${color.bold('watch')} <url>      Monitor URL for content changes
 
 Run 'pagehaul <subcommand> --help' for subcommand-specific options.
+
+MCP: pagehaul-mcp (JSON-RPC 2.0 over stdio)
 
 ${color.bold('Other:')}
   --verbose           Show tier selection and timing info

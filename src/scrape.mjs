@@ -67,6 +67,7 @@ async function main() {
   const { parseArgs, printHelp, printSubcommandHelp, SUBCOMMANDS } = await import('./lib/args.mjs');
   const { VERSION } = await import('./lib/version.mjs');
   const { log, setVerbosity, formatCliError } = await import('./lib/cli-utils.mjs');
+  const { createLogger } = await import('./lib/logger.mjs');
   const { handleDoctor, handleConfig, handleCompletion, handleInit, handleBrowserInstall } =
     await import('./lib/admin-commands.mjs');
   const { _DISPATCH, buildScrapeOpts } = await import('./lib/cli-handlers.mjs');
@@ -264,7 +265,10 @@ async function main() {
   // Observability: W3C trace context + per-scrape metrics for the CLI entry point.
   // scrape.mjs previously emitted nothing to observability; this closes the gap so
   // the CLI is covered by the observability gate alongside HTTP and MCP.
-  const obsLog = createTelemetryLogger({ module: 'scrape', output: 'stderr' });
+  const obsLog =
+    process.env.PAGEHAUL_LOG_FORMAT === 'jsonl'
+      ? createTelemetryLogger({ module: 'scrape', output: 'stderr' })
+      : createLogger({ module: 'scrape', output: 'stderr' });
   const traceId = TraceContext.generateTraceId();
   const spanId = TraceContext.generateSpanId();
 
@@ -280,7 +284,7 @@ async function main() {
   _resetDetectionCache();
   const httpOnly = merged.tier === 'ultralight' || merged.tier === 'light';
   if (!httpOnly || merged.verbose) {
-    printBrowserInfo({ quiet: merged.quiet });
+    printBrowserInfo({ quiet: merged.quiet, verbose: merged.verbose });
   }
 
   // why: PROFILE env var (set by installer) determines tier cap.
@@ -465,7 +469,7 @@ async function main() {
             proxy: merged.proxy || (rotator ? rotator.next() : undefined) || envProxy,
           },
         );
-        process.stdout.write(result);
+        process.stdout.write(`${result}\n`);
         if (!cli.quiet)
           obsLog.info('scrape complete', {
             traceId,

@@ -373,7 +373,7 @@ export function printBrowserInfo(options = {}) {
     return;
   }
 
-  if (!options.quiet) {
+  if (options.verbose) {
     const coherenceLabel = browser.fingerprintCoherent
       ? 'available (patchright)'
       : 'unavailable (patchright is Chromium-only)';

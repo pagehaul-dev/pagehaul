@@ -17,25 +17,47 @@ const SERVE_MJS = join(__dirname, '..', 'serve.mjs');
 let fixture;
 const serveProcs = [];
 
-function waitForLine(proc, pattern, timeoutMs = 10000) {
+function waitForLine(proc, pattern, timeoutMs = 30000) {
+  // Windows CI: a cold Chromium-less serve.mjs can take longer than 10s to print its
+  // "listening" line under load; 30s keeps the pin hermetic without dead seconds.
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('timeout waiting for line')), timeoutMs);
-    proc.stdout.on('data', function onData(chunk) {
-      const text = chunk.toString();
-      if (pattern.test(text)) {
-        clearTimeout(timer);
-        proc.stdout.removeListener('data', onData);
+    let stdout = '';
+    let stderr = '';
+    let settled = false;
+    const timer = setTimeout(() => {
+      settle();
+      reject(
+        new Error(
+          `timeout waiting for line after ${timeoutMs}ms — captured stdout:\n${stdout}\n--- captured stderr:\n${stderr}\n---`,
+        ),
+      );
+    }, timeoutMs);
+    function settle() {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      proc.stdout.removeListener('data', onStdout);
+      proc.stderr.removeListener('data', onStderr);
+    }
+    function onStdout(chunk) {
+      stdout += chunk.toString();
+      if (pattern.test(stdout)) {
+        settle();
         resolve();
       }
-    });
-    proc.stderr.on('data', function onData(chunk) {
-      const text = chunk.toString();
-      if (pattern.test(text)) {
-        clearTimeout(timer);
-        proc.stderr.removeListener('data', onData);
+    }
+    function onStderr(chunk) {
+      stderr += chunk.toString();
+      if (pattern.test(stderr)) {
+        settle();
         resolve();
       }
-    });
+    }
+    // Chunks are accumulated so a line split across two reads still matches, and
+    // listeners are detached on every exit path (resolve, reject, timeout) so the
+    // child's pipes are released and the process can exit.
+    proc.stdout.on('data', onStdout);
+    proc.stderr.on('data', onStderr);
   });
 }
 

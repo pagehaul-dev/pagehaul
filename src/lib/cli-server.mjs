@@ -157,7 +157,7 @@ async function runExtract(merged, write = process.stdout.write.bind(process.stdo
     }
   }
   const json = JSON.stringify(result, null, 2);
-  write(json);
+  write(`${json}\n`);
 }
 
 export { runServer, runSitemap, runExtract };

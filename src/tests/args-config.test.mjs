@@ -156,6 +156,27 @@ describe('parseArgs (new flags)', () => {
     const r = parseArgs(['https://example.com', '--extract=title=h1|text']);
     assert.equal(r.extract, 'title=h1|text');
   });
+
+  // P1 regression: repeated --extract flags accumulate instead of overwriting
+  it('accumulates repeated --extract flags into one comma-joined spec', () => {
+    const r = parseArgs([
+      'extract',
+      'https://example.com',
+      '--extract=title=h1|text',
+      '--extract=link=a|href',
+    ]);
+    assert.equal(r.extract, 'title=h1|text,link=a|href');
+  });
+
+  it('repeated --extract preserves comma-separated syntax within each spec', () => {
+    const r = parseArgs([
+      'extract',
+      'https://example.com',
+      '--extract=title=h1|text,price=span.price|text',
+      '--extract=link=a|href',
+    ]);
+    assert.equal(r.extract, 'title=h1|text,price=span.price|text,link=a|href');
+  });
 });
 
 // ─── Security Regression Tests (Task 12) ────────────────────────────────────
