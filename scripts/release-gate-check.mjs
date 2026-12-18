@@ -156,10 +156,10 @@ check("CHANGELOG has version entry", () => {
   const changelog = readFileSync(join(SRC, "CHANGELOG.md"), "utf8");
   const pkg = JSON.parse(readFileSync(join(SRC, "package.json"), "utf8"));
   // Look for ## [version] or ## version pattern
-  const pattern = new RegExp(
-    `##\\s*\\[?${pkg.version.replace(/\./g, "\\.")}\\]?`,
-    "i",
-  );
+  // why: escape every regex metacharacter in the version, not just dots — a
+  // version containing any metachar must not break the CHANGELOG match pattern.
+  const escapedVersion = pkg.version.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const pattern = new RegExp(`##\\s*\\[?${escapedVersion}\\]?`, "i");
   if (!pattern.test(changelog)) {
     throw new Error(`No CHANGELOG entry for version ${pkg.version}`);
   }

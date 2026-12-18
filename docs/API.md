@@ -180,7 +180,7 @@ Detect WAF/anti-bot responses from HTML body content. Returns `{ detected: boole
 
 ```js
 const retries = getRetryCount("balanced"); // Returns 1 for browser tiers, 2 for HTTP
-console.log(VERSION); // '0.2.0'
+console.log(VERSION); // '0.2.2'
 ```
 
 ## Error Handling
