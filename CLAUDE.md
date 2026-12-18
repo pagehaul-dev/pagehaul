@@ -184,7 +184,7 @@ All configuration via `process.env`. Never hardcode secrets. See `.env.example` 
 
 - `AGENTS.md` — full architecture, all commands, key files, development practices, emergency protocols, testing coverage
 - `SECURITY.md` — threat model and mitigations
-- `TESTING.md` — full test matrix
+- `docs/TESTING.md` — full test matrix
 - `CONTRIBUTING.md` — fork workflow, dev setup, PR checklist, release process
 - `THIRD_PARTY_LICENSES.md` — third-party dependency licenses (Apache-2.0 attributions)
 

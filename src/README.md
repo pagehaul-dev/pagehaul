@@ -17,6 +17,8 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul 
   <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/v/pagehaul" alt="npm version"></a>
   <a href="https://nodejs.org"><img src="https://img.shields.io/node/v/pagehaul" alt="Node.js version"></a>
   <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP.md"><img src="https://img.shields.io/badge/MCP-server-blue" alt="MCP server"></a>
+  <a href="vscode://vscode.mcp/install?name=pagehaul&command=npx&args=%5B%22-y%22,%22-p%22,%22pagehaul%22,%22pagehaul-mcp%22%5D"><img src="https://img.shields.io/badge/VS%20Code-MCP-blue" alt="VS Code MCP install"></a>
+  <a href="cursor://mcp/install?name=pagehaul&command=npx&args=%5B%22-y%22,%22-p%22,%22pagehaul%22,%22pagehaul-mcp%22%5D"><img src="https://img.shields.io/badge/Cursor-MCP-blue" alt="Cursor MCP install"></a>
   <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/SECURITY.md"><img src="https://img.shields.io/badge/Security-Policy-blue" alt="Security policy"></a>
   <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/dm/pagehaul" alt="npm downloads"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-green.svg" alt="MIT License"></a>
@@ -504,7 +506,7 @@ More questions? See [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/
 | [docs/MCP.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP.md)                                         | 🤖 MCP server setup for AI agents                                |
 | [SECURITY.md](SECURITY.md)                                         | 🛡️ Threat model and mitigations                                  |
 | [CODE_OF_CONDUCT.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CODE_OF_CONDUCT.md)                           | 🤝 Community standards                                           |
-| [COMPATIBILITY.md](https://github.com/pagehaul-dev/pagehaul/blob/main/COMPATIBILITY.md)                               | 🔄 Backward compatibility policy                                 |
+| [COMPATIBILITY.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/COMPATIBILITY.md)                          | 🔄 Backward compatibility policy                                 |
 | [docs/UPGRADING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/UPGRADING.md)                             | 📝 v0.2 migration guide                                          |
 | [docs/recipes/README.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/recipes/README.md)                   | 🍳 Usage recipe gallery (10 examples)                            |
 | [docs/recipes/crawl-sitemap.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/recipes/crawl-sitemap.md)     | 🕸️ Crawl a site and walk its sitemap                              |
@@ -512,7 +514,7 @@ More questions? See [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/
 | [docs/INCIDENT-CHECKLIST.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/INCIDENT-CHECKLIST.md)           | 🚨 Incident response checklist                                   |
 | [docs/PRICING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/PRICING.md)                                 | 💰 Free, MIT, no paid tier                                       |
 | [SKILL.md](SKILL.md)                                               | 🤖 MCP agent onboarding guide                                    |
-| [TESTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/TESTING.md)                                           | 🏗️ Test matrix and procedures                                    |
+| [TESTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/TESTING.md)                                      | 🏗️ Test matrix and procedures                                    |
 | [docs/ARCHITECTURE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ARCHITECTURE.md)                       | 📐 Architecture overview and module map                          |
 | [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/FAQ.md)                                         | ❓ Frequently asked questions                                    |
 | [docs/comparisons/pagehaul-vs-firecrawl.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/comparisons/pagehaul-vs-firecrawl.md) | ⚖️ pagehaul vs Firecrawl — honest head-to-head |

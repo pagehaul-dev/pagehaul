@@ -60,7 +60,7 @@ function trackedMarkdown() {
 // doc carrying a count was never scanned. Deriving the scanned set from
 // `git ls-files` inverts it: a new doc is covered the day it lands, and only
 // escapes if someone adds it HERE, with a stated reason.
-const DATED_RECORDS = new Set(['CHANGELOG.md', 'src/CHANGELOG.md', 'BENCHMARK-REPORT.md']);
+const DATED_RECORDS = new Set(['CHANGELOG.md', 'src/CHANGELOG.md', 'docs/BENCHMARK-REPORT.md']);
 
 // Docs carrying test-count claims, derived from tracked markdown (the vault
 // trio is gitignored and guarded by the private canary instead).

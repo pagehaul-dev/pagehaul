@@ -112,4 +112,4 @@ Behavioral change: `crawl` now enforces `--timeout` on every HTTP-tier fetch via
 
 ### Deprecation cycle
 
-Per [COMPATIBILITY.md](../COMPATIBILITY.md): a deprecated surface prints `[deprecation] <what> — use <replacement>; removal in 0.(X+1)` on stderr, is listed under a `### Deprecated` heading in `CHANGELOG.md`, and gets a minimum of one minor version of overlap (deprecate in 0.2.x → remove no earlier than 0.3.0). Patch releases (0.2.x) never remove anything. Removal ships with a migration note in `CHANGELOG.md` and, for CLI/MCP/HTTP changes, an update to this file.
+Per [COMPATIBILITY.md](COMPATIBILITY.md): a deprecated surface prints `[deprecation] <what> — use <replacement>; removal in 0.(X+1)` on stderr, is listed under a `### Deprecated` heading in `CHANGELOG.md`, and gets a minimum of one minor version of overlap (deprecate in 0.2.x → remove no earlier than 0.3.0). Patch releases (0.2.x) never remove anything. Removal ships with a migration note in `CHANGELOG.md` and, for CLI/MCP/HTTP changes, an update to this file.
