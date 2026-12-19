@@ -37,6 +37,7 @@ if (hasMockModule) {
     validateUrl: mock.fn(async () => true),
     validateFinalUrl: mock.fn(async () => true),
     validateRedirectUrl: mock.fn(async () => true),
+    validateHeader: mock.fn(async () => true),
     resolveAndPin: mock.fn(async () => ({ ok: true, pin: null })),
   });
 }
