@@ -192,7 +192,12 @@ jobs:
               const m = line.match(/(?:sk_live_|gho_|ghu_|ghs_|ghr_|xox[bpo]-|AIza|npm_|glpat-|whsec_|SG\.|hf_|ya29\.|dop_v1_)[A-Za-z0-9\-_]{20,}/);
               if (m) { console.error('::error::Secret-shaped token in commit message:', m[0].slice(0,8)+'…'); hit = true; }
               const entropy = line.match(/[A-Za-z0-9+/=_-]{32,}/);
-              if (entropy && entropy[0].match(/[a-z]/) && entropy[0].match(/[A-Z]/) && entropy[0].match(/[0-9]/)) {
+              # Commit messages carry URLs (e.g. Dependabot's
+              # github.com/... dependency links) whose path segments look
+              # high-entropy but are not secrets. Exempt URL lines from the
+              # entropy heuristic; the shaped-token check above still runs on
+              # every line.
+              if (entropy && !/https?:\/\//.test(line) && entropy[0].match(/[a-z]/) && entropy[0].match(/[A-Z]/) && entropy[0].match(/[0-9]/)) {
                 console.error('::error::High-entropy string in commit message:', entropy[0].slice(0,8)+'…'); hit = true;
               }
             }
@@ -259,31 +264,69 @@ jobs:
           exit-code: 1
           ignore-unfixed: true
 
-  docker-multiarch:
-    runs-on: ubuntu-latest
-    timeout-minutes: 45
-    permissions:
-      contents: read
+  # Build each architecture NATIVELY: amd64 on ubuntu-24.04, arm64 on
+  # ubuntu-24.04-arm. QEMU emulation is gone — it dropped sockets mid
+  # Patchright download on emulated arm64 (ECONNRESET). These are push: false
+  # validation jobs; docker.yml publishes the real multi-arch images.
+  docker-build-amd64:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-      - name: Build lite (multi-arch, no push)
+      - name: Build lite (amd64, no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile.lite
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: false
           tags: pagehaul/scrape:lite
           provenance: false
-      - name: Build full (multi-arch, no push)
+      - name: Build full (amd64, no push)
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: .
           file: Dockerfile.full
-          platforms: linux/amd64,linux/arm64
+          platforms: linux/amd64
           push: false
           tags: pagehaul/scrape:full
           provenance: false
+
+  docker-build-arm64:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - name: Build lite (arm64, no push, native runner)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.lite
+          platforms: linux/arm64
+          push: false
+          tags: pagehaul/scrape:lite
+          provenance: false
+      - name: Build full (arm64, no push, native runner)
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile.full
+          platforms: linux/arm64
+          push: false
+          tags: pagehaul/scrape:full
+          provenance: false
+
+  # Aggregator: keeps the exact job name `docker-multiarch` that
+  # release-gate.yml:58 and the main branch Ruleset require. It does not build
+  # itself — it succeeds when both native arch builds succeed.
+  docker-multiarch:
+    needs: [docker-build-amd64, docker-build-arm64]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - run: 'echo "docker-multiarch: linux/amd64 (ubuntu-24.04) + linux/arm64 (ubuntu-24.04-arm) native builds passed"'
 

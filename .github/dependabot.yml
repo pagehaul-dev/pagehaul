@@ -18,6 +18,13 @@ updates:
         patterns: ["*"]
         dependency-type: "development"
     open-pull-requests-limit: 10
+    # undici 8.x breaks on Node 24: its built-in fetch mismatches undici 8.x with
+    # `UND_ERR_INVALID_ARG: invalid onRequestStart method`. Hold undici at 7.x
+    # (package.json pins ^7.30.2) until Node's fetch/undici alignment lands;
+    # every other production dependency keeps updating through the group.
+    ignore:
+      - dependency-name: "undici"
+        versions: ["8.x"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
