@@ -22,6 +22,7 @@ import {
   jsonRes,
   addCors,
   _setAuthRequired,
+  resolveBaseUrl,
 } from './lib/serve-helpers.mjs';
 import {
   handleRoot,
@@ -94,6 +95,19 @@ async function handleRequest(req, res) {
   if (req.method !== 'GET' && req.method !== 'HEAD')
     return jsonRes(res, 405, { ok: false, error: 'Method not allowed' });
 
+  // INC-12: validate Host before any `new URL(req.url, 'http://' + host)`
+  // construction — a missing/malformed Host throws TypeError → unhandled 500.
+  // Fail closed with 400 instead. Single guard for all three URL-construction
+  // sites (/watch, /health deep, /metrics).
+  let baseUrl;
+  try {
+    baseUrl = resolveBaseUrl(req);
+  } catch (err) {
+    if (err.statusCode === 400) return jsonRes(res, 400, { ok: false, error: err.message });
+    throw err;
+  }
+  req.baseUrl = baseUrl;
+
   const path = req.url.split('?')[0];
 
   // SEC: rate limit before auth — prevents brute-force on 401 path
@@ -121,7 +135,7 @@ async function handleRequest(req, res) {
   if (path === '/extract') return handleExtract(req, res);
   if (path === '/map') return handleMap(req, res);
   if (path === '/watch') {
-    const reqUrl = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+    const reqUrl = new URL(req.url, req.baseUrl);
     return handleWatch(req, res, reqUrl);
   }
 

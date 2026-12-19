@@ -37,16 +37,22 @@ describe('DNS-over-HTTPS', () => {
   });
 
   describe('resolveViaDoH', () => {
-    it('resolves a known public domain via Cloudflare', { timeout: 10000 }, async () => {
-      const addrs = await resolveViaDoH('example.com', 'cloudflare');
-      assert.ok(Array.isArray(addrs), 'should return an array');
-      assert.ok(addrs.length > 0, 'should return at least one address');
-      // verify it looks like an IPv4 address
-      assert.ok(
-        addrs.every((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a)),
-        `all should be IPv4, got: ${addrs}`,
-      );
-    });
+    it(
+      'resolves a known public domain via Cloudflare (A or AAAA)',
+      {
+        timeout: 10000,
+      },
+      async () => {
+        const addrs = await resolveViaDoH('example.com', 'cloudflare');
+        assert.ok(Array.isArray(addrs), 'should return an array');
+        assert.ok(addrs.length > 0, 'should return at least one address');
+        // INC-03: family-aware — returns A (IPv4) and/or AAAA (IPv6) records
+        assert.ok(
+          addrs.every((a) => /^\d+\.\d+\.\d+\.\d+$/.test(a) || /:/.test(a)),
+          `all should be IPv4 or IPv6, got: ${addrs}`,
+        );
+      },
+    );
 
     it('resolves via Google DoH', { timeout: 10000 }, async () => {
       const addrs = await resolveViaDoH('example.com', 'google');

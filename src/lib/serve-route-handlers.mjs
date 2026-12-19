@@ -54,7 +54,11 @@ export function handleRoot(_req, res) {
 
 export function handleHealth(req, res) {
   // Rate limiting is enforced by the global guard in serve.mjs — single chokepoint (F27)
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  // Parse req.url against a static base so no user-controlled Host/header value can
+  // influence URL parsing or the auth-bypass condition below (CodeQL: user-controlled
+  // bypass of security check). The base only exists to make new URL() accept a
+  // path-only req.url; query params (deep) come from req.url itself.
+  const url = new URL(req.url, 'http://localhost');
   if (url.searchParams.get('deep') === 'true') {
     // why: /health is dispatched BEFORE checkAuth (serve.mjs:84 vs :86) so the shallow
     // probe stays public — load balancers depend on it. The deep probe must not inherit

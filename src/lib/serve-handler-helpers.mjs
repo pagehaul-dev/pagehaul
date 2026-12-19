@@ -166,7 +166,7 @@ export const acquire = async () => {
  * Includes in-flight scrapes with trace IDs for observability
  */
 export async function handleMetrics(req, res) {
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  const url = new URL(req.url, req.baseUrl);
   const format = url.searchParams.get('format') || 'prometheus';
 
   const inflight = getInflightScrapes();

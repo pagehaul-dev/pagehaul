@@ -75,36 +75,77 @@ for (const [ip, prefix] of [
   ['2002::', 16], // 6to4 tunneling (RFC 3056) — embeds private IPv4
   ['64:ff9b::', 96], // NAT64 well-known prefix (RFC 6052) — embeds IPv4 in low 32 bits
   ['64:ff9b:1::', 48], // NAT64 local-use prefix (RFC 8215) — embeds IPv4 in low 32 bits
+  ['ff00::', 8], // IPv6 multicast (RFC 4291) — never a legitimate external target
+  ['100::', 64], // IANA reserved / discarded prefix block — never routable externally
 ]) {
   BLOCK_LIST_V6.addSubnet(ip, prefix, 'ipv6');
 }
 
-// A dotted quad, shape-checked only. Octet RANGE is checked in normalizeMappedV6 —
-// keeping the two apart means the regex stays a pure syntax test.
-const DOTTED_V4_RE = /^\d{1,3}(\.\d{1,3}){3}$/;
-const HEX_RE = /^[0-9a-f]{1,4}$/i;
+/**
+ * Expand a possibly-compressed IPv6 address to full 8-group lowercase hex form.
+ * Handles the IPv4-mapped dotted-quad tail (`::ffff:a.b.c.d`) by converting it
+ * to two hex groups. Returns null on any parse failure so the caller can fail
+ * CLOSED — an address we cannot parse is an address we cannot vouch for.
+ * @param {string} ip - IPv6 address string (any spelling, case, or compression)
+ * @returns {string|null} Full `0000:0000:...` form, or null if unparseable
+ */
+function expandIPv6(ip) {
+  try {
+    ip = String(ip).toLowerCase();
+    let v4Tail = null;
+    const m = ip.match(/(\d{1,3}(?:\.\d{1,3}){3})$/);
+    if (m) {
+      v4Tail = m[1];
+      ip = ip.slice(0, ip.length - v4Tail.length - 1);
+      const qs = v4Tail.split('.').map(Number);
+      if (qs.some((q) => Number.isNaN(q) || q < 0 || q > 255)) return null;
+      const hi = (qs[0] << 8) | qs[1];
+      const lo = (qs[2] << 8) | qs[3];
+      ip = ip + ':' + hi.toString(16) + ':' + lo.toString(16);
+    }
+    const parts = ip.split(':');
+    const validHex = (g) => /^[0-9a-f]{1,4}$/.test(g);
+    if (!parts.includes('')) {
+      // Uncompressed form — must have exactly 8 groups, all valid hex.
+      if (parts.length !== 8 || parts.some((g) => !validHex(g))) return null;
+      return parts.map((g) => g.padStart(4, '0')).join(':');
+    }
+    const gap = parts.indexOf('');
+    const left = parts.slice(0, gap).filter(Boolean);
+    const right = parts.slice(gap + 1).filter(Boolean);
+    if (left.some((g) => !validHex(g)) || right.some((g) => !validHex(g))) return null;
+    const missing = 8 - left.length - right.length;
+    if (missing < 0) return null;
+    return [...left, ...Array(missing).fill('0000'), ...right]
+      .map((g) => g.padStart(4, '0'))
+      .join(':');
+  } catch {
+    return null;
+  }
+}
 
 /**
- * Normalise an IPv4-mapped IPv6 tail to dotted quad.
- * why: the tail arrives in EITHER spelling — `::ffff:127.0.0.1` (dotted) or
- * `::ffff:7f00:1` (hex). slice(7) leaves both raw, and handing the hex form to
- * net.SocketAddress({family:'ipv4'}) THROWS ERR_INVALID_ADDRESS instead of
- * answering. A security primitive that throws is not fail-closed.
- * Returns null when unparseable so the caller can fail CLOSED.
- * @param {string} tail - everything after `::ffff:`
- * @returns {string|null} dotted quad, or null if the tail is not a mapped IPv4
+ * True when `ip` is an IPv4-mapped IPv6 address (`::ffff:/96`) in ANY spelling,
+ * case, or compression (`::ffff:a.b.c.d`, `::FFFF:7f00:1`, `0:0:0:0:0:ffff:a.b.c.d`).
+ * @param {string} ip - IPv6 address string
+ * @returns {boolean}
  */
-function normalizeMappedV6(tail) {
-  const parts = tail.split(':');
-  if (parts.length === 1) {
-    if (!DOTTED_V4_RE.test(tail)) return null;
-    // Range check here, not in the regex: `999.1.1.1` matches the shape but still
-    // throws inside net.SocketAddress, which is the same defect one step later.
-    return tail.split('.').every((o) => Number(o) <= 255) ? tail : null;
-  }
-  if (parts.length !== 2 || !HEX_RE.test(parts[0]) || !HEX_RE.test(parts[1])) return null;
-  const hi = parseInt(parts[0], 16);
-  const lo = parseInt(parts[1], 16);
+function isIPv4Mapped(ip) {
+  const expanded = expandIPv6(ip);
+  return expanded !== null && expanded.startsWith('0000:0000:0000:0000:0000:ffff');
+}
+
+/**
+ * Extract the embedded IPv4 dotted-quad from an IPv4-mapped IPv6 address.
+ * @param {string} ip - IPv6 address string (must be ::ffff:/96 mapped)
+ * @returns {string|null} Dotted quad, or null if unparseable
+ */
+function embeddedV4FromIPv6(ip) {
+  const expanded = expandIPv6(ip);
+  if (!expanded) return null;
+  const groups = expanded.split(':');
+  const hi = parseInt(groups[6], 16);
+  const lo = parseInt(groups[7], 16);
   return [hi >> 8, hi & 255, lo >> 8, lo & 255].join('.');
 }
 
@@ -116,16 +157,28 @@ function normalizeMappedV6(tail) {
  * @returns {boolean} True if blocked
  */
 export function isBlocked(ip, family) {
-  // IPv4-mapped IPv6: extract embedded IPv4 and check against IPv4 list
+  // IPv4-mapped IPv6: extract embedded IPv4 and check against IPv4 list.
   // why: net.BlockList with ::ffff:0.0.0.0/96 incorrectly blocks ALL IPv4
   // SocketAddresses, so we extract the embedded address and check explicitly.
-  if (family === 6 && ip.toLowerCase().startsWith('::ffff:')) {
-    const embeddedV4 = normalizeMappedV6(ip.slice(7)); // dotted OR hex -> dotted
-    // Fail CLOSED: an address we cannot parse is an address we cannot vouch for.
-    // Throwing here would be read by config.mjs's catch{} as "not SSRF risk — keep
-    // the proxy", which is the fail-open direction.
-    if (!embeddedV4) return true;
-    return BLOCK_LIST_V4.check(new net.SocketAddress({ address: embeddedV4, family: 'ipv4' }));
+  // isIPv4Mapped normalizes case + compression before matching — the old
+  // `startsWith('::ffff:')` missed uppercase (`::FFFF:`) and uncompressed
+  // (`0:0:0:0:0:ffff:`) spellings, both of which bypassed the check (INC-02).
+  if (family === 6) {
+    const lower = ip.toLowerCase();
+    if (lower.startsWith('::ffff:')) {
+      // ::ffff:/96 mapped — validate it's a real mapped address; any malformed tail
+      // fails CLOSED (an address we cannot parse is an address we cannot vouch for).
+      if (!isIPv4Mapped(ip)) return true;
+      const embeddedV4 = embeddedV4FromIPv6(ip);
+      if (!embeddedV4) return true;
+      return BLOCK_LIST_V4.check(new net.SocketAddress({ address: embeddedV4, family: 'ipv4' }));
+    }
+    if (isIPv4Mapped(ip)) {
+      // Other mapped spellings (uncompressed 0:0:0:0:0:ffff:..., uppercase ::FFFF:…).
+      const embeddedV4 = embeddedV4FromIPv6(ip);
+      if (!embeddedV4) return true;
+      return BLOCK_LIST_V4.check(new net.SocketAddress({ address: embeddedV4, family: 'ipv4' }));
+    }
   }
   if (family === 4) {
     return BLOCK_LIST_V4.check(new net.SocketAddress({ address: ip, family: 'ipv4' }));
@@ -249,9 +302,11 @@ async function _resolveAndCheckInner(hostname) {
       dnsCacheSet(hostname, []);
       return null;
     }
-    // DoH returns string IPs — check against block list (assume family 4 for A records)
+    // DoH returns string IPs — check against block list, family-aware: A → 4,
+    // AAAA → 6 (INC-03). net.isIP returns 4, 6, or 0 (not an IP).
     for (const addr of dohAddrs) {
-      if (isBlocked(addr, 4)) {
+      const family = net.isIP(addr);
+      if (!family || isBlocked(addr, family)) {
         dnsCacheSet(hostname, []);
         return null;
       }

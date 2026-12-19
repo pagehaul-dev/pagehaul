@@ -77,15 +77,54 @@ describe('SSRF Edge Cases E5-E9: all blocked with proper contracts', () => {
     );
   });
 
-  // E9: binary as HTML - this is handled by assertNotBinary in fetch, not SSRF
-  // But we verify the Content-Type check works
-  it('E9: binary content-type detection (not SSRF but related)', async () => {
-    // This is tested in fetch-edge.mjs via assertNotBinary
-    // Here we just verify the constant exists
-    const { BINARY_CT_RE, BINARY_APP_CT_RE } = await import('../lib/fetch.mjs');
-    assert.ok(BINARY_CT_RE.test('image/png'));
-    assert.ok(BINARY_APP_CT_RE.test('application/pdf'));
-    assert.ok(BINARY_APP_CT_RE.test('application/octet-stream'));
+  // E9: binary content types rejected via assertNotBinary (INC-16 allowlist).
+  // text/* and application/json|xml pass; images, PDF, octet-stream, zip, etc. throw.
+  function _response(ct) {
+    return { headers: { get: (k) => (k === 'content-type' ? ct : undefined) } };
+  }
+
+  it('E9: assertNotBinary rejects binary content-types', async () => {
+    const { assertNotBinary } = await import('../lib/fetch.mjs');
+    for (const ct of [
+      'image/png',
+      'image/jpeg',
+      'application/pdf',
+      'application/octet-stream',
+      'application/zip',
+      'application/gzip',
+      'audio/mpeg',
+      'video/mp4',
+      'font/woff2',
+    ]) {
+      assert.throws(
+        () => assertNotBinary(_response(ct)),
+        (err) => {
+          assert.equal(err.code, 'UNSUPPORTED_CONTENT_TYPE');
+          assert.match(err.message, new RegExp(`Unsupported content-type: ${ct.split(';')[0]}`));
+          return true;
+        },
+      );
+    }
+  });
+
+  it('E9: assertNotBinary allows text and JSON/XML content-types', async () => {
+    const { assertNotBinary } = await import('../lib/fetch.mjs');
+    for (const ct of [
+      'text/html',
+      'text/plain',
+      'text/css',
+      'application/json',
+      'application/xml',
+      'application/xhtml+xml',
+      'application/json; charset=utf-8',
+    ]) {
+      assert.doesNotThrow(() => assertNotBinary(_response(ct)), `${ct} should be allowed`);
+    }
+  });
+
+  it('E9: assertNotBinary allows missing content-type', async () => {
+    const { assertNotBinary } = await import('../lib/fetch.mjs');
+    assert.doesNotThrow(() => assertNotBinary(_response(undefined)));
   });
 
   // redactUrl contract verification

@@ -6,7 +6,6 @@
 import { createLogger } from './logger.mjs';
 // ponytail: ssrf.mjs imports this module DYNAMICALLY (await import), so this static
 // import back is not a cycle — ESM resolves it fine. Don't "fix" it to a dynamic import.
-import { redactUrlsInText } from './ssrf.mjs';
 
 const _dohLog = createLogger({ module: 'doh' });
 
@@ -26,34 +25,48 @@ export async function resolveViaDoH(hostname, provider = 'cloudflare') {
   const endpoint = DOH_ENDPOINTS[provider];
   if (!endpoint) throw new Error(`Unknown DoH provider: ${provider}`);
 
-  const url = `${endpoint}?name=${encodeURIComponent(hostname)}&type=A`;
+  const urlA = `${endpoint}?name=${encodeURIComponent(hostname)}&type=A`;
+  const urlAAAA = `${endpoint}?name=${encodeURIComponent(hostname)}&type=AAAA`;
 
-  try {
-    // why: use globalThis.fetch — injection seam for testing
-    const resp = await globalThis.fetch(url, {
-      headers: { Accept: 'application/dns-json' },
-      signal: AbortSignal.timeout(5000),
-    });
-    const data = await resp.json();
+  // Query both A and AAAA records in parallel — IPv6 must be blocked the same as
+  // IPv4 (INC-03). A failure in one record type is not fatal; the other may still
+  // return addresses. All addresses are run through isBlocked() at the call site
+  // in ssrf.mjs (family-aware: A → 4, AAAA → 6).
+  const [respA, respAAAA] = await Promise.all([
+    globalThis
+      .fetch(urlA, {
+        headers: { Accept: 'application/dns-json' },
+        signal: AbortSignal.timeout(5000),
+      })
+      .catch(() => null),
+    globalThis
+      .fetch(urlAAAA, {
+        headers: { Accept: 'application/dns-json' },
+        signal: AbortSignal.timeout(5000),
+      })
+      .catch(() => null),
+  ]);
 
-    if (data.Status !== 0 || !data.Answer) {
-      _dohLog.warn(`DoH returned no answers for ${hostname} (status: ${data.Status})`);
-      return null;
+  const addresses = new Set();
+  for (const resp of [respA, respAAAA]) {
+    if (!resp || !resp.ok) continue; // transport/HTTP failure — skip this record type
+    try {
+      const data = await resp.json();
+      if (data.Status !== 0 || !data.Answer) continue;
+      for (const a of data.Answer) {
+        if (a.type === 1 || a.type === 28) addresses.add(a.data); // A or AAAA
+      }
+    } catch {
+      continue; // malformed JSON — skip this record type
     }
+  }
 
-    const addresses = data.Answer.filter((a) => a.type === 1) // A records only (IPv4)
-      .map((a) => a.data);
-
-    if (addresses.length === 0) {
-      _dohLog.warn(`DoH returned empty A record set for ${hostname}`);
-      return null;
-    }
-
-    return addresses;
-  } catch (err) {
-    _dohLog.warn(`DoH resolution failed for ${hostname}: ${redactUrlsInText(err.message)}`);
+  if (addresses.size === 0) {
+    _dohLog.warn(`DoH returned no answers for ${hostname}`);
     return null;
   }
+
+  return [...addresses];
 }
 
 /**

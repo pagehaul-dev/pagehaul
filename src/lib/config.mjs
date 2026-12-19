@@ -6,7 +6,7 @@
 
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import dns from 'node:dns';
+import * as net from 'node:net';
 import { TIER_ORDER, VALID_TIERS } from './constants.mjs';
 import { isBlocked, redactUrlsInText } from './ssrf.mjs';
 import { PagehaulError, CONFIG_INVALID } from './errors.mjs';
@@ -73,25 +73,29 @@ export function loadConfig(startDir = process.cwd()) {
           );
           delete parsed.proxy;
         }
-        // SEC: SSRF validation — reject proxy hosts resolving to blocked IPs
-        // Skip localhost (user explicitly wants a local proxy)
+        // SEC: SSRF validation — reject proxy IP literals resolving to blocked IPs.
+        // Skip localhost (user explicitly wants a local proxy).
         if (parsed.proxy) {
           try {
             const hostname = new URL(parsed.proxy).hostname;
             if (!/^(localhost|127\.0\.0\.1|::1)$/i.test(hostname)) {
-              // ponytail: sync DNS blocks event loop — acceptable at startup-only path.
-              // If proxy config validation becomes a hot path, switch to dns.promises.lookup.
-              const { address, family } = dns.lookupSync(hostname);
-              if (isBlocked(address, family)) {
+              // Strip IPv6 brackets: [::1] -> ::1, [2001:db8::1] -> 2001:db8::1.
+              const host = hostname.replace(/^\[(.+)\]$/, '$1');
+              // IP literals can be validated synchronously — no DNS needed.
+              const family = net.isIP(host);
+              if (family && isBlocked(host, family)) {
                 console.warn(
                   `[config] Proxy URL '${sanitizeForLog(parsed.proxy)}' resolves to blocked IP, ignoring proxy`,
                 );
                 delete parsed.proxy;
               }
+              // Non-IP hostnames are validated asynchronously at fetch time via
+              // assertProxyUrlSafe() (scrape.mjs, crawl.mjs, cli-scrape.mjs).
+              // dns.lookupSync does not exist on Node 24/25, so we intentionally
+              // skip sync DNS here — unresolvable hostnames are caught at fetch time.
             }
           } catch {
-            // DNS lookup failure (ENOTFOUND, etc.) = hostname doesn't resolve = not SSRF risk.
-            // Keep the proxy — it may resolve at runtime, or fail harmlessly.
+            // new URL() already succeeded above; defensive only.
           }
         }
       }

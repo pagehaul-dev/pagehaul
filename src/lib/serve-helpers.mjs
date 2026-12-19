@@ -3,7 +3,7 @@
 // why: extracted from serve.mjs to keep entry point under 200 lines.
 
 import { timingSafeEqual } from 'node:crypto';
-import { PagehaulError } from './errors.mjs';
+import { PagehaulError, HEADER_INVALID } from './errors.mjs';
 
 // ─── AUTH (non-loopback) ───────────────────────────────────────────────────
 // SEC-042: When host !== 127.0.0.1, require PAGEHAUL_API_KEY env var.
@@ -74,6 +74,37 @@ function parseQuery(urlStr) {
   }
 }
 
+/**
+ * Build the request base URL from the Host header, fail-closed.
+ * A missing or malformed Host header makes `new URL(req.url, base)` throw
+ * TypeError, which surfaces as an unhandled 500. Validate up front and
+ * return 400 instead (INC-12).
+ * @param {import('node:http').IncomingMessage} req
+ * @returns {string} Base URL like `http://host:port/`
+ * @throws {PagehaulError} status 400 when Host is missing or malformed
+ */
+export function resolveBaseUrl(req) {
+  const host = req.headers.host;
+  if (!host || typeof host !== 'string' || !host.trim()) {
+    throw new PagehaulError(HEADER_INVALID, 'Missing or empty Host header', {
+      statusCode: 400,
+    });
+  }
+  // Reject hosts with control characters or whitespace — HTTP header values
+  // must not contain them, and they can break URL parsing / request smuggling.
+  if (/[\r\n\t ]/.test(host)) {
+    throw new PagehaulError(HEADER_INVALID, 'Malformed Host header', { statusCode: 400 });
+  }
+  try {
+    // `new URL('http://' + host)` validates the host syntax (port numeric, no
+    // illegal chars, etc.) without needing a full request URL.
+    new URL(`http://${host}`);
+  } catch {
+    throw new PagehaulError(HEADER_INVALID, 'Malformed Host header', { statusCode: 400 });
+  }
+  return `http://${host}/`;
+}
+
 // ─── RATE LIMITING (sliding window, per-IP) ────────────────────────────────
 // why: prevents a single client from OOMing the device with rapid scrape requests.
 // PAGEHAUL_RATE_MAX knob: the 09-12 soak proved hardcoded 30 starves legitimate
@@ -122,15 +153,38 @@ function requireRateLimit(req, res, errorMessage = 'Rate limit exceeded') {
 // why: /64 normalization prevents rate-limit bypass via 2^64 IPv6 addresses
 function normalizeIp(addr) {
   if (!addr || addr === 'unknown') return 'unknown';
+  addr = addr.toLowerCase(); // INC-09: ::FFFF: (uppercase) bypassed the ::ffff: check
+  // IPv4-mapped IPv6 — collapse to the embedded IPv4 so ::ffff:127.0.0.1 and
+  // 127.0.0.1 share a rate-limit bucket (case normalized).
   if (addr.startsWith('::ffff:')) return addr.slice(7);
-  // IPv6 /64 normalization — truncate to /64 prefix for rate limiting
+  // IPv6 /64 normalization — expand `::` then truncate to /64 prefix (first 4
+  // hextets) so 2^64 addresses in one /64 share a rate-limit bucket (no bypass).
+  // Short addresses like ::1 and fe80::1 have < 4 hextets — preserve as-is.
   if (addr.includes(':')) {
     const parts = addr.split(':');
-    if (parts.length >= 4) {
-      return parts.slice(0, 4).join(':');
-    }
+    if (parts.length < 4) return addr;
+    return ipv6Prefix64(addr);
   }
   return addr;
+}
+
+/**
+ * Return the /64 prefix (first 4 hextets) of an IPv6 address, expanding `::`.
+ * Returns the input unchanged on malformed input so callers can't be fooled.
+ * @param {string} addr - Lowercased IPv6 address string
+ * @returns {string} First 4 hextets joined by ':'
+ */
+function ipv6Prefix64(addr) {
+  let parts = addr.split(':');
+  if (parts.includes('')) {
+    const gap = parts.indexOf('');
+    const left = parts.slice(0, gap).filter(Boolean);
+    const right = parts.slice(gap + 1).filter(Boolean);
+    const missing = 8 - left.length - right.length;
+    if (missing < 0) return addr; // malformed — return as-is, never invent a prefix
+    parts = [...left, ...Array(missing).fill('0'), ...right];
+  }
+  return parts.slice(0, 4).join(':');
 }
 
 // ─── CONCURRENCY SEMAPHORE ─────────────────────────────────────────────────
@@ -170,22 +224,34 @@ function createSemaphore(max, timeout, label) {
         resolve = r;
         queue.push(resolve);
       });
-      const timer = new Promise((_, reject) =>
-        setTimeout(() => {
+      let timerId;
+      const timer = new Promise((_, reject) => {
+        timerId = setTimeout(() => {
           const idx = queue.indexOf(resolve);
           if (idx !== -1) queue.splice(idx, 1);
           reject(new Error(`${label} — too many concurrent operations`));
-        }, timeout),
-      );
-      return Promise.race([wait, timer]).then(() => {
-        let released = false;
-        return () => {
-          if (!released) {
-            released = true;
-            _release();
-          }
-        };
+        }, timeout);
       });
+      return Promise.race([wait, timer])
+        .then(
+          (releaseFn) => {
+            clearTimeout(timerId); // don't leave the race timer armed after acquiring
+            return releaseFn;
+          },
+          (err) => {
+            clearTimeout(timerId); // timer already fired on timeout; clear for hygiene
+            throw err;
+          },
+        )
+        .then(() => {
+          let released = false;
+          return () => {
+            if (!released) {
+              released = true;
+              _release();
+            }
+          };
+        });
     },
     // ponytail: backward compat for tests that call release() directly
     release() {
