@@ -44,21 +44,25 @@ jobs:
             dockerfile: Dockerfile.lite
             image-suffix: ""
             platform: linux/amd64
+            arch: amd64
             runs-on: ubuntu-24.04
           - variant: lite
             dockerfile: Dockerfile.lite
             image-suffix: ""
             platform: linux/arm64
+            arch: arm64
             runs-on: ubuntu-24.04-arm
           - variant: full
             dockerfile: Dockerfile.full
             image-suffix: "-full"
             platform: linux/amd64
+            arch: amd64
             runs-on: ubuntu-24.04
           - variant: full
             dockerfile: Dockerfile.full
             image-suffix: "-full"
             platform: linux/arm64
+            arch: arm64
             runs-on: ubuntu-24.04-arm
 
     steps:
@@ -103,7 +107,7 @@ jobs:
           push: ${{ github.event_name == 'push' }}
           # arch-suffixed tags: amd64 and arm64 publish side by side without
           # overwriting each other; the manifest job joins them below.
-          tags: ${{ steps.meta.outputs.tags }}-${{ matrix.platform }}
+          tags: ${{ steps.meta.outputs.tags }}-${{ matrix.arch }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -137,8 +141,8 @@ jobs:
             IMAGE="${IMAGE_BASE}${variant}"
             for tag in "$VERSION" "$MAJOR_MINOR" latest; do
               docker manifest create "${IMAGE}:${tag}" \
-                --amend "${IMAGE}:${tag}-linux/amd64" \
-                --amend "${IMAGE}:${tag}-linux/arm64"
+                --amend "${IMAGE}:${tag}-amd64" \
+                --amend "${IMAGE}:${tag}-arm64"
               docker manifest push "${IMAGE}:${tag}"
             done
           done

@@ -192,11 +192,11 @@ jobs:
               const m = line.match(/(?:sk_live_|gho_|ghu_|ghs_|ghr_|xox[bpo]-|AIza|npm_|glpat-|whsec_|SG\.|hf_|ya29\.|dop_v1_)[A-Za-z0-9\-_]{20,}/);
               if (m) { console.error('::error::Secret-shaped token in commit message:', m[0].slice(0,8)+'…'); hit = true; }
               const entropy = line.match(/[A-Za-z0-9+/=_-]{32,}/);
-              # Commit messages carry URLs (e.g. Dependabot's
-              # github.com/... dependency links) whose path segments look
-              # high-entropy but are not secrets. Exempt URL lines from the
-              # entropy heuristic; the shaped-token check above still runs on
-              # every line.
+              // Commit messages carry URLs (e.g. Dependabot's
+              // github.com/... dependency links) whose path segments look
+              // high-entropy but are not secrets. Exempt URL lines from the
+              // entropy heuristic; the shaped-token check above still runs on
+              // every line.
               if (entropy && !/https?:\/\//.test(line) && entropy[0].match(/[a-z]/) && entropy[0].match(/[A-Z]/) && entropy[0].match(/[0-9]/)) {
                 console.error('::error::High-entropy string in commit message:', entropy[0].slice(0,8)+'…'); hit = true;
               }
