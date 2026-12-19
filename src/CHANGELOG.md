@@ -8,6 +8,13 @@ All notable changes to pagehaul are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.4](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.3...pagehaul-v0.2.4) (2026-12-19)
+
+
+### Bug Fixes
+
+* **security:** harden SSRF, proxy validation, DoH IPv6, and Host handling ([#28](https://github.com/pagehaul-dev/pagehaul/issues/28)) ([8141a3e](https://github.com/pagehaul-dev/pagehaul/commit/8141a3e59a361d2899b7996e381c005a5cf719e1))
+
 ## [0.2.3](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.2...pagehaul-v0.2.3) (2026-12-18)
 
 
