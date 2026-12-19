@@ -19,7 +19,13 @@
       "extra-files": [
         { "type": "generic", "path": "lib/version.mjs" },
         { "type": "json", "path": "/server.json", "jsonpath": "$.version" },
-        { "type": "json", "path": "/server.json", "jsonpath": "$.packages[0].version" }
+        { "type": "json", "path": "/server.json", "jsonpath": "$.packages[0].version" },
+        { "type": "generic", "path": "/SKILL.md" },
+        { "type": "generic", "path": "/src/SKILL.md" },
+        { "type": "generic", "path": "/CITATION.cff" },
+        { "type": "generic", "path": "/docs/FAQ.md" },
+        { "type": "generic", "path": "/docs/API.md" },
+        { "type": "generic", "path": "/context7.json" }
       ]
     }
   }
