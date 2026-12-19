@@ -110,11 +110,11 @@
     "@mozilla/readability": "^0.6.0",
     "cheerio": "^1.2.0",
     "happy-dom": "21.0.4",
-    "impit": "0.14.9",
-    "patchright": "1.64.1",
-    "patchright-core": "1.61.1",
+    "impit": "0.14.10",
+    "patchright": "1.66.0",
+    "patchright-core": "1.66.0",
     "turndown": "^7.2.4",
-    "undici": "7.30.2"
+    "undici": "7.30.5"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
