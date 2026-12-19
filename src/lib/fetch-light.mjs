@@ -7,7 +7,7 @@ import { followRedirects } from './fetch-redirects.mjs';
 import { _readBodyWithLimit, _maxBytes } from './fetch-body.mjs';
 import { _withProxyFallback, _wrapTransportError } from './fetch-transport.mjs';
 import { getUndiciAgent } from './lazy-deps.mjs';
-import { redactUrl, resolveAndPin, validateUrl } from './ssrf.mjs';
+import { redactUrl, resolveAndPin, validateHeader, validateUrl } from './ssrf.mjs';
 import {
   PagehaulError,
   TIMEOUT_ERROR,
@@ -107,6 +107,15 @@ async function _fetchLightImpl(url, options = {}) {
   // why: use buildProxyFetchOpts as base for signal + proxy handling parity with fetchRaw.
   // Then add light-tier headers (UA rotation, client hints, cookies) on top.
   const fetchOpts = buildProxyFetchOpts(opts.proxy, timeout);
+  // INC-37: validate customHeaders before forwarding — CRLF injection in a header
+  // name/value would reach undici and could smuggle headers. Single chokepoint
+  // covering CLI + HTTP + MCP (CLI pre-validates at scrape.mjs:353-356; this is
+  // defense-in-depth and a no-op for already-validated headers).
+  if (opts.customHeaders) {
+    for (const [name, value] of Object.entries(opts.customHeaders)) {
+      validateHeader(name, value);
+    }
+  }
   fetchOpts.headers = { ...fetchOpts.headers, ...baseHeaders, ...opts.customHeaders };
   fetchOpts.keepalive = true;
   // why: signal last — a later spread must never override the timeout (FL-12).

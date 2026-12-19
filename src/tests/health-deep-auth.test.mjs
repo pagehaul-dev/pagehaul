@@ -26,6 +26,7 @@ function fakeReq(url, token) {
   return {
     method: 'GET',
     url,
+    baseUrl: 'http://localhost:7717/',
     headers: { host: 'localhost:7717', ...(token ? { authorization: `Bearer ${token}` } : {}) },
   };
 }

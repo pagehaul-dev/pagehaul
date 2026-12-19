@@ -28,8 +28,7 @@ export {
 
 // ─── Re-export from fetch-body.mjs (body reading utilities) ─────────────────────
 export {
-  BINARY_CT_RE,
-  BINARY_APP_CT_RE,
+  ALLOWED_CT_RE,
   assertNotBinary,
   _readBodyWithLimit,
   _maxBytes,

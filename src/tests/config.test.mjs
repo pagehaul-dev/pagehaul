@@ -40,6 +40,9 @@ describe('config validation', () => {
 
   it('accepts valid proxy URL', () => {
     const configFile = path.join(tmpDir, 'scrape.config.json');
+    // Non-localhost proxy hostname — DNS validation happens at fetch time via
+    // assertProxyUrlSafe(), not in loadConfig (dns.lookupSync does not exist on
+    // Node 24/25). loadConfig validates URL format + IP literals only.
     fs.writeFileSync(configFile, JSON.stringify({ proxy: 'http://proxy:8080' }));
     const config = loadConfig(tmpDir);
     assert.equal(config.proxy, 'http://proxy:8080', 'valid proxy should be preserved');

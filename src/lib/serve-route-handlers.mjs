@@ -54,7 +54,11 @@ export function handleRoot(_req, res) {
 
 export function handleHealth(req, res) {
   // Rate limiting is enforced by the global guard in serve.mjs — single chokepoint (F27)
-  const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
+  // req.baseUrl is set by handleRequest; fall back to static localhost for direct calls (tests).
+  // Do NOT interpolate req.headers.host here — a malformed Host throws inside new URL()
+  // (that IS INC-12). Static fallback avoids the issue entirely.
+  const baseUrl = req.baseUrl ?? 'http://localhost';
+  const url = new URL(req.url, baseUrl);
   if (url.searchParams.get('deep') === 'true') {
     // why: /health is dispatched BEFORE checkAuth (serve.mjs:84 vs :86) so the shallow
     // probe stays public — load balancers depend on it. The deep probe must not inherit

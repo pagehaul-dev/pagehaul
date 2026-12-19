@@ -427,8 +427,8 @@ describe('addCors', () => {
 
 // ─── handleRequest ───────────────────────────────────────────────────────────
 
-function fakeReq(method, url, ip = '127.0.0.1') {
-  return { method, url, headers: {}, socket: { remoteAddress: ip } };
+function fakeReq(method, url, ip = '127.0.0.1', host = 'localhost') {
+  return { method, url, headers: { host }, socket: { remoteAddress: ip } };
 }
 
 function fakeRes() {
@@ -929,7 +929,7 @@ describe('Auth (SEC-042)', () => {
         {
           method: 'GET',
           url: '/scrape?url=https://example.com',
-          headers: {},
+          headers: { host: 'localhost' },
           socket: { remoteAddress: '10.0.0.1' },
         },
         res,
@@ -952,7 +952,7 @@ describe('Auth (SEC-042)', () => {
         {
           method: 'GET',
           url: '/scrape?url=https://example.com',
-          headers: {},
+          headers: { host: 'localhost' },
           socket: { remoteAddress: '10.0.0.1' },
         },
         res,
@@ -975,7 +975,7 @@ describe('Auth (SEC-042)', () => {
         {
           method: 'GET',
           url: '/scrape?url=https://example.com',
-          headers: { authorization: 'Bearer test-secret-key' },
+          headers: { host: 'localhost', authorization: 'Bearer test-secret-key' },
           socket: { remoteAddress: '10.0.0.1' },
         },
         res,
@@ -997,7 +997,7 @@ describe('Auth (SEC-042)', () => {
       {
         method: 'GET',
         url: '/scrape?url=https://example.com',
-        headers: {},
+        headers: { host: 'localhost' },
         socket: { remoteAddress: '10.0.0.1' },
       },
       res,
