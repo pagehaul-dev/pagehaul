@@ -1,7 +1,7 @@
 {
   "name": "pagehaul",
   "description": "SSRF-safe web scraper & crawler MCP server for AI agents",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "repository": "https://github.com/pagehaul-dev/pagehaul",
   "rules": [
     "docs/ARCHITECTURE.md",

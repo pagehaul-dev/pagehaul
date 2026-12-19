@@ -13,6 +13,7 @@ Scrape from a $5 VPS, laptop, or your phone — no cloud, no API keys. pagehaul 
 <p align="center">
   <a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml/badge.svg" alt="CI status"></a>
   <a href="https://securityscorecards.dev"><img src="https://api.scorecard.dev/projects/github.com/pagehaul-dev/pagehaul/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://www.bestpractices.dev/projects/18371"><img src="https://www.bestpractices.dev/projects/18371/badge" alt="OpenSSF Best Practices"></a>
   <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/v/pagehaul" alt="npm version"></a>
   <a href="https://nodejs.org"><img src="https://img.shields.io/node/v/pagehaul" alt="Node.js version"></a>
   <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP.md"><img src="https://img.shields.io/badge/MCP-server-blue" alt="MCP server"></a>
