@@ -61,10 +61,6 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
 # why: install Chromium via patchright-core (Playwright fork with stealth) — copy node_modules
 # first so we use the pinned version, not whatever npx resolves.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pagehaul/browsers
-# why: large Patchright binaries over linux/arm64 QEMU drop sockets
-# (ECONNRESET) mid-download. A socket timeout lets the transfer recover
-# instead of failing the build on the first hang-up.
-ENV PLAYWRIGHT_DOWNLOAD_CONNECTION_TIMEOUT=120000
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
 # why: install each browser target with its own retry loop (+backoff) so a
