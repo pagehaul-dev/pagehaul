@@ -91,10 +91,20 @@ describe('PR4 watch pins (INC-04, INC-21)', () => {
             );
           };
           const signals = ${JSON.stringify(signals)};
+          const isWindows = process.platform === 'win32';
           // Schedule all signals upfront so they fire while watchLoop is
           // waiting — placing setTimeout after watchLoop would deadlock.
+          // On Windows, process.kill(pid, 'SIGINT') calls TerminateProcess and
+          // exits with code=1 without delivering the signal to JS listeners,
+          // so use process.emit(sig) to trigger the registered handler directly.
           for (let i = 0; i < signals.length; i++) {
-            setTimeout(() => process.kill(process.pid, signals[i]), 150 + i * 800);
+            setTimeout(() => {
+              if (isWindows) {
+                process.emit(signals[i]);
+              } else {
+                process.kill(process.pid, signals[i]);
+              }
+            }, 150 + i * 800);
           }
           (async () => {
             for (const sig of signals) {
