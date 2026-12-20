@@ -2,8 +2,8 @@
 // why: monitor/watch mode — hash-based content change detection with optional diff
 // Consumed by: CLI watch subcommand, MCP watch tool, HTTP /watch endpoint
 
-import { createHash } from 'node:crypto';
-import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { createHash, randomBytes } from 'node:crypto';
+import { readFile, writeFile, mkdir, rename, unlink } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import * as os from 'node:os';
 import { scrapeUrl } from './scrape.mjs';
@@ -57,6 +57,10 @@ const watchHashDir = () => {
   }
 };
 const WATCH_INTERVAL_DEFAULT = 300_000; // 5 minutes
+// One-time signal handlers for watchLoop. process.on() ignores the `once`
+// option, so use process.once() and guard against re-installing on repeated
+// watchLoop calls (INC-04 / INC-21: listener accumulation).
+let _watchSignalInstalled = false;
 
 /**
  * Compute a simple line diff between two strings.
@@ -86,12 +90,32 @@ function computeDiff(oldContent, newContent) {
 
 /**
  * Path to the hash file for a given URL.
+ * The hash key incorporates format, selector and tenantId so that the same URL
+ * watched with different scoping gets its own hash file (no cross-tenant or
+ * cross-selector collision). Single-argument callers keep the url-only key.
  * @param {string} url
+ * @param {object} [opts]
+ * @param {string} [opts.format]
+ * @param {string} [opts.selector]
+ * @param {string} [opts.tenantId]
  * @returns {string}
  */
-function _hashFilePath(url) {
-  const key = createHash('sha256').update(url).digest('hex');
-  return join(watchHashDir(), `${key}.json`);
+function _hashFilePath(url, { format, selector, tenantId } = {}) {
+  // url-only callers keep the legacy hash key — existing hash files stay valid.
+  if (format === undefined && selector === undefined && tenantId === undefined) {
+    return join(watchHashDir(), `${createHash('sha256').update(url).digest('hex')}.json`);
+  }
+  // Fixed labeled slots: JSON.stringify([url, format, selector, tenantId]) with
+  // null for absent fields prevents cross-field collisions (format:'foo' vs
+  // selector:'foo' both used to hash to url\0foo) and embedded-\0 escapes.
+  // JSON.stringify serializes non-string values properly — no [object Object]
+  // coercion from String(value).
+  return join(
+    watchHashDir(),
+    `${createHash('sha256')
+      .update(JSON.stringify([url, format ?? null, selector ?? null, tenantId ?? null]))
+      .digest('hex')}.json`,
+  );
 }
 
 /**
@@ -99,9 +123,9 @@ function _hashFilePath(url) {
  * @param {string} url
  * @returns {Promise<{hash: string, content: string} | null>}
  */
-async function loadPreviousHash(url) {
+async function loadPreviousHash(url, opts = {}) {
   try {
-    const raw = await readFile(_hashFilePath(url), 'utf-8');
+    const raw = await readFile(_hashFilePath(url, opts), 'utf-8');
     return JSON.parse(raw);
   } catch {
     return null; // first check or corrupted file
@@ -114,14 +138,23 @@ async function loadPreviousHash(url) {
  * @param {string} hash
  * @param {string} content
  */
-async function saveHash(url, hash, content) {
+async function saveHash(url, hash, content, opts = {}) {
   const dir = watchHashDir(); // already validatePath'd by watchHashDir
   await mkdir(dir, { recursive: true });
-  const target = _hashFilePath(url);
+  const target = _hashFilePath(url, opts);
   validatePath(target);
-  const tmp = target + '.tmp';
-  await writeFile(tmp, JSON.stringify({ hash, content }), 'utf-8');
-  await rename(tmp, target);
+  // Unique temp file per write so concurrent saveHash calls never share a
+  // `.tmp` path (rename race / interleaved writes corrupt the target).
+  const tmp = target + `.${process.pid}.${Date.now()}.${randomBytes(6).toString('hex')}.tmp`;
+  try {
+    await writeFile(tmp, JSON.stringify({ hash, content }), 'utf-8');
+    await rename(tmp, target);
+  } catch (err) {
+    // Clean up the orphaned temp file before rethrowing so a failed write
+    // (disk full, permission error, etc.) never leaves a stray .tmp behind.
+    await unlink(tmp).catch(() => {});
+    throw err;
+  }
 }
 
 /**
@@ -148,7 +181,7 @@ export async function watchUrl(url, opts = {}) {
     signal,
   });
   const hash = createHash('sha256').update(content).digest('hex');
-  const previous = await loadPreviousHash(url);
+  const previous = await loadPreviousHash(url, { format, selector, tenantId });
   const result = {
     changed: previous !== null && previous.hash !== hash,
     hash,
@@ -158,7 +191,7 @@ export async function watchUrl(url, opts = {}) {
   if (result.changed && previous?.content) {
     result.diff = computeDiff(previous.content, content);
   }
-  await saveHash(url, hash, content);
+  await saveHash(url, hash, content, { format, selector, tenantId });
   return result;
 }
 
@@ -182,19 +215,32 @@ export async function watchLoop(url, opts = {}) {
       logError(`[watch] error: ${redactUrlsInText(err.message)}`);
     }
   };
-  await check();
   const timer = setInterval(check, interval);
-  // ponytail: keep alive — timer cleaned up on any termination signal
-  await new Promise((resolve) => {
-    const cleanup = () => {
-      clearInterval(timer);
-      logError('[watch] stopped');
-      resolve();
-    };
-    process.on('SIGINT', cleanup, { once: true });
-    process.on('SIGTERM', cleanup, { once: true });
-    process.on('SIGHUP', cleanup, { once: true });
+  // Install signal handlers synchronously before any potentially slow I/O
+  // (check() does a network fetch) so they are active for the entire wait
+  // window — prevents exit=null under startup-timing load where the kill
+  // window expires before process.once() handlers are registered.
+  let resolveSignal;
+  const signalPromise = new Promise((resolve) => {
+    resolveSignal = resolve;
   });
+  const cleanup = () => {
+    clearInterval(timer);
+    logError('[watch] stopped');
+    resolveSignal();
+    process.off('SIGINT', cleanup);
+    process.off('SIGTERM', cleanup);
+    process.off('SIGHUP', cleanup);
+    _watchSignalInstalled = false;
+  };
+  if (!_watchSignalInstalled) {
+    process.once('SIGINT', cleanup);
+    process.once('SIGTERM', cleanup);
+    process.once('SIGHUP', cleanup);
+    _watchSignalInstalled = true;
+  }
+  await check();
+  await signalPromise;
 }
 
 export { WATCH_INTERVAL_DEFAULT, computeDiff, saveHash, watchHashDir };

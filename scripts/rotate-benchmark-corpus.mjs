@@ -17,8 +17,6 @@ const SITES_JSON = join(
 
 async function main() {
   const data = JSON.parse(await readFile(SITES_JSON, "utf8"));
-  const now = new Date();
-  const quarterMs = 90 * 24 * 60 * 60 * 1000;
   const refreshCount = Math.ceil(5 * 0.2); // 20% of 5 per archetype
 
   console.log(`[rotate] Corpus version: ${data.corpusVersion}`);

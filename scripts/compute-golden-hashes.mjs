@@ -29,8 +29,6 @@ async function main() {
   const raw = await readFile(SITES_JSON, "utf8");
   const jsonContent = raw.replace(/^\/\/.*\n/, "");
   const sitesData = JSON.parse(jsonContent);
-  let changed = 0;
-
   for (const site of sitesData.sites) {
     const { id, archetype } = site;
 
@@ -49,11 +47,8 @@ async function main() {
           ? golden.hash
           : "sha256:pending";
     }
-    const prev = site.goldenHash;
     site.goldenHashes = goldenHashes;
     delete site.goldenHash;
-    // count changes vs old single value if it matched every tier
-    changed++;
 
     // --- per-tier fixtureHashes ---
     for (const tier of TIERS) {
