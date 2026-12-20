@@ -69,6 +69,10 @@ describe('PR4 watch pins (INC-04, INC-21)', () => {
 
   it('repeated watchLoop calls do not accumulate signal listeners (INC-04 / INC-21)', async () => {
     const watchPath = 'file://' + join(SRC_DIR, 'lib/watch.mjs');
+    // Windows: SIGTERM kills immediately (TerminateProcess, no graceful handling),
+    // SIGHUP is unsupported. Only SIGINT (via CTRL+C) can be handled gracefully.
+    const isWindows = process.platform === 'win32';
+    const signals = isWindows ? ['SIGINT'] : ['SIGINT', 'SIGTERM', 'SIGHUP'];
     const child = spawn(
       process.execPath,
       [
@@ -86,15 +90,19 @@ describe('PR4 watch pins (INC-04, INC-21)', () => {
               }),
             );
           };
+          const signals = ${JSON.stringify(signals)};
+          // Schedule all signals upfront so they fire while watchLoop is
+          // waiting — placing setTimeout after watchLoop would deadlock.
+          for (let i = 0; i < signals.length; i++) {
+            setTimeout(() => process.kill(process.pid, signals[i]), 150 + i * 800);
+          }
           (async () => {
-            await watchLoop('http://127.0.0.1:1/', { interval: 100000 });
-            report('after-first-signal');
-            await watchLoop('http://127.0.0.1:1/', { interval: 100000 });
-            report('after-second-signal');
+            for (const sig of signals) {
+              await watchLoop('http://127.0.0.1:1/', { interval: 100000 });
+              report('after-' + sig);
+            }
             process.exit(0);
           })();
-          setTimeout(() => process.kill(process.pid, 'SIGINT'), 150);
-          setTimeout(() => process.kill(process.pid, 'SIGTERM'), 1200);
         `,
       ],
       { cwd: SRC_DIR, encoding: 'utf8' },
@@ -105,19 +113,23 @@ describe('PR4 watch pins (INC-04, INC-21)', () => {
     child.stderr.on('data', (d) => (stderr += d));
     const { code, signal } = await new Promise((resolve) => {
       child.on('exit', (c, s) => resolve({ code: c, signal: s }));
-      setTimeout(() => child.kill('SIGKILL'), 10000);
+      setTimeout(() => child.kill('SIGKILL'), 15000);
     });
     assert.equal(
       code,
       0,
-      `child exited cleanly after two watchLoop + signal cycles, got code=${code} signal=${signal}`,
+      `child exited cleanly after watchLoop + signal cycles, got code=${code} signal=${signal}. stderr: ${stderr}`,
     );
     const reports = stdout
       .trim()
       .split('\n')
       .filter(Boolean)
       .map((l) => JSON.parse(l));
-    assert.equal(reports.length, 2, 'expected two cleanup reports');
+    assert.equal(
+      reports.length,
+      signals.length,
+      `expected ${signals.length} cleanup reports. stderr: ${stderr}`,
+    );
     for (const r of reports) {
       assert.equal(r.sigint, 0, `SIGINT listeners not cleared: ${JSON.stringify(r)}`);
       assert.equal(r.sigterm, 0, `SIGTERM listeners not cleared: ${JSON.stringify(r)}`);

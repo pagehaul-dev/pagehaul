@@ -148,13 +148,42 @@ async function saveHash(url, hash, content, opts = {}) {
   const tmp = target + `.${process.pid}.${Date.now()}.${randomBytes(6).toString('hex')}.tmp`;
   try {
     await writeFile(tmp, JSON.stringify({ hash, content }), 'utf-8');
-    await rename(tmp, target);
+    await renameWithRetry(tmp, target);
   } catch (err) {
     // Clean up the orphaned temp file before rethrowing so a failed write
     // (disk full, permission error, etc.) never leaves a stray .tmp behind.
     await unlink(tmp).catch(() => {});
     throw err;
   }
+}
+
+/**
+ * Rename with bounded retries for transient Windows NTFS errors.
+ * On Windows, concurrent rename(tmp, target) onto the same destination can
+ * throw EPERM / EBUSY / EACCES (NTFS file locking). Retry up to 5 times with
+ * short backoff before giving up.
+ * @param {string} src
+ * @param {string} dest
+ * @param {number} [maxAttempts]
+ * @param {number} [baseDelayMs]
+ */
+async function renameWithRetry(src, dest, maxAttempts = 5, baseDelayMs = 20) {
+  let lastErr;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      await rename(src, dest);
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (err.code !== 'EPERM' && err.code !== 'EBUSY' && err.code !== 'EACCES') {
+        throw err;
+      }
+      if (attempt < maxAttempts - 1) {
+        await new Promise((r) => setTimeout(r, baseDelayMs * (attempt + 1)));
+      }
+    }
+  }
+  throw lastErr;
 }
 
 /**
