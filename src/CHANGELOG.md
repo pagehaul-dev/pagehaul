@@ -8,6 +8,14 @@ All notable changes to pagehaul are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.7](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.6...pagehaul-v0.2.7) (2026-12-20)
+
+
+### Bug Fixes
+
+* **browser:** cap browser admission by cgroup memory limit, not physical RAM ([#35](https://github.com/pagehaul-dev/pagehaul/issues/35)) ([df31d05](https://github.com/pagehaul-dev/pagehaul/commit/df31d050680c8dab7f0c6595f048341372ce82e7))
+* **config:** resolve home dir cross-platform and skip cwd-relative fallback ([#37](https://github.com/pagehaul-dev/pagehaul/issues/37)) ([3e82a30](https://github.com/pagehaul-dev/pagehaul/commit/3e82a301f9cc668a529acf4643c1796efbcc249f))
+
 ## [0.2.6](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.5...pagehaul-v0.2.6) (2026-12-20)
 
 
