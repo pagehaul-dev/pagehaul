@@ -238,7 +238,6 @@ ${color.bold('Output:')}
 ${advancedSection}
 ${color.bold('TLS fingerprint (impit):')}
   ${color.cyan('--tls-profile=<browser>')}  chrome|firefox|safari|ios|auto ${color.dim('(default: none, HTTP tiers only)')}
-${color.bold('Advanced:')}
   ${color.cyan('--batch=<file>')}      Process URL list (one per line)
   ${color.cyan('--proxy-list=<f>')}    Rotate proxies from file (one per line)
   ${color.cyan('--proxy-strategy=s')}  round-robin|random|weighted|adaptive ${color.dim('(default: round-robin)')}
