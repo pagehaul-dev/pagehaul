@@ -60,13 +60,14 @@ export async function handleDoctor(cli) {
 export async function handleConfig(cli, _args) {
   const fs = await import('node:fs');
   const pathMod = await import('node:path');
-  const { loadConfig, DEFAULTS } = await import('./config.mjs');
+  const { loadConfig, DEFAULTS, resolveHomeDir } = await import('./config.mjs');
   const { redactProxy } = await import('./proxy.mjs');
 
   const findConfigFile = () => {
+    const home = resolveHomeDir();
     const candidates = [
       pathMod.default.join(process.cwd(), 'scrape.config.json'),
-      pathMod.default.join(process.env.HOME || '', '.scrape', 'config.json'),
+      ...(home ? [pathMod.default.join(home, '.scrape', 'config.json')] : []),
     ];
     return candidates.find((c) => fs.default.existsSync(c));
   };

@@ -7,6 +7,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as net from 'node:net';
+import { homedir } from 'node:os';
 import { TIER_ORDER, VALID_TIERS } from './constants.mjs';
 import { isBlocked, redactUrlsInText } from './ssrf.mjs';
 import { PagehaulError, CONFIG_INVALID } from './errors.mjs';
@@ -39,14 +40,40 @@ export const DEFAULTS = {
 };
 
 /**
+ * Resolve the user's home directory for config loading, cross-platform.
+ * Order: HOME (POSIX), USERPROFILE (Windows cmd/PowerShell when HOME is unset),
+ * then os.homedir() fallback. Returns `undefined` (never `''`) when nothing
+ * resolves, so callers never build a cwd-relative path.
+ * @param {Object} env - environment to read (defaults to process.env)
+ * @param {Function} fallback - homedir() resolver
+ * @returns {string|undefined}
+ */
+export function resolveHomeDir(env = process.env, fallback = homedir) {
+  const home =
+    (typeof env.HOME === 'string' && env.HOME.trim()) ||
+    (typeof env.USERPROFILE === 'string' && env.USERPROFILE.trim()) ||
+    (() => {
+      try {
+        const h = fallback();
+        return typeof h === 'string' && h.trim() ? h : undefined;
+      } catch {
+        return undefined;
+      }
+    })();
+  return home || undefined;
+}
+
+/**
  * Load config from file, merged with defaults.
- * Search order: scrape.config.json in cwd, then ~/.scrape/config.json.
+ * Search order: scrape.config.json in cwd, then ~/.scrape/config.json
+ * (only when a home directory resolves — never cwd-relative).
  * Returns a plain object — no validation beyond what JSON.parse provides.
  */
 export function loadConfig(startDir = process.cwd()) {
+  const home = resolveHomeDir();
   const candidates = [
     path.join(startDir, 'scrape.config.json'),
-    path.join(process.env.HOME || '', '.scrape', 'config.json'),
+    ...(home ? [path.join(home, '.scrape', 'config.json')] : []),
   ];
 
   for (const candidate of candidates) {
