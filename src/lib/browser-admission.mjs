@@ -104,7 +104,17 @@ export async function withBrowserAdmission(fn) {
  * @returns {boolean} true if admission is allowed
  */
 export function canAdmitBrowser(totalMB, state = {}) {
-  const effectiveTotalMB = totalMB ?? Math.round(os.totalmem() / 1048576);
+  // why: process.constrainedMemory() returns 0 when unconstrained (not undefined),
+  // and can exceed os.totalmem() when a cgroup exists with no limit set (e.g.
+  // UINT64_MAX). A bare `? : osTotal` would compute effectiveTotalMB = 0 and refuse
+  // every browser launch on unconstrained hosts. The bounded ternary below picks the
+  // cgroup limit only when it is strictly below physical RAM; otherwise physical RAM
+  // is the ceiling — which is also the correct default when the API is absent.
+  const osTotal = os.totalmem();
+  const constrained =
+    typeof process.constrainedMemory === 'function' ? process.constrainedMemory() : 0;
+  const effectiveBytes = constrained > 0 && constrained < osTotal ? constrained : osTotal;
+  const effectiveTotalMB = totalMB ?? Math.round(effectiveBytes / 1048576);
   const activeBrowsers = state.activeBrowsers ?? _activeBrowsers.size; // why: the census lives in THIS module (Set at :16) — a defaulted 0 admits browsers the RAM budget cannot hold (FL-15); the explicit override still wins for tests
   const pendingLaunches = state.pendingLaunches ?? _pendingLaunches;
   // Chromium children ~300MB each (conservative, heavy tier ≈350MB)
