@@ -8,6 +8,14 @@ All notable changes to pagehaul are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.5](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.4...pagehaul-v0.2.5) (2026-12-20)
+
+
+### Bug Fixes
+
+* **crawl/cache:** order response check before cache, forward skipThrottle, fix attr: prefix and cache overwrite sizing ([#32](https://github.com/pagehaul-dev/pagehaul/issues/32)) ([a0d9986](https://github.com/pagehaul-dev/pagehaul/commit/a0d99866325cede8a67c8a8def74bf7d3caea330))
+* **protocol:** harden MCP JSON-RPC, redirects, HTTP dedup/status, and server lifecycle ([#30](https://github.com/pagehaul-dev/pagehaul/issues/30)) ([0ee2471](https://github.com/pagehaul-dev/pagehaul/commit/0ee2471b584cb47168401e22bb74b44691eceef1))
+
 ## [0.2.4](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.3...pagehaul-v0.2.4) (2026-12-19)
 
 
