@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // ─── HTTP SERVER MODE ────────────────────────────────────────────────────────
 // Thin entry point — all logic in serve-helpers.mjs (auth, rate limit, semaphore)
-// and serve-handlers.mjs (route handlers). Kept under 200 lines.
+// and serve-handlers.mjs (route handlers).
 // Usage: node src/serve.mjs [--port=7717] or scrape serve [--port=7717]
 
 import dns from 'node:dns';
@@ -92,8 +92,7 @@ async function handleRequest(req, res) {
     res.writeHead(204);
     return res.end();
   }
-  if (req.method !== 'GET' && req.method !== 'HEAD')
-    return jsonRes(res, 405, { ok: false, error: 'Method not allowed' });
+  if (req.method !== 'GET') return jsonRes(res, 405, { ok: false, error: 'Method not allowed' });
 
   // INC-12: validate Host before any `new URL(req.url, 'http://' + host)`
   // construction — a missing/malformed Host throws TypeError → unhandled 500.
@@ -192,6 +191,10 @@ export async function startServer({ port = 7717, host } = {}) {
     } catch {
       /* ponytail: pool may not be initialized */
     }
+    // Remove signal listeners so they don't accumulate across restarts (INC-25)
+    process.off('SIGTERM', shutdown);
+    process.off('SIGINT', shutdown);
+    process.off('SIGHUP', shutdown);
     server.close(() => process.exit(0));
     const forceExit = setTimeout(() => {
       try {
@@ -317,6 +320,7 @@ export async function startServer({ port = 7717, host } = {}) {
         }, 60_000);
         persistTimer.unref(); // don't keep event loop alive
       }
+      server.shutdown = shutdown;
       resolve(server);
     });
   });

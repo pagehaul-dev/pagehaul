@@ -30,15 +30,20 @@ export async function followRedirects(startUrl, fetchFn) {
   for (let hop = 0; hop < MAX_HOPS; hop++) {
     const response = await fetchFn(currentUrl);
 
-    // Redirect handling
-    if (response.status >= 300 && response.status < 400) {
+    // Redirect handling — 304 Not Modified is NOT a redirect; return it as-is.
+    if (response.status >= 300 && response.status < 400 && response.status !== 304) {
       const location = response.headers.get('location');
       if (!location)
         throw new PagehaulError(
           FETCH_FAILED,
           `Redirect ${response.status} without Location header`,
         );
-      const nextUrl = new URL(location, currentUrl).href;
+      let nextUrl;
+      try {
+        nextUrl = new URL(location, currentUrl).href;
+      } catch {
+        throw new PagehaulError(FETCH_FAILED, `Invalid redirect Location: ${redactUrl(location)}`);
+      }
       if (!(await validateRedirectUrl(nextUrl))) {
         throw new PagehaulError(
           SSRF_BLOCKED,
@@ -49,6 +54,11 @@ export async function followRedirects(startUrl, fetchFn) {
       response.body?.cancel?.();
       currentUrl = nextUrl;
       continue;
+    }
+
+    // 304 Not Modified is not a redirect and not an error — return as-is
+    if (response.status === 304) {
+      return response;
     }
 
     if (!response.ok) {
