@@ -129,22 +129,26 @@ export async function handleScrape(req, res) {
     // SEC: SSRF validation BEFORE cache read — prevents serving cached content for internal URLs
     if (await requireValidUrl(params.url, res)) return;
 
-    // SEC-AUDIT: per-domain rate check — BEFORE cache and dedup to fail fast
-    if (!_checkDomainRate(params.url)) {
-      return jsonRes(res, 429, {
-        ok: false,
-        error: `Rate limit: ${new URL(params.url).hostname} — wait ${SCRAPE_DOMAIN_MIN_MS}ms between scrapes`,
-      });
-    }
-
     // Resolve tenantId for domain intelligence
     const tenantId = resolveTenantId(req);
     scrapeStartTime = Date.now();
 
-    // why: in-flight dedup — if an identical scrape is already running, wait for it
-    const dedupKey = `${normalizeUrl(params.url)}|${params.tier}|${params.format}|${params.selector || ''}|${params.tlsProfile || ''}|${tenantId}`;
+    // why: in-flight dedup — if an identical scrape is already running, wait for it.
+    // Dedup check happens BEFORE the per-domain rate check so identical in-flight
+    // scrapes share one rate-limit slot (the first request already passed rate limiting).
+    const checkRobots = params.checkRobots;
+    const dedupKey = `${normalizeUrl(params.url)}|${params.tier}|${params.format}|${params.selector || ''}|${params.tlsProfile || ''}|${checkRobots}|${tenantId}`;
     let inflightPromise = _inflight.get(dedupKey);
     if (!inflightPromise) {
+      // SEC-AUDIT: per-domain rate check — only for new dedup entries; in-flight
+      // requests share the first request's rate-limit slot.
+      if (!_checkDomainRate(params.url)) {
+        return jsonRes(res, 429, {
+          ok: false,
+          error: `Rate limit: ${new URL(params.url).hostname} — wait ${SCRAPE_DOMAIN_MIN_MS}ms between scrapes`,
+        });
+      }
+
       // ponytail: 150s TTL — above server 120s requestTimeout, prevents stale entries
       // if response handler is killed before promise settles
       const INFLIGHT_TTL_MS = 150_000;
@@ -156,9 +160,6 @@ export async function handleScrape(req, res) {
       }, INFLIGHT_TTL_MS);
       // SEC-AUDIT: per-request cookie jar isolation — each HTTP request gets its own jar
       // to prevent cross-user cookie leakage in multi-user server mode.
-      // Compliance check: default on, opt-out via ?no-check-robots=true
-      const checkRobots =
-        params['no-check-robots'] !== 'true' && params['no-check-robots'] !== true;
       inflightPromise = scrapeUrl(params.url, params.tier, params.format, {
         selector: params.selector,
         timeout: params.timeout,
@@ -280,7 +281,26 @@ export async function handleScrape(req, res) {
       spanId,
       errorTaxonomy: err.code || 'SCRAPE_ERROR',
     });
-    jsonError(res, 500, 'Scrape failed (details logged server-side)', err);
+    // Map error taxonomy to HTTP status instead of always 500:
+    // SSRF_BLOCKED→400, RATE_LIMITED→429, NOT_FOUND→404,
+    // FETCH_FAILED/UPSTREAM_ERROR/WAF_BLOCKED/MAX_HOPS_EXCEEDED→502,
+    // TIMEOUT_ERROR/SCRAPE_TIMEOUT→504, default→500.
+    const status =
+      err.code === 'SSRF_BLOCKED'
+        ? 400
+        : err.code === 'RATE_LIMITED'
+          ? 429
+          : err.code === 'NOT_FOUND'
+            ? 404
+            : err.code === 'FETCH_FAILED' ||
+                err.code === 'UPSTREAM_ERROR' ||
+                err.code === 'WAF_BLOCKED' ||
+                err.code === 'MAX_HOPS_EXCEEDED'
+              ? 502
+              : err.code === 'TIMEOUT_ERROR' || err.code === 'SCRAPE_TIMEOUT'
+                ? 504
+                : 500;
+    jsonError(res, status, 'Scrape failed (details logged server-side)', err);
   } finally {
     releaseScrape();
   }

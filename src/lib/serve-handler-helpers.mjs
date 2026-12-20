@@ -100,10 +100,12 @@ export async function parseScrapeQuery(query) {
       `invalid tlsProfile '${tlsProfile}' — use: ${Object.keys(TLS_PROFILES).join(', ')}`,
     );
   }
+  // no-check-robots: when present, skips robots.txt check for this scrape
+  const checkRobots = query['no-check-robots'] !== 'true' && query['no-check-robots'] !== true;
   // why: normalizeTimeout applies the shared 100ms floor + 120s clamp — the old
   // Math.min bypassed the floor, so ?timeout=10 hit AbortSignal.timeout(10).
   const timeout = normalizeTimeout(query.timeout, 15_000);
-  return { url, tier, format, selector, timeout, tlsProfile };
+  return { url, tier, format, selector, timeout, tlsProfile, checkRobots };
 }
 
 // ─── IN-FLIGHT DEDUP ──────────────────────────────────────────────────────

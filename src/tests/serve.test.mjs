@@ -1271,3 +1271,28 @@ describe('security: tierHint prototype guard', () => {
     assert.ok(res.jsonBody !== undefined, 'should return a response');
   });
 });
+
+// ─── INC-25: HEAD blocked + signal listener cleanup ───
+
+describe('INC-25: HEAD blocked + signal listener cleanup', () => {
+  it('HEAD /scrape returns 405 Method Not Allowed', async () => {
+    if (!hasMockModule) return;
+    const res = fakeRes();
+    await handleRequest(fakeReq('HEAD', '/scrape?url=https://example.com', 'ep-head-1'), res);
+    assert.equal(res.statusCode, 405);
+    assert.ok(res.jsonBody.error.includes('Method not allowed'));
+  });
+
+  it('removes SIGTERM/SIGINT/SIGHUP listeners on server.shutdown (INC-25)', async () => {
+    if (!hasMockModule) return;
+    const exitMock = mock.method(process, 'exit', () => {});
+    const before = process.listeners('SIGTERM').length;
+    const server = await startServer({ port: 0, host: '127.0.0.1' });
+    const afterStart = process.listeners('SIGTERM').length;
+    assert.ok(afterStart > before, 'startServer should register SIGTERM listener');
+    await server.shutdown();
+    const afterClose = process.listeners('SIGTERM').length;
+    assert.equal(afterClose, before, 'server.shutdown should remove SIGTERM listener');
+    exitMock.mock.restore();
+  });
+});

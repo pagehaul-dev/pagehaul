@@ -558,6 +558,79 @@ describe('handleCrawl', { skip: !hasMockModule && 'mock.module unavailable' }, (
   });
 });
 
+// ─── INC-18: dedupKey includes checkRobots + error→status mapping ───
+
+describe(
+  'INC-18: dedupKey includes checkRobots + error taxonomy',
+  { skip: !hasMockModule && 'mock.module unavailable' },
+  () => {
+    it('passes checkRobots=false to scrapeUrl when no-check-robots=true', async () => {
+      resetMocks();
+      _resetDomainRate();
+      const res = fakeRes();
+      await handleScrape(fakeReq('/scrape?url=https://a.example.com&no-check-robots=true'), res);
+      assert.equal(res.statusCode, 200);
+      assert.equal(mockScrapeUrl.mock.callCount(), 1);
+      assert.equal(mockScrapeUrl.mock.calls[0].arguments[3].checkRobots, false);
+    });
+
+    it('passes checkRobots=true to scrapeUrl when no-check-robots absent', async () => {
+      resetMocks();
+      _resetDomainRate();
+      const res = fakeRes();
+      await handleScrape(fakeReq('/scrape?url=https://b.example.com'), res);
+      assert.equal(res.statusCode, 200);
+      assert.equal(mockScrapeUrl.mock.callCount(), 1);
+      assert.equal(mockScrapeUrl.mock.calls[0].arguments[3].checkRobots, true);
+    });
+
+    it('SSRF_BLOCKED scrape error returns 400, not 500', async () => {
+      resetMocks();
+      const { PagehaulError, SSRF_BLOCKED } = await import('../lib/errors.mjs');
+      mockScrapeUrl.mock.mockImplementation(async () => {
+        throw new PagehaulError(SSRF_BLOCKED, 'blocked');
+      });
+      const res = fakeRes();
+      await handleScrape(fakeReq('/scrape?url=http://127.0.0.1/admin'), res);
+      assert.equal(res.statusCode, 400);
+      assert.equal(res.jsonBody.code, 'SSRF_BLOCKED');
+    });
+
+    it('RATE_LIMITED scrape error returns 429, not 500', async () => {
+      resetMocks();
+      const { PagehaulError, RATE_LIMITED } = await import('../lib/errors.mjs');
+      mockScrapeUrl.mock.mockImplementation(async () => {
+        throw new PagehaulError(RATE_LIMITED, 'rate limited');
+      });
+      const res = fakeRes();
+      await handleScrape(fakeReq('/scrape?url=https://example.com'), res);
+      assert.equal(res.statusCode, 429);
+    });
+
+    it('NOT_FOUND scrape error returns 404, not 500', async () => {
+      resetMocks();
+      const { PagehaulError, NOT_FOUND } = await import('../lib/errors.mjs');
+      mockScrapeUrl.mock.mockImplementation(async () => {
+        throw new PagehaulError(NOT_FOUND, 'not found');
+      });
+      const res = fakeRes();
+      await handleScrape(fakeReq('/scrape?url=https://example.com/missing'), res);
+      assert.equal(res.statusCode, 404);
+    });
+
+    it('FETCH_FAILED scrape error returns 502, not 500', async () => {
+      resetMocks();
+      const { PagehaulError, FETCH_FAILED } = await import('../lib/errors.mjs');
+      mockScrapeUrl.mock.mockImplementation(async () => {
+        throw new PagehaulError(FETCH_FAILED, 'fetch failed');
+      });
+      const res = fakeRes();
+      await handleScrape(fakeReq('/scrape?url=https://example.com'), res);
+      assert.equal(res.statusCode, 502);
+    });
+  },
+);
+
 // ─── parseScrapeQuery (direct) ──────────────────────────────────────────────
 
 describe('parseScrapeQuery (direct)', { skip: !hasMockModule && 'mock.module unavailable' }, () => {

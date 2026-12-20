@@ -74,8 +74,9 @@ async function handleRequest(msg) {
     });
   }
 
-  // why: notification — no response needed (no id)
-  if (method === 'notifications/initialized') return null;
+  // why: JSON-RPC 2.0 §4.1 — the Server MUST NOT reply to a Notification.
+  // Generalized to all notifications/*, not just notifications/initialized.
+  if (method.startsWith('notifications/')) return null;
 
   // why: tool discovery — client calls this to list available tools
   if (method === 'tools/list') {
@@ -95,6 +96,10 @@ async function handleRequest(msg) {
     });
   }
 
+  // why: ping is a JSON-RPC REQUEST (has an id) — must answer rpcResult(id, {}).
+  // A ping notification (no id) gets no response per §4.1 → null.
+  if (method === 'ping') return id === undefined ? null : rpcResult(id, {});
+
   // why: tool execution — the core entry point
   if (method === 'tools/call') {
     const { name, arguments: args } = params || {};
@@ -105,7 +110,7 @@ async function handleRequest(msg) {
       _mcpLogger.warn('unknown-tool', { tool: name || 'unknown', traceId: null });
       return rpcError(id, -32602, `Unknown tool`);
     }
-    if (!args || typeof args !== 'object') {
+    if (!args || typeof args !== 'object' || Array.isArray(args)) {
       _mcpLogger.warn('invalid-args', { tool: name, traceId: null });
       return rpcError(id, -32602, `Invalid arguments for ${name || 'unknown tool'}`);
     }
