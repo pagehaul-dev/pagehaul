@@ -189,7 +189,7 @@ function resolvePreset(specOrPreset) {
  * @param {AbortSignal} [opts.signal] - AbortSignal for cancellation
  * @returns {Promise<Object>} Extracted data with source attribution
  */
-export async function fetchAndExtract(url, spec, { timeout, _jar, signal } = {}) {
+export async function fetchAndExtract(url, spec, { timeout, _jar, signal, skipThrottle } = {}) {
   const { fetchLight, fetchUltraLight } = await import('./fetch.mjs');
   const resolved = resolvePreset(spec);
   // FL-09: validate extraction spec BEFORE network fetch — fail fast on invalid specs
@@ -200,17 +200,27 @@ export async function fetchAndExtract(url, spec, { timeout, _jar, signal } = {})
   }
   let html;
   try {
-    html = await fetchLight(url, { timeout: timeout || 15000, _jar, signal });
+    html = await fetchLight(url, {
+      timeout: timeout || 15000,
+      _jar,
+      signal,
+      skipThrottle,
+    });
   } catch {
     // ponytail: fallback to ultralight if light fails (e.g. anti-bot pages)
-    html = await fetchUltraLight(url, { timeout: timeout || 15000, signal });
+    html = await fetchUltraLight(url, {
+      timeout: timeout || 15000,
+      signal,
+      skipThrottle,
+    });
   }
-  setCache(url, html);
-  // Outcome gate: detectWaf + short HTML → challenge page, don't extract null fields
+  // Outcome gate: detectWaf + short HTML → challenge page, don't extract null fields.
+  // INC-17: setCache must come AFTER the WAF gate so challenge HTML is never cached.
   const waf = detectWaf(html);
   if (waf?.detected && html.length < 1000) {
     throw new PagehaulError(CONTENT_BLOCKED, `Outcome gate: waf-challenge (extract)`);
   }
+  setCache(url, html);
   return extractStructured(html, resolved, url);
 }
 
@@ -335,7 +345,10 @@ export function extractStructured(html, spec, url) {
     } else if (attr === 'html') {
       value = _sanitizeFragment($.html(el).trim());
     } else {
-      value = el.attr(attr) || null;
+      // INC-06: spec may carry `attr:href` — strip the `attr:` prefix so
+      // el.attr() looks up the real attribute name, not a literal `attr:href`.
+      const realAttr = attr.startsWith('attr:') ? attr.slice(5) : attr;
+      value = el.attr(realAttr) || null;
     }
 
     // ponytail: offset via indexOf in raw HTML — finds first occurrence of element's outer HTML.

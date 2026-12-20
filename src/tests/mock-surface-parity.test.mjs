@@ -131,7 +131,11 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // fetch.mjs stays a target via scrape/engine/extract-cache-caller/cli-offline tests.
 // 116 at 2026-11-29: merge with main's 6160afc (compliance reframe) removed the
 // turnstile arm and its test — one fewer factory site.
-const EXPECTED_FACTORY = 116;
+// 118 at 2026-12-20: +2 from extract-validity-gate-before-cache.test.mjs and
+// extract-skip-throttle.test.mjs (both mockLib('fetch.mjs', …)) — PR3
+// crawl/cache correctness pins. fetch.mjs already a target; targets unchanged,
+// handWritten still 0.
+const EXPECTED_FACTORY = 118;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.

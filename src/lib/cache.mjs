@@ -112,21 +112,31 @@ export function setCache(url, html, opts = {}) {
   const size = Buffer.byteLength(html, 'utf8');
   // skip caching single entries larger than the whole budget (fail-safe)
   if (size > MAX_CACHE_BYTES) return;
+  // Parse Cache-Control for no-store / max-age override
+  let ttlMs = DEFAULT_TTL_MS;
+  if (opts.cacheControl) {
+    const cc = parseCacheControl(opts.cacheControl);
+    // no-store → never cache (INC-10)
+    if (cc['no-store']) return;
+    // max-age=0 → no-cache, do not store (INC-10)
+    if (typeof cc['max-age'] === 'number') {
+      if (cc['max-age'] === 0) return;
+      ttlMs = cc['max-age'] * 1000;
+    }
+  }
+  // If overwriting an existing entry, subtract the old size first so
+  // _cacheBytes stays accurate (INC-10: overwrite never subtracts old size).
+  const existing = _cache.get(url);
+  if (existing) {
+    _cacheBytes -= existing.size || 0;
+    _cache.delete(url);
+  }
   // evict oldest entries until both count and byte budget are satisfied
   while ((_cache.size >= MAX_ENTRIES || _cacheBytes + size > MAX_CACHE_BYTES) && _cache.size > 0) {
     const oldest = _cache.keys().next().value;
     const removed = _cache.get(oldest);
     _cacheBytes -= removed.size || 0;
     _cache.delete(oldest);
-  }
-  // Parse Cache-Control for max-age override
-  let ttlMs = DEFAULT_TTL_MS;
-  if (opts.cacheControl) {
-    const cc = parseCacheControl(opts.cacheControl);
-    // no-store / no-cache → don't cache (but caller already decided to cache, so respect it)
-    if (typeof cc['max-age'] === 'number' && cc['max-age'] > 0) {
-      ttlMs = cc['max-age'] * 1000;
-    }
   }
   _cacheBytes += size;
   _cache.set(url, {
