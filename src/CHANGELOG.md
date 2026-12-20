@@ -8,6 +8,13 @@ All notable changes to pagehaul are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.5...pagehaul-v0.2.6) (2026-12-20)
+
+
+### Bug Fixes
+
+* **watch:** scope hash keys, clean up temp files on error, and fix signal listener teardown ([#33](https://github.com/pagehaul-dev/pagehaul/issues/33)) ([b34ddaa](https://github.com/pagehaul-dev/pagehaul/commit/b34ddaa4b0e525c4cc4a9d6b1a311c02adb9841a))
+
 ## [0.2.5](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.4...pagehaul-v0.2.5) (2026-12-20)
 
 
