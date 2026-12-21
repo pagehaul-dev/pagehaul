@@ -117,8 +117,8 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **Quality scoring** | Content quality score 0–100, SPA detection, login wall detection, CAPTCHA/Turnstile detection. |
 | **Challenge detection** | Cookie-gate, client-challenge, and WAF challenge detection with bounded browser-tier retry. Refuses challenge pages instead of returning them as content. |
 | **XHR capture** | `--capture-xhr` — captures XHR/fetch responses during browser scraping. 50-response cap, 1MB body limit. |
-| **TLS fingerprint rotation** | 21 JA3/TLS profiles across 5 families (Chrome, Firefox, Safari, iOS, Edge), selected per-request by the strategy advisor — learned from each domain's outcomes. |
-| **UA rotation** | User-Agent rotation with fingerprint-matched browser version. Fingerprint-coherence hardening — UA, TLS client hints and JA3 profile are mutually consistent so sites see a coherent browser profile. |
+| **TLS profile selection** | Standard browser TLS profiles across major browser families, chosen by the strategy advisor for coherent self-presentation within a session. |
+| **Browser-version-matched User-Agent** | Keeps User-Agent, client hints, and TLS profile mutually consistent so sites see a coherent browser profile. |
 | **Warm-pool health** | Browser warm-pool liveness probe — dead/zombie browsers detected and relaunched before handout. |
 | **CDP connection** | Connect to existing Chrome/Chromium via `--cdp-endpoint` for remote debugging. |
 
@@ -198,7 +198,7 @@ extracted content fails a quality gate — `autoEscalate` in `src/lib/tier-decis
 | Tiers, cheapest first | `ultralight` → `light` → `balanced` → `heavy` | `src/lib/constants.mjs` `TIER_ORDER` |
 | Tiers that launch a browser | the last two only | same |
 | MCP tools | 6 — `scrape`, `crawl`, `extract`, `map`, `watch`, `bulk_scrape` | `src/lib/mcp.mjs` |
-| TLS fingerprints | 21 | `src/lib/tls-fingerprint.mjs` |
+| TLS profiles | Browser TLS profiles matched per domain by the strategy advisor | `src/lib/tls-fingerprint.mjs` |
 | Output formats | `markdown` (default), `html`, `json`, `jsonl`, `citation` | `src/lib/constants.mjs` `VALID_FORMATS` |
 | Crawl limits | `--crawl-depth` (default 2), `--crawl-max-pages` (default 50) | `src/lib/args.mjs` |
 | Token reduction | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) | `benchmark/corpus/README.md` |
@@ -387,7 +387,7 @@ pagehaul emits local-only observability data — nothing is sent over the networ
 - **Browser Health** — circuit breaker state, warm pool entries, memory hysteresis
 - **Strategy Advisor** — recommended tier, delay, TLS profile, domain intel state
 - **Runtime** — Node version, platform, PID, RSS, uptime
-- **Config** — max hops, max body size, session TTL, cookie jar, ad block, DoH, SSRF bypass
+- **Config** — max hops, max body size, session TTL, cookie jar, ad block, DoH, SSRF bypass (dev-only, disabled in production)
 
 Output is redacted by default (URLs stripped from logs and errors via `redactUrlsInText`):
 

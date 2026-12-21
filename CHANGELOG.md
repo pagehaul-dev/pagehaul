@@ -1,12 +1,64 @@
 # Changelog — pagehaul
 
-<a href="https://github.com/pagehaul-dev/pagehaul/releases"><img src="https://img.shields.io/badge/Version-0.2.0-blue?style=flat" alt="Current version"></a>
+<a href="https://github.com/pagehaul-dev/pagehaul/releases"><img src="https://img.shields.io/badge/Version-0.2.7-blue?style=flat" alt="Current version"></a>
 <a href="https://semver.org"><img src="https://img.shields.io/badge/SemVer-2.0.0-brightgreen?style=flat" alt="Semantic Versioning"></a>
 
 All notable changes to pagehaul are documented here.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.2.7](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.6...pagehaul-v0.2.7) (2026-12-20)
+
+
+### Bug Fixes
+
+* **browser:** cap browser admission by cgroup memory limit, not physical RAM ([#35](https://github.com/pagehaul-dev/pagehaul/issues/35)) ([df31d05](https://github.com/pagehaul-dev/pagehaul/commit/df31d050680c8dab7f0c6595f048341372ce82e7))
+* **config:** resolve home dir cross-platform and skip cwd-relative fallback ([#37](https://github.com/pagehaul-dev/pagehaul/issues/37)) ([3e82a30](https://github.com/pagehaul-dev/pagehaul/commit/3e82a301f9cc668a529acf4643c1796efbcc249f))
+
+## [0.2.6](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.5...pagehaul-v0.2.6) (2026-12-20)
+
+
+### Bug Fixes
+
+* **watch:** scope hash keys, clean up temp files on error, and fix signal listener teardown ([#33](https://github.com/pagehaul-dev/pagehaul/issues/33)) ([b34ddaa](https://github.com/pagehaul-dev/pagehaul/commit/b34ddaa4b0e525c4cc4a9d6b1a311c02adb9841a))
+
+## [0.2.5](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.4...pagehaul-v0.2.5) (2026-12-20)
+
+
+### Bug Fixes
+
+* **crawl/cache:** order response check before cache, forward skipThrottle, fix attr: prefix and cache overwrite sizing ([#32](https://github.com/pagehaul-dev/pagehaul/issues/32)) ([a0d9986](https://github.com/pagehaul-dev/pagehaul/commit/a0d99866325cede8a67c8a8def74bf7d3caea330))
+* **protocol:** harden MCP JSON-RPC, redirects, HTTP dedup/status, and server lifecycle ([#30](https://github.com/pagehaul-dev/pagehaul/issues/30)) ([0ee2471](https://github.com/pagehaul-dev/pagehaul/commit/0ee2471b584cb47168401e22bb74b44691eceef1))
+
+## [0.2.4](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.3...pagehaul-v0.2.4) (2026-12-19)
+
+
+### Bug Fixes
+
+* **security:** harden SSRF, proxy validation, DoH IPv6, and Host handling ([#28](https://github.com/pagehaul-dev/pagehaul/issues/28)) ([8141a3e](https://github.com/pagehaul-dev/pagehaul/commit/8141a3e59a361d2899b7996e381c005a5cf719e1))
+
+## [0.2.3](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.2...pagehaul-v0.2.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* escape backslashes before markdown chars and triage CodeQL alerts ([#19](https://github.com/pagehaul-dev/pagehaul/issues/19)) ([f5845c2](https://github.com/pagehaul-dev/pagehaul/commit/f5845c2f69b5ad8218b0be22f8821ffca1f8bc2b))
+
+## [0.2.2](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.1...pagehaul-v0.2.2) (2026-12-18)
+
+
+### Bug Fixes
+
+* **ci:** accumulate repeated --extract flags, clean CLI stdout/stderr UX, and stabilize startup tests ([#16](https://github.com/pagehaul-dev/pagehaul/issues/16)) ([b068dc3](https://github.com/pagehaul-dev/pagehaul/commit/b068dc39bf299861a7076e5053d96e72d88e71b5))
+* **ci:** resolve benchmark-relative --node-dir paths in aggregate CI step ([#18](https://github.com/pagehaul-dev/pagehaul/issues/18)) ([2de32f7](https://github.com/pagehaul-dev/pagehaul/commit/2de32f7f12b951575114f2a763c13694a66b670a))
+
+## [0.2.1](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.0...pagehaul-v0.2.1) (2026-12-17)
+
+
+### Bug Fixes
+
+* **ci:** switch release to OIDC trusted publishing, fix SBOM, benchmark aggregate, and version sync ([2d31bfb](https://github.com/pagehaul-dev/pagehaul/commit/2d31bfb6ba3fc4a48cd70d85d3590c3119237de1))
 
 ## [0.2.0] — 2026-11-17
 
