@@ -31,12 +31,13 @@ jobs:
         # looks installed and exports nothing. helpers/module-mock.mjs now probes
         # the runtime for the honoured key, and this leg is what catches the next
         # rename before a developer hits it on a default install.
-        # Matrix: ubuntu 24/26, macos 24, windows 24/26 (5 legs, no Node 22).
+        # Matrix: ubuntu 24/26, windows 24/26 (4 legs). macOS moved to its own
+        # workflow (.github/workflows/ci-macos.yml) so a hosted macOS runner
+        # queue stall cannot block ci.yml completion — release-gate.yml polls
+        # ci.yml runs only (release-gate.yml:42-66).
         os: [ubuntu-latest]
         node-version: [24, 26]
         include:
-          - os: macos-latest
-            node-version: 24
           - os: windows-latest
             node-version: 24
           - os: windows-latest
