@@ -3,7 +3,7 @@
 // Determines whether scraped HTML contains real content or is broken/SPA/paywalled.
 // Used by auto-mode to decide whether to escalate tiers.
 
-import { getCheerio } from './lazy-deps.mjs';
+import { loadHtml } from './lazy-deps.mjs';
 import { detectCaptcha } from './captcha.mjs';
 
 const MIN_VALID_HTML_LENGTH = 500;
@@ -151,7 +151,7 @@ function detectSoftBlock(html) {
   // Check 2: data-URI image dominance — cloaked pages use tiny data-URIs as visual filler
   // ponytail: skip cheerio parse if no <img tags — saves ~5ms per page for most content
   if (!/<img[\s>]/i.test(html)) return { detected: false };
-  const $ = getCheerio().load(html);
+  const $ = loadHtml(html);
   const imgs = $('img[src]');
   if (imgs.length >= 5) {
     let dataUriCount = 0;
@@ -246,7 +246,7 @@ export function detectCookieBanner(html) {
  * @returns {number} Quality score 0–100 (40+ = real content)
  */
 export function scoreContent(html) {
-  const $ = getCheerio().load(html);
+  const $ = loadHtml(html);
   const bodyText = $('body').text().replace(/\s+/g, ' ').trim();
   const linkText = $('a').text().replace(/\s+/g, ' ').trim();
   const contentTextLen = bodyText.length > linkText.length ? bodyText.length - linkText.length : 0;
@@ -323,7 +323,7 @@ export function assessContentQuality(html) {
   const contentScore = hasRealContent ? scoreContent(html) : 0;
 
   // Load cheerio once for structural metrics
-  const $ = getCheerio().load(html);
+  const $ = loadHtml(html);
   const { tableDensity, codeDensity, mathDensity, structuralRichness } =
     computeStructuralMetrics($);
   const paywallType = detectPaywallType(html);
