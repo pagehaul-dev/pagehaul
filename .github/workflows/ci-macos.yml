@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: MIT
+name: CI macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+concurrency:
+  group: ci-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    # macOS is isolated into its own workflow because the hosted macOS-latest
+    # runner queue repeatedly stalls for 15m+ with zero steps executed
+    # (main run #103). A separate workflow keeps ci.yml from being held up by
+    # a macOS runner that never starts, while genuine macOS regressions still
+    # fail this job red — deliberately no continue-on-error.
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Shell syntax check
+        # macOS ships bash and BSD grep; shellcheck is absent on the macOS
+        # image, so only the bash -n syntax check runs here (ci.yml keeps it
+        # Linux-scoped for shellcheck).
+        if: runner.os != 'Windows'
+        run: bash -n scripts/*.sh
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: cd src && npm ci
+      - name: Security audit
+        run: cd src && npm audit --audit-level=moderate
+      - name: Lint
+        run: cd src && npm run lint
+      - name: Format check
+        run: cd src && npm run format:check
+      - name: redactUrl usage check
+        run: |
+          # Ensure all console.log/warn/error that mention URLs use redactUrl.
+          # Single cross-platform Node check — identical regex on Linux, macOS, Windows.
+          # Case-sensitive on the `url` portion so uppercase `URL` doesn't match.
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const root = 'src';
+            const files = [];
+            function walk(dir) {
+              for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                const full = path.join(dir, entry.name);
+                if (entry.isDirectory()) walk(full);
+                else if (entry.name.endsWith('.mjs') && (full.startsWith('src/lib/') || full === 'src/scrape.mjs' || full === 'src/serve.mjs')) files.push(full);
+              }
+            }
+            walk(root);
+            const re = /console\.(log|warn|error).*[Uu]rl/;
+            let hit = false;
+            for (const file of files) {
+              const lines = fs.readFileSync(file, 'utf8').split('\n');
+              for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                if (!re.test(line)) continue;
+                if (line.includes('redactUrl')) continue;
+                if (line.includes('//')) continue;
+                console.error('::error::URLs in log output must use redactUrl (src/lib/ssrf.mjs):', file + ':' + (i + 1));
+                console.error('  ' + line.trim());
+                hit = true;
+              }
+            }
+            process.exit(hit ? 1 : 0);
+          "
+      - name: Memory/concurrency audit
+        if: runner.os != 'Windows'
+        run: node scripts/audit-memory.mjs src/lib/
+      - name: Test (CI subset — excludes E2E)
+        run: cd src && npm run test:ci -- --test-coverage-lines=80 --test-coverage-functions=80 --test-coverage-branches=80
