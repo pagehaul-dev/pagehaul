@@ -86,6 +86,15 @@ export function saveCheckpoint(checkpointPath, state) {
  * @returns {object|null} Parsed state with visited as Set, or null if no valid checkpoint
  */
 export function loadCheckpoint(checkpointPath) {
+  // Fail closed on symlinks BEFORE validatePath canonicalizes the path:
+  // canonicalize uses realpathSync.native, which resolves symlinks, so reject
+  // the caller-supplied path itself. lstatSync covers Windows (no O_NOFOLLOW)
+  // as well as POSIX; ENOENT = no checkpoint yet → null.
+  try {
+    if (fs.lstatSync(checkpointPath).isSymbolicLink()) return null;
+  } catch {
+    return null;
+  }
   // M2: validate checkpoint path against traversal
   try {
     checkpointPath = validatePath(checkpointPath);
@@ -93,24 +102,30 @@ export function loadCheckpoint(checkpointPath) {
     // Invalid path (traversal, outside safe boundary) → treat as no checkpoint
     return null;
   }
-  // why: reject oversized files before readFileSync — prevents OOM on corrupted/pre-cap checkpoints.
-  // statSync is <1ms (cached by OS), avoids reading 10MB+ into memory just to JSON.parse it.
+  // why: open with O_NOFOLLOW (POSIX) so a symlink planted at the path fails
+  // atomically in the kernel (ELOOP) instead of being followed — closes the
+  // check-then-act (validatePath → readFileSync) TOCTOU window. fstatSync(fd)
+  // verifies what was opened is a regular file; ENOENT stays "no checkpoint".
+  let fd;
+  let raw;
   try {
-    const stat = fs.statSync(checkpointPath);
+    const flags = fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW ?? 0);
+    fd = fs.openSync(checkpointPath, flags);
+    const stat = fs.fstatSync(fd);
+    if (!stat.isFile()) return null;
     if (stat.size > MAX_CHECKPOINT_FILE_SIZE) {
       _log.warn(
         `file too large: ${stat.size} bytes (max ${MAX_CHECKPOINT_FILE_SIZE}) — ${checkpointPath}`,
       );
       return null;
     }
-  } catch {
+    raw = fs.readFileSync(fd, 'utf8');
+  } catch (err) {
+    // ENOENT = no checkpoint yet (normal). ELOOP = symlink on POSIX (fail closed).
+    if (err.code === 'ENOENT' || err.code === 'ELOOP') return null;
     return null;
-  }
-  let raw;
-  try {
-    raw = fs.readFileSync(checkpointPath, 'utf8');
-  } catch {
-    return null;
+  } finally {
+    if (fd !== undefined) fs.closeSync(fd);
   }
   let data;
   try {
