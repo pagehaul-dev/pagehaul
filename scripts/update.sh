@@ -4,8 +4,8 @@ set -e
 SCRAPE_DIR="$HOME/scrape"
 cd "$SCRAPE_DIR"
 
-echo "[1/4] Updating patchright-core..."
-npm update patchright-core 2>&1 | tail -3
+echo "[1/4] Syncing patchright-core to lockfile (pinned, no drift)..."
+npm ci 2>&1 | tail -3
 
 echo "[2/4] Running security audit..."
 npm audit --audit-level=moderate 2>&1 || echo "  WARNING: audit found issues — review before proceeding"
