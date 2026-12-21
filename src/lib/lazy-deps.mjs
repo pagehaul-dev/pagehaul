@@ -8,6 +8,22 @@ export function getCheerio() {
   return _cheerio || (_cheerio = require('cheerio'));
 }
 
+// Sanitize unpaired UTF-16 surrogates to U+FFFD before handing HTML to
+// cheerio/parse5. parse5 < 8.1.1 throws RangeError on lone surrogates
+// (GHSA-wp8c-jm64-5g84). One shared guard covers every cheerio.load() call
+// site and also shields downstream `npx` consumers whose lockfile overrides
+// do not propagate, since overrides only affect CI/lockfile resolution.
+// Valid surrogate pairs (e.g. emoji) are left untouched; only lone surrogates
+// become U+FFFD, matching HTML5/UTF-8 replacement behavior.
+// NOTE: the negative lookbehind MUST precede [\uDC00-\uDFFF]. If it follows
+// the consumed low surrogate, V8 evaluates it against the wrong position and
+// matches valid surrogate pairs (emoji), stripping them. Lookahead after the
+// high surrogate is safe because it inspects the next, still-unconsumed char.
+const LONE_SURROGATE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g;
+export function loadHtml(html) {
+  return getCheerio().load(html.replace(LONE_SURROGATE, () => '\uFFFD'));
+}
+
 // ponytail: one `require` per getter, not a shared module object. `require` caches on
 // its own, so a second call is a lookup — an extra `_undici` module holder would buy
 // nothing and give the two getters two names for one dependency.

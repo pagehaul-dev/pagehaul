@@ -10,7 +10,7 @@
 //   format(barrel) ← format-pipeline ← lazy-deps/sanitize-html/ssrf/errors/logger/TurndownRuleRegistry/format-workers
 //   format-workers ← ssrf (format-pipeline does NOT import format-workers' barrel — only _dispatchWorkerImpl)
 
-import { getCheerio } from './lazy-deps.mjs';
+import { loadHtml } from './lazy-deps.mjs';
 import { sanitizeHtml$ } from './sanitize-html.mjs';
 import { stripUrlCredentials as stripCredentials, redactUrlsInText } from './ssrf.mjs';
 import { PagehaulError, FORMAT_INVALID } from './errors.mjs';
@@ -44,7 +44,7 @@ const _BLOCK_RE = new RegExp(`<(\\/?)(${_BLOCK_TAGS.join('|')})(\\s[^>]*)?>`, 'g
 // ponytail: shared article extraction — deduplicated from fast-path and fallback.
 // Loads cheerio, strips noise tags, returns {title, content, textContent, excerpt}.
 function _cheerioArticle(cleaned) {
-  const $ = getCheerio().load(cleaned);
+  const $ = loadHtml(cleaned);
   $(
     'script, style, noscript, nav, footer, header, aside, .sidebar, .ad, .ads, .advertisement',
   ).remove();
@@ -75,7 +75,7 @@ function _preCleanHtml(html) {
     return tagDepth[t] > 50 ? '' : match;
   });
 
-  const $ = getCheerio().load(flat);
+  const $ = loadHtml(flat);
   // why: CMP-specific selectors — Readability doesn't know about OneTrust, CookieBot, etc.
   $(
     '.cookie-consent, .cookie-banner, .cookie-bar, #cookie-notice, #onetrust-banner-sdk, ' +
@@ -197,7 +197,7 @@ export function htmlToMarkdown(html) {
   // recurses the DOM, so pathological table nesting (reachable via /scrape +
   // MCP scrape) used to hang Markdown conversion for >90s. Cap input depth
   // instead of letting it block.
-  const $ = getCheerio().load(html);
+  const $ = loadHtml(html);
   $('table').each((_, table) => {
     if (_tableNestingDepth(table) > MAX_TABLE_DEPTH) $(table).remove();
   });
@@ -217,7 +217,7 @@ function cleanHtmlFrom$({ html }) {
   // ALLOWED_ATTR on nested input (real pages), so its allowlist did nothing on the
   // shipped path. cheerio enforces the SAME lists (ALLOWED_TAGS/ALLOWED_ATTR) plus
   // on* strip, javascript: URI strip, noopener force, tag unwrap, and nav/ad removal.
-  const $parsed = getCheerio().load(html);
+  const $parsed = loadHtml(html);
   // Strip HTML comments (can leak internal structure or carry conditional IE payloads)
   // Check both element children AND root contents (for IE conditional comments at root level)
   $parsed('*')
@@ -660,7 +660,7 @@ export async function formatOutput(
   if (selector) {
     if (selector.length > 200)
       throw new PagehaulError(FORMAT_INVALID, 'CSS selector too long (max 200 chars)');
-    const $ = getCheerio().load(html);
+    const $ = loadHtml(html);
     const matched = $(selector);
     if (matched.length === 0) {
       console.warn(`[selector] no elements matched "${selector}" — processing full HTML`);
@@ -685,7 +685,7 @@ export async function formatOutput(
     _sizeGateFired = true;
   }
 
-  const $ = getCheerio().load(html);
+  const $ = loadHtml(html);
   const metadata = extractMetadataFrom$({ $ });
 
   const formatMap = {
@@ -722,7 +722,7 @@ export async function formatOutput(
   let bodyTextLen = _strippedBase.length;
   if (format === 'html') {
     // Get text content from the sanitized body (after cleanHtmlFrom$ processing)
-    const $out = getCheerio().load(output);
+    const $out = loadHtml(output);
     bodyTextLen = $out('body').text().replace(/\s+/g, ' ').trim().length;
   }
   if (bodyTextLen < 50 && _origLen > 500_000) {
@@ -736,7 +736,7 @@ export async function formatOutput(
     if (_isMachineFormat) return stripped;
     // why: cheerio's .text() includes <script>/<style> bodies, so this arm shipped up to 5000 chars
     // of minified JS (and any inline JSON blob) as "content". Reuse the sanitizer the html format runs.
-    const degradedBody = getCheerio().load(cleanHtmlFrom$({ html }))('body').text();
+    const degradedBody = loadHtml(cleanHtmlFrom$({ html }))('body').text();
     const degraded = degradedBody.replace(/\s+/g, ' ').trim().slice(0, 5000);
     const degradedOut = _stripControlChars(_stripAnsi(degraded)); // degraded path: raw body needs both (ANSI first)
     if (!degradedOut) return stripped; // empty degradation → keep the marker-bearing output
@@ -747,10 +747,10 @@ export async function formatOutput(
 
 // Backward compat wrapper — used by tests only (mcp.mjs does NOT import cleanHtml)
 export function cleanHtml(html) {
-  return cleanHtmlFrom$({ $: getCheerio().load(html), html });
+  return cleanHtmlFrom$({ $: loadHtml(html), html });
 }
 
 // Backward compat wrapper — exported, used in 3 test files
 export function extractMetadata(html) {
-  return extractMetadataFrom$({ $: getCheerio().load(html) });
+  return extractMetadataFrom$({ $: loadHtml(html) });
 }

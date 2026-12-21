@@ -3,7 +3,7 @@
 // Priority frontier (binary max-heap) with URL scoring for best-first crawl.
 // Extracted from crawl.mjs per Ponytail decomposition (Task 8).
 
-import { getCheerio } from './lazy-deps.mjs';
+import { loadHtml } from './lazy-deps.mjs';
 
 /**
  * Normalize URL for dedup: strip fragment, trailing slash, lowercase hostname.
@@ -81,7 +81,7 @@ export function scoreUrl(url, seedHost, seedPath) {
  * @returns {string[]} Unique resolved URLs
  */
 export function extractLinks(html, url, sameDomain, seedHost) {
-  const $ = getCheerio().load(html);
+  const $ = loadHtml(html);
   const links = [];
   const linkSet = new Set();
 

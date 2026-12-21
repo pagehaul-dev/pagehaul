@@ -5,7 +5,7 @@
 // Max 37 keys (ScrapeGraphAI-100k constraint), max depth 5.
 // Format: --extract 'title=h1|text,price=.price|text'
 
-import { getCheerio } from './lazy-deps.mjs';
+import { loadHtml } from './lazy-deps.mjs';
 import { sanitizeHtml$ } from './sanitize-html.mjs';
 import { PagehaulError, EXTRACTION_FAILED, CONTENT_BLOCKED } from './errors.mjs';
 import { detectWaf } from './waf.mjs';
@@ -25,7 +25,7 @@ function _sanitizeFragment(raw) {
   // nav/ad/cookie-consent removal via removeSelector.
   // allowDataUri:true — extract's job is content capture; stripping data: URIs
   // silently deletes inline images, base64 QR codes, and inline SVG from every page.
-  const $ = getCheerio().load(raw);
+  const $ = loadHtml(raw);
   // Strip dangerous tags outright before shared sanitization (stricter than unwrap)
   // These are NOT in ALLOWED_TAGS and would unwrap if reached by the shared loop,
   // but removing them here is stricter: a <script>'s text content is never meaningful
@@ -324,7 +324,7 @@ export function extractStructured(html, spec, url) {
   if (!spec) throw new PagehaulError(EXTRACTION_FAILED, 'Extract spec is required');
 
   const plan = parseExtractSpec(spec);
-  const $ = getCheerio().load(html);
+  const $ = loadHtml(html);
   const fields = {};
 
   for (const { field, selector, attr } of plan) {

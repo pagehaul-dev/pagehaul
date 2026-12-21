@@ -6,7 +6,7 @@
 //
 // Acyclic: format-tables ← lazy-deps only.
 
-import { getCheerio } from './lazy-deps.mjs';
+import { loadHtml } from './lazy-deps.mjs';
 
 // DoS guard: skip tables nested deeper than this (turndown `.parents('table')`
 // and deep cheerio walks are quadratic on hostile nesting).
@@ -19,7 +19,7 @@ export const MAX_TABLE_DEPTH = 25;
  */
 // ponytail: backward-compat wrapper — tests and external callers pass raw HTML
 export function extractTables(html) {
-  return extractTablesFrom$({ $: getCheerio().load(html) });
+  return extractTablesFrom$({ $: loadHtml(html) });
 }
 
 // Count TABLE ancestors with raw DOM (no cheerio collection building — cheerio's
