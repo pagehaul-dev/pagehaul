@@ -47,7 +47,7 @@ Public contributor workflow (fork, dev setup, PR checklist, release process) liv
 ## Commands
 
 ```bash
-cd src && npm test # ~2,520 tests across 285 test files (add PAGEHAUL_E2E=1 for +6 E2E); lint and format are separate scripts
+cd src && npm test # ~2,520 tests across 298 test files (add PAGEHAUL_E2E=1 for +6 E2E); lint and format are separate scripts
 cd src && npx eslint lib/ serve.mjs scrape.mjs
 cd src && npx prettier --check '**/*.mjs' --ignore-path.gitignore
 node src/scrape.mjs scrape https://httpbin.org/html --tier=ultralight # Smoke test
@@ -69,7 +69,7 @@ pagehaul session-list # List session directories
 - **Shared helpers** (import from canonical locations): `ssrfBlockedError` in `ssrf.mjs`, `validateTierHint` in `tier-decision.mjs`, `normalizeCrawlParams` in `crawl.mjs`, `followRedirects` in `fetch.mjs`, `createSemaphore` in `serve-helpers.mjs` (used for both scrape + crawl concurrency), `forceKillChromium` in `browser.mjs`, `closeWarmPool` in `browser.mjs`, `extractDomain` in `url-utils.mjs`.
 - **Proxy via API, not CLI flag**: `--proxy-server` CLI flag only works for Chromium — Firefox ignores it, causing proxy bypass (security leak). Proxy is always passed via Playwright API's `proxy` option in `_buildBrowserEngines`. Never add `--proxy-server` to `launchFlags`.
 - **`headless: true` everywhere**: All launches (Chromium + Firefox, launch + persistent context) use `headless: true`. `_captureScreenshot` wraps `page.screenshot` in try/catch — failures log to stderr and continue.
-- **Firefox fallback**: When Chromium is the selected browser, Firefox is appended as a fallback engine. Circuit breaker iterates engines in order — Firefox activates only when Chromium fails entirely. Firefox has `stealth: false` (patchright fingerprint coherence is Chromium-only).
+
 - **Retry counts**: HTTP tiers (ultralight/light) get 2 retries (fast, cheap). Browser tiers (balanced/heavy) get 1 retry (each launches Chromium ~200MB).
 - **Test mocking**: tests mock dependencies via `mock.module()` registered BEFORE dynamic import (see `tests/engine.test.mjs`, `tests/serve.test.mjs` — both gated on `hasMockModule` for Node <22). `mock.module` must run before the dynamic import of the module under test. Injection seams that exist: `_fetch = globalThis.fetch` in `llm-client.mjs` (callLlm), `_jar` opts. Don't invent call-time mock checks — they don't exist in `tier-decision.mjs`/`extract.mjs`.
 - **Session cleanup**: `session.mjs` handles TTL-based sweep + LRU eviction. `markSessionActive`/`markSessionInactive` prevent deletion of sessions held by Chromium. Server sweep is opt-in (`PAGEHAUL_SESSION_SWEEP_ENABLE=1`). Env vars: `PAGEHAUL_SESSION_TTL_HOURS`, `PAGEHAUL_SESSION_MAX`, `PAGEHAUL_SESSION_SWEEP_DISABLE`, `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT`.
@@ -130,7 +130,7 @@ pagehaul session-list # List session directories
 - **Watch signal handling**: `watchLoop` in `watch.mjs` listens for SIGINT, SIGTERM, and SIGHUP. Without this, SIGTERM/SIGHUP left the setInterval running until the 10s force-exit timer.
 - **Atomic hash writes in watch**: `saveHash` in `watch.mjs` writes to a `.tmp` file then renames. Prevents interleaved/corrupted reads from concurrent watch processes on the same URL.
 - **Engine race timer hang**: `autoEscalate` in `tier-decision.mjs` must `clearTimeout(timer)` on EVERY exit path (success, error, and the fallback-returns-best-result path). Missing the fallback path leaves a timer that keeps the event loop alive indefinitely.
-- **waitUntil null-coalesce**: `extractFromContext` in `browser.mjs` uses `opts.waitUntil ?? 'domcontentloaded'` — NOT `||`. Config.mjs defaults `waitUntil` to `null`. `??` correctly falls through `null` to `'domcontentloaded'`. Using `||` would overwrite a valid `''` value (Playwright: wait for no event)..
+- **waitUntil null-coalesce**: `extractFromContext` in `browser.mjs` uses `opts.waitUntil ?? 'domcontentloaded'` — NOT `||`. config.mjs defaults `waitUntil` to `null`. `??` correctly falls through `null` to `'domcontentloaded'`. Using `||` would overwrite a valid `''` value (Playwright: wait for no event)..
 - **MCP JSON-RPC safeId**: `mcp.mjs` uses `safeId(msg)` instead of `msg?.id` for JSON-RPC responses. `msg.id` can be any type (string, number, array, object). JSON-RPC 2.0 spec allows string, number, or null IDs. `safeId` passes through finite numbers and strings (capped at 100 chars), returns `null` for everything else. Without this, array/object ids break the response contract.
 - **Scheme-less URL normalization**: `scrapeUrl` in `lib/scrape.mjs` uses inline regex `/^[a-z][a-z0-9+.-]*:\/\//i` to detect scheme-less URLs, then prepends `http://`. This covers all 3 entry points (CLI, HTTP, MCP) since they all route through `scrapeUrl`. Without this, `httpbin.org/html` passed to `new URL()` throws Invalid URL..
 - **IPv4-first DNS**: All 3 entry points (`scrape.mjs`, `serve.mjs`, `lib/mcp.mjs`) call `dns.setDefaultResultOrder('ipv4first')` at startup. Without this, IPv6-capable hosts may resolve to `::1` which bypasses `127.0.0.1`-based SSRF checks.
@@ -171,14 +171,16 @@ All configuration via `process.env`. Never hardcode secrets. See `.env.example` 
 | `PAGEHAUL_AD_BLOCK_DISABLE` | `0` | Disable ad/tracker blocklist |
 | `PAGEHAUL_DNS_OVER_HTTPS` | `0` | DNS-over-HTTPS (opt-in only, never default) |
 | `PAGEHAUL_SSRF_BYPASS` | `0` | Bypass SSRF validation (dev/test only, blocked in production) |
-| `PAGEHAUL_2CAPTCHA_KEY` | — | Will not be wired — API key for a 2captcha-compatible CAPTCHA token service. No on-disk solver ships (hosted-arm decision, a 2026-11 review); the flag is accepted but has no effect. No CAPTCHA-solving capability ships or is planned. |
-| `PAGEHAUL_2CAPTCHA_URL` | `https://2captcha.com` | Will not be wired — base URL of a 2captcha-compatible token service (see `PAGEHAUL_2CAPTCHA_KEY`). No CAPTCHA-solving capability ships or is planned. |
 | `PAGEHAUL_SESSION_TTL_HOURS` | `24` | Session TTL in hours (0 = disable age-based sweep) |
 | `PAGEHAUL_SESSION_MAX` | `10` | Max sessions before LRU eviction |
 | `PAGEHAUL_SESSION_SWEEP_ENABLE` | `0` | Enable periodic server sweep |
 | `PAGEHAUL_SESSION_SWEEP_DISABLE` | `0` | Disable CLI sweep |
 | `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT` | `0` | Allow sweep as root |
 | `PAGEHAUL_WARM_POOL_TTL_MS` | `30000` | Warm-pool TTL in ms (clamped 0–600000; `0` disables pooling and kills Chromium on return) |
+| `PAGEHAUL_DISABLE_DOMAIN_RATE` | `0` | Disable per-domain rate limiting in serve handlers (not in product docs) |
+| `PAGEHAUL_EXTRACT_VALUE_MAX` | — | Cap on extract field value size, enforced in constants.mjs (not in product docs) |
+| `PAGEHAUL_OLLAMA_MODEL` | `llama3.1:8b` | LLM model used by llm-judge (not in product docs) |
+| `PAGEHAUL_TENANT_ID` | `mcp` / `cli` | Tenant ID namespace for crawl/in-flight dedup keys (not in product docs) |
 
 ## References
 

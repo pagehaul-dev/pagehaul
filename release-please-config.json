@@ -25,7 +25,7 @@
         { "type": "generic", "path": "/CITATION.cff" },
         { "type": "generic", "path": "/docs/FAQ.md" },
         { "type": "generic", "path": "/docs/API.md" },
-        { "type": "generic", "path": "/context7.json" }
+        { "type": "json", "path": "/context7.json", "jsonpath": "$.version" }
       ]
     }
   }

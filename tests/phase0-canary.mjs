@@ -21,7 +21,7 @@ export const tests = [
     expect: { substrings: ["Example Domain"], headings: true, minChars: 100 },
   },
   {
-    name: "canary 3: httpbin /html heavy tier (stealth)",
+    name: "canary 3: httpbin /html heavy tier",
     feature: "scrape",
     url: "https://httpbin.org/html",
     tier: "heavy",
