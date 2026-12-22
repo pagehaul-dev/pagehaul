@@ -6,15 +6,15 @@ pagehaul is a solo-maintained, dependency-light web scraper that runs on a $5 VP
 
 <!-- SPONSORS:BEGIN -->
 
-### 🏆 Founding Sponsors
+### Design Partner
 
-> The first sponsors who made this possible. Thank you.
+> Visual assets and branding by Zquare Design Solutions — reserved for in-kind design contributors. Paid `Founding Sponsor` stays reserved for future financial backers.
 
 <p align="center">
   <a href="https://instagram.com/zquare.design">
-    <img src="assets/sponsors/zquare-design.png"
-         alt="Zquare Design — Cover image and branding design"
-         width="400" loading="lazy">
+    <img src="../assets/sponsors/zquare-design.png"
+         alt="Zquare Design Solutions — Brand & visual design partner"
+         width="560" loading="lazy">
   </a>
 </p>
 

@@ -588,18 +588,18 @@ See [CONTRIBUTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIB
 
 ## Sponsors
 
-### Special Sponsor
+### Design Partner
 
 <p align="center">
   <a href="https://instagram.com/zquare.design">
     <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/sponsors/zquare-design.png"
-         alt="Zquare Design Solutions — Graphic Design, Social Media Posters, Logo, Branding & More"
+         alt="Zquare Design Solutions — Brand & visual design partner"
          width="560" loading="lazy">
   </a>
 </p>
 
 <p align="center">
-  <em>Sponsored by <a href="https://instagram.com/zquare.design">Zquare Design</a></em>
+  <em>Visual assets and branding by <a href="https://instagram.com/zquare.design">Zquare Design Solutions</a></em>
 </p>
 
 ### Sponsors
