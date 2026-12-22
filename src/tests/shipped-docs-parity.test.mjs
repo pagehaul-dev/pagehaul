@@ -48,8 +48,8 @@ function expectedContent(name) {
       (_, p) => `](https://github.com/pagehaul-dev/pagehaul/blob/main/${p})`,
     )
     .replace(
-      /\bsrc="(assets\/[A-Za-z0-9_./-]+)"/g,
-      (_, p) => `src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/${p}"`,
+      /\b(src(?:set)?)="(assets\/[A-Za-z0-9_./-]+)"/g,
+      (_, attr, p) => `${attr}="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/${p}"`,
     )
     // E1: src/README.md ships INSIDE src/, so a root-relative `src/lib/...` link
     // resolves to src/src/lib/... (broken). The shipped copy must drop the `src/` prefix.
