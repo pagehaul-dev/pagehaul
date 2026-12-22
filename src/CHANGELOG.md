@@ -1,6 +1,6 @@
 # Changelog — pagehaul
 
-<a href="https://github.com/pagehaul-dev/pagehaul/releases"><img src="https://img.shields.io/badge/Version-0.2.0-blue?style=flat" alt="Current version"></a>
+<a href="https://github.com/pagehaul-dev/pagehaul/releases"><img src="https://img.shields.io/badge/Version-0.2.7-blue?style=flat" alt="Current version"></a>
 <a href="https://semver.org"><img src="https://img.shields.io/badge/SemVer-2.0.0-brightgreen?style=flat" alt="Semantic Versioning"></a>
 
 All notable changes to pagehaul are documented here.
