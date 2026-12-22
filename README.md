@@ -592,8 +592,8 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architec
 <p align="center">
   <a href="https://instagram.com/zquare.design">
     <img src="assets/sponsors/zquare-design.png"
-         alt="Zquare Design — Cover image and branding design"
-         width="800" loading="lazy">
+         alt="Zquare Design Solutions — Graphic Design, Social Media Posters, Logo, Branding & More"
+         width="560" loading="lazy">
   </a>
 </p>
 

@@ -593,8 +593,8 @@ See [CONTRIBUTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIB
 <p align="center">
   <a href="https://instagram.com/zquare.design">
     <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/sponsors/zquare-design.png"
-         alt="Zquare Design — Cover image and branding design"
-         width="800" loading="lazy">
+         alt="Zquare Design Solutions — Graphic Design, Social Media Posters, Logo, Branding & More"
+         width="560" loading="lazy">
   </a>
 </p>
 
