@@ -46,8 +46,10 @@ const RAW_BASE =
 const UNSHIPPED_LINKS =
   /\]\((CLAUDE\.md|CODE_OF_CONDUCT\.md|docs\/COMPATIBILITY\.md|docs\/TESTING\.md|CONTRIBUTING\.md|benchmark\/corpus\/README\.md)\)/g;
 
-/** HTML `<img src="assets/...">` tags — three of them, all in the README. */
-const UNSHIPPED_IMAGES = /\bsrc="(assets\/[A-Za-z0-9_./-]+)"/g;
+/** HTML `<img src="assets/...">` / `<source srcset="assets/...">` tags in the README.
+ * srcset entries need the same raw-host rewrite, else the shipped copy carries a
+ * relative URL to an asset that isn't in the tarball. */
+const UNSHIPPED_IMAGES = /\b(src(?:set)?)=(")(assets\/[A-Za-z0-9_./-]+)(")/g;
 
 /**
  * Rewrite relative links into docs/ as absolute GitHub URLs.
@@ -68,7 +70,10 @@ function absolutizeLinks(content) {
         (_, p) => `](${DOCS_BASE}${p})`,
       )
       .replace(UNSHIPPED_LINKS, (_, p) => `](${DOCS_BASE}${p})`)
-      .replace(UNSHIPPED_IMAGES, (_, p) => `src="${RAW_BASE}${p}"`)
+      .replace(
+        UNSHIPPED_IMAGES,
+        (_, attr, q1, p, q2) => `${attr}=${q1}${RAW_BASE}${p}${q2}`,
+      )
       // why: src/README.md ships INSIDE src/, so a root-relative `src/lib/...` link
       // resolves to src/src/lib/... (broken). The shipped copy must drop the `src/` prefix.
       .replace(/\]\(src\/lib\//g, "](lib/")

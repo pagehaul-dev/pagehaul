@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="assets/cover/pagehaul-cover.svg" alt="pagehaul — lightweight web scraper CLI" width="100%" loading="lazy">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/cover/pagehaul-cover-dark.svg">
+    <img alt="pagehaul — lightweight web scraper CLI" src="assets/cover/pagehaul-cover-light.svg" width="100%" loading="lazy">
+  </picture>
 </p>
 
 <h3>pagehaul: open-source, self-hosted web scraper &amp; crawler with an MCP server</h3>
@@ -584,18 +587,18 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for dev setup, PR checklist, and architec
 
 ## Sponsors
 
-### Special Sponsor
+### Design Partner
 
 <p align="center">
   <a href="https://instagram.com/zquare.design">
     <img src="assets/sponsors/zquare-design.png"
-         alt="Zquare Design — Cover image and branding design"
-         width="800" loading="lazy">
+         alt="Zquare Design Solutions — Brand & visual design partner"
+         width="560" loading="lazy">
   </a>
 </p>
 
 <p align="center">
-  <em>Sponsored by <a href="https://instagram.com/zquare.design">Zquare Design</a></em>
+  <em>Visual assets and branding by <a href="https://instagram.com/zquare.design">Zquare Design Solutions</a></em>
 </p>
 
 ### Sponsors
@@ -635,8 +638,8 @@ Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/pagehaul-lockup-dark.svg">
-    <img src="assets/logo/pagehaul-lockup-light.svg" alt="pagehaul" width="200" height="45">
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/pagehaul-lockup-squircle-tail-dark.svg">
+    <img src="assets/logo/pagehaul-lockup-squircle-tail-light.svg" alt="pagehaul — CLI & MCP" width="260">
   </picture>
 </p>
 
