@@ -46,8 +46,10 @@ const RAW_BASE =
 const UNSHIPPED_LINKS =
   /\]\((CLAUDE\.md|CODE_OF_CONDUCT\.md|docs\/COMPATIBILITY\.md|docs\/TESTING\.md|CONTRIBUTING\.md|benchmark\/corpus\/README\.md)\)/g;
 
-/** HTML `<img src="assets/...">` tags — three of them, all in the README. */
-const UNSHIPPED_IMAGES = /\bsrc="(assets\/[A-Za-z0-9_./-]+)"/g;
+/** HTML `<img src="assets/...">` / `<source srcset="assets/...">` tags in the README.
+ * srcset entries need the same raw-host rewrite, else the shipped copy carries a
+ * relative URL to an asset that isn't in the tarball. */
+const UNSHIPPED_IMAGES = /\bsrc(?:set)?="(assets\/[A-Za-z0-9_./-]+)"/g;
 
 /**
  * Rewrite relative links into docs/ as absolute GitHub URLs.

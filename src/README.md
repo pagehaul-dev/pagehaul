@@ -1,6 +1,9 @@
 <!-- GENERATED from README.md — do not edit. Edit the root file, then run: node scripts/sync-shipped-docs.mjs -->
 <p align="center">
-  <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/cover/pagehaul-cover.svg" alt="pagehaul — lightweight web scraper CLI" width="100%" loading="lazy">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/cover/pagehaul-cover-dark.svg">
+    <img alt="pagehaul — lightweight web scraper CLI" src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/cover/pagehaul-cover-light.svg" width="100%" loading="lazy">
+  </picture>
 </p>
 
 <h3>pagehaul: open-source, self-hosted web scraper &amp; crawler with an MCP server</h3>
@@ -636,8 +639,8 @@ Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions
 
 <p align="center">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="assets/logo/pagehaul-lockup-dark.svg">
-    <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/logo/pagehaul-lockup-light.svg" alt="pagehaul" width="200" height="45">
+    <source media="(prefers-color-scheme: dark)" src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/logo/pagehaul-lockup-squircle-tail-dark.svg">
+    <img src="https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/assets/logo/pagehaul-lockup-squircle-tail-light.svg" alt="pagehaul — CLI & MCP" width="260">
   </picture>
 </p>
 

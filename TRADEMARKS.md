@@ -12,7 +12,7 @@ assets of the pagehaul project:
 
 - the `pagehaul` name and wordmark
 - the logo mark and lockups under `assets/logo/`
-- the cover art (`assets/cover/pagehaul-cover.svg`)
+- the cover art (`assets/cover/pagehaul-cover-{dark,light}.svg`)
 - favicons under `assets/favicons/`
 - the OG card (`assets/og-card.png`)
 - other brand artwork under `assets/`, including artwork derived from the
