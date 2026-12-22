@@ -48,7 +48,7 @@ Or manually add the JSON config above to your client's MCP settings.
 ## 5. What pagehaul does NOT do
 
 - No CAPTCHA-solving, no paywall/WAF/403/429 bypass, no stealth or impersonation.
-- `PAGEHAUL_2CAPTCHA_KEY` / `PAGEHAUL_2CAPTCHA_URL` are accepted but have no effect — no CAPTCHA capability ships.
+- CAPTCHA-solving env vars are accepted but inert — no CAPTCHA capability ships.
 
 ## 6. Commands
 

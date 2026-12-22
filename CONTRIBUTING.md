@@ -313,7 +313,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | `src/lib/doctor.mjs`       | Environment diagnostics (~138 lines)                                |
 | `src/lib/completions.mjs`  | Shell completion generators: bash, zsh, fish (~132 lines)           |
 | `src/lib/robots.mjs`       | robots.txt compliance and sitemap parsing (~319 lines)              |
-| `src/lib/ua.mjs`           | User-Agent rotation: 40 real browser UAs (~96 lines)                |
+| `src/lib/ua.mjs`           | User-Agent rotation: 32 real browser UAs (~96 lines)                |
 | `src/lib/proxy.mjs`        | Proxy rotation: loadProxyList, createRotator (~258 lines)           |
 | `src/lib/waf.mjs`          | WAF detection: 9 vendors (~91 lines)                                |
 | `src/lib/captcha.mjs`      | CAPTCHA detection (~44 lines)                                       |

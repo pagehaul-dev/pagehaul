@@ -74,7 +74,7 @@ const TIERS_ALL = [
   {
     name: "heavy",
     fn: (url, opts) => launchBrowser(url, { ...opts, tier: "heavy" }),
-    label: "Tier 3: Playwright+stealth",
+    label: "Tier 3: Playwright (heavy)",
     httpOnly: false,
   },
 ];
