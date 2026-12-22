@@ -13,8 +13,7 @@ assets of the pagehaul project:
 - the `pagehaul` name and wordmark
 - the logo mark and lockups under `assets/logo/`
 - the cover art (`assets/cover/pagehaul-cover-{dark,light}.svg`)
-- favicons under `assets/favicons/`
-- the OG card (`assets/og-card.png`)
+- social preview and app/favicon brand assets live outside the repo and are uploaded manually where needed
 - other brand artwork under `assets/`, including artwork derived from the
   Clash Display typeface
 

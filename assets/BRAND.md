@@ -54,7 +54,7 @@ Never use `stealth`, `403`, `429`, `CAPTCHA`, `paywall`, `WAF`, `anti-bot`, `byp
 ## 5. Squircle Rim Policy (Unified Rim-Free)
 
 - **All Squircle Tiles (covers, lockups, app icons, favicons, PWA icons):** Clean, rim-free flat/gradient fill with **zero** inner bevel (`sqRim`) stroke for crisp vector edges across every size and platform mask.
-- **Micro-PNGs (`16/32/48`):** Downsampled in IEC 61966-2-1 linear light with explicit `sRGB` chunks; `apple-touch-icon.png` (`180×180`) and `icon-maskable-512.png` (`512×512`) are opaque full-bleed 24-bit `RGB`.
+- **Micro-PNGs (`16/32/48`):** Downsampled in IEC 61966-2-1 linear light with explicit `sRGB` chunks; app/favicon PNGs live outside the repo and are uploaded manually where needed.
 
 ## 6. Accessibility & Motion
 
