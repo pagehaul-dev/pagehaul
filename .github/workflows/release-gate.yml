@@ -16,10 +16,9 @@ permissions:
 
 jobs:
   # ci.yml already ran against the PR before it merged (branch protection).
-  # Confirm it is green for this commit: full test suite on Node 22/24/25 +
-  # macOS + Windows, ESLint + Prettier zero warnings, npm audit moderate,
-  # Docker build + Trivy CVE scan (CRITICAL/HIGH → exit 1), CodeQL, Gitleaks
-  # secret scan, dependency review. That is also the "no CRITICAL/HIGH
+  # Confirm it is green for this commit: full test suite on Node 24/26
+  # (ubuntu + windows; macOS runs separately in ci-macos.yml), ESLint +
+  # Prettier zero warnings, OSV-Scanner. That is also the "no CRITICAL/HIGH
   # security findings open" condition. Polls because the push-to-main CI run
   # may still be in flight when the release PR merges.
   ci-green:
@@ -58,9 +57,7 @@ jobs:
           # CodeQL runs via GitHub Default setup (zero duplicate workflow
           # maintenance), not via a ci.yml job — so it is not checked here.
           for job in "test (ubuntu-latest, 24)" "test (ubuntu-latest, 26)" "test (windows-latest, 24)" "test (windows-latest, 26)" "secret-scan" "container" "docker-multiarch"; do
-            JC=$(gh api "repos/${OWNER_REPO}/actions/runs/${RUN_ID}/jobs" \
-              --arg name "${job}" \
-              --jq '[.jobs[] | select(.name == $name)] | .[0]?.conclusion // "not-run"')
+            JC=$(gh api "repos/${OWNER_REPO}/actions/runs/${RUN_ID}/jobs" | jq -r --arg name "${job}" '[.jobs[] | select(.name == $name)] | .[0]?.conclusion // "not-run"')
             echo "ci job ${job}: ${JC}"
             if [ "${JC}" != "success" ]; then
               echo "::error::ci job ${job} did not succeed (${JC})"
@@ -73,9 +70,7 @@ jobs:
           # must exist and report success, otherwise the gate fails (missing
           # check-run is treated as failure — never silently skipped).
           for check in "Analyze (javascript-typescript)" "Analyze (actions)" "Analyze (python)"; do
-            RESULT=$(gh api "repos/${OWNER_REPO}/commits/${SHA}/check-runs?per_page=100" \
-              --arg name "${check}" \
-              --jq '[.check_runs[] | select(.name == $name)] | .[0] // {status:"missing", conclusion:"missing"}')
+            RESULT=$(gh api "repos/${OWNER_REPO}/commits/${SHA}/check-runs?per_page=100" | jq -r --arg name "${check}" '[.check_runs[] | select(.name == $name)] | .[0] // {status:"missing", conclusion:"missing"}')
             STATUS=$(printf '%s' "$RESULT" | jq -r '.status // "missing"')
             CONCLUSION=$(printf '%s' "$RESULT" | jq -r '.conclusion // "missing"')
             echo "check-run ${check}: status=${STATUS} conclusion=${CONCLUSION}"

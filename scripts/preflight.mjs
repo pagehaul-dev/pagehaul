@@ -227,16 +227,19 @@ function docsSyncCheck() {
       : null;
     const shipped = heal(["scripts/sync-shipped-docs.mjs"]);
     if ((vault === null || vault.status === 0) && shipped.status === 0) {
-      const recheckVault = spawnSync(
-        "node",
-        [join(".vault", "scripts", "sync-docs.mjs"), "--check"],
-        {
-          cwd: REPO_ROOT,
-          encoding: "utf8",
-          stdio: ["pipe", "pipe", "pipe"],
-          timeout: QUICK_TIMEOUT_MS,
-        },
-      );
+      let recheckVault = null;
+      if (vault !== null) {
+        recheckVault = spawnSync(
+          "node",
+          [join(".vault", "scripts", "sync-docs.mjs"), "--check"],
+          {
+            cwd: REPO_ROOT,
+            encoding: "utf8",
+            stdio: ["pipe", "pipe", "pipe"],
+            timeout: QUICK_TIMEOUT_MS,
+          },
+        );
+      }
       const recheckShipped = spawnSync(
         "node",
         ["scripts/sync-shipped-docs.mjs", "--check"],
@@ -247,7 +250,10 @@ function docsSyncCheck() {
           timeout: QUICK_TIMEOUT_MS,
         },
       );
-      if (recheckVault.status === 0 && recheckShipped.status === 0) {
+      if (
+        (recheckVault === null || recheckVault.status === 0) &&
+        recheckShipped.status === 0
+      ) {
         process.stderr.write(
           "  docs-sync: generated docs auto-healed (sync-shipped-docs)\n",
         );

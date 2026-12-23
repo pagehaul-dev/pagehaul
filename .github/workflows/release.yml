@@ -65,6 +65,10 @@ jobs:
           package-manager-cache: false
       - run: npm ci
         working-directory: src
+      - name: Security audit
+        uses: google/osv-scanner-action/osv-scanner-action@f8f3fb0a2618b9b5c1a9f333f6134262c1b39821 # v2.8.0
+        with:
+          scan-args: --config=src/osv-scanner.toml --lockfile src/package-lock.json
       - run: node scripts/release-gate-check.mjs
 
   publish:
@@ -93,11 +97,10 @@ jobs:
           node-version: 24
           package-manager-cache: false
           registry-url: https://registry.npmjs.org
-      - run: npm ci
+      - run: npm ci --ignore-scripts
       - name: Verify npm version
-        run: node -e 'const v = require("child_process").execSync("npm --version").toString().trim(); const p = v.split(".").map(Number); const ok = p[0] > 11 || (p[0] === 11 && p[1] >= 5); if (!ok) { console.error("npm " + v + " < 11.5.1"); process.exit(1); } console.log("npm " + v + " >= 11.5.1 OK"); console.log("dist-tag requires >= 11.21.0 / >= 12.2.0");'
+        run: node -e 'const v = require("child_process").execSync("npm --version").toString().trim(); const p = v.split(".").map(Number); const ok = p[0] > 11 || (p[0] === 11 && (p[1] > 5 || (p[1] === 5 && p[2] >= 1))); if (!ok) { console.error("npm " + v + " < 11.5.1"); process.exit(1); } console.log("npm " + v + " >= 11.5.1 OK"); console.log("dist-tag requires >= 11.21.0 / >= 12.2.0");'
       - run: npm audit signatures
-      - run: npm audit --audit-level=moderate
       - run: npm test
       # Publish gate: leak-scan the content before it ships. prepublishOnly is not
       # trusted here — src/.npmrc sets ignore-scripts=true, so lifecycle scripts are
