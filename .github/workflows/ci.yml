@@ -74,7 +74,8 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - run: cd src && npm ci
       - name: Security audit
-        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        if: runner.os == 'Linux'
+        uses: google/osv-scanner-action/osv-scanner-action@f8f3fb0a2618b9b5c1a9f333f6134262c1b39821 # v2.8.0
         with:
           scan-args: --lockfile src/package-lock.json
       - name: Verify install.ps1 syntax
