@@ -59,6 +59,8 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -68,11 +70,13 @@ jobs:
       - name: Security audit
         uses: google/osv-scanner-action/osv-scanner-action@f8f3fb0a2618b9b5c1a9f333f6134262c1b39821 # v2.8.0
         with:
-          scan-args: --config=src/osv-scanner.toml --lockfile src/package-lock.json
+          scan-args: |-
+            --config=src/osv-scanner.toml
+            --lockfile=src/package-lock.json
       - run: node scripts/release-gate-check.mjs
 
   publish:
-    needs: [gate]
+    needs: [release-please, gate]
     if: ${{ needs.release-please.outputs.release_created || (github.event_name == 'workflow_dispatch' && inputs.confirm == 'release') }}
     runs-on: ubuntu-latest
     # why: without this key the job runs unattended the instant the release PR merges,
@@ -92,6 +96,8 @@ jobs:
       id-token: write # OIDC provenance (Sigstore attestation)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24

@@ -40,8 +40,8 @@ jobs:
           OWNER_REPO="${{ github.repository }}"
           RUN_ID=""
           for i in $(seq 1 90); do
-            RUN_ID=$(gh api "repos/${OWNER_REPO}/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=10" \
-              --jq '[.workflow_runs[] | select(.status=="completed")] | sort_by(.run_number) | reverse | .[0]?.id // empty')
+            RUN_ID=$(gh api --paginate --slurp "repos/${OWNER_REPO}/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=100" \
+              --jq '[.[] | .workflow_runs[] | select(.status=="completed")] | sort_by(.run_number) | reverse | .[0]?.id // empty')
             if [ -n "$RUN_ID" ]; then break; fi
             sleep 30
           done
@@ -57,7 +57,7 @@ jobs:
           # CodeQL runs via GitHub Default setup (zero duplicate workflow
           # maintenance), not via a ci.yml job — so it is not checked here.
           for job in "test (ubuntu-latest, 24)" "test (ubuntu-latest, 26)" "test (windows-latest, 24)" "test (windows-latest, 26)" "secret-scan" "container" "docker-multiarch"; do
-            JC=$(gh api "repos/${OWNER_REPO}/actions/runs/${RUN_ID}/jobs" | jq -r --arg name "${job}" '[.jobs[] | select(.name == $name)] | .[0]?.conclusion // "not-run"')
+            JC=$(gh api --paginate --slurp "repos/${OWNER_REPO}/actions/runs/${RUN_ID}/jobs?per_page=100" | jq -r --arg name "${job}" '[.[] | .jobs[] | select(.name == $name)] | .[0]?.conclusion // "not-run"')
             echo "ci job ${job}: ${JC}"
             if [ "${JC}" != "success" ]; then
               echo "::error::ci job ${job} did not succeed (${JC})"
@@ -70,7 +70,7 @@ jobs:
           # must exist and report success, otherwise the gate fails (missing
           # check-run is treated as failure — never silently skipped).
           for check in "Analyze (javascript-typescript)" "Analyze (actions)" "Analyze (python)"; do
-            RESULT=$(gh api "repos/${OWNER_REPO}/commits/${SHA}/check-runs?per_page=100" | jq -r --arg name "${check}" '[.check_runs[] | select(.name == $name)] | .[0] // {status:"missing", conclusion:"missing"}')
+            RESULT=$(gh api --paginate --slurp "repos/${OWNER_REPO}/commits/${SHA}/check-runs?per_page=100" | jq -r --arg name "${check}" '[.[] | .check_runs[] | select(.name == $name)] | sort_by(.id) | reverse | .[0] // {status:"missing", conclusion:"missing"}')
             STATUS=$(printf '%s' "$RESULT" | jq -r '.status // "missing"')
             CONCLUSION=$(printf '%s' "$RESULT" | jq -r '.conclusion // "missing"')
             echo "check-run ${check}: status=${STATUS} conclusion=${CONCLUSION}"
@@ -96,10 +96,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
       - run: npm ci
         working-directory: src
       - run: node scripts/release-gate-check.mjs
@@ -119,10 +119,10 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
-          registry-url: https://registry.npmjs.org
       - run: npm ci
         working-directory: src
       - run: node benchmark/run-quality-gate.mjs --ci
