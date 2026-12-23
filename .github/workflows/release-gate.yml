@@ -40,8 +40,7 @@ jobs:
           OWNER_REPO="${{ github.repository }}"
           RUN_ID=""
           for i in $(seq 1 90); do
-            RUN_ID=$(gh api --paginate --slurp "repos/${OWNER_REPO}/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=100" \
-              --jq '[.[] | .workflow_runs[] | select(.status=="completed")] | sort_by(.run_number) | reverse | .[0]?.id // empty')
+            RUN_ID=$(gh api --paginate --slurp "repos/${OWNER_REPO}/actions/workflows/ci.yml/runs?head_sha=${SHA}&per_page=100" | jq -r '[.[]? | .workflow_runs? | arrays | .[] | objects | select(.status=="completed")] | if length == 0 then empty else max_by(.run_number // -1).id // empty end')
             if [ -n "$RUN_ID" ]; then break; fi
             sleep 30
           done
