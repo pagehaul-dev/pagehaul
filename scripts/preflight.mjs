@@ -43,6 +43,14 @@ const SRC = join(REPO_ROOT, "src");
 const FAST = process.argv.includes("--fast");
 // --fix: explicit self-heal (same heal the --fast hook gate applies).
 const FIX = process.argv.includes("--fix");
+// --check: strict verification — mutually exclusive with --fix (heal).
+const CHECK = process.argv.includes("--check");
+if (CHECK && FIX) {
+  process.stderr.write("error: --check and --fix are mutually exclusive\n");
+  process.exit(1);
+}
+// Heal only under explicit --fix, never under --check or --fast alone.
+const HEAL = FIX && !CHECK;
 const QUICK_TIMEOUT_MS = 60_000; // per-check cap for spawned quick checks
 const TESTS_TIMEOUT_MS = 10 * 60_000; // the full suite needs the whole budget
 
@@ -198,7 +206,7 @@ function docsSyncCheck() {
   // gate). Vault sync is local-only maintainer tooling; heal it only if present.
   if (
     problems.length > 0 &&
-    (FAST || FIX) &&
+    HEAL &&
     existsSync(join(REPO_ROOT, "scripts", "sync-shipped-docs.mjs"))
   ) {
     const heal = (args) =>
@@ -208,19 +216,28 @@ function docsSyncCheck() {
         stdio: ["pipe", "pipe", "pipe"],
         timeout: QUICK_TIMEOUT_MS,
       });
-    const shipped = heal(["scripts/sync-shipped-docs.mjs"]);
     const vaultScriptPath2 = join(
       REPO_ROOT,
       ".vault",
       "scripts",
       "sync-docs.mjs",
     );
-    const vault =
-      shipped.status === 0 && existsSync(vaultScriptPath2)
-        ? heal([join(".vault", "scripts", "sync-docs.mjs")])
-        : null;
-    if (shipped.status === 0 && (vault === null || vault.status === 0)) {
-      const recheck = spawnSync(
+    const vault = existsSync(vaultScriptPath2)
+      ? heal([join(".vault", "scripts", "sync-docs.mjs")])
+      : null;
+    const shipped = heal(["scripts/sync-shipped-docs.mjs"]);
+    if ((vault === null || vault.status === 0) && shipped.status === 0) {
+      const recheckVault = spawnSync(
+        "node",
+        [join(".vault", "scripts", "sync-docs.mjs"), "--check"],
+        {
+          cwd: REPO_ROOT,
+          encoding: "utf8",
+          stdio: ["pipe", "pipe", "pipe"],
+          timeout: QUICK_TIMEOUT_MS,
+        },
+      );
+      const recheckShipped = spawnSync(
         "node",
         ["scripts/sync-shipped-docs.mjs", "--check"],
         {
@@ -230,7 +247,7 @@ function docsSyncCheck() {
           timeout: QUICK_TIMEOUT_MS,
         },
       );
-      if (recheck.status === 0) {
+      if (recheckVault.status === 0 && recheckShipped.status === 0) {
         process.stderr.write(
           "  docs-sync: generated docs auto-healed (sync-shipped-docs)\n",
         );
@@ -266,7 +283,7 @@ function lintFormatCheck() {
   // very command that would run it. Under --fast (per-Bash hook) or --fix,
   // heal Prettier drift deterministically, then re-check once. Full battery
   // without either flag stays strict (pre-push gate). Leak-scan unaffected.
-  if (!FAST && !FIX) {
+  if (!HEAL) {
     return { ok: false, detail: (fmt.stderr || fmt.stdout || "").trim() };
   }
   const healed = run("format");
@@ -346,7 +363,7 @@ const FIX_COMMANDS = {
     "review the flagged files; path-only violations: node scripts/detect-private.mjs --staged --fix",
   "internal-tokens": "remove the internal token from each named file:line",
   "docs-sync":
-    "node scripts/sync-shipped-docs.mjs && node .vault/scripts/sync-docs.mjs",
+    "node .vault/scripts/sync-docs.mjs && node scripts/sync-shipped-docs.mjs",
   "lint-format": "cd src && npm run lint:fix && npm run format",
   "release-gate":
     "fix the checks reported by node scripts/release-gate-check.mjs",
@@ -369,7 +386,7 @@ for (const check of CHECKS) {
   if (FAST && check.fast) continue;
 
   let result = runCheck(check);
-  if (!result.ok) {
+  if (!result.ok && !CHECK) {
     result = runCheck(check);
     if (result.ok) {
       process.stderr.write(

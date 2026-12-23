@@ -28,14 +28,16 @@ jobs:
     # ci-green polls the GitHub API (gh api) to confirm ci.yml is green.
     permissions:
       actions: read
+      checks: read
     timeout-minutes: 50
     steps:
       - name: Verify ci.yml passed for this commit
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TARGET_SHA: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
         run: |
           set -euo pipefail
-          SHA="${GITHUB_SHA}"
+          SHA="${TARGET_SHA}"
           OWNER_REPO="${{ github.repository }}"
           RUN_ID=""
           for i in $(seq 1 90); do
@@ -55,9 +57,10 @@ jobs:
           fi
           # CodeQL runs via GitHub Default setup (zero duplicate workflow
           # maintenance), not via a ci.yml job — so it is not checked here.
-          for job in test secret-scan container docker-multiarch; do
+          for job in "test (ubuntu-latest, 24)" "test (ubuntu-latest, 26)" "test (windows-latest, 24)" "test (windows-latest, 26)" "secret-scan" "container" "docker-multiarch"; do
             JC=$(gh api "repos/${OWNER_REPO}/actions/runs/${RUN_ID}/jobs" \
-              --jq '[.jobs[] | select(.name=="'${job}'")] | .[0]?.conclusion // "not-run"')
+              --arg name "${job}" \
+              --jq '[.jobs[] | select(.name == $name)] | .[0]?.conclusion // "not-run"')
             echo "ci job ${job}: ${JC}"
             if [ "${JC}" != "success" ]; then
               echo "::error::ci job ${job} did not succeed (${JC})"
@@ -96,6 +99,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
@@ -117,6 +122,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
