@@ -95,9 +95,24 @@ function diffLines(a, b) {
   return diffs;
 }
 
-const mode = process.argv[2] || "sync";
+const rawMode = process.argv[2];
+const mode = rawMode || "sync";
 const showDiff = mode === "--diff";
 const checkOnly = mode === "--check" || showDiff;
+
+const ALLOWED_MODES = new Set(["sync", "--check", "--diff", "--help"]);
+if (rawMode !== undefined && !ALLOWED_MODES.has(rawMode)) {
+  process.stderr.write(
+    `Usage: node scripts/sync-shipped-docs.mjs [--check|--diff|--help]\n`,
+  );
+  process.exit(2);
+}
+if (mode === "--help") {
+  process.stdout.write(
+    "Usage: node scripts/sync-shipped-docs.mjs [--check|--diff|--help]\n",
+  );
+  process.exit(0);
+}
 
 let drifted = false;
 
