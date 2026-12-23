@@ -1,0 +1,13 @@
+# Time-boxed exception for transitive domutils@3.2.2 (fixed in 4.1.0, no 3.x backport).
+# Expires 2027-01-22. Tracked for removal when cheerio upgrades past domutils 3.x.
+vulnerabilities:
+  - id: CVE-2026-145164
+    purls:
+      - "pkg:npm/domutils@3.2.2"
+    expired_at: 2027-01-22
+    statement: "Transitive dependency of cheerio@1.2.0; fixed upstream in domutils@4.1.0 with no 3.x backport. Time-boxed 30-day exception pending upstream upgrade."
+  - id: CVE-2026-145165
+    purls:
+      - "pkg:npm/domutils@3.2.2"
+    expired_at: 2027-01-22
+    statement: "Transitive dependency of cheerio@1.2.0; fixed upstream in domutils@4.1.0 with no 3.x backport. Time-boxed 30-day exception pending upstream upgrade."
