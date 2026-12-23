@@ -1,0 +1,36 @@
+# SPDX-License-Identifier: MIT
+# Time-boxed exceptions for transitive domutils@3.2.2 CVEs.
+# domutils@3.2.2 is pulled in via cheerio@1.2.0 -> cheerio-select@2.1.0 -> css-select@5.2.2 -> domutils@3.x.
+# domutils@4.1.2 exists on the registry but 4.x is breaking/ESM-only and is NOT a drop-in for cheerio 1.2.0;
+# it cannot be upgraded without a cheerio major. These exceptions expire 2027-01-22.
+# Re-evaluate before then: if cheerio ships a domutils-4-compatible release, remove these entries.
+
+[[IgnoredVulns]]
+id = "GHSA-42h4-gpjh-8xhf"
+package = { name = "domutils" }
+effectiveUntil = 2027-01-22
+
+[[IgnoredVulns]]
+id = "GHSA-qx47-vpjg-465w"
+package = { name = "domutils" }
+effectiveUntil = 2027-01-22
+
+[[IgnoredVulns]]
+id = "GHSA-f3vc-4w2g-4762"
+package = { name = "domutils" }
+effectiveUntil = 2027-01-22
+
+[[IgnoredVulns]]
+id = "GHSA-5pwf-qwq7-cwxj"
+package = { name = "domutils" }
+effectiveUntil = 2027-01-22
+
+[[IgnoredVulns]]
+id = "GHSA-pvqx-4ghw-x6gp"
+package = { name = "domutils" }
+effectiveUntil = 2027-01-22
+
+[[IgnoredVulns]]
+id = "GHSA-67qx-9g9r-35qr"
+package = { name = "domutils" }
+effectiveUntil = 2027-01-22

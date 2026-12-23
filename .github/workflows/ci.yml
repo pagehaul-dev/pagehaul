@@ -74,7 +74,9 @@ jobs:
           node-version: ${{ matrix.node-version }}
       - run: cd src && npm ci
       - name: Security audit
-        run: cd src && npm audit --audit-level=moderate
+        uses: google/osv-scanner-action/osv-scanner-action@a2b667c3c1f146327c5e3ec33cc24173895ae77e # v2.8.0
+        with:
+          scan-args: --lockfile src/package-lock.json
       - name: Verify install.ps1 syntax
         if: runner.os == 'Windows'
         run: |
@@ -253,6 +255,9 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: 1
           ignore-unfixed: true
+          trivyignores: ./.trivyignore.yaml
+        env:
+          TRIVY_SHOW_SUPPRESSED: 'true'
       - name: Export full image for Trivy
         run: podman save -o /tmp/pagehaul-full.tar pagehaul/scrape:full
       - name: Trivy CVE scan (full)
@@ -264,6 +269,9 @@ jobs:
           severity: CRITICAL,HIGH
           exit-code: 1
           ignore-unfixed: true
+          trivyignores: ./.trivyignore.yaml
+        env:
+          TRIVY_SHOW_SUPPRESSED: 'true'
 
   # Build each architecture NATIVELY: amd64 on ubuntu-24.04, arm64 on
   # ubuntu-24.04-arm. QEMU emulation is gone — it dropped sockets mid
