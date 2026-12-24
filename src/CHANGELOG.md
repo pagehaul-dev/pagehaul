@@ -8,6 +8,15 @@ All notable changes to pagehaul are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.8](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.7...pagehaul-v0.2.8) (2026-12-24)
+
+
+### Bug Fixes
+
+* **checkpoint:** reject symlinks when loading checkpoints ([#39](https://github.com/pagehaul-dev/pagehaul/issues/39)) ([ceda89a](https://github.com/pagehaul-dev/pagehaul/commit/ceda89a2d33b1c84e1f19f9f36e4b854002d847c))
+* **deps:** override parse5 to 8.1.1 for GHSA-wp8c-jm64-5g84 ([#43](https://github.com/pagehaul-dev/pagehaul/issues/43)) ([8eae4f6](https://github.com/pagehaul-dev/pagehaul/commit/8eae4f67056f2bcfabf8fcd70518218af80eb59b))
+* **format:** enforce DOM depth, node count, and pre-clean HTML length caps ([#50](https://github.com/pagehaul-dev/pagehaul/issues/50)) ([4d62953](https://github.com/pagehaul-dev/pagehaul/commit/4d62953478818d441b5578a049f9eb2885138fd5))
+
 ## [0.2.7](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.6...pagehaul-v0.2.7) (2026-12-20)
 
 
