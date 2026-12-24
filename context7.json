@@ -1,7 +1,7 @@
 {
   "name": "pagehaul",
   "description": "SSRF-safe web scraper & crawler MCP server for AI agents",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "repository": "https://github.com/pagehaul-dev/pagehaul",
   "rules": [
     "docs/ARCHITECTURE.md",
@@ -23,7 +23,9 @@
     "mcp": "./lib/mcp.mjs",
     "http": "./serve.mjs"
   },
-  "transports": ["stdio"],
+  "transports": [
+    "stdio"
+  ],
   "defaults": {
     "tier": "auto",
     "format": "markdown",
