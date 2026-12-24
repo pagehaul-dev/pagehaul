@@ -39,9 +39,23 @@ export const DEFAULTS = {
   browser: 'auto',
 };
 
+// A home value that is empty, whitespace-only, a NUL byte, a literal '~', or
+// holds a lone UTF-16 surrogate is not a usable directory. Rejecting these
+// fail-closed keeps callers from building cwd-relative or bogus config paths.
+// Valid non-empty names are returned unchanged — never silently trimmed.
+function isValidHome(value) {
+  if (typeof value !== 'string') return false;
+  if (!value.trim()) return false; // empty / whitespace-only
+  if (value.includes('\0')) return false; // NUL byte
+  if (value === '~') return false; // literal tilde (not shell-expanded)
+  if (!value.isWellFormed()) return false; // lone UTF-16 surrogate (Node 24+)
+  return true;
+}
+
 /**
  * Resolve the user's home directory for config loading, cross-platform.
- * Order: HOME (POSIX), USERPROFILE (Windows cmd/PowerShell when HOME is unset),
+ * Order: HOME (POSIX), USERPROFILE (Windows cmd/PowerShell when HOME is unset,
+ * gated to process.platform === 'win32' so WSL WSLENV cannot leak into POSIX),
  * then os.homedir() fallback. Returns `undefined` (never `''`) when nothing
  * resolves, so callers never build a cwd-relative path.
  * @param {Object} env - environment to read (defaults to process.env)
@@ -50,12 +64,12 @@ export const DEFAULTS = {
  */
 export function resolveHomeDir(env = process.env, fallback = homedir) {
   const home =
-    (typeof env.HOME === 'string' && env.HOME.trim()) ||
-    (typeof env.USERPROFILE === 'string' && env.USERPROFILE.trim()) ||
+    (isValidHome(env.HOME) ? env.HOME : undefined) ||
+    (process.platform === 'win32' && isValidHome(env.USERPROFILE) ? env.USERPROFILE : undefined) ||
     (() => {
       try {
         const h = fallback();
-        return typeof h === 'string' && h.trim() ? h : undefined;
+        return isValidHome(h) ? h : undefined;
       } catch {
         return undefined;
       }

@@ -28,7 +28,8 @@ describe('resolveHomeDir (config home resolution)', () => {
     else process.env.USERPROFILE = origUserProfile;
   });
 
-  it('loads from USERPROFILE when HOME is unset (Windows cmd/PowerShell)', () => {
+  const userProfileIt = process.platform === 'win32' ? it : it.skip;
+  userProfileIt('loads from USERPROFILE when HOME is unset (Windows cmd/PowerShell)', () => {
     delete process.env.HOME;
     const tmp = EMPTY_DIR();
     process.env.USERPROFILE = tmp;
