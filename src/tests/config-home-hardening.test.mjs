@@ -9,13 +9,12 @@ import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { execFileSync } from 'node:child_process';
 import { resolveHomeDir } from '../lib/config.mjs';
 
 const IS_WIN32 = process.platform === 'win32';
 const IS_ROOT = typeof process.getuid === 'function' && process.getuid() === 0;
-const CONFIG_MODULE = fileURLToPath(new URL('../lib/config.mjs', import.meta.url));
+const CONFIG_MODULE = new URL('../lib/config.mjs', import.meta.url).href;
 const none = () => undefined;
 
 function makeTmpDir() {
