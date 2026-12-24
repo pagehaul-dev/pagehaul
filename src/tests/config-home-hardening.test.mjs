@@ -144,7 +144,8 @@ describe('resolveHomeDir child-process isolation (real env vars)', () => {
     }
   });
 
-  it('ignores USERPROFILE in an isolated child process on non-win32', () => {
+  const posixIt = IS_WIN32 ? it.skip : it;
+  posixIt('ignores USERPROFILE in an isolated child process on non-win32', () => {
     const home = makeTmpDir();
     try {
       assert.notEqual(
@@ -213,7 +214,7 @@ describe('loadConfig fail-closed hardening', () => {
     }
   });
 
-  const eaccesIt = IS_ROOT ? it.skip : it;
+  const eaccesIt = IS_ROOT || IS_WIN32 ? it.skip : it;
   eaccesIt('EACCES on the home config dir throws fail-closed', () => {
     const home = makeTmpDir();
     const start = makeTmpDir();
