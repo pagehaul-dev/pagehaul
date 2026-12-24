@@ -11,6 +11,7 @@
 //   format-workers ← ssrf (format-pipeline does NOT import format-workers' barrel — only _dispatchWorkerImpl)
 
 import { loadHtml } from './lazy-deps.mjs';
+import { MAX_DOM_DEPTH, MAX_DOM_NODES, MAX_CLEAN_HTML_CHARS } from './constants.mjs';
 import { sanitizeHtml$ } from './sanitize-html.mjs';
 import { stripUrlCredentials as stripCredentials, redactUrlsInText } from './ssrf.mjs';
 import { PagehaulError, FORMAT_INVALID } from './errors.mjs';
@@ -36,6 +37,27 @@ const _MATHML_SVG_ELEMENTS =
 // ponytail: module-level — avoids re-creating RegExp on every call
 const _BLOCK_TAGS = ['div', 'p', 'span', 'section', 'article', 'aside', 'header', 'footer', 'main'];
 const _BLOCK_RE = new RegExp(`<(\\/?)(${_BLOCK_TAGS.join('|')})(\\s[^>]*)?>`, 'gi');
+// follow-up: _BLOCK_RE stops at the first unquoted '>' — quoted attributes containing '>' or '/'
+// and '<div>' inside HTML comments are not depth-counted here; handled later by cheerio
+// sanitization (_stripComments / sanitizeHtml$). A real tokenizer is a future follow-up.
+
+// Flatten block-tag nesting to MAX_DOM_DEPTH before cheerio parse.
+// Single combined depth counter across ALL block tags — fixes the mixed-tag bypass
+// (<div><p><div><p>...) where per-tag counters let total depth exceed the cap.
+// Unmatched closes (depth <= 0) are dropped. Never throws.
+function _flattenBlockDepth(html) {
+  let depth = 0;
+  return html.replace(_BLOCK_RE, (match, slash) => {
+    if (slash === '/') {
+      if (depth <= 0) return ''; // unmatched close — drop
+      depth--;
+      return match;
+    }
+    if (depth >= MAX_DOM_DEPTH) return ''; // at cap — drop further opens
+    depth++;
+    return match;
+  });
+}
 
 // Bound for nested-table depth — extraction and Markdown conversion both recurse
 // the DOM, so input deeper than this is trimmed before it reaches them (DoS guard).
@@ -58,22 +80,121 @@ function _cheerioArticle(cleaned) {
   };
 }
 
+// Detach a raw domhandler node from its parent, fixing sibling links.
+// Cheerio/parse5 nodes carry parent/prev/next pointers; detaching keeps the
+// remaining tree consistent so serialization won't revisit removed nodes.
+function _detachNode(node) {
+  const parent = node && node.parent;
+  if (!parent || !parent.children) return;
+  const idx = parent.children.indexOf(node);
+  if (idx === -1) return;
+  parent.children.splice(idx, 1);
+  if (node.prev) node.prev.next = node.next;
+  if (node.next) node.next.prev = node.prev;
+  node.parent = node.prev = node.next = null;
+}
+
+// Remove every comment node in the cheerio tree with a single iterative walk
+// (no $().contents() collection — that can hang on large DOMs). Comments can
+// leak internal structure or carry conditional-IE payloads, so they are
+// stripped before sanitization. O(n).
+function _stripComments($) {
+  const root = $.root()[0];
+  if (!root || !root.children) return;
+  const stack = [];
+  for (let i = root.children.length - 1; i >= 0; i--) stack.push(root.children[i]);
+  while (stack.length) {
+    const node = stack.pop();
+    if (!node) continue;
+    if (node.type === 'comment') {
+      _detachNode(node);
+      continue;
+    }
+    const children = node.children;
+    if (children && children.length) {
+      for (let i = children.length - 1; i >= 0; i--) stack.push(children[i]);
+    }
+  }
+}
+
+// Iterative (non-recursive) walk over raw domhandler nodes — no .parents(),
+// no recursion stack overflow. Caps depth and total node count, removes
+// elements strictly beyond the caps, never throws. O(n): marks nodes for
+// removal during the walk, then rebuilds each parent's children array once.
+// Depth counts root's children at 1 (cheerio wraps content in <html><body>,
+// so real content sits at depth 3+); <template> inner fragments walk at the
+// same depth rather than +1 to avoid inflating template nesting.
+function _capDomNodes(root, maxDepth, maxNodes) {
+  let count = 0;
+  const removed = new Set();
+  const stack = [];
+  const kids = root && root.children;
+  if (kids) for (let i = kids.length - 1; i >= 0; i--) stack.push([kids[i], 1]);
+  while (stack.length) {
+    const entry = stack.pop();
+    if (!entry) continue;
+    const node = entry[0];
+    const depth = entry[1];
+    if (!node) continue;
+    // Node cap: once maxNodes are kept, drop the rest (and their subtrees).
+    if (count >= maxNodes) {
+      removed.add(node);
+      continue;
+    }
+    // Depth cap: tags strictly deeper than maxDepth are dropped.
+    if (node.type === 'tag' && depth > maxDepth) {
+      removed.add(node);
+      continue;
+    }
+    count++; // kept node
+    const children = node.children;
+    if (children && children.length) {
+      if (node.name === 'template' && node.children && node.children[0]) {
+        // cheerio stores the template fragment at children[0] (type 'root'); walk at depth + 1
+        const t = node.children[0].children;
+        if (t) {
+          for (let i = t.length - 1; i >= 0; i--) stack.push([t[i], depth + 1]); // depth counts template nesting
+        }
+      } else {
+        for (let i = children.length - 1; i >= 0; i--) stack.push([children[i], depth + 1]);
+      }
+    }
+  }
+  // Rebuild each parent's children array once, excluding removed nodes — O(n) total.
+  const byParent = new Map();
+  for (const node of removed) {
+    const p = node.parent;
+    if (p && p.children) {
+      let arr = byParent.get(p);
+      if (!arr) {
+        arr = [];
+        byParent.set(p, arr);
+      }
+      arr.push(node);
+    }
+  }
+  for (const [p, arr] of byParent) {
+    const drop = new Set(arr);
+    const kept = p.children.filter((c) => !drop.has(c));
+    for (let i = 0; i < kept.length; i++) {
+      kept[i].prev = kept[i - 1] || null;
+      kept[i].next = kept[i + 1] || null;
+      kept[i].parent = p;
+    }
+    p.children = kept;
+  }
+  // Null pointers on dropped nodes so nothing retains stale links into the pruned tree. O(1) per drop.
+  for (const node of removed) {
+    node.parent = node.prev = node.next = null;
+  }
+}
+
 function _preCleanHtml(html) {
   // B-H3 defense: flatten deeply nested block elements BEFORE cheerio parse.
   // Adversarial HTML like <div><p><p>...(10000 levels)... causes Readability's
-  // scoring heuristics to spin exponentially. Flattening to 50 levels eliminates
-  // the blowup while preserving legitimate content structure.
-  const tagDepth = {};
-  const flat = html.replace(_BLOCK_RE, (match, slash, tag) => {
-    const t = tag.toLowerCase();
-    if (!tagDepth[t]) tagDepth[t] = 0;
-    if (slash === '/') {
-      tagDepth[t]--;
-      return tagDepth[t] >= 50 ? '' : match;
-    }
-    tagDepth[t]++;
-    return tagDepth[t] > 50 ? '' : match;
-  });
+  // scoring heuristics to spin exponentially. Flattening to MAX_DOM_DEPTH levels
+  // eliminates the blowup while preserving legitimate content structure.
+  const flat = _flattenBlockDepth(html);
 
   const $ = loadHtml(flat);
   // why: CMP-specific selectors — Readability doesn't know about OneTrust, CookieBot, etc.
@@ -92,6 +213,9 @@ function _preCleanHtml(html) {
   // SEC: strip MathML/SVG foreign-content elements — same defense as cleanHtmlFrom$ post-pass.
   // Prevents mXSS vectors that survive to Readability output via foreign content parsing.
   $(_MATHML_SVG_ELEMENTS).remove();
+  // Cap DOM depth/node count on the cheerio tree so adversarial nesting can't
+  // overflow Readability's serializer stack or exhaust memory. Degrades gracefully.
+  _capDomNodes($.root()[0], MAX_DOM_DEPTH, MAX_DOM_NODES);
   return $.html();
 }
 
@@ -120,13 +244,23 @@ const _shouldWarnDegraded = () => {
  * @param {Object} [diagnostics] - Out-param; marked `degraded` when the worker path falls back
  * @returns {Promise<Object|null>} Parsed article with title, content, textContent, excerpt — or null
  */
+// Small O(1) surrogate-safe slice: avoids leaving a lone high surrogate at the cut
+// when the cap lands between a UTF-16 pair. Gate checks .length (UTF-16 code units),
+// not Buffer.byteLength, matching prior 1_000_000 literal for the $5 VPS budget.
+function _safeSlice(html, cap) {
+  let end = cap;
+  const c = html.charCodeAt(end - 1);
+  if (c >= 0xd800 && c <= 0xdbff) end -= 1;
+  return html.slice(0, end);
+}
+
 export async function extractReadable(html, _url, diagnostics) {
   // Size gate: cap input at 1MB to prevent Readability from consuming excessive memory
   // on adversarial HTML (deeply nested divs, massive tables, etc.)
   const _TRUNCATION_MARKER = '\n\n[Content truncated at 1MB — full source exceeds limit]';
   let _truncated = false;
-  if (html.length > 1_000_000) {
-    html = html.slice(0, 1_000_000);
+  if (html.length > MAX_CLEAN_HTML_CHARS) {
+    html = _safeSlice(html, MAX_CLEAN_HTML_CHARS);
     _truncated = true;
     // why: the marker below lands INSIDE content, which is the right place for a consumer reading
     // raw text and the wrong place alone — a machine consumer checking the envelope for
@@ -217,18 +351,18 @@ function cleanHtmlFrom$({ html }) {
   // ALLOWED_ATTR on nested input (real pages), so its allowlist did nothing on the
   // shipped path. cheerio enforces the SAME lists (ALLOWED_TAGS/ALLOWED_ATTR) plus
   // on* strip, javascript: URI strip, noopener force, tag unwrap, and nav/ad removal.
-  const $parsed = loadHtml(html);
-  // Strip HTML comments (can leak internal structure or carry conditional IE payloads)
-  // Check both element children AND root contents (for IE conditional comments at root level)
-  $parsed('*')
-    .contents()
-    .filter((_, node) => node.type === 'comment')
-    .remove();
-  $parsed
-    .root()
-    .contents()
-    .filter((_, node) => node.type === 'comment')
-    .remove();
+  // Size gate + block-depth flattening before cheerio parse — bounds memory and
+  // prevents cheerio/Readability blowup on adversarial bodies (deep nesting,
+  // node floods, oversized HTML). Degrades gracefully, never throws.
+  let _cleanHtml = html;
+  if (_cleanHtml.length > MAX_CLEAN_HTML_CHARS) {
+    _cleanHtml = _safeSlice(_cleanHtml, MAX_CLEAN_HTML_CHARS);
+  }
+  _cleanHtml = _flattenBlockDepth(_cleanHtml);
+  const $parsed = loadHtml(_cleanHtml);
+  // Strip HTML comments (can leak internal structure or carry conditional IE payloads).
+  // Iterative walk — $().contents() on large collections can hang.
+  _stripComments($parsed);
   // Strip dangerous tags outright (stricter than unwrapping).
   // These are NOT in ALLOWED_TAGS and would unwrap if reached by the shared loop,
   // but removing them here is stricter: a <script>'s text content is never meaningful
@@ -238,6 +372,9 @@ function cleanHtmlFrom$({ html }) {
     'script, style, noscript, iframe, object, embed, meta, ' +
       'form, input, select, option, button, label, fieldset, legend, link, template',
   ).remove();
+  // Cap DOM depth/node count on the cheerio tree — adversarial nesting that
+  // survived _flattenBlockDepth (e.g. inline non-block tags) is bounded here.
+  _capDomNodes($parsed.root()[0], MAX_DOM_DEPTH, MAX_DOM_NODES);
   // Shared enforcement: attribute strip, scheme-check, noopener, tag unwrap,
   // nav/ad/cookie-consent removal.
   sanitizeHtml$($parsed, undefined, {
