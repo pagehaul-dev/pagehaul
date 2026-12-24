@@ -183,6 +183,9 @@ function _capDomNodes(root, maxDepth, maxNodes) {
     }
     p.children = kept;
   }
+  // byParent is bounded by maxNodes (one entry per removed node's parent) and is
+  // explicitly emptied once the rebuild loop finishes — it never outlives this call.
+  byParent.clear();
   // Null pointers on dropped nodes so nothing retains stale links into the pruned tree. O(1) per drop.
   for (const node of removed) {
     node.parent = node.prev = node.next = null;
