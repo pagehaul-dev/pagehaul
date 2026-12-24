@@ -95,3 +95,11 @@ export const MEMORY_PRESSURE_RSS_THRESHOLD = 0.95; // 95% RSS → critical
 
 // Tier hint validation — cap key count to prevent O(n) memory growth per request
 export const MAX_TIER_HINT_ENTRIES = 1000;
+
+// DOM caps — graceful degradation for adversarial HTML (deep nesting, node floods,
+// oversized pre-clean HTML). Never throw; cap and continue.
+// The gate checks O(1) UTF-16 .length (matching the prior 1_000_000 extractReadable
+// literal), not Buffer.byteLength, to keep the $5 VPS budget — hence _CHARS, not _BYTES.
+export const MAX_DOM_DEPTH = 128;
+export const MAX_DOM_NODES = 25_000;
+export const MAX_CLEAN_HTML_CHARS = 1_000_000;
