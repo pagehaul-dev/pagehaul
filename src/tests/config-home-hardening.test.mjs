@@ -108,12 +108,16 @@ describe('resolveHomeDir fail-closed hardening', () => {
     );
   });
 
-  it('USERPROFILE is ignored when not on win32 (WSL WSLENV cannot leak)', () => {
-    assert.equal(
-      resolveHomeDir({ HOME: undefined, USERPROFILE: '/tmp/b' }, () => '/fb'),
-      '/fb',
-    );
-  });
+  it(
+    'USERPROFILE is ignored when not on win32 (WSL WSLENV cannot leak)',
+    { skip: IS_WIN32 },
+    () => {
+      assert.equal(
+        resolveHomeDir({ HOME: undefined, USERPROFILE: '/tmp/b' }, () => '/fb'),
+        '/fb',
+      );
+    },
+  );
 
   const win32It = IS_WIN32 ? it : it.skip;
   win32It('USERPROFILE is used when HOME is unset on win32', () => {
