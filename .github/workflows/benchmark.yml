@@ -72,11 +72,11 @@ jobs:
       - name: Install dependencies
         run: cd src && npm ci --ignore-scripts
 
-      - name: Install Playwright browsers
+      - name: Install patchright browsers
         run: |
           cd src
-          npx playwright install chromium --with-deps
-          npx playwright install firefox --with-deps
+          npx patchright-core install chromium --with-deps
+          npx patchright-core install firefox --with-deps
 
       - name: Run benchmark browser tiers (mock)
         run: |

@@ -58,7 +58,7 @@ check("npm pack --dry-run", () => {
   if (output.includes("ERR!")) throw new Error(output.slice(0, 200));
   // Fail on forbidden tarball prefixes (anchored per line — a bare substring match
   // false-positives on 'latest/', 'contest/', etc. npm pack lists one path per line).
-  for (const prefix of ["test/", "coverage/", ".vault/", "scripts/"]) {
+  for (const prefix of ["tests/", "coverage/", ".vault/", "scripts/"]) {
     const leaked = output
       .split("\n")
       .some((line) => line.trimStart().startsWith(prefix));
@@ -112,10 +112,15 @@ check("Lockfile integrity", () => {
 
 // --- 5. Dangerous pattern grep ---
 check("No eval/Function/vm/child_process in src/**", () => {
-  const srcFiles = readdirSync(join(SRC, "lib")).filter((f) =>
+  const libFiles = readdirSync(join(SRC, "lib")).filter((f) =>
     f.endsWith(".mjs"),
   );
-  srcFiles.push("scrape.mjs", "serve.mjs");
+  // prepend "lib/" so join(SRC, file) resolves src/lib/<file>, not src/<file>
+  const srcFiles = [
+    ...libFiles.map((f) => `lib/${f}`),
+    "scrape.mjs",
+    "serve.mjs",
+  ];
   // execFileSync/spawnSync are safe (no shell). Match only dangerous APIs.
   const dangerous =
     /\beval\s*\(|new\s+Function\s*\(|child_process\.(exec|execSync)\s*\(|vm\.run(InContext|InThisContext)\s*\(/;
@@ -139,7 +144,7 @@ check("Security tests (subset)", () => {
     return true;
   }
   const output = execSync(
-    "node --test-force-exit --test tests/security/server-security.test.mjs tests/security/supply-chain.test.mjs tests/security/test-hardening.test.mjs 2>&1",
+    "node --test-force-exit --test tests/security/server-security.test.mjs tests/security/supply-chain.test.mjs tests/security/test-hardening.test.mjs tests/security/security-regression.test.mjs tests/security/workflow-interpolation.test.mjs 2>&1",
     { cwd: SRC, encoding: "utf8", timeout: 60_000 },
   );
   // "ℹ fail 0" is normal — only fail on non-zero count

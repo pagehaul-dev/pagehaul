@@ -25,6 +25,8 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Shell syntax check
         # macOS ships bash and BSD grep; shellcheck is absent on the macOS
         # image, so only the bash -n syntax check runs here (ci.yml keeps it
@@ -51,7 +53,7 @@ jobs:
             const files = [];
             function walk(dir) {
               for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-                const full = path.join(dir, entry.name);
+                const full = path.join(dir, entry.name).split(path.sep).join('/');
                 if (entry.isDirectory()) walk(full);
                 else if (entry.name.endsWith('.mjs') && (full.startsWith('src/lib/') || full === 'src/scrape.mjs' || full === 'src/serve.mjs')) files.push(full);
               }
