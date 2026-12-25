@@ -21,8 +21,12 @@ export function startStdioTransport() {
     if (_shuttingDown) return;
     _shuttingDown = true;
     try {
+      // Drain both browser pools — settled, so one failure does not skip the other.
+      // closeWarmPool() prevents orphaned Chromium processes keeping the stdio
+      // transport alive after the client disconnects.
       const { closeBrowserPool } = await import('./browser-pool.mjs');
-      await closeBrowserPool();
+      const { closeWarmPool } = await import('./browser.mjs');
+      await Promise.allSettled([closeBrowserPool(), closeWarmPool()]);
     } catch {
       /* ponytail: pool may not be initialized */
     }
