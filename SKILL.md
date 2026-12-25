@@ -7,7 +7,7 @@ description: >
   change monitoring, and bulk scraping.
   Triggers on: scrape, crawl, extract, map, watch, bulk, fetch url, read website,
   parse page, get content, crawl site, sitemap, web data, parse html, monitor.
-version: 0.2.8 # x-release-please-version
+version: 0.2.9 # x-release-please-version
 tags: [scraping, web, extraction, crawl, mcp, local, ssrf-protected, watch, bulk]
 permissions: [network]
 ---
