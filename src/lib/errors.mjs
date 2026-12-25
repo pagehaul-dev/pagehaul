@@ -6,6 +6,7 @@
 // Keep codes alphabetical for readability; the list is short enough to scan.
 
 export const ERROR_CODES = {
+  ABORTED: 'ABORTED',
   // Crawl / Navigation
   CRAWL_ABORTED: 'CRAWL_ABORTED',
   CRAWL_CHECKPOINT_CORRUPT: 'CRAWL_CHECKPOINT_CORRUPT',

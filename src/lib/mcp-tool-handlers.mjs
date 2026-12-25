@@ -89,7 +89,7 @@ export const TOOL_HANDLERS = {
       const format = args.format || config.format || 'markdown';
       // Compliance check: default on, opt-out via no-check-robots
       const checkRobots = !args['no-check-robots'];
-      const release = await scrapeSemaphore.acquire();
+      const release = await scrapeSemaphore.acquire(args.signal);
       try {
         const { content, tier, waf, degraded, truncated } = await scrapeUrl(
           args.url,

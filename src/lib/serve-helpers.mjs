@@ -209,6 +209,7 @@ function createSemaphore(max, timeout, label, maxQueue = Infinity) {
 
   return {
     max,
+    maxQueue,
     activeCount() {
       return active;
     },
@@ -217,6 +218,8 @@ function createSemaphore(max, timeout, label, maxQueue = Infinity) {
     },
     acquire(signal) {
       if (signal?.aborted) return busy(`${label} — aborted`);
+      // short-name error code for aborts — distinct from CONCURRENCY_LIMIT so a
+      // cancelled acquire is never confused with a full-semaphore rejection.
       // ponytail: atomicity — Node's event loop guarantees synchronous check+increment
       // within a single turn. No TOCTOU race between `active < max` and `active++`.
       if (active < max) {
@@ -262,7 +265,7 @@ function createSemaphore(max, timeout, label, maxQueue = Infinity) {
         const idx = queue.indexOf(resolve);
         if (idx !== -1) queue.splice(idx, 1); // waiter leaves the queue
         clearTimeout(timerId);
-        reject(new PagehaulError(ERROR_CODES.CONCURRENCY_LIMIT, `${label} — aborted`));
+        reject(new PagehaulError(ERROR_CODES.ABORTED, `${label} — aborted`));
       };
       if (signal) {
         if (signal.aborted) onAbort();
@@ -304,6 +307,7 @@ export const scrapeSemaphore = createSemaphore(
   2,
   30000,
   'semaphore timeout — too many concurrent scrapes',
+  8,
 );
 
 /**

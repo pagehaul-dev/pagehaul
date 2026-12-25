@@ -13,25 +13,34 @@ import { handleRequest, rpcError } from './mcp-protocol.mjs';
 import { redactUrlsInText } from './ssrf.mjs';
 import { createInterface } from 'node:readline';
 
-export function startStdioTransport() {
-  // why: graceful shutdown — close browser pool before exit to prevent orphaned Chromium processes
-  // why: defined first because readline and signal handlers reference it
-  let _shuttingDown = false;
-  const gracefulShutdown = async () => {
-    if (_shuttingDown) return;
-    _shuttingDown = true;
-    try {
-      // Drain both browser pools — settled, so one failure does not skip the other.
-      // closeWarmPool() prevents orphaned Chromium processes keeping the stdio
-      // transport alive after the client disconnects.
-      const { closeBrowserPool } = await import('./browser-pool.mjs');
-      const { closeWarmPool } = await import('./browser.mjs');
-      await Promise.allSettled([closeBrowserPool(), closeWarmPool()]);
-    } catch {
-      /* ponytail: pool may not be initialized */
+let _shuttingDown = false;
+
+// Graceful shutdown: close both browser pools — settled, so one failure does not
+// skip the other. closeWarmPool() prevents orphaned Chromium processes keeping the
+// stdio transport alive after the client disconnects. Accepts optional injected
+// pool closers so tests can spy on closeWarmPool() even when closeBrowserPool()
+// rejects, without mock.module (which would break mock-surface-parity parity).
+export async function gracefulShutdown(closeBrowserPool, closeWarmPool) {
+  if (_shuttingDown) return;
+  _shuttingDown = true;
+  try {
+    if (typeof closeBrowserPool !== 'function') {
+      const { closeBrowserPool: cbp } = await import('./browser-pool.mjs');
+      closeBrowserPool = cbp;
     }
-    process.exit(0);
-  };
+    if (typeof closeWarmPool !== 'function') {
+      const { closeWarmPool: cwp } = await import('./browser.mjs');
+      closeWarmPool = cwp;
+    }
+    await Promise.allSettled([closeBrowserPool(), closeWarmPool()]);
+  } catch {
+    /* ponytail: pool may not be initialized */
+  }
+  process.exit(0);
+}
+
+export function startStdioTransport() {
+  // why: defined first because readline and signal handlers reference it
   process.on('SIGTERM', gracefulShutdown);
   process.on('SIGINT', gracefulShutdown);
 

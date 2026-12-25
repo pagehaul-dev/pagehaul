@@ -14,6 +14,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { createSemaphore, scrapeSemaphore } from '../lib/serve-helpers.mjs';
+import { crawlSemaphore } from '../lib/serve-route-handlers.mjs';
 import { PagehaulError, ERROR_CODES } from '../lib/errors.mjs';
 import { rpcResult } from '../lib/mcp-tool-defs.mjs';
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
@@ -208,5 +209,106 @@ describe('shared scrape semaphore instance', () => {
     assert.equal(typeof scrapeSemaphore.acquire, 'function');
     assert.equal(typeof scrapeSemaphore.release, 'function');
     assert.equal(scrapeSemaphore.max, 2, 'shared scrape cap is 2 (not 4)');
+  });
+});
+
+// ─── (a) production semaphores enforce finite maxQueue ───
+
+describe('production semaphores maxQueue cap', () => {
+  it('scrapeSemaphore has finite maxQueue 8 and rejects queue overflow fast', () => {
+    assert.equal(scrapeSemaphore.maxQueue, 8, 'scrapeSemaphore maxQueue is finite 8');
+    assert.equal(crawlSemaphore.maxQueue, 6, 'crawlSemaphore maxQueue is finite 6');
+  });
+
+  it('scrapeSemaphore queue overflow rejects fast with CONCURRENCY_LIMIT, active permits release', async () => {
+    const releases = [];
+    for (let i = 0; i < scrapeSemaphore.max; i++) releases.push(await scrapeSemaphore.acquire()); // active = max
+
+    // fill the wait queue to maxQueue
+    const controllers = [];
+    const queued = [];
+    for (let i = 0; i < scrapeSemaphore.maxQueue; i++) {
+      const ctrl = new AbortController();
+      controllers.push(ctrl);
+      queued.push(scrapeSemaphore.acquire(ctrl.signal));
+    }
+
+    // one more: queue is full → fast reject with CONCURRENCY_LIMIT
+    await assert.rejects(
+      scrapeSemaphore.acquire(),
+      (err) =>
+        err instanceof PagehaulError &&
+        err.code === ERROR_CODES.CONCURRENCY_LIMIT &&
+        err.message.includes('wait queue full'),
+      'queue-full acquire rejects with CONCURRENCY_LIMIT',
+    );
+
+    // abort every queued waiter (queue empties), then release active slots —
+    // no one is left to steal a permit, so nothing leaks
+    controllers.forEach((c) => c.abort());
+    queued.forEach((p) => p.catch(() => {})); // swallow the abort rejections
+    assert.equal(scrapeSemaphore.queueLength(), 0, 'aborted waiters left the queue');
+    releases.forEach((r) => r());
+    assert.equal(scrapeSemaphore.activeCount(), 0, 'no active permits leaked');
+  });
+});
+
+// ─── (b) AbortSignal cancels a queued waiter without leaking a permit ───
+
+describe('AbortSignal semaphore cancel', () => {
+  it('aborting a queued waiter rejects with ABORTED, frees the queue, and a later acquire succeeds', async () => {
+    const sem = createSemaphore(1, 1000, 'abort-test');
+    const release = await sem.acquire(); // hold the only slot
+
+    const ctrl = new AbortController();
+    const queued = sem.acquire(ctrl.signal); // queued waiter
+    ctrl.abort(); // cancel immediately
+
+    await assert.rejects(
+      queued,
+      (err) =>
+        err instanceof PagehaulError &&
+        err.code === ERROR_CODES.ABORTED &&
+        err.message.includes('aborted'),
+      'aborted waiter rejects with ABORTED, not CONCURRENCY_LIMIT',
+    );
+    assert.equal(sem.queueLength(), 0, 'aborted waiter left the queue');
+
+    release(); // free the slot — no waiter remains to steal it
+    const release2 = await sem.acquire(); // subsequent acquire succeeds immediately
+    assert.equal(sem.activeCount(), 1, 'permit not stolen by the aborted waiter');
+    release2();
+  });
+});
+
+// ─── (c) mcp-stream gracefulShutdown calls closeWarmPool even when closeBrowserPool rejects ───
+
+describe('mcp-stream gracefulShutdown pool resilience', () => {
+  it('calls closeWarmPool() even when closeBrowserPool() rejects', async () => {
+    // dynamic import: must happen after the test's mocks are registered, since
+    // mcp-stream.mjs transitively imports mcp-tools.mjs → scrape.mjs; a top-level
+    // import here would cache the real scrape.mjs before mockLib can mock it.
+    const { gracefulShutdown } = await import('../lib/mcp-stream.mjs');
+
+    let warmPoolCalled = false;
+    const closeBrowserPool = () => Promise.reject(new Error('browser pool down'));
+    const closeWarmPool = async () => {
+      warmPoolCalled = true;
+    };
+
+    const exitCalls = [];
+    const origExit = process.exit;
+    process.exit = (...args) => {
+      exitCalls.push(args);
+    };
+
+    try {
+      await gracefulShutdown(closeBrowserPool, closeWarmPool);
+    } finally {
+      process.exit = origExit;
+    }
+
+    assert.ok(warmPoolCalled, 'closeWarmPool called even when closeBrowserPool rejects');
+    assert.equal(exitCalls.length, 1, 'gracefulShutdown still reaches process.exit');
   });
 });
