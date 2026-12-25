@@ -574,6 +574,12 @@ if (_isMain) {
   process.on('SIGINT', () => shutdown('SIGINT'));
   process.on('SIGHUP', () => shutdown('SIGHUP'));
 
+  // why: stdout EPIPE (e.g. output piped to `head` that closed) must not crash
+  // the CLI — exit 0 cleanly, matching mcp-stream.mjs handling.
+  process.stdout.on('error', (err) => {
+    if (err.code === 'EPIPE') process.exit(0);
+  });
+
   main().catch((err) => {
     logError(`Fatal: ${formatCliError(err)}`);
     // H4: surface upstream HTTP status as distinct exit codes

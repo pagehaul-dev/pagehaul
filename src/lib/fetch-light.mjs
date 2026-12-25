@@ -168,26 +168,34 @@ async function _fetchLightImpl(url, options = {}) {
 
   let response;
   try {
-    response = await followRedirects(url, async (u) => {
-      // why: close previous dispatcher to release connection pool before reassigning.
-      // ProxyAgent handles its own DNS — only close custom Agent instances.
-      // Don't close the shared undici Agent — it's meant to be reused across requests.
-      const prev = fetchOpts.dispatcher;
-      const sharedAgent = _getUndiciAgent();
-      if (
-        prev &&
-        typeof prev.close === 'function' &&
-        !(prev.constructor?.name === 'ProxyAgent') &&
-        prev !== sharedAgent
-      ) {
-        prev.close();
-      }
-      const dispatcher = await _buildDispatcher(u);
-      if (dispatcher) {
-        fetchOpts.dispatcher = dispatcher;
-      }
-      return fetch(u, fetchOpts);
-    });
+    response = await followRedirects(
+      url,
+      async (u, hopHeaders) => {
+        // why: close previous dispatcher to release connection pool before reassigning.
+        // ProxyAgent handles its own DNS — only close custom Agent instances.
+        // Don't close the shared undici Agent — it's meant to be reused across requests.
+        const prev = fetchOpts.dispatcher;
+        const sharedAgent = _getUndiciAgent();
+        if (
+          prev &&
+          typeof prev.close === 'function' &&
+          !(prev.constructor?.name === 'ProxyAgent') &&
+          prev !== sharedAgent
+        ) {
+          prev.close();
+        }
+        const dispatcher = await _buildDispatcher(u);
+        if (dispatcher) {
+          fetchOpts.dispatcher = dispatcher;
+        }
+        // hopHeaders carries per-hop sanitized credentials (see followRedirects) —
+        // use it as the authoritative header set so cross-origin redirects drop
+        // Authorization/Cookie/Proxy-Authorization and https→http drops Referer.
+        fetchOpts.headers = { ...hopHeaders };
+        return fetch(u, fetchOpts);
+      },
+      fetchOpts.headers,
+    );
   } catch (err) {
     // why: match fetchRaw's simpler timeout detection — direct properties only.
     // Undici surfaces AbortError/TimeoutError directly on the error, not nested in cause.

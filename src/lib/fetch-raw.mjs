@@ -58,7 +58,11 @@ export async function fetchRaw(url, options = {}) {
     const fetchOpts = buildProxyFetchOpts(options.proxy, timeout);
     let response;
     try {
-      response = await followRedirects(url, (u) => fetch(u, fetchOpts));
+      response = await followRedirects(
+        url,
+        (u, hopHeaders) => fetch(u, { ...fetchOpts, headers: hopHeaders }),
+        fetchOpts.headers,
+      );
     } catch (err) {
       if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
         throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {

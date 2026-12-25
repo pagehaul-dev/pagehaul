@@ -48,3 +48,79 @@ describe('fetch-redirects pins — INC-15', () => {
     );
   });
 });
+
+describe('fetch-redirects header isolation — INC-15', () => {
+  // RED on current code: credentials flow across redirect hops unchanged, so an
+  // Authorization/Cookie header survives a cross-origin jump and leaks to a
+  // different host. followRedirects now strips them per hop.
+  it('keeps credentials on a same-origin redirect', async () => {
+    const captured = [];
+    let calls = 0;
+    const startUrl = 'https://example.com/start';
+    const fetchFn = async (u, h) => {
+      calls++;
+      captured.push({ ...h });
+      if (calls === 1) return makeResponse(302, 'https://example.com/next');
+      return makeResponse(200, undefined, startUrl);
+    };
+    const res = await followRedirects(startUrl, fetchFn, {
+      Authorization: 'Bearer tok',
+      Cookie: 'a=1',
+      'Proxy-Authorization': 'Basic x',
+      'X-Custom': 'v',
+    });
+    assert.equal(res.status, 200);
+    assert.equal(calls, 2, 'one redirect hop then final response');
+    assert.equal(captured[0].Authorization, 'Bearer tok');
+    assert.equal(captured[0].Cookie, 'a=1');
+    assert.equal(captured[0]['Proxy-Authorization'], 'Basic x');
+    assert.equal(captured[1].Authorization, 'Bearer tok');
+    assert.equal(captured[1].Cookie, 'a=1');
+    assert.equal(captured[1]['Proxy-Authorization'], 'Basic x');
+    assert.equal(captured[1]['X-Custom'], 'v');
+  });
+
+  it('strips credentials on a cross-origin redirect', async () => {
+    const captured = [];
+    let calls = 0;
+    const startUrl = 'https://example.com/start';
+    const fetchFn = async (u, h) => {
+      calls++;
+      captured.push({ ...h });
+      if (calls === 1) return makeResponse(302, 'https://example.org/next');
+      return makeResponse(200, undefined, startUrl);
+    };
+    await followRedirects(startUrl, fetchFn, {
+      Authorization: 'Bearer tok',
+      Cookie: 'a=1',
+      'Proxy-Authorization': 'Basic x',
+      'X-Custom': 'v',
+    });
+    assert.equal(calls, 2);
+    assert.equal(captured[0].Authorization, 'Bearer tok');
+    assert.equal(captured[1].Authorization, undefined);
+    assert.equal(captured[1].Cookie, undefined);
+    assert.equal(captured[1]['Proxy-Authorization'], undefined);
+    assert.equal(captured[1]['X-Custom'], 'v');
+  });
+
+  it('strips Referer on https->http scheme downgrade', async () => {
+    const captured = [];
+    let calls = 0;
+    const startUrl = 'https://example.com/start';
+    const fetchFn = async (u, h) => {
+      calls++;
+      captured.push({ ...h });
+      if (calls === 1) return makeResponse(302, 'http://example.com/next');
+      return makeResponse(200, undefined, startUrl);
+    };
+    await followRedirects(startUrl, fetchFn, {
+      Referer: 'https://example.com/start',
+      'X-Custom': 'v',
+    });
+    assert.equal(calls, 2);
+    assert.equal(captured[0].Referer, 'https://example.com/start');
+    assert.equal(captured[1].Referer, undefined);
+    assert.equal(captured[1]['X-Custom'], 'v');
+  });
+});

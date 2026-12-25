@@ -17,6 +17,32 @@ import {
 } from './errors.mjs';
 import { MAX_HOPS } from './constants.mjs';
 
+// Headers that must not survive a cross-origin redirect — forwarding them would
+// exfiltrate credentials to a different host. `referer` is stripped on
+// https:// → http:// scheme downgrade in _hopHeaders (below).
+const REDIRECT_STRIP_HEADERS = new Set(['authorization', 'cookie', 'proxy-authorization']);
+
+/**
+ * Build the header set for the next redirect hop: drops credentials on
+ * cross-origin hops and `referer` on https:// → http:// scheme downgrade.
+ * @param {Object<string,string>} headers - current hop headers
+ * @param {string} fromUrl - URL being redirected from
+ * @param {string} toUrl - redirect target URL
+ * @returns {Object<string,string>} sanitized headers (new object; input untouched)
+ */
+function _hopHeaders(headers, fromUrl, toUrl) {
+  const crossOrigin = new URL(fromUrl).origin !== new URL(toUrl).origin;
+  const refererDowngrade = /^https:/i.test(fromUrl) && /^http:/i.test(toUrl);
+  const out = {};
+  for (const [k, v] of Object.entries(headers)) {
+    const lk = String(k).toLowerCase();
+    if (REDIRECT_STRIP_HEADERS.has(lk) && crossOrigin) continue;
+    if (lk === 'referer' && refererDowngrade) continue;
+    out[k] = v;
+  }
+  return out;
+}
+
 /**
  * Follow redirect chain with per-hop SSRF validation.
  * Extracted so fetch.mjs and robots.mjs share the same redirect + SSRF logic.
@@ -25,10 +51,13 @@ import { MAX_HOPS } from './constants.mjs';
  * @param {Function} fetchFn - async (url) => Response — performs one HTTP fetch
  * @returns {Response} final non-redirect response
  */
-export async function followRedirects(startUrl, fetchFn) {
+export async function followRedirects(startUrl, fetchFn, initialHeaders = {}) {
   let currentUrl = startUrl;
+  // mutable hop headers — cloned so the caller's object is never mutated and
+  // refreshed per hop so credentials don't survive a cross-origin jump.
+  let hopHeaders = { ...initialHeaders };
   for (let hop = 0; hop < MAX_HOPS; hop++) {
-    const response = await fetchFn(currentUrl);
+    const response = await fetchFn(currentUrl, hopHeaders);
 
     // Redirect handling — 304 Not Modified is NOT a redirect; return it as-is.
     if (response.status >= 300 && response.status < 400 && response.status !== 304) {
@@ -52,7 +81,11 @@ export async function followRedirects(startUrl, fetchFn) {
       }
       // ponytail: cancel redirect body — undici won't close socket until body is consumed/GC'd
       response.body?.cancel?.();
+      const fromUrl = currentUrl;
       currentUrl = nextUrl;
+      // sanitize hop headers so credentials don't cross origins and Referer
+      // isn't sent when downgrading from https to http.
+      hopHeaders = _hopHeaders(hopHeaders, fromUrl, currentUrl);
       continue;
     }
 

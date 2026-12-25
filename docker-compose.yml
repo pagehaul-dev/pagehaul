@@ -31,6 +31,9 @@ services:
       # why: once the bind is non-loopback, /scrape requires a key — only /health is
       # exempt. `${VAR:?}` aborts `docker compose up` rather than starting an open server.
       - PAGEHAUL_API_KEY=${PAGEHAUL_API_KEY:?set PAGEHAUL_API_KEY before starting}
+      # why: clamp Node's V8 old-generation heap so Chromium (which allocates
+      # outside the V8 heap) and the server fit inside the 2G memory limit.
+      - NODE_OPTIONS=--max-old-space-size=1024
     restart: unless-stopped
     deploy:
       resources:
@@ -53,6 +56,9 @@ services:
       - PAGEHAUL_API_KEY=${PAGEHAUL_API_KEY:?set PAGEHAUL_API_KEY before starting}
       # why: TMPDIR routes Chromium temp files to tmpfs (bounded, ram-backed).
       - TMPDIR=/tmp/pagehaul
+      # why: clamp Node's V8 old-generation heap so Chromium (which allocates
+      # outside the V8 heap) fits inside the 2G memory limit.
+      - NODE_OPTIONS=--max-old-space-size=512
     volumes:
       # why: tmpfs ceilings — prevents unbounded disk growth in container.
       # 128MB sessions (~10-20 Chromium profiles), 256MB temp (screenshots, downloads).
