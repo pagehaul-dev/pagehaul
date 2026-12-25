@@ -98,6 +98,13 @@ jobs:
             # `latest` so the documented `docker pull ghcr.io/pagehaul-dev/pagehaul:latest`
             # (and ...-full:latest) resolves to a real tag on every release.
             type=raw,value=latest
+          # Apply the arch suffix to EVERY tag (including :latest) so amd64 and
+          # arm64 publish side by side without overwriting each other. The
+          # manifest job joins them into multi-arch lists under the canonical
+          # (:0.2.9, :0.2, :latest) tags. v6.2.0 has no push-by-digest input,
+          # so flavor suffix is the available mechanism.
+          flavor: |
+            suffix=-${{ matrix.arch }}
 
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
@@ -107,7 +114,7 @@ jobs:
           push: ${{ github.event_name == 'push' }}
           # arch-suffixed tags: amd64 and arm64 publish side by side without
           # overwriting each other; the manifest job joins them below.
-          tags: ${{ steps.meta.outputs.tags }}-${{ matrix.arch }}
+          tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -135,7 +142,9 @@ jobs:
       - run: |
           set -euo pipefail
           IMAGE_BASE="${{ env.REGISTRY }}/${{ env.IMAGE_PREFIX }}"
-          VERSION="$(git describe --tags --abbrev=0 --match 'pagehaul-v*' | sed 's/^pagehaul-v//')"
+          # GITHUB_REF_NAME is the tag (e.g. pagehaul-v0.2.9) on a tag push;
+          # strip the prefix to get the bare version. No git describe needed.
+          VERSION="${GITHUB_REF_NAME#pagehaul-v}"
           MAJOR_MINOR="$(printf '%s' "$VERSION" | cut -d. -f1,2)"
           for variant in "" "-full"; do
             IMAGE="${IMAGE_BASE}${variant}"
