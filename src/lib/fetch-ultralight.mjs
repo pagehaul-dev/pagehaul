@@ -147,7 +147,7 @@ async function _fetchUltraLightImpl(url, options = {}) {
   let response;
   try {
     response = await _raceSignal(
-      followRedirects(url, (u) => impit.fetch(u, { headers })),
+      followRedirects(url, (u, hopHeaders) => impit.fetch(u, { headers: hopHeaders }), headers),
       options.signal,
     );
   } catch (err) {
