@@ -8,6 +8,15 @@ All notable changes to pagehaul are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.9](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.8...pagehaul-v0.2.9) (2026-12-25)
+
+
+### Bug Fixes
+
+* **config:** harden home directory resolution and win32 test gates ([#52](https://github.com/pagehaul-dev/pagehaul/issues/52)) ([47f09fa](https://github.com/pagehaul-dev/pagehaul/commit/47f09fa176767f91a68d3403fba96922fb4b19be))
+* **deps:** bump minimatch override to 11.0.22 and align engines.node ([#54](https://github.com/pagehaul-dev/pagehaul/issues/54)) ([490efb5](https://github.com/pagehaul-dev/pagehaul/commit/490efb5fc886e1df3f844c8ee5ff2ab18f6787fd))
+* **runtime:** strip sensitive headers on redirects and harden body, pipe, and heap limits ([#55](https://github.com/pagehaul-dev/pagehaul/issues/55)) ([87171ce](https://github.com/pagehaul-dev/pagehaul/commit/87171ceafa730d52dd93f8817f1335ae0ff02ef7))
+
 ## [0.2.8](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.7...pagehaul-v0.2.8) (2026-12-24)
 
 
