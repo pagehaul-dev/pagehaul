@@ -285,7 +285,10 @@ describe('browser-pool', () => {
       };
       const originalSetTimeout = globalThis.setTimeout;
       try {
-        globalThis.setTimeout = () => trackedTimer;
+        globalThis.setTimeout = (fn, ms, ...args) => {
+          if (ms === POOL_CONTEXT_TIMEOUT_MS) return trackedTimer;
+          return originalSetTimeout(fn, ms, ...args);
+        };
         const pool = await createBrowserPool();
         await pool.borrow();
         await closeBrowserPool();

@@ -155,19 +155,21 @@ describe('writeCrawlCheckpoint — Design C merge', () => {
 
   it('safeRenameSync cleans up tmp and rethrows on final transient failure', () => {
     const f = {
-      renameSync: () => {
+      renameSync: mock.fn(() => {
         const e = new Error('busy');
         e.code = 'EBUSY';
         throw e;
-      },
+      }),
       unlinkSync: mock.fn(),
     };
-    const wait = () => {};
-    assert.rejects(
+    const wait = mock.fn();
+    assert.throws(
       () => _safeRenameSync('src.tmp', 'dest.json', 3, f, wait),
       /busy/,
       'rethrows the original error after exhausting retries',
     );
+    assert.equal(f.renameSync.mock.callCount(), 3, 'renameSync called 3 times (max retries)');
+    assert.equal(wait.mock.callCount(), 2, 'wait called 2 times (after first two failures)');
     assert.equal(
       f.unlinkSync.mock.callCount(),
       1,
