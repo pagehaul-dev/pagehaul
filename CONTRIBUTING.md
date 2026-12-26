@@ -230,21 +230,9 @@ describe("autoEscalate", () => {
 | User-Agent rotation     | `src/lib/ua.mjs`                                              |
 | Adding a test           | `src/tests/` — use Node's built-in `node:test`                |
 
-## ✅ Pull Request Checklist
+## Pull Request Checklist
 
-Before submitting:
-
-- [ ] Code follows style guide
-- [ ] All existing tests pass
-- [ ] New tests added for new functionality
-- [ ] docs/TESTING.md updated if behavior changed
-- [ ] CHANGELOG.md updated
-- [ ] README examples updated if CLI flags changed
-- [ ] Tested on actual Android device (not just simulation)
-- [ ] Security-sensitive changes flagged for review
-- [ ] SECURITY.md updated if security-sensitive change
-- [ ] AGENTS.md Key Files table updated if files changed size significantly
-- [ ] docs/COMPATIBILITY.md updated if API/CLI interface changed
+Keep it focused: one change per PR, tests passing (or note what CI still needs), and docs updated if public behavior changed. `release-please` owns `src/CHANGELOG.md` via Conventional Commit titles — no manual changelog edit needed.
 
 ## ⚖️ Scope & Acceptable Use
 
