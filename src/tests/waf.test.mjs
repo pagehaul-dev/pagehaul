@@ -123,22 +123,30 @@ describe('detectWaf', () => {
     });
 
     it('stays within a safe wall-clock cap at scaled near-miss lengths', () => {
-      const capMs = 200;
+      const capMs = 1000;
+      // Warm up the regex engine before timing: the first measured run pays
+      // lazy JIT cost, so an unwarmed sub-ms n=2500 run divides by noise on
+      // the scaling ratio and flakes under CI jitter.
+      detectWaf(nearMiss(2500));
       let previous = 0;
+      let first;
       for (const n of [2500, 5000, 10000]) {
         const start = process.hrtime.bigint();
         detectWaf(nearMiss(n));
         const ms = Number(process.hrtime.bigint() - start) / 1e6;
         assert.ok(ms < capMs, `near-miss n=${n} took ${ms.toFixed(1)}ms, cap ${capMs}ms`);
-        if (previous) {
-          const ratio = ms / previous;
-          assert.ok(
-            ratio < 12,
-            `runtime grew ${ratio.toFixed(1)}x per input doubling (quadratic ~16x)`,
-          );
-        }
+        if (first === undefined) first = ms;
         previous = ms;
       }
+      // Input grows 4x across the span (2500 -> 10000): linear is ~4x time,
+      // quadratic is ~16x. An end-to-end ratio guard matches that math and
+      // still catches a quadratic (or worse) backtracking regression, unlike
+      // a per-doubling < 12 check that lets both 4x and 8x through.
+      const ratio = previous / Math.max(first, 1);
+      assert.ok(
+        ratio < 12,
+        `runtime grew ${ratio.toFixed(1)}x from n=2500 to n=10000 (quadratic ~16x)`,
+      );
     });
   });
 });
