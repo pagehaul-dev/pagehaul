@@ -1,7 +1,7 @@
 {
   "name": "pagehaul",
   "mcpName": "io.github.pagehaul-dev/pagehaul",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "description": "SSRF-safe web scraper & crawler with built-in MCP server for AI agents — Markdown/HTML/JSON output. No Docker required, 8 deps, runs on your $5 VPS.",
   "type": "module",
   "sideEffects": false,
