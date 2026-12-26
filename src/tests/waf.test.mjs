@@ -101,4 +101,44 @@ describe('detectWaf', () => {
       assert.doesNotThrow(() => detectWaf(''));
     });
   });
+
+  describe('Sucuri regex bounds', () => {
+    const nearMiss = (n) => 'Access Denied '.repeat(n);
+
+    it('detects real Sucuri access-denied fixture (true positive)', () => {
+      const result = detectWaf('Access Denied by Sucuri WAF');
+      assert.equal(result.detected, true);
+      assert.equal(result.vendor, 'Sucuri');
+    });
+
+    it('detects sucuri followed by block (true positive, second branch)', () => {
+      const result = detectWaf('sucuri blocked the request');
+      assert.equal(result.detected, true);
+      assert.equal(result.vendor, 'Sucuri');
+    });
+
+    it('requires Access Denied before sucuri; reversed order is negative', () => {
+      const result = detectWaf('sucuri website firewall Access Denied');
+      assert.equal(result.detected, false);
+    });
+
+    it('stays within a safe wall-clock cap at scaled near-miss lengths', () => {
+      const capMs = 200;
+      let previous = 0;
+      for (const n of [2500, 5000, 10000]) {
+        const start = process.hrtime.bigint();
+        detectWaf(nearMiss(n));
+        const ms = Number(process.hrtime.bigint() - start) / 1e6;
+        assert.ok(ms < capMs, `near-miss n=${n} took ${ms.toFixed(1)}ms, cap ${capMs}ms`);
+        if (previous) {
+          const ratio = ms / previous;
+          assert.ok(
+            ratio < 12,
+            `runtime grew ${ratio.toFixed(1)}x per input doubling (quadratic ~16x)`,
+          );
+        }
+        previous = ms;
+      }
+    });
+  });
 });

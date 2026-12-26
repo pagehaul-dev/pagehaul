@@ -23,8 +23,10 @@ const PATTERNS = [
     // Only match actual Turnstile script/iframe/widget patterns, NOT the
     // challenge-platform URL which appears in Cloudflare interstitial form actions.
     // Cf. interstitial fixture: action="/cdn-cgi/challenge-platform/h/g"
-    test: (html) =>
-      /cf-turnstile|challenges\.cloudflare\.com\/turnstile|data-sitekey.*cf-turnstile/i.test(html),
+    // Dropped third alternation: data-sitekey.*cf-turnstile is subsumed by the
+    // leading cf-turnstile branch, and its unbounded .* backtracked
+    // quadratically on repeated data-sitekey tokens without cf-turnstile.
+    test: (html) => /cf-turnstile|challenges\.cloudflare\.com\/turnstile/i.test(html),
   },
   {
     name: 'Generic CAPTCHA',
