@@ -17,19 +17,14 @@
 
 Report privately via [GitHub Security Advisories](https://github.com/pagehaul-dev/pagehaul/security/advisories/new). Do NOT post exploitable PoCs publicly or open a GitHub issue for security reports — private disclosure only.
 
-- **Response time**: We aim to acknowledge reports as soon as possible (best effort — single-maintainer project)
-- **Disclosure policy**: We follow a coordinated 90-day disclosure policy
+- **Response time**: We aim to acknowledge reports as soon as possible.
+- **Disclosure policy**: We follow a coordinated 90-day disclosure policy.
 - **Incident response**: See `docs/INCIDENT-CHECKLIST.md` for an incident response checklist
-- **CVE process**: GitHub is the CVE Numbering Authority (CNA) for pagehaul. File reports as private GitHub Security Advisories at github.com/pagehaul-dev/pagehaul/security/advisories/new — GHSA advisories are the CVE mechanism for this project. Do not post exploitable PoCs publicly.
+- **CVE process**: GitHub is the CVE Numbering Authority (CNA) for pagehaul. File reports as private GitHub Security Advisories at github.com/pagehaul-dev/pagehaul/security/advisories/new — GHSA advisories are the CVE mechanism for this project. Do not post exploitable PoCs publicly. Private GHSA is for code vulnerabilities only; repo copyright notices go through GitHub's DMCA process.
 
 ---
 
-## 📋 Reporting Abuse or Takedown
-
-If you believe pagehaul is being used to violate your rights (copyright, CFAA, GDPR, or website terms), report privately via [GitHub Security Advisories](https://github.com/pagehaul-dev/pagehaul/security/advisories/new). We take reports seriously and will respond as soon as we can (best effort — single-maintainer project).
-
-- **DMCA takedown notices**: Include the URL(s) in question, proof of ownership, and a statement of good-faith belief. Valid notices are handled per the DMCA.
-- **Acceptable use**: pagehaul ships with robots.txt compliance, SSRF protection, and rate limiting enabled by default. Operators are responsible for lawful use. The maintainers do not support bypassing these defaults; scraping without authorization is out of scope.
+**Out of scope:** PageHaul runs locally — maintainers do not host scraped content and operate no scraping service. Reports about content scraped by a user's own instance are not actionable by the maintainers.
 
 ---
 
@@ -48,7 +43,7 @@ This scraper runs CLI commands on your Linux, macOS, or Android/Termux device. T
 
 When running `pagehaul serve`, an HTTP server listens on port 7717 (configurable). Additional threats:
 
-5. **SSRF via query parameters** — An attacker could craft `GET /scrape?url=http://127.0.0.1/admin` to scan internal services. **Mitigated** by `validateUrl()` in `serve.mjs` — all incoming URLs pass through DNS resolution + `net.BlockList` CIDR checking (OWASP May 2025 compliant). Private IPs, localhost, non-HTTP schemes, IPv4-mapped IPv6, and DNS rebinding (5s cache window) are all blocked. IPv6 transition and tunnelling prefixes are blocked alongside them, because each embeds a full IPv4 address in the low 32 bits and would otherwise tunnel a private target past an IPv4-only check: NAT64 well-known `64:ff9b::/96` (RFC 6052), NAT64 local-use `64:ff9b:1::/48` (RFC 8215), 6to4 `2002::/16` (RFC 3056), and Teredo `2001::/32` (RFC 4380). Fail-closed: DNS errors default to blocked. Additionally, DNS lookups are deduplicated per-hostname via an in-flight mutex to prevent TOCTOU race conditions (MED-1), and blocked entries are retained in the LRU cache under pressure to prevent cache eviction bypasses (GAP-9). See **DNS Rebinding Defenses** in Mitigations for tier-specific defense details.
+5. **SSRF via query parameters** — An attacker could craft `GET /scrape?url=http://127.0.0.1/admin` to scan internal services. **Mitigated** by `validateUrl()` in `serve.mjs` — all incoming URLs pass through DNS resolution + `net.BlockList` CIDR checking (OWASP May 2025 compliant). Private IPs, localhost, non-HTTP schemes, IPv4-mapped IPv6, and DNS rebinding (5s cache window) are all blocked. IPv6 transition and tunnelling prefixes are blocked alongside them, because each embeds a full IPv4 address in the low 32 bits and would otherwise tunnel a private target past an IPv4-only check: NAT64 well-known `64:ff9b::/96` (RFC 6052), NAT64 local-use `64:ff9b:1::/48` (RFC 8215), 6to4 `2002::/16` (RFC 3056), and Teredo `2001::/32` (RFC 4380). Fail-closed: DNS errors default to blocked. DNS lookups are deduplicated per-hostname via an in-flight mutex to prevent TOCTOU race conditions, and blocked entries are retained in the LRU cache under pressure to prevent cache eviction bypasses. See **DNS Rebinding Defenses** in Mitigations for tier-specific defense details.
 6. **Cross-origin requests** — External websites could call the server via JavaScript. **Mitigated** by CORS headers that only allow `localhost` and `127.0.0.1` origins. External origins receive no CORS headers and are blocked by browser same-origin policy.
 7. **Denial of service** — Many concurrent scrape requests could exhaust memory (Chromium ~350MB per instance). **Mitigated** by: no batch mode in server v1 (one URL per request), rate limiting, Readability parse timeout enforced via `formatOutput()` timeout wrapper (returns null on slow parses, triggering cheerio fallback), and a 128MB `resourceLimits` cap on the Readability worker thread. Chromium itself runs with `--js-flags=--max-old-space-size=256`. No Node.js heap cap is applied by default — operators may set `NODE_OPTIONS` themselves.
 8. **Authentication on non-loopback** — When bound to `127.0.0.1`, no auth is required (localhost-only access). When bound to a non-loopback address (e.g., `--host 0.0.0.0`), `PAGEHAUL_API_KEY` env var must be set — all `/scrape`, `/crawl`, `/extract`, `/map` endpoints require `Authorization: Bearer <key>`. `/health` remains unauthenticated (for load balancers). **Mitigated** by `checkAuth()` middleware in the request router.
