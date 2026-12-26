@@ -172,6 +172,9 @@ export function _clearPool(engineName) {
 
 let _poolBrowser = null;
 let _poolInterface = null;
+// Contexts borrowed but not yet returned — swept (and force-killed if hung) on
+// pool shutdown so an unreturned context can't orphan Chromium (GAP-7).
+const _activeContexts = new Set();
 
 // SEC-AUDIT GAP-7: a borrowed context that is never returned leaks Chromium memory
 // against the 2.7GB budget. The only call site (cli-handlers.mjs batch path) returns
@@ -297,8 +300,13 @@ export async function createBrowserPool(opts = {}) {
           }
         });
       }
-      if (!_poolBrowser) {
-        // why: auto-restart after crash — prevents total batch failure when Chromium OOMs or segfaults
+      if (
+        !_poolBrowser ||
+        (typeof _poolBrowser.isConnected === 'function' && !_poolBrowser.isConnected())
+      ) {
+        // why: auto-restart after crash — prevents total batch failure when Chromium OOMs or segfaults.
+        // A disconnected browser is treated as absent so we relaunch rather than
+        // handing out contexts on a dead browser (liveness before borrow).
         await mutex.run(async () => {
           if (!_poolBrowser) {
             // ponytail: cooldown prevents tight restart loop when Chromium consistently fails
@@ -320,21 +328,30 @@ export async function createBrowserPool(opts = {}) {
       }
       _urlCount++;
       const context = await _poolBrowser.newContext({ serviceWorkers: 'block' });
-      // GAP-7 backstop. Not unref'd: if the process is winding down with an
-      // unreaped context, this timer is the only thing that still closes it —
-      // unref'ing would let the process exit first and orphan the Chromium.
+      // GAP-7 backstop: unref'd so it does not hold the Node event loop for an
+      // unreaped context, but still closes it after POOL_CONTEXT_TIMEOUT_MS.
+      // The _pagehaul_closed flag makes the callback idempotent — return() sets it,
+      // so a timer that fires after return() is a no-op (no double-close, no
+      // unhandled rejection).
+      context._pagehaul_closed = false;
       const timeout = setTimeout(() => {
+        if (context._pagehaul_closed) return;
         context.close().catch(() => {});
       }, POOL_CONTEXT_TIMEOUT_MS);
+      timeout.unref();
       context._pagehaul_timeout = timeout;
+      _activeContexts.add(context);
       return context;
     },
 
     /** Return context (closes it). Browser stays alive. */
     return: async (context) => {
-      // Clear before close: a context that came back must not be closed twice,
-      // and the timer is the only thing that would do it a second time.
-      if (context?._pagehaul_timeout) clearTimeout(context._pagehaul_timeout);
+      if (!context) return; // idempotent on null
+      if (context._pagehaul_closed) return; // already closed by the backstop timer or a prior return
+      context._pagehaul_closed = true;
+      // Disarm the backstop timer so it cannot close the context a second time.
+      if (context._pagehaul_timeout) clearTimeout(context._pagehaul_timeout);
+      _activeContexts.delete(context);
       try {
         await context.close();
       } catch {
@@ -344,6 +361,31 @@ export async function createBrowserPool(opts = {}) {
 
     /** Close the pool browser and clear interface. */
     close: async () => {
+      // Sweep borrowed-but-unreturned contexts with a bounded timeout, escalating
+      // to an orphan Chromium kill if any close hangs (GAP-7 shutdown cleanup).
+      const active = [..._activeContexts];
+      _activeContexts.clear();
+      await Promise.allSettled(
+        active.map(async (ctx) => {
+          ctx._pagehaul_closed = true;
+          if (ctx._pagehaul_timeout) clearTimeout(ctx._pagehaul_timeout);
+          let closed;
+          try {
+            closed = await Promise.race([
+              ctx
+                .close()
+                .then(() => true)
+                .catch(() => false),
+              new Promise((r) => setTimeout(() => r(false), POOL_CLOSE_TIMEOUT_MS)),
+            ]);
+          } catch {
+            closed = false;
+          }
+          if (!closed) {
+            await forceKillChromium(_poolBrowser, POOL_KILL_GRACE_MS).catch(() => {});
+          }
+        }),
+      );
       if (_poolBrowser) {
         _untrackBrowser(_poolBrowser);
         await _closePoolBrowser(_poolBrowser, closeTimeoutMs);

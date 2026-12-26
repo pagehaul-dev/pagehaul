@@ -13,7 +13,7 @@ import { validatePath } from './ssrf.mjs';
 const _log = createLogger({ module: 'checkpoint' });
 
 // SEC-066: v2 stores depth alongside URL in queue (v1 lost depth on resume)
-const CHECKPOINT_VERSION = 2;
+export const CHECKPOINT_VERSION = 2;
 // why: cap at 200 results — prevents unbounded checkpoint file growth during long crawls.
 // .slice(-200) keeps the N most recent results (crawl order), discarding the oldest.
 const MAX_CHECKPOINT_RESULTS = 200;

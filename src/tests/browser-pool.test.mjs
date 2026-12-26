@@ -253,6 +253,24 @@ describe('browser-pool', () => {
         mock.timers.reset();
       }
     });
+
+    // GAP-7: pool.close() must sweep borrowed-but-unreturned contexts instead of
+    // leaving them (and their Chromium) orphaned.
+    it('pool.close sweeps an unreturned borrowed context (GAP-7)', async () => {
+      if (!hasMockModule) return;
+      const pool = await createBrowserPool({ closeTimeoutMs: 50 });
+      const ctx = await pool.borrow();
+      const closeMock = ctx.close;
+      assert.equal(closeMock.mock.callCount(), 0, 'borrow must not close the context');
+      // Deliberately do NOT return ctx — simulate an unreturned borrowed context.
+      await pool.close();
+      assert.equal(
+        closeMock.mock.callCount(),
+        1,
+        'pool.close sweep must close an unreturned borrowed context',
+      );
+      await closeBrowserPool(); // reset the singleton for subsequent tests
+    });
   });
 });
 
