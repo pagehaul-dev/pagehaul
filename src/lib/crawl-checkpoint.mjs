@@ -6,6 +6,7 @@
 
 import * as fs from 'node:fs';
 import * as checkpoint from './checkpoint.mjs';
+import { ERROR_CODES } from './errors.mjs';
 import { getWatchState } from './crawl-state.mjs';
 import { createLogger } from './logger.mjs';
 const log = createLogger({ module: 'crawl-checkpoint' });
@@ -40,7 +41,7 @@ async function _loadExistingForMerge(cpPath) {
     data = JSON.parse(raw);
   } catch {
     const err = new Error('Corrupt checkpoint JSON — refusing to merge; original bytes preserved');
-    err.code = 'CORRUPT_CHECKPOINT';
+    err.code = ERROR_CODES.CRAWL_CHECKPOINT_CORRUPT;
     throw err;
   }
   if (!data || data.version !== checkpoint.CHECKPOINT_VERSION || !Array.isArray(data.results))

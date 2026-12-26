@@ -2,11 +2,13 @@
 // Design C regression pins for writeCrawlCheckpoint (read-existing + merge-only-delta).
 // These prove the memory-pressure flush (results.length = 0 after flush) can never
 // wipe earlier flushed results on disk.
-import { describe, it, before, after } from 'node:test';
+import { describe, it, mock, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { writeCrawlCheckpoint, loadCheckpoint } from '../lib/crawl-checkpoint.mjs';
+import { ERROR_CODES } from '../lib/errors.mjs';
+import { _safeRenameSync } from '../lib/checkpoint.mjs';
 
 const TMP_DIR = path.join(process.cwd(), '.test-crawl-checkpoint-tmp');
 const testFiles = [];
@@ -87,8 +89,8 @@ describe('writeCrawlCheckpoint — Design C merge', () => {
 
     await assert.rejects(
       () => writeCrawlCheckpoint(p, [], new Set(), [r1], seedUrl, 2, 50, 1),
-      (err) => err.code === 'CORRUPT_CHECKPOINT',
-      'corrupt checkpoint must throw CORRUPT_CHECKPOINT, never silently fall back to []',
+      (err) => err.code === ERROR_CODES.CRAWL_CHECKPOINT_CORRUPT,
+      'corrupt checkpoint must throw ERROR_CODES.CRAWL_CHECKPOINT_CORRUPT, never silently fall back to []',
     );
     assert.equal(
       fs.readFileSync(p, 'utf8'),
@@ -121,6 +123,82 @@ describe('writeCrawlCheckpoint — Design C merge', () => {
       () => writeCrawlCheckpoint(TMP_DIR, [], new Set(), [r1], seedUrl, 2, 50, 1),
       /EISDIR/,
       'non-ENOENT IO error (EISDIR) must propagate',
+    );
+  });
+
+  // ─── _safeRenameSync (checkpoint.mjs) ──────────────────────────────────
+
+  it('safeRenameSync retries transient EPERM then succeeds', () => {
+    let calls = 0;
+    const f = {
+      renameSync: () => {
+        calls++;
+        if (calls < 3) {
+          const e = new Error('lock');
+          e.code = 'EPERM';
+          throw e;
+        }
+      },
+      unlinkSync: () => {},
+    };
+    let waitCalls = 0;
+    const wait = () => {
+      waitCalls++;
+    };
+    assert.doesNotThrow(
+      () => _safeRenameSync('src.tmp', 'dest.json', 5, f, wait),
+      'should not throw once rename succeeds after retries',
+    );
+    assert.equal(calls, 3, 'renamed on the third attempt after two EPERM retries');
+    assert.equal(waitCalls, 2, 'backoff waited after the first two failed attempts');
+  });
+
+  it('safeRenameSync cleans up tmp and rethrows on final transient failure', () => {
+    const f = {
+      renameSync: () => {
+        const e = new Error('busy');
+        e.code = 'EBUSY';
+        throw e;
+      },
+      unlinkSync: mock.fn(),
+    };
+    const wait = () => {};
+    assert.rejects(
+      () => _safeRenameSync('src.tmp', 'dest.json', 3, f, wait),
+      /busy/,
+      'rethrows the original error after exhausting retries',
+    );
+    assert.equal(
+      f.unlinkSync.mock.callCount(),
+      1,
+      'removes the orphaned temp file on final failure',
+    );
+    assert.equal(
+      f.unlinkSync.mock.calls[0].arguments[0],
+      'src.tmp',
+      'unlink targets the temp source path',
+    );
+  });
+
+  it('safeRenameSync does not retry non-retryable errors (ENOENT)', () => {
+    const f = {
+      renameSync: () => {
+        const e = new Error('missing');
+        e.code = 'ENOENT';
+        throw e;
+      },
+      unlinkSync: mock.fn(),
+    };
+    const wait = () => {};
+    assert.throws(
+      () => _safeRenameSync('src.tmp', 'dest.json', 5, f, wait),
+      /missing/,
+      'rethrows non-retryable ENOENT immediately without retrying',
+    );
+    assert.equal(
+      f.unlinkSync.mock.callCount(),
+      1,
+      'attempts ENOENT-safe cleanup even for non-retryable errors',
     );
   });
 });

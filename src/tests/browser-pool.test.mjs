@@ -271,6 +271,29 @@ describe('browser-pool', () => {
       );
       await closeBrowserPool(); // reset the singleton for subsequent tests
     });
+
+    // GAP-7: the 120s context backstop timer must be .unref()'d so it cannot
+    // hold the Node event loop for an unreaped borrowed context.
+    it('borrow calls .unref() on the context backstop timer (POOL_CONTEXT_TIMEOUT_MS)', async () => {
+      if (!hasMockModule) return;
+      let unrefCalled = false;
+      const trackedTimer = {
+        unref: () => {
+          unrefCalled = true;
+        },
+        ref: () => {},
+      };
+      const originalSetTimeout = globalThis.setTimeout;
+      try {
+        globalThis.setTimeout = () => trackedTimer;
+        const pool = await createBrowserPool();
+        await pool.borrow();
+        await closeBrowserPool();
+        assert.equal(unrefCalled, true, 'context backstop timer should have .unref() called');
+      } finally {
+        globalThis.setTimeout = originalSetTimeout;
+      }
+    });
   });
 });
 

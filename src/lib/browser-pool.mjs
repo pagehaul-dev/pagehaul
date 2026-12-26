@@ -370,16 +370,27 @@ export async function createBrowserPool(opts = {}) {
           ctx._pagehaul_closed = true;
           if (ctx._pagehaul_timeout) clearTimeout(ctx._pagehaul_timeout);
           let closed;
+          let sweepTimer;
           try {
             closed = await Promise.race([
               ctx
                 .close()
                 .then(() => true)
                 .catch(() => false),
-              new Promise((r) => setTimeout(() => r(false), POOL_CLOSE_TIMEOUT_MS)),
+              new Promise((r) => {
+                sweepTimer = setTimeout(() => {
+                  sweepTimer.unref?.();
+                  r(false);
+                }, POOL_CLOSE_TIMEOUT_MS);
+                sweepTimer.unref?.();
+              }),
             ]);
           } catch {
             closed = false;
+          } finally {
+            // Clear the sweep timer on both resolve and reject paths so it
+            // cannot fire after the race is decided or hold the event loop.
+            if (sweepTimer) clearTimeout(sweepTimer);
           }
           if (!closed) {
             await forceKillChromium(_poolBrowser, POOL_KILL_GRACE_MS).catch(() => {});
