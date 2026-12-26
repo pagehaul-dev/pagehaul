@@ -194,16 +194,21 @@ export { POOL_CLOSE_TIMEOUT_MS }; // pin reads this to inject short timeout for 
 // branch in milliseconds instead of 10s (see the closeTimeoutMs option above).
 async function _closePoolBrowser(browser, timeoutMs = POOL_CLOSE_TIMEOUT_MS) {
   let timer;
-  const closed = await Promise.race([
-    browser.close().then(
-      () => true,
-      () => false,
-    ),
-    new Promise((resolve) => {
-      timer = setTimeout(() => resolve(false), timeoutMs);
-    }),
-  ]);
-  clearTimeout(timer); // why: the timeout is armed, not owned — mirroring forceKillChromium's finally
+  let closed;
+  try {
+    closed = await Promise.race([
+      browser.close().then(
+        () => true,
+        () => false,
+      ),
+      new Promise((resolve) => {
+        timer = setTimeout(() => resolve(false), timeoutMs);
+        timer.unref?.(); // the deadline timer must not keep the event loop alive
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer); // disarm on both resolve and reject paths
+  }
   if (!closed) {
     await forceKillChromium(browser, POOL_KILL_GRACE_MS).catch(() => {}); // why: graceful close hung — SIGKILL the process group
   }
