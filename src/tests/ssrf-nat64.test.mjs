@@ -65,7 +65,6 @@ describe('T9 — NAT64 prefixes (RFC 6052 / RFC 8215)', () => {
   const ALLOWED = [
     ['6400::1', 'reserved 6400::/16, outside both NAT64 prefixes'],
     ['64:abcd::1', 'unallocated under 64::/16'],
-    ['2001:db8::1', 'documentation prefix'],
     ['2606:4700::1', 'public IPv6'],
   ];
   for (const [addr, why] of ALLOWED) {

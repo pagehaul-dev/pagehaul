@@ -77,6 +77,7 @@ for (const [ip, prefix] of [
   ['64:ff9b:1::', 48], // NAT64 local-use prefix (RFC 8215) — embeds IPv4 in low 32 bits
   ['ff00::', 8], // IPv6 multicast (RFC 4291) — never a legitimate external target
   ['100::', 64], // IANA reserved / discarded prefix block — never routable externally
+  ['2001:db8::', 32], // RFC 3849 documentation prefix — never a routable external target
 ]) {
   BLOCK_LIST_V6.addSubnet(ip, prefix, 'ipv6');
 }
@@ -472,6 +473,14 @@ export async function resolveAndPin(url) {
     if (url.includes('\0') || url.includes('%00')) return { ok: false, reason: 'NUL byte in URL' };
     const parsed = new URL(url);
     const hostname = parsed.hostname;
+    // Hostless schemes (data:, file:, about:, javascript:) and bare `http://`
+    // have no resolvable host. Fail-closed here so the version-dependent
+    // dns.lookup('') behaviour (Node DEP0118) can never surface as
+    // DNS_LOOKUP_FAILED or a misleading allow. Mirrors validateUrl's protocol
+    // + !hostname guards; fetch-light.mjs turns !pin.ok into SSRF_BLOCKED.
+    if (!['http:', 'https:'].includes(parsed.protocol))
+      return { ok: false, reason: 'blocked protocol' };
+    if (!hostname) return { ok: false, reason: 'hostless URL' };
     if (/^(localhost|0)$/i.test(hostname)) return { ok: false, reason: 'localhost' };
     const addrs = await resolveAndCheck(hostname);
     if (!addrs || addrs.length === 0) return { ok: false, reason: 'blocked or DNS failure' };

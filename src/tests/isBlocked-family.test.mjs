@@ -115,8 +115,27 @@ describe('T10 — isBlocked answers for every IPv4-mapped spelling', () => {
     // why: normalizeMappedV6 sits in the mapped branch only. A wider edit would
     // silently change native IPv6 or plain IPv4 classification.
     assert.equal(isBlocked('::1', 6), true, 'ipv6 loopback');
-    assert.equal(isBlocked('2001:db8::1', 6), false, 'ipv6 documentation range');
+    assert.equal(isBlocked('2001:db8::1', 6), true, 'ipv6 documentation range now blocked');
+    assert.equal(isBlocked('2606:4700::1', 6), false, 'public IPv6 control not blocked');
     assert.equal(isBlocked('127.0.0.1', 4), true, 'ipv4 loopback');
     assert.equal(isBlocked('8.8.8.8', 4), false, 'ipv4 public');
+  });
+
+  it('blocks the RFC 3849 documentation prefix 2001:db8::/32 at its boundaries', () => {
+    // why: each side of /32 must classify independently — one boundary case would
+    // pass on a wrong prefix length (/48 or /64 misclassify the far edge).
+    assert.equal(
+      isBlocked('2001:db7:ffff:ffff:ffff:ffff:ffff:ffff', 6),
+      false,
+      'just below 2001:db8::/32 not blocked',
+    );
+    assert.equal(isBlocked('2001:db8::1', 6), true, '2001:db8::1 blocked');
+    assert.equal(
+      isBlocked('2001:db8:ffff:ffff:ffff:ffff:ffff:ffff', 6),
+      true,
+      'top of 2001:db8::/32 blocked',
+    );
+    assert.equal(isBlocked('2001:db9::1', 6), false, 'just above 2001:db8::/32 not blocked');
+    assert.equal(isBlocked('2606:4700::1', 6), false, 'public IPv6 control not blocked');
   });
 });
