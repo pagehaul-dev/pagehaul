@@ -8,6 +8,16 @@ All notable changes to pagehaul are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.10](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.9...pagehaul-v0.2.10) (2026-12-26)
+
+
+### Bug Fixes
+
+* bound challenge-detection regexes to prevent quadratic backtracking on long single-line inputs ([#60](https://github.com/pagehaul-dev/pagehaul/issues/60)) ([8989c55](https://github.com/pagehaul-dev/pagehaul/commit/8989c554323cbfebd83b196c434f9fbe24219625))
+* **crawl,browser:** preserve checkpoint flushes and clean up pool timers ([#59](https://github.com/pagehaul-dev/pagehaul/issues/59)) ([cea55ab](https://github.com/pagehaul-dev/pagehaul/commit/cea55ab4504fd6cd2f8ea083037ed204369559a5))
+* **server,mcp:** bound semaphore queues, share scrape cap, harden shutdown ([#57](https://github.com/pagehaul-dev/pagehaul/issues/57)) ([6746eac](https://github.com/pagehaul-dev/pagehaul/commit/6746eac2a5213aa1c7e0a28bd6cacc3890d0be9d))
+* **ssrf:** block RFC 3849 2001:db8::/32 and fail-closed hostless URLs ([#61](https://github.com/pagehaul-dev/pagehaul/issues/61)) ([521ad34](https://github.com/pagehaul-dev/pagehaul/commit/521ad344a649a3e52930f736a44f6be174cfe04e))
+
 ## [0.2.9](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.8...pagehaul-v0.2.9) (2026-12-25)
 
 
