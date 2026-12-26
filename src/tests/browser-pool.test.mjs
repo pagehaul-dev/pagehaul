@@ -253,6 +253,50 @@ describe('browser-pool', () => {
         mock.timers.reset();
       }
     });
+
+    // GAP-7: pool.close() must sweep borrowed-but-unreturned contexts instead of
+    // leaving them (and their Chromium) orphaned.
+    it('pool.close sweeps an unreturned borrowed context (GAP-7)', async () => {
+      if (!hasMockModule) return;
+      const pool = await createBrowserPool({ closeTimeoutMs: 50 });
+      const ctx = await pool.borrow();
+      const closeMock = ctx.close;
+      assert.equal(closeMock.mock.callCount(), 0, 'borrow must not close the context');
+      // Deliberately do NOT return ctx — simulate an unreturned borrowed context.
+      await pool.close();
+      assert.equal(
+        closeMock.mock.callCount(),
+        1,
+        'pool.close sweep must close an unreturned borrowed context',
+      );
+      await closeBrowserPool(); // reset the singleton for subsequent tests
+    });
+
+    // GAP-7: the 120s context backstop timer must be .unref()'d so it cannot
+    // hold the Node event loop for an unreaped borrowed context.
+    it('borrow calls .unref() on the context backstop timer (POOL_CONTEXT_TIMEOUT_MS)', async () => {
+      if (!hasMockModule) return;
+      let unrefCalled = false;
+      const trackedTimer = {
+        unref: () => {
+          unrefCalled = true;
+        },
+        ref: () => {},
+      };
+      const originalSetTimeout = globalThis.setTimeout;
+      try {
+        globalThis.setTimeout = (fn, ms, ...args) => {
+          if (ms === POOL_CONTEXT_TIMEOUT_MS) return trackedTimer;
+          return originalSetTimeout(fn, ms, ...args);
+        };
+        const pool = await createBrowserPool();
+        await pool.borrow();
+        await closeBrowserPool();
+        assert.equal(unrefCalled, true, 'context backstop timer should have .unref() called');
+      } finally {
+        globalThis.setTimeout = originalSetTimeout;
+      }
+    });
   });
 });
 

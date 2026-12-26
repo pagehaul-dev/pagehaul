@@ -13,10 +13,10 @@ import { validatePath } from './ssrf.mjs';
 const _log = createLogger({ module: 'checkpoint' });
 
 // SEC-066: v2 stores depth alongside URL in queue (v1 lost depth on resume)
-const CHECKPOINT_VERSION = 2;
+export const CHECKPOINT_VERSION = 2;
 // why: cap at 200 results — prevents unbounded checkpoint file growth during long crawls.
 // .slice(-200) keeps the N most recent results (crawl order), discarding the oldest.
-const MAX_CHECKPOINT_RESULTS = 200;
+export const MAX_CHECKPOINT_RESULTS = 200;
 // why: cap visited to last 10K entries — 60K+ visited URLs serializes to 20MB+ JSON.
 // .slice(-10_000) keeps the most recent entries for resume dedup.
 const MAX_CHECKPOINT_VISITED = 10_000;
@@ -25,6 +25,44 @@ const MAX_CHECKPOINT_VISITED = 10_000;
 const MAX_CHECKPOINT_FILE_SIZE = 10 * 1024 * 1024;
 // why: cap serialized queue — prevents 30MB+ checkpoint JSON from 60K+ frontier URLs.
 const MAX_CHECKPOINT_QUEUE = 20_000;
+
+// Synchronous sleep used by the safe-rename retry backoff. Atomics.wait on a
+// SharedArrayBuffer blocks the current thread without starting a timer, so it
+// cannot keep the Node event loop alive (unlike setTimeout-based backoff).
+function _syncSleep(ms) {
+  const i32 = new Int32Array(new SharedArrayBuffer(4));
+  Atomics.wait(i32, 0, 0, ms);
+}
+
+// Atomically rename tmp -> dest with bounded retries for transient locks
+// (EPERM/EBUSY/EACCES, common on Windows when antivirus or indexers hold a
+// handle). Retries up to `max` times with linear backoff (20ms * attempt).
+// On final failure removes the orphaned temp file (ENOENT-safe) and rethrows
+// the original error. Injectable (f, wait) for deterministic unit tests.
+export function _safeRenameSync(src, dest, max = 5, f = fs, wait = _syncSleep) {
+  let lastErr;
+  for (let attempt = 0; attempt < max; attempt++) {
+    try {
+      f.renameSync(src, dest);
+      return; // success — temp file moved into place
+    } catch (err) {
+      lastErr = err;
+      const code = err && err.code;
+      const retryable = code === 'EPERM' || code === 'EBUSY' || code === 'EACCES';
+      if (!retryable || attempt === max - 1) {
+        // Non-retryable or retries exhausted: clean up the orphaned temp file
+        // (ENOENT-safe — it may already be gone) and rethrow the original error.
+        try {
+          f.unlinkSync(src);
+        } catch {
+          /* temp already removed or inaccessible — ignore */
+        }
+        throw lastErr;
+      }
+      wait(20 * (attempt + 1));
+    }
+  }
+}
 
 // ─── SAVE ────────────────────────────────────────────────────────────────────
 
@@ -61,6 +99,8 @@ export function saveCheckpoint(checkpointPath, state) {
   };
   let json = JSON.stringify(data);
   // why: if serialized JSON exceeds file cap, truncate queue further and retry
+  // NOTE: Buffer.byteLength is NOT re-verified after truncation — best effort;
+  // a second overshoot is accepted rather than silently dropping data.
   if (Buffer.byteLength(json, 'utf8') > MAX_CHECKPOINT_FILE_SIZE) {
     data.queue = data.queue.slice(0, 5000);
     json = JSON.stringify(data);
@@ -75,7 +115,7 @@ export function saveCheckpoint(checkpointPath, state) {
   } finally {
     fs.closeSync(fd);
   }
-  fs.renameSync(tmpPath, checkpointPath);
+  _safeRenameSync(tmpPath, checkpointPath);
 }
 
 // ─── LOAD ────────────────────────────────────────────────────────────────────
