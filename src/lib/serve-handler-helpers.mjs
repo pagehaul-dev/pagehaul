@@ -3,7 +3,7 @@
 // concurrency semaphore, in-flight tracking, and /metrics. Imported by
 // serve-route-handlers.mjs; re-exported intact via serve-handlers.mjs so no
 // consumer surface changes.
-import { jsonRes, createSemaphore } from './serve-helpers.mjs';
+import { jsonRes, scrapeSemaphore } from './serve-helpers.mjs';
 import { validateUrl, redactUrl, ssrfBlockedError } from './ssrf.mjs';
 import { VALID_TIERS, VALID_FORMATS, normalizeTimeout, TLS_PROFILES } from './constants.mjs';
 import {
@@ -115,11 +115,9 @@ export const _inflight = new Map();
 // ─── CONCURRENCY SEMAPHORE ─────────────────────────────────────────────────
 // why: limits concurrent browser scrapes to 2. Each Chromium instance costs ~200-350MB RAM.
 export const MAX_CONCURRENT = 2;
-const scrapeSemaphore = createSemaphore(
-  MAX_CONCURRENT,
-  30000,
-  'semaphore timeout — too many concurrent scrapes',
-);
+
+// scrapeSemaphore is imported from serve-helpers.mjs — one shared instance (cap 2)
+// across the HTTP scrape/extract endpoints and the MCP scrape tool.
 
 let _active = 0;
 // SEC-AUDIT: per-domain minimum-interval limiter for scrape endpoint

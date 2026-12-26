@@ -57,9 +57,16 @@ const log =
 // told the operator nothing. Interpolating through formatCliError both restores the
 // diagnostic and runs it past redactUrlsInText, so a transport error's embedded
 // request URL cannot leak into the crash log.
+// Populated by startServer() so the module-level unhandledRejection handler can
+// invoke the in-flight drain even though shutdown() closes over `server`.
+let shutdownRef;
+
 process.on('unhandledRejection', (err) => {
   log.error(`unhandled rejection: ${formatCliError(err)}`);
   process.exitCode = 1;
+  // Drain (closeIdleConnections → server.close → browser pools → exit 1) instead of
+  // exiting raw, so Chromium and keep-alive sockets are cleaned up first.
+  if (shutdownRef) void shutdownRef(1);
 });
 process.on('uncaughtException', async (err) => {
   log.error(`uncaught exception: ${formatCliError(err)}`);
@@ -170,15 +177,57 @@ export async function startServer({ port = 7717, host } = {}) {
   server.maxConnections = 100;
 
   let shuttingDown = false;
-  const shutdown = async () => {
+  let forceExitTimer = null;
+  // Drain budget: how long to wait for in-flight HTTP connections to end before
+  // force-closing them. headersTimeout (15s) bounds a stalled request, so this is
+  // deliberately far shorter — a hung connection must not block shutdown.
+  const DRAIN_TIMEOUT_MS = 5_000;
+  const FORCE_EXIT_MS = 10_000;
+  const shutdown = async (code = 0) => {
     if (shuttingDown) return;
     shuttingDown = true;
     log.info('shutting down...');
     try {
-      const { closeBrowserPool } = await import('./lib/browser-pool.mjs');
-      const { triggerShutdown } = await import('./lib/browser.mjs');
-      await closeBrowserPool();
-      triggerShutdown();
+      // 1. Stop accepting new connections and reap idle keep-alive sockets first,
+      //    so server.close() does not hang on idle sockets awaiting the next request.
+      server.closeIdleConnections();
+      server.close();
+      // Force-exit backstop: if the drain never completes, kill Chromium and exit.
+      forceExitTimer = setTimeout(() => {
+        try {
+          execFileSync(
+            'pkill',
+            ['-f', 'chromium.*--headless', '-u', String(process.getuid?.() ?? 0)],
+            { timeout: 2000, stdio: 'ignore' },
+          );
+        } catch {
+          /* intentionally empty: cleanup error non-fatal */
+        }
+        process.exit(1);
+      }, FORCE_EXIT_MS);
+      forceExitTimer.unref();
+      // 2. Cooperatively drain in-flight work: wait for all connections to end
+      //    (server.close resolves) or the drain timeout, whichever comes first.
+      let closed = false;
+      await Promise.race([
+        new Promise((resolve) =>
+          server.once('close', () => {
+            closed = true;
+            resolve();
+          }),
+        ),
+        new Promise((resolve) => setTimeout(resolve, DRAIN_TIMEOUT_MS)),
+      ]);
+      const drainTimedOut = !closed;
+      // 3. Drain both browser pools, plus the admission circuit-breaker state,
+      //    — settled, so one failure does not skip the others.
+      try {
+        const { closeBrowserPool } = await import('./lib/browser-pool.mjs');
+        const { closeWarmPool, triggerShutdown } = await import('./lib/browser.mjs');
+        await Promise.allSettled([closeBrowserPool(), closeWarmPool(), triggerShutdown()]);
+      } catch {
+        /* ponytail: pool may not be initialized */
+      }
       // Save domain intelligence before exit (only if persistence enabled)
       if (process.env.PAGEHAUL_DOMAIN_INTEL_PERSIST === '1') {
         try {
@@ -188,34 +237,43 @@ export async function startServer({ port = 7717, host } = {}) {
           /* non-fatal */
         }
       }
-    } catch {
-      /* ponytail: pool may not be initialized */
-    }
-    // Remove signal listeners so they don't accumulate across restarts (INC-25)
-    process.off('SIGTERM', shutdown);
-    process.off('SIGINT', shutdown);
-    process.off('SIGHUP', shutdown);
-    server.close(() => process.exit(0));
-    const forceExit = setTimeout(() => {
-      try {
-        execFileSync(
-          'pkill',
-          ['-f', 'chromium.*--headless', '-u', String(process.getuid?.() ?? 0)],
-          { timeout: 2000, stdio: 'ignore' },
-        );
-      } catch {
-        /* intentionally empty: cleanup error non-fatal */
+      // 4. Only if the drain timed out are connections still open — force-close them.
+      if (drainTimedOut) {
+        try {
+          server.closeAllConnections();
+        } catch {
+          /* best-effort */
+        }
       }
-      process.exit(1);
-    }, 10_000);
-    forceExit.unref();
+    } catch {
+      /* best-effort cleanup; exit regardless */
+    } finally {
+      // Remove signal listeners so they don't accumulate across restarts (INC-25)
+      process.off('SIGTERM', onSigTerm);
+      process.off('SIGINT', onSigInt);
+      process.off('SIGHUP', onSigHup);
+      // Clear the force-exit timer on a clean drain so nothing keeps the loop alive.
+      if (forceExitTimer) clearTimeout(forceExitTimer);
+      process.exit(code);
+    }
   };
-  process.on('SIGTERM', shutdown);
-  process.on('SIGINT', shutdown);
-  process.on('SIGHUP', shutdown);
+  // Expose shutdown to the module-level unhandledRejection handler.
+  shutdownRef = shutdown;
+  // NOTE: Node passes the signal string as the first argument to process signal
+  // handlers, so wrap them to call shutdown() with no args — otherwise
+  // `process.exit('SIGTERM')` throws ERR_INVALID_ARG_TYPE and the process exits 1.
+  const onSigTerm = () => shutdown();
+  const onSigInt = () => shutdown();
+  const onSigHup = () => shutdown();
+  process.on('SIGTERM', onSigTerm);
+  process.on('SIGINT', onSigInt);
+  process.on('SIGHUP', onSigHup);
 
   return new Promise((resolve, reject) => {
     server.headersTimeout = 15_000;
+    // keepAliveTimeout strictly below headersTimeout so idle keep-alive sockets are
+    // reaped well before a stalled request would hit the request deadline.
+    server.keepAliveTimeout = 5_000;
     server.requestTimeout = 120_000;
     // why: a bind failure arrives as an 'error' EVENT, and a server with no
     // 'error' listener rethrows it as an uncaught exception — the process dies

@@ -14,7 +14,7 @@ import {
 } from './ssrf.mjs';
 import { sanitizeForLog } from './logger.mjs';
 import { PagehaulError } from './errors.mjs';
-import { createSemaphore } from './serve-helpers.mjs';
+import { scrapeSemaphore } from './serve-helpers.mjs';
 import {
   _frameContent,
   _truncateJsonFields,
@@ -23,17 +23,11 @@ import {
   config,
 } from './mcp-tool-defs.mjs';
 
-// GATE: cap concurrent MCP scrapeUrl calls so concurrent clients can't
+// GATE: cap concurrent scrapeUrl calls so concurrent clients can't
 // launch unbounded Chromium instances → OOM within the 2.7GB budget.
-// Matches the HTTP semaphore (createSemaphore(2, 30000, ...)) so the
-// same concurrency ceiling applies at both entry points.
-const _mcpScrapeSemaphore = createSemaphore(
-  2,
-  30000,
-  'MCP scrape semaphore timeout — too many concurrent scrapes',
-);
-
-// Tenant resolution for MCP — derive from session/client identity or use default
+// scrapeSemaphore (serve-helpers.mjs) is ONE shared instance (cap 2) used by
+// both the HTTP scrape/extract endpoints and this MCP scrape tool — 2+2 cannot
+// become 4 concurrent browser scrapes.
 const MCP_TENANT_ID = process.env.PAGEHAUL_TENANT_ID || 'mcp';
 
 // ─── Guard: per-request error responses ───────────────────────────────────────
@@ -95,7 +89,7 @@ export const TOOL_HANDLERS = {
       const format = args.format || config.format || 'markdown';
       // Compliance check: default on, opt-out via no-check-robots
       const checkRobots = !args['no-check-robots'];
-      const release = await _mcpScrapeSemaphore.acquire();
+      const release = await scrapeSemaphore.acquire(args.signal);
       try {
         const { content, tier, waf, degraded, truncated } = await scrapeUrl(
           args.url,

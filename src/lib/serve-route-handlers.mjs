@@ -454,10 +454,11 @@ export async function handleMap(req, res) {
 // ─── CRAWL CONCURRENCY GUARD ──────────────────────────────────────────────
 // SEC-045: limits concurrent crawls — each can consume 100+ pages of HTML in memory
 const MAX_CONCURRENT_CRAWLS = 3;
-const crawlSemaphore = createSemaphore(
+export const crawlSemaphore = createSemaphore(
   MAX_CONCURRENT_CRAWLS,
   60000,
   'crawl semaphore timeout — too many concurrent crawls',
+  6,
 );
 
 export async function handleCrawl(req, res) {

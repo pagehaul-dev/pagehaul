@@ -3,7 +3,8 @@
 // why: extracted from serve.mjs to keep entry point under 200 lines.
 
 import { timingSafeEqual } from 'node:crypto';
-import { PagehaulError, HEADER_INVALID } from './errors.mjs';
+import { PagehaulError, HEADER_INVALID, ERROR_CODES } from './errors.mjs';
+import { redactUrlsInText } from './ssrf.mjs';
 
 // ─── AUTH (non-loopback) ───────────────────────────────────────────────────
 // SEC-042: When host !== 127.0.0.1, require PAGEHAUL_API_KEY env var.
@@ -194,56 +195,93 @@ function ipv6Prefix64(addr) {
 // the negative-counter bug where release() was called after a failed acquire.
 // Each returned release function is single-use (idempotent) — safe against
 // Promise.race settling both timer and wait paths.
-function createSemaphore(max, timeout, label) {
+function createSemaphore(max, timeout, label, maxQueue = Infinity) {
   let active = 0;
-  const queue = [];
+  const queue = []; // waiters' resolve fns — removed on fulfill, timeout, or abort
   const _release = () => {
     active--;
     if (queue.length) {
       active++;
-      queue.shift()();
+      queue.shift()(); // hand the permit to the next waiter
     }
   };
+
+  const busy = (msg) =>
+    Promise.reject(new PagehaulError(ERROR_CODES.CONCURRENCY_LIMIT, redactUrlsInText(msg)));
+
   return {
-    acquire() {
+    max,
+    maxQueue,
+    activeCount() {
+      return active;
+    },
+    queueLength() {
+      return queue.length;
+    },
+    acquire(signal) {
+      if (signal?.aborted) return busy(`${label} — aborted`);
+      // short-name error code for aborts — distinct from CONCURRENCY_LIMIT so a
+      // cancelled acquire is never confused with a full-semaphore rejection.
       // ponytail: atomicity — Node's event loop guarantees synchronous check+increment
       // within a single turn. No TOCTOU race between `active < max` and `active++`.
-      // maxConnections (100) caps the concurrent window — O(1) memory.
       if (active < max) {
         active++;
         let released = false;
-        return Promise.resolve(() => {
+        const releaseSlot = () => {
           if (!released) {
             released = true;
             _release();
           }
-        });
+        };
+        return Promise.resolve(releaseSlot);
       }
-      let resolve;
-      const wait = new Promise((r) => {
-        resolve = r;
+      // Semaphore full — fast-fail when the capped wait queue is already full.
+      if (queue.length >= maxQueue) {
+        return busy(`${label} — wait queue full`);
+      }
+      let resolve, reject;
+      let settled = false;
+      const wait = new Promise((res, rej) => {
+        resolve = res;
+        reject = rej;
         queue.push(resolve);
       });
       let timerId;
-      const timer = new Promise((_, reject) => {
+      const timer = new Promise((_, rej) => {
         timerId = setTimeout(() => {
           const idx = queue.indexOf(resolve);
-          if (idx !== -1) queue.splice(idx, 1);
-          reject(new Error(`${label} — too many concurrent operations`));
+          if (idx !== -1) queue.splice(idx, 1); // waiter leaves the queue
+          settled = true;
+          rej(
+            new PagehaulError(
+              ERROR_CODES.CONCURRENCY_LIMIT,
+              `${label} — too many concurrent operations`,
+            ),
+          );
         }, timeout);
       });
+      let abortListener;
+      const onAbort = () => {
+        if (settled) return;
+        settled = true;
+        const idx = queue.indexOf(resolve);
+        if (idx !== -1) queue.splice(idx, 1); // waiter leaves the queue
+        clearTimeout(timerId);
+        reject(new PagehaulError(ERROR_CODES.ABORTED, `${label} — aborted`));
+      };
+      if (signal) {
+        if (signal.aborted) onAbort();
+        else {
+          signal.addEventListener('abort', onAbort, { once: true });
+          abortListener = onAbort;
+        }
+      }
       return Promise.race([wait, timer])
-        .then(
-          (releaseFn) => {
-            clearTimeout(timerId); // don't leave the race timer armed after acquiring
-            return releaseFn;
-          },
-          (err) => {
-            clearTimeout(timerId); // timer already fired on timeout; clear for hygiene
-            throw err;
-          },
-        )
         .then(() => {
+          if (settled) return; // aborted/timer already rejected — no release handed out
+          clearTimeout(timerId);
+          if (abortListener) signal.removeEventListener('abort', abortListener);
+          settled = true;
           let released = false;
           return () => {
             if (!released) {
@@ -251,6 +289,10 @@ function createSemaphore(max, timeout, label) {
               _release();
             }
           };
+        })
+        .catch((err) => {
+          if (abortListener) signal.removeEventListener('abort', abortListener);
+          throw err;
         });
     },
     // ponytail: backward compat for tests that call release() directly
@@ -259,6 +301,16 @@ function createSemaphore(max, timeout, label) {
     },
   };
 }
+
+// Shared scrape concurrency cap (max 2). One instance so the HTTP scrape/extract
+// endpoints and the MCP scrape tool draw from the same pool — 2+2 cannot become 4.
+// Imported by serve-handler-helpers.mjs and mcp-tool-handlers.mjs.
+export const scrapeSemaphore = createSemaphore(
+  2,
+  30000,
+  'semaphore timeout — too many concurrent scrapes',
+  8,
+);
 
 /**
  * Resolve tenant ID from request for multi-tenant domain intelligence.

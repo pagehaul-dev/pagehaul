@@ -135,7 +135,9 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // extract-skip-throttle.test.mjs (both mockLib('fetch.mjs', …)) — PR3
 // crawl/cache correctness pins. fetch.mjs already a target; targets unchanged,
 // handWritten still 0.
-const EXPECTED_FACTORY = 118;
+// 120 at 2026-12-25: +2 from server-mcp-hardening.test.mjs (mockLib ssrf.mjs,
+// scrape.mjs for the MCP resultType pin).
+const EXPECTED_FACTORY = 120;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.

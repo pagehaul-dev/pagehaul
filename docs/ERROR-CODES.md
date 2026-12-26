@@ -8,6 +8,7 @@
 
 | Code | Retriable | Suggestion |
 |------|-----------|------------|
+| `ABORTED` | No | — |
 | `BROWSER_CRASH` | Yes | Retry or use an HTTP tier (ultralight/light) |
 | `BROWSER_NOT_FOUND` | No | — |
 | `BROWSER_POOL_CRASHED` | No | — |
