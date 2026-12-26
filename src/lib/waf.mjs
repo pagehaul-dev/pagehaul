@@ -49,7 +49,10 @@ const WAFS = [
   },
   {
     vendor: 'Sucuri',
-    bodyPatterns: [/Access Denied.*sucuri/i, /sucuri.*block/i],
+    // Bounded .{0,2000} in place of unbounded .*: same single-line, ordered
+    // match semantics, but backtracking is bounded per attempt so long
+    // near-miss lines no longer backtrack quadratically.
+    bodyPatterns: [/Access Denied.{0,2000}sucuri/i, /sucuri.{0,2000}block/i],
     bodyConfidence: 0.5,
   },
   {
