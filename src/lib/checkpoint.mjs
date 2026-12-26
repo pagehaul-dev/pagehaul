@@ -16,7 +16,7 @@ const _log = createLogger({ module: 'checkpoint' });
 export const CHECKPOINT_VERSION = 2;
 // why: cap at 200 results — prevents unbounded checkpoint file growth during long crawls.
 // .slice(-200) keeps the N most recent results (crawl order), discarding the oldest.
-const MAX_CHECKPOINT_RESULTS = 200;
+export const MAX_CHECKPOINT_RESULTS = 200;
 // why: cap visited to last 10K entries — 60K+ visited URLs serializes to 20MB+ JSON.
 // .slice(-10_000) keeps the most recent entries for resume dedup.
 const MAX_CHECKPOINT_VISITED = 10_000;

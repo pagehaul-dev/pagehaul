@@ -51,10 +51,21 @@ async function _loadExistingForMerge(cpPath) {
 
 // Merge the unflushed delta into the on-disk results, dedup by url (delta wins),
 // leaving existing records untouched when the delta is empty.
-function _mergeResults(existingResults, deltaResults) {
+// Map preserves insertion order: delete+set on refresh moves entries to the tail,
+// and eviction drops from the head (oldest first) so fresh delta entries survive.
+export function _mergeResults(existingResults, deltaResults) {
   const byUrl = new Map();
   for (const r of existingResults || []) if (r && r.url) byUrl.set(r.url, r);
-  for (const r of deltaResults || []) if (r && r.url) byUrl.set(r.url, r); // delta (newer) wins
+  for (const r of deltaResults || []) {
+    if (r && r.url) {
+      byUrl.delete(r.url); // move refreshed entries to tail (insertion order)
+      byUrl.set(r.url, r); // delta (newer) wins
+    }
+  }
+  // Evict oldest entries first so fresh delta entries survive the cap.
+  while (byUrl.size > checkpoint.MAX_CHECKPOINT_RESULTS) {
+    byUrl.delete(byUrl.keys().next().value);
+  }
   return [...byUrl.values()];
 }
 

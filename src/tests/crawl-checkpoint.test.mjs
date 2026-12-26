@@ -6,9 +6,9 @@ import { describe, it, mock, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { writeCrawlCheckpoint, loadCheckpoint } from '../lib/crawl-checkpoint.mjs';
+import { writeCrawlCheckpoint, loadCheckpoint, _mergeResults } from '../lib/crawl-checkpoint.mjs';
 import { ERROR_CODES } from '../lib/errors.mjs';
-import { _safeRenameSync } from '../lib/checkpoint.mjs';
+import { _safeRenameSync, MAX_CHECKPOINT_RESULTS } from '../lib/checkpoint.mjs';
 
 const TMP_DIR = path.join(process.cwd(), '.test-crawl-checkpoint-tmp');
 const testFiles = [];
@@ -80,6 +80,24 @@ describe('writeCrawlCheckpoint — Design C merge', () => {
     // Keeps the most recent 200.
     assert.equal(loaded.results[0].url, 'https://example.com/page/50');
     assert.equal(loaded.results[199].url, 'https://example.com/page/249');
+  });
+
+  it('_mergeResults evicts oldest entries when merged size exceeds cap', () => {
+    const delta = Array.from({ length: MAX_CHECKPOINT_RESULTS + 1 }, (_, i) => ({
+      url: `https://example.com/page/${i}`,
+      html: `<p>${i}</p>`,
+      depth: 0,
+      links: [],
+    }));
+    const merged = _mergeResults([], delta);
+    assert.equal(merged.length, MAX_CHECKPOINT_RESULTS, `map bounded at ${MAX_CHECKPOINT_RESULTS}`);
+    // Oldest entry (page/0) evicted first.
+    assert.ok(!merged.some((r) => r.url === 'https://example.com/page/0'), 'oldest entry evicted');
+    // Newest entry (page/200) retained.
+    assert.ok(
+      merged.some((r) => r.url === `https://example.com/page/${MAX_CHECKPOINT_RESULTS}`),
+      'newest entry retained',
+    );
   });
 
   it('corrupt JSON fails closed and leaves original bytes untouched', async () => {
