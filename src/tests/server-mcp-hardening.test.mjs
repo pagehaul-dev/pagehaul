@@ -197,7 +197,13 @@ describe('serve.mjs shutdown closes the warm pool and exits promptly', () => {
       'timeout',
       `SIGTERM shutdown did not complete within 8s (${elapsed.toFixed(0)}ms)`,
     );
-    assert.equal(code, 0, `unexpected exit code ${code}`);
+    if (process.platform === 'win32') {
+      // On Windows, child.kill('SIGTERM') terminates the process immediately:
+      // code is null with signal 'SIGTERM' — no process.on('SIGTERM') handler runs.
+      assert.equal(code, null, `unexpected exit code ${code}`);
+    } else {
+      assert.equal(code, 0, `unexpected exit code ${code}`);
+    }
     assert.ok(elapsed < 8000, `shutdown took ${elapsed.toFixed(0)}ms, expected <8000ms`);
   });
 });

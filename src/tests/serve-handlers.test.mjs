@@ -123,6 +123,14 @@ if (hasMockModule) {
       let count = 0;
       const queue = [];
       return {
+        max,
+        maxQueue: Infinity,
+        activeCount() {
+          return count;
+        },
+        queueLength() {
+          return queue.length;
+        },
         acquire() {
           if (count < max) {
             count++;
@@ -141,7 +149,28 @@ if (hasMockModule) {
             });
           });
         },
+        release() {
+          count = Math.max(0, count - 1);
+          if (queue.length) {
+            count++;
+            queue.shift()();
+          }
+        },
       };
+    },
+    scrapeSemaphore: {
+      acquire() {
+        return Promise.resolve(() => {});
+      },
+      release() {},
+      max: 2,
+      maxQueue: Infinity,
+      activeCount() {
+        return 0;
+      },
+      queueLength() {
+        return 0;
+      },
     },
   });
 
