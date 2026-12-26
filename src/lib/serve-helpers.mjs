@@ -4,6 +4,7 @@
 
 import { timingSafeEqual } from 'node:crypto';
 import { PagehaulError, HEADER_INVALID, ERROR_CODES } from './errors.mjs';
+import { redactUrlsInText } from './ssrf.mjs';
 
 // ─── AUTH (non-loopback) ───────────────────────────────────────────────────
 // SEC-042: When host !== 127.0.0.1, require PAGEHAUL_API_KEY env var.
@@ -205,7 +206,8 @@ function createSemaphore(max, timeout, label, maxQueue = Infinity) {
     }
   };
 
-  const busy = (msg) => Promise.reject(new PagehaulError(ERROR_CODES.CONCURRENCY_LIMIT, msg));
+  const busy = (msg) =>
+    Promise.reject(new PagehaulError(ERROR_CODES.CONCURRENCY_LIMIT, redactUrlsInText(msg)));
 
   return {
     max,
