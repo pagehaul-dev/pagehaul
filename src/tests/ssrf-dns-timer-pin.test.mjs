@@ -90,3 +90,43 @@ describe('ssrf dns-timer + redaction pin (Task 6)', () => {
     assert.ok(!/err\.message/.test(checkConfig), 'checkConfig must not interpolate err.message');
   });
 });
+
+describe('resolveAndPin rejects hostless / non-http(s) URLs (fail-closed)', () => {
+  const HOSTLESS = ['file:///etc/passwd', 'data:text/html,hi', 'about:blank'];
+
+  for (const url of HOSTLESS) {
+    it(`rejects ${url} with ok:false and no DNS lookup`, async () => {
+      const before = process.env.PAGEHAUL_SSRF_BYPASS;
+      delete process.env.PAGEHAUL_SSRF_BYPASS;
+      try {
+        const result = await resolveAndPin(url);
+        assert.strictEqual(
+          result.ok,
+          false,
+          `${url} must fail closed — fetch-light surfaces SSRF_BLOCKED on !pin.ok`,
+        );
+        assert.ok(
+          result.reason,
+          `${url} must carry a reason ('blocked protocol' / 'hostless URL')`,
+        );
+      } finally {
+        // restore the env var exactly as found
+        if (before === undefined) delete process.env.PAGEHAUL_SSRF_BYPASS;
+        else process.env.PAGEHAUL_SSRF_BYPASS = before;
+      }
+    });
+  }
+
+  it('still resolves a normal http URL after the bypass env is cleared', async () => {
+    const before = process.env.PAGEHAUL_SSRF_BYPASS;
+    delete process.env.PAGEHAUL_SSRF_BYPASS;
+    try {
+      const result = await resolveAndPin('http://1.2.3.4/');
+      assert.strictEqual(result.ok, true, 'public IPv4 must still validate');
+      assert.ok(result.ip, 'a pin IP must be returned');
+    } finally {
+      if (before === undefined) delete process.env.PAGEHAUL_SSRF_BYPASS;
+      else process.env.PAGEHAUL_SSRF_BYPASS = before;
+    }
+  });
+});
