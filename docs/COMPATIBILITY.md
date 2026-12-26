@@ -76,7 +76,7 @@ SemVer strictly enforced. No breaking changes without major version bump. Deprec
 
 1. **Proposal:** Open a GitHub issue labeled `breaking-change` with rationale, affected surface, and migration path
 2. **Deprecation:** Add runtime warnings in the current minor version
-3. **Documentation:** Update CHANGELOG.md, CONTRIBUTING.md, and any affected docs
+3. **Documentation:** `release-please` updates `src/CHANGELOG.md` automatically from Conventional Commits — update `CONTRIBUTING.md` and affected docs when public behavior changes.
 4. **CI gate:** Add backward compat tests that fail if the deprecated behavior is removed before the timeline
 5. **Removal:** Ship in the next minor version with migration guide
 

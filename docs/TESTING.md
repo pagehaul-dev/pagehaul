@@ -468,23 +468,22 @@ kill %1
 - [ ] `npm install` from scratch works
 - [ ] One-line install command works on fresh Termux
 - [ ] README examples all produce correct output
-- [ ] CHANGELOG updated
 - [ ] Tagged release on GitHub
 
 ---
 
 ## Quality Targets (Benchmark — 🔲 Not Yet Automated)
 
-> These are the metrics pagehaul must hit to be in the same class as Crawl4AI
-> and Jina Reader. None of them publish reproducible benchmarks — this would be
-> a first in the space.
+> Planned benchmark targets — not yet measured. These are the metrics pagehaul
+> aims to reach, in the same class as Crawl4AI and Jina Reader. Treat the table
+> below as targets, not results: each Status cell is not-yet-verified.
 
 | Metric | How to Measure | Target | Status |
 |--------|---------------|--------|--------|
 | Content extraction precision | % of output that's article text (not nav/ads/boilerplate) | ≥90% | 🔲 |
 | Token efficiency | Markdown output tokens / raw HTML tokens | ≤20% | 🔲 |
 | Tier accuracy (auto mode) | First-try tier that passes quality gate | ≥80% | 🔲 |
-| Fingerprint coherence | Real content from top-50 bot-protected sites | ≥70% | 🔲 |
+| Fingerprint coherence | Clean extraction rate on representative public multi-page sites — target not yet measured | ≥70% | 🔲 |
 | Latency: UltraLight | Median time per page (static HTML) | <2s | 🔲 |
 | Latency: Balanced | Median time per page (JS-rendered) | <15s | 🔲 |
 | Latency: Heavy | Median time per page (SPA) | <45s | 🔲 |

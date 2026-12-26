@@ -1,16 +1,11 @@
+Thanks for the PR! Please use a Conventional Commit title (`fix:`, `feat:`, and `perf:` update `CHANGELOG.md` via `release-please`; append `!` for breaking changes). [Contributing guide](https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIBUTING.md) · [Security policy](https://github.com/pagehaul-dev/pagehaul/blob/main/SECURITY.md)
+
 ## Description
 
-What does this PR do?
+What changed and why, in plain English. (Replace this line before submitting.)
 
-## Related Issue
+## Verification
 
-Closes #
+Commands you ran with a short pass/fail result. Note anything left to CI.
 
-## Checklist
-
-- [ ] Tests pass (`cd src && npm test`)
-- [ ] New tests added for new functionality
-- [ ] CHANGELOG.md updated
-- [ ] README.md updated (if CLI flags changed)
-- [ ] Ran the changed path end to end (e.g. `node src/scrape.mjs scrape <url>`), not only the unit tests
-- [ ] Security-sensitive changes flagged for review (SSRF, XSS, auth, input handling)
+Optional: `Closes #<number>` (delete if none)
