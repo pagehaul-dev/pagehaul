@@ -103,7 +103,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 | **Multiple output formats** | Markdown (default), HTML, JSON, citation format (`text⟨n⟩` with deduplicated references). |
 | **Proxy rotation** | 4 strategies: adaptive (EMA latency tracking), round-robin, weighted, random. HTTP/HTTPS on every tier; SOCKS5 on `ultralight` and the browser tiers. |
 | **Session persistence** | `--session` preserves cookies/login state. TTL auto-cleanup, LRU eviction. |
-| **Cross-platform** | Linux, macOS, Windows (Node 24 & 26 verified in CI), and Android/Termux. ~95MB process RAM for HTTP tiers; 2.7GB device total recommended for browser tiers (Chromium). |
+| **Cross-platform** | Linux, macOS, Android/Termux, plus Windows — CI-tested best-effort support (Node 24 & 26 verified in CI), not official 1.0 support. ~95MB process RAM for HTTP tiers; 2.7GB device total recommended for browser tiers (Chromium). |
 | **Shell completions** | Bash, Zsh, Fish tab completion via `pagehaul completion`. |
 | **Watch mode** | Single-shot content change detection with hash-based diff. CLI loop, HTTP `/watch`, MCP `watch` tool. |
 | **Streaming JSONL** | Crawl outputs newline-delimited JSON for streaming consumers — no wait for full completion. |
@@ -515,7 +515,6 @@ More questions? See [docs/FAQ.md](docs/FAQ.md).
 | [docs/recipes/crawl-sitemap.md](docs/recipes/crawl-sitemap.md)     | 🕸️ Crawl a site and walk its sitemap                              |
 | [docs/ERROR-CODES.md](docs/ERROR-CODES.md)                         | 🔢 Error code reference                                          |
 | [docs/INCIDENT-CHECKLIST.md](docs/INCIDENT-CHECKLIST.md)           | 🚨 Incident response checklist                                   |
-| [docs/PRICING.md](docs/PRICING.md)                                 | 💰 Free, MIT, no paid tier                                       |
 | [SKILL.md](SKILL.md)                                               | 🤖 MCP agent onboarding guide                                    |
 | [TESTING.md](docs/TESTING.md)                                      | 🏗️ Test matrix and procedures                                    |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)                       | 📐 Architecture overview and module map                          |
@@ -623,10 +622,10 @@ All scraping happens against URLs **you** explicitly provide. You bear responsib
 
 pagehaul ships with safeguards against common misuse, enabled by default and configurable at runtime:
 - **SSRF protection** — every URL is validated before any network call; private IPs, loopback, link-local, multicast and cloud metadata endpoints (e.g. 169.254.169.254) are blocked, `file://` and other non-http(s) schemes are rejected, and every redirect hop is re-validated. A dev-only bypass exists but is disabled in production.
-- **Robots.txt compliance** — honored by default (`--no-check-robots` opts out); robots.txt and sitemap discovery follow RFC 9309; ai.txt is read as an additional opt-out signal. If robots.txt/ai.txt cannot be fetched (network or server error), pagehaul logs a warning and proceeds without robots restrictions; a fetch blocked by WAF rules surfaces as an error instead of silently discarding the check; SSRF-blocked robots/ai.txt URLs fail open to empty restrictions.
-- **No CAPTCHA or authentication bypass** — pagehaul detects and reports CAPTCHAs, login walls and WAF challenges; it never attempts to circumvent them.
+- **Robots.txt compliance** — honored by default (`--no-check-robots` opts out); robots.txt and sitemap discovery follow RFC 9309; ai.txt is read as an additional opt-out signal. If robots.txt/ai.txt cannot be fetched (network or server error), pagehaul logs a warning and proceeds without robots restrictions; a fetch blocked by WAF rules reports back as an error instead of silently skipping the check; SSRF-blocked robots/ai.txt URLs fail open to empty restrictions.
+- **No CAPTCHA or authentication bypass** — pagehaul detects and reports back CAPTCHAs, login walls and WAF challenges; it never attempts to circumvent them.
 - **No dynamic code execution** — no `eval`, `Function` or similar anywhere in the codebase.
-- **Prompt-injection defense** — scraped content is framed as untrusted external data in MCP results so it cannot steer agent behavior.
+- **Prompt-injection defense** — scraped content is framed as untrusted external data in MCP results to help keep it from steering agent behavior.
 
 Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions (`0o600` files / `0o700` directories on POSIX) and are not encrypted at rest — treated as an accepted risk since v0.2.0 assuming trusted host infrastructure. Watch mode additionally stores per-URL content hashes under `~/.pagehaul/watch/` (no automatic expiry), and optional self-healing stores per-domain outcomes under `~/.pagehaul/domain-intel.json` (enable with `PAGEHAUL_DOMAIN_INTEL_PERSIST=1`).
 

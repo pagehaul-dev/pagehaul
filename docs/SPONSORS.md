@@ -3,6 +3,7 @@
 <a href="https://github.com/sponsors/pandabuild"><img src="https://img.shields.io/badge/Sponsors-1-blueviolet?style=flat" alt="Sponsor count"></a>
 
 pagehaul is a solo-maintained, dependency-light web scraper that runs on a $5 VPS or your phone. No cloud account. No API keys. Sponsorship keeps it free and open.
+GitHub Sponsors (https://github.com/sponsors/pandabuild) is the maintainer's personal @pandabuild profile.
 
 <!-- SPONSORS:BEGIN -->
 

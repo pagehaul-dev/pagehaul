@@ -12,7 +12,10 @@ A 4-tier web scraper & crawler CLI with built-in MCP server for AI agents. It ru
 crawl4ai is great but heavier — 34+ runtime dependencies vs pagehaul's 8, requires Python and pip, and needs more RAM. pagehaul installs in seconds, uses ~57MB idle RAM (cold import, measured 2026-11-24), and runs on a phone with 2.7GB RAM. No API keys, no cloud services, no accounts. See the README performance section for benchmarks.
 
 ### Do I need an API key?
-No. The CLI is free and open source — no API keys, no subscriptions, no accounts. It runs entirely on your device. A hosted cloud API is planned as an optional paid service.
+No. The CLI is free and open source — no API keys, no subscriptions, no accounts. It runs entirely on your device.
+
+### Is pagehaul free?
+Yes. pagehaul is free and open source under the MIT license — no paid tier, no API keys, no cloud bill, and no usage limit. It runs entirely on your machine; nothing you scrape is sent to a hosted service. See [LICENSE](../LICENSE) for the full license text.
 
 ### Is this legal?
 Web scraping legality depends on the target website's terms of service and your jurisdiction. This tool is a developer utility — what you do with it is your responsibility. We do not endorse scraping copyrighted content or bypassing paywalls.
