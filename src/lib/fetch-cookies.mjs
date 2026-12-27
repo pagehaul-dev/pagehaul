@@ -12,9 +12,44 @@ export const DOMAIN_MAP_MAX = 5000; // matches crawl dedup ceiling
 const THROTTLE_MIN_MS = 200;
 const THROTTLE_MAX_MS = 800;
 
+const CR_LF = /[\r\n]/;
+
+/**
+ * Parse one Set-Cookie header into a name=value pair.
+ * Blocks CR/LF header injection (any header or name/value containing \r or \n is
+ * dropped) and rejects a `Domain` attribute that doesn't exactly match the request
+ * host — mismatched or superdomain domains are dropped, never keyed under another
+ * host. Path/HttpOnly/Secure/SameSite attributes are ignored.
+ * @param {string} header - raw Set-Cookie header value
+ * @param {string} requestDomain - host the cookie was received from
+ * @returns {{name: string, value: string}|null} null when the header must be rejected
+ */
+function _parseSetCookie(header, requestDomain) {
+  if (CR_LF.test(header)) return null;
+  const parts = header.split(';');
+  const pair = parts[0].trim();
+  if (!pair) return null;
+  const eq = pair.indexOf('=');
+  if (eq <= 0) return null; // need a non-empty name
+  const name = pair.slice(0, eq);
+  const value = pair.slice(eq + 1);
+  if (CR_LF.test(name) || CR_LF.test(value)) return null;
+  // Only accept a Domain attribute that exactly matches (case-insensitive) the
+  // request host; a mismatched or superdomain domain is rejected to keep cookies
+  // keyed by the host they came from (no cross-origin keying).
+  let cookieDomain = null;
+  for (let i = 1; i < parts.length; i++) {
+    const m = /^domain=(.+)$/i.exec(parts[i].trim());
+    if (m) cookieDomain = m[1].trim();
+  }
+  if (cookieDomain !== null && cookieDomain.toLowerCase() !== requestDomain.toLowerCase()) {
+    return null;
+  }
+  return { name, value };
+}
+
 /**
  * Parse Set-Cookie headers and store cookies per domain.
- * Extracts only name=value pairs, ignores Path/Domain/HttpOnly/Secure/SameSite attributes.
  * Expired entries are dropped lazily by getCookies on read, not swept on write.
  * Enforces DOMAIN_MAP_MAX cap (evicts oldest).
  * @param {string} domain
@@ -35,7 +70,10 @@ export function setCookies(domain, setCookieHeaders, jar) {
   while (target.size >= DOMAIN_MAP_MAX) {
     target.delete(target.keys().next().value);
   }
-  const pairs = setCookieHeaders.map((h) => h.split(';')[0].trim()).filter(Boolean);
+  const pairs = setCookieHeaders
+    .map((h) => _parseSetCookie(h, domain))
+    .filter(Boolean)
+    .map(({ name, value }) => `${name}=${value}`);
   if (pairs.length) {
     target.set(domain, { cookies: pairs.join('; '), expires: now + COOKIE_TTL_MS });
   }
