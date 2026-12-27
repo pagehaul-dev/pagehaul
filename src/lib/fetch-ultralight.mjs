@@ -193,8 +193,21 @@ async function _fetchUltraLightImpl(url, options = {}) {
       _readBodyWithLimit(response, _maxBytes(options)),
       options.signal,
     );
-    // ponytail: persist Set-Cookie for jar continuity across requests (mirrors tier 1).
-    setCookies(hostname, response.headers.getSetCookie?.() || null, jar);
+    // ponytail: persist Set-Cookie for jar continuity across requests (mirrors tier 1),
+    // keyed under the final post-redirect host and fail-closed on an unparseable URL.
+    let finalHost;
+    if (!response.url) {
+      finalHost = hostname;
+    } else {
+      try {
+        finalHost = new URL(response.url).hostname || null;
+      } catch {
+        finalHost = null;
+      }
+    }
+    if (finalHost) {
+      setCookies(finalHost, response.headers.getSetCookie?.() || null, jar);
+    }
     return body;
   } catch (err) {
     if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
