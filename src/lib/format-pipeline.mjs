@@ -13,6 +13,7 @@
 import { loadHtml } from './lazy-deps.mjs';
 import { MAX_DOM_DEPTH, MAX_DOM_NODES, MAX_CLEAN_HTML_CHARS } from './constants.mjs';
 import { sanitizeHtml$ } from './sanitize-html.mjs';
+import { validateSelector } from './selector-guard.mjs';
 import { stripUrlCredentials as stripCredentials, redactUrlsInText } from './ssrf.mjs';
 import { PagehaulError, FORMAT_INVALID } from './errors.mjs';
 import { _ANSI_RE } from './logger.mjs';
@@ -23,6 +24,9 @@ import { extractTablesFrom$, _tableNestingDepth, MAX_TABLE_DEPTH } from './forma
 // Re-exported so the format.mjs barrel keeps sourcing extractTables from this
 // module (zero API change). Bound for nested-table depth lives in format-tables.
 export { extractTables } from './format-tables.mjs';
+// Shared DOM-cap helpers reused by extract.mjs and sanitize-html.mjs (keeps one
+// rule and one test surface for depth/node caps and comment stripping).
+export { _flattenBlockDepth, _capDomNodes, _stripComments };
 
 const _parsed = parseInt(process.env.SCRAPER_MAX_TOKENS || '0', 10);
 const MAX_TOKENS = Number.isFinite(_parsed) && _parsed >= 0 ? _parsed : 0; // 0 = unlimited
@@ -800,8 +804,21 @@ export async function formatOutput(
   if (selector) {
     if (selector.length > 200)
       throw new PagehaulError(FORMAT_INVALID, 'CSS selector too long (max 200 chars)');
+    validateSelector(selector, { errorCode: FORMAT_INVALID }); // DoS shape guard (depth, ~, pseudo nesting)
+    // Pre-parse safety caps before cheerio parse: flatten block-tag depth and slice to
+    // 1MB so an adversarial selector page can't blow up parse/memory. The 500K
+    // _sizeGateFired check stays post-scoping (format-pipeline-hardening.test.mjs:75-92).
+    html = _flattenBlockDepth(html);
+    if (html.length > MAX_CLEAN_HTML_CHARS) {
+      html = _safeSlice(html, MAX_CLEAN_HTML_CHARS);
+    }
     const $ = loadHtml(html);
-    const matched = $(selector);
+    let matched;
+    try {
+      matched = $(selector);
+    } catch (err) {
+      throw new PagehaulError(FORMAT_INVALID, `Invalid CSS selector: ${err?.message || selector}`);
+    }
     if (matched.length === 0) {
       console.warn(`[selector] no elements matched "${selector}" — processing full HTML`);
     } else {

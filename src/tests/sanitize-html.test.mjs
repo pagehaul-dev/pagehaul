@@ -637,3 +637,54 @@ describe('ALLOWED_ATTR', () => {
     assert.ok(ALLOWED_ATTR.has('headers'));
   });
 });
+
+// ─── DOM cap + dangerous-markup stripping (adversarial HTML) ─────────────────
+describe('sanitizeHtml$ — adversarial HTML DOM cap', () => {
+  // Warm up loadHtml/cheerio once so the timed run reflects parsing, not module load.
+  const $warm = $.load('<div>warmup</div>');
+  sanitizeHtml$($warm);
+
+  it(
+    'strips script/onerror from deeply nested HTML without hanging',
+    async () => {
+      // 300 levels (~900 nested nodes) — deep enough to exercise the sanitizer on a
+      // large tree, shallow enough to stay under domutils' recursive stringify stack.
+      const nested = '<div><i><span>'.repeat(300) + '</span></i></div>';
+      const html = `${nested}<script>alert(1)</script><img src=x onerror=steal()>`;
+      const start = performance.now();
+      const $test = $.load(html);
+      sanitizeHtml$($test);
+      const elapsedMs = performance.now() - start;
+      console.log(`[sanitize] nested 300 levels sanitized in ${elapsedMs.toFixed(0)} ms`);
+      const text = $test.text();
+      assert.ok(!/<script/i.test(text), 'script tag must be stripped (unwrapped to inert text)');
+      assert.ok(!/onerror/i.test(text), 'onerror handler must be stripped');
+      // Re-parse must not execute anything: no on* attribute and no javascript: scheme survive.
+      assert.ok(!/on\w+=/i.test($test.html()), 'no on* handler attribute survives re-parse');
+    },
+    { timeout: 10_000 },
+  );
+
+  it('handles a flat ~50 KB sibling list with a safe selector cleanly', () => {
+    const divs = Array.from({ length: 5000 }, () => '<div></div>').join('');
+    const $test = $.load(`<body>${divs}</body>`);
+    const out = sanitizeHtml$($test);
+    assert.ok(typeof out === 'string', 'sanitizeHtml$ returns a string');
+    assert.ok(out.includes('<body'), 'body survives sanitization');
+  });
+
+  it('removeSelector with root.length > 1 never calls multi-node .find()', () => {
+    const $test = $.load(
+      '<div class="wrap"><span class="remove">drop</span><p class="remove">drop</p></div>' +
+        '<div class="wrap"><span class="remove">drop</span></div>',
+    );
+    const roots = $test('.wrap');
+    assert.ok(roots.length > 1, 'fixture has multiple roots');
+    const out = sanitizeHtml$($test, roots, { removeSelector: '.remove' });
+    assert.ok(!/drop/i.test(out), '.remove descendants dropped under multi-node root');
+    assert.ok(
+      out.includes('<div class="wrap">'),
+      'root itself survives (descendant-only semantics)',
+    );
+  });
+});

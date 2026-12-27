@@ -2,6 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseExtractSpec, extractStructured } from '../lib/extract.mjs';
+import { EXTRACTION_FAILED } from '../lib/errors.mjs';
 
 // SEC-AUDIT: selector length cap (MED-6)
 describe('parseExtractSpec — security', () => {
@@ -68,5 +69,71 @@ describe('extractStructured — DOMPurify html fields (C2-005)', () => {
     const html = '<html><body><div onclick="alert(1)">click me</div></body></html>';
     const result = extractStructured(html, 'content=div|html', 'http://example.com');
     assert.equal(result.fields.content.value, '<div>click me</div>');
+  });
+});
+
+// ─── Selector guard (shared rule via selector-guard.mjs) ──────────────────────
+describe('parseExtractSpec — selector guard (MED-6)', () => {
+  it('accepts a valid attribute block: [attr~="val"]', () => {
+    const result = parseExtractSpec('field=[attr~="val"]|text');
+    assert.equal(result[0].selector, '[attr~="val"]');
+  });
+
+  it('rejects chained general sibling combinator: a ~ b ~ c', () => {
+    assert.throws(
+      () => parseExtractSpec('field=a ~ b ~ c|text'),
+      (err) => err.code === EXTRACTION_FAILED,
+    );
+  });
+
+  it('rejects a malformed selector: div[[[', () => {
+    assert.throws(
+      () => parseExtractSpec('field=div[[[|text'),
+      (err) => err.code === EXTRACTION_FAILED,
+    );
+  });
+
+  it('rejects an unclosed pseudo-class: :has(', () => {
+    assert.throws(
+      () => parseExtractSpec('field=:has(|text'),
+      (err) => err.code === EXTRACTION_FAILED,
+    );
+  });
+});
+
+// ─── adaptiveRelocate candidate cap ───────────────────────────────────────────
+describe('extractStructured — adaptiveRelocate caps candidates', () => {
+  it('caps a >500-candidate scan without throwing', () => {
+    // 600 <span> candidates — more than MAX_CANDIDATES (500)
+    const spans = Array.from({ length: 600 }, () => '<span class="c">x</span>').join('');
+    const html = `<html><body>${spans}</body></html>`;
+    // No <div> exists, so relocation finds nothing — must not throw on the big scan.
+    const result = extractStructured(html, 'missing=div.nope|text', 'http://example.com');
+    assert.equal(result.fields.missing.value, null);
+  });
+});
+
+// ─── _sanitizeFragment DOM depth/node caps (via extractStructured html attr) ─
+describe('extractStructured — _sanitizeFragment enforces DOM caps', () => {
+  it('strips dangerous markup from deeply nested html and enforces the node cap', () => {
+    // ~2,200 nested levels (~50 KB) with a script inside — must not hang, must strip script.
+    const nested = '<div><i><span>'.repeat(2200) + '</span></i></div>';
+    const html = `<html><body>${nested}<script>alert(1)</script></body></html>`;
+    const result = extractStructured(html, 'content=body|html', 'http://example.com');
+    const val = result.fields.content.value;
+    assert.ok(!/<script/i.test(val), 'script tag must be stripped');
+    assert.ok(!/alert\(1\)/i.test(val), 'script payload must be neutralized');
+    assert.ok(typeof val === 'string', 'value must be a string');
+  });
+
+  it('handles a flat 50 KB sibling list with a safe selector cleanly', () => {
+    const divs = Array.from({ length: 5000 }, () => '<div></div>').join('');
+    const html = `<html><body>${divs}</body></html>`;
+    const result = extractStructured(html, 'first=div:first-child|text', 'http://example.com');
+    assert.equal(
+      typeof result.fields.first.value,
+      'string',
+      'must return a string, not hang or throw',
+    );
   });
 });

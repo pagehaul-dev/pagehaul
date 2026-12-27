@@ -4,6 +4,9 @@
 // that strips dangerous content. Both format.mjs (cleanHtmlFrom$) and extract.mjs
 // (_sanitizeFragment) route through this module.
 
+import { validateSelector } from './selector-guard.mjs';
+import { FORMAT_INVALID } from './errors.mjs';
+
 export const ALLOWED_TAGS = new Set([
   // structure
   'html',
@@ -250,8 +253,15 @@ export function sanitizeHtml$($, rootOrOpts, opts = {}) {
 
   // Caller-specified subtrees removed outright
   if (removeSelector) {
-    // Match elements themselves AND their descendants
-    $all.filter(removeSelector).add($all.find(removeSelector)).remove();
+    validateSelector(removeSelector, { errorCode: FORMAT_INVALID });
+    // Never call .find() on a multi-node collection — drives domutils removeSubsets()
+    // quadratic DoS. Scope descendants per single root node instead (keeps
+    // descendant-only semantics: root itself is never removed even if it matches).
+    if (root) {
+      root.each((_, el) => $(el).find(removeSelector).remove());
+    } else {
+      $(removeSelector).remove();
+    }
   }
 
   // Pass 4: Semantic cleanup (runs after Pass 3 unwrap)

@@ -195,6 +195,31 @@ describe('formatOutput', () => {
     assert.ok(typeof result === 'string');
   });
 
+  it('rejects chained general sibling combinator with FORMAT_INVALID', async () => {
+    await assert.rejects(
+      () => formatOutput('<p>ok</p>', 'https://example.com', 'markdown', { selector: 'a ~ b ~ c' }),
+      (err) => err.code === 'FORMAT_INVALID',
+    );
+  });
+
+  it('rejects a malformed selector with FORMAT_INVALID', async () => {
+    await assert.rejects(
+      () => formatOutput('<p>ok</p>', 'https://example.com', 'markdown', { selector: 'div[[' }),
+      (err) => err.code === 'FORMAT_INVALID',
+    );
+  });
+
+  it('pre-parse safety cap: >1,000,000 char selector page does not throw and keeps the match', async () => {
+    const big = 'x'.repeat(1_100_000);
+    const html = `<html><body><div class="target">keep me</div>${big}</body></html>`;
+    const out = await formatOutput(html, 'https://example.com', 'json', { selector: '.target' });
+    const parsed = JSON.parse(out);
+    assert.ok(
+      parsed.textContent.includes('keep me'),
+      'target content must survive the pre-parse cap',
+    );
+  });
+
   it('strips U+2028 and U+2029 from output (XSS-3)', async () => {
     const html = '<p>Hello World Foo</p>';
     const result = await formatOutput(html, 'https://example.com', 'markdown');
