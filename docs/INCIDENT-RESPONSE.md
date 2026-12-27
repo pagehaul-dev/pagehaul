@@ -1,6 +1,6 @@
 # Incident Response Playbook — pagehaul
 
-Companion to `SECURITY.md` (reporting policy: who reports, disclosure timeline) and `docs/INCIDENT-CHECKLIST.md` (P0–P3 quick-reference checklist). This document covers **responding**: what the maintainer does when an incident happens. pagehaul is a single-maintainer OSS project — timelines are "best effort" and reflect that constraint.
+Companion to `SECURITY.md` (reporting policy: who reports, disclosure timeline) and `docs/INCIDENT-CHECKLIST.md` (P0–P3 quick-reference checklist). This document covers **responding**: what the maintainer does when an incident happens.
 
 ## Severity classification
 
@@ -18,8 +18,8 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 ## First 15 minutes (every incident)
 
 1. **Assume compromise is real** until ruled out — a false positive costs an hour; a false negative costs users.
-2. **Document the timestamp** and log everything from now on: `incident-YYYY-MM-DD.md` in the repo root (gitignored).
-3. **Preserve evidence before touching anything**: `git log --oneline -20 > evidence/git-log.txt`, copy relevant CI runs, screenshot anomalous output. Do not clean up, force-push, or rotate before the evidence is captured.
+2. **Document the timestamp** and log everything from now on: write `incident-YYYY-MM-DD.md` outside the repo (e.g. `~/.pagehaul/incidents/`), never inside it.
+3. **Preserve evidence before touching anything**: `git log --oneline -20 > ~/.pagehaul/incidents/git-log.txt`, copy relevant CI runs, screenshot anomalous output. Do not clean up, force-push, or rotate before the evidence is captured.
 
 ## Scenario playbooks
 
@@ -28,7 +28,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 **Detection**
 - `npm audit` or `npm audit signatures` flags a dependency or the pagehaul package itself.
 - User reports unexpected behavior after `npm install -g pagehaul@<version>` (e.g., network calls to unknown hosts, credential exfiltration).
-- CI `npm audit --audit-level=moderate` (every push) returns new findings on a previously clean version.
+- CI `google/osv-scanner-action --config=src/osv-scanner.toml` (every push) returns new findings on a previously clean version.
 
 **Triage (P0 if exploit confirmed or payload is live in a published version; otherwise P1)**
 - Confirm the published tarball contains unexpected code: `npm pack pagehaul@<suspect-version>`, diff against the git tag source, check `scripts/` and `bin/` for added executables.
@@ -36,8 +36,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 
 **Contain (0–4h)**
 - `npm unpublish pagehaul@<version>` — allowed within 72h of publish (npm policy). Beyond 72h, deprecate instead: `npm deprecate pagehaul@<version> "compromised; upgrade to <fixed>"`.
-- Revoke the npm publish token: `npm token revoke <id>`, regenerate.
-- If GitHub Actions publish workflow used the token, rotate repository secrets too.
+- Publish uses OIDC (`id-token: write` in release.yml) — no long-lived npm token is stored in GitHub secrets. If a legacy npm token exists, revoke it: `npm token revoke <id>`, then rotate repository secrets.
 
 **Eradicate**
 - Find how the publish token was compromised ( leaked CI secret, compromised maintainer machine, token committed to repo).
@@ -49,7 +48,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 - Add regression test / lockfile pin to prevent reintroduction.
 
 **Notify**
-- Publish `SECURITY.md` advisory as soon as possible after triage (best effort — single maintainer).
+- Publish a private GitHub Security Advisory as soon as possible after triage.
 - File a private GitHub Security Advisory (https://github.com/pagehaul-dev/pagehaul/security/advisories/new).
 - GitHub Security Advisories is the inbound channel; outbound notices go via GitHub advisories + release notes.
 - Coordinated 90-day disclosure policy applies to externally reported issues.
@@ -65,7 +64,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 
 **Detection**
 - Security researcher reports via GitHub Security Advisories (private disclosure only — no public PoC, no GitHub issue for security reports).
-- Internal audit finds a code path where `validateUrl` is bypassed (e.g., new page-level `route()` using `route.continue()` instead of `route.fallback()` — see `browser.mjs` gotcha), CDP endpoint accepts userinfo, or `--proxy-server` launch flag added to `launchFlags` (Firefox ignores it → proxy bypass).
+- Internal audit finds a code path where `validateUrl` is bypassed (e.g., new page-level `route()` using `route.continue()` instead of `route.fallback()` — see `src/lib/browser-extract.mjs` route-precedence gotcha; context-level `setupSsrfRoute` ends in `route.continue()`), CDP endpoint accepts userinfo, or `--proxy-server` launch flag added to `launchFlags` (Firefox ignores it → proxy bypass).
 - `redactUrl`/`redactUrlsInText` missing on an error sink (raw URL with query string/userinfo logged).
 
 **Triage (P0 — SSRF reaches internal metadata services or private IPs; P1 if only theoretical/no confirmed exploit path)**
@@ -73,10 +72,10 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 **Contain (0–4h)**
 - If an exploitable version is published: `npm deprecate` affected versions + publish patch immediately (no 72h unpublish window needed if older than 72h — deprecate is the path).
 - Document the bypass so users can avoid the affected tier/flag (e.g., disable `--tier=ultralight` if impit is the vector).
-- Add `PAGEHAUL_SSRF_BYPASS` check reminder: bypass only allowed with unset `NODE_ENV`; blocked in production/custom `NODE_ENV`.
+- Add `PAGEHAUL_SSRF_BYPASS` check reminder: bypass only allowed with unset `NODE_ENV`, `development`, or `test`; blocked in production/custom `NODE_ENV`.
 
 **Eradicate**
-- Fix in `src/lib/ssrf.mjs` (`validateUrl` + `validateFinalUrl`), `src/lib/browser.mjs` (`_setupSsrfRoute` ends in `route.fallback()` never `continue()`), `src/lib/cdp.mjs` (userinfo rejection), `src/lib/fetch.mjs` (ProxyAgent reuse, no per-request agent).
+- Fix in `src/lib/ssrf.mjs` (`validateUrl` + `validateFinalUrl`), `src/lib/browser-extract.mjs` (`_setupSsrfRoute` ends in `route.continue()`), `src/lib/cdp.mjs` (userinfo rejection), `src/lib/fetch.mjs` (ProxyAgent reuse, no per-request agent).
 - Every new page-level route must end in `fallback()`, never `continue()`.
 - Re-verify all error sinks use `redactUrlsInText(err.message)` — the raw URL embedded after the em dash in transport errors must be redacted.
 
@@ -85,7 +84,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 - Add regression test: plant the bug shape, confirm the test goes RED before fix and GREEN after (mutation-proven pin, per the redaction-scan lesson).
 
 **Notify**
-- Private GitHub Security Advisory; `SECURITY.md` advisory; reporter acknowledgment as soon as possible (best effort).
+- Private GitHub Security Advisory; reporter acknowledgment as soon as possible.
 - 90-day coordinated disclosure from report date.
 
 **Post-mortem**
@@ -119,7 +118,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 
 **Notify**
 - If user data may have been exposed: notify affected users within 24h (P0).
-- `SECURITY.md` advisory + private GitHub Security Advisory.
+- Private GitHub Security Advisory.
 
 **Post-mortem**
 - Which layer let the secret through (hook bypassed, `git add -f`, pre-push not run, secret in an uncommitted dev file).
@@ -130,8 +129,8 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 ### 4. Critical CVE in a runtime dependency (impit, patchright-core, cheerio, undici, happy-dom)
 
 **Detection**
-- `npm audit --audit-level=moderate` (every push in CI) returns a critical/high finding.
-- Public CVE advisory names one of pagehaul's 8 runtime deps (see `src/package.json`): impit (exact-pin 0.14.3 — exec'd at runtime, compromise = full process RCE), patchright-core (1.61.1), happy-dom (20.14.0 — RCE CVEs fixed Sep 2026), undici (7.29.1 — 16 HIGH CVEs fixed Sep 2026), cheerio, @mozilla/readability, turndown.
+- `google/osv-scanner-action --config=src/osv-scanner.toml` (every push in CI) returns a critical/high finding.
+- Public CVE advisory names one of pagehaul's 8 runtime deps (see `src/package.json`): impit (exact-pin 0.14.10 — exec'd at runtime, compromise = full process RCE), patchright-core (1.66.1), happy-dom (21.0.4 — RCE CVEs fixed Dec 2026), undici (7.30.5), cheerio, @mozilla/readability, turndown.
 
 **Triage**
 - P0 if the CVE is exploitable through pagehaul's attack surface (e.g., happy-dom VM escape via scraped HTML; undici HTTP smuggling via attacker-controlled responses).
@@ -151,8 +150,8 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 - Rebuild GHCR images.
 
 **Notify**
-- `SECURITY.md` advisory; release notes naming the dep and fixed version.
-- If the CVE was externally reported: 90-day coordinated disclosure, acknowledgment as soon as possible (best effort).
+- Private GitHub Security Advisory; release notes naming the dep and fixed version.
+- If the CVE was externally reported: 90-day coordinated disclosure, acknowledgment as soon as possible.
 
 **Post-mortem**
 - Why the dep wasn't already at the fixed version; add `npm outdated` review to the release checklist.
@@ -184,7 +183,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 
 **Notify**
 - GitHub Support (repo compromise): report via GitHub support portal.
-- `SECURITY.md` advisory if releases or users were affected.
+- Private GitHub Security Advisory if releases or users were affected.
 
 **Post-mortem**
 - How the actor gained access (PAT compromise, password reuse, missing 2FA).
@@ -250,12 +249,12 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 | GitHub Support (repo compromise) | GitHub support portal |
 | npm support (package takeover / unpublish) | npm support via npmjs.com |
 | Chromium security (browser vulnerability) | Chromium project security team (upstream — pagehaul does not ship Chromium, uses system-installed browser) |
-| Runtime dependency maintainers | impit (single maintainer — monitor via `npm audit`), patchright-core, happy-dom, undici, cheerio (file via each project's advisory channel) |
+| Runtime dependency maintainers | impit, patchright-core, happy-dom, undici, cheerio (file via each project's advisory channel) |
 
-## Response timeline (best effort, single maintainer)
+## Response timeline
 
-- Acknowledge incoming report: as soon as possible (best effort, single maintainer).
-- Publish `SECURITY.md` advisory: as soon as possible after triage (best effort).
+- Acknowledge incoming report: as soon as possible.
+- Publish a private GitHub Security Advisory: as soon as possible after triage.
 - Patch release: P0 immediately after containment; P1 within 1 week; P2 within 2 weeks; P3 next release.
 - Post-mortem: within 1 week (P0) / 2 weeks (P1).
 - Coordinated disclosure: 90 days from report date for externally reported issues.
@@ -269,7 +268,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 ## Maintenance & testing
 
 - Review this playbook quarterly: verify every command still exists (`npm unpublish` policy, token revoke paths, advisory URLs), every contact is current, and referenced files (`SECURITY.md`, `docs/INCIDENT-CHECKLIST.md`, `scripts/detect-private.mjs`) are still present.
-- Run one tabletop drill per year: pick a scenario, walk the steps against the real tooling, note where the playbook lies.
+- Run one tabletop drill per year: pick a scenario, walk the steps against the real tooling, note gaps in the playbook.
 - After every real incident or drill, update this file the same week — a playbook that was wrong once and not fixed is worse than none.
 
 ## Quick Reference — Threat Scenarios
@@ -302,7 +301,7 @@ Rotate within 24h of P0 breach detection.
 ```bash
 # Generate new key
 openssl rand -hex 32
-# Update env var (no restart needed for new requests)
+# Restart the server so the running process picks up the new key
 export PAGEHAUL_API_KEY=<new-key>
 # Update env var, Docker configs, MCP client configs
 ```
@@ -326,13 +325,13 @@ Generate new with repo + workflow scopes
 Automatically rotated by GitHub — no manual action needed.
 Verify: `podman login ghcr.io` with new token after PAT rotation.
 
-## Realistic Timelines (Solo Maintainer)
+## Realistic Timelines
 
 | Phase | P0 | P1 | P2 | P3 |
 |-------|----|----|----|----|
 | Contain | 4h | 24h | 72h | Next release |
 | Eradicate | 24-48h | 2-5 days | 1-2 weeks | Backlog |
-| Patch release | 48-72h | 1 week | 2 weeks | Next minor |
+| Patch release | Immediately after containment | 1 week | 2 weeks | Next minor |
 | Post-mortem | 1 week | 2 weeks | Optional | Skip |
 
 ## Escalation

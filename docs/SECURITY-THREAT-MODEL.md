@@ -54,7 +54,7 @@ Source of truth: code + passing tests. When this doc disagrees with code, code w
 
 - **Asset:** A2 | **Severity:** CRITICAL (mitigated)
 - **Vector:** Playwright runs PAGE-level routes ahead of CONTEXT-level routes regardless of registration order (patchright types.d.ts:4054-4056). makeResourceBlocker in browser-extract.mjs:141 is registered page-level and historically ended in `route.continue()`, sending requests straight to the network so the context-level setupSsrfRoute never ran — every SSRF-blocked host reachable.
-- **Mitigation:** every route handler ends in `route.fallback()`, NOT `route.continue()` (browser-extract.mjs:153 for makeResourceBlocker; setupSsrfRoute verified to fall through). Reordering route() calls does NOT fix it; only the fallthrough chain does. Any NEW page-level route added to extractFromContext must end in fallback().
+- **Mitigation:** context-level `setupSsrfRoute` ends in `route.continue()`; only the page-level `makeResourceBlocker` ends in `route.fallback()` (browser-extract.mjs:153). Page-level routes run ahead of context-level ones regardless of registration order, so any NEW page-level route added to extractFromContext must end in `fallback()`, never `continue()` — a page-level `continue()` bypasses `setupSsrfRoute` entirely. Reordering route() calls does NOT fix it; only the fallthrough chain does.
 - **Residual:** LOW — regression risk if a future page-level route uses continue(); lock with a pin test (see Recommendations).
 
 ### B-05 — TAMPERING — Service Worker route-interception bypass
@@ -145,7 +145,7 @@ Source of truth: code + passing tests. When this doc disagrees with code, code w
 
 - **Asset:** A1 | **Severity:** HIGH (platform constraint)
 - **Vector:** `--no-sandbox` is mandatory on Android/Termux (no workaround — `_needsNoSandbox()`). A compromised renderer escapes to the host with the invoking user's privileges.
-- **Mitigation:** `--no-sandbox` applied ONLY when `_needsNoSandbox()` detects Termux/Android (browser-launch.mjs:114-139); sandbox on by default everywhere else; `headless: true` on all launches; stderr warning logged: "[pagehaul] WARNING: --no-sandbox active ... only browse trusted sites"; no `--no-sandbox` via CLI flag ever.
+- **Mitigation:** `--no-sandbox` applied ONLY when `_needsNoSandbox()` detects Termux/Android (browser-launch.mjs:114-139); sandbox on by default everywhere else; `headless: true` on all launches; `Dockerfile.full` sets `CHROMIUM_FLAGS="--no-sandbox --disable-setuid-sandbox"` for the container path; stderr warning logged: "[pagehaul] WARNING: --no-sandbox active ... only browse trusted sites"; no `--no-sandbox` via CLI flag ever.
 - **Residual:** HIGH on Termux/Android by design — the platform cannot run a sandboxed Chromium; acceptable only with the operator accepting renderer-compromise = host compromise on that device.
 
 ### B-18 — ELEVATION OF PRIVILEGE — Externally-owned CDP browser outside circuit breaker
@@ -216,12 +216,12 @@ Source of truth: code + passing tests. When this doc disagrees with code, code w
 - **R2 (B-03):** Either allowlist CHROMIUM_FLAGS entries or document the operator boundary explicitly (env compromise = renderer control) and add a startup warning when CHROMIUM_FLAGS is set.
 - **R3 (B-09):** Defer multi-tenant isolation (per-client domain-intel / cookie jars) to v2; document single-tenant server mode in SECURITY.md.
 - **R4 (B-14):** Add a test asserting autoEscalate clears its race timer on the best-result fallback path (currently untested).
-- **R5 (B-17):** Publish the Termux --no-sandbox blast radius in README/SECURITY.md with the "only browse trusted sites" wording; revisit if Termux gains user-namespace sandboxing.
+- **R5:** Publish the Termux --no-sandbox blast radius in README/SECURITY.md with the "only browse trusted sites" wording; revisit if Termux gains user-namespace sandboxing.
 - **R6 (B-08):** Re-run the redaction source-scan (entry points + lib/) on every change to src/ root files; the coverage boundary (lib/ vs src/) was the original blind spot.
 
 ## Assumptions / out of scope
 
-- MCP prompt injection (tool-result framing, JSON-RPC defenses) is covered by the MCP-injection audit report, not here.
+- MCP prompt injection (tool-result framing, JSON-RPC defenses) is covered by SECURITY.md "MCP Content Framing", not here.
 - SSRF for non-browser tiers (ultralight/light undici fetch) is covered by ssrf.mjs validateUrl and its own audit; browser-tier SSRF via route interception is B-04/B-05 here.
 - XSS in output formats is covered by cheerio cleanHtml in format.mjs (DOMPurify removed under happy-dom).
 - Supply chain (dep versions, install integrity) is out of scope for this model; the browser tier itself introduces no new runtime deps beyond patchright/patchright-core already in the 8 runtime deps.

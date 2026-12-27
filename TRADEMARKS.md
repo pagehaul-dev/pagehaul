@@ -13,7 +13,7 @@ assets of the pagehaul project:
 - the `pagehaul` name and wordmark
 - the logo mark and lockups under `assets/logo/`
 - the cover art (`assets/cover/pagehaul-cover-{dark,light}.svg`)
-- social preview and app/favicon brand assets live outside the repo and are uploaded manually where needed
+- social preview and app/favicon brand assets are managed outside the repo
 - other brand artwork under `assets/`, including artwork derived from the
   Clash Display typeface
 
@@ -27,8 +27,7 @@ You may, without requesting permission:
 
 - link to the official pagehaul repository or website
 - make honest comparisons with pagehaul in documentation or reviews
-- refer to the official pagehaul project (e.g. "built with pagehaul"),
-  provided you do not imply endorsement by or affiliation with the project
+- refer to the official pagehaul project using nominative use (e.g. "built with pagehaul", "works with pagehaul", "forked from pagehaul"), provided you do not imply endorsement by or affiliation with the project
 
 ## Not allowed
 

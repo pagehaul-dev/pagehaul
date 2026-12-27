@@ -1,8 +1,7 @@
 # Third-Party Licenses
 
 This file lists the licenses of all third-party dependencies used by pagehaul.
-MIT-licensed dependencies are noted in the table below but their full text
-is not included (MIT is permissive and short — see https://opensource.org/licenses/MIT).
+MIT-, BSD-2-Clause-, and ISC-licensed dependencies are noted in the table below but their full texts are not included (these permissive licenses require copyright and notice retention — see https://opensource.org/licenses/MIT, https://opensource.org/licenses/BSD-2-Clause, and https://opensource.org/licenses/ISC).
 
 Apache-2.0 dependencies require license text distribution per Apache
 License 2.0 Section 4. Direct runtime dependencies are MIT or Apache-2.0
@@ -26,8 +25,9 @@ This file supplements the existing `NOTICE` file at the repository root.
 ## Transitive production dependencies
 
 Every production package installed transitively by the direct dependencies
-above, with its own license. 42 distinct packages; the direct dependencies
-above are excluded here.
+above, with its own license. 42 distinct production packages total (8 direct
+listed in the table above + 34 transitive below); direct dependencies are
+listed in Runtime Dependencies, not here.
 
 | Dependency | License |
 |-----------|---------|

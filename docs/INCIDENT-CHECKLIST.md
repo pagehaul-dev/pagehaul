@@ -8,12 +8,12 @@ Print this page. Keep it next to your keyboard.
 - [ ] Stop affected service (`kill` server process)
 - [ ] `npm unpublish pagehaul@<version>` (if within 72h)
 - [ ] Rotate PAGEHAUL_API_KEY
-- [ ] Rotate npm publish token
+- [ ] Rotate credentials if exposed (npm publish uses OIDC — no long-lived token)
 - [ ] Rotate GitHub PAT
 - [ ] Document: timestamp, symptoms, affected versions
 
 ### Communication (within 24h)
-- [ ] Publish SECURITY.md advisory
+- [ ] Publish private GitHub Security Advisory
 - [ ] Notify affected users (if known)
 - [ ] File GitHub Security Advisory (private)
 
@@ -30,12 +30,11 @@ Print this page. Keep it next to your keyboard.
 ### Immediate (0-24h)
 - [ ] Prepare patch locally
 - [ ] Rotate credentials if secret exposure
-- [ ] Draft SECURITY.md advisory
-- [ ] `npm audit signatures` + `npm audit --audit-level=critical`
+- [ ] Draft private GitHub Security Advisory
+- [ ] `npm audit signatures` + `google/osv-scanner-action --config=src/osv-scanner.toml`
 
 ### Communication (as soon as possible)
-- [ ] Publish SECURITY.md advisory
-- [ ] Open GitHub issue labeled `security`
+- [ ] Publish private GitHub Security Advisory
 
 ### Follow-up (1 week)
 - [ ] Patch release
@@ -47,7 +46,6 @@ Print this page. Keep it next to your keyboard.
 ## P2 — Potential Vulnerability / Needs Investigation
 
 ### Immediate (0-72h)
-- [ ] Open GitHub issue labeled `security`
 - [ ] Investigate at next available window
 - [ ] Check if actively exploitable
 
@@ -72,6 +70,6 @@ Print this page. Keep it next to your keyboard.
 | Secret | How to rotate |
 |--------|--------------|
 | PAGEHAUL_API_KEY | `openssl rand -hex 32` → update env |
-| npm token | `npm token revoke <id>` → regenerate |
+| npm publish | OIDC (id-token: write) — no long-lived token |
 | GitHub PAT | Settings → Developer settings → Revoke |
 | GHCR token | Auto-rotated by GitHub |

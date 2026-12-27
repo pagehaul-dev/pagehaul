@@ -1,5 +1,7 @@
 # Support
 
+pagehaul is a solo-maintainer project — support is best effort, with no SLA.
+
 ## Where to ask, by topic
 
 | Topic | Where to go |
