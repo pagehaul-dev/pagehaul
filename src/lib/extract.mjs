@@ -9,8 +9,20 @@ import { loadHtml } from './lazy-deps.mjs';
 import { sanitizeHtml$ } from './sanitize-html.mjs';
 import { PagehaulError, EXTRACTION_FAILED, CONTENT_BLOCKED } from './errors.mjs';
 import { detectWaf } from './waf.mjs';
-import { MAX_EXTRACT_VALUE_BYTES } from './constants.mjs';
+import {
+  MAX_EXTRACT_VALUE_BYTES,
+  MAX_CLEAN_HTML_CHARS,
+  MAX_DOM_DEPTH,
+  MAX_DOM_NODES,
+} from './constants.mjs';
 import { getCached, setCache } from './cache.mjs';
+import { validateSelector } from './selector-guard.mjs';
+import {
+  _flattenBlockDepth,
+  _capDomNodes,
+  _stripComments,
+  _safeSlice,
+} from './format-pipeline.mjs';
 
 const MAX_FIELDS = 37;
 
@@ -25,11 +37,20 @@ function _sanitizeFragment(raw) {
   // nav/ad/cookie-consent removal via removeSelector.
   // allowDataUri:true — extract's job is content capture; stripping data: URIs
   // silently deletes inline images, base64 QR codes, and inline SVG from every page.
-  const $ = loadHtml(raw);
-  // Strip dangerous tags outright before shared sanitization (stricter than unwrap)
-  // These are NOT in ALLOWED_TAGS and would unwrap if reached by the shared loop,
-  // but removing them here is stricter: a <script>'s text content is never meaningful
-  // scraped output, and <link> carries a navigation primitive (href).
+  // Order mirrors cleanHtmlFrom$ (format-pipeline.mjs): slice -> flatten -> load ->
+  // strip comments -> drop dangerous tags -> cap DOM. Running _capDomNodes before
+  // stripping <script>/<style>/comments lets junk nodes exhaust 25_000 and drop
+  // real tail content (GHSA-42h4-gpjh-8xhf).
+  if (raw.length > MAX_CLEAN_HTML_CHARS) {
+    raw = _safeSlice(raw, MAX_CLEAN_HTML_CHARS);
+  }
+  const $ = loadHtml(_flattenBlockDepth(raw));
+  // Strip HTML comments before counting — comment floods inflate the node count.
+  _stripComments($);
+  // Strip dangerous tags outright before counting nodes (stricter than unwrap)
+  // Their text is never meaningful scraped output, and <link>/<script> carry
+  // navigation primitives. Dropping them before _capDomNodes keeps junk floods
+  // from exhausting the node cap and dropping real tail content (GHSA-42h4-gpjh-8xhf).
   const _MATHML_SVG_ELEMENTS =
     'math, maction, maligngroup, malignmark, menclose, merror, mfenced, mfrac, mglyph, mi, mlabeledtr, mmultiscripts, mn, mo, mover, mpadded, mphantom, mroot, mrow, ms, mspace, msqrt, mstyle, msub, msup, msubsup, mtable, mtd, mtext, mtr, munder, munderover, none, semantics, annotation, annotation-xml, svg, circle, clipPath, defs, desc, ellipse, feBlend, feColorMatrix, feComponentTransfer, feComposite, feConvolveMatrix, feDiffuseLighting, feDistantLighting, feDropShadow, feFlood, feFuncA, feFuncB, feFuncG, feFuncR, feGaussianBlur, feImage, feMerge, feMergeNode, feMorphology, feOffset, fePointLight, feSpecularLighting, feSpotLight, feTile, feTurbulence, foreignObject, g, glyph, image, line, linearGradient, marker, mask, metadata, path, pattern, polygon, polyline, radialGradient, rect, stop, switch, text, textPath, tref, tspan, use, textarea, xmp, plaintext';
   $(
@@ -37,16 +58,10 @@ function _sanitizeFragment(raw) {
       'form, input, select, option, button, label, fieldset, legend, link, template,' +
       _MATHML_SVG_ELEMENTS,
   ).remove();
-  // Strip HTML comments (can leak internal structure or carry conditional IE payloads)
-  // Check both element children AND root contents (for IE conditional comments at root level)
-  $('*')
-    .contents()
-    .filter((_, node) => node.type === 'comment')
-    .remove();
-  $('root')
-    .contents()
-    .filter((_, node) => node.type === 'comment')
-    .remove();
+  // Cap DOM depth/node count last — matches cleanHtmlFrom$ order. Inline
+  // non-block tags (<b>/<i>) bypass _flattenBlockDepth under 1 MB; the cap
+  // bounds them (GHSA-42h4-gpjh-8xhf).
+  _capDomNodes($.root()[0], MAX_DOM_DEPTH, MAX_DOM_NODES);
   // Shared enforcement: attribute strip, scheme-check, noopener, tag unwrap,
   // nav/ad/cookie-consent removal.
   sanitizeHtml$($, undefined, {
@@ -139,7 +154,12 @@ function adaptiveRelocate(selector, $) {
   const fp = _fingerprintFromSelector(selector);
   // candidates: filter by tag if known, otherwise scan all elements
   // ponytail: cap candidates at 500 to prevent O(n) scan on adversarial large HTML
-  const candidates = (fp.tag ? $(fp.tag).toArray() : $('*').toArray()).slice(0, MAX_CANDIDATES);
+  // ponytail: slice the cheerio collection before materializing toArray, so an
+  // adversarial DOM can't force us to build a full node array we then discard.
+  // Guard fp.tag against non-tag-name injection (e.g. pseudo-classes) before
+  // handing it to cheerio — only plain tag names are used for candidate filtering.
+  const tag = fp.tag && /^[a-zA-Z][a-zA-Z0-9-]*$/.test(fp.tag) ? fp.tag : null;
+  const candidates = (tag ? $(tag) : $('*')).slice(0, MAX_CANDIDATES).toArray();
   let best = null;
   let bestScore = 0;
   for (const el of candidates) {
@@ -291,13 +311,8 @@ export function parseExtractSpec(spec) {
     if (!field) throw new PagehaulError(EXTRACTION_FAILED, `Empty field name at position ${i}`);
     if (!selector)
       throw new PagehaulError(EXTRACTION_FAILED, `Empty selector for field "${field}"`);
-    // SEC-AUDIT: cap selector length to prevent ReDoS on adversarial selectors (MED-6)
-    if (selector.length > 200) {
-      throw new PagehaulError(
-        EXTRACTION_FAILED,
-        `Selector for "${field}" exceeds 200 chars (got ${selector.length})`,
-      );
-    }
+    // SEC-AUDIT: validate selector shape + length to prevent ReDoS / domutils DoS (MED-6)
+    validateSelector(selector, { errorCode: EXTRACTION_FAILED });
     // Security: reject prototype-polluting field names — prevents Object prototype pollution
     const FORBIDDEN = ['__proto__', 'constructor', 'prototype'];
     if (FORBIDDEN.some((f) => field.includes(f))) {
@@ -324,11 +339,22 @@ export function extractStructured(html, spec, url) {
   if (!spec) throw new PagehaulError(EXTRACTION_FAILED, 'Extract spec is required');
 
   const plan = parseExtractSpec(spec);
-  const $ = loadHtml(html);
+  // Pre-parse structural depth cap before cheerio parse.
+  const $ = loadHtml(_flattenBlockDepth(html));
+  // Cap DOM depth/node count immediately after parse, before field extraction.
+  _capDomNodes($.root()[0], MAX_DOM_DEPTH, MAX_DOM_NODES);
   const fields = {};
 
   for (const { field, selector, attr } of plan) {
-    let el = $(selector).first();
+    let el;
+    try {
+      el = $(selector).first();
+    } catch (err) {
+      throw new PagehaulError(
+        EXTRACTION_FAILED,
+        `Invalid CSS selector for field "${field}": ${err?.message || selector}`,
+      );
+    }
     // ponytail: adaptive relocation — when selector fails, fingerprint-scan for closest match
     if (el.length === 0) {
       const { el: best } = adaptiveRelocate(selector, $);

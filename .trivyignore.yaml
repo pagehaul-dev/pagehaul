@@ -1,13 +1,13 @@
 # Time-boxed exception for transitive domutils@3.2.2 (fixed in 4.1.0, no 3.x backport).
-# Expires 2027-01-22. Tracked for removal when cheerio upgrades past domutils 3.x.
+# Expires 2027-03-22. Tracked for removal when cheerio upgrades past domutils 3.x.
 vulnerabilities:
   - id: CVE-2026-145164
     purls:
       - "pkg:npm/domutils@3.2.2"
-    expired_at: 2027-01-22
-    statement: "Transitive dependency of cheerio@1.2.0; fixed upstream in domutils@4.1.0 with no 3.x backport. Time-boxed 30-day exception pending upstream upgrade."
+    expired_at: 2027-03-22
+    statement: "Transitive dependency of cheerio@1.2.0 via css-select@5.2.2. getFeed() memory-exhaustion DoS; getFeed() has 0 callers in src/ so the vector is unreachable today. Fixed upstream in domutils@4.1.0, which is breaking/ESM-only and not a drop-in for cheerio@1.2.0. Remove when cheerio ships domutils >= 4.1.0."
   - id: CVE-2026-145165
     purls:
       - "pkg:npm/domutils@3.2.2"
-    expired_at: 2027-01-22
-    statement: "Transitive dependency of cheerio@1.2.0; fixed upstream in domutils@4.1.0 with no 3.x backport. Time-boxed 30-day exception pending upstream upgrade."
+    expired_at: 2027-03-22
+    statement: "Transitive dependency of cheerio@1.2.0 via css-select@5.2.2. removeSubsets() quadratic CPU DoS on multi-node .find(); mitigated in pagehaul by removing multi-node .find() from src/lib/sanitize-html.mjs plus DOM depth/node caps and a selector complexity guard. Fixed upstream in domutils@4.1.0, which is breaking/ESM-only and not a drop-in for cheerio@1.2.0. Remove when cheerio ships domutils >= 4.1.0."

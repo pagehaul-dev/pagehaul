@@ -195,6 +195,42 @@ describe('formatOutput', () => {
     assert.ok(typeof result === 'string');
   });
 
+  it('rejects chained general sibling combinator with FORMAT_INVALID', async () => {
+    await assert.rejects(
+      () => formatOutput('<p>ok</p>', 'https://example.com', 'markdown', { selector: 'a ~ b ~ c' }),
+      (err) => err.code === 'FORMAT_INVALID',
+    );
+  });
+
+  it('rejects a malformed selector with FORMAT_INVALID', async () => {
+    await assert.rejects(
+      () => formatOutput('<p>ok</p>', 'https://example.com', 'markdown', { selector: 'div[[' }),
+      (err) => err.code === 'FORMAT_INVALID',
+    );
+  });
+
+  it('pre-parse safety cap: >1,000,000 char selector page does not throw and keeps the match', async () => {
+    const big = 'x'.repeat(1_100_000);
+    const html = `<html><body><div class="target">keep me</div>${big}</body></html>`;
+    const out = await formatOutput(html, 'https://example.com', 'json', { selector: '.target' });
+    const parsed = JSON.parse(out);
+    assert.ok(
+      parsed.textContent.includes('keep me'),
+      'target content must survive the pre-parse cap',
+    );
+  });
+
+  it('selector branch: deeply nested inline tags (<i>/<b>) are DOM-capped, not hung', async () => {
+    // Inline tags bypass _flattenBlockDepth (block tags only) — deep <i>/<b> nesting
+    // under 1 MB used to reach cheerio/domutils uncapped (GHSA-42h4-gpjh-8xhf).
+    // _capDomNodes right after loadHtml bounds depth at MAX_DOM_DEPTH.
+    const deep = '<i><b>'.repeat(200) + '</b></i>'.repeat(200);
+    const html = `<html><body>${deep}</body></html>`;
+    const out = await formatOutput(html, 'https://example.com', 'json', { selector: 'i' });
+    const parsed = JSON.parse(out);
+    assert.ok(typeof parsed.textContent === 'string', 'must return a string, not hang or throw');
+  });
+
   it('strips U+2028 and U+2029 from output (XSS-3)', async () => {
     const html = '<p>Hello World Foo</p>';
     const result = await formatOutput(html, 'https://example.com', 'markdown');
