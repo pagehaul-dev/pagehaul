@@ -72,7 +72,7 @@ Use `docs/INCIDENT-CHECKLIST.md` for triage:
 **Contain (0–4h)**
 - If an exploitable version is published: `npm deprecate` affected versions + publish patch immediately (no 72h unpublish window needed if older than 72h — deprecate is the path).
 - Document the bypass so users can avoid the affected tier/flag (e.g., disable `--tier=ultralight` if impit is the vector).
-- Add `PAGEHAUL_SSRF_BYPASS` check reminder: bypass only allowed with unset `NODE_ENV`; blocked in production/custom `NODE_ENV`.
+- Add `PAGEHAUL_SSRF_BYPASS` check reminder: bypass only allowed with unset `NODE_ENV`, `development`, or `test`; blocked in production/custom `NODE_ENV`.
 
 **Eradicate**
 - Fix in `src/lib/ssrf.mjs` (`validateUrl` + `validateFinalUrl`), `src/lib/browser-extract.mjs` (`_setupSsrfRoute` ends in `route.continue()`), `src/lib/cdp.mjs` (userinfo rejection), `src/lib/fetch.mjs` (ProxyAgent reuse, no per-request agent).
@@ -331,7 +331,7 @@ Verify: `podman login ghcr.io` with new token after PAT rotation.
 |-------|----|----|----|----|
 | Contain | 4h | 24h | 72h | Next release |
 | Eradicate | 24-48h | 2-5 days | 1-2 weeks | Backlog |
-| Patch release | 48-72h | 1 week | 2 weeks | Next minor |
+| Patch release | Immediately after containment | 1 week | 2 weeks | Next minor |
 | Post-mortem | 1 week | 2 weeks | Optional | Skip |
 
 ## Escalation

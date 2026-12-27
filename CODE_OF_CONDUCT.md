@@ -20,7 +20,7 @@ This Code applies to all project spaces — issues, pull requests, discussions, 
 
 ## Enforcement
 
-Report issues privately to the maintainer. Reports will be reviewed promptly and confidentially. There is no private email alias or placeholder contact for now — do not open a public issue or route conduct reports to GHSA.
+Report issues privately to the maintainer. Reports will be reviewed promptly and confidentially — do not open a public issue or route conduct reports to GHSA.
 
 To make a report actionable, include what happened, when, and any links or screenshots that exist. A public thread is itself part of the harm — do not post conduct reports publicly. You will get a confirmation that the report was received and an outcome; your identity is not disclosed to the person reported without your agreement.
 
