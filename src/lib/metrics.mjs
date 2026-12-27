@@ -28,6 +28,20 @@ function getMetricsSnapshot(activeScrapes) {
   };
 }
 
+// Pure snapshot helper: combines base metrics with observability histograms
+// without touching req/res. Used by /metrics?format=json so the handler never
+// calls handleMetricsResponse with dummy {}/{} arguments.
+export function getCombinedMetricsSnapshot(activeScrapes) {
+  const obsSnapshot = obsGetMetricsSnapshot();
+  const baseSnapshot = getMetricsSnapshot(activeScrapes);
+  return {
+    json: {
+      ...baseSnapshot,
+      histograms: obsSnapshot.json,
+    },
+  };
+}
+
 export function handleMetricsResponse(req, res, activeScrapes) {
   const url = new URL(req.url || '/', 'http://localhost');
   const format = url.searchParams.get('format') || 'prometheus';
@@ -48,9 +62,6 @@ export function handleMetricsResponse(req, res, activeScrapes) {
   const s = getMetricsSnapshot(activeScrapes);
   const obs = obsGetMetricsSnapshot();
   const lines = [
-    '# HELP pagehaul_uptime_seconds Server uptime in seconds',
-    '# TYPE pagehaul_uptime_seconds gauge',
-    `pagehaul_uptime_seconds ${s.uptimeSeconds}`,
     '# HELP pagehaul_requests_total Total requests by outcome',
     '# TYPE pagehaul_requests_total counter',
     `pagehaul_requests_total{status="ok"} ${s.requestsOk}`,

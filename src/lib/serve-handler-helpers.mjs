@@ -15,7 +15,7 @@ import {
   DNS_LOOKUP_FAILED,
   URL_TOO_LONG,
 } from './errors.mjs';
-import { handleMetricsResponse } from './metrics.mjs';
+import { handleMetricsResponse, getCombinedMetricsSnapshot } from './metrics.mjs';
 import { DOMAIN_MAP_MAX } from './fetch-cookies.mjs';
 
 // ─── SSRF GUARD ──────────────────────────────────────────────────────────
@@ -172,7 +172,7 @@ export async function handleMetrics(req, res) {
   const inflight = getInflightScrapes();
 
   if (format === 'json') {
-    const snapshot = handleMetricsResponse({}, {}, getActiveCount()); // gets JSON from metrics.mjs
+    const snapshot = getCombinedMetricsSnapshot(getActiveCount());
     // Add in-flight scrape details with trace context
     snapshot.json.inflight = inflight;
     res.writeHead(200, { 'Content-Type': 'application/json' });
