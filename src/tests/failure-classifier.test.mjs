@@ -2,7 +2,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-const { classifyError, classifyContent, suggestForFailure } =
+const { classifyError, classifyContent, suggestForFailure, _CODE_MAP } =
   await import('../lib/failure-classifier.mjs');
 
 describe('classifyError', () => {
@@ -12,7 +12,6 @@ describe('classifyError', () => {
     ['INVALID_URL', 'ssrf-blocked', false],
     ['TIMEOUT_ERROR', 'timeout', true],
     ['FETCH_FAILED', 'transport', true],
-    ['SSL_ERROR', 'transport', true],
     ['RATE_LIMITED', 'rate-limit', true],
     ['NOT_FOUND', 'not-found', false],
     ['UPSTREAM_ERROR', 'server-error', true],
@@ -23,11 +22,8 @@ describe('classifyError', () => {
     ['BROWSER_CRASH', 'browser-crash', true],
     ['BROWSER_TIMEOUT', 'browser-crash', true],
     ['BROWSER_UNAVAILABLE', 'browser-unavailable', false],
-    ['MEMORY_EXCEEDED', 'oom', false],
     ['MEMORY_LIMIT', 'oom', false],
     ['EXTRACTION_FAILED', 'server-error', true],
-    ['OUTPUT_ERROR', 'server-error', true],
-    ['CHUNK_TIMEOUT', 'timeout', true],
     ['PROXY_UNKNOWN_STRATEGY', 'transport', false],
     ['BROWSER_NOT_FOUND', 'browser-unavailable', false],
     ['SESSION_INVALID_NAME', 'unknown', false],
@@ -103,6 +99,27 @@ describe('classifyError', () => {
     const result = classifyError(new Error('something weird'));
     assert.equal(result.type, 'unknown');
     assert.equal(result.retryable, false);
+  });
+
+  // Regression pin: SSL_ERROR, MEMORY_EXCEEDED, OUTPUT_ERROR and CHUNK_TIMEOUT were
+  // removed from _CODE_MAP because they are not in errors.mjs ERROR_CODES (the source
+  // of truth for docs/ERROR-CODES.md). They must fall through to 'unknown' rather than
+  // being silently classified as transport/oom/server-error/timeout.
+  it('codes absent from _CODE_MAP classify as unknown (orphan fallthrough)', () => {
+    for (const code of ['SSL_ERROR', 'MEMORY_EXCEEDED', 'OUTPUT_ERROR', 'CHUNK_TIMEOUT']) {
+      const err = new Error(`test ${code}`);
+      err.code = code;
+      const result = classifyError(err);
+      assert.equal(result.type, 'unknown', `${code} should fall through to unknown`);
+      assert.equal(result.retryable, false, `${code} should not be retryable`);
+    }
+  });
+
+  it('every _CODE_MAP entry exists in ERROR_CODES (no orphan map entries)', async () => {
+    const { ERROR_CODES } = await import('../lib/errors.mjs');
+    for (const [code] of _CODE_MAP) {
+      assert.ok(code in ERROR_CODES, `${code} is in _CODE_MAP but missing from ERROR_CODES`);
+    }
   });
 });
 
