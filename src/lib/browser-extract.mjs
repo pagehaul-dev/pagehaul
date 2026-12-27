@@ -14,6 +14,7 @@ import {
   BROWSER_CRASH,
   BROWSER_UNAVAILABLE,
   CONTENT_BLOCKED,
+  ERROR_CODES,
 } from './errors.mjs';
 import { checkAndRecoverChallenge } from './challenge-recovery.mjs';
 
@@ -174,6 +175,13 @@ export async function extractFromContext(context, url, opts = {}) {
     const _onAbort = () => {
       page.close().catch(() => {});
     };
+    // A signal that is already aborted will never fire 'abort' again, so close the
+    // page and fail fast instead of leaving the scrape hanging on a listener that
+    // can never fire.
+    if (signal.aborted) {
+      _onAbort();
+      throw new PagehaulError(ERROR_CODES.ABORTED, 'scrape aborted before navigation started');
+    }
     signal.addEventListener('abort', _onAbort, { once: true });
     page.on('close', () => signal.removeEventListener('abort', _onAbort));
   }
@@ -228,6 +236,12 @@ export async function extractFromContext(context, url, opts = {}) {
         ),
       ]).catch(() => null);
       if (content && content.length > 100) {
+        if (content.length > MAX_BODY_SIZE) {
+          throw new PagehaulError(
+            MEMORY_LIMIT,
+            `recovered content exceeds ${MAX_BODY_SIZE / 1024 / 1024}MB limit`,
+          );
+        }
         const failedUrl = page.url();
         if (failedUrl && failedUrl !== url && !(await validateUrl(failedUrl))) {
           let hostname = '(unknown)';
@@ -248,10 +262,13 @@ export async function extractFromContext(context, url, opts = {}) {
     // SSRF: validate final URL after browser navigation
     const resolvedUrl = page.url();
     if (resolvedUrl !== url && !(await validateUrl(resolvedUrl))) {
-      throw new PagehaulError(
-        SSRF_BLOCKED,
-        `SSRF blocked: redirected to ${new URL(resolvedUrl).hostname}`,
-      );
+      let hostname = '(unknown)';
+      try {
+        hostname = new URL(resolvedUrl).hostname || '(empty)';
+      } catch {
+        /* intentionally empty */
+      }
+      throw new PagehaulError(SSRF_BLOCKED, `SSRF blocked: redirected to ${hostname}`);
     }
 
     // XHR settle
@@ -332,12 +349,35 @@ export async function extractFromContext(context, url, opts = {}) {
       }
     }
 
+    // Bound recovered content (challenge recovery or cookie-gate retry may have
+    // replaced `finalHtml` with attacker-controlled body — fail closed on MEMORY_LIMIT).
+    if (finalHtml.length > MAX_BODY_SIZE) {
+      throw new PagehaulError(
+        MEMORY_LIMIT,
+        `recovered content exceeds ${MAX_BODY_SIZE / 1024 / 1024}MB limit`,
+      );
+    }
+
     let resultFinalUrl = resolvedUrl;
     if (finalHtml !== html) {
       try {
         resultFinalUrl = page.url();
       } catch {
         /* page may be closed */
+      }
+      // Re-validate the recovered page's final URL — a cookie-gate redirect must not
+      // send the scrape back to an internal host (SSRF_BLOCKED, fail closed).
+      if (resultFinalUrl !== resolvedUrl && !(await validateUrl(resultFinalUrl))) {
+        let hostname = '(unknown)';
+        try {
+          hostname = new URL(resultFinalUrl).hostname || '(empty)';
+        } catch {
+          /* intentionally empty */
+        }
+        throw new PagehaulError(
+          SSRF_BLOCKED,
+          `SSRF blocked: recovered page redirected to ${hostname}`,
+        );
       }
     }
     const result = { content: finalHtml, finalUrl: resultFinalUrl };

@@ -55,6 +55,32 @@ describe('ad-blocklist loader — state family', () => {
     }
   });
 
+  it('whitespace-only PAGEHAUL_BLOCKLIST_FILE behaves as unset, no warning', async () => {
+    // .trim() must collapse a space-only path to '' so it is treated as unset:
+    // no readFile, no ENOENT warning, nothing blocked. _warned is still false
+    // here (the missing-file test runs later), so any warning is attributable
+    // to this call.
+    restoreEnv();
+    try {
+      process.env.PAGEHAUL_BLOCKLIST_FILE = '   ';
+      const chunks = [];
+      const origWrite = process.stderr.write.bind(process.stderr);
+      process.stderr.write = (chunk) => {
+        chunks.push(chunk);
+        return true;
+      };
+      try {
+        assert.equal(await isTrackerDomain('example.com'), false);
+      } finally {
+        process.stderr.write = origWrite;
+      }
+      const warned = chunks.some((c) => /blocklist/i.test(String(c)));
+      assert.equal(warned, false, 'whitespace-only blocklist path must not warn');
+    } finally {
+      restoreEnv();
+    }
+  });
+
   it('PAGEHAUL_AD_BLOCK_DISABLE=1 → off, no throw', async () => {
     try {
       process.env.PAGEHAUL_AD_BLOCK_DISABLE = '1';
@@ -94,6 +120,24 @@ describe('ad-blocklist loader — state family', () => {
         process.env.PAGEHAUL_BLOCKLIST_FILE = file;
         assert.equal(await isTrackerDomain('www.example.com'), true);
         assert.equal(await isTrackerDomain('sub.www.example.com'), true);
+        assert.equal(await isTrackerDomain('other.com'), false);
+      } finally {
+        await rm(tmpDir, { recursive: true, force: true });
+      }
+    } finally {
+      restoreEnv();
+    }
+  });
+
+  it('mixed-case hostname matches lowercased blocklist entry', async () => {
+    try {
+      const tmpDir = await mkdtemp(join(tmpdir(), 'ph-bl-'));
+      try {
+        const file = join(tmpDir, 'hosts');
+        await writeFile(file, '0.0.0.0 Tracker.Example.COM\n');
+        process.env.PAGEHAUL_BLOCKLIST_FILE = file;
+        assert.equal(await isTrackerDomain('tracker.example.com'), true);
+        assert.equal(await isTrackerDomain('TRACKER.EXAMPLE.COM'), true);
         assert.equal(await isTrackerDomain('other.com'), false);
       } finally {
         await rm(tmpDir, { recursive: true, force: true });
