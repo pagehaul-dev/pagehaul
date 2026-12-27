@@ -47,6 +47,40 @@ describe('fetch-redirects pins — INC-15', () => {
       'expected FETCH_FAILED with Invalid redirect Location',
     );
   });
+
+  // RED on current code: `response.body?.cancel?.()` is neither awaited nor caught,
+  // so an async-rejecting cancel() crashes Node with an unhandled rejection instead
+  // of being absorbed.
+  it('absorbs an async-rejecting body.cancel() (no unhandled rejection)', async () => {
+    let unhandled = null;
+    const onRejection = (err) => {
+      unhandled = err;
+    };
+    process.on('unhandledRejection', onRejection);
+    try {
+      let hop = 0;
+      const fetchFn = async () => {
+        hop++;
+        const res = makeResponse(302, 'https://example.com/next');
+        res.body = {
+          cancel: () => new Promise((_resolve, reject) => reject(new Error('cancel rejected'))),
+        };
+        if (hop === 2) return makeResponse(200, undefined, 'https://example.com/');
+        return res;
+      };
+      const res = await followRedirects('https://example.com/', fetchFn);
+      assert.equal(res.status, 200, 'followRedirects must not crash on a rejecting cancel()');
+      await new Promise((r) => setTimeout(r, 0));
+      await new Promise((r) => setTimeout(r, 0));
+      assert.equal(
+        unhandled,
+        null,
+        'body.cancel() rejection must be absorbed, not delivered as unhandledRejection',
+      );
+    } finally {
+      process.off('unhandledRejection', onRejection);
+    }
+  });
 });
 
 describe('fetch-redirects header isolation — INC-15', () => {

@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 
 import { _getProxyAgent } from '../lib/fetch-agents.mjs';
 import { _withProxyFallback } from '../lib/fetch-transport.mjs';
+import { PagehaulError, WAF_BLOCKED } from '../lib/errors.mjs';
 
 const _read = (rel) => readFileSync(new URL(rel, import.meta.url), 'utf8');
 
@@ -85,6 +86,28 @@ describe('_withProxyFallback — opt-in gate', () => {
       _withProxyFallback(impl, 'http://example.com', { proxy: 'http://p:1', proxyFallback: true }),
     );
     assert.equal(calls, 1);
+  });
+
+  // SEC-047: a coded PagehaulError whose statusText names a transport errno must not
+  // be reclassified as transport by the message scan. A hostile 'HTTP 403: ECONNREFUSED'
+  // must not trigger a proxy-less retry that shows the target the real IP; impl must be
+  // called exactly once.
+  it('does not retry without proxy on WAF_BLOCKED whose statusText names a transport errno', async () => {
+    let calls = 0;
+    const impl = async () => {
+      calls++;
+      throw new PagehaulError(WAF_BLOCKED, 'HTTP 403: ECONNREFUSED');
+    };
+    await assert.rejects(
+      () =>
+        _withProxyFallback(impl, 'http://example.com', {
+          proxy: 'http://p:1',
+          proxyFallback: true,
+        }),
+      (err) => err.code === WAF_BLOCKED,
+      'expected WAF_BLOCKED to be rethrown untouched',
+    );
+    assert.equal(calls, 1, 'no proxy-less retry: impl must be called exactly once');
   });
 });
 

@@ -80,7 +80,13 @@ export async function followRedirects(startUrl, fetchFn, initialHeaders = {}) {
         );
       }
       // ponytail: cancel redirect body — undici won't close socket until body is consumed/GC'd
-      response.body?.cancel?.();
+      // Absorb (don't await-off) a rejecting cancel() so an async-canceling stream can't
+      // crash the process with an unhandled rejection.
+      try {
+        await response.body?.cancel?.();
+      } catch {
+        /* best-effort */
+      }
       const fromUrl = currentUrl;
       currentUrl = nextUrl;
       // sanitize hop headers so credentials don't cross origins and Referer

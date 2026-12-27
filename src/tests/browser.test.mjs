@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { ERROR_CODES, SSRF_BLOCKED, MEMORY_LIMIT } from '../lib/errors.mjs';
+import { MAX_BODY_SIZE } from '../lib/constants.mjs';
 
 // why: mock validateUrl + validateFinalUrl BEFORE importing browser.mjs — module-level import
 import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
@@ -274,6 +276,94 @@ describe('extractFromContext SSRF route interceptor', () => {
       gotoOpts.waitUntil,
       'domcontentloaded',
       'null waitUntil must coalesce to domcontentloaded',
+    );
+  });
+});
+
+// extractFromContext post-recovery guards: final content and final URL are
+// re-validated after any challenge recovery or error recovery, and oversized
+// recovered content is bounded — so a recovered page can't redirect the scrape
+// back to an internal host or blow the memory cap.
+describe('extractFromContext guards', () => {
+  beforeEach(() => {
+    validateUrl.mock.mockImplementation(async () => true);
+  });
+
+  it('pre-aborted signal closes the page promptly and rejects ABORTED', async () => {
+    if (!hasMockModule) return;
+    const page = createMockPage();
+    const ctx = createMockContext(page);
+    const signal = {
+      aborted: true,
+      addEventListener: mock.fn(),
+      removeEventListener: mock.fn(),
+    };
+
+    await assert.rejects(
+      () => extractFromContext(ctx, 'https://safe.example.com', { signal }),
+      (err) => err.code === ERROR_CODES.ABORTED,
+      'pre-aborted scrape must fail fast with ABORTED',
+    );
+    assert.ok(page.close.mock.callCount() >= 1, 'page must be closed on pre-aborted signal');
+  });
+
+  it('cookie-gate retry redirecting to a blocked internal URL throws SSRF_BLOCKED', async () => {
+    if (!hasMockModule) return;
+    const page = createMockPage();
+    const ctx = createMockContext(page);
+    validateUrl.mock.mockImplementation(async (url) => !url.includes('127.0.0.1'));
+
+    // soft-blocked initial page, then a cookie-gate retry recovers different content
+    let urlCalls = 0;
+    page.url = mock.fn(() => {
+      urlCalls++;
+      return urlCalls === 1 ? 'https://example.com' : 'http://127.0.0.1/metadata';
+    });
+    let contentCalls = 0;
+    page.content = mock.fn(async () => {
+      contentCalls++;
+      return contentCalls === 1
+        ? '<html><body>Access denied</body></html>'
+        : '<html><body>recovered</body></html>';
+    });
+
+    await assert.rejects(
+      () => extractFromContext(ctx, 'https://example.com'),
+      (err) => err.code === SSRF_BLOCKED,
+      'recovered final URL must be re-validated — blocked internal host rejected',
+    );
+  });
+
+  it('malformed resolvedUrl does not throw a raw TypeError', async () => {
+    if (!hasMockModule) return;
+    const page = createMockPage();
+    const ctx = createMockContext(page);
+    validateUrl.mock.mockImplementation(async (url) => !url.includes('[::1'));
+
+    page.url = mock.fn(() => 'http://[::1');
+
+    await assert.rejects(
+      () => extractFromContext(ctx, 'https://example.com'),
+      (err) => err.code === SSRF_BLOCKED && err.name !== 'TypeError',
+      'malformed resolved URL must surface as SSRF_BLOCKED, not a raw TypeError',
+    );
+  });
+
+  it('error-recovery content over MAX_BODY_SIZE throws MEMORY_LIMIT', async () => {
+    if (!hasMockModule) return;
+    const page = createMockPage();
+    const ctx = createMockContext(page);
+
+    // page.goto throws a non-timeout error -> error recovery reads page.content()
+    page.goto.mock.mockImplementation(async () => {
+      throw new Error('network down');
+    });
+    page.content.mock.mockImplementation(async () => 'x'.repeat(MAX_BODY_SIZE + 1));
+
+    await assert.rejects(
+      () => extractFromContext(ctx, 'https://example.com'),
+      (err) => err.code === MEMORY_LIMIT,
+      'oversized error-recovery content must be bounded by MEMORY_LIMIT',
     );
   });
 });

@@ -47,7 +47,7 @@ function _warnOnce(msg) {
 
 async function _loadDomains() {
   const disabled = process.env.PAGEHAUL_AD_BLOCK_DISABLE === '1';
-  const path = disabled ? '' : process.env.PAGEHAUL_BLOCKLIST_FILE;
+  const path = disabled ? '' : (process.env.PAGEHAUL_BLOCKLIST_FILE ?? '').trim();
   const key = disabled ? 'off' : path || '';
 
   // Keyed on the configuration, not just "loaded once". Caching on a bare flag
@@ -97,7 +97,9 @@ export async function isTrackerDomain(hostname) {
   // hit on its first parent, spins here — `www.example.co.uk` and
   // `127.0.0.1` included. Called per intercepted request from the browser-tier
   // SSRF route handler, one such host pins a core and `page.goto` never returns.
-  let h = hostname.replace(/^www\./, '');
+  // entries are lowercased when loaded (line 72) — lowercase the lookup too so
+  // mixed-case hostnames match (e.g. 'TRACKER.EXAMPLE.COM' → 'tracker.example.com').
+  let h = hostname.replace(/^www\./, '').toLowerCase();
   if (set.has(h)) return true;
   let idx = h.indexOf('.');
   while (idx !== -1) {
