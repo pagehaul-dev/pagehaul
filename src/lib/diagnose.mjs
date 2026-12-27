@@ -134,7 +134,9 @@ export async function diagnoseUrl(url, opts = {}) {
       sessionTtlHours: process.env.PAGEHAUL_SESSION_TTL_HOURS || '24',
       warmPoolTtlMs: process.env.PAGEHAUL_WARM_POOL_TTL_MS || '30000',
       cookieJarEnabled: process.env.PAGEHAUL_COOKIE_JAR_ENABLE !== '0',
-      adBlockEnabled: process.env.PAGEHAUL_AD_BLOCK_DISABLE !== '1',
+      adBlockEnabled:
+        !!(process.env.PAGEHAUL_BLOCKLIST_FILE || '').trim() &&
+        process.env.PAGEHAUL_AD_BLOCK_DISABLE !== '1',
       dnsOverHttps: process.env.PAGEHAUL_DNS_OVER_HTTPS === '1',
       ssrfBypass: process.env.PAGEHAUL_SSRF_BYPASS === '1',
     },

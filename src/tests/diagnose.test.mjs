@@ -94,6 +94,42 @@ describe('diagnose', () => {
     });
   });
 
+  describe('ad block config — PAGEHAUL_BLOCKLIST_FILE × PAGEHAUL_AD_BLOCK_DISABLE', () => {
+    const ORIG_DISABLE = process.env.PAGEHAUL_AD_BLOCK_DISABLE;
+    const ORIG_PATH = process.env.PAGEHAUL_BLOCKLIST_FILE;
+
+    function envFor(disable, path) {
+      if (disable === undefined) delete process.env.PAGEHAUL_AD_BLOCK_DISABLE;
+      else process.env.PAGEHAUL_AD_BLOCK_DISABLE = String(disable);
+      if (path === undefined) delete process.env.PAGEHAUL_BLOCKLIST_FILE;
+      else process.env.PAGEHAUL_BLOCKLIST_FILE = String(path);
+    }
+
+    after(() => {
+      envFor(ORIG_DISABLE, ORIG_PATH);
+    });
+
+    it('both unset → adBlockEnabled OFF', async () => {
+      envFor(undefined, undefined);
+      assert.strictEqual((await diagnoseUrl('https://example.com')).config.adBlockEnabled, false);
+    });
+
+    it('blocklist set, disable unset → adBlockEnabled ON', async () => {
+      envFor(undefined, '/some/blocklist');
+      assert.strictEqual((await diagnoseUrl('https://example.com')).config.adBlockEnabled, true);
+    });
+
+    it('disable=1 wins even with a blocklist file → OFF', async () => {
+      envFor('1', '/some/blocklist');
+      assert.strictEqual((await diagnoseUrl('https://example.com')).config.adBlockEnabled, false);
+    });
+
+    it('whitespace-only blocklist path → OFF', async () => {
+      envFor(undefined, '   ');
+      assert.strictEqual((await diagnoseUrl('https://example.com')).config.adBlockEnabled, false);
+    });
+  });
+
   describe('formatDiagnosis', () => {
     it('formats as text by default', () => {
       const diagnosis = {
@@ -163,6 +199,58 @@ describe('diagnose', () => {
       assert.ok(text.includes('Resolved:   light'));
       assert.ok(text.includes('Memory Pressure: YES'));
       assert.ok(text.includes('Can Admit Browser: NO'));
+    });
+
+    it('reports Ad Block: OFF when adBlockEnabled is false', () => {
+      const diagnosis = {
+        schemaVersion: 1,
+        url: 'https://example.com',
+        timestamp: Date.now(),
+        tierDecision: {
+          requestedTier: 'auto',
+          resolvedTier: 'light',
+          escalationPath: ['ultralight', 'light'],
+          reasons: [],
+          memoryPressure: false,
+          canAdmitBrowser: true,
+        },
+        browser: {
+          circuitBreaker: {
+            chromium: {
+              state: 'closed',
+              failures: 0,
+              lastFailure: 0,
+              halfOpenProbeInFlight: false,
+            },
+            firefox: { state: 'closed', failures: 0, lastFailure: 0, halfOpenProbeInFlight: false },
+            cdp: { state: 'closed', failures: 0, lastFailure: 0, halfOpenProbeInFlight: false },
+          },
+          warmPool: { entries: [], livenessProbe: 'ok', ttlMs: 30000, maxPages: 50 },
+          memory: { canAdmit: true, rssMb: 100 },
+        },
+        strategyAdvisor: { status: 'no-data', reason: 'No domain intel available' },
+        runtime: {
+          nodeVersion: process.version,
+          platform: process.platform,
+          arch: process.arch,
+          pid: process.pid,
+          rssMb: 100,
+          uptimeSec: 10,
+        },
+        config: {
+          maxHops: 10,
+          maxBodySize: 1048576,
+          sessionTtlHours: '24',
+          warmPoolTtlMs: '30000',
+          cookieJarEnabled: true,
+          adBlockEnabled: false,
+          dnsOverHttps: false,
+          ssrfBypass: false,
+        },
+      };
+
+      const text = formatDiagnosis(diagnosis, 'text');
+      assert.ok(text.includes('Ad Block: OFF'));
     });
 
     it('formats as JSON when requested', () => {

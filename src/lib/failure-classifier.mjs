@@ -13,13 +13,12 @@ import { _SOFT_BLOCK_PATTERNS } from './quality.mjs';
  *         | 'browser-unavailable' | 'memory-pressure-skip' | 'unknown'} FailureType
  */
 
-const _CODE_MAP = new Map([
+export const _CODE_MAP = new Map([
   ['DNS_LOOKUP_FAILED', { type: 'transport', retryable: true }],
   ['SSRF_BLOCKED', { type: 'ssrf-blocked', retryable: false }],
   ['INVALID_URL', { type: 'ssrf-blocked', retryable: false }],
   ['TIMEOUT_ERROR', { type: 'timeout', retryable: true }],
   ['FETCH_FAILED', { type: 'transport', retryable: true }],
-  ['SSL_ERROR', { type: 'transport', retryable: true }],
   ['RATE_LIMITED', { type: 'rate-limit', retryable: true }],
   ['NOT_FOUND', { type: 'not-found', retryable: false }],
   ['UPSTREAM_ERROR', { type: 'server-error', retryable: true }],
@@ -30,11 +29,8 @@ const _CODE_MAP = new Map([
   ['BROWSER_CRASH', { type: 'browser-crash', retryable: true }],
   ['BROWSER_TIMEOUT', { type: 'browser-crash', retryable: true }],
   ['BROWSER_UNAVAILABLE', { type: 'browser-unavailable', retryable: false }],
-  ['MEMORY_EXCEEDED', { type: 'oom', retryable: false }],
   ['MEMORY_LIMIT', { type: 'oom', retryable: false }],
   ['EXTRACTION_FAILED', { type: 'server-error', retryable: true }],
-  ['OUTPUT_ERROR', { type: 'server-error', retryable: true }],
-  ['CHUNK_TIMEOUT', { type: 'timeout', retryable: true }],
   ['PROXY_UNKNOWN_STRATEGY', { type: 'transport', retryable: false }],
   ['BROWSER_NOT_FOUND', { type: 'browser-unavailable', retryable: false }],
   ['SESSION_INVALID_NAME', { type: 'unknown', retryable: false }],
