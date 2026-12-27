@@ -140,3 +140,48 @@ describe('selector-guard — malformed shapes', () => {
     for (const s of OK) assert.strictEqual(validateSelector(s), s);
   });
 });
+
+describe('selector-guard — tokenizer bypass regressions', () => {
+  // Fix A: backslash escapes do not apply inside /* ... */ comments
+  it('rejects comment desync via backslash: /*\\*/ a ~ b ~ c /* */', () => {
+    throwsInvalid('/*\\*/ a ~ b ~ c /* */');
+  });
+
+  // Fix B: comma inside parens does not reset the per-branch tilde count
+  it('rejects comma inside pseudo resetting tilde: a ~ :lang(en, fr) ~ b', () => {
+    throwsInvalid('a ~ :lang(en, fr) ~ b');
+  });
+
+  // Fix C: CSS escape bypasses in pseudo-class names
+  it('rejects unicode-escape pseudo: :\\69s(a)', () => {
+    throwsInvalid(':\\69s(a)');
+  });
+
+  it('rejects escaped pseudo: :i\\s(a)', () => {
+    throwsInvalid(':i\\s(a)');
+  });
+
+  it('rejects escaped pseudo: :\\6e ot(a)', () => {
+    throwsInvalid(':\\6e ot(a)');
+  });
+
+  // :IS() must be recognized via name.toLowerCase() so tilde inside is rejected
+  it('rejects tilde inside mixed-case pseudo :IS(a ~ b)', () => {
+    throwsInvalid(':IS(a ~ b)');
+  });
+
+  // Fix D: colon inside [...] is literal, not a pseudo-class
+  it('accepts colon inside attribute block: [attr=foo:is(bar)]', () => {
+    assert.strictEqual(validateSelector('[attr=foo:is(bar)]'), '[attr=foo:is(bar)]');
+  });
+
+  // Fix E: dangling trailing backslash — a lone `\` at end of input is malformed.
+  // `a\\` (escaped backslash) is valid CSS and correctly passes.
+  it('rejects dangling trailing backslash: a\\', () => {
+    throwsInvalid('a\\');
+  });
+
+  it('accepts escaped backslash: a\\\\', () => {
+    assert.strictEqual(validateSelector('a\\\\'), 'a\\\\');
+  });
+});

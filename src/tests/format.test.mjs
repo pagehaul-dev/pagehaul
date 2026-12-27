@@ -220,6 +220,17 @@ describe('formatOutput', () => {
     );
   });
 
+  it('selector branch: deeply nested inline tags (<i>/<b>) are DOM-capped, not hung', async () => {
+    // Inline tags bypass _flattenBlockDepth (block tags only) — deep <i>/<b> nesting
+    // under 1 MB used to reach cheerio/domutils uncapped (GHSA-42h4-gpjh-8xhf).
+    // _capDomNodes right after loadHtml bounds depth at MAX_DOM_DEPTH.
+    const deep = '<i><b>'.repeat(200) + '</b></i>'.repeat(200);
+    const html = `<html><body>${deep}</body></html>`;
+    const out = await formatOutput(html, 'https://example.com', 'json', { selector: 'i' });
+    const parsed = JSON.parse(out);
+    assert.ok(typeof parsed.textContent === 'string', 'must return a string, not hang or throw');
+  });
+
   it('strips U+2028 and U+2029 from output (XSS-3)', async () => {
     const html = '<p>Hello World Foo</p>';
     const result = await formatOutput(html, 'https://example.com', 'markdown');

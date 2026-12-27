@@ -136,4 +136,22 @@ describe('extractStructured — _sanitizeFragment enforces DOM caps', () => {
       'must return a string, not hang or throw',
     );
   });
+
+  it('keeps tail content after script/style/comment junk near the node cap', () => {
+    // <script>/<style>/comments before real content must not consume MAX_DOM_NODES
+    // and drop the tail. Comments are stripped first and dangerous tags are dropped
+    // before _capDomNodes, so real tail content survives junk floods
+    // (GHSA-42h4-gpjh-8xhf removeSubsets CPU DoS).
+    const junkScript = '<script>x</script>'.repeat(5000); // ~10,000 nodes
+    const junkStyle = '<style>y</style>'.repeat(5000); // ~10,000 nodes
+    const junkComments = '<!-- z -->'.repeat(3000); // ~3,000 nodes
+    const tail = '<p>REAL TAIL CONTENT</p>';
+    const html = `<html><body>${junkScript}${junkStyle}${junkComments}${tail}</body></html>`;
+    const result = extractStructured(html, 'content=body|html', 'http://example.com');
+    const val = result.fields.content.value;
+    assert.ok(typeof val === 'string', 'must return a string, not hang or throw');
+    assert.ok(/REAL TAIL CONTENT/.test(val), 'tail content must survive junk node flood');
+    assert.ok(!/<script/i.test(val), 'script tag must be stripped');
+    assert.ok(!/<style/i.test(val), 'style tag must be stripped');
+  });
 });

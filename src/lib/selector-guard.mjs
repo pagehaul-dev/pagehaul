@@ -88,12 +88,8 @@ export function validateSelector(selector, { errorCode = FORMAT_INVALID } = {}) 
     const ch = selector[i];
     const next = selector[i + 1];
 
-    // Backslash escape consumes the next char verbatim (\\ pair, \" , \' , etc.).
-    if (ch === '\\') {
-      i += 2;
-      continue;
-    }
-
+    // CSS has no backslash escapes inside /* ... */ comments — check comment first
+    // so `/*\*/` doesn't consume `*/` as an escape and desync the tokenizer.
     if (inComment) {
       if (ch === '*' && next === '/') {
         inComment = false;
@@ -104,10 +100,26 @@ export function validateSelector(selector, { errorCode = FORMAT_INVALID } = {}) 
       continue;
     }
 
+    // Backslash escape consumes the next char verbatim (\\ pair, \" , \' , etc.).
+    // A dangling trailing backslash (nothing after it) is malformed — fail closed.
+    if (ch === '\\') {
+      if (i + 1 >= len) _fail(errorCode, 'dangling trailing backslash');
+      i += 2;
+      continue;
+    }
+
     if (inString) {
       if (ch === inString) {
         inString = null;
       }
+      i++;
+      continue;
+    }
+
+    // Inside [...], treat :, ,, (, ) as literal (atomic block; only strings/escapes
+    // and ] are processed). Stops `:` inside attributes from being misread as a
+    // pseudo-class and `,` from resetting the per-branch tilde count.
+    if (bracketDepth > 0 && (ch === ':' || ch === ',' || ch === '(' || ch === ')')) {
       i++;
       continue;
     }
@@ -152,7 +164,9 @@ export function validateSelector(selector, { errorCode = FORMAT_INVALID } = {}) 
       continue;
     }
     if (ch === ',') {
-      tildeCount = 0; // new comma-separated branch
+      // Only reset the per-branch tilde count at the top level — a comma inside
+      // :lang(en, fr) or [...] is not a branch separator.
+      if (parenDepth === 0 && bracketDepth === 0) tildeCount = 0;
       i++;
       continue;
     }
@@ -177,6 +191,10 @@ export function validateSelector(selector, { errorCode = FORMAT_INVALID } = {}) 
     // Pseudo-class: ':' followed by a name then '('.
     if (ch === ':') {
       const { name, nextIndex } = _readPseudoName(selector, i + 1);
+      // Block CSS escape bypasses in pseudo-class names (:\69s, :i\s, :\6e ot) — fail closed.
+      if (nextIndex < len && selector[nextIndex] === '\\') {
+        _fail(errorCode, 'CSS escape in pseudo-class name');
+      }
       if (name && nextIndex < len && selector[nextIndex] === '(' && _isSelectorPseudo(name)) {
         const depth = pseudoStack.length + 1;
         if (depth > MAX_PSEUDO_NESTING) {

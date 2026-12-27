@@ -6,8 +6,10 @@
 # Re-evaluate before then: if cheerio ships a domutils-4-compatible release, remove these entries.
 #
 # Mitigation in place (this branch): zero-dep selector validator (src/lib/selector-guard.mjs),
-# DOM depth/node caps (_flattenBlockDepth/_capDomNodes, 128 / 25_000), pre-parse 1MB HTML slice,
-# and removal of the removeSubsets() multi-node .find() pattern (src/lib/sanitize-html.mjs).
+# DOM depth/node caps (_flattenBlockDepth/_capDomNodes, 128 / 25_000), removal of the
+# removeSubsets() multi-node .find() pattern (src/lib/sanitize-html.mjs), and getFeed()
+# having 0 callers in src/ (getFeed() memory-exhaustion vector unreachable). The pre-parse
+# 1MB HTML slice does NOT mitigate these CVEs — all published PoCs are 30 KB-300 KB.
 
 [[IgnoredVulns]]
 id = "GHSA-67qx-9g9r-35qr"

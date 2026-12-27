@@ -26,7 +26,7 @@ import { extractTablesFrom$, _tableNestingDepth, MAX_TABLE_DEPTH } from './forma
 export { extractTables } from './format-tables.mjs';
 // Shared DOM-cap helpers reused by extract.mjs and sanitize-html.mjs (keeps one
 // rule and one test surface for depth/node caps and comment stripping).
-export { _flattenBlockDepth, _capDomNodes, _stripComments };
+export { _flattenBlockDepth, _capDomNodes, _stripComments, _safeSlice };
 
 const _parsed = parseInt(process.env.SCRAPER_MAX_TOKENS || '0', 10);
 const MAX_TOKENS = Number.isFinite(_parsed) && _parsed >= 0 ? _parsed : 0; // 0 = unlimited
@@ -805,14 +805,15 @@ export async function formatOutput(
     if (selector.length > 200)
       throw new PagehaulError(FORMAT_INVALID, 'CSS selector too long (max 200 chars)');
     validateSelector(selector, { errorCode: FORMAT_INVALID }); // DoS shape guard (depth, ~, pseudo nesting)
-    // Pre-parse safety caps before cheerio parse: flatten block-tag depth and slice to
-    // 1MB so an adversarial selector page can't blow up parse/memory. The 500K
-    // _sizeGateFired check stays post-scoping (format-pipeline-hardening.test.mjs:75-92).
-    html = _flattenBlockDepth(html);
+    // Slice to 1MB BEFORE flattening so _BLOCK_RE doesn't scan multi-MB inputs.
     if (html.length > MAX_CLEAN_HTML_CHARS) {
       html = _safeSlice(html, MAX_CLEAN_HTML_CHARS);
     }
+    html = _flattenBlockDepth(html);
     const $ = loadHtml(html);
+    // Cap DOM depth/node count right after parse — inline non-block tags (<b>/<i>)
+    // bypass _flattenBlockDepth under 1 MB and can hit GHSA-42h4-gpjh-8xhf.
+    _capDomNodes($.root()[0], MAX_DOM_DEPTH, MAX_DOM_NODES);
     let matched;
     try {
       matched = $(selector);

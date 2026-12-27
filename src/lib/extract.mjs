@@ -9,10 +9,20 @@ import { loadHtml } from './lazy-deps.mjs';
 import { sanitizeHtml$ } from './sanitize-html.mjs';
 import { PagehaulError, EXTRACTION_FAILED, CONTENT_BLOCKED } from './errors.mjs';
 import { detectWaf } from './waf.mjs';
-import { MAX_EXTRACT_VALUE_BYTES, MAX_DOM_DEPTH, MAX_DOM_NODES } from './constants.mjs';
+import {
+  MAX_EXTRACT_VALUE_BYTES,
+  MAX_CLEAN_HTML_CHARS,
+  MAX_DOM_DEPTH,
+  MAX_DOM_NODES,
+} from './constants.mjs';
 import { getCached, setCache } from './cache.mjs';
 import { validateSelector } from './selector-guard.mjs';
-import { _flattenBlockDepth, _capDomNodes, _stripComments } from './format-pipeline.mjs';
+import {
+  _flattenBlockDepth,
+  _capDomNodes,
+  _stripComments,
+  _safeSlice,
+} from './format-pipeline.mjs';
 
 const MAX_FIELDS = 37;
 
@@ -27,14 +37,20 @@ function _sanitizeFragment(raw) {
   // nav/ad/cookie-consent removal via removeSelector.
   // allowDataUri:true — extract's job is content capture; stripping data: URIs
   // silently deletes inline images, base64 QR codes, and inline SVG from every page.
+  // Order mirrors cleanHtmlFrom$ (format-pipeline.mjs): slice -> flatten -> load ->
+  // strip comments -> drop dangerous tags -> cap DOM. Running _capDomNodes before
+  // stripping <script>/<style>/comments lets junk nodes exhaust 25_000 and drop
+  // real tail content (GHSA-42h4-gpjh-8xhf).
+  if (raw.length > MAX_CLEAN_HTML_CHARS) {
+    raw = _safeSlice(raw, MAX_CLEAN_HTML_CHARS);
+  }
   const $ = loadHtml(_flattenBlockDepth(raw));
-  // Cap DOM depth/node count immediately after parse, before dangerous-tag removal
-  // and sanitizeHtml$.
-  _capDomNodes($.root()[0], MAX_DOM_DEPTH, MAX_DOM_NODES);
-  // Strip dangerous tags outright before shared sanitization (stricter than unwrap)
-  // These are NOT in ALLOWED_TAGS and would unwrap if reached by the shared loop,
-  // but removing them here is stricter: a <script>'s text content is never meaningful
-  // scraped output, and <link> carries a navigation primitive (href).
+  // Strip HTML comments before counting — comment floods inflate the node count.
+  _stripComments($);
+  // Strip dangerous tags outright before counting nodes (stricter than unwrap)
+  // Their text is never meaningful scraped output, and <link>/<script> carry
+  // navigation primitives. Dropping them before _capDomNodes keeps junk floods
+  // from exhausting the node cap and dropping real tail content (GHSA-42h4-gpjh-8xhf).
   const _MATHML_SVG_ELEMENTS =
     'math, maction, maligngroup, malignmark, menclose, merror, mfenced, mfrac, mglyph, mi, mlabeledtr, mmultiscripts, mn, mo, mover, mpadded, mphantom, mroot, mrow, ms, mspace, msqrt, mstyle, msub, msup, msubsup, mtable, mtd, mtext, mtr, munder, munderover, none, semantics, annotation, annotation-xml, svg, circle, clipPath, defs, desc, ellipse, feBlend, feColorMatrix, feComponentTransfer, feComposite, feConvolveMatrix, feDiffuseLighting, feDistantLighting, feDropShadow, feFlood, feFuncA, feFuncB, feFuncG, feFuncR, feGaussianBlur, feImage, feMerge, feMergeNode, feMorphology, feOffset, fePointLight, feSpecularLighting, feSpotLight, feTile, feTurbulence, foreignObject, g, glyph, image, line, linearGradient, marker, mask, metadata, path, pattern, polygon, polyline, radialGradient, rect, stop, switch, text, textPath, tref, tspan, use, textarea, xmp, plaintext';
   $(
@@ -42,9 +58,10 @@ function _sanitizeFragment(raw) {
       'form, input, select, option, button, label, fieldset, legend, link, template,' +
       _MATHML_SVG_ELEMENTS,
   ).remove();
-  // Strip HTML comments iteratively (no $().contents() collection — hangs on large DOMs).
-  // Covers both element children and root-level comments.
-  _stripComments($);
+  // Cap DOM depth/node count last — matches cleanHtmlFrom$ order. Inline
+  // non-block tags (<b>/<i>) bypass _flattenBlockDepth under 1 MB; the cap
+  // bounds them (GHSA-42h4-gpjh-8xhf).
+  _capDomNodes($.root()[0], MAX_DOM_DEPTH, MAX_DOM_NODES);
   // Shared enforcement: attribute strip, scheme-check, noopener, tag unwrap,
   // nav/ad/cookie-consent removal.
   sanitizeHtml$($, undefined, {
@@ -139,7 +156,10 @@ function adaptiveRelocate(selector, $) {
   // ponytail: cap candidates at 500 to prevent O(n) scan on adversarial large HTML
   // ponytail: slice the cheerio collection before materializing toArray, so an
   // adversarial DOM can't force us to build a full node array we then discard.
-  const candidates = (fp.tag ? $(fp.tag) : $('*')).slice(0, MAX_CANDIDATES).toArray();
+  // Guard fp.tag against non-tag-name injection (e.g. pseudo-classes) before
+  // handing it to cheerio — only plain tag names are used for candidate filtering.
+  const tag = fp.tag && /^[a-zA-Z][a-zA-Z0-9-]*$/.test(fp.tag) ? fp.tag : null;
+  const candidates = (tag ? $(tag) : $('*')).slice(0, MAX_CANDIDATES).toArray();
   let best = null;
   let bestScore = 0;
   for (const el of candidates) {
