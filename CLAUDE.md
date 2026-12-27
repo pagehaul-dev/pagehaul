@@ -168,7 +168,7 @@ All configuration via `process.env`. Never hardcode secrets. See `.env.example` 
 | `PAGEHAUL_COOKIE_JAR_ENABLE` | `1` | Cookie jar for light tier (set 0 for multi-user isolation) |
 | `PAGEHAUL_CACHE_DISABLE` | `0` | Disable disk cache (set 1 for multi-user isolation) |
 | `PAGEHAUL_LIVE` | `0` | Gates the live-network integration tests (`src/tests/integration/live-mcp.test.mjs`) — not a product live-output mode; no CLI flag or production code reads it |
-| `PAGEHAUL_AD_BLOCK_DISABLE` | `0` | Disable ad/tracker blocklist |
+| `PAGEHAUL_AD_BLOCK_DISABLE` | unset (off by default) | Set to `1` to force ad blocking off, overriding `PAGEHAUL_BLOCKLIST_FILE`. Ad blocking requires `PAGEHAUL_BLOCKLIST_FILE`. |
 | `PAGEHAUL_DNS_OVER_HTTPS` | `0` | DNS-over-HTTPS (opt-in only, never default) |
 | `PAGEHAUL_SSRF_BYPASS` | `0` | Bypass SSRF validation (dev/test only, blocked in production) |
 | `PAGEHAUL_SESSION_TTL_HOURS` | `24` | Session TTL in hours (0 = disable age-based sweep) |

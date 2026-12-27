@@ -13,6 +13,7 @@
 | -------------- | ------------------------------------------------------------------------------------------- |
 | 🐧 Linux          | Full support. Chromium auto-detected via PATH.                                              |
 | 🍎 macOS          | Full support. Browsers detected via `/Applications/`. BSD sed uses `.bak` suffix (handled). |
+| 🪟 Windows        | CI-tested best-effort (windows-latest legs in ci.yml). Not official 1.0 support.            |
 | 📱 Android/Termux | Auto-detected: adds `--no-sandbox` to Chromium. RAM budget: 2.7GB min.                  |
 
 ## Quick Start for Contributors
@@ -202,7 +203,7 @@ describe("autoEscalate", () => {
 | HTTP route handlers     | `src/lib/serve-handlers.mjs` → `handleScrape()`, `handleCrawl()` |
 | HTTP server helpers     | `src/lib/serve-helpers.mjs` → auth, rate limiting, CORS        |
 | Shared scrape logic     | `src/lib/scrape.mjs` → `scrapeUrl()`                          |
-| Error codes             | `src/lib/errors.mjs` → `PagehaulError` + 62 error codes       |
+| Error codes             | `src/lib/errors.mjs` → `PagehaulError` + 63 error codes       |
 | Config loading          | `src/lib/config.mjs` → `loadConfig()`                         |
 | Environment diagnostics | `src/lib/doctor.mjs` → `runDoctor()`                          |
 | Shell completions       | `src/lib/completions.mjs` → `generateCompletions()`           |
@@ -256,6 +257,8 @@ This is not legal advice; it is a contribution guardrail. See README "Privacy & 
 
 Support pagehaul's development through [GitHub Sponsors](https://github.com/sponsors/pandabuild). See [SPONSORS.md](docs/SPONSORS.md) for sponsor tiers.
 
+That link points to the maintainer's personal GitHub Sponsors profile — it is not a nonprofit or tax-deductible organization, and sponsorship confers no warranty, SLA, or official support commitment.
+
 ## ➕ Adding a New Tier
 
 1. Create the function in `src/lib/fetch.mjs` (HTTP tiers 0-1) or `src/lib/browser.mjs` (browser tiers 2-3)
@@ -292,7 +295,7 @@ Support pagehaul's development through [GitHub Sponsors](https://github.com/spon
 | `src/lib/crawl.mjs`        | BFS crawl engine: async generator, checkpoint (~639 lines)          |
 | `src/lib/extract.mjs`      | Structured CSS extraction (~358 lines)                              |
 | `src/lib/mcp.mjs`          | MCP server: JSON-RPC 2.0 over stdio, 6 tools (~57 lines)          |
-| `src/lib/errors.mjs`       | `PagehaulError` class with 62 structured error codes    |
+| `src/lib/errors.mjs`       | `PagehaulError` class with 63 structured error codes    |
 | `src/lib/quality.mjs`      | Content quality scoring and login wall detection (~214 lines)       |
 | `src/lib/cache.mjs`        | Disk cache with LRU eviction (~146 lines)                           |
 | `src/lib/retry.mjs`        | Error classification and retry logic (~266 lines)                   |
@@ -347,7 +350,7 @@ All updates must pass: `npm audit --audit-level=moderate` and full test suite.
 
 Releases are automated via [release-please](https://github.com/googleapis/release-please).
 When conventional commits land on `main`, release-please creates a release PR with
-version bumps and CHANGELOG updates.
+version bumps and CHANGELOG updates. A consumer-facing summary is in [docs/RELEASING.md](docs/RELEASING.md).
 
 ### Release Gate
 
@@ -475,7 +478,7 @@ All items below must be true before tagging 1.0.0:
 
 - [ ] **API stable for at least one full minor (0.3.0 → 1.0.0):** CLI flags, MCP tools, HTTP endpoints, and output formats identical — the docs/COMPATIBILITY.md surfaces.
 - [ ] **No open CRITICAL or HIGH severity bugs; no open security advisories.** (GAP-1 / HIGH-1 from SECURITY.md — session/checkpoint encryption at rest, accepted risk for v0.2.0, remediation tracked for v1.0 — closed or explicitly accepted in writing. GAP-2 GDPR data-subject rights accepted for v0.2.0.)
-- [ ] **CI green on every supported platform** (Node 24/25 × Linux + macOS 24 + two Windows legs), including `test:compat`, CodeQL, npm audit, and the Trivy image scan.
+- [ ] **CI green on every supported platform** (Node 24/26 × Linux + macOS 24 + two Windows legs), including `test:compat`, CodeQL, npm audit, and the Trivy image scan.
 - [ ] **The Unreleased `htmlLength` breaking change** shipped through a full deprecation cycle (see docs/COMPATIBILITY.md deprecation policy), not inside a patch release.
 - [ ] **`docs/UPGRADING.md` carries a 0.3 → 1.0 migration section;** every README doc link resolves (the docs-drift canary enforces this on every `npm test`).
 - [ ] **docs/COMPATIBILITY.md's "1.0+ SemVer strictly enforced" promise is honest** — nothing shipped in 0.x that 1.0 would have to break on day one.

@@ -97,7 +97,7 @@ Environment variables are part of the public contract. Renaming or removing an e
 | `PAGEHAUL_COOKIE_JAR_ENABLE` | Enable/disable light-tier cookie jar | `1` (enabled) |
 | `PAGEHAUL_CACHE_DISABLE` | Disable disk cache (multi-user isolation) | `0` (enabled) |
 | `PAGEHAUL_LIVE` | Gate live-network integration tests (not a product mode) | `0` (disabled) |
-| `PAGEHAUL_AD_BLOCK_DISABLE` | Disable ad/tracker blocklist | `0` (enabled) |
+| `PAGEHAUL_AD_BLOCK_DISABLE` | Disable ad/tracker blocklist | `0` (off by default — ad blocking requires `PAGEHAUL_BLOCKLIST_FILE`) |
 | `PAGEHAUL_SESSION_SWEEP_ENABLE` | Enable server-side session sweep | `0` (disabled) |
 | `PAGEHAUL_SESSION_SWEEP_DISABLE` | Disable CLI session sweep | `0` (enabled) |
 | `PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT` | Allow sweep running as root | `0` (disabled) |
