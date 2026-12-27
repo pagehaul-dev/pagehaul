@@ -232,8 +232,22 @@ async function _fetchLightImpl(url, options = {}) {
       d.close();
     }
   }
-  // ponytail: parse Set-Cookie for cookie jar persistence across requests
-  setCookies(hostname, response.headers.getSetCookie?.() || null, jar);
+  // ponytail: key Set-Cookie under the final post-redirect host; fail closed when the
+  // final URL is absent or unparseable (data:/file:/about:) — never fall back to the
+  // pre-redirect hostname for a truthy but bad URL.
+  let finalHost;
+  if (!response.url) {
+    finalHost = hostname;
+  } else {
+    try {
+      finalHost = new URL(response.url).hostname || null;
+    } catch {
+      finalHost = null;
+    }
+  }
+  if (finalHost) {
+    setCookies(finalHost, response.headers.getSetCookie?.() || null, jar);
+  }
   // SEC-AUDIT: body read inside try so AbortError from slow targets is also wrapped as TIMEOUT_ERROR.
   // Without this, a server that sends headers quickly then trickles body would leak a raw AbortError.
   let text;
