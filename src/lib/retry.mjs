@@ -232,8 +232,8 @@ export async function withRetry(fn, label, maxRetries = 2) {
     try {
       return await fn();
     } catch (err) {
-      // AbortError — cancelled branch, don't retry
-      if (err.name === 'AbortError') {
+      // AbortError — cancelled branch, don't retry (err may be null/undefined)
+      if (err?.name === 'AbortError') {
         console.error(`[retry] ${label} aborted, not retrying`);
         throw err;
       }
@@ -249,7 +249,13 @@ export async function withRetry(fn, label, maxRetries = 2) {
         code === 'BROWSER_CRASH' ||
         code === 'WAF_BLOCKED' ||
         code === 'SSRF_BLOCKED' ||
-        code === 'CONTENT_BLOCKED'
+        code === 'CONTENT_BLOCKED' ||
+        // Permanent error codes — never retryable, regardless of message text.
+        code === 'NOT_FOUND' ||
+        code === 'ABORTED' ||
+        code === 'DNS_LOOKUP_FAILED' ||
+        code === 'MEMORY_LIMIT' ||
+        code === 'BROWSER_UNAVAILABLE'
       ) {
         console.error(`[retry] ${label} non-retryable (${code}): ${redactUrlsInText(err.message)}`);
         throw err;
@@ -294,7 +300,7 @@ export async function withRetry(fn, label, maxRetries = 2) {
       if (attempt < maxRetries) {
         const delay = (attempt + 1) * 1000;
         console.error(
-          `[retry] ${label} attempt ${attempt + 1} failed: ${redactUrlsInText(err.message)}. retrying in ${delay}ms...`,
+          `[retry] ${label} attempt ${attempt + 1} failed: ${redactUrlsInText(msg)}. retrying in ${delay}ms...`,
         );
         await new Promise((r) => setTimeout(r, delay));
       } else {

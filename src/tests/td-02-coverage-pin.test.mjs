@@ -70,6 +70,7 @@ before(async () => {
     recordScrape: mock.fn(() => {}),
     recordScrapeMetrics: mock.fn(() => {}),
     handleMetricsResponse: mock.fn(() => ({ json: { ok: true } })),
+    getCombinedMetricsSnapshot: () => ({ json: { ok: true } }),
   });
   await mockLib('crawl.mjs', {
     crawl: mock.fn(async function* () {}),

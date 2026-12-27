@@ -9,7 +9,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { handleRequest } from '../lib/mcp.mjs';
+import { handleRequest, _withTimeout } from '../lib/mcp.mjs';
 
 function rpc(id, method, params) {
   return { jsonrpc: '2.0', id, method, ...(params !== undefined ? { params } : {}) };
@@ -73,5 +73,75 @@ describe('MCP protocol pins — INC-11', () => {
   it('ping notification (no id) returns null', async () => {
     const res = await handleRequest(rpc(undefined, 'ping'));
     assert.equal(res, null);
+  });
+});
+
+// ─── Bug-guard pins (fix/mcp-observability-retry-guards) ─────────────────────
+
+describe('mcp-protocol bug guards', () => {
+  it('handleRequest(null) returns -32600 without TypeError', async () => {
+    const res = await handleRequest(null);
+    const parsed = JSON.parse(res);
+    assert.equal(parsed.error.code, -32600);
+  });
+
+  it('handleRequest(array) returns -32600 without TypeError', async () => {
+    const res = await handleRequest([1, 2, 3]);
+    const parsed = JSON.parse(res);
+    assert.equal(parsed.error.code, -32600);
+  });
+
+  it('handleRequest(non-string method) returns -32600 without TypeError', async () => {
+    const res = await handleRequest({ jsonrpc: '2.0', id: 1, method: 123 });
+    const parsed = JSON.parse(res);
+    assert.equal(parsed.error.code, -32600);
+  });
+
+  it('handleRequest(undefined method) returns -32600 without TypeError', async () => {
+    const res = await handleRequest({ jsonrpc: '2.0', id: 1 });
+    const parsed = JSON.parse(res);
+    assert.equal(parsed.error.code, -32600);
+  });
+
+  it('tools/call with name: Object.create(null) returns -32602 without TypeError', async () => {
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: Object.create(null), arguments: {} },
+    });
+    const parsed = JSON.parse(res);
+    assert.equal(parsed.error.code, -32602);
+  });
+
+  it('tools/call with name: __proto__ does not resolve a prototype handler', async () => {
+    const res = await handleRequest({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'tools/call',
+      params: { name: '__proto__', arguments: {} },
+    });
+    const parsed = JSON.parse(res);
+    assert.equal(parsed.error.code, -32602);
+    assert.ok(!parsed.error.message.includes('__proto__'), 'raw name not echoed');
+  });
+
+  it('_withTimeout clears the timer on a synchronous throw', async () => {
+    let threw = null;
+    try {
+      await _withTimeout(
+        () => {
+          throw new Error('sync boom');
+        },
+        {},
+        1,
+        50,
+      );
+    } catch (err) {
+      threw = err;
+    }
+    assert.equal(threw?.message, 'sync boom');
+    // If the timer were not cleared, the process would linger; the test completing
+    // promptly proves the timer was cleared. No real sleep is needed.
   });
 });

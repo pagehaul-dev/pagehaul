@@ -2,7 +2,18 @@
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { withRetry, createRateLimiter } from '../lib/retry.mjs';
-import { PagehaulError, BROWSER_TIMEOUT, SSRF_BLOCKED, FETCH_FAILED } from '../lib/errors.mjs';
+import {
+  PagehaulError,
+  BROWSER_TIMEOUT,
+  SSRF_BLOCKED,
+  FETCH_FAILED,
+  MEMORY_LIMIT,
+  NOT_FOUND,
+  ERROR_CODES,
+} from '../lib/errors.mjs';
+
+// CRAWL_ABORTED is not referenced by these pins; ABORTED (ERROR_CODES.ABORTED)
+// is the permanent abort code the task names.
 
 // why this constant, and why it lives here (the family's canonical measurement): a
 // setTimeout can fire fractionally EARLY against a monotonic clock. Measured 2026-10-04
@@ -186,6 +197,61 @@ describe('withRetry', () => {
     const r = await withRetry(fn, 't', 2);
     assert.equal(r, 'recovered');
     assert.equal(fn.mock.callCount(), 2);
+  });
+
+  // ─── Bug-guard pins (fix/mcp-observability-retry-guards) ───────────────────
+
+  it('withRetry does not crash when fn throws null', async () => {
+    const fn = mock.fn(async () => {
+      const thrown = null;
+      throw thrown;
+    });
+    await assert.rejects(() => withRetry(fn, 't', 2));
+    assert.equal(fn.mock.callCount(), 3); // initial + 2 retries, no TypeError crash
+  });
+
+  it('MEMORY_LIMIT stops after 1 attempt (permanent error code)', async () => {
+    const fn = mock.fn(async () => {
+      throw new PagehaulError(MEMORY_LIMIT, 'heap limit exceeded');
+    });
+    await assert.rejects(() => withRetry(fn, 't', 2), { code: MEMORY_LIMIT });
+    assert.equal(fn.mock.callCount(), 1);
+  });
+
+  it('NOT_FOUND stops after 1 attempt (permanent error code)', async () => {
+    const fn = mock.fn(async () => {
+      throw new PagehaulError(NOT_FOUND, 'not found');
+    });
+    await assert.rejects(() => withRetry(fn, 't', 2), { code: NOT_FOUND });
+    assert.equal(fn.mock.callCount(), 1);
+  });
+
+  it('ABORTED stops after 1 attempt (permanent error code)', async () => {
+    const fn = mock.fn(async () => {
+      throw new PagehaulError(ERROR_CODES.ABORTED, 'aborted');
+    });
+    await assert.rejects(() => withRetry(fn, 't', 2), { code: ERROR_CODES.ABORTED });
+    assert.equal(fn.mock.callCount(), 1);
+  });
+
+  it('FETCH_FAILED carrying 429 backs off exponentially (2s, not linear 1s)', async () => {
+    // why: every HTTP-tier 429 is wrapped FETCH_FAILED by followRedirects, so the
+    // RATE_LIMIT branch must precede FETCH_FAILED. Assert the COMPUTED delay.
+    const logs = [];
+    const origError = console.error;
+    console.error = (...args) => logs.push(args.join(' '));
+    const fn = mock.fn(async () => {
+      throw new PagehaulError(FETCH_FAILED, 'HTTP 429: Too Many Requests — https://x.example.com/');
+    });
+    try {
+      await assert.rejects(() => withRetry(fn, 't', 1), /429/);
+    } finally {
+      console.error = origError;
+    }
+    assert.ok(
+      logs.some((l) => /rate limited, backing off 2000ms/.test(l)),
+      `expected exponential 2000ms backoff, got: ${JSON.stringify(logs)}`,
+    );
   });
 });
 

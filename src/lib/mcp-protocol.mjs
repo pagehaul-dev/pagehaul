@@ -63,7 +63,14 @@ export function getMcpMetricsSnapshot() {
 // ─── Request handler ──────────────────────────────────────────────────────────
 
 async function handleRequest(msg) {
+  // Guard against null, non-object, or array messages -> JSON-RPC -32600 (never a TypeError).
+  if (msg === null || typeof msg !== 'object' || Array.isArray(msg)) {
+    return rpcError(null, -32600, 'Invalid request');
+  }
   const { method, params, id } = msg;
+  if (typeof method !== 'string') {
+    return rpcError(id, -32600, 'Invalid request');
+  }
 
   // why: MCP initialize handshake — required before any tool calls
   if (method === 'initialize') {
@@ -103,16 +110,20 @@ async function handleRequest(msg) {
   // why: tool execution — the core entry point
   if (method === 'tools/call') {
     const { name, arguments: args } = params || {};
+    // Guard: name must be a string before Object.hasOwn (Object.create(null) must not throw).
+    if (typeof name !== 'string') {
+      return rpcError(id, -32602, 'Invalid tool name');
+    }
     // SEC-AUDIT (FUZZ-3/MCP-1): Object.hasOwn prevents __proto__/constructor/toString
     // from resolving to inherited Object.prototype methods (which are truthy but not handlers)
     const handler = Object.hasOwn(TOOL_HANDLERS, name) ? TOOL_HANDLERS[name] : undefined;
     if (!handler) {
-      _mcpLogger.warn('unknown-tool', { tool: name || 'unknown', traceId: null });
-      return rpcError(id, -32602, `Unknown tool`);
+      _mcpLogger.warn('unknown-tool', { tool: name, traceId: null });
+      return rpcError(id, -32602, 'Unknown tool');
     }
     if (!args || typeof args !== 'object' || Array.isArray(args)) {
       _mcpLogger.warn('invalid-args', { tool: name, traceId: null });
-      return rpcError(id, -32602, `Invalid arguments for ${name || 'unknown tool'}`);
+      return rpcError(id, -32602, `Invalid arguments for ${name}`);
     }
 
     // MCP observability: trace context from params._meta (W3C traceparent) or generate
@@ -123,9 +134,13 @@ async function handleRequest(msg) {
     if (extracted) {
       traceId = extracted.traceId;
       spanId = extracted.spanId;
-    } else if (typeof meta.traceId === 'string' && meta.traceId.length > 0) {
+    } else if (typeof meta.traceId === 'string' && /^[0-9a-f]{32}$/i.test(meta.traceId)) {
+      // Validate traceId/spanId type, hex format, and length before storing.
       traceId = meta.traceId;
-      spanId = meta.spanId || TraceContext.generateSpanId();
+      spanId =
+        typeof meta.spanId === 'string' && /^[0-9a-f]{16}$/i.test(meta.spanId)
+          ? meta.spanId
+          : TraceContext.generateSpanId();
     } else {
       traceId = TraceContext.generateTraceId();
       spanId = TraceContext.generateSpanId();
@@ -156,7 +171,7 @@ async function handleRequest(msg) {
     }
   }
 
-  return rpcError(id, -32601, `Method not found: ${method}`);
+  return rpcError(id, -32601, 'Method not found');
 }
 
 // ─── TIMEOUT WRAPPER ──────────────────────────────────────────────────────────
@@ -173,7 +188,14 @@ const _withTimeout = (handler, args, id, ms = 120000) => {
       reject(new PagehaulError(SCRAPE_TIMEOUT, `Tool timed out after ${ms / 1000}s`));
     }, ms);
   });
-  const promise = handler({ ...args, signal: controller.signal }, id);
+  let promise;
+  try {
+    // Wrap handler invocation so a synchronous throw still clears the timer.
+    promise = handler({ ...args, signal: controller.signal }, id);
+  } catch (err) {
+    clearTimeout(timer);
+    throw err;
+  }
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 };
 

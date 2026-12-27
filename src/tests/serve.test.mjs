@@ -589,6 +589,23 @@ describe('handleRequest', () => {
       await new Promise((r) => server.close(r));
     }
   });
+
+  it('GET /metrics?format=json returns 200 JSON with inflight (no crash)', async () => {
+    if (!hasMockModule) return;
+    const server = await startServer({ port: 0, host: '127.0.0.1' });
+    try {
+      const { port } = server.address();
+      const res = await fetch(`http://127.0.0.1:${port}/metrics?format=json`);
+      assert.equal(res.status, 200, `expected 200, got ${res.status}`);
+      assert.equal(res.headers.get('content-type'), 'application/json');
+      const body = await res.json();
+      assert.ok(typeof body === 'object' && body !== null);
+      assert.ok(Array.isArray(body.inflight), 'inflight must be an array');
+      assert.ok(typeof body.uptimeSeconds === 'number');
+    } finally {
+      await new Promise((r) => server.close(r));
+    }
+  });
 });
 
 // ─── Response shapes ─────────────────────────────────────────────────────────
