@@ -9,10 +9,18 @@ const HTML = `<html><body><h1>Hi</h1></body></html>`;
 // instance must be rejected, just like __proto__/constructor/prototype.
 const SHADOWING = [
   'toString',
+  'toLocaleString',
   'valueOf',
   'hasOwnProperty',
   'propertyIsEnumerable',
   'isPrototypeOf',
+  '__defineGetter__',
+  '__defineSetter__',
+  '__lookupGetter__',
+  '__lookupSetter__',
+  '__proto__',
+  'constructor',
+  'prototype',
 ];
 
 describe('parseExtractSpec — prototype-shadowing field names (regression)', () => {
@@ -32,6 +40,25 @@ describe('parseExtractSpec — prototype-shadowing field names (regression)', ()
       );
     });
   }
+
+  // Exact-segment matching: a forbidden word as part of a larger segment must
+  // NOT be rejected (e.g. item_toString, constructor_id, prototype_url).
+  const BENIGN = ['item_toString', 'constructor_id', 'prototype_url', 'my_toString_field'];
+  for (const field of BENIGN) {
+    it(`accepts benign field name containing "${field.split('_')[0]}" substring`, () => {
+      const result = parseExtractSpec(`${field}=h1|text`);
+      assert.equal(result[0].field, field);
+    });
+  }
+
+  // Dotted paths: a forbidden segment anywhere in the path is rejected.
+  it('rejects dotted path a.__proto__', () => {
+    assert.throws(
+      () => parseExtractSpec('a.__proto__=h1|text'),
+      /Invalid field name/i,
+      'dotted __proto__ segment must be rejected',
+    );
+  });
 
   it('still accepts valid field names', () => {
     const result = parseExtractSpec('myField=h1|text');

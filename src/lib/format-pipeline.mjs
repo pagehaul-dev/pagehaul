@@ -608,11 +608,15 @@ async function formatMarkdown({ $, html, url, metadata, showMetadata, diagnostic
     return _buildMarkdown({ article, $, html: prunedHtml, url, metadata, showMetadata });
   }
   // fallback: no pruning — protects against over-aggressive removal.
-  // Always re-derive from the full HTML: a pruned "stub" (content present but
-  // under 50 text chars) must not be returned as the article, since the real
-  // content may live in a pruned-only selector such as [role="contentinfo"].
+  // Reload $ from full html so the link footer sees links in pruned-only
+  // selectors removed from the mutable `$` above. A stub articleRaw (<50
+  // text chars) from the full html also falls through to raw-html markdown.
   const articleRaw = await _extractReadableSafe(html, url, diagnostics);
-  return _buildMarkdown({ article: articleRaw, $, html, url, metadata, showMetadata });
+  const $full = loadHtml(html);
+  if (articleRaw?.content && !_isArticleEmpty(articleRaw)) {
+    return _buildMarkdown({ article: articleRaw, $: $full, html, url, metadata, showMetadata });
+  }
+  return _buildMarkdown({ article: null, $: $full, html, url, metadata, showMetadata });
 }
 
 function _isArticleEmpty(article) {

@@ -12,10 +12,13 @@ const HTML = `<html><body>
 </body></html>`;
 const URL = 'https://example.com/page';
 
+// Predicate: assert the thrown error carries the EXTRACTION_FAILED code.
+function isExtractionFailed(err) {
+  return err?.code === EXTRACTION_FAILED;
+}
+
 describe('extractStructured — preset resolution (regression)', () => {
   it('resolves the "article" preset when passed by name', () => {
-    // Before the fix this threw EXTRACTION_FAILED because 'article' has no '=',
-    // so parseExtractSpec rejected it instead of resolving to the preset spec.
     const result = extractStructured(HTML, 'article', URL);
     assert.equal(result.meta.fieldCount, 4);
     assert.equal(result.fields.title.value, 'Article Title');
@@ -33,6 +36,39 @@ describe('extractStructured — preset resolution (regression)', () => {
   });
 
   it('throws EXTRACTION_FAILED for a name that is neither a preset nor a valid spec', () => {
-    assert.throws(() => extractStructured(HTML, 'not-a-preset', URL), EXTRACTION_FAILED);
+    assert.throws(() => extractStructured(HTML, 'not-a-preset', URL), isExtractionFailed);
   });
+
+  // resolvePreset must not traverse Object.prototype: 'toString', 'constructor',
+  // '__proto__', 'toLocaleString' pass through as plain strings and then fail
+  // spec validation, instead of resolving to inherited functions.
+  for (const name of ['toString', 'constructor', '__proto__', 'toLocaleString']) {
+    it(`rejects Object.prototype key "${name}" via extractStructured`, () => {
+      assert.throws(
+        () => extractStructured(HTML, name, URL),
+        isExtractionFailed,
+        `"${name}" must pass through resolvePreset and fail spec validation`,
+      );
+    });
+  }
+
+  it('rejects whitespace-padded preset name', () => {
+    assert.throws(
+      () => extractStructured(HTML, '  article  ', URL),
+      isExtractionFailed,
+      'whitespace-padded name is not an own preset key',
+    );
+  });
+
+  // Non-string inputs must not reach EXTRACTOR_PRESETS bracket access (which
+  // coerces to string and could traverse the prototype chain).
+  for (const bad of [123, {}, true, null]) {
+    it(`rejects non-string spec ${String(bad)}`, () => {
+      assert.throws(
+        () => extractStructured(HTML, bad, URL),
+        isExtractionFailed,
+        `non-string spec ${String(bad)} must fail cleanly`,
+      );
+    });
+  }
 });

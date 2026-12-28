@@ -196,7 +196,13 @@ const EXTRACTOR_PRESETS = {
  * @returns {string} Extraction spec
  */
 function resolvePreset(specOrPreset) {
-  return EXTRACTOR_PRESETS[specOrPreset] || specOrPreset;
+  // Guard against Object.prototype traversal: EXTRACTOR_PRESETS['toString'] /
+  // ['__proto__'] / ['constructor'] resolve to inherited functions instead of
+  // passing the name through. Only own keys are treated as presets.
+  if (typeof specOrPreset === 'string' && Object.hasOwn(EXTRACTOR_PRESETS, specOrPreset)) {
+    return EXTRACTOR_PRESETS[specOrPreset];
+  }
+  return specOrPreset;
 }
 
 /**
@@ -314,19 +320,24 @@ export function parseExtractSpec(spec) {
     // SEC-AUDIT: validate selector shape + length to prevent ReDoS / domutils DoS (MED-6)
     validateSelector(selector, { errorCode: EXTRACTION_FAILED });
     // Security: reject prototype-polluting field names — prevents Object prototype pollution.
-    // `toString`, `valueOf`, `hasOwnProperty`, `propertyIsEnumerable`, `isPrototypeOf` shadow
-    // Object.prototype methods on the result `fields` instance, breaking consumers that call them.
-    const FORBIDDEN = [
+    // Exact-segment match on dot-separated paths so benign names like `item_toString` or
+    // `constructor_id` pass, while `a.__proto__` or `toLocaleString` are rejected.
+    const FORBIDDEN_SET = new Set([
       '__proto__',
       'constructor',
       'prototype',
       'toString',
+      'toLocaleString',
       'valueOf',
       'hasOwnProperty',
       'propertyIsEnumerable',
       'isPrototypeOf',
-    ];
-    if (FORBIDDEN.some((f) => field.includes(f))) {
+      '__defineGetter__',
+      '__defineSetter__',
+      '__lookupGetter__',
+      '__lookupSetter__',
+    ]);
+    if (field.split('.').some((seg) => FORBIDDEN_SET.has(seg))) {
       throw new PagehaulError(EXTRACTION_FAILED, `Invalid field name: "${field}"`);
     }
     if (!/^[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(field)) {
