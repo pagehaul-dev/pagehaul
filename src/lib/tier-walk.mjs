@@ -225,7 +225,15 @@ export function getRetryCount(tier) {
 export function resolveTier(url, tierHint = {}) {
   try {
     const hostname = new URL(url).hostname;
-    const matchKey = Object.keys(tierHint).find((k) => hostname.endsWith('.' + k));
+    // why: an empty key matches every hostname via endsWith('.'), and a bare-TLD
+    // key (e.g. 'com') matches every domain under it — both silently misroute.
+    // Require a non-empty, dot-containing key so only real domain suffixes take
+    // part in suffix matching; '*' and exact hostname keys are handled separately.
+    // Object.keys already limits to own keys, so inherited/prototype entries are
+    // never reachable here.
+    const matchKey = Object.keys(tierHint).find(
+      (k) => k.length > 0 && k.includes('.') && hostname.endsWith('.' + k),
+    );
     const tierName = tierHint[hostname] ?? (matchKey ? tierHint[matchKey] : null) ?? tierHint['*'];
     if (tierName) {
       // ponytail: fail-conservative — unknown tier name defaults to cheapest (0), not heaviest (3).

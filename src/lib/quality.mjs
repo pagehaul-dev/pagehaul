@@ -8,14 +8,17 @@ import { detectCaptcha } from './captcha.mjs';
 
 const MIN_VALID_HTML_LENGTH = 500;
 
+// why: mount-point ids are exact (`id="app"`, `id="root"`). Substring matching
+// on "app" fires on wrapper/application/apple-pay and /wp-content/i matches
+// WordPress (SSR, not SPA) — both caused false Chromium escalation. Exact match
+// keeps real SPA detection: app/root/__next/__nuxt mount ids, module scripts,
+// React/Angular/Vue roots.
 const SPA_PATTERNS = [
-  /id="[^"]*app[^"]*"/i,
-  /id="[^"]*root[^"]*"/i,
+  /id="(app|root|__next|__nuxt)"/i,
   /<script[^>]+type="module"/,
   /data-reactroot/i,
   /ng-app/i,
   /ng-version/i,
-  /wp-content/i,
   /__NEXT_DATA__/i,
   /__NUXT__/i,
 ];
@@ -149,8 +152,6 @@ function detectSoftBlock(html) {
     }
   }
   // Check 2: data-URI image dominance — cloaked pages use tiny data-URIs as visual filler
-  // ponytail: skip cheerio parse if no <img tags — saves ~5ms per page for most content
-  if (!/<img[\s>]/i.test(html)) return { detected: false };
   const $ = loadHtml(html);
   const imgs = $('img[src]');
   if (imgs.length >= 5) {
@@ -163,12 +164,15 @@ function detectSoftBlock(html) {
     }
   }
   // Check 3: wall-of-text — single unbroken text block >3000 chars with no headings/lists
+  // Runs on image-less pages too (the old early return skipped them). avgWordLen > 12
+  // flags garbled/minified text; no-space scripts (CJK/Thai) are exempt because every
+  // token is long by design — they're covered by marker checks (Check 1).
   const bodyText = $('body').text().replace(/\s+/g, ' ').trim();
   if (bodyText.length > 3000) {
     const hasStructure = $('h1, h2, h3, h4, ul, ol, table, pre').length > 0;
-    const avgWordLen = bodyText.length / (bodyText.split(/\s+/).length || 1);
-    // garbled text has abnormally high avg word length (>12 chars)
-    if (!hasStructure && avgWordLen > 12) {
+    const words = bodyText.split(/\s+/);
+    const avgWordLen = bodyText.length / (words.length || 1);
+    if (!hasStructure && avgWordLen > 12 && bodyText.includes(' ')) {
       return { detected: true, reason: 'wall-of-text (no structure, high avg word length)' };
     }
   }
@@ -247,6 +251,13 @@ export function detectCookieBanner(html) {
  */
 export function scoreContent(html) {
   const $ = loadHtml(html);
+  return _scoreContent($);
+}
+
+// why: shared by scoreContent(html) and assessContentQuality, which already loads
+// cheerio once on the hot tier-walk path. Parsing a second time inside scoreContent
+// was a pure double-parse on every page.
+function _scoreContent($) {
   const bodyText = $('body').text().replace(/\s+/g, ' ').trim();
   const linkText = $('a').text().replace(/\s+/g, ' ').trim();
   const contentTextLen = bodyText.length > linkText.length ? bodyText.length - linkText.length : 0;
@@ -320,10 +331,10 @@ export function assessContentQuality(html) {
   const cookieBanner = detectCookieBanner(html);
   const softBlock = detectSoftBlock(html);
   const malformed = detectMalformedHTML(html);
-  const contentScore = hasRealContent ? scoreContent(html) : 0;
-
-  // Load cheerio once for structural metrics
+  // cheerio is loaded once here and reused by _scoreContent — was previously
+  // parsed a second time inside scoreContent(html) on every page.
   const $ = loadHtml(html);
+  const contentScore = hasRealContent ? _scoreContent($) : 0;
   const { tableDensity, codeDensity, mathDensity, structuralRichness } =
     computeStructuralMetrics($);
   const paywallType = detectPaywallType(html);
@@ -404,39 +415,43 @@ function detectMalformedHTML(html) {
     return { detected: true, reason: 'missing doctype, html, and body tags' };
   }
 
-  // Count unclosed tags — sample common tags that should be paired
+  // Count unclosed tags — sample common tags that should be paired.
+  // Precompiled once (not per call). Negative lookahead on open tags stops
+  // `<li` matching `<link>`, `<tr` matching `<track>`, `<th` matching `<thead>`;
+  // `<p` matches `<p class=...>` and `<a` matches `<a\n>`/`<a href=...>` (boundary,
+  // not a literal trailing space).
   const tagPairs = [
-    ['<div', '</div>'],
-    ['<span', '</span>'],
-    ['<p>', '</p>'],
-    ['<li', '</li>'],
-    ['<ul', '</ul>'],
-    ['<ol', '</ol>'],
-    ['<table', '</table>'],
-    ['<tr', '</tr>'],
-    ['<td', '</td>'],
-    ['<th', '</th>'],
-    ['<thead', '</thead>'],
-    ['<tbody', '</tbody>'],
-    ['<article', '</article>'],
-    ['<section', '</section>'],
-    ['<header', '</header>'],
-    ['<footer', '</footer>'],
-    ['<nav', '</nav>'],
-    ['<aside', '</aside>'],
-    ['<main', '</main>'],
-    ['<form', '</form>'],
-    ['<label', '</label>'],
-    ['<button', '</button>'],
-    ['<a ', '</a>'],
+    [/<div(?![a-z])/gi, /<\/div>/gi],
+    [/<span(?![a-z])/gi, /<\/span>/gi],
+    [/<p(?![a-z])/gi, /<\/p>/gi],
+    [/<li(?![a-z])/gi, /<\/li>/gi],
+    [/<ul(?![a-z])/gi, /<\/ul>/gi],
+    [/<ol(?![a-z])/gi, /<\/ol>/gi],
+    [/<table(?![a-z])/gi, /<\/table>/gi],
+    [/<tr(?![a-z])/gi, /<\/tr>/gi],
+    [/<td(?![a-z])/gi, /<\/td>/gi],
+    [/<th(?![a-z])/gi, /<\/th>/gi],
+    [/<thead(?![a-z])/gi, /<\/thead>/gi],
+    [/<tbody(?![a-z])/gi, /<\/tbody>/gi],
+    [/<article(?![a-z])/gi, /<\/article>/gi],
+    [/<section(?![a-z])/gi, /<\/section>/gi],
+    [/<header(?![a-z])/gi, /<\/header>/gi],
+    [/<footer(?![a-z])/gi, /<\/footer>/gi],
+    [/<nav(?![a-z])/gi, /<\/nav>/gi],
+    [/<aside(?![a-z])/gi, /<\/aside>/gi],
+    [/<main(?![a-z])/gi, /<\/main>/gi],
+    [/<form(?![a-z])/gi, /<\/form>/gi],
+    [/<label(?![a-z])/gi, /<\/label>/gi],
+    [/<button(?![a-z])/gi, /<\/button>/gi],
+    [/<a(?![a-z])/gi, /<\/a>/gi],
   ];
 
   let totalUnclosed = 0;
   let totalOpened = 0;
 
-  for (const [openTag, closeTag] of tagPairs) {
-    const openCount = (lower.match(new RegExp(openTag, 'g')) || []).length;
-    const closeCount = (lower.match(new RegExp(closeTag, 'g')) || []).length;
+  for (const [openRe, closeRe] of tagPairs) {
+    const openCount = (lower.match(openRe) || []).length;
+    const closeCount = (lower.match(closeRe) || []).length;
     totalOpened += openCount;
     totalUnclosed += Math.max(0, openCount - closeCount);
   }

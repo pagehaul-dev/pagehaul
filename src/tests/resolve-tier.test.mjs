@@ -39,4 +39,25 @@ describe('resolveTier', () => {
   it('returns the heaviest tier index (3) for an invalid URL', () => {
     assert.equal(resolveTier('not a url', { '*': 'ultralight' }), IDX.heavy);
   });
+
+  it('ignores a bare-TLD key so it does not misroute every domain under it', () => {
+    // old: 'example.com'.endsWith('.com') === true → matchKey='com' → resolves to 'heavy'
+    // new: bare-TLD key 'com' has no dot → ignored → falls to '*' wildcard
+    assert.equal(
+      resolveTier('https://example.com/', { com: 'heavy', '*': 'ultralight' }),
+      IDX.ultralight,
+    );
+  });
+
+  it('ignores an empty suffix key', () => {
+    // empty key must not match every hostname via endsWith('.')
+    assert.equal(
+      resolveTier('https://example.com/', { '': 'heavy', '*': 'ultralight' }),
+      IDX.ultralight,
+    );
+  });
+
+  it('matches a real domain suffix key containing a dot', () => {
+    assert.equal(resolveTier('https://shop.example.com/', { 'example.com': 'light' }), IDX.light);
+  });
 });
