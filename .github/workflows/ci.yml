@@ -77,7 +77,7 @@ jobs:
       - run: cd src && npm ci
       - name: Security audit
         if: runner.os == 'Linux'
-        uses: google/osv-scanner-action/osv-scanner-action@f8f3fb0a2618b9b5c1a9f333f6134262c1b39821 # v2.8.0
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.0
         with:
           scan-args: |-
             --config=src/osv-scanner.toml
