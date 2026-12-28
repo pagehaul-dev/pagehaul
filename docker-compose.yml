@@ -66,17 +66,22 @@ services:
       - NODE_OPTIONS=--max-old-space-size=512
     volumes:
       # why: tmpfs ceilings — prevents unbounded disk growth in container.
+      # mode 1777 (sticky rwxrwxrwx): the tmpfs mount is root:root and pagehaul runs as
+      # UID 10001 ("other"), so it needs write + directory read for session listing and
+      # cleanup (session.mjs readdirSync). Podman <= 6.2.0 rejects uid=/gid= on tmpfs,
+      # so we cannot chown the mount; 1777 keeps full read/write/readdir compatibility
+      # on both Docker and Podman without re-creating dirs at runtime.
       # 128MB sessions (~10-20 Chromium profiles), 256MB temp (screenshots, downloads).
       - type: tmpfs
         target: /home/pagehaul/.pagehaul/sessions
         tmpfs:
           size: 128M
-          mode: 0733
+          mode: 1777
       - type: tmpfs
         target: /tmp/pagehaul
         tmpfs:
           size: 256M
-          mode: 0733
+          mode: 1777
     restart: unless-stopped
     deploy:
       resources:
