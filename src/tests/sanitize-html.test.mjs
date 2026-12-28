@@ -688,3 +688,174 @@ describe('sanitizeHtml$ — adversarial HTML DOM cap', () => {
     );
   });
 });
+
+// ─── NEW-4a: security regression — file: scheme ──────────────────────────────
+
+describe('NEW-4a: file: scheme blocked (Pass 1)', () => {
+  it('strips file: href', () => {
+    const $test = $.load('<a href="file:///etc/passwd">read</a>');
+    sanitizeHtml$($test);
+    const output = $test.html();
+    assert.ok(!output.includes('file:'), 'file: href must be stripped');
+    assert.ok(output.includes('read'), 'link text preserved');
+  });
+});
+
+// ─── NEW-4a: security regression — CSS obfuscation in style ──────────────────
+
+// Pass 4: obfuscated display:none / visibility:hidden → whole element removed.
+describe('NEW-4a: CSS comment/escape obfuscation in style', () => {
+  const HIDDEN_CASES = [
+    { name: 'block comment', style: 'dis/*comment*/play:none' },
+    { name: 'hex escape', style: 'dis\\70lay:none' },
+    { name: 'escaped char', style: 'dis\\play:none' },
+    // An unclosed comment after a valid value must not hide it.
+    { name: 'unclosed comment after value', style: 'display:none/*unterminated' },
+  ];
+
+  for (const tc of HIDDEN_CASES) {
+    it(`removes element with ${tc.name}`, () => {
+      const $test = $.load(`<div style="${tc.style}">Hidden</div><p>Visible</p>`);
+      sanitizeHtml$($test);
+      const output = $test.html();
+      assert.ok(!output.includes('Hidden'), `${tc.style}: hidden content must be removed`);
+      assert.ok(output.includes('Visible'), `${tc.style}: visible content preserved`);
+    });
+  }
+
+  // Pass 1: obfuscated dangerous url()/expression → style attribute stripped,
+  // element (and its text) kept.
+  const DANGER_CASES = [
+    { name: 'expression with comment', style: 'ex/*/*/pression(alert(1))' },
+    { name: 'url() with hex escape', style: 'url(jav\\61script:alert(1))' },
+  ];
+
+  for (const tc of DANGER_CASES) {
+    it(`strips dangerous style with ${tc.name}`, () => {
+      const $test = $.load(`<div style="${tc.style}">Hidden</div><p>Visible</p>`);
+      sanitizeHtml$($test);
+      const output = $test.html();
+      assert.ok(output.includes('Hidden'), `${tc.style}: element text preserved`);
+      assert.ok(output.includes('Visible'), `${tc.style}: visible content preserved`);
+      assert.ok(!output.includes('expression'), `${tc.style}: expression stripped`);
+      assert.ok(!output.includes('javascript'), `${tc.style}: javascript url stripped`);
+    });
+  }
+
+  it('keeps benign style url()', () => {
+    const $test = $.load(
+      '<div style="color: red; background: url(https://example.com/bg.png)">ok</div>',
+    );
+    sanitizeHtml$($test);
+    const output = $test.html();
+    assert.ok(output.includes('https://example.com/bg.png'), 'benign url() preserved');
+    assert.ok(output.includes('ok'), 'content preserved');
+  });
+
+  it('does not over-match x-display:none', () => {
+    const $test = $.load('<div style="x-display:none">Visible</div>');
+    sanitizeHtml$($test);
+    assert.ok(
+      $test.html().includes('Visible'),
+      'x-display:none must not be treated as display:none',
+    );
+  });
+});
+
+// ─── NEW-4a: security regression — malformed % alongside valid encoding ──────
+
+describe('NEW-4a: malformed percent alongside valid encoding (Pass 1)', () => {
+  it('leniently decodes valid %XX despite a malformed %', () => {
+    const $test = $.load('<a href="jav%61script%zz:alert(1)">click</a>');
+    sanitizeHtml$($test);
+    const output = $test.html();
+    assert.ok(!output.includes('%61'), 'valid %XX must be decoded even with a malformed % present');
+    assert.ok(!output.includes('javascript:'), 'no literal javascript: scheme may survive');
+    assert.ok(output.includes('click'), 'link text preserved');
+  });
+});
+
+// ─── NEW-4a: security regression — CSS hex escape clamping + case folding ───
+
+describe('NEW-4a: CSS hex escape clamping and case folding (Pass 1b / Pass 4)', () => {
+  it('does not throw RangeError on invalid hex escape \\ffffff', () => {
+    const $test = $.load('<div style="display:\\ffffff none">hidden</div>');
+    assert.doesNotThrow(() => sanitizeHtml$($test), 'invalid hex escape must not throw RangeError');
+  });
+
+  it('does not throw RangeError on invalid hex escape \\110000', () => {
+    const $test = $.load('<div style="color:\\110000">hidden</div>');
+    assert.doesNotThrow(() => sanitizeHtml$($test), 'invalid hex escape must not throw RangeError');
+  });
+
+  it('removes element with DISPLAY:none (uppercase prop)', () => {
+    const $test = $.load('<div style="DISPLAY:none">secret</div><p>Visible</p>');
+    sanitizeHtml$($test);
+    const output = $test.html();
+    assert.ok(!output.includes('secret'), 'DISPLAY:none must be removed');
+    assert.ok(output.includes('Visible'), 'visible content preserved');
+  });
+
+  it('removes element with VISIBILITY:hidden (uppercase prop)', () => {
+    const $test = $.load('<div style="VISIBILITY:hidden">secret</div><p>Visible</p>');
+    sanitizeHtml$($test);
+    const output = $test.html();
+    assert.ok(!output.includes('secret'), 'VISIBILITY:hidden must be removed');
+    assert.ok(output.includes('Visible'), 'visible content preserved');
+  });
+
+  it('removes element with composed escape + case folding DISPLAY:\\6e one', () => {
+    const $test = $.load('<div style="DISPLAY:\\6e one">hidden</div><p>Visible</p>');
+    sanitizeHtml$($test);
+    const output = $test.html();
+    assert.ok(
+      !output.includes('hidden'),
+      'DISPLAY:\\6e one must resolve to display:none and be removed',
+    );
+    assert.ok(output.includes('Visible'), 'visible content preserved');
+  });
+});
+
+// ─── NEW-4a: security regression — bounded lenient percent decode ────────────
+
+describe('NEW-4a: bounded lenient percent decode (Pass 1)', () => {
+  it('does not throw URIError and neutralizes javascript%253aalert(1)%ZZ', () => {
+    const $test = $.load('<a href="javascript%253aalert(1)%ZZ">click</a>');
+    assert.doesNotThrow(
+      () => sanitizeHtml$($test),
+      'double-encoded javascript with malformed % must not throw URIError',
+    );
+    const output = $test.html();
+    assert.ok(!output.includes('javascript:'), 'double-encoded javascript: must be neutralized');
+    assert.ok(output.includes('click'), 'link text preserved');
+  });
+
+  it('does not throw URIError and neutralizes java%aZscript:alert(1)', () => {
+    const $test = $.load('<a href="java%aZscript:alert(1)">click</a>');
+    assert.doesNotThrow(() => sanitizeHtml$($test), 'malformed %aZ must not throw URIError');
+    const output = $test.html();
+    assert.ok(!output.includes('javascript:'), 'malformed-percent javascript: must be neutralized');
+    assert.ok(output.includes('click'), 'link text preserved');
+  });
+});
+
+// ─── NEW-4a: security regression — Pass 3 container handling ─────────────────
+
+describe('NEW-4a: Pass 3 drops executable/inert containers outright', () => {
+  it('drops script/style/noscript/template with their content', () => {
+    const $test = $.load('<div><template><p>hidden</p></template><p>kept</p></div>');
+    sanitizeHtml$($test);
+    const output = $test.html();
+    assert.ok(!output.includes('hidden'), 'template content must be dropped');
+    assert.ok(!output.includes('<template>'), 'template tag must be dropped');
+    assert.ok(output.includes('kept'), 'sibling content preserved');
+    assert.ok(output.includes('<div'), 'div preserved');
+  });
+
+  it('still unwraps benign custom/unknown tags', () => {
+    const $test = $.load('<my-widget>content</my-widget>');
+    sanitizeHtml$($test);
+    assert.ok(!$test.html().includes('<my-widget>'), 'custom tag unwrapped');
+    assert.ok($test.html().includes('content'), 'content preserved');
+  });
+});

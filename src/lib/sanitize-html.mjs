@@ -121,7 +121,7 @@ const _URL_ATTR = new Set(['href', 'src', 'action', 'formaction', 'xlink:href', 
 const _ON_RE = /^on/i;
 // Bad schemes with optional whitespace between letters (e.g., "java script:", "java\tscript:")
 // We normalize by removing all whitespace before the colon, then test.
-const _BAD_SCHEMES = ['javascript', 'vbscript', 'livescript'];
+const _BAD_SCHEMES = ['javascript', 'vbscript', 'livescript', 'file'];
 
 // CSS expression pattern for style attribute — catches expression(...), -moz-binding, etc.
 // No 'g' flag: .test() with 'g' mutates lastIndex and breaks repeated calls on same regex instance.
@@ -165,9 +165,41 @@ function _normalizeScheme(val) {
   const colonIdx = val.indexOf(':');
   if (colonIdx === -1) return val.toLowerCase();
   // Remove all whitespace/control chars + replacement char from scheme portion only
-  // eslint-disable-next-line no-control-regex
-  const scheme = val.slice(0, colonIdx).replace(/[\s\u0000-\u001f\u007f-\u009f�]/g, '');
+  const scheme = val.slice(0, colonIdx).replace(/[\s\u0000-\u001f\u007f-\u009f\uFFFD]/g, ''); // eslint-disable-line no-control-regex
   return scheme.toLowerCase() + val.slice(colonIdx);
+}
+
+// Normalize a CSS style value before scheme/content testing: strip /*...*/
+// comments (including unclosed /* to EOF), decode CSS backslash/hex escapes
+// (consuming the single optional trailing whitespace char per CSS Syntax L3),
+// re-strip comments that escapes may have synthesized, then strip whitespace
+// and control chars. Clamp invalid code points (0, >0x10FFFF, surrogates) to
+// U+FFFD so \\ffffff / \\110000 cannot throw RangeError. Lowercase the result
+// so Pass 4 matches DISPLAY:none / VISIBILITY:hidden case-insensitively.
+// Defeats obfuscation like "dis/*c*/play:none",
+// "dis\\70lay:none", "ex/*/*/pression(...)", "url(jav\\61script:...)".
+function _normalizeCss(val) {
+  if (!val) return '';
+  let css = val
+    // Strip closed block comments /*...*/
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    // Strip unclosed comment /* to EOF
+    .replace(/\/\*[\s\S]*$/, '')
+    // Decode CSS hex escapes \1-6hex (one optional trailing whitespace consumed)
+    .replace(/\\[0-9a-fA-F]{1,6}\s?/g, (esc) => {
+      const cp = Number.parseInt(esc.slice(1).replace(/\s$/, ''), 16);
+      const clamped =
+        cp === 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)
+          ? '\uFFFD'
+          : String.fromCodePoint(cp);
+      return clamped;
+    })
+    // Drop backslash before non-hex escaped chars (\* -> *)
+    .replace(/\\(.)/g, (_, ch) => ch);
+  // Re-strip comments in case escapes synthesized /* ... */
+  css = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\*[\s\S]*$/, '');
+  // eslint-disable-next-line no-control-regex
+  return css.replace(/[\s\u0000-\u001f\u007f-\u009f\uFEFF]/g, '').toLowerCase();
 }
 
 // ─── Enforcement function ─────────────────────────────────────────────────────
@@ -205,23 +237,42 @@ export function sanitizeHtml$($, rootOrOpts, opts = {}) {
         // Pass 1b: CSS expression/URI checks for style attributes
         if (attr === 'style') {
           const styleVal = el.attribs[attr];
-          if (styleVal && (_CSS_EXPRESSION_RE.test(styleVal) || _CSS_URI_RE.test(styleVal))) {
-            $(el).removeAttr(attr);
+          if (styleVal) {
+            const normStyle = _normalizeCss(styleVal);
+            if (_CSS_EXPRESSION_RE.test(normStyle) || _CSS_URI_RE.test(normStyle)) {
+              $(el).removeAttr(attr);
+            }
           }
         }
         continue;
       }
-      let val;
+      let val = el.attribs[attr];
       try {
         // Repeatedly decode until no more percent-encoding (handles double-encoded URIs)
-        val = el.attribs[attr];
         let prev;
         do {
           prev = val;
           val = decodeURIComponent(val);
         } while (val !== prev && /%[0-9a-fA-F]{2}/.test(val));
       } catch {
-        val = el.attribs[attr];
+        // decodeURIComponent is all-or-nothing: one malformed % aborts the whole
+        // value and would let an encoded dangerous scheme survive on the raw
+        // value. Bounded lenient decode (up to 4 passes): decode valid UTF-8
+        // byte runs, leaving invalid sequences untouched, then strip malformed
+        // % tokens so they cannot sit between a scheme name and its colon
+        // (e.g. jav%61script%zz: → javascript:).
+        let passes = 0;
+        while (passes++ < 4 && /%[0-9a-fA-F]{2}/.test(val)) {
+          val = val.replace(/(?:%[0-9a-fA-F]{2})+/g, (run) => {
+            try {
+              return decodeURIComponent(run);
+            } catch {
+              return run;
+            }
+          });
+        }
+        // Strip any remaining malformed % tokens on the validation copy only.
+        val = val.replace(/%[^0-9a-fA-F]{0,2}/g, '');
       }
       // Strip leading control chars (tab, LF, CR, etc.) that could bypass scheme check
       // eslint-disable-next-line no-control-regex
@@ -244,10 +295,18 @@ export function sanitizeHtml$($, rootOrOpts, opts = {}) {
   });
 
   // Pass 3: unwrap non-allowed tags
+  // Executable/inert containers (script, style, noscript, template) are dropped
+  // outright — their raw text is dangerous for direct callers. Benign custom or
+  // unknown tags are still unwrapped so their text content survives.
+  const _DROP_CONTAINERS = new Set(['script', 'style', 'noscript', 'template']);
   $all.each((_, el) => {
     const tag = el.tagName?.toLowerCase();
     if (tag && !ALLOWED_TAGS.has(tag)) {
-      $(el).replaceWith($(el).contents());
+      if (_DROP_CONTAINERS.has(tag)) {
+        $(el).remove();
+      } else {
+        $(el).replaceWith($(el).contents());
+      }
     }
   });
 
@@ -318,11 +377,23 @@ export function sanitizeHtml$($, rootOrOpts, opts = {}) {
       $el.remove();
       return;
     }
-    // Check style for display:none or visibility:hidden (with variations)
-    const style = attribs.style || '';
-    const styleLower = style.toLowerCase().replace(/\s+/g, '');
-    if (styleLower.includes('display:none') || styleLower.includes('visibility:hidden')) {
+    // Check style for display:none / visibility:hidden. Normalize CSS comments
+    // and escapes first, then match the property by name — avoids missing
+    // obfuscated values (dis/*c*/play:none, dis\64play:none) and over-matching
+    // unrelated properties (x-display:none).
+    const style = _normalizeCss(attribs.style || '');
+    const hidden = style.split(';').some((decl) => {
+      const colon = decl.indexOf(':');
+      if (colon === -1) return false;
+      const prop = decl.slice(0, colon);
+      const value = decl.slice(colon + 1);
+      if (prop === 'display') return /^none(?:$|[!\s])/i.test(value);
+      if (prop === 'visibility') return /^hidden(?:$|[!\s])/i.test(value);
+      return false;
+    });
+    if (hidden) {
       $el.remove();
+      return;
     }
   });
 
