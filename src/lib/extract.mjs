@@ -313,8 +313,19 @@ export function parseExtractSpec(spec) {
       throw new PagehaulError(EXTRACTION_FAILED, `Empty selector for field "${field}"`);
     // SEC-AUDIT: validate selector shape + length to prevent ReDoS / domutils DoS (MED-6)
     validateSelector(selector, { errorCode: EXTRACTION_FAILED });
-    // Security: reject prototype-polluting field names — prevents Object prototype pollution
-    const FORBIDDEN = ['__proto__', 'constructor', 'prototype'];
+    // Security: reject prototype-polluting field names — prevents Object prototype pollution.
+    // `toString`, `valueOf`, `hasOwnProperty`, `propertyIsEnumerable`, `isPrototypeOf` shadow
+    // Object.prototype methods on the result `fields` instance, breaking consumers that call them.
+    const FORBIDDEN = [
+      '__proto__',
+      'constructor',
+      'prototype',
+      'toString',
+      'valueOf',
+      'hasOwnProperty',
+      'propertyIsEnumerable',
+      'isPrototypeOf',
+    ];
     if (FORBIDDEN.some((f) => field.includes(f))) {
       throw new PagehaulError(EXTRACTION_FAILED, `Invalid field name: "${field}"`);
     }
@@ -338,7 +349,7 @@ export function extractStructured(html, spec, url) {
   if (!html) throw new PagehaulError(EXTRACTION_FAILED, 'HTML content is required');
   if (!spec) throw new PagehaulError(EXTRACTION_FAILED, 'Extract spec is required');
 
-  const plan = parseExtractSpec(spec);
+  const plan = parseExtractSpec(resolvePreset(spec));
   // Pre-parse structural depth cap before cheerio parse.
   const $ = loadHtml(_flattenBlockDepth(html));
   // Cap DOM depth/node count immediately after parse, before field extraction.

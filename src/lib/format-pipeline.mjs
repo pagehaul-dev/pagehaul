@@ -607,10 +607,11 @@ async function formatMarkdown({ $, html, url, metadata, showMetadata, diagnostic
   if (article?.content && !_isArticleEmpty(article)) {
     return _buildMarkdown({ article, $, html: prunedHtml, url, metadata, showMetadata });
   }
-  // fallback: no pruning — protects against over-aggressive removal
-  const articleRaw = article?.content
-    ? article
-    : await _extractReadableSafe(html, url, diagnostics);
+  // fallback: no pruning — protects against over-aggressive removal.
+  // Always re-derive from the full HTML: a pruned "stub" (content present but
+  // under 50 text chars) must not be returned as the article, since the real
+  // content may live in a pruned-only selector such as [role="contentinfo"].
+  const articleRaw = await _extractReadableSafe(html, url, diagnostics);
   return _buildMarkdown({ article: articleRaw, $, html, url, metadata, showMetadata });
 }
 
