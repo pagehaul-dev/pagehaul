@@ -8,6 +8,36 @@ import { detectCaptcha } from './captcha.mjs';
 
 const MIN_VALID_HTML_LENGTH = 500;
 
+// Malformed HTML tag pairs, precompiled once at module scope (not per call).
+// Negative lookahead on open tags stops `<li` matching `<link>`, `<tr` matching
+// `<track>`, `<th` matching `<thead>`; `<p` matches `<p class=...>` and `<a`
+// matches `<a\n>`/`<a href=...>` (boundary, not a literal trailing space).
+const MALFORMED_TAG_PAIRS = [
+  [/<div(?![a-z])/gi, /<\/div>/gi],
+  [/<span(?![a-z])/gi, /<\/span>/gi],
+  [/<p(?![a-z])/gi, /<\/p>/gi],
+  [/<li(?![a-z])/gi, /<\/li>/gi],
+  [/<ul(?![a-z])/gi, /<\/ul>/gi],
+  [/<ol(?![a-z])/gi, /<\/ol>/gi],
+  [/<table(?![a-z])/gi, /<\/table>/gi],
+  [/<tr(?![a-z])/gi, /<\/tr>/gi],
+  [/<td(?![a-z])/gi, /<\/td>/gi],
+  [/<th(?![a-z])/gi, /<\/th>/gi],
+  [/<thead(?![a-z])/gi, /<\/thead>/gi],
+  [/<tbody(?![a-z])/gi, /<\/tbody>/gi],
+  [/<article(?![a-z])/gi, /<\/article>/gi],
+  [/<section(?![a-z])/gi, /<\/section>/gi],
+  [/<header(?![a-z])/gi, /<\/header>/gi],
+  [/<footer(?![a-z])/gi, /<\/footer>/gi],
+  [/<nav(?![a-z])/gi, /<\/nav>/gi],
+  [/<aside(?![a-z])/gi, /<\/aside>/gi],
+  [/<main(?![a-z])/gi, /<\/main>/gi],
+  [/<form(?![a-z])/gi, /<\/form>/gi],
+  [/<label(?![a-z])/gi, /<\/label>/gi],
+  [/<button(?![a-z])/gi, /<\/button>/gi],
+  [/<a(?![a-z])/gi, /<\/a>/gi],
+];
+
 // why: mount-point ids are exact (`id="app"`, `id="root"`). Substring matching
 // on "app" fires on wrapper/application/apple-pay and /wp-content/i matches
 // WordPress (SSR, not SPA) — both caused false Chromium escalation. Exact match
@@ -144,15 +174,35 @@ const _SOFT_BLOCK_PATTERNS = [
  * @returns {{ detected: boolean, reason?: string }}
  */
 function detectSoftBlock(html) {
-  // Check 1: known challenge page markers (fast string scan)
+  const marker = _softBlockMarker(html);
+  if (marker) return marker;
+  // Skip DOM parse on small image-less pages: Check 1 passed (no marker), no
+  // images, and body too small for wall-of-text. Only parse when images exist
+  // or the body is large enough to be a wall-of-text candidate.
+  if (!/<img[\s>]/i.test(html) && html.length <= 3000) {
+    return { detected: false };
+  }
+  const $ = loadHtml(html);
+  return _softBlockDomChecks($);
+}
+
+// why: shared Check 1 for detectSoftBlock and assessContentQuality so the
+// marker scan isn't duplicated or re-parsed. Returns null when no marker matches.
+function _softBlockMarker(html) {
   const lower = html.toLowerCase();
   for (const pat of _SOFT_BLOCK_PATTERNS) {
     if (pat.test(lower)) {
       return { detected: true, reason: `challenge marker: ${pat.source.slice(0, 40)}` };
     }
   }
+  return null;
+}
+
+// Checks 2-3 (DOM-based): data-URI image dominance and wall-of-text. Takes a
+// preloaded $ and optional precomputed bodyText so assessContentQuality can
+// reuse its single parse instead of parsing a second time.
+function _softBlockDomChecks($, bodyText) {
   // Check 2: data-URI image dominance — cloaked pages use tiny data-URIs as visual filler
-  const $ = loadHtml(html);
   const imgs = $('img[src]');
   if (imgs.length >= 5) {
     let dataUriCount = 0;
@@ -164,14 +214,20 @@ function detectSoftBlock(html) {
     }
   }
   // Check 3: wall-of-text — single unbroken text block >3000 chars with no headings/lists
-  // Runs on image-less pages too (the old early return skipped them). avgWordLen > 12
-  // flags garbled/minified text; no-space scripts (CJK/Thai) are exempt because every
-  // token is long by design — they're covered by marker checks (Check 1).
-  const bodyText = $('body').text().replace(/\s+/g, ' ').trim();
+  bodyText ??= $('body').text().replace(/\s+/g, ' ').trim();
   if (bodyText.length > 3000) {
     const hasStructure = $('h1, h2, h3, h4, ul, ol, table, pre').length > 0;
-    const words = bodyText.split(/\s+/);
-    const avgWordLen = bodyText.length / (words.length || 1);
+    // avgWordLen over ASCII-word tokens only (+1 per word for the inter-word
+    // space, mirroring the old bodyText.length/wordCount metric so >=12-char
+    // ASCII words still trigger). No-space scripts (CJK/Thai) have no spaces and
+    // long tokens by design — exempt them; a mixed CJK page with a short ASCII
+    // word ("iPhone"/"API") must not be falsely flagged just because CJK tokens
+    // inflate bodyText.length.
+    const asciiWords = bodyText.split(/\s+/).filter((w) => /[a-zA-Z]/.test(w));
+    if (asciiWords.length === 0) {
+      return { detected: false };
+    }
+    const avgWordLen = asciiWords.reduce((sum, w) => sum + w.length, 0) / asciiWords.length + 1;
     if (!hasStructure && avgWordLen > 12 && bodyText.includes(' ')) {
       return { detected: true, reason: 'wall-of-text (no structure, high avg word length)' };
     }
@@ -256,9 +312,10 @@ export function scoreContent(html) {
 
 // why: shared by scoreContent(html) and assessContentQuality, which already loads
 // cheerio once on the hot tier-walk path. Parsing a second time inside scoreContent
-// was a pure double-parse on every page.
-function _scoreContent($) {
-  const bodyText = $('body').text().replace(/\s+/g, ' ').trim();
+// was a pure double-parse on every page. bodyText is optional — assessContentQuality
+// passes its already-computed value to avoid recomputing it.
+function _scoreContent($, bodyText) {
+  bodyText ??= $('body').text().replace(/\s+/g, ' ').trim();
   const linkText = $('a').text().replace(/\s+/g, ' ').trim();
   const contentTextLen = bodyText.length > linkText.length ? bodyText.length - linkText.length : 0;
   const ratio = bodyText.length > 0 ? contentTextLen / bodyText.length : 0;
@@ -329,12 +386,15 @@ export function assessContentQuality(html) {
   const loginWall = detectLoginWall(html);
   const captcha = detectCaptcha(html);
   const cookieBanner = detectCookieBanner(html);
-  const softBlock = detectSoftBlock(html);
   const malformed = detectMalformedHTML(html);
-  // cheerio is loaded once here and reused by _scoreContent — was previously
-  // parsed a second time inside scoreContent(html) on every page.
+  // cheerio is loaded once here and reused by the soft-block DOM checks and
+  // _scoreContent — a single parse per page.
   const $ = loadHtml(html);
-  const contentScore = hasRealContent ? _scoreContent($) : 0;
+  const bodyText = $('body').text().replace(/\s+/g, ' ').trim();
+  // Run Check 1 (challenge markers) here too so soft block isn't parsed twice:
+  // fall through to DOM checks only when no marker matched.
+  const softBlock = _softBlockMarker(html) ?? _softBlockDomChecks($, bodyText);
+  const contentScore = hasRealContent ? _scoreContent($, bodyText) : 0;
   const { tableDensity, codeDensity, mathDensity, structuralRichness } =
     computeStructuralMetrics($);
   const paywallType = detectPaywallType(html);
@@ -416,40 +476,13 @@ function detectMalformedHTML(html) {
   }
 
   // Count unclosed tags — sample common tags that should be paired.
-  // Precompiled once (not per call). Negative lookahead on open tags stops
-  // `<li` matching `<link>`, `<tr` matching `<track>`, `<th` matching `<thead>`;
-  // `<p` matches `<p class=...>` and `<a` matches `<a\n>`/`<a href=...>` (boundary,
-  // not a literal trailing space).
-  const tagPairs = [
-    [/<div(?![a-z])/gi, /<\/div>/gi],
-    [/<span(?![a-z])/gi, /<\/span>/gi],
-    [/<p(?![a-z])/gi, /<\/p>/gi],
-    [/<li(?![a-z])/gi, /<\/li>/gi],
-    [/<ul(?![a-z])/gi, /<\/ul>/gi],
-    [/<ol(?![a-z])/gi, /<\/ol>/gi],
-    [/<table(?![a-z])/gi, /<\/table>/gi],
-    [/<tr(?![a-z])/gi, /<\/tr>/gi],
-    [/<td(?![a-z])/gi, /<\/td>/gi],
-    [/<th(?![a-z])/gi, /<\/th>/gi],
-    [/<thead(?![a-z])/gi, /<\/thead>/gi],
-    [/<tbody(?![a-z])/gi, /<\/tbody>/gi],
-    [/<article(?![a-z])/gi, /<\/article>/gi],
-    [/<section(?![a-z])/gi, /<\/section>/gi],
-    [/<header(?![a-z])/gi, /<\/header>/gi],
-    [/<footer(?![a-z])/gi, /<\/footer>/gi],
-    [/<nav(?![a-z])/gi, /<\/nav>/gi],
-    [/<aside(?![a-z])/gi, /<\/aside>/gi],
-    [/<main(?![a-z])/gi, /<\/main>/gi],
-    [/<form(?![a-z])/gi, /<\/form>/gi],
-    [/<label(?![a-z])/gi, /<\/label>/gi],
-    [/<button(?![a-z])/gi, /<\/button>/gi],
-    [/<a(?![a-z])/gi, /<\/a>/gi],
-  ];
+  // Precompiled once at module scope (MALFORMED_TAG_PAIRS). Negative lookahead
+  // boundaries prevent `<li`/`<link>, <tr`/`<track>, <th`/`<thead> cross-matches.
 
   let totalUnclosed = 0;
   let totalOpened = 0;
 
-  for (const [openRe, closeRe] of tagPairs) {
+  for (const [openRe, closeRe] of MALFORMED_TAG_PAIRS) {
     const openCount = (lower.match(openRe) || []).length;
     const closeCount = (lower.match(closeRe) || []).length;
     totalOpened += openCount;

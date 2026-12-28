@@ -302,6 +302,17 @@ describe('detectSoftBlock', () => {
     assert.ok(!result.detected, 'no-space CJK article must not be flagged as soft-block');
   });
 
+  it('does not false-positive on CJK page with short ASCII word and spaces', () => {
+    const cjk = 'これはサンプルテキストです。これは日本語の記事です。'.repeat(150);
+    const html =
+      '<html><body>' + cjk + ' Check the new iPhone model today. ' + cjk + '</body></html>';
+    const result = detectSoftBlock(html);
+    assert.ok(
+      !result.detected,
+      'CJK page with short ASCII word must not be flagged as wall-of-text',
+    );
+  });
+
   it('does not false-positive on benign image-less structured page', () => {
     const page =
       '<html><body><h1>Title</h1><p>Real paragraph content here with enough words to be a normal article but without images.</p></body></html>';

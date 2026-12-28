@@ -228,13 +228,16 @@ export function resolveTier(url, tierHint = {}) {
     // why: an empty key matches every hostname via endsWith('.'), and a bare-TLD
     // key (e.g. 'com') matches every domain under it — both silently misroute.
     // Require a non-empty, dot-containing key so only real domain suffixes take
-    // part in suffix matching; '*' and exact hostname keys are handled separately.
-    // Object.keys already limits to own keys, so inherited/prototype entries are
-    // never reachable here.
+    // part in suffix matching. Object.keys limits suffix matching to own keys.
+    // Exact and wildcard lookups are guarded with Object.hasOwn so inherited
+    // prototype keys (e.g. 'constructor', '*') cannot leak into tier resolution.
     const matchKey = Object.keys(tierHint).find(
       (k) => k.length > 0 && k.includes('.') && hostname.endsWith('.' + k),
     );
-    const tierName = tierHint[hostname] ?? (matchKey ? tierHint[matchKey] : null) ?? tierHint['*'];
+    const tierName =
+      (Object.hasOwn(tierHint, hostname) ? tierHint[hostname] : null) ??
+      (matchKey ? tierHint[matchKey] : null) ??
+      (Object.hasOwn(tierHint, '*') ? tierHint['*'] : null);
     if (tierName) {
       // ponytail: fail-conservative — unknown tier name defaults to cheapest (0), not heaviest (3).
       // Prevents accidentally running heavy tier due to a typo in tierHint config.
