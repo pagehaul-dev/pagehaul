@@ -173,8 +173,11 @@ function _normalizeScheme(val) {
 // comments (including unclosed /* to EOF), decode CSS backslash/hex escapes
 // (consuming the single optional trailing whitespace char per CSS Syntax L3),
 // re-strip comments that escapes may have synthesized, then strip whitespace
-// and control chars. Defeats obfuscation like "dis/*c*/play:none",
-// "dis\\64play:none", "ex/*/*/pression(...)", "url(jav\\61script:...)".
+// and control chars. Clamp invalid code points (0, >0x10FFFF, surrogates) to
+// U+FFFD so \\ffffff / \\110000 cannot throw RangeError. Lowercase the result
+// so Pass 4 matches DISPLAY:none / VISIBILITY:hidden case-insensitively.
+// Defeats obfuscation like "dis/*c*/play:none",
+// "dis\\70lay:none", "ex/*/*/pression(...)", "url(jav\\61script:...)".
 function _normalizeCss(val) {
   if (!val) return '';
   let css = val
@@ -183,15 +186,20 @@ function _normalizeCss(val) {
     // Strip unclosed comment /* to EOF
     .replace(/\/\*[\s\S]*$/, '')
     // Decode CSS hex escapes \1-6hex (one optional trailing whitespace consumed)
-    .replace(/\\[0-9a-fA-F]{1,6}\s?/g, (esc) =>
-      String.fromCodePoint(Number.parseInt(esc.slice(1).replace(/\s$/, ''), 16)),
-    )
+    .replace(/\\[0-9a-fA-F]{1,6}\s?/g, (esc) => {
+      const cp = Number.parseInt(esc.slice(1).replace(/\s$/, ''), 16);
+      const clamped =
+        cp === 0 || cp > 0x10ffff || (cp >= 0xd800 && cp <= 0xdfff)
+          ? '\uFFFD'
+          : String.fromCodePoint(cp);
+      return clamped;
+    })
     // Drop backslash before non-hex escaped chars (\* -> *)
     .replace(/\\(.)/g, (_, ch) => ch);
   // Re-strip comments in case escapes synthesized /* ... */
   css = css.replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\*[\s\S]*$/, '');
   // eslint-disable-next-line no-control-regex
-  return css.replace(/[\s\u0000-\u001f\u007f-\u009f\uFEFF]/g, '');
+  return css.replace(/[\s\u0000-\u001f\u007f-\u009f\uFEFF]/g, '').toLowerCase();
 }
 
 // ─── Enforcement function ─────────────────────────────────────────────────────
@@ -229,12 +237,11 @@ export function sanitizeHtml$($, rootOrOpts, opts = {}) {
         // Pass 1b: CSS expression/URI checks for style attributes
         if (attr === 'style') {
           const styleVal = el.attribs[attr];
-          if (
-            styleVal &&
-            (_CSS_EXPRESSION_RE.test(_normalizeCss(styleVal)) ||
-              _CSS_URI_RE.test(_normalizeCss(styleVal)))
-          ) {
-            $(el).removeAttr(attr);
+          if (styleVal) {
+            const normStyle = _normalizeCss(styleVal);
+            if (_CSS_EXPRESSION_RE.test(normStyle) || _CSS_URI_RE.test(normStyle)) {
+              $(el).removeAttr(attr);
+            }
           }
         }
         continue;
@@ -250,15 +257,21 @@ export function sanitizeHtml$($, rootOrOpts, opts = {}) {
       } catch {
         // decodeURIComponent is all-or-nothing: one malformed % aborts the whole
         // value and would let an encoded dangerous scheme survive on the raw
-        // value. Lenient-decode the valid %XX sequences so a bad scheme can't
-        // hide behind a stray malformed sequence.
-        val = val.replace(/%[0-9a-fA-F]{2}/gi, (hex) =>
-          String.fromCodePoint(Number.parseInt(hex.slice(1), 16)),
-        );
-        // Strip any remaining malformed % sequences so they cannot sit between
-        // a scheme name and its colon (e.g. jav%61script%zz: → javascript:).
-        // Match % plus 0-2 following non-hex chars (a malformed %XX token),
-        // never consuming past the token into the colon or beyond.
+        // value. Bounded lenient decode (up to 4 passes): decode valid UTF-8
+        // byte runs, leaving invalid sequences untouched, then strip malformed
+        // % tokens so they cannot sit between a scheme name and its colon
+        // (e.g. jav%61script%zz: → javascript:).
+        let passes = 0;
+        while (passes++ < 4 && /%[0-9a-fA-F]{2}/.test(val)) {
+          val = val.replace(/(?:%[0-9a-fA-F]{2})+/g, (run) => {
+            try {
+              return decodeURIComponent(run);
+            } catch {
+              return run;
+            }
+          });
+        }
+        // Strip any remaining malformed % tokens on the validation copy only.
         val = val.replace(/%[^0-9a-fA-F]{0,2}/g, '');
       }
       // Strip leading control chars (tab, LF, CR, etc.) that could bypass scheme check

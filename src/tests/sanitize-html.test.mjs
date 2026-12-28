@@ -775,6 +775,70 @@ describe('NEW-4a: malformed percent alongside valid encoding (Pass 1)', () => {
   });
 });
 
+// ─── NEW-4a: security regression — CSS hex escape clamping + case folding ───
+
+describe('NEW-4a: CSS hex escape clamping and case folding (Pass 1b / Pass 4)', () => {
+  it('does not throw RangeError on invalid hex escape \\ffffff', () => {
+    const $test = $.load('<div style="display:\\ffffff none">hidden</div>');
+    assert.doesNotThrow(() => sanitizeHtml$($test), 'invalid hex escape must not throw RangeError');
+  });
+
+  it('does not throw RangeError on invalid hex escape \\110000', () => {
+    const $test = $.load('<div style="color:\\110000">hidden</div>');
+    assert.doesNotThrow(() => sanitizeHtml$($test), 'invalid hex escape must not throw RangeError');
+  });
+
+  it('removes element with DISPLAY:none (uppercase prop)', () => {
+    const $test = $.load('<div style="DISPLAY:none">secret</div><p>Visible</p>');
+    sanitizeHtml$($test);
+    const output = $test.html();
+    assert.ok(!output.includes('secret'), 'DISPLAY:none must be removed');
+    assert.ok(output.includes('Visible'), 'visible content preserved');
+  });
+
+  it('removes element with VISIBILITY:hidden (uppercase prop)', () => {
+    const $test = $.load('<div style="VISIBILITY:hidden">secret</div><p>Visible</p>');
+    sanitizeHtml$($test);
+    const output = $test.html();
+    assert.ok(!output.includes('secret'), 'VISIBILITY:hidden must be removed');
+    assert.ok(output.includes('Visible'), 'visible content preserved');
+  });
+
+  it('removes element with composed escape + case folding DISPLAY:\\6e one', () => {
+    const $test = $.load('<div style="DISPLAY:\\6e one">hidden</div><p>Visible</p>');
+    sanitizeHtml$($test);
+    const output = $test.html();
+    assert.ok(
+      !output.includes('hidden'),
+      'DISPLAY:\\6e one must resolve to display:none and be removed',
+    );
+    assert.ok(output.includes('Visible'), 'visible content preserved');
+  });
+});
+
+// ─── NEW-4a: security regression — bounded lenient percent decode ────────────
+
+describe('NEW-4a: bounded lenient percent decode (Pass 1)', () => {
+  it('does not throw URIError and neutralizes javascript%253aalert(1)%ZZ', () => {
+    const $test = $.load('<a href="javascript%253aalert(1)%ZZ">click</a>');
+    assert.doesNotThrow(
+      () => sanitizeHtml$($test),
+      'double-encoded javascript with malformed % must not throw URIError',
+    );
+    const output = $test.html();
+    assert.ok(!output.includes('javascript:'), 'double-encoded javascript: must be neutralized');
+    assert.ok(output.includes('click'), 'link text preserved');
+  });
+
+  it('does not throw URIError and neutralizes java%aZscript:alert(1)', () => {
+    const $test = $.load('<a href="java%aZscript:alert(1)">click</a>');
+    assert.doesNotThrow(() => sanitizeHtml$($test), 'malformed %aZ must not throw URIError');
+    const output = $test.html();
+    assert.ok(!output.includes('javascript:'), 'malformed-percent javascript: must be neutralized');
+    assert.ok(output.includes('click'), 'link text preserved');
+  });
+});
+
 // ─── NEW-4a: security regression — Pass 3 container handling ─────────────────
 
 describe('NEW-4a: Pass 3 drops executable/inert containers outright', () => {
