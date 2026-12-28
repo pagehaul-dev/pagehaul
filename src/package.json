@@ -110,7 +110,7 @@
     "@mozilla/readability": "^0.6.0",
     "cheerio": "^1.2.0",
     "happy-dom": "21.0.4",
-    "impit": "0.14.10",
+    "impit": "0.14.12",
     "patchright": "1.66.1",
     "patchright-core": "1.66.1",
     "turndown": "^7.2.4",
