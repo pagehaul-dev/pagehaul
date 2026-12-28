@@ -9,6 +9,7 @@ import {
   detectPaywallType,
   detectInfiniteScroll,
   detectWebComponents,
+  detectSoftBlock,
 } from '../lib/quality.mjs';
 import { detectCaptcha } from '../lib/captcha.mjs';
 
@@ -281,6 +282,52 @@ describe('detectWebComponents', () => {
   }
 });
 
+// ─── Soft Block Detection ─────────────────────────────────────────────────────
+
+describe('detectSoftBlock', () => {
+  it('detects image-less wall-of-text (no structure, long words)', () => {
+    const garbled =
+      '<html><body>' + 'aaaaaaaaaaaa bbbbbbbbbbbb cccccccccccc '.repeat(200) + '</body></html>';
+    const result = detectSoftBlock(garbled);
+    assert.ok(result.detected, 'image-less garbled wall-of-text must be soft-block');
+    assert.ok(result.reason?.includes('wall-of-text'));
+  });
+
+  it('does not false-positive on CJK/no-space image-less article', () => {
+    const cjk =
+      '<html><body>' +
+      'これはサンプルテキストです。これは日本語の記事です。'.repeat(200) +
+      '</body></html>';
+    const result = detectSoftBlock(cjk);
+    assert.ok(!result.detected, 'no-space CJK article must not be flagged as soft-block');
+  });
+
+  it('does not false-positive on CJK page with short ASCII word and spaces', () => {
+    const cjk = 'これはサンプルテキストです。これは日本語の記事です。'.repeat(150);
+    const html =
+      '<html><body>' + cjk + ' Check the new iPhone model today. ' + cjk + '</body></html>';
+    const result = detectSoftBlock(html);
+    assert.ok(
+      !result.detected,
+      'CJK page with short ASCII word must not be flagged as wall-of-text',
+    );
+  });
+
+  it('does not false-positive on benign image-less structured page', () => {
+    const page =
+      '<html><body><h1>Title</h1><p>Real paragraph content here with enough words to be a normal article but without images.</p></body></html>';
+    const result = detectSoftBlock(page);
+    assert.ok(!result.detected, 'benign structured page must not be soft-block');
+  });
+
+  it('still detects challenge markers without images (Check 1)', () => {
+    const result = detectSoftBlock(
+      '<html><body><p>Please wait while we are checking your browser...</p></body></html>',
+    );
+    assert.ok(result.detected, 'challenge marker must be detected regardless of images');
+  });
+});
+
 // ─── Content Scoring ──────────────────────────────────────────────────────────
 
 describe('scoreContent', () => {
@@ -359,10 +406,75 @@ describe('assessContentQuality', () => {
     assert.ok(result.likelySPA);
   });
 
+  it('still detects exact SPA mount ids app/root/__next/__nuxt', () => {
+    for (const mount of ['app', 'root', '__next', '__nuxt']) {
+      const html = `<!DOCTYPE html><html><body><div id="${mount}"></div><script type="module">import x from "./x.js"</script></body></html>`;
+      const result = assessContentQuality(html);
+      assert.ok(result.likelySPA, `id="${mount}" must be detected as SPA`);
+    }
+  });
+
+  it('does not flag WordPress wp-content as SPA (SSR, not SPA)', () => {
+    const html =
+      '<!DOCTYPE html><html><body><div class="wp-content"><p>Real article content here with enough text to pass the quality score threshold and some more words to make it a real page.</p></div></body></html>';
+    const result = assessContentQuality(html);
+    assert.ok(!result.likelySPA, 'wp-content must not be treated as an SPA pattern');
+  });
+
+  it('does not flag ids containing "app" as SPA (wrapper/application/apple-pay)', () => {
+    const html =
+      '<!DOCTYPE html><html><body><div id="wrapper"><p>Real article content here with enough text to pass the quality score threshold and some more words to make it a real page.</p></div><div id="apple-pay">Pay</div><p>More article content with enough text to pass the quality score threshold here.</p></body></html>';
+    const result = assessContentQuality(html);
+    assert.ok(!result.likelySPA, 'ids containing "app" must not be treated as SPA');
+  });
+
   it('detects broken content (no doctype, no html tag, short)', () => {
     const html = '<div>Hello</div>';
     const result = assessContentQuality(html);
     assert.ok(result.likelyBroken);
+  });
+
+  it('detects genuinely unclosed tags as likelyBroken', () => {
+    const html =
+      '<!DOCTYPE html><html><body>' +
+      '<li>One<li>Two<li>Three<li>Four<li>Five<li>Six<li>Seven<li>Eight<li>Nine<li>Ten<li>Eleven<li>Twelve' +
+      '<p>Real paragraph content with enough text to exceed the real-content length floor and provide structure.</p>' +
+      '</body></html>';
+    const result = assessContentQuality(html);
+    assert.ok(result.likelyBroken, '12 unclosed li tags must mark likelyBroken');
+  });
+
+  it('does not false-positive on <link>/<track>/<thead> lookalike tags', () => {
+    const html =
+      '<!DOCTYPE html><html><body>' +
+      '<link rel="stylesheet">'.repeat(12) +
+      '<track>'.repeat(12) +
+      '<p>Real paragraph content with enough text to exceed the real-content length floor and provide structure.</p>' +
+      '</body></html>';
+    const result = assessContentQuality(html);
+    assert.ok(!result.likelyBroken, 'lookalike tags must not count as unclosed');
+  });
+
+  it('counts attribute-bearing <p class="..."> as opened tags', () => {
+    const html =
+      '<!DOCTYPE html><html><body>' +
+      '<p class="lead">Unclosed<p class="lead">Unclosed<p class="lead">Unclosed<p class="lead">Unclosed<p class="lead">Unclosed<p class="lead">Unclosed<p class="lead">Unclosed<p class="lead">Unclosed<p class="lead">Unclosed<p class="lead">Unclosed' +
+      '<p>Real paragraph content with enough text to exceed the real-content length floor.</p>' +
+      '</body></html>';
+    const result = assessContentQuality(html);
+    assert.ok(result.likelyBroken, 'attribute-bearing unclosed p tags must mark likelyBroken');
+  });
+
+  it('does not flag properly-closed <p class="..."> as malformed', () => {
+    const html =
+      '<!DOCTYPE html><html><body>' +
+      '<p class="lead">Real paragraph content with enough text to exceed the real-content length floor and provide structure.</p>' +
+      '</body></html>';
+    const result = assessContentQuality(html);
+    assert.ok(
+      !result.likelyBroken,
+      'properly-closed paragraph with attribute must not be malformed',
+    );
   });
 
   // ─── New enhanced fields ───────────────────────────────────────────────────
