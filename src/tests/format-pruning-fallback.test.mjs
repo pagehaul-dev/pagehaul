@@ -23,12 +23,13 @@ describe('formatOutput markdown — pruning stub fallback (regression)', () => {
     // pruned nav/header links.
     const output = await formatOutput(PRUNED_LINK_HTML, URL, 'markdown');
     assert.ok(output.includes('## Links'), 'link footer section must be present');
+    const linkTargets = new Set([...output.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]));
     assert.ok(
-      output.includes('https://example.com/pruned-nav'),
+      linkTargets.has('https://example.com/pruned-nav'),
       'link footer must include the pruned nav link',
     );
     assert.ok(
-      output.includes('https://example.com/pruned-header'),
+      linkTargets.has('https://example.com/pruned-header'),
       'link footer must include the pruned header link',
     );
   });
