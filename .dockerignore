@@ -36,5 +36,22 @@ THIRD_PARTY_LICENSES.md
 CHANGELOG.md
 vault/
 .vault/
+# why: non-runtime / CI-tooling files that must not enter the build context or image.
+.trivyignore.yaml
+.gitleaks.toml
+.githooks/
+.devcontainer/
+.editorconfig
+.gitattributes
+.node-version
+.nvmrc
+release-please-config.json
+.release-please-manifest.json
+scripts/
+examples/
+src/.dockerignore
+src/.npmrc
+src/.prettierrc
+src/eslint.config.mjs
 Dockerfile*
 docker-compose*
