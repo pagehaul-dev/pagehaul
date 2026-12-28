@@ -8,6 +8,19 @@ All notable changes to pagehaul are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.11](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.10...pagehaul-v0.2.11) (2026-12-28)
+
+
+### Bug Fixes
+
+* **cache,robots:** harden Cache-Control parsing, ai.txt TTL, robots getState, and sitemap validation ([#73](https://github.com/pagehaul-dev/pagehaul/issues/73)) ([255e2f9](https://github.com/pagehaul-dev/pagehaul/commit/255e2f95c37aed4fb25229b5c0724b9eb32a03ab))
+* **cookie-jar:** harden Set-Cookie and redirect host keying ([#70](https://github.com/pagehaul-dev/pagehaul/issues/70)) ([3e53783](https://github.com/pagehaul-dev/pagehaul/commit/3e5378349300050748796b8867756206088e9d1d))
+* **deps:** harden html/selector guards and renew domutils exceptions ([#68](https://github.com/pagehaul-dev/pagehaul/issues/68)) ([58d9e49](https://github.com/pagehaul-dev/pagehaul/commit/58d9e49aa25145bfd24022f1093cdc7b1e16ee7d))
+* **errors,diagnose:** drop 4 orphan codes; check blocklist file ([#65](https://github.com/pagehaul-dev/pagehaul/issues/65)) ([7dc8dcd](https://github.com/pagehaul-dev/pagehaul/commit/7dc8dcd616def546c42914b524062dc56dd2c651))
+* **fetch,browser:** harden transport and browser guards ([#71](https://github.com/pagehaul-dev/pagehaul/issues/71)) ([57cd0cf](https://github.com/pagehaul-dev/pagehaul/commit/57cd0cf7501a84923dd40c56e6a5e9b88a6d9387))
+* **observability,mcp,retry:** harden guards and fix /metrics json crash ([#72](https://github.com/pagehaul-dev/pagehaul/issues/72)) ([c07b570](https://github.com/pagehaul-dev/pagehaul/commit/c07b5707ed4ed63b4ead657c0e37dec772911075))
+* **sanitize,turndown,tables:** harden CSS, URI, CSV, and nested-table handling ([#74](https://github.com/pagehaul-dev/pagehaul/issues/74)) ([764af35](https://github.com/pagehaul-dev/pagehaul/commit/764af35ea71057259473315777a2fbb5350d1ee0))
+
 ## [0.2.10](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.9...pagehaul-v0.2.10) (2026-12-26)
 
 
