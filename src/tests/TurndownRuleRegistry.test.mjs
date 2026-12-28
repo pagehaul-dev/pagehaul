@@ -166,7 +166,9 @@ describe('TurndownRuleRegistry', () => {
       const html =
         '<a href="https://example.com">a</a><a href="mailto:a@b.c">b</a><a href="/relative">c</a><a href="#frag">d</a>';
       const md = td.turndown(`<html><body>${html}</body></html>`);
-      assert.ok(md.includes('example.com'), 'https preserved');
+      const url = md.match(/https?:\/\/[^\s)]+/);
+      assert.ok(url, 'https URL present in markdown');
+      assert.equal(new URL(url[0]).hostname, 'example.com');
       assert.ok(md.includes('mailto:a@b.c'), 'mailto preserved');
       assert.ok(md.includes('/relative'), 'relative preserved');
       assert.ok(md.includes('#frag'), 'fragment preserved');
