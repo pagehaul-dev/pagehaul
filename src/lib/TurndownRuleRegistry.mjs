@@ -14,11 +14,18 @@
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 
-// SEC: strip tab/LF/CR before the scheme test. Browsers ignore these characters
-// inside a scheme, so `java\tscript:alert(1)` executes while a raw regex on the
-// un-normalized value would not match — the normalization is the obfuscation
-// defense, not cosmetics (FL-01 + FL-33).
-const _stripSchemeProbe = (val) => String(val).replace(/[\t\n\r]/g, '');
+// Strip ASCII/C1 control chars, U+FFFD, BOM and all whitespace (leading +
+// internal within the scheme before ':') so obfuscated schemes like
+// "java\tscript:", " java script:" and "data :text/html" normalize before
+// scheme testing. Browsers ignore these characters inside a scheme, so the
+// normalization is the obfuscation defense, not cosmetics.
+const _stripSchemeProbe = (val) => {
+  const s = String(val).replace(/[\u0000-\u001f\u007f-\u009f\ufeff\ufffd]/g, ''); // eslint-disable-line no-control-regex
+  const colonIdx = s.indexOf(':');
+  if (colonIdx === -1) return s.replace(/\s/g, '');
+  // Browsers ignore whitespace inside a scheme; collapse internal spaces before ':'
+  return s.slice(0, colonIdx).replace(/\s/g, '') + s.slice(colonIdx);
+};
 
 const _DANGEROUS_SCHEME_RE = /^\s*(?:javascript|vbscript|livescript)\s*:/i;
 
@@ -42,13 +49,15 @@ export function turndownRules() {
     {
       // why: data: URI links can embed arbitrary HTML/JS and pass through to markdown output
       name: 'stripDataUri',
-      filter: (node) => node.tagName === 'A' && /^data:/i.test(node.getAttribute('href') || ''),
+      filter: (node) =>
+        node.tagName === 'A' && /^data:/i.test(_stripSchemeProbe(node.getAttribute('href') || '')),
       replacement: () => '',
     },
     {
       // why: data: URI images carry the same risk as data: URI links (MED-10)
       name: 'stripDataUriImg',
-      filter: (node) => node.tagName === 'IMG' && /^data:/i.test(node.getAttribute('src') || ''),
+      filter: (node) =>
+        node.tagName === 'IMG' && /^data:/i.test(_stripSchemeProbe(node.getAttribute('src') || '')),
       replacement: () => '',
     },
     {

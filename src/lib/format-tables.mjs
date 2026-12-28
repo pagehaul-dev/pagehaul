@@ -32,70 +32,82 @@ export function _tableNestingDepth(el) {
   return depth;
 }
 
+// Normalize a cell value: collapse newlines, trim leading whitespace/control
+// chars (cheerio `.trim()` misses some control chars such as \v/\f), and
+// neutralize a leading CSV formula prefix (=, +, -, @) so spreadsheet
+// consumers can't execute formulas embedded in cell text. Applied once at
+// extraction so both `rows` and `csv` carry the safe value.
+function _safeCell(text) {
+  let cell = String(text).replace(/[\r\n]+/g, ' ');
+  // eslint-disable-next-line no-control-regex
+  cell = cell.replace(/^[\s\u0000-\u001f]+/, '');
+  cell = cell.replace(/^([=+\-@])/, "'$1");
+  return cell;
+}
+
 export function extractTablesFrom$({ $ }) {
   const tables = [];
   $('table').each((_, table) => {
     if (_tableNestingDepth(table) > MAX_TABLE_DEPTH) return; // skip deeply nested tables (DoS guard)
     const $table = $(table);
     const headers = [];
-    const hasThead = $table.find('thead').length > 0;
-    const hasTbody = $table.find('tbody').length > 0;
+    const rows = [];
+    const $thead = $table.children('thead');
+    const hasThead = $thead.length > 0;
+    const $tbody = $table.children('tbody');
+    const hasTbody = $tbody.length > 0;
 
+    // Headers — explicit thead wins; otherwise the first row is the header iff
+    // it has th cells. Direct children only: nested tables' theads/rows belong
+    // to their own table entry, never the parent's.
     if (hasThead) {
-      $table.find('thead th, thead td').each((_, cell) => {
-        headers.push($(cell).text().trim());
+      $thead.children('tr').each((_, tr) => {
+        $(tr)
+          .children('th, td')
+          .each((_, cell) => {
+            headers.push(_safeCell($(cell).text()));
+          });
       });
     } else {
-      // No thead — first row with th elements is the header
-      const firstRow = $table.find('tr').first();
-      if (firstRow.find('th').length > 0) {
-        firstRow.find('th').each((_, cell) => {
-          headers.push($(cell).text().trim());
+      const $firstRow = hasTbody ? $tbody.children('tr').first() : $table.children('tr').first();
+      if ($firstRow.length && $firstRow.children('th').length > 0) {
+        $firstRow.children('th').each((_, cell) => {
+          headers.push(_safeCell($(cell).text()));
         });
       }
     }
 
-    const rows = [];
+    // Rows — read from tbody when present (cheerio auto-wraps bare <tr> in
+    // <tbody>), else from direct <tr> children. Skip the first row when it was
+    // used as the header (no-thead case). Never descend into nested tables.
     if (hasTbody) {
-      // ponytail: direct children only — nested tables' rows belong to their own
-      // table entry (bounded by MAX_TABLE_DEPTH), not flattened into the parent.
-      // $table.find('tbody tr') rescued every descendant tr, so a 300-deep nest
-      // extracted ~300 rows × nested cell text = O(n^2) DoS (~5s+ per table).
-      $table
-        .children('tbody')
-        .children('tr')
-        .each((_, row) => {
-          const cells = [];
-          $(row)
-            .find('td')
-            .each((_, cell) => {
-              cells.push($(cell).text().trim());
-            });
-          if (cells.length) rows.push(cells);
-        });
-    } else {
-      const allRows = $table.children('tr');
-      allRows.each((i, row) => {
-        // Skip the header row we already captured
-        if (headers.length > 0 && i === 0 && $(row).find('th').length > 0) return;
+      const skipFirst = !hasThead && $tbody.children('tr').first().children('th').length > 0;
+      $tbody.children('tr').each((i, row) => {
+        if (i === 0 && skipFirst) return;
         const cells = [];
         $(row)
-          .find('td, th')
+          .children('td')
           .each((_, cell) => {
-            cells.push($(cell).text().trim());
+            cells.push(_safeCell($(cell).text()));
+          });
+        if (cells.length) rows.push(cells);
+      });
+    } else {
+      const skipFirst = $table.children('tr').first().children('th').length > 0;
+      $table.children('tr').each((i, row) => {
+        if (i === 0 && skipFirst) return;
+        const cells = [];
+        $(row)
+          .children('td, th')
+          .each((_, cell) => {
+            cells.push(_safeCell($(cell).text()));
           });
         if (cells.length) rows.push(cells);
       });
     }
 
     const csvRows = [headers, ...rows].map((r) =>
-      r
-        .map((c) => {
-          let cell = c.replace(/[\r\n]+/g, ' '); // strip newlines
-          cell = cell.replace(/^([=+\-@\t\r])/, "'$1"); // neutralize formula prefix
-          return `"${cell.replace(/"/g, '""')}"`;
-        })
-        .join(','),
+      r.map((c) => `"${c.replace(/"/g, '""')}"`).join(','),
     );
     tables.push({ headers, rows, csv: csvRows.join('\n') });
   });

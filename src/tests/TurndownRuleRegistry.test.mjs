@@ -132,4 +132,44 @@ describe('TurndownRuleRegistry', () => {
       });
     }
   });
+
+  // ─── NEW-4a: scheme-probe hardening ────────────────────────────────────────
+
+  describe('NEW-4a: scheme probe strips obfuscated data: and dangerous URIs', () => {
+    const CASES = [
+      {
+        name: 'leading whitespace data: link',
+        html: '<a href=" data:text/html,<script>alert(1)</script>">x</a>',
+      },
+      { name: 'embedded tab data: link', html: '<a href="da\tta:text/html,<script>">x</a>' },
+      { name: 'leading whitespace data: image', html: '<img src=" data:image/png,abc">' },
+      { name: 'null char javascript link', html: '<a href="\u0000javascript:alert(1)">x</a>' },
+      { name: 'vertical tab javascript link', html: '<a href="java\vscript:alert(1)">x</a>' },
+      { name: 'form feed javascript link', html: '<a href="java\fscript:alert(1)">x</a>' },
+      { name: 'U+FFFD javascript link', html: '<a href="java\uFFFDscript:alert(1)">x</a>' },
+      { name: 'internal space javascript link', html: '<a href="java script:alert(1)">x</a>' },
+      { name: 'data: with space before colon', html: '<a href="data :text/html,abc">x</a>' },
+    ];
+
+    for (const tc of CASES) {
+      it(`strips ${tc.name}`, () => {
+        const td = getTurndownInstance();
+        const md = td.turndown(`<html><body>${tc.html}</body></html>`);
+        const lower = md.toLowerCase();
+        assert.ok(!lower.includes('javascript:'), `${tc.name}: javascript: must not survive`);
+        assert.ok(!md.includes('data:'), `${tc.name}: data: must not survive`);
+      });
+    }
+
+    it('preserves benign https/mailto/relative/fragment', () => {
+      const td = getTurndownInstance();
+      const html =
+        '<a href="https://example.com">a</a><a href="mailto:a@b.c">b</a><a href="/relative">c</a><a href="#frag">d</a>';
+      const md = td.turndown(`<html><body>${html}</body></html>`);
+      assert.ok(md.includes('example.com'), 'https preserved');
+      assert.ok(md.includes('mailto:a@b.c'), 'mailto preserved');
+      assert.ok(md.includes('/relative'), 'relative preserved');
+      assert.ok(md.includes('#frag'), 'fragment preserved');
+    });
+  });
 });
