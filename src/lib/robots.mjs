@@ -50,7 +50,11 @@ async function _readSnippet(res, maxBytes = 256) {
     chunks.push(value);
     total += value.length;
   }
-  reader.cancel();
+  try {
+    await reader.cancel();
+  } catch {
+    /* best-effort; an aborted stream must not reject unhandled */
+  }
   return new TextDecoder().decode(Buffer.concat(chunks)).slice(0, maxBytes);
 }
 
@@ -197,10 +201,10 @@ export async function fetchAiTxt(baseUrl, options = {}) {
     if (_aiTxtCache.has(domain)) {
       const cached = _aiTxtCache.get(domain);
       if (Date.now() < cached.expiresAt) {
-        // LRU promotion with TTL refresh
-        const refreshed = { rules: cached.rules, expiresAt: Date.now() + AI_TXT_CACHE_TTL };
+        // LRU promotion — preserve cached.expiresAt (no sliding TTL; matches fetchRobotsTxt):
+        // delete+reinsert only refreshes Map iteration order, not lifetime.
         _aiTxtCache.delete(domain);
-        _aiTxtCache.set(domain, refreshed);
+        _aiTxtCache.set(domain, cached);
         return cached.rules;
       }
       _aiTxtCache.delete(domain); // expired — re-fetch
@@ -223,8 +227,11 @@ export async function fetchAiTxt(baseUrl, options = {}) {
   } catch (err) {
     // F24: blocked ai.txt must surface — only non-coded failures get the permissive default
     if (_isBlockingError(err)) throw err;
-    // ponytail: log fetch failure — silent failure makes ai.txt debugging impossible
-    console.warn('[robots] ai.txt fetch failed for', redactUrl(baseUrl));
+    // ponytail: log fetch failure — silent failure makes ai.txt debugging impossible.
+    // 404 (no ai.txt) is the common path — stay silent; gate the rest on --quiet, matching fetchRobotsTxt.
+    if (err?.code !== 'NOT_FOUND' && !isQuiet()) {
+      console.warn('[robots] ai.txt fetch failed for', redactUrl(baseUrl));
+    }
     return { disallow: [], allow: [] };
   }
 }
@@ -244,14 +251,22 @@ export async function checkRobotsAndAiTxt(url, userAgent, options = {}) {
       fetchAiTxt(url, options),
     ]);
 
-    // Use the same isAllowed logic for both
-    const robotsAllowed = isAllowed(url, robotsRules);
-    const aiTxtAllowed = isAllowed(url, aiTxtRules);
+    // Use the same isAllowed logic for both (userAgent normalized per RFC 9309 inside isAllowed)
+    const robotsAllowed = isAllowed(url, robotsRules, userAgent);
+    const aiTxtAllowed = isAllowed(url, aiTxtRules, userAgent);
 
-    // For provenance: track state of each check
+    // For provenance: track state of each check. 3-way contract:
+    // (a) 404/error/SSRF-skip fallback ({disallow:[],allow:[]}, groups undefined) -> 'not-found'
+    // (b) 200 OK with a parsed group list (groups defined, length >= 1) -> 'allowed'
+    // (c) legacy manual rule arrays (no groups) -> 'allowed' or 'disallowed' per verdict
     const getState = (rules, allowed) => {
-      if (!rules || (!rules.groups && !rules.disallow && !rules.allow)) return 'not-found';
-      return allowed ? 'allowed' : 'disallowed';
+      if (!rules) return 'not-found';
+      if (rules.groups === undefined) {
+        if (rules.disallow?.length || rules.allow?.length)
+          return allowed ? 'allowed' : 'disallowed';
+        return 'not-found';
+      }
+      return rules.groups.length >= 1 ? 'allowed' : 'not-found';
     };
 
     return {
@@ -420,15 +435,27 @@ export function _globMatchLength(pattern, path) {
 }
 
 /**
+ * Normalize a UA string to the RFC 9309 product token (strip '/version' suffix).
+ * Omitted/empty UA defaults to 'pagehaul'. Lowercased to match parsed agents.
+ * @param {string|undefined} ua
+ * @returns {string}
+ */
+function _robotUserAgent(ua) {
+  if (!ua) return 'pagehaul';
+  return String(ua).trim().split('/')[0].toLowerCase() || 'pagehaul';
+}
+
+/**
  * Check if a URL is allowed by robots.txt rules.
  * Per RFC 9309: most-specific rule (longest path prefix) wins.
  * If allow and disallow match at equal length, allow wins.
  * Supports `*` (any chars) and `$` (end anchor) per RFC 9309 §2.2.2.
  * @param {string} url - Full URL to check
  * @param {Object} rules - Rules from fetchRobotsTxt()
+ * @param {string} [userAgent='pagehaul'] - UA product token; '/version' suffix stripped per RFC 9309
  * @returns {boolean} true if allowed (default: allowed)
  */
-export function isAllowed(url, rules) {
+export function isAllowed(url, rules, userAgent) {
   // why only the `!rules` guard survives: the second clause read the flat
   // `disallow`/`allow` arrays, which are derived from the `*` groups alone (see
   // the "Compat" block in fetchRobotsTxt). A robots file whose rules live in a
@@ -476,7 +503,8 @@ export function isAllowed(url, rules) {
   let evalAllow, evalDisallow;
   if (rules.groups && rules.groups.length > 0) {
     const _matching = (token) => rules.groups.filter((g) => g.agents.includes(token));
-    const phGroups = _matching('pagehaul');
+    const productAgent = _robotUserAgent(userAgent);
+    const phGroups = _matching(productAgent);
     const selected = phGroups.length > 0 ? phGroups : _matching('*');
     // No token group and no `*` group: §2.2.1 — "no rules apply".
     if (selected.length === 0) return true;
@@ -587,9 +615,10 @@ export async function discoverSitemapUrl(url, options = {}) {
     // Step 1: input already IS a sitemap
     if (parsed.pathname.endsWith('.xml') || parsed.pathname.endsWith('.xml.gz')) return url;
 
-    // Step 2: robots.txt Sitemap: directive
+    // Step 2: robots.txt Sitemap: directive — validate before trusting a remote
+    // directive (SSRF target); an invalid one falls through to the /sitemap.xml probe.
     const rules = await fetchRobotsTxt(`${parsed.origin}/robots.txt`, options);
-    if (rules.sitemap) return rules.sitemap;
+    if (rules.sitemap && (await validateUrl(rules.sitemap))) return rules.sitemap;
 
     // Step 3: probe /sitemap.xml
     const probe = `${parsed.origin}/sitemap.xml`;
@@ -598,7 +627,11 @@ export async function discoverSitemapUrl(url, options = {}) {
     // validateRedirectUrl, letting a 302 escape SSRF.
     // why V4+V5: buildProxyFetchOpts attaches the LRU'd ProxyAgent when
     // options.proxy is set — the probe respects --proxy like every other fetch.
-    const res = await followRedirects(probe, (u) => fetch(u, buildProxyFetchOpts(options.proxy)));
+    // Pass options?.timeout through so caller-supplied timeouts are honored instead of
+    // the hard-coded 10s default in buildProxyFetchOpts.
+    const res = await followRedirects(probe, (u) =>
+      fetch(u, buildProxyFetchOpts(options.proxy, options?.timeout)),
+    );
     if (!res.ok) return null;
     // Snippet reader: read only the first 256 bytes then cancel — real
     // sitemaps exceed 1KB, and _readBodyCapped(1024) would throw
