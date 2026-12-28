@@ -30,12 +30,12 @@ FROM node:${NODE_VERSION}-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb
 WORKDIR /app
 
 # why: non-root user — container security baseline. Never run as root.
-RUN groupadd -r pagehaul && useradd -r -g pagehaul -m pagehaul
+RUN groupadd -r -g 10001 pagehaul && useradd -r -u 10001 -g pagehaul -m pagehaul
 
 # why: Chromium system deps — libglib, libnss, libatk, etc. Required by Playwright's Chromium.
-# why Fix #1: apt-get upgrade -y moves tar past the 7.5.22 bug that breaks npm in the
-# base image; stripping npm from the runtime stage removes an unneeded attack surface
-# (pagehaul runs purely on Node at runtime).
+# why: apt-get upgrade -y stays for OS security patching (Trivy CVE scanning). Stripping
+# npm/npx from the runtime stage removes an unneeded attack surface (pagehaul runs purely
+# on Node at runtime).
 RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-recommends \
     libglib2.0-0 \
     libnss3 \
@@ -58,8 +58,8 @@ RUN apt-get update && apt-get upgrade -y && apt-get install -y --no-install-reco
     libwayland-client0 \
   && rm -rf /var/lib/apt/lists/*
 
-# why: install Chromium via patchright-core (Playwright fork with stealth) — copy node_modules
-# first so we use the pinned version, not whatever npx resolves.
+# why: install Chromium via patchright-core (pinned Playwright-compatible fork) — copy
+# node_modules first so we use the pinned version, not whatever npx resolves.
 ENV PLAYWRIGHT_BROWSERS_PATH=/opt/pagehaul/browsers
 COPY --from=builder /app/node_modules ./node_modules
 COPY --from=builder /app/package.json ./
@@ -80,6 +80,13 @@ RUN for target in chromium chromium-headless-shell; do \
 # leaves tar 7.5.22 (and its 22 Trivy CVEs) behind. patchright-core's install above
 # uses `node` directly, so npm is no longer needed; remove the whole npm tree here.
 RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
+# why: fixed UID/GID keeps ownership deterministic across builds. Pre-create the writable
+# dirs pagehaul needs (0700, owned by pagehaul) and keep the browser install tree
+# world-readable/executable so the non-root user can launch Chromium.
+RUN mkdir -p /home/pagehaul/.pagehaul/sessions /tmp/pagehaul \
+    && chown -R 10001:10001 /home/pagehaul/.pagehaul/sessions /tmp/pagehaul \
+    && chmod 0700 /home/pagehaul/.pagehaul/sessions /tmp/pagehaul \
+    && chmod -R a+rX /opt/pagehaul/browsers
 # why V6: belt-and-braces — give launch a stable literal path to the installed binary
 # even if cache-scan detection ever regresses. ENV can't glob, so pin the symlink RUN
 # creates (the glob expands in /bin/sh — one chromium-<revision> dir exists post-install).
@@ -87,7 +94,22 @@ RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/bin/npm /usr/local/bin/npx
 # ~50-100MB lighter); the full `chromium` install above is kept only as fallback when the shell is
 # absent, so point CHROMIUM_PATH at the shell too — otherwise the fallback silently picks the
 # heavier build the whole optimization exists to avoid.
-RUN ln -sf /opt/pagehaul/browsers/chromium_headless_shell-*/chrome-headless-shell-linux64/chrome-headless-shell /usr/local/bin/pagehaul-chromium
+# why: resolve the installed Chromium binary for both amd64 (linux64) and arm64
+# (linux-arm64), then fail loud on a dangling/missing symlink instead of shipping
+# a broken pagehaul-chromium. uname -m reflects the build host arch that
+# patchright-core downloaded for.
+RUN set -e; \
+    case "$(uname -m)" in \
+      aarch64|arm64) ARCH=linux-arm64 ;; \
+      *)             ARCH=linux64 ;; \
+    esac; \
+    FOUND="$(ls -1d /opt/pagehaul/browsers/chromium_headless_shell-*/chrome-headless-shell-$ARCH/chrome-headless-shell 2>/dev/null || true)"; \
+    [ -n "$FOUND" ] || { echo "ERROR: no chrome-headless-shell binary found for $ARCH" >&2; exit 1; }; \
+    COUNT="$(printf '%s\n' "$FOUND" | grep -c .)"; \
+    [ "$COUNT" -eq 1 ] || { echo "ERROR: expected exactly 1 chrome-headless-shell binary for $ARCH, found $COUNT" >&2; exit 1; }; \
+    ln -sf "$FOUND" /usr/local/bin/pagehaul-chromium \
+    && test -x /usr/local/bin/pagehaul-chromium \
+    && /usr/local/bin/pagehaul-chromium --version
 ENV CHROMIUM_PATH=/usr/local/bin/pagehaul-chromium
 
 COPY --from=builder /app/ ./src/
@@ -103,7 +125,7 @@ LABEL org.opencontainers.image.title="pagehaul" \
       org.opencontainers.image.licenses="MIT" \
       org.opencontainers.image.vendor="pagehaul-dev"
 
-USER pagehaul
+USER 10001:10001
 EXPOSE 7717
 STOPSIGNAL SIGTERM
 

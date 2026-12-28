@@ -12,8 +12,10 @@
 #
 # Security hardening actually applied below:
 # - read_only: true (tmpfs mounts handle the writable paths)
-# cap_drop/seccomp are deliberately NOT set — see the per-service note; they are theater
-# against a browser that runs --no-sandbox, and pagehaul's real defenses are app-layer.
+# cap_drop/seccomp are deliberately NOT set (see note below each service). Chromium runs
+# --no-sandbox, which is mandatory in containers; dropping capabilities can break Chromium
+# launch and adds little there. pagehaul's real defenses are app-layer: SSRF validation,
+# URL redaction, and XSS sanitization.
 # Neither service sets PAGEHAUL_API_KEY: set it in the environment before `up`, or the
 # composition refuses to start (see the environment blocks below).
 
@@ -24,8 +26,9 @@ services:
       dockerfile: Dockerfile.lite
     ports:
       - "7718:7717"
-    # why: 0.0.0.0 inside Docker is safe — container network boundary provides isolation.
-    # 127.0.0.1 would make port mapping inert (server only listens on container loopback).
+    # why: PAGEHAUL_HOST=0.0.0.0 so the host port mapping reaches the server — binding
+    # 127.0.0.1 inside the container would make the published port inert. The non-loopback
+    # bind is guarded by PAGEHAUL_API_KEY (${VAR:?} fails fast if unset); /health stays exempt.
     environment:
       - PAGEHAUL_HOST=0.0.0.0
       # why: once the bind is non-loopback, /scrape requires a key — only /health is
@@ -40,7 +43,9 @@ services:
         limits:
           memory: 2G
     # Hardening: read-only rootfs (tmpfs handles writable paths)
-    # cap-drop/seccomp skipped — theater with --no-sandbox Chromium; pagehaul's real defenses are app-layer (SSRF/XSS/redaction)
+    # cap-drop/seccomp skipped — --no-sandbox Chromium is mandatory in containers; dropping
+    # capabilities can break Chromium launch. Real defenses are app-layer: SSRF validation,
+    # URL redaction, XSS sanitization.
     read_only: true
 
   pagehaul-full:
@@ -66,17 +71,19 @@ services:
         target: /home/pagehaul/.pagehaul/sessions
         tmpfs:
           size: 128M
-          mode: 0700
+          mode: 0733
       - type: tmpfs
         target: /tmp/pagehaul
         tmpfs:
           size: 256M
-          mode: 0700
+          mode: 0733
     restart: unless-stopped
     deploy:
       resources:
         limits:
           memory: 2G
     # Hardening: read-only rootfs (tmpfs handles writable paths)
-    # cap-drop/seccomp skipped — theater with --no-sandbox Chromium; pagehaul's real defenses are app-layer (SSRF/XSS/redaction)
+    # cap-drop/seccomp skipped — --no-sandbox Chromium is mandatory in containers; dropping
+    # capabilities can break Chromium launch. Real defenses are app-layer: SSRF validation,
+    # URL redaction, XSS sanitization.
     read_only: true
