@@ -45,7 +45,7 @@ jobs:
       contents: write
       pull-requests: write
     steps:
-      - uses: googleapis/release-please-action@551209b7dd10cb61b2fbcdce28aa097d1e689759 # v5.0.3
+      - uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
         id: release
@@ -68,7 +68,7 @@ jobs:
       - run: npm ci
         working-directory: src
       - name: Security audit
-        uses: google/osv-scanner-action/osv-scanner-action@f8f3fb0a2618b9b5c1a9f333f6134262c1b39821 # v2.8.0
+        uses: google/osv-scanner-action/osv-scanner-action@b063649de1d90608953d3544d68935524358a428 # v2.8.0
         with:
           scan-args: |-
             --config=src/osv-scanner.toml
