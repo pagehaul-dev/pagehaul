@@ -45,11 +45,35 @@ describe('parseExtractSpec — prototype-shadowing field names (regression)', ()
   // NOT be rejected (e.g. item_toString, constructor_id, prototype_url).
   const BENIGN = ['item_toString', 'constructor_id', 'prototype_url', 'my_toString_field'];
   for (const field of BENIGN) {
-    it(`accepts benign field name containing "${field.split('_')[0]}" substring`, () => {
+    it(`accepts benign field name "${field}"`, () => {
       const result = parseExtractSpec(`${field}=h1|text`);
       assert.equal(result[0].field, field);
     });
   }
+
+  it('rejects field name with trailing dot "a."', () => {
+    assert.throws(
+      () => parseExtractSpec('a.=h1|text'),
+      /Invalid field name/i,
+      'trailing dot segment must be rejected',
+    );
+  });
+
+  it('rejects field name with consecutive dots "a..b"', () => {
+    assert.throws(
+      () => parseExtractSpec('a..b=h1|text'),
+      /Invalid field name/i,
+      'consecutive dots must be rejected',
+    );
+  });
+
+  it('rejects dash-leading segment "a.-b"', () => {
+    assert.throws(
+      () => parseExtractSpec('a.-b=h1|text'),
+      /Invalid field name/i,
+      'dash-leading segment must be rejected',
+    );
+  });
 
   // Dotted paths: a forbidden segment anywhere in the path is rejected.
   it('rejects dotted path a.__proto__', () => {

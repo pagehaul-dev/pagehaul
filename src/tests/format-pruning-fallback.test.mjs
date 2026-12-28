@@ -23,7 +23,16 @@ describe('formatOutput markdown — pruning stub fallback (regression)', () => {
     // pruned nav/header links.
     const output = await formatOutput(PRUNED_LINK_HTML, URL, 'markdown');
     assert.ok(output.includes('## Links'), 'link footer section must be present');
-    const linkTargets = new Set([...output.matchAll(/\]\(([^)]+)\)/g)].map((m) => m[1]));
+    // Parse link targets from lines starting with "- " using plain indexOf —
+    // no regex (ReDoS safe), no substring matching (CodeQL safe).
+    const linkTargets = new Set();
+    for (const line of output.split('\n')) {
+      if (!line.startsWith('- [')) continue;
+      const start = line.indexOf('](');
+      const end = line.indexOf(')', start + 2);
+      if (start === -1 || end === -1) continue;
+      linkTargets.add(line.slice(start + 2, end));
+    }
     assert.ok(
       linkTargets.has('https://example.com/pruned-nav'),
       'link footer must include the pruned nav link',
@@ -42,8 +51,8 @@ describe('formatOutput markdown — pruning stub fallback (regression)', () => {
       'markdown',
     );
     assert.ok(
-      typeof output === 'string' && output.length > 0,
-      '50-char content renders without crashing',
+      output.includes(fifty),
+      '50-char content appears in output (not treated as empty stub)',
     );
   });
 
@@ -54,10 +63,8 @@ describe('formatOutput markdown — pruning stub fallback (regression)', () => {
       URL,
       'markdown',
     );
-    assert.ok(
-      typeof output === 'string' && output.length > 0,
-      '49-char stub content renders without crashing',
-    );
+    assert.ok(output.includes(fortyNine), '49-char stub content renders without crashing');
+    assert.ok(output.length > 0, '49-char stub returns non-empty output');
   });
 
   it('empty/whitespace HTML does not crash', async () => {

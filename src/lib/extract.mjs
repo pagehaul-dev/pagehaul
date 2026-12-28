@@ -190,6 +190,26 @@ const EXTRACTOR_PRESETS = {
   citation: 'title=h1|text,content=article|html,links=a[href]|attr:href', // citation-style fields matching formatCitation
 };
 
+// Security: prototype-polluting field names rejected at module scope (hoisted
+// out of the per-field .map() so the Set is allocated once, not per field).
+// Exact-segment match on dot-separated paths so benign names like `item_toString`
+// or `constructor_id` pass, while `a.__proto__` or `toLocaleString` are rejected.
+const FORBIDDEN_SET = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  'toString',
+  'toLocaleString',
+  'valueOf',
+  'hasOwnProperty',
+  'propertyIsEnumerable',
+  'isPrototypeOf',
+  '__defineGetter__',
+  '__defineSetter__',
+  '__lookupGetter__',
+  '__lookupSetter__',
+]);
+
 /**
  * Resolve a preset name to an extraction spec. Returns the spec as-is if no match.
  * @param {string} specOrPreset - Preset name or raw spec string
@@ -320,27 +340,13 @@ export function parseExtractSpec(spec) {
     // SEC-AUDIT: validate selector shape + length to prevent ReDoS / domutils DoS (MED-6)
     validateSelector(selector, { errorCode: EXTRACTION_FAILED });
     // Security: reject prototype-polluting field names — prevents Object prototype pollution.
+    // FORBIDDEN_SET is hoisted to module scope (allocated once, not per field).
     // Exact-segment match on dot-separated paths so benign names like `item_toString` or
     // `constructor_id` pass, while `a.__proto__` or `toLocaleString` are rejected.
-    const FORBIDDEN_SET = new Set([
-      '__proto__',
-      'constructor',
-      'prototype',
-      'toString',
-      'toLocaleString',
-      'valueOf',
-      'hasOwnProperty',
-      'propertyIsEnumerable',
-      'isPrototypeOf',
-      '__defineGetter__',
-      '__defineSetter__',
-      '__lookupGetter__',
-      '__lookupSetter__',
-    ]);
     if (field.split('.').some((seg) => FORBIDDEN_SET.has(seg))) {
       throw new PagehaulError(EXTRACTION_FAILED, `Invalid field name: "${field}"`);
     }
-    if (!/^[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(field)) {
+    if (!/^[a-zA-Z_][a-zA-Z0-9_-]*(?:\.[a-zA-Z_][a-zA-Z0-9_-]*)*$/.test(field)) {
       throw new PagehaulError(EXTRACTION_FAILED, `Invalid field name: "${field}"`);
     }
 
