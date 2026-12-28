@@ -33,23 +33,52 @@ export function _backdoorExpireEntry(url, ageMs) {
  * @returns {Object} e.g. { 'max-age': 300, 'no-store': true, 'no-cache': true }
  */
 function parseCacheControl(header) {
-  if (!header) return {};
-  const directives = {};
-  for (const part of header.split(',')) {
-    const trimmed = part.trim().toLowerCase();
-    const eqIdx = trimmed.indexOf('=');
-    if (eqIdx > 0) {
-      const key = trimmed.slice(0, eqIdx).trim();
-      const val = trimmed
-        .slice(eqIdx + 1)
-        .trim()
-        .replace(/^"|"$/g, '');
-      directives[key] = key === 'max-age' ? parseInt(val, 10) || 0 : val;
-    } else {
-      directives[trimmed] = true;
+  const directives = Object.create(null); // no prototype — header keys (__proto__, constructor) cannot pollute Object.prototype
+  if (!header) return directives;
+  let current = '';
+  let inQuotes = false;
+  for (const ch of header) {
+    if (inQuotes) {
+      current += ch;
+      if (ch === '"') inQuotes = false;
+      continue;
     }
+    if (ch === '"') {
+      inQuotes = true;
+      current += ch;
+      continue;
+    }
+    if (ch === ',') {
+      pushCacheDirective(directives, current);
+      current = '';
+      continue;
+    }
+    current += ch;
   }
+  pushCacheDirective(directives, current);
   return directives;
+}
+
+// Parse one "key" or "key=value" Cache-Control directive into `directives`.
+// Skips empty keys (double/trailing commas) and prototype keys; max-age is parsed
+// to a number (may be NaN/negative — setCache validates finiteness and sign).
+function pushCacheDirective(directives, part) {
+  const trimmed = part.trim().toLowerCase();
+  if (!trimmed) return; // empty key from ",," or leading/trailing ","
+  const eqIdx = trimmed.indexOf('=');
+  let key, val;
+  if (eqIdx > 0) {
+    key = trimmed.slice(0, eqIdx).trim();
+    val = trimmed
+      .slice(eqIdx + 1)
+      .trim()
+      .replace(/^"|"$/g, '');
+  } else {
+    key = trimmed;
+    val = true;
+  }
+  if (!key || key === '__proto__' || key === 'constructor' || key === 'prototype') return;
+  directives[key] = key === 'max-age' ? parseInt(val, 10) : val;
 }
 
 // ─── Core Cache API ─────────────────────────────────────────────────────────
@@ -78,7 +107,8 @@ export function normalizeUrl(url) {
 
 /**
  * Get cached HTML for a URL. Returns null on miss or if cache is disabled.
- * Refreshes TTL on access (LRU by recency).
+ * Refreshes LRU recency on access (re-insertion moves to end of Map); entry.ts/TTL
+ * is intentionally unchanged — access does not extend the entry's lifetime.
  * @param {string} url
  * @returns {string|null}
  */
@@ -91,7 +121,8 @@ export function getCached(url) {
     _cache.delete(url);
     return null;
   }
-  // ponytail: refresh TTL on access — LRU by recency, not insertion order
+  // ponytail: refresh LRU recency on access — re-insertion moves to end of Map;
+  // entry.ts/TTL unchanged (access does not extend lifetime).
   _cache.delete(url);
   _cache.set(url, entry);
   return entry.html;
@@ -116,11 +147,13 @@ export function setCache(url, html, opts = {}) {
   let ttlMs = DEFAULT_TTL_MS;
   if (opts.cacheControl) {
     const cc = parseCacheControl(opts.cacheControl);
-    // no-store → never cache (INC-10)
-    if (cc['no-store']) return;
-    // max-age=0 → no-cache, do not store (INC-10)
+    // no-store / no-cache / private → never store (INC-10; pagehaul does not revalidate,
+    // and 'private' responses are single-user — the in-memory cache must not hold them)
+    if (cc['no-store'] || cc['no-cache'] || cc['private']) return;
+    // max-age: only a finite, positive value overrides the default TTL.
+    // max-age=0 (no-cache), negative, or malformed (NaN) → do not store.
     if (typeof cc['max-age'] === 'number') {
-      if (cc['max-age'] === 0) return;
+      if (!Number.isFinite(cc['max-age']) || cc['max-age'] <= 0) return;
       ttlMs = cc['max-age'] * 1000;
     }
   }
