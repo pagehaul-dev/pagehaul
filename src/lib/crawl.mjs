@@ -23,6 +23,7 @@ import { createLogger } from './logger.mjs';
 import { readFileSync } from 'node:fs';
 import {
   PagehaulError,
+  ERROR_CODES,
   SSRF_BLOCKED,
   BROWSER_NOT_FOUND,
   CRAWL_TIER_HINT_FAILED,
@@ -50,6 +51,34 @@ let activeBrowserCrawls = 0;
 const _defaultLog = createLogger({ module: 'crawl' });
 
 /**
+ * Sleep that clears its timer when `signal` aborts — an abandoned setTimeout
+ * would otherwise keep the event loop alive after cancellation, and a rejecting
+ * sleep lets the crawl break out cleanly instead of hanging mid-delay.
+ * @internal
+ */
+function _sleepInterruptible(ms, signal) {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new PagehaulError(ERROR_CODES.ABORTED, 'crawl aborted'));
+      return;
+    }
+    let onAbort;
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    if (signal) {
+      onAbort = () => {
+        clearTimeout(timer);
+        signal.removeEventListener('abort', onAbort);
+        reject(new PagehaulError(ERROR_CODES.ABORTED, 'crawl aborted during inter-page delay'));
+      };
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+}
+
+/**
  * Normalize and clamp crawl parameters with NaN/negative guards.
  * @param {Object} raw - raw params { depth, maxPages, delay }
  * @param {Object} [caps] - { maxDepthCap, maxPagesCap, minDelay }
@@ -57,7 +86,7 @@ const _defaultLog = createLogger({ module: 'crawl' });
  */
 export function normalizeCrawlParams(raw = {}, caps = {}) {
   const { maxDepthCap = 10, maxPagesCap = 50, minDelay = 1000 } = caps;
-  let depth = parseInt(raw?.depth || '2', 10);
+  let depth = parseInt(raw?.depth ?? '2', 10);
   if (isNaN(depth) || depth < 0) depth = 2;
   if (depth > maxDepthCap) depth = maxDepthCap;
   let maxPages = parseInt(raw?.maxPages || '50', 10);
@@ -203,6 +232,9 @@ export async function* crawl(seedUrl, opts = {}) {
   // SEC-064: crawl progress reporting — log start and completion
   log(`[crawl] starting: ${redactUrl(seedUrl)} (depth=${maxDepth}, maxPages=${maxPages})`);
 
+  // Declared outside the try so the finally (sibling block) can read it —
+  // a `let` inside the try would not be visible to the finally.
+  let ownsWatchState = false;
   // Generator-level try/finally ensures _watchState cleanup runs even if
   // the generator is abandoned early (consumer calls .return()/.throw() or stops iterating)
   try {
@@ -260,15 +292,22 @@ export async function* crawl(seedUrl, opts = {}) {
       cpPath = opts.checkpointPath;
     }
 
-    // Lift state to shared object for SIGINT checkpoint save (Task 4)
-    _watchState._active = true;
-    _watchState.seedUrl = seedUrl;
-    _watchState.cpPath = cpPath;
-    _watchState.checkpoint = !!checkpoint;
-    _watchState.checkpointInterval = checkpointInterval;
-    _watchState.maxDepth = maxDepth;
-    _watchState.maxPages = maxPages;
-    _watchState.pagesFetched = 0;
+    // Only one crawl owns the shared watch state at a time — concurrent crawls
+    // must not overwrite each other's mid-crawl state, and a crawl that did not
+    // set the state must not null it out in its finally (cross-crawl overwrite/
+    // nulling race). The first crawl to start while no other is active owns it.
+    ownsWatchState = false;
+    if (!_watchState._active) {
+      ownsWatchState = true;
+      _watchState._active = true;
+      _watchState.seedUrl = seedUrl;
+      _watchState.cpPath = cpPath;
+      _watchState.checkpoint = !!checkpoint;
+      _watchState.checkpointInterval = checkpointInterval;
+      _watchState.maxDepth = maxDepth;
+      _watchState.maxPages = maxPages;
+      _watchState.pagesFetched = 0;
+    }
 
     if (cpPath) {
       const restored = loadCheckpoint(cpPath);
@@ -294,12 +333,35 @@ export async function* crawl(seedUrl, opts = {}) {
 
     visited.add(norm(seedUrl));
 
+    // Persistently SSRF/DNS-blocked URLs across the whole crawl. Checked BEFORE
+    // `visited.has(n)` so a blocked URL never leaks back into result.links when it
+    // is re-discovered on a later page: `visited.has(n)` alone would skip the
+    // per-page block record and drop the URL from that page's filter — the
+    // persistent set closes that gap, and also spares repeat DNS lookups.
+    const ssrfBlocked = new Set();
+
+    // Fail fast on an invalid/unsafe proxy once, before the frontier loop — an
+    // unsafe proxy must not be re-validated per URL, and fetch retries must not
+    // re-queue the whole frontier for a bad proxy.
+    await assertProxyUrlSafe(proxy);
+
     while (frontier.length > 0 && pagesFetched < maxPages) {
-      // Lift state to shared object for SIGINT checkpoint save
-      _watchState.frontier = frontier;
-      _watchState.visited = visited;
-      _watchState.results = results;
-      _watchState.pagesFetched = pagesFetched;
+      // Lift state to shared object for SIGINT checkpoint save — only the owning
+      // crawl writes it (see ownership guard at crawl start).
+      if (ownsWatchState) {
+        _watchState.frontier = frontier;
+        _watchState.visited = visited;
+        _watchState.results = results;
+        _watchState.pagesFetched = pagesFetched;
+      }
+
+      if (signal?.aborted) {
+        // Pre-aborted / between-pages cancellation stops the crawl cleanly
+        // (done, not an error) — mid-fetch and mid-delay aborts still throw
+        // and surface as aborted errors downstream.
+        log('[crawl] abort signal received — stopping crawl');
+        break;
+      }
 
       // why: safety ceiling — prevents unbounded memory growth from dedup set on link-heavy sites
       if (visited.size > 50000) {
@@ -391,7 +453,6 @@ export async function* crawl(seedUrl, opts = {}) {
             : AbortSignal.timeout(timeout)
           : signal;
       try {
-        await assertProxyUrlSafe(proxy);
         html = await _autoEscalate(
           url,
           // why proxy here: every HTTP tier already honours opts.proxy,
@@ -409,6 +470,13 @@ export async function* crawl(seedUrl, opts = {}) {
         // makes backoff exponent increment 2× faster. See F1 in final review.
       } catch (err) {
         fetchFailures++;
+        // Abort/cancel errors are terminal — never reclaim them back into the
+        // frontier; a cancelled crawl stops here (thrown, not reclaimed) and the
+        // finally blocks clean up.
+        if (err?.name === 'AbortError' || signal?.aborted) {
+          log(`[crawl] fetch aborted — stopping crawl: ${redactUrl(url)}`);
+          throw err;
+        }
         // why: crawl's 429 arrives wrapped as TIER_EXCEEDED ("All tiers failed for …"),
         // which recordResult's message regexes never match. Pull the header the HTTP tier
         // actually saw off the per-tier trail (last occurrence = most recent signal) so the
@@ -495,11 +563,21 @@ export async function* crawl(seedUrl, opts = {}) {
         sameDomain,
         seedHost,
       );
-      const ssrfBlocked = new Set();
       for (const link of links) {
+        // why: ceiling enforced inside the link loop so discovery stops the moment
+        // the cap is hit, however many links remain on this page.
+        if (visited.size > 50000) {
+          log('[crawl] dedup ceiling reached (50K unique URLs), stopping discovery');
+          break;
+        }
         const n = norm(link);
+        // Persistently blocked URLs are never re-validated (no repeat DNS lookups)
+        // and never leak back into result.links on repeat discovery.
+        if (ssrfBlocked.has(n)) continue;
         if (visited.has(n)) continue;
         visited.add(n);
+        // Links at max depth never enter the frontier — skip the DNS lookup.
+        if (depth + 1 > maxDepth) continue;
         // SSRF check on every discovered link (defense-in-depth)
         // ponytail: catch DNS_LOOKUP_FAILED — treat as blocked (can't crawl what DNS can't resolve)
         try {
@@ -543,10 +621,28 @@ export async function* crawl(seedUrl, opts = {}) {
 
       // SEC: bounds accumulated result size — counts ALL yielded pages, not just checkpointed
       totalBytes += result.html?.length || 0;
-      if (totalBytes > MAX_CRAWL_BYTES) {
+      const overCap = totalBytes > MAX_CRAWL_BYTES;
+      if (overCap) {
+        // Yield the final page before checkpointing so the yielded page count matches
+        // checkpointed results.length and pagesFetched.
+        yield result;
         log(
           `[crawl] memory cap reached (${(totalBytes / 1024 / 1024).toFixed(1)}MB), stopping crawl`,
         );
+        // Checkpoint before break so the capped page set is consistent for resume.
+        if (checkpoint && cpPath) {
+          await writeCrawlCheckpoint(
+            cpPath,
+            frontier,
+            visited,
+            results,
+            seedUrl,
+            maxDepth,
+            maxPages,
+            pagesFetched,
+          );
+          log(`[checkpoint] saved at memory cap — page ${pagesFetched}`);
+        }
         break;
       }
 
@@ -570,8 +666,8 @@ export async function* crawl(seedUrl, opts = {}) {
       // Delay between requests (not after the last page)
       // Use robots.txt Crawl-delay when checkRobots is enabled and no explicit throttle
       const effectiveDelay = robotsCrawlDelay > 0 ? Math.max(delay, robotsCrawlDelay) : delay;
-      if (frontier.length > 0 && pagesFetched < maxPages) {
-        await new Promise((r) => setTimeout(r, effectiveDelay));
+      if (!overCap && frontier.length > 0 && pagesFetched < maxPages) {
+        await _sleepInterruptible(effectiveDelay, signal);
       }
     }
 
@@ -630,10 +726,13 @@ export async function* crawl(seedUrl, opts = {}) {
           );
     }
   } finally {
-    // Clear shared state — crawl is no longer active (runs even if generator is abandoned)
-    _watchState._active = false;
-    _watchState.frontier = null;
-    _watchState.visited = null;
-    _watchState.results = null;
+    // Clear shared state only if this crawl owns it — a concurrent crawl may have
+    // since taken over; nulling its state loses the live crawl's position.
+    if (ownsWatchState) {
+      _watchState._active = false;
+      _watchState.frontier = null;
+      _watchState.visited = null;
+      _watchState.results = null;
+    }
   }
 }
