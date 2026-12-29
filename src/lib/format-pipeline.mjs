@@ -598,20 +598,25 @@ const _PRUNE_SELECTORS =
   'nav, footer, aside, header, .sidebar, .breadcrumb, .breadcrumbs, .menu, .navigation, [role="navigation"], [role="banner"], [role="contentinfo"]';
 
 async function formatMarkdown({ $, html, url, metadata, showMetadata, diagnostics }) {
+  // Collect link footer from the full $ BEFORE pruning — pruning strips
+  // nav/footer/aside links that should still appear in the link footer.
+  const linkFooter = _buildLinkFooter($, url);
+
   // ponytail: prune on existing $ — avoids 2 extra cheerio DOMs (was: _pruneNonContent re-parse + $pruned re-parse).
-  // Remove first, then serialize — prunedHtml is used by extractReadable worker and _buildMarkdown link footer.
+  // Remove first, then serialize — prunedHtml is used by extractReadable worker.
   // Original $ not needed after this point — metadata was already extracted by formatOutput.
   $(_PRUNE_SELECTORS).remove();
   const prunedHtml = $.html();
   const article = await _extractReadableSafe(prunedHtml, url, diagnostics);
   if (article?.content && !_isArticleEmpty(article)) {
-    return _buildMarkdown({ article, $, html: prunedHtml, url, metadata, showMetadata });
+    return _buildMarkdown({ article, html: prunedHtml, metadata, showMetadata, linkFooter });
   }
-  // fallback: no pruning — protects against over-aggressive removal
-  const articleRaw = article?.content
-    ? article
-    : await _extractReadableSafe(html, url, diagnostics);
-  return _buildMarkdown({ article: articleRaw, $, html, url, metadata, showMetadata });
+  // fallback: no pruning — protects against over-aggressive removal.
+  // A stub articleRaw (<50 text chars) from the full html also falls through
+  // to raw-html markdown. Never re-parses full HTML with loadHtml (OOM risk
+  // on 50MB bodies on small VPS).
+  const articleRaw = await _extractReadableSafe(html, url, diagnostics);
+  return _buildMarkdown({ article: articleRaw, html, metadata, showMetadata, linkFooter });
 }
 
 function _isArticleEmpty(article) {
@@ -619,34 +624,10 @@ function _isArticleEmpty(article) {
   return text.length < 50;
 }
 
-function _buildMarkdown({ article, $, html, url, metadata, showMetadata }) {
-  let markdown = '';
-  // why: --metadata adds YAML front matter for LLM context; off by default
-  if (showMetadata) markdown += buildFrontMatter(article, metadata) + '\n\n';
-  if (article?.content) {
-    // why: sanitize Readability output the same as fallback path — article.content may contain residual unsafe HTML
-    const _sanitizeMd = (s) => {
-      if (!s) return '';
-      return s
-        .replace(/\\/g, '\\\\') // escape backslash FIRST — an input backslash must not neutralize the escapes we add below
-        .replace(/[\r\n]+/g, ' ') // newlines → spaces
-        .replace(/`/g, '\\`') // escape backticks
-        .replace(/[()[\]]/g, '\\$&'); // escape brackets
-    };
-    const cleanedHtml = cleanHtmlFrom$({ html: article.content });
-    let body = _stripControlChars(htmlToMarkdown(_stripAnsi(cleanedHtml)));
-    const header = `# ${_sanitizeMd(article.title || '')}\n\n`;
-    // ponytail: strip leading H1 from body if it duplicates the title header
-    if (article.title) {
-      const titleLine = `# ${_sanitizeMd(article.title)}`;
-      if (body.startsWith(titleLine)) body = body.slice(titleLine.length).replace(/^\n+/, '');
-    }
-    const meta = article.byline ? `*By ${_sanitizeMd(article.byline)}*\n\n` : '';
-    markdown += header + meta + body;
-  } else {
-    const cleanedHtml = cleanHtmlFrom$({ html });
-    markdown += _stripControlChars(htmlToMarkdown(_stripAnsi(cleanedHtml)));
-  }
+// Builds the deduplicated link footer from the full (unpruned) cheerio $.
+// Extracted from _buildMarkdown so it runs once on the pristine DOM before
+// pruning removes nav/footer/aside links.
+function _buildLinkFooter($, url) {
   // Link footer: deduplicated URLs (like Jina Reader's X-With-Links-Summary)
   // Keeps its own `seen` set and el-based text processing (newline replacement,
   // bracket escaping, slice(0,80), fallback to resolved) — distinct from the JSON
@@ -680,8 +661,45 @@ function _buildMarkdown({ article, $, html, url, metadata, showMetadata }) {
     urlList.push(`- [${text}](${_escapeMarkdownUrl(stripCredentials(resolved))})`);
     if (urlList.length >= 5000) return false; // cap link footer at 5K entries
   });
-  if (urlList.length > 0) {
-    markdown += `\n\n---\n\n## Links\n\n${urlList.join('\n')}`;
+  return urlList;
+}
+
+function _buildMarkdown({ article, html, metadata, showMetadata, linkFooter }) {
+  let markdown = '';
+  // why: --metadata adds YAML front matter for LLM context; off by default
+  if (showMetadata) markdown += buildFrontMatter(article, metadata) + '\n\n';
+  // why: sanitize Readability output the same as fallback path — article.content may contain residual unsafe HTML
+  const _sanitizeMd = (s) => {
+    if (!s) return '';
+    return s
+      .replace(/\\/g, '\\\\') // escape backslash FIRST — an input backslash must not neutralize the escapes we add below
+      .replace(/[\r\n]+/g, ' ') // newlines → spaces
+      .replace(/`/g, '\\`') // escape backticks
+      .replace(/[()[\]]/g, '\\$&'); // escape brackets
+  };
+  if (article?.title) {
+    const header = `# ${_sanitizeMd(article.title || '')}\n\n`;
+    const meta = article.byline ? `*By ${_sanitizeMd(article.byline)}*\n\n` : '';
+    markdown += header + meta;
+    if (article?.content && !_isArticleEmpty(article)) {
+      const cleanedHtml = cleanHtmlFrom$({ html: article.content });
+      let body = _stripControlChars(htmlToMarkdown(_stripAnsi(cleanedHtml)));
+      // ponytail: strip leading H1 from body if it duplicates the title header
+      if (article.title) {
+        const titleLine = `# ${_sanitizeMd(article.title)}`;
+        if (body.startsWith(titleLine)) body = body.slice(titleLine.length).replace(/^\n+/, '');
+      }
+      markdown += body;
+    } else {
+      const cleanedHtml = cleanHtmlFrom$({ html });
+      markdown += _stripControlChars(htmlToMarkdown(_stripAnsi(cleanedHtml)));
+    }
+  } else {
+    const cleanedHtml = cleanHtmlFrom$({ html });
+    markdown += _stripControlChars(htmlToMarkdown(_stripAnsi(cleanedHtml)));
+  }
+  if (linkFooter.length > 0) {
+    markdown += `\n\n---\n\n## Links\n\n${linkFooter.join('\n')}`;
   }
   if (MAX_TOKENS > 0 && markdown.length > MAX_TOKENS * 4) {
     markdown = markdown.slice(0, MAX_TOKENS * 4) + '\n\n[truncated to token budget]';

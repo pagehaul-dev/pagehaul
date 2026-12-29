@@ -190,13 +190,39 @@ const EXTRACTOR_PRESETS = {
   citation: 'title=h1|text,content=article|html,links=a[href]|attr:href', // citation-style fields matching formatCitation
 };
 
+// Security: prototype-polluting field names rejected at module scope (hoisted
+// out of the per-field .map() so the Set is allocated once, not per field).
+// Exact-segment match on dot-separated paths so benign names like `item_toString`
+// or `constructor_id` pass, while `a.__proto__` or `toLocaleString` are rejected.
+const FORBIDDEN_SET = new Set([
+  '__proto__',
+  'constructor',
+  'prototype',
+  'toString',
+  'toLocaleString',
+  'valueOf',
+  'hasOwnProperty',
+  'propertyIsEnumerable',
+  'isPrototypeOf',
+  '__defineGetter__',
+  '__defineSetter__',
+  '__lookupGetter__',
+  '__lookupSetter__',
+]);
+
 /**
  * Resolve a preset name to an extraction spec. Returns the spec as-is if no match.
  * @param {string} specOrPreset - Preset name or raw spec string
  * @returns {string} Extraction spec
  */
 function resolvePreset(specOrPreset) {
-  return EXTRACTOR_PRESETS[specOrPreset] || specOrPreset;
+  // Guard against Object.prototype traversal: EXTRACTOR_PRESETS['toString'] /
+  // ['__proto__'] / ['constructor'] resolve to inherited functions instead of
+  // passing the name through. Only own keys are treated as presets.
+  if (typeof specOrPreset === 'string' && Object.hasOwn(EXTRACTOR_PRESETS, specOrPreset)) {
+    return EXTRACTOR_PRESETS[specOrPreset];
+  }
+  return specOrPreset;
 }
 
 /**
@@ -313,12 +339,14 @@ export function parseExtractSpec(spec) {
       throw new PagehaulError(EXTRACTION_FAILED, `Empty selector for field "${field}"`);
     // SEC-AUDIT: validate selector shape + length to prevent ReDoS / domutils DoS (MED-6)
     validateSelector(selector, { errorCode: EXTRACTION_FAILED });
-    // Security: reject prototype-polluting field names — prevents Object prototype pollution
-    const FORBIDDEN = ['__proto__', 'constructor', 'prototype'];
-    if (FORBIDDEN.some((f) => field.includes(f))) {
+    // Security: reject prototype-polluting field names — prevents Object prototype pollution.
+    // FORBIDDEN_SET is hoisted to module scope (allocated once, not per field).
+    // Exact-segment match on dot-separated paths so benign names like `item_toString` or
+    // `constructor_id` pass, while `a.__proto__` or `toLocaleString` are rejected.
+    if (field.split('.').some((seg) => FORBIDDEN_SET.has(seg))) {
       throw new PagehaulError(EXTRACTION_FAILED, `Invalid field name: "${field}"`);
     }
-    if (!/^[a-zA-Z_][a-zA-Z0-9_.-]*$/.test(field)) {
+    if (!/^[a-zA-Z_][a-zA-Z0-9_-]*(?:\.[a-zA-Z_][a-zA-Z0-9_-]*)*$/.test(field)) {
       throw new PagehaulError(EXTRACTION_FAILED, `Invalid field name: "${field}"`);
     }
 
@@ -338,7 +366,7 @@ export function extractStructured(html, spec, url) {
   if (!html) throw new PagehaulError(EXTRACTION_FAILED, 'HTML content is required');
   if (!spec) throw new PagehaulError(EXTRACTION_FAILED, 'Extract spec is required');
 
-  const plan = parseExtractSpec(spec);
+  const plan = parseExtractSpec(resolvePreset(spec));
   // Pre-parse structural depth cap before cheerio parse.
   const $ = loadHtml(_flattenBlockDepth(html));
   // Cap DOM depth/node count immediately after parse, before field extraction.
