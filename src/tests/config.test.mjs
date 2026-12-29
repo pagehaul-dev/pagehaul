@@ -249,10 +249,9 @@ describe('config proxy/SSRF matrix and strict types', () => {
       loadConfig(tmpDir);
     });
     assert.equal(loadConfig(tmpDir).proxy, null);
-    assert.match(out, /proxy scheme not allowed/);
+    assert.equal(out, '[config] WARNING: proxy scheme not allowed — ignoring\n');
     assert.doesNotMatch(out, /alice/);
     assert.doesNotMatch(out, /s3cret/);
-    assert.doesNotMatch(out, /proxy\.example\.com/);
   });
 
   it('rejects scheme-less URL with credentials (no ://)', () => {
@@ -263,10 +262,9 @@ describe('config proxy/SSRF matrix and strict types', () => {
       loadConfig(tmpDir);
     });
     assert.equal(loadConfig(tmpDir).proxy, null);
-    assert.match(out, /proxy scheme not allowed/);
+    assert.equal(out, '[config] WARNING: proxy scheme not allowed — ignoring\n');
     assert.doesNotMatch(out, /alice/);
     assert.doesNotMatch(out, /s3cret/);
-    assert.doesNotMatch(out, /169\.254\.169\.254/);
   });
 
   it('rejects tier: 123 (non-string) and tier: empty string', () => {
