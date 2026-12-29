@@ -3,12 +3,25 @@
 // LRU-capped Map of tenantId → Map<domain → DomainState>. In-process only by default.
 // Optional file-backed persistence for server mode. Multi-tenant isolation via tenantId.
 
-import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
+import {
+  readFileSync,
+  writeFileSync,
+  mkdirSync,
+  lstatSync,
+  openSync,
+  closeSync,
+  fstatSync,
+  constants,
+} from 'node:fs';
 import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
+import { _safeRenameSync } from './checkpoint.mjs';
 
 const MAX_DOMAINS = 5_000;
+// Bound the number of tenants so a malicious or misbehaving client cannot grow
+// the store unboundedly via distinct tenantIds. Evicts the oldest tenant on overflow.
+const MAX_TENANTS = 100;
 const RING_BUFFER_SIZE = 10;
 const TTL_NEGATIVE_MS = 20 * 60 * 1_000;
 const TTL_POSITIVE_MS = 4 * 60 * 60 * 1_000;
@@ -45,10 +58,20 @@ const _store = new Map(); // Map<tenantId, Map<domain, DomainState>>
 function _getTenantStore(tenantId) {
   let tenantStore = _store.get(tenantId);
   if (!tenantStore) {
+    // Bound total tenants so distinct tenantIds cannot grow the store unboundedly.
+    if (_store.size >= MAX_TENANTS) _evictOldestTenant();
     tenantStore = new Map(); // capped by MAX_DOMAINS via _evictIfNeeded
     _store.set(tenantId, tenantStore);
   }
   return tenantStore;
+}
+
+// Evict the oldest-inserted tenant (Map preserves insertion order) to make room.
+function _evictOldestTenant() {
+  for (const [tenantId] of _store) {
+    _store.delete(tenantId);
+    break;
+  }
 }
 
 function _getLru(tenantId) {
@@ -124,7 +147,8 @@ function _createDomainState(domain) {
 }
 
 export function getDomainIntel(domain, tenantId = DEFAULT_TENANT) {
-  const tenantStore = _getTenantStore(tenantId);
+  const tenantStore = _store.get(tenantId);
+  if (!tenantStore) return undefined;
   return tenantStore.get(domain);
 }
 
@@ -136,7 +160,8 @@ export function clearDomainIntel(tenantId = DEFAULT_TENANT) {
 }
 
 export function domainIntelSize(tenantId = DEFAULT_TENANT) {
-  const tenantStore = _getTenantStore(tenantId);
+  const tenantStore = _store.get(tenantId);
+  if (!tenantStore) return 0;
   // exclude internal keys
   let count = 0;
   for (const key of tenantStore.keys()) {
@@ -179,10 +204,14 @@ export function recordOutcome(
   });
   if (state.outcomes.length > RING_BUFFER_SIZE) state.outcomes.shift();
 
-  state.latencyEma =
-    state.latencyEma === null
-      ? latencyMs
-      : EMA_ALPHA * latencyMs + (1 - EMA_ALPHA) * state.latencyEma;
+  // Guard latencyEma against NaN/Infinity/negative samples so a bad observation
+  // cannot poison the EMA for the domain's lifetime.
+  if (Number.isFinite(latencyMs) && latencyMs >= 0) {
+    state.latencyEma =
+      state.latencyEma === null
+        ? latencyMs
+        : EMA_ALPHA * latencyMs + (1 - EMA_ALPHA) * state.latencyEma;
+  }
 
   if (success) {
     state.tierWins.set(tier, (state.tierWins.get(tier) ?? 0) + 1);
@@ -265,6 +294,15 @@ function _recalcWorkingTier(state) {
 
 const DEFAULT_PERSIST_PATH = join(homedir(), '.pagehaul', 'domain-intel.json');
 
+// Keys that would poison prototype-chain lookups if restored into a stored state.
+// Rejected on both save and load so `__proto__`/`constructor`/`prototype` can never
+// shadow real domain state or alter object behaviour.
+const _RESERVED_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function _isReservedKey(key) {
+  return _RESERVED_KEYS.has(key);
+}
+
 export function saveDomainIntel(customPath) {
   const path = customPath || DEFAULT_PERSIST_PATH;
   // Multi-tenant format: { v: 1, tenants: { tenantId: { domains: [...] } } }
@@ -274,7 +312,10 @@ export function saveDomainIntel(customPath) {
     for (const [domain, state] of tenantStore) {
       // skip internal keys
       if (domain === '_lru' || domain === '_lastSweep') continue;
+      if (_isReservedKey(domain)) continue;
+      if (typeof domain !== 'string') continue;
       if (state.outcomes.length <= 1 && !state.workingTier) continue;
+      if (state.latencyEma !== null && !Number.isFinite(state.latencyEma)) continue;
       tenantData.domains.push({
         ...state,
         tierWins: Object.fromEntries(state.tierWins),
@@ -289,7 +330,9 @@ export function saveDomainIntel(customPath) {
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
     const tmpPath = path + '.' + randomUUID() + '.tmp';
     writeFileSync(tmpPath, json, { mode: 0o600 });
-    renameSync(tmpPath, path);
+    // _safeRenameSync retries EPERM/EBUSY/EACCES and unlinks orphan temps —
+    // matches checkpoint.mjs's atomic save pattern.
+    _safeRenameSync(tmpPath, path);
   } catch {
     /* Non-fatal: persistence is best-effort */
   }
@@ -297,9 +340,29 @@ export function saveDomainIntel(customPath) {
 
 export function loadDomainIntel(customPath) {
   const path = customPath || DEFAULT_PERSIST_PATH;
+  let raw;
+  let fd;
   try {
-    const raw = readFileSync(path, 'utf8');
-    if (Buffer.byteLength(raw, 'utf8') > MAX_FILE_SIZE) return;
+    // Fail closed on symlinks before validatePath canonicalizes (lstat covers Windows too).
+    if (lstatSync(path).isSymbolicLink()) return;
+    // Open once with O_NOFOLLOW (POSIX) so a symlink planted at the path fails
+    // atomically in the kernel (ELOOP) instead of being followed — closes the
+    // check-then-act TOCTOU window. fstatSync verifies what was opened is a
+    // regular file; ENOENT/ELOOP = no checkpoint → return.
+    const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
+    fd = openSync(path, flags);
+    const stat = fstatSync(fd);
+    if (!stat.isFile()) return;
+    if (stat.size > MAX_FILE_SIZE) return;
+    raw = readFileSync(fd, 'utf8');
+  } catch (err) {
+    // ENOENT = no checkpoint yet (normal). ELOOP = symlink on POSIX (fail closed).
+    if (err.code === 'ENOENT' || err.code === 'ELOOP') return;
+    return;
+  } finally {
+    if (fd !== undefined) closeSync(fd);
+  }
+  try {
     const data = JSON.parse(raw);
     if (data.v !== 1) return;
 
@@ -312,15 +375,11 @@ export function loadDomainIntel(customPath) {
         const tenantStore = _getTenantStore(tenantId);
         const lru = _getLru(tenantId);
         for (const entry of tenantData.domains) {
-          const state = {
-            ...entry,
-            tierWins: new Map(Object.entries(entry.tierWins ?? {})),
-            profileWins: new Map(Object.entries(entry.profileWins ?? {})),
-            outcomes: Array.isArray(entry.outcomes) ? entry.outcomes.slice(-RING_BUFFER_SIZE) : [],
-          };
-          if (!state.domain || typeof state.domain !== 'string') continue;
+          const state = _restoreDomainState(entry);
+          if (!state) continue;
           tenantStore.set(state.domain, state);
-          lru.push(state.domain);
+          // Deduplicate LRU so a duplicated domain never appears twice.
+          if (!lru.includes(state.domain)) lru.push(state.domain);
         }
         _evictIfNeeded(tenantId);
       }
@@ -332,19 +391,31 @@ export function loadDomainIntel(customPath) {
       const tenantStore = _getTenantStore(DEFAULT_TENANT);
       const lru = _getLru(DEFAULT_TENANT);
       for (const entry of data.domains) {
-        const state = {
-          ...entry,
-          tierWins: new Map(Object.entries(entry.tierWins ?? {})),
-          profileWins: new Map(Object.entries(entry.profileWins ?? {})),
-          outcomes: Array.isArray(entry.outcomes) ? entry.outcomes.slice(-RING_BUFFER_SIZE) : [],
-        };
-        if (!state.domain || typeof state.domain !== 'string') continue;
+        const state = _restoreDomainState(entry);
+        if (!state) continue;
         tenantStore.set(state.domain, state);
-        lru.push(state.domain);
+        if (!lru.includes(state.domain)) lru.push(state.domain);
       }
       _evictIfNeeded(DEFAULT_TENANT);
     }
   } catch {
     /* Non-fatal: persistence is best-effort */
   }
+}
+
+// Restore a single domain state from a serialized entry, rejecting reserved keys
+// and validating restored numeric/string field types. Returns null to skip.
+function _restoreDomainState(entry) {
+  if (!entry || typeof entry !== 'object') return null;
+  const state = {
+    ...entry,
+    tierWins: new Map(Object.entries(entry.tierWins ?? {})),
+    profileWins: new Map(Object.entries(entry.profileWins ?? {})),
+    outcomes: Array.isArray(entry.outcomes) ? entry.outcomes.slice(-RING_BUFFER_SIZE) : [],
+  };
+  if (!state.domain || typeof state.domain !== 'string') return null;
+  if (_isReservedKey(state.domain)) return null;
+  if (state.latencyEma !== null && !Number.isFinite(state.latencyEma)) return null;
+  if (!Number.isFinite(state.backoffExponent ?? 0)) state.backoffExponent = 0;
+  return state;
 }

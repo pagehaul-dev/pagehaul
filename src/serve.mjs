@@ -358,7 +358,7 @@ export async function startServer({ port = 7717, host } = {}) {
           // Single-tenant server: use default tenant for now
           // Multi-tenant: extract from API key / IP / auth header per-request
           const tenantId = process.env.PAGEHAUL_TENANT_ID || 'default';
-          loadDomainIntel({ tenantId });
+          loadDomainIntel(tenantId);
           log.info(
             `Domain intelligence persistence enabled — loaded from disk (tenant: ${tenantId})`,
           );
@@ -371,7 +371,7 @@ export async function startServer({ port = 7717, host } = {}) {
         const tenantId = process.env.PAGEHAUL_TENANT_ID || 'default';
         const persistTimer = setInterval(() => {
           try {
-            saveDomainIntel({ tenantId });
+            saveDomainIntel(tenantId);
           } catch {
             /* non-fatal */
           }
