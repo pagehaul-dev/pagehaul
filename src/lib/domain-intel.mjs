@@ -345,8 +345,11 @@ export function loadDomainIntel(customPath) {
   let raw;
   let fd;
   try {
-    // Fail closed on symlinks before validatePath canonicalizes (lstat covers Windows too).
-    if (lstatSync(path).isSymbolicLink()) return;
+    // Fail closed on symlinks. On POSIX, openSync with O_NOFOLLOW rejects
+    // symlinks atomically in the kernel (ELOOP), so no lstatSync → openSync
+    // TOCTOU window exists there. On Windows (no O_NOFOLLOW), pre-check with
+    // lstatSync instead.
+    if (!(constants.O_NOFOLLOW ?? false) && lstatSync(path).isSymbolicLink()) return;
     // Open once with O_NOFOLLOW (POSIX) so a symlink planted at the path fails
     // atomically in the kernel (ELOOP) instead of being followed — closes the
     // check-then-act TOCTOU window. fstatSync verifies what was opened is a
@@ -373,14 +376,14 @@ export function loadDomainIntel(customPath) {
     // Stage loaded tenants into a fresh Map; swap into _store only after
     // full validation succeeds so a partial/corrupt file never wipes
     // valid in-memory state.
-    const nextStore = new Map();
+    const nextStore = new Map(); // bounded by MAX_TENANTS via _evictIfNeeded on swap
 
     // New multi-tenant format: { v: 1, tenants: { tenantId: { domains: [...] } } }
     if (data.tenants && _isPlainObject(data.tenants)) {
       for (const [tenantId, tenantData] of Object.entries(data.tenants)) {
         if (_isReservedKey(tenantId)) continue;
         if (!tenantData.domains || !Array.isArray(tenantData.domains)) continue;
-        const tenantStore = new Map();
+        const tenantStore = new Map(); // capped by MAX_DOMAINS via _evictIfNeeded after swap
         const lru = [];
         for (const entry of tenantData.domains) {
           const state = _restoreDomainState(entry);
@@ -395,7 +398,7 @@ export function loadDomainIntel(customPath) {
       }
     } else if (Array.isArray(data.domains)) {
       // Legacy single-tenant format: { v: 1, domains: [...] } — migrate to default tenant
-      const tenantStore = new Map();
+      const tenantStore = new Map(); // capped by MAX_DOMAINS via _evictIfNeeded after swap
       const lru = [];
       for (const entry of data.domains) {
         const state = _restoreDomainState(entry);
@@ -446,11 +449,11 @@ function _restoreDomainState(entry) {
     domain: entry.domain,
     outcomes: Array.isArray(entry.outcomes) ? entry.outcomes.slice(-RING_BUFFER_SIZE) : [],
     latencyEma: entry.latencyEma,
-    tierWins: new Map(),
+    tierWins: new Map(), // bounded by finite tier keys
     workingTier: entry.workingTier,
     workingTierSetAt: entry.workingTierSetAt,
     workingProfile: entry.workingProfile,
-    profileWins: new Map(),
+    profileWins: new Map(), // bounded by finite profile keys
     backoffExponent: entry.backoffExponent,
     lastSeen: entry.lastSeen,
   };

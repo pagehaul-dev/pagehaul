@@ -3,7 +3,7 @@ import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { unlinkSync, writeFileSync, symlinkSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync, symlinkSync } from 'node:fs';
 
 const {
   getDomainIntel,
@@ -64,7 +64,8 @@ describe('domain-intel', () => {
   });
 
   it('round-trips through save/load', () => {
-    const tmpPath = join(tmpdir(), `domain-intel-test-${Date.now()}.json`);
+    const dir = mkdtempSync(join(tmpdir(), 'di-test-'));
+    const tmpPath = join(dir, 'domain-intel-test.json');
     try {
       // why: workingTier requires 3 consecutive wins — 2 records would save
       // the entry (outcomes.length > 1) but restore workingTier as null.
@@ -84,7 +85,7 @@ describe('domain-intel', () => {
       assert.equal(state.workingTier, 'balanced');
     } finally {
       try {
-        unlinkSync(tmpPath);
+        rmSync(dir, { recursive: true, force: true });
       } catch {
         /* best-effort cleanup */
       }
@@ -139,7 +140,8 @@ describe('domain-intel', () => {
   });
 
   it('skips cold entries on save', () => {
-    const tmpPath = join(tmpdir(), `domain-intel-cold-${Date.now()}.json`);
+    const dir = mkdtempSync(join(tmpdir(), 'di-test-'));
+    const tmpPath = join(dir, 'domain-intel-cold.json');
     try {
       recordOutcome(
         'cold.com',
@@ -152,7 +154,7 @@ describe('domain-intel', () => {
       assert.ok(domainIntelSize() <= 1);
     } finally {
       try {
-        unlinkSync(tmpPath);
+        rmSync(dir, { recursive: true, force: true });
       } catch {
         /* best-effort cleanup */
       }
@@ -171,7 +173,8 @@ describe('domain-intel', () => {
   });
 
   it('loadDomainIntel restores all tenants, not just the default tenant', () => {
-    const tmpPath = join(tmpdir(), `di-multi-${Date.now()}.json`);
+    const dir = mkdtempSync(join(tmpdir(), 'di-test-'));
+    const tmpPath = join(dir, 'di-multi.json');
     try {
       // two outcomes so the entry clears the save threshold (outcomes.length > 1)
       for (let i = 0; i < 2; i++) {
@@ -199,7 +202,7 @@ describe('domain-intel', () => {
       assert.ok(getDomainIntel('tenant-a.com', 'tenant-a'));
     } finally {
       try {
-        unlinkSync(tmpPath);
+        rmSync(dir, { recursive: true, force: true });
       } catch {
         /* best-effort cleanup */
       }
@@ -207,7 +210,8 @@ describe('domain-intel', () => {
   });
 
   it('loadDomainIntel deduplicates repeated LRU entries', () => {
-    const tmpPath = join(tmpdir(), `di-dedup-${Date.now()}.json`);
+    const dir = mkdtempSync(join(tmpdir(), 'di-test-'));
+    const tmpPath = join(dir, 'di-dedup.json');
     try {
       const now = Date.now();
       const entry = {
@@ -229,7 +233,7 @@ describe('domain-intel', () => {
       assert.ok(getDomainIntel('dup.com'));
     } finally {
       try {
-        unlinkSync(tmpPath);
+        rmSync(dir, { recursive: true, force: true });
       } catch {
         /* best-effort cleanup */
       }
@@ -237,7 +241,8 @@ describe('domain-intel', () => {
   });
 
   it('does not persist reserved (__proto__ / constructor / prototype) domain keys', () => {
-    const tmpPath = join(tmpdir(), `di-reserved-${Date.now()}.json`);
+    const dir = mkdtempSync(join(tmpdir(), 'di-test-'));
+    const tmpPath = join(dir, 'di-reserved.json');
     try {
       recordOutcome(
         '__proto__',
@@ -270,7 +275,7 @@ describe('domain-intel', () => {
       assert.equal(getDomainIntel('constructor'), undefined);
     } finally {
       try {
-        unlinkSync(tmpPath);
+        rmSync(dir, { recursive: true, force: true });
       } catch {
         /* best-effort cleanup */
       }
@@ -278,8 +283,9 @@ describe('domain-intel', () => {
   });
 
   it('rejects a symlinked domain-intel file on load (TOCTOU guard)', (t) => {
-    const realPath = join(tmpdir(), `di-real-${Date.now()}.json`);
-    const linkPath = join(tmpdir(), `di-link-${Date.now()}.json`);
+    const dir = mkdtempSync(join(tmpdir(), 'di-test-'));
+    const realPath = join(dir, 'di-real.json');
+    const linkPath = join(dir, 'di-link.json');
     try {
       recordOutcome(
         'real.com',
@@ -306,12 +312,7 @@ describe('domain-intel', () => {
       assert.equal(domainIntelSize(), 0, 'a symlinked domain-intel file must not be loaded');
     } finally {
       try {
-        unlinkSync(realPath);
-      } catch {
-        /* best-effort cleanup */
-      }
-      try {
-        unlinkSync(linkPath);
+        rmSync(dir, { recursive: true, force: true });
       } catch {
         /* best-effort cleanup */
       }
@@ -319,7 +320,8 @@ describe('domain-intel', () => {
   });
 
   it('rejects an oversized domain-intel file on load', () => {
-    const tmpPath = join(tmpdir(), `di-oversize-${Date.now()}.json`);
+    const dir = mkdtempSync(join(tmpdir(), 'di-test-'));
+    const tmpPath = join(dir, 'di-oversize.json');
     try {
       const pad = 'x'.repeat(11 * 1024 * 1024); // exceed MAX_FILE_SIZE (10MB)
       writeFileSync(
@@ -350,7 +352,7 @@ describe('domain-intel', () => {
       assert.equal(domainIntelSize(), before, 'an oversized domain-intel file must not be loaded');
     } finally {
       try {
-        unlinkSync(tmpPath);
+        rmSync(dir, { recursive: true, force: true });
       } catch {
         /* best-effort cleanup */
       }
@@ -372,7 +374,8 @@ describe('domain-intel', () => {
   });
 
   it('non-default tenant replaced on reload', () => {
-    const tmpPath = join(tmpdir(), `di-tenant-${Date.now()}.json`);
+    const dir = mkdtempSync(join(tmpdir(), 'di-test-'));
+    const tmpPath = join(dir, 'di-tenant.json');
     try {
       // two records clear the save threshold (outcomes.length > 1)
       for (let i = 0; i < 2; i++) {
@@ -392,7 +395,7 @@ describe('domain-intel', () => {
       assert.equal(domainIntelSize('default'), 0, 'default tenant empty after reload');
     } finally {
       try {
-        unlinkSync(tmpPath);
+        rmSync(dir, { recursive: true, force: true });
       } catch {
         /* best-effort cleanup */
       }
@@ -400,7 +403,8 @@ describe('domain-intel', () => {
   });
 
   it('reserved tenantId is skipped on save', () => {
-    const tmpPath = join(tmpdir(), `di-reserved-tenant-${Date.now()}.json`);
+    const dir = mkdtempSync(join(tmpdir(), 'di-test-'));
+    const tmpPath = join(dir, 'di-reserved-tenant.json');
     try {
       recordOutcome(
         '__proto__.com',
@@ -413,7 +417,7 @@ describe('domain-intel', () => {
       assert.equal(domainIntelSize('__proto__'), 0, 'reserved tenantId must not be restored');
     } finally {
       try {
-        unlinkSync(tmpPath);
+        rmSync(dir, { recursive: true, force: true });
       } catch {
         /* best-effort cleanup */
       }
@@ -421,7 +425,8 @@ describe('domain-intel', () => {
   });
 
   it('loadDomainIntel rejects primitive and array tierWins', () => {
-    const tmpPath = join(tmpdir(), `di-tierwins-${Date.now()}.json`);
+    const dir = mkdtempSync(join(tmpdir(), 'di-test-'));
+    const tmpPath = join(dir, 'di-tierwins.json');
     try {
       writeFileSync(
         tmpPath,
@@ -458,7 +463,7 @@ describe('domain-intel', () => {
       assert.equal(state.profileWins.size, 0);
     } finally {
       try {
-        unlinkSync(tmpPath);
+        rmSync(dir, { recursive: true, force: true });
       } catch {
         /* best-effort cleanup */
       }
@@ -466,7 +471,8 @@ describe('domain-intel', () => {
   });
 
   it('corrupt JSON preserves in-memory state', () => {
-    const tmpPath = join(tmpdir(), `di-corrupt-${Date.now()}.json`);
+    const dir = mkdtempSync(join(tmpdir(), 'di-test-'));
+    const tmpPath = join(dir, 'di-corrupt.json');
     try {
       recordOutcome(
         'keepme.com',
@@ -485,7 +491,7 @@ describe('domain-intel', () => {
       assert.ok(getDomainIntel('keepme.com'));
     } finally {
       try {
-        unlinkSync(tmpPath);
+        rmSync(dir, { recursive: true, force: true });
       } catch {
         /* best-effort cleanup */
       }
