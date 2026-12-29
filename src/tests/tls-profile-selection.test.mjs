@@ -6,7 +6,7 @@
 // choice — mock.module IS available under the sanctioned runner).
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { writeFileSync, unlinkSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { getStrategy, recordScrapeResult } from '../lib/strategy-advisor.mjs';
@@ -67,32 +67,36 @@ describe('family: TLS profile selection in getStrategy — cold start, workingPr
       // loads as exactly that. That is the case worth pinning — it is also the only
       // reason strategy-advisor keeps the weighted branch at all.
       setup: () => {
-        const tmpPath = join(tmpdir(), `tls-weights-${process.pid}-${Date.now()}.json`);
-        writeFileSync(
-          tmpPath,
-          JSON.stringify({
-            v: 1,
-            tenants: {
-              default: {
-                domains: [
-                  {
-                    domain: 'example.com',
-                    workingTier: null,
-                    workingProfile: null,
-                    tierWins: {},
-                    profileWins: { chrome131: 3, firefox128: 1 },
-                    backoffExponent: 0,
-                    latencyEma: null,
-                    outcomes: [{ type: 'unknown' }],
-                    lastSeen: Date.now(),
-                  },
-                ],
+        const dir = mkdtempSync(join(tmpdir(), 'tls-weights-'));
+        const tmpPath = join(dir, 'domain-intel.json');
+        try {
+          writeFileSync(
+            tmpPath,
+            JSON.stringify({
+              v: 1,
+              tenants: {
+                default: {
+                  domains: [
+                    {
+                      domain: 'example.com',
+                      workingTier: null,
+                      workingProfile: null,
+                      tierWins: {},
+                      profileWins: { chrome131: 3, firefox128: 1 },
+                      backoffExponent: 0,
+                      latencyEma: null,
+                      outcomes: [{ type: 'unknown' }],
+                      lastSeen: Date.now(),
+                    },
+                  ],
+                },
               },
-            },
-          }),
-        );
-        loadDomainIntel(tmpPath);
-        unlinkSync(tmpPath);
+            }),
+          );
+          loadDomainIntel(tmpPath);
+        } finally {
+          rmSync(dir, { recursive: true, force: true });
+        }
         // Premise: the loader really did produce the divergent state. Without this the
         // verify below would pass on a cold-start random pick if the file were ignored.
         const state = getDomainIntel('example.com');
