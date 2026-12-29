@@ -23,6 +23,8 @@ import {
   _dirSize,
   sweepSessions,
   listSessions,
+  _getSweepAllowRoot,
+  _tightenDirPerms,
 } from '../lib/session.mjs';
 
 // ─── Isolated temp directory for tests ───────────────────────────────────────
@@ -255,6 +257,23 @@ describe('constants', () => {
       else delete process.env.PAGEHAUL_SESSION_SWEEP_DISABLE;
     }
   });
+
+  it('_getSweepAllowRoot reads env var with strict equality only', () => {
+    const saved = process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT;
+    try {
+      delete process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT;
+      assert.equal(_getSweepAllowRoot(), false, 'unset -> false');
+      process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT = '0';
+      assert.equal(_getSweepAllowRoot(), false, "'0' -> false (no truthy coercion)");
+      process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT = 'false';
+      assert.equal(_getSweepAllowRoot(), false, "'false' -> false (no truthy coercion)");
+      process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT = '1';
+      assert.equal(_getSweepAllowRoot(), true, "'1' -> true");
+    } finally {
+      if (saved !== undefined) process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT = saved;
+      else delete process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT;
+    }
+  });
 });
 
 // ─── _dirSize ───────────────────────────────────────────────────────────────
@@ -365,6 +384,88 @@ describe('_ensureParentDirs', () => {
   it('does not throw (SESSIONS_DIR exists or is created)', () => {
     // _ensureParentDirs runs at module load — just verify it didn't crash
     assert.ok(fs.existsSync(SESSIONS_DIR));
+  });
+});
+
+// ─── _tightenDirPerms ─────────────────────────────────────────────────────────
+describe('_tightenDirPerms', () => {
+  // why: mkdirSync(mode) does not tighten pre-existing dirs, so pre-existing
+  // PageHaul-owned session dirs created under a loose umask must be tightened.
+  // These tests run on POSIX only (uid 1000 here); win32 is covered by the
+  // platform-skip branch below via defineProperty.
+
+  it('tightens a pre-existing 0o755 dir to 0o700', () => {
+    if (process.platform === 'win32') return;
+    const dir = path.join(testDir, 'tighten-' + Date.now());
+    fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
+    try {
+      const before = fs.statSync(dir).mode & 0o777;
+      assert.equal(before, 0o755, 'fixture should start at 0o755');
+      _tightenDirPerms(dir);
+      const after = fs.statSync(dir).mode & 0o777;
+      assert.equal(after, 0o700, `expected 0o700 after tighten, got ${after.toString(8)}`);
+    } finally {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {}
+    }
+  });
+
+  it('leaves an already-0o700 dir untouched', () => {
+    if (process.platform === 'win32') return;
+    const dir = path.join(testDir, 'already-' + Date.now());
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    try {
+      _tightenDirPerms(dir);
+      assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+    } finally {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {}
+    }
+  });
+
+  it('does not touch a symlink or its target', () => {
+    if (process.platform === 'win32') return;
+    const dir = path.join(testDir, 'symlink-tighten-' + Date.now());
+    const target = path.join(dir, 'real-target');
+    fs.mkdirSync(target, { recursive: true, mode: 0o755 });
+    const link = path.join(dir, 'link-sess');
+    fs.symlinkSync(target, link);
+    try {
+      _tightenDirPerms(link); // lstatSync sees symlink -> skip, target untouched
+      assert.equal(fs.statSync(target).mode & 0o777, 0o755, 'symlink target must not be tightened');
+      // the symlink itself should not have been chmod'd (lstat-based skip)
+      assert.ok(fs.existsSync(link));
+    } finally {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch {}
+    }
+  });
+
+  it('tolerates ENOENT (nonexistent dir) without throwing', () => {
+    assert.doesNotThrow(() => _tightenDirPerms('/tmp/nonexistent-pagehaul-tighten-' + Date.now()));
+  });
+
+  it('skips tightening on win32 (no TypeError from getuid-style platform assumptions)', () => {
+    const realPlatform = process.platform;
+    try {
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+      const dir = path.join(testDir, 'win32-' + Date.now());
+      fs.mkdirSync(dir, { recursive: true, mode: 0o755 });
+      try {
+        // should not throw and should not tighten on win32
+        assert.doesNotThrow(() => _tightenDirPerms(dir));
+        assert.equal(fs.statSync(dir).mode & 0o777, 0o755, 'win32 must skip tightening');
+      } finally {
+        try {
+          fs.rmSync(dir, { recursive: true, force: true });
+        } catch {}
+      }
+    } finally {
+      Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
+    }
   });
 });
 

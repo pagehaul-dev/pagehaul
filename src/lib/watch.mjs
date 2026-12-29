@@ -253,23 +253,32 @@ export async function watchLoop(url, opts = {}) {
   const signalPromise = new Promise((resolve) => {
     resolveSignal = resolve;
   });
+  let cleaned = false;
+  let installedHere = false;
   const cleanup = () => {
+    if (cleaned) return; // idempotent — safe to run twice (try/finally + signal)
+    cleaned = true;
     clearInterval(timer);
-    logError('[watch] stopped');
-    resolveSignal();
     process.off('SIGINT', cleanup);
     process.off('SIGTERM', cleanup);
     process.off('SIGHUP', cleanup);
-    _watchSignalInstalled = false;
+    if (installedHere) _watchSignalInstalled = false; // don't clear another call's flag
+    logError('[watch] stopped');
+    resolveSignal(); // last
   };
   if (!_watchSignalInstalled) {
     process.once('SIGINT', cleanup);
     process.once('SIGTERM', cleanup);
     process.once('SIGHUP', cleanup);
+    installedHere = true;
     _watchSignalInstalled = true;
   }
-  await check();
-  await signalPromise;
+  try {
+    await check();
+    await signalPromise;
+  } finally {
+    cleanup();
+  }
 }
 
 export { WATCH_INTERVAL_DEFAULT, computeDiff, saveHash, watchHashDir };
