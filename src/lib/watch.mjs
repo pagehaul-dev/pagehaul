@@ -231,24 +231,34 @@ export async function watchUrl(url, opts = {}) {
  */
 export async function watchLoop(url, opts = {}) {
   const { interval = WATCH_INTERVAL_DEFAULT, format, selector, timeout, tier, proxy } = opts;
-  logError(`[watch] monitoring ${redactUrl(url)} every ${interval / 1000}s (Ctrl+C to stop)`);
+  // The logger must never prevent the loop from starting.
+  try {
+    logError(`[watch] monitoring ${redactUrl(url)} every ${interval / 1000}s (Ctrl+C to stop)`);
+  } catch {
+    /* logger failure must not block startup */
+  }
+
   const check = async () => {
     try {
       const result = await watchUrl(url, { format, selector, timeout, tier, proxy });
       const status = result.changed ? 'CHANGED' : 'unchanged';
-      logError(`[watch] ${result.timestamp} — ${status} (${result.hash.slice(0, 8)})`);
+      try {
+        logError(`[watch] ${result.timestamp} — ${status} (${result.hash.slice(0, 8)})`);
+      } catch {
+        /* logger failure must not break the loop */
+      }
       if (result.changed) {
         console.log(JSON.stringify(result, null, 2));
       }
     } catch (err) {
-      logError(`[watch] error: ${redactUrlsInText(err.message)}`);
+      try {
+        logError(`[watch] error: ${redactUrlsInText(err.message)}`);
+      } catch {
+        /* logger failure must not break the loop */
+      }
     }
   };
   const timer = setInterval(check, interval);
-  // Install signal handlers synchronously before any potentially slow I/O
-  // (check() does a network fetch) so they are active for the entire wait
-  // window — prevents exit=null under startup-timing load where the kill
-  // window expires before process.once() handlers are registered.
   let resolveSignal;
   const signalPromise = new Promise((resolve) => {
     resolveSignal = resolve;
@@ -263,17 +273,23 @@ export async function watchLoop(url, opts = {}) {
     process.off('SIGTERM', cleanup);
     process.off('SIGHUP', cleanup);
     if (installedHere) _watchSignalInstalled = false; // don't clear another call's flag
-    logError('[watch] stopped');
-    resolveSignal(); // last
+    try {
+      logError('[watch] stopped');
+    } catch {
+      /* logger must never block cleanup */
+    }
+    resolveSignal(); // always runs, even if the logger throws
   };
-  if (!_watchSignalInstalled) {
-    process.once('SIGINT', cleanup);
-    process.once('SIGTERM', cleanup);
-    process.once('SIGHUP', cleanup);
-    installedHere = true;
-    _watchSignalInstalled = true;
-  }
   try {
+    // Signal handlers registered inside try/finally so cleanup always runs,
+    // even if registration or the first check() throws before the awaits.
+    if (!_watchSignalInstalled) {
+      process.once('SIGINT', cleanup);
+      process.once('SIGTERM', cleanup);
+      process.once('SIGHUP', cleanup);
+      installedHere = true;
+      _watchSignalInstalled = true;
+    }
     await check();
     await signalPromise;
   } finally {
