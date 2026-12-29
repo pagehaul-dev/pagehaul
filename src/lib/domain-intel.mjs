@@ -17,6 +17,7 @@ import { join, dirname } from 'node:path';
 import { homedir } from 'node:os';
 import { randomUUID } from 'node:crypto';
 import { _safeRenameSync } from './checkpoint.mjs';
+import { redactUrlsInText } from './ssrf.mjs';
 
 const MAX_DOMAINS = 5_000;
 // Bound the number of tenants so a malicious or misbehaving client cannot grow
@@ -306,8 +307,9 @@ function _isReservedKey(key) {
 export function saveDomainIntel(customPath) {
   const path = customPath || DEFAULT_PERSIST_PATH;
   // Multi-tenant format: { v: 1, tenants: { tenantId: { domains: [...] } } }
-  const data = { v: 1, tenants: {} };
+  const data = { v: 1, tenants: Object.create(null) };
   for (const [tenantId, tenantStore] of _store) {
+    if (_isReservedKey(tenantId)) continue;
     const tenantData = { domains: [] };
     for (const [domain, state] of tenantStore) {
       // skip internal keys
@@ -349,7 +351,7 @@ export function loadDomainIntel(customPath) {
     // atomically in the kernel (ELOOP) instead of being followed — closes the
     // check-then-act TOCTOU window. fstatSync verifies what was opened is a
     // regular file; ENOENT/ELOOP = no checkpoint → return.
-    const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
+    const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
     fd = openSync(path, flags);
     const stat = fstatSync(fd);
     if (!stat.isFile()) return;
@@ -358,7 +360,9 @@ export function loadDomainIntel(customPath) {
   } catch (err) {
     // ENOENT = no checkpoint yet (normal). ELOOP = symlink on POSIX (fail closed).
     if (err.code === 'ENOENT' || err.code === 'ELOOP') return;
-    return;
+    console.warn(
+      `[domain-intel] open failed, keeping in-memory state: ${redactUrlsInText(err.message)}`,
+    );
   } finally {
     if (fd !== undefined) closeSync(fd);
   }
@@ -366,14 +370,18 @@ export function loadDomainIntel(customPath) {
     const data = JSON.parse(raw);
     if (data.v !== 1) return;
 
-    clearDomainIntel(); // clears all tenants
+    // Stage loaded tenants into a fresh Map; swap into _store only after
+    // full validation succeeds so a partial/corrupt file never wipes
+    // valid in-memory state.
+    const nextStore = new Map();
 
     // New multi-tenant format: { v: 1, tenants: { tenantId: { domains: [...] } } }
-    if (data.tenants && typeof data.tenants === 'object') {
+    if (data.tenants && _isPlainObject(data.tenants)) {
       for (const [tenantId, tenantData] of Object.entries(data.tenants)) {
+        if (_isReservedKey(tenantId)) continue;
         if (!tenantData.domains || !Array.isArray(tenantData.domains)) continue;
-        const tenantStore = _getTenantStore(tenantId);
-        const lru = _getLru(tenantId);
+        const tenantStore = new Map();
+        const lru = [];
         for (const entry of tenantData.domains) {
           const state = _restoreDomainState(entry);
           if (!state) continue;
@@ -381,41 +389,84 @@ export function loadDomainIntel(customPath) {
           // Deduplicate LRU so a duplicated domain never appears twice.
           if (!lru.includes(state.domain)) lru.push(state.domain);
         }
-        _evictIfNeeded(tenantId);
+        tenantStore._lru = lru;
+        tenantStore._lastSweep = Date.now();
+        nextStore.set(tenantId, tenantStore);
       }
-      return;
-    }
-
-    // Legacy single-tenant format: { v: 1, domains: [...] } — migrate to default tenant
-    if (Array.isArray(data.domains)) {
-      const tenantStore = _getTenantStore(DEFAULT_TENANT);
-      const lru = _getLru(DEFAULT_TENANT);
+    } else if (Array.isArray(data.domains)) {
+      // Legacy single-tenant format: { v: 1, domains: [...] } — migrate to default tenant
+      const tenantStore = new Map();
+      const lru = [];
       for (const entry of data.domains) {
         const state = _restoreDomainState(entry);
         if (!state) continue;
         tenantStore.set(state.domain, state);
         if (!lru.includes(state.domain)) lru.push(state.domain);
       }
-      _evictIfNeeded(DEFAULT_TENANT);
+      tenantStore._lru = lru;
+      tenantStore._lastSweep = Date.now();
+      nextStore.set(DEFAULT_TENANT, tenantStore);
     }
-  } catch {
-    /* Non-fatal: persistence is best-effort */
+
+    // Swap atomically — all validation passed.
+    _store.clear();
+    for (const [tenantId, tenantStore] of nextStore) {
+      _store.set(tenantId, tenantStore);
+    }
+    // Enforce per-tenant domain caps after the swap (tenant entries now
+    // visible to _getTenantStore/_getLru).
+    for (const [tenantId] of nextStore) {
+      _evictIfNeeded(tenantId);
+    }
+  } catch (err) {
+    // ENOENT = no checkpoint yet (normal). For everything else (ELOOP,
+    // non-regular files, EACCES, SyntaxError, corrupt JSON), leave the
+    // existing in-memory state intact and warn.
+    if (err.code === 'ENOENT') return;
+    console.warn(
+      `[domain-intel] load failed, keeping in-memory state: ${redactUrlsInText(err.message)}`,
+    );
   }
+}
+
+// Plain-object guard: null, arrays, and primitives are rejected so that
+// serialized JSON cannot smuggle prototype-poisoning keys or non-object
+// shapes into restored state.
+function _isPlainObject(v) {
+  return v !== null && typeof v === 'object' && !Array.isArray(v);
 }
 
 // Restore a single domain state from a serialized entry, rejecting reserved keys
 // and validating restored numeric/string field types. Returns null to skip.
+// Rebuilds from an explicit allowlist instead of spreading `entry`, so an
+// attacker-controlled file cannot inject arbitrary fields into domain state.
 function _restoreDomainState(entry) {
-  if (!entry || typeof entry !== 'object') return null;
+  if (!_isPlainObject(entry)) return null;
   const state = {
-    ...entry,
-    tierWins: new Map(Object.entries(entry.tierWins ?? {})),
-    profileWins: new Map(Object.entries(entry.profileWins ?? {})),
+    domain: entry.domain,
     outcomes: Array.isArray(entry.outcomes) ? entry.outcomes.slice(-RING_BUFFER_SIZE) : [],
+    latencyEma: entry.latencyEma,
+    tierWins: new Map(),
+    workingTier: entry.workingTier,
+    workingTierSetAt: entry.workingTierSetAt,
+    workingProfile: entry.workingProfile,
+    profileWins: new Map(),
+    backoffExponent: entry.backoffExponent,
+    lastSeen: entry.lastSeen,
   };
   if (!state.domain || typeof state.domain !== 'string') return null;
   if (_isReservedKey(state.domain)) return null;
   if (state.latencyEma !== null && !Number.isFinite(state.latencyEma)) return null;
   if (!Number.isFinite(state.backoffExponent ?? 0)) state.backoffExponent = 0;
+  if (_isPlainObject(entry.tierWins)) {
+    for (const [k, v] of Object.entries(entry.tierWins)) {
+      state.tierWins.set(k, Number(v));
+    }
+  }
+  if (_isPlainObject(entry.profileWins)) {
+    for (const [k, v] of Object.entries(entry.profileWins)) {
+      state.profileWins.set(k, Number(v));
+    }
+  }
   return state;
 }

@@ -9,7 +9,18 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { unlinkSync, existsSync } from 'node:fs';
+import { unlinkSync, existsSync, readFileSync } from 'node:fs';
+import { URL } from 'node:url';
+
+// Hostname of a link, or null if the link isn't a parseable URL (fail closed,
+// so blocked hosts never slip through via malformed links).
+function linkHost(l) {
+  try {
+    return new URL(l).hostname;
+  } catch {
+    return null;
+  }
+}
 
 import { crawl } from '../lib/crawl.mjs';
 
@@ -42,11 +53,11 @@ describe('crawl hardening', () => {
     assert.ok(pageA, 'seed page fetched');
     assert.ok(pageB, 'page-b fetched');
     assert.ok(
-      !pageA.links.some((l) => l.includes('127.0.0.1')),
+      !pageA.links.some((l) => linkHost(l) === '127.0.0.1'),
       'blocked link absent from seed page links',
     );
     assert.ok(
-      !pageB.links.some((l) => l.includes('127.0.0.1')),
+      !pageB.links.some((l) => linkHost(l) === '127.0.0.1'),
       'repeat blocked link must not leak into page-b links',
     );
   });
@@ -148,6 +159,14 @@ describe('crawl hardening', () => {
       for await (const r of gen) results.push(r);
       assert.ok(results.length > 5, 'crawl ran multiple pages before the cap');
       assert.ok(existsSync(cpPath), 'checkpoint file saved at the memory cap before the break');
+      // yielded count must match checkpointed pagesFetched (the last page is
+      // yielded before the cap break, so no page is lost)
+      const cp = JSON.parse(readFileSync(cpPath, 'utf8'));
+      assert.equal(
+        cp.meta.pagesFetched,
+        results.length,
+        'checkpoint pagesFetched matches yielded results',
+      );
     } finally {
       try {
         unlinkSync(cpPath);
@@ -155,5 +174,32 @@ describe('crawl hardening', () => {
         /* best-effort cleanup */
       }
     }
+  });
+
+  it('does not leak abort listeners across >10 pages (_sleepInterruptible cleanup)', async () => {
+    const warnings = [];
+    const orig = process.emitWarning;
+    process.emitWarning = (w) => {
+      warnings.push(String(w));
+    };
+    try {
+      let nextPage = 1;
+      const results = [];
+      const gen = crawl('https://example.com/', {
+        _autoEscalate: () => {
+          const n = nextPage++;
+          return `<html><body><a href="https://example.com/page-${n + 1}">next</a></body></html>`;
+        },
+        maxPages: 15,
+        maxDepth: 30,
+        delay: 1,
+      });
+      for await (const r of gen) results.push(r);
+      assert.ok(results.length > 10, 'crawl ran more than 10 pages');
+    } finally {
+      process.emitWarning = orig;
+    }
+    const leaked = warnings.filter((w) => w.includes('MaxListenersExceeded'));
+    assert.equal(leaked.length, 0, 'no MaxListenersExceededWarning across 10+ pages');
   });
 });

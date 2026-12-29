@@ -277,7 +277,7 @@ describe('domain-intel', () => {
     }
   });
 
-  it('rejects a symlinked domain-intel file on load (TOCTOU guard)', () => {
+  it('rejects a symlinked domain-intel file on load (TOCTOU guard)', (t) => {
     const realPath = join(tmpdir(), `di-real-${Date.now()}.json`);
     const linkPath = join(tmpdir(), `di-link-${Date.now()}.json`);
     try {
@@ -292,7 +292,15 @@ describe('domain-intel', () => {
         { tier: 'light', success: true, latencyMs: 10 },
       );
       saveDomainIntel(realPath);
-      symlinkSync(realPath, linkPath);
+      try {
+        symlinkSync(realPath, linkPath);
+      } catch (err) {
+        if (process.platform === 'win32' && err.code === 'EPERM') {
+          t.skip('symlink creation not permitted on this system');
+          return;
+        }
+        throw err;
+      }
       clearDomainIntel();
       loadDomainIntel(linkPath); // symlink — fail closed, nothing loaded
       assert.equal(domainIntelSize(), 0, 'a symlinked domain-intel file must not be loaded');
@@ -361,5 +369,126 @@ describe('domain-intel', () => {
     );
     recordOutcome(d, { type: 'unknown' }, { tier: 'light', success: true, latencyMs: 100 });
     assert.equal(getDomainIntel(d).latencyEma, 100, 'first valid sample seeds latencyEma');
+  });
+
+  it('non-default tenant replaced on reload', () => {
+    const tmpPath = join(tmpdir(), `di-tenant-${Date.now()}.json`);
+    try {
+      // two records clear the save threshold (outcomes.length > 1)
+      for (let i = 0; i < 2; i++) {
+        recordOutcome(
+          'tenant-a.com',
+          { type: 'unknown' },
+          { tier: 'light', success: true, latencyMs: 10 },
+          'tenant-a',
+        );
+      }
+      saveDomainIntel(tmpPath);
+      clearDomainIntel('default'); // default cleared in memory, tenant-a still there
+      assert.equal(domainIntelSize('tenant-a'), 1);
+      loadDomainIntel(tmpPath); // reload: _store cleared, all tenants restored from disk
+      assert.ok(getDomainIntel('tenant-a.com', 'tenant-a'), 'tenant-a restored from disk');
+      // tenants not on disk are gone after reload
+      assert.equal(domainIntelSize('default'), 0, 'default tenant empty after reload');
+    } finally {
+      try {
+        unlinkSync(tmpPath);
+      } catch {
+        /* best-effort cleanup */
+      }
+    }
+  });
+
+  it('reserved tenantId is skipped on save', () => {
+    const tmpPath = join(tmpdir(), `di-reserved-tenant-${Date.now()}.json`);
+    try {
+      recordOutcome(
+        '__proto__.com',
+        { type: 'unknown' },
+        { tier: 'light', success: true, latencyMs: 10 },
+        '__proto__',
+      );
+      saveDomainIntel(tmpPath);
+      loadDomainIntel(tmpPath);
+      assert.equal(domainIntelSize('__proto__'), 0, 'reserved tenantId must not be restored');
+    } finally {
+      try {
+        unlinkSync(tmpPath);
+      } catch {
+        /* best-effort cleanup */
+      }
+    }
+  });
+
+  it('loadDomainIntel rejects primitive and array tierWins', () => {
+    const tmpPath = join(tmpdir(), `di-tierwins-${Date.now()}.json`);
+    try {
+      writeFileSync(
+        tmpPath,
+        JSON.stringify({
+          v: 1,
+          tenants: {
+            default: {
+              domains: [
+                {
+                  domain: 'ok.com',
+                  tierWins: 'not-an-object',
+                  profileWins: [1, 2],
+                  outcomes: [],
+                  latencyEma: null,
+                  workingTier: null,
+                  backoffExponent: 0,
+                  lastSeen: Date.now(),
+                },
+              ],
+            },
+          },
+        }),
+      );
+      const before = domainIntelSize();
+      loadDomainIntel(tmpPath);
+      assert.equal(
+        domainIntelSize(),
+        before + 1,
+        'domain restored despite bad tierWins/profileWins',
+      );
+      const state = getDomainIntel('ok.com');
+      assert.ok(state);
+      assert.equal(state.tierWins.size, 0);
+      assert.equal(state.profileWins.size, 0);
+    } finally {
+      try {
+        unlinkSync(tmpPath);
+      } catch {
+        /* best-effort cleanup */
+      }
+    }
+  });
+
+  it('corrupt JSON preserves in-memory state', () => {
+    const tmpPath = join(tmpdir(), `di-corrupt-${Date.now()}.json`);
+    try {
+      recordOutcome(
+        'keepme.com',
+        { type: 'unknown' },
+        { tier: 'light', success: true, latencyMs: 10 },
+      );
+      recordOutcome(
+        'keepme.com',
+        { type: 'unknown' },
+        { tier: 'light', success: true, latencyMs: 10 },
+      );
+      writeFileSync(tmpPath, '{ not valid json ');
+      const before = domainIntelSize();
+      loadDomainIntel(tmpPath);
+      assert.equal(domainIntelSize(), before, 'corrupt JSON must not alter in-memory state');
+      assert.ok(getDomainIntel('keepme.com'));
+    } finally {
+      try {
+        unlinkSync(tmpPath);
+      } catch {
+        /* best-effort cleanup */
+      }
+    }
   });
 });

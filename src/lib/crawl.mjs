@@ -62,10 +62,15 @@ function _sleepInterruptible(ms, signal) {
       reject(new PagehaulError(ERROR_CODES.ABORTED, 'crawl aborted'));
       return;
     }
-    const timer = setTimeout(resolve, ms);
+    let onAbort;
+    const timer = setTimeout(() => {
+      if (signal) signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
     if (signal) {
-      const onAbort = () => {
+      onAbort = () => {
         clearTimeout(timer);
+        signal.removeEventListener('abort', onAbort);
         reject(new PagehaulError(ERROR_CODES.ABORTED, 'crawl aborted during inter-page delay'));
       };
       signal.addEventListener('abort', onAbort, { once: true });
@@ -618,6 +623,9 @@ export async function* crawl(seedUrl, opts = {}) {
       totalBytes += result.html?.length || 0;
       const overCap = totalBytes > MAX_CRAWL_BYTES;
       if (overCap) {
+        // Yield the final page before checkpointing so the yielded page count matches
+        // checkpointed results.length and pagesFetched.
+        yield result;
         log(
           `[crawl] memory cap reached (${(totalBytes / 1024 / 1024).toFixed(1)}MB), stopping crawl`,
         );
