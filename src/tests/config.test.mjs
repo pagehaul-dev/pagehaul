@@ -165,3 +165,222 @@ describe('browser config validation (FL-40)', () => {
     }
   });
 });
+
+describe('config proxy/SSRF matrix and strict types', () => {
+  let tmpDir;
+
+  before(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pagehaul-cfg-matrix-'));
+  });
+
+  after(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  function writeProxy(proxy) {
+    fs.writeFileSync(path.join(tmpDir, 'scrape.config.json'), JSON.stringify({ proxy }));
+  }
+
+  function captureWarn(fn) {
+    let out = '';
+    const orig = console.warn;
+    console.warn = (...a) => (out += a.join(' ') + '\n');
+    try {
+      fn();
+      return out;
+    } finally {
+      console.warn = orig;
+    }
+  }
+
+  it('rejects file:// proxy URL (scheme not allowed)', () => {
+    writeProxy('file:///etc/passwd');
+    assert.equal(loadConfig(tmpDir).proxy, null);
+  });
+
+  it('rejects non-string proxy array', () => {
+    writeProxy(['http://1.2.3.4:8080']);
+    assert.equal(loadConfig(tmpDir).proxy, null);
+  });
+
+  it('blocks ::ffff:127.0.0.1 (mapped loopback)', () => {
+    writeProxy('http://[::ffff:127.0.0.1]:8080');
+    assert.equal(loadConfig(tmpDir).proxy, null);
+  });
+
+  it('blocks ::ffff:169.254.169.254 (mapped metadata)', () => {
+    writeProxy('http://[::ffff:169.254.169.254]:8080');
+    assert.equal(loadConfig(tmpDir).proxy, null);
+  });
+
+  it('blocks 169.254.169.254 (link-local metadata)', () => {
+    writeProxy('http://169.254.169.254:8080');
+    assert.equal(loadConfig(tmpDir).proxy, null);
+  });
+
+  it('blocks 0.0.0.0', () => {
+    writeProxy('http://0.0.0.0:8080');
+    assert.equal(loadConfig(tmpDir).proxy, null);
+  });
+
+  it('exempts bracketed IPv6 loopback [::1] like ::1 (config-only exemption)', () => {
+    writeProxy('http://[::1]:8080');
+    assert.equal(loadConfig(tmpDir).proxy, 'http://[::1]:8080');
+  });
+
+  it('does not leak credentials on a malformed proxy URL', () => {
+    // 'http://user:pass@' has an empty host — new URL throws, so the raw value
+    // (with credentials) must never be echoed in the warning.
+    const out = captureWarn(() => {
+      writeProxy('http://alice:s3cret@');
+      loadConfig(tmpDir);
+    });
+    assert.equal(loadConfig(tmpDir).proxy, null);
+    assert.match(out, /invalid proxy URL/);
+    assert.doesNotMatch(out, /alice/);
+    assert.doesNotMatch(out, /s3cret/);
+  });
+
+  it('does not leak credentials on a disallowed-scheme proxy URL', () => {
+    // ftp:// is a valid URL scheme but not in the allowlist — the raw value
+    // (with credentials) must never be echoed in the warning.
+    const out = captureWarn(() => {
+      writeProxy('ftp://alice:s3cret@proxy.example.com:21');
+      loadConfig(tmpDir);
+    });
+    assert.equal(loadConfig(tmpDir).proxy, null);
+    assert.match(out, /proxy scheme not allowed/);
+    assert.doesNotMatch(out, /alice/);
+    assert.doesNotMatch(out, /s3cret/);
+    assert.doesNotMatch(out, /proxy\.example\.com/);
+  });
+
+  it('rejects scheme-less URL with credentials (no ://)', () => {
+    // 'http:alice:s3cret@169.254.169.254' has a scheme prefix but no '://',
+    // so it must be rejected as a disallowed scheme without leaking creds.
+    const out = captureWarn(() => {
+      writeProxy('http:alice:s3cret@169.254.169.254');
+      loadConfig(tmpDir);
+    });
+    assert.equal(loadConfig(tmpDir).proxy, null);
+    assert.match(out, /proxy scheme not allowed/);
+    assert.doesNotMatch(out, /alice/);
+    assert.doesNotMatch(out, /s3cret/);
+    assert.doesNotMatch(out, /169\.254\.169\.254/);
+  });
+
+  it('rejects tier: 123 (non-string) and tier: empty string', () => {
+    fs.writeFileSync(path.join(tmpDir, 'scrape.config.json'), JSON.stringify({ tier: 123 }));
+    assert.equal(loadConfig(tmpDir).tier, 'auto');
+    fs.writeFileSync(path.join(tmpDir, 'scrape.config.json'), JSON.stringify({ tier: '' }));
+    assert.equal(loadConfig(tmpDir).tier, 'auto');
+  });
+
+  it('rejects tierCap: 123 (non-string)', () => {
+    fs.writeFileSync(path.join(tmpDir, 'scrape.config.json'), JSON.stringify({ tierCap: 123 }));
+    assert.equal(loadConfig(tmpDir).tierCap, null);
+  });
+
+  it('rejects concurrency boolean / array / string / float', () => {
+    for (const [label, value] of [
+      ['boolean', true],
+      ['array', [5]],
+      ['string', '2'],
+      ['float', 1.5],
+    ]) {
+      fs.writeFileSync(
+        path.join(tmpDir, 'scrape.config.json'),
+        JSON.stringify({ concurrency: value }),
+      );
+      assert.equal(
+        loadConfig(tmpDir).concurrency,
+        1,
+        `concurrency ${label} (${JSON.stringify(value)}) should fall back to default`,
+      );
+    }
+  });
+
+  it('rejects browser true / object / NUL byte', () => {
+    for (const [label, value] of [
+      ['boolean', true],
+      ['object', {}],
+      ['nul', 'chrome\x00.exe'],
+    ]) {
+      fs.writeFileSync(path.join(tmpDir, 'scrape.config.json'), JSON.stringify({ browser: value }));
+      assert.equal(
+        loadConfig(tmpDir).browser,
+        'auto',
+        `browser ${label} should fall back to default`,
+      );
+    }
+  });
+
+  it('preserves an absolute-path browser via path.isAbsolute', () => {
+    fs.writeFileSync(
+      path.join(tmpDir, 'scrape.config.json'),
+      JSON.stringify({ browser: '/usr/bin/my-chrome' }),
+    );
+    assert.equal(loadConfig(tmpDir).browser, '/usr/bin/my-chrome');
+  });
+
+  it('rejects relative-path browser values (./chrome)', () => {
+    fs.writeFileSync(
+      path.join(tmpDir, 'scrape.config.json'),
+      JSON.stringify({ browser: './chrome' }),
+    );
+    assert.equal(
+      loadConfig(tmpDir).browser,
+      'auto',
+      `relative browser './chrome' should fall back to default (not treated as absolute)`,
+    );
+  });
+
+  it('keeps enum browser value chrome unchanged', () => {
+    fs.writeFileSync(
+      path.join(tmpDir, 'scrape.config.json'),
+      JSON.stringify({ browser: 'chrome' }),
+    );
+    assert.equal(loadConfig(tmpDir).browser, 'chrome');
+  });
+
+  it('rejects Windows-style relative path C:relative on POSIX', () => {
+    fs.writeFileSync(
+      path.join(tmpDir, 'scrape.config.json'),
+      JSON.stringify({ browser: 'C:relative' }),
+    );
+    assert.equal(
+      loadConfig(tmpDir).browser,
+      'auto',
+      'C:relative is not absolute on POSIX and should fall back to default',
+    );
+  });
+
+  it(
+    'rejects Windows-style paths on POSIX (C:\\Users\\x, \\\\server\\share)',
+    { skip: process.platform === 'win32' },
+    () => {
+      // On POSIX, backslashes are ordinary characters — neither path is absolute.
+      for (const value of ['C:\\Users\\x', '\\\\server\\share']) {
+        fs.writeFileSync(
+          path.join(tmpDir, 'scrape.config.json'),
+          JSON.stringify({ browser: value }),
+        );
+        assert.equal(
+          loadConfig(tmpDir).browser,
+          'auto',
+          `Windows-style path ${JSON.stringify(value)} is not absolute on POSIX`,
+        );
+      }
+    },
+  );
+
+  it('keeps Object.prototype clean of __proto__ / constructor.prototype keys', () => {
+    fs.writeFileSync(
+      path.join(tmpDir, 'scrape.config.json'),
+      '{"tier":"light","__proto__":{"polluted":true},"constructor":{"prototype":{"polluted2":true}}}',
+    );
+    loadConfig(tmpDir);
+    assert.equal(Object.prototype.polluted, undefined);
+    assert.equal(Object.prototype.polluted2, undefined);
+  });
+});

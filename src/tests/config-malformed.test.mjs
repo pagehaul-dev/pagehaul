@@ -28,24 +28,47 @@ describe('a malformed config file fails closed', () => {
   // catch-all that warned and returned DEFAULTS, so EVERY broken shape was
   // equally silent. A pin covering only `[]` would pass while `"string"` or a
   // truncated file still downgraded quietly.
-  const WRONG_SHAPES = [
+  // Non-object JSON values hit the new guard (moved before field access) and
+  // report 'is not a JSON object — got <shape>'. `null` is the regression: on
+  // main it threw TypeError on `parsed.tier` and was wrapped as
+  // 'failed to parse ...: Cannot read properties of null'.
+  const NOT_OBJECT_SHAPES = [
     ['an array', '[]'],
     ['a string', '"string"'],
     ['null', 'null'],
     ['a number', '123'],
     ['a boolean', 'true'],
+  ];
+
+  // Malformed JSON text fails at JSON.parse itself and is re-wrapped as
+  // 'failed to parse <file>: <parse error>' — a different message path.
+  const PARSE_ERROR_SHAPES = [
     ['truncated JSON', '{"tier": "light"'],
     ['an empty file', ''],
     ['trailing garbage', '{"tier":"light"} oops'],
   ];
 
-  for (const [name, contents] of WRONG_SHAPES) {
+  for (const [name, contents] of NOT_OBJECT_SHAPES) {
+    it(`rejects ${name} with 'not a JSON object'`, () => {
+      assert.throws(withConfig(contents), (err) => {
+        assert.ok(err instanceof PagehaulError, `not a PagehaulError: ${err}`);
+        assert.equal(err.code, CONFIG_INVALID, `wrong code: ${err.code}`);
+        assert.match(err.message, /scrape\.config\.json/, `no filename in: ${err.message}`);
+        assert.match(
+          err.message,
+          /is not a JSON object/,
+          `no 'not a JSON object' message in: ${err.message}`,
+        );
+        return true;
+      });
+    });
+  }
+
+  for (const [name, contents] of PARSE_ERROR_SHAPES) {
     it(`rejects ${name}`, () => {
       assert.throws(withConfig(contents), (err) => {
         assert.ok(err instanceof PagehaulError, `not a PagehaulError: ${err}`);
         assert.equal(err.code, CONFIG_INVALID, `wrong code: ${err.code}`);
-        // the operator must be told WHICH file — a config in cwd vs ~/.scrape
-        // is not discoverable from the message otherwise
         assert.match(err.message, /scrape\.config\.json/, `no filename in: ${err.message}`);
         return true;
       });

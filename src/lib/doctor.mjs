@@ -8,22 +8,46 @@ import { validateUrl, redactUrlsInText } from './ssrf.mjs';
 import { SSRF_BLOCKED } from './errors.mjs';
 import { VERSION } from './version.mjs';
 
-function compareVersions(actual, required) {
-  const a = actual.replace(/^v/, '').split('.').map(Number);
-  const b = required.split('.').map(Number);
-  for (let i = 0; i < 3; i++) {
-    if (a[i] !== b[i]) return a[i] - b[i];
-  }
-  return 0;
+// Strict SemVer 2.0.0 parser (zero dependency). engines.node:
+// '>=24.24.0 <25 || >=26.0.0' — reject EOL 25.x and anything below 24.24.0.
+// All prereleases are excluded; +build metadata is ignored (SemVer 2.0.0 §10).
+// Leading zeros, wrong segment counts, non-numeric components, and whitespace
+// all fail the regex, so no NaN can ever leak into the comparison.
+const SEMVER_REGEX =
+  /^v?(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?(?:\+([0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*))?$/;
+
+function parseSemver(version) {
+  if (typeof version !== 'string') return null;
+  const m = version.match(SEMVER_REGEX);
+  if (!m) return null;
+  return {
+    major: Number(m[1]),
+    minor: Number(m[2]),
+    patch: Number(m[3]),
+    prerelease: m[4] ?? undefined,
+    build: m[5] ?? undefined,
+  };
 }
 
+// engines.node is '>=24.24.0 <25 || >=26.0.0' — reject EOL 25.x and anything
+// below 24.24.0. A naive >= 24.24.0 would wrongly accept all of 25.x.
+function satisfiesEngineRange(version) {
+  const s = parseSemver(version);
+  if (!s) return false;
+  if (s.prerelease !== undefined) return false;
+  return (s.major === 24 && (s.minor > 24 || (s.minor === 24 && s.patch >= 0))) || s.major >= 26;
+}
+
+export { satisfiesEngineRange };
+
 function checkNodeVersion() {
-  const min = '22.12.0';
-  const ok = compareVersions(process.version, min) >= 0;
+  const ok = satisfiesEngineRange(process.version);
   return {
     label: `Node.js ${process.version}`,
     ok,
-    hint: ok ? null : `Upgrade to Node.js >=${min}`,
+    hint: ok
+      ? null
+      : `Unsupported Node.js ${process.version} — engines require >=24.24.0 <25 or >=26.0.0`,
   };
 }
 
