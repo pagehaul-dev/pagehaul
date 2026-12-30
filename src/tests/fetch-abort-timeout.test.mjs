@@ -383,6 +383,32 @@ describe('FL-12: AbortSignal fires for both fetch option call shapes', () => {
     await new Promise((r) => setTimeout(r, 400));
     mock3.close();
   });
+
+  it('fetchUltraLight: pre-aborted signal short-circuits before the network call', async () => {
+    // why: without the guard, followRedirects → impit.fetch(/hang) is evaluated as
+    // the _raceSignal argument BEFORE signal.aborted is checked, so a pre-aborted
+    // signal still burns the full internal timeout against a hang route. With the
+    // guard, rejection fires immediately (well under the 600ms internal timeout).
+    const mockPre = await createMockServer({
+      routes: { '/hang': () => {} },
+    });
+    const ctrl = new AbortController();
+    ctrl.abort(); // pre-abort before the call
+    const started = Date.now();
+    await assert.rejects(
+      () => fetchUltraLight(mockPre.url + '/hang', { signal: ctrl.signal, timeout: 600 }),
+      (err) => {
+        assert.equal(err.code, 'TIMEOUT_ERROR', `got name=${err.name} msg=${err.message}`);
+        assert.equal(err.name, 'PagehaulError');
+        return true;
+      },
+    );
+    assert.ok(
+      Date.now() - started < 200,
+      'pre-aborted signal must reject immediately, not wait for impit timeout',
+    );
+    mockPre.close();
+  });
 });
 
 // ─── F8: all-shapes transport wrap — coded FETCH_FAILED, non-transport rethrow ──

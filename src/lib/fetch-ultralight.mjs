@@ -62,6 +62,16 @@ export async function fetchUltraLight(url, options = {}) {
 
 /** Internal implementation — called with or without proxy for fallback. */
 async function _fetchUltraLightImpl(url, options = {}) {
+  // Tier 0 is optional — impit has no AbortSignal API in v0.14.3, so a pre-aborted
+  // external signal (MCP _withTimeout, watch SIGINT) must short-circuit here, before
+  // any parse/validation/network work, so rejection is immediate instead of burning
+  // the internal timeout. See _raceSignal comment above for the in-flight case.
+  if (options.signal?.aborted) {
+    const timeout = Number(options.timeout) || HTTP_ULTRALIGHT_TIMEOUT_MS;
+    throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
+      cause: options.signal.reason ?? new DOMException('Aborted', 'AbortError'),
+    });
+  }
   // Tier 1 puts the `new URL` parse before `validateUrl`; tier 0 matches so a
   // malformed URL throws INVALID_URL instead of SSRF_BLOCKED (pure parse, no network).
   let hostname;
@@ -144,6 +154,17 @@ async function _fetchUltraLightImpl(url, options = {}) {
   // why V1: wrap impit's abort/timeout in TIMEOUT_ERROR — the light tier wraps
   // its fetches; without this, tier 0 leaks impit's raw "Request timeout (N ms)
   // exceeded" past the [CODE] message. Suggestion: contract AI agents parse.
+  // impit has no AbortSignal API — a pre-aborted external signal (MCP _withTimeout,
+  // watch SIGINT) must short-circuit BEFORE followRedirects fires the network call.
+  // _raceSignal checks signal.aborted, but followRedirects is evaluated as its
+  // argument first, so the hop still goes out. Guard here so a pre-aborted signal
+  // never reaches the network.
+  if (options.signal?.aborted) {
+    const timeout = Number(options.timeout) || HTTP_ULTRALIGHT_TIMEOUT_MS;
+    throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
+      cause: options.signal.reason ?? new DOMException('Aborted', 'AbortError'),
+    });
+  }
   let response;
   try {
     response = await _raceSignal(
@@ -151,18 +172,25 @@ async function _fetchUltraLightImpl(url, options = {}) {
       options.signal,
     );
   } catch (err) {
-    // why: impit may throw TimeoutError for connection resets (not just timeouts).
-    // Check transport classifier FIRST — if it's a transport error (ECONNRESET, etc.),
-    // wrap as FETCH_FAILED, not TIMEOUT_ERROR.
-    const transportInfo = _normalizeTransportError(err);
-    if (transportInfo.code !== null) {
-      throw _wrapTransportError(err);
-    }
-    if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
+    // impit connect-phase timeouts (source: TimedOut / ETIMEDOUT) and external
+    // aborts classify as TIMEOUT_ERROR — _normalizeTransportError would otherwise
+    // reclassify ETIMEDOUT/source:TimedOut as transport → FETCH_FAILED.
+    if (
+      err?.name === 'AbortError' ||
+      err?.name === 'TimeoutError' ||
+      err?.code === 'ABORT_ERR' ||
+      /source: TimedOut/.test(err?.message || '')
+    ) {
       const timeout = Number(options.timeout) || HTTP_ULTRALIGHT_TIMEOUT_MS;
       throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
         cause: err,
       });
+    }
+    // why: impit may throw TimeoutError for connection resets (not just timeouts).
+    // After the timeout check above, remaining transport errors wrap as FETCH_FAILED.
+    const transportInfo = _normalizeTransportError(err);
+    if (transportInfo.code !== null) {
+      throw _wrapTransportError(err);
     }
     // why F8: non-timeout transport failures previously leaked RAW (bestbuy's
     // ~400-char uncoded hyper_util dump — no [CODE] prefix), breaking the

@@ -158,3 +158,59 @@ describe('fetch-redirects header isolation — INC-15', () => {
     assert.equal(captured[1]['X-Custom'], 'v');
   });
 });
+
+describe('fetch-redirects status allowlist', () => {
+  // RED on current code: any 300-399 except 304 is followed as a redirect, so the
+  // obsolete 305/306 statuses (never standardized for real use) get followed instead
+  // of rejected. Only 300/301/302/303/307/308 may redirect.
+  it('305 Use Proxy is rejected (not followed) → FETCH_FAILED', async () => {
+    const fetchFn = async () => makeResponse(305, 'https://example.com/proxy');
+    await assert.rejects(
+      () => followRedirects('https://example.com/', fetchFn),
+      (err) => err.code === FETCH_FAILED,
+      'expected 305 to be rejected as non-redirect',
+    );
+  });
+
+  it('306 Switch Proxy is rejected (not followed) → FETCH_FAILED', async () => {
+    const fetchFn = async () => makeResponse(306, 'https://example.com/proxy');
+    await assert.rejects(
+      () => followRedirects('https://example.com/', fetchFn),
+      (err) => err.code === FETCH_FAILED,
+      'expected 306 to be rejected as non-redirect',
+    );
+  });
+
+  it('301/302/307/308 are still followed as redirects', async () => {
+    let calls = 0;
+    const fetchFn = async (u) => {
+      calls++;
+      if (calls === 1) return makeResponse(307, 'https://example.com/next');
+      return makeResponse(200, undefined, u);
+    };
+    const res = await followRedirects('https://example.com/start', fetchFn);
+    assert.equal(res.status, 200);
+    assert.equal(calls, 2);
+  });
+});
+
+describe('fetch-redirects header isolation — cross-origin Host strip', () => {
+  // RED on current code: `host` is not in REDIRECT_STRIP_HEADERS, so it survives a
+  // cross-origin jump and can be used to fingerprint/send state to the new host.
+  it('strips Host on a cross-origin redirect', async () => {
+    const captured = [];
+    let calls = 0;
+    const startUrl = 'https://example.com/start';
+    const fetchFn = async (u, h) => {
+      calls++;
+      captured.push({ ...h });
+      if (calls === 1) return makeResponse(302, 'https://example.org/next');
+      return makeResponse(200, undefined, startUrl);
+    };
+    await followRedirects(startUrl, fetchFn, { Host: 'example.com', 'X-Custom': 'v' });
+    assert.equal(calls, 2);
+    assert.equal(captured[0].Host, 'example.com');
+    assert.equal(captured[1].Host, undefined);
+    assert.equal(captured[1]['X-Custom'], 'v');
+  });
+});
