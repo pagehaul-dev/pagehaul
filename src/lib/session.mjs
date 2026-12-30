@@ -210,7 +210,7 @@ export function _tightenDirPerms(dir) {
       err.code === 'ENOTSUP' ||
       err.code === 'EOPNOTSUPP'
     ) {
-      console.warn(`[session] cannot tighten dir perms: ${err.message}`);
+      console.warn(`[session] cannot tighten dir perms: ${redactUrlsInText(err.message)}`);
       return;
     }
     throw err;
