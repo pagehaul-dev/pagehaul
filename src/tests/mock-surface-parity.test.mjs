@@ -137,7 +137,12 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // handWritten still 0.
 // 120 at 2026-12-25: +2 from server-mcp-hardening.test.mjs (mockLib ssrf.mjs,
 // scrape.mjs for the MCP resultType pin).
-const EXPECTED_FACTORY = 120;
+// 129 at 2026-12-30: +9 from PR-A (robots/proxy/CDP-SSRF hardening, commit 3671934):
+// +1 from scrape.test.mjs (mockLib robots.mjs added for proxy-privacy compliance
+// checks at line 67) and +8 from new tier-walk-compliance.test.mjs (mockLib robots,
+// strategy-advisor, quality, captcha, waf, retry, ssrf, fetch at lines 12, 13, 18,
+// 21, 22, 23, 27, 31).
+const EXPECTED_FACTORY = 129;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.
@@ -248,6 +253,7 @@ test('the census is not vacuous: it sees the whole family, exactly', () => {
       'browser-pool.mjs',
       'browser.mjs',
       'cache.mjs',
+      'captcha.mjs',
       'checkpoint.mjs',
       'cli-utils.mjs',
       'config.mjs',
@@ -267,6 +273,7 @@ test('the census is not vacuous: it sees the whole family, exactly', () => {
       'scrape.mjs',
       'serve-helpers.mjs',
       'ssrf.mjs',
+      'strategy-advisor.mjs',
       'tier-decision.mjs',
       'ua.mjs',
       'waf.mjs',
