@@ -18,9 +18,19 @@ import {
 import { MAX_HOPS } from './constants.mjs';
 
 // Headers that must not survive a cross-origin redirect — forwarding them would
-// exfiltrate credentials to a different host. `referer` is stripped on
-// https:// → http:// scheme downgrade in _hopHeaders (below).
-const REDIRECT_STRIP_HEADERS = new Set(['authorization', 'cookie', 'proxy-authorization']);
+// exfiltrate credentials or targeting state to a different host. `referer` is
+// additionally stripped on https:// → http:// scheme downgrade in _hopHeaders.
+const REDIRECT_STRIP_HEADERS = new Set([
+  'authorization',
+  'cookie',
+  'proxy-authorization',
+  'referer',
+  'host',
+]);
+
+// Only these statuses are genuine redirects per RFC 7231 / RFC 7538. Everything
+// else in the 3xx range (e.g. the obsolete 305/306) is treated as an error.
+const REDIRECT_STATUSES = new Set([300, 301, 302, 303, 307, 308]);
 
 /**
  * Build the header set for the next redirect hop: drops credentials on
@@ -60,7 +70,7 @@ export async function followRedirects(startUrl, fetchFn, initialHeaders = {}) {
     const response = await fetchFn(currentUrl, hopHeaders);
 
     // Redirect handling — 304 Not Modified is NOT a redirect; return it as-is.
-    if (response.status >= 300 && response.status < 400 && response.status !== 304) {
+    if (REDIRECT_STATUSES.has(response.status)) {
       const location = response.headers.get('location');
       if (!location)
         throw new PagehaulError(

@@ -99,16 +99,20 @@ export async function _runTransport(url, options, oneHopFn, defaultTimeout = 200
   const { assertUrlSafe } = await import('./ssrf.mjs');
   const { PagehaulError, TIMEOUT_ERROR } = await import('./errors.mjs');
   const { _wrapTransportError } = await import('./fetch-transport.mjs');
-  const { _readBodyWithLimit } = await import('./fetch-body.mjs');
+  const { _readBodyWithLimit, _maxBytes } = await import('./fetch-body.mjs');
   const { followRedirects } = await import('./fetch-redirects.mjs');
   // SSRF: entry validation — throws SSRF_BLOCKED / DNS_LOOKUP_FAILED (fail-closed)
   await assertUrlSafe(url);
   const timeout = Number(options.timeout) || defaultTimeout;
   try {
-    const response = await followRedirects(url, oneHopFn);
+    // Thread per-hop sanitized headers (initialHeaders) into followRedirects so
+    // cross-origin redirects strip Authorization/Cookie/Proxy-Authorization/Host
+    // and https→http drops Referer. Pass the request's maxBytes cap so the body
+    // read enforces MAX_HTTP_BODY_SIZE/options.maxBytes instead of MAX_BODY_SIZE.
+    const response = await followRedirects(url, oneHopFn, options.headers);
     const responseHeaders = {};
     for (const [k, v] of response.headers.entries()) responseHeaders[k] = v;
-    const body = await _readBodyWithLimit(response);
+    const body = await _readBodyWithLimit(response, _maxBytes(options));
     return {
       status: response.status,
       statusText: response.statusText || '',

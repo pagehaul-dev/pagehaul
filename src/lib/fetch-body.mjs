@@ -50,7 +50,14 @@ export async function _readBodyWithLimit(response, limit = MAX_BODY_SIZE) {
     const charset = _charsetFrom(contentType);
     let decoder;
     try {
-      decoder = new TextDecoder(charset); // throws on unsupported encoding → caught below
+      try {
+        decoder = new TextDecoder(charset); // invalid charset → coded PagehaulError, never a raw RangeError
+      } catch {
+        throw new PagehaulError(
+          UNSUPPORTED_CONTENT_TYPE,
+          `Unsupported content encoding: ${charset ?? '(none)'}`,
+        );
+      }
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -75,7 +82,9 @@ export async function _readBodyWithLimit(response, limit = MAX_BODY_SIZE) {
     }
   }
   const text = await response.text();
-  if (text.length > limit)
+  // Buffer.byteLength counts actual UTF-8 bytes (text.length is UTF-16 units and
+  // undercounts multi-byte content, silently bypassing the cap).
+  if (Buffer.byteLength(text) > limit)
     throw new PagehaulError(MAX_BODY_EXCEEDED, `Response body exceeds ${limit} limit`);
   return text;
 }
@@ -84,7 +93,8 @@ export async function _readBodyWithLimit(response, limit = MAX_BODY_SIZE) {
  * Helper: maxBytes option with MAX_HTTP_BODY_SIZE default — used by HTTP tiers
  */
 export function _maxBytes(opts) {
-  return Number(opts.maxBytes) || MAX_HTTP_BODY_SIZE;
+  const mb = Number(opts.maxBytes);
+  return Number.isFinite(mb) && mb > 0 ? mb : MAX_HTTP_BODY_SIZE;
 }
 
 export { MAX_HTTP_BODY_SIZE };

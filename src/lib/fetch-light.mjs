@@ -184,10 +184,13 @@ async function _fetchLightImpl(url, options = {}) {
         ) {
           prev.close();
         }
+        // Always reassign (even to undefined) so an IP-literal redirect target —
+        // which _buildDispatcher skips pinning for (no DNS, returns undefined) —
+        // never leaves fetchOpts.dispatcher pointing at an Agent already closed on
+        // the previous hop (UND_ERR_CLOSED on the next fetch).
+        fetchOpts.dispatcher = undefined;
         const dispatcher = await _buildDispatcher(u);
-        if (dispatcher) {
-          fetchOpts.dispatcher = dispatcher;
-        }
+        fetchOpts.dispatcher = dispatcher;
         // hopHeaders carries per-hop sanitized credentials (see followRedirects) —
         // use it as the authoritative header set so cross-origin redirects drop
         // Authorization/Cookie/Proxy-Authorization and https→http drops Referer.
@@ -216,21 +219,6 @@ async function _fetchLightImpl(url, options = {}) {
     // why F8: coded, never raw — _wrapTransportError returns null for non-transport
     // (our-code bugs rethrow unmasked). Same pattern as fetchRaw body-read catch.
     throw _wrapTransportError(err) ?? err;
-  } finally {
-    // SECURITY: close pinned Agent — undici Agent holds keep-alive sockets;
-    // per-fetch Agents without close() leak fds across long crawl/server lifetime.
-    // BUT: don't close the shared undici Agent (_getUndiciAgent) - it's meant to be reused.
-    // Also don't close if it's the same agent we started with (in case of redirects).
-    const d = fetchOpts.dispatcher;
-    const sharedAgent = _getUndiciAgent();
-    if (
-      d &&
-      typeof d.close === 'function' &&
-      !(d.constructor?.name === 'ProxyAgent') &&
-      d !== sharedAgent
-    ) {
-      d.close();
-    }
   }
   // ponytail: key Set-Cookie under the final post-redirect host; fail closed when the
   // final URL is absent or unparseable (data:/file:/about:) — never fall back to the
@@ -252,19 +240,36 @@ async function _fetchLightImpl(url, options = {}) {
   // Without this, a server that sends headers quickly then trickles body would leak a raw AbortError.
   let text;
   try {
-    text = await _readBodyWithLimit(response, _maxBytes(opts));
-  } catch (err) {
-    // why: match fetchRaw's simpler timeout detection — direct properties only.
-    if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
-      const timeout = Number(opts.timeout) || HTTP_LIGHT_TIMEOUT_MS;
-      throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
-        cause: err,
-      });
+    try {
+      text = await _readBodyWithLimit(response, _maxBytes(opts));
+    } catch (err) {
+      // why: match fetchRaw's simpler timeout detection — direct properties only.
+      if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
+        const timeout = Number(opts.timeout) || HTTP_LIGHT_TIMEOUT_MS;
+        throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
+          cause: err,
+        });
+      }
+      // why F8: the mid-read PagehaulError(oversize) above must pass through
+      // UNWRAPPED — it classifies non-transport (PagehaulError codes), so the
+      // helper rethrows it untouched instead of double-wrapping. Same as fetchRaw.
+      throw _wrapTransportError(err) ?? err;
     }
-    // why F8: the mid-read PagehaulError(oversize) above must pass through
-    // UNWRAPPED — it classifies non-transport (PagehaulError codes), so the
-    // helper rethrows it untouched instead of double-wrapping. Same as fetchRaw.
-    throw _wrapTransportError(err) ?? err;
+  } finally {
+    // SECURITY: close pinned Agent — undici Agent holds keep-alive sockets;
+    // per-fetch Agents without close() leak fds across long crawl/server lifetime.
+    // Close AFTER _readBodyWithLimit so the body stream isn't left reading off a
+    // closed socket. Don't close the shared undici Agent or a ProxyAgent (LRU-managed).
+    const d = fetchOpts.dispatcher;
+    const sharedAgent = _getUndiciAgent();
+    if (
+      d &&
+      typeof d.close === 'function' &&
+      !(d.constructor?.name === 'ProxyAgent') &&
+      d !== sharedAgent
+    ) {
+      d.close();
+    }
   }
   // ponytail: \x00 prefixes — native content types skip Readability+Turndown pipeline.
   // text/plain (llms.txt) passes through untouched (turndown corrupts underscores in URLs).

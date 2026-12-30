@@ -87,7 +87,14 @@ export async function fetchRaw(url, options = {}) {
     // is the security boundary. Streaming reader caps mid-read, before buffering.
     const contentLength = Number(response.headers.get('content-length') || 0);
     if (contentLength > maxBytes) {
-      response.body?.cancel?.();
+      // Absorb a rejecting cancel() so an async-canceling stream can't crash the
+      // process with an unhandled rejection (same class of bug pinned in
+      // fetch-redirects: body.cancel() must be awaited + caught).
+      try {
+        await response.body?.cancel?.();
+      } catch {
+        /* best-effort — stream may already be errored/closed */
+      }
       throw new PagehaulError(
         FETCH_FAILED,
         `Response too large: ${contentLength}B (max ${maxBytes}B)`,
@@ -106,7 +113,13 @@ export async function fetchRaw(url, options = {}) {
         if (done) break;
         totalBytes += value.length;
         if (totalBytes > maxBytes) {
-          reader.cancel();
+          // await + catch cancel() so an async-rejecting cancel can't surface as an
+          // unhandled rejection (same class of bug pinned in fetch-redirects).
+          try {
+            await reader.cancel();
+          } catch {
+            /* best-effort — stream may already be errored/closed */
+          }
           throw new PagehaulError(FETCH_FAILED, `Response body exceeded ${maxBytes}B during read`);
         }
         chunks.push(value);
