@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: MIT
-/* eslint-disable no-empty -- intentional empty catch blocks in test cleanup */
+/* eslint-disable no-empty, no-unsafe-finally -- intentional empty catch blocks in test cleanup; teardowns rethrow non-ENOENT errors */
 import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as os from 'node:os';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import {
   getSessionDir,
   clearSession,
@@ -23,7 +25,11 @@ import {
   _dirSize,
   sweepSessions,
   listSessions,
+  _getSweepAllowRoot,
+  _tightenDirPerms,
 } from '../lib/session.mjs';
+
+const SRC_DIR = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 
 // ─── Isolated temp directory for tests ───────────────────────────────────────
 // why: prevents sweep/clear tests from touching real user sessions
@@ -70,7 +76,9 @@ describe('getSessionDir', () => {
     } finally {
       try {
         clearSession(name);
-      } catch {}
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err;
+      }
     }
   });
 
@@ -87,7 +95,9 @@ describe('getSessionDir', () => {
     } finally {
       try {
         clearSession(name);
-      } catch {}
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err;
+      }
     }
   });
 
@@ -106,7 +116,9 @@ describe('getSessionDir', () => {
     } finally {
       try {
         clearSession(name);
-      } catch {}
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err;
+      }
     }
   });
 });
@@ -137,7 +149,9 @@ describe('clearSession', () => {
       markSessionInactive(name);
       try {
         clearSession(name);
-      } catch {}
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err;
+      }
     }
   });
 });
@@ -255,6 +269,32 @@ describe('constants', () => {
       else delete process.env.PAGEHAUL_SESSION_SWEEP_DISABLE;
     }
   });
+
+  it('_getSweepAllowRoot reads env var with strict equality only', () => {
+    const saved = process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT;
+    try {
+      delete process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT;
+      assert.equal(_getSweepAllowRoot(), false, 'unset -> false');
+      process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT = '0';
+      assert.equal(_getSweepAllowRoot(), false, "'0' -> false (no truthy coercion)");
+      process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT = 'false';
+      assert.equal(_getSweepAllowRoot(), false, "'false' -> false (no truthy coercion)");
+      process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT = '1';
+      assert.equal(_getSweepAllowRoot(), true, "'1' -> true");
+      // Only the exact string '1' means allowed — everything else is denied
+      for (const bad of ['', 'true', 'TRUE', ' 1 ', '1\n', '01', '2', 'yes']) {
+        process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT = bad;
+        assert.equal(
+          _getSweepAllowRoot(),
+          false,
+          `JSON.stringify(bad) + ' -> false (strict equality only)'`,
+        );
+      }
+    } finally {
+      if (saved !== undefined) process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT = saved;
+      else delete process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT;
+    }
+  });
 });
 
 // ─── _dirSize ───────────────────────────────────────────────────────────────
@@ -286,14 +326,14 @@ describe('_dirSize', () => {
   });
 
   it('handles nonexistent directory gracefully', () => {
-    assert.equal(_dirSize('/tmp/nonexistent-dir-xyz-' + Date.now()), 0);
+    assert.equal(_dirSize(path.join(testDir, 'nonexistent-dir-' + Date.now())), 0);
   });
 });
 
 // ─── _listRemainingSessions ─────────────────────────────────────────────────
 describe('_listRemainingSessions', () => {
   it('returns empty array for nonexistent dir', () => {
-    const result = _listRemainingSessions('/tmp/nonexistent-sessions-' + Date.now());
+    const result = _listRemainingSessions(path.join(testDir, 'nonexistent-sessions-' + Date.now()));
     assert.deepEqual(result, []);
   });
 
@@ -368,6 +408,206 @@ describe('_ensureParentDirs', () => {
   });
 });
 
+// ─── _tightenDirPerms ─────────────────────────────────────────────────────────
+describe('_tightenDirPerms', () => {
+  // why: mkdirSync(mode) does not tighten pre-existing dirs, so pre-existing
+  // PageHaul-owned session dirs created under a loose umask must be tightened.
+  // These tests run on POSIX only (uid 1000 here); win32 is covered by the
+  // platform-skip branch below via defineProperty.
+  // Fixtures chmod'd explicitly so a loose umask cannot make them flaky.
+
+  function chmodDir(dir, mode) {
+    fs.chmodSync(dir, mode);
+    return fs.statSync(dir).mode & 0o777;
+  }
+
+  it('tightens a pre-existing 0o755 dir to 0o700', () => {
+    if (process.platform === 'win32') return;
+    const dir = path.join(testDir, 'tighten-' + Date.now());
+    fs.mkdirSync(dir, { recursive: true });
+    try {
+      assert.equal(chmodDir(dir, 0o755), 0o755, 'fixture should start at 0o755');
+      _tightenDirPerms(dir);
+      assert.equal(fs.statSync(dir).mode & 0o777, 0o700, 'expected 0o700 after tighten');
+    } finally {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err;
+      }
+    }
+  });
+
+  it('leaves an already-0o700 dir untouched', () => {
+    if (process.platform === 'win32') return;
+    const dir = path.join(testDir, 'already-' + Date.now());
+    fs.mkdirSync(dir, { recursive: true });
+    try {
+      assert.equal(chmodDir(dir, 0o700), 0o700);
+      _tightenDirPerms(dir);
+      assert.equal(fs.statSync(dir).mode & 0o777, 0o700);
+    } finally {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err;
+      }
+    }
+  });
+
+  it('does not touch a symlink or its target', () => {
+    if (process.platform === 'win32') return;
+    const dir = path.join(testDir, 'symlink-tighten-' + Date.now());
+    const target = path.join(dir, 'real-target');
+    fs.mkdirSync(target, { recursive: true, mode: 0o755 });
+    const link = path.join(dir, 'link-sess');
+    fs.symlinkSync(target, link);
+    try {
+      _tightenDirPerms(link); // open with O_NOFOLLOW -> skip, target untouched
+      assert.equal(fs.statSync(target).mode & 0o777, 0o755, 'symlink target must not be tightened');
+      assert.ok(fs.existsSync(link));
+    } finally {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err;
+      }
+    }
+  });
+
+  it('tolerates ENOENT (nonexistent dir) without throwing', () => {
+    assert.doesNotThrow(() =>
+      _tightenDirPerms(path.join(testDir, 'nonexistent-tighten-' + Date.now())),
+    );
+  });
+
+  it('skips a dir owned by another UID without throwing or warning (non-owner silent skip)', () => {
+    if (process.platform === 'win32' || typeof process.geteuid !== 'function') return;
+    const dir = path.join(testDir, 'nonowned-' + Date.now());
+    fs.mkdirSync(dir, { recursive: true });
+    try {
+      assert.equal(chmodDir(dir, 0o755), 0o755);
+      const realGeteuid = process.geteuid;
+      try {
+        Object.defineProperty(process, 'geteuid', { value: () => 999999, configurable: true });
+        // we are not the owner and not root: nothing may be tightened
+        assert.doesNotThrow(() => _tightenDirPerms(dir));
+        assert.equal(fs.statSync(dir).mode & 0o777, 0o755, 'non-owned dir must be left untouched');
+      } finally {
+        Object.defineProperty(process, 'geteuid', { value: realGeteuid, configurable: true });
+      }
+    } finally {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err;
+      }
+    }
+  });
+
+  it('does not call fchmodSync for a foreign-UID dir (mode unchanged = 0 calls)', async () => {
+    if (process.platform === 'win32' || typeof process.geteuid !== 'function') return;
+
+    // Runs in a child process so the geteuid stub cannot leak to other tests.
+    // If fchmodSync were called on this 0o755 dir we own, mode would become
+    // 0o0700 ((0o755 & 0o7700) | 0o0700). Mode staying at 0o755 proves 0 calls.
+    const child = spawn(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `import * as fs from 'node:fs';
+import { _tightenDirPerms } from ${JSON.stringify('file://' + SRC_DIR + '/lib/session.mjs')};
+
+const realGeteuid = process.geteuid;
+Object.defineProperty(process, 'geteuid', { value: () => 999999, configurable: true });
+
+try {
+  const dir = ${JSON.stringify(path.join(testDir, 'placeholder'))};
+  fs.mkdirSync(dir, { recursive: true });
+  fs.chmodSync(dir, 0o755);
+  const modeBefore = fs.statSync(dir).mode & 0o777;
+  if (modeBefore !== 0o755) throw new Error('fixture should start at 0o755, got ' + modeBefore.toString(8));
+
+  _tightenDirPerms(dir);
+
+  const modeAfter = fs.statSync(dir).mode & 0o777;
+  if (modeAfter !== 0o755) {
+    throw new Error('non-owned dir was tightened: ' + modeBefore.toString(8) + ' -> ' + modeAfter.toString(8) + ' (fchmodSync was called)');
+  }
+  process.exit(0);
+} finally {
+  Object.defineProperty(process, 'geteuid', { value: realGeteuid, configurable: true });
+}
+`,
+      ],
+      { cwd: SRC_DIR, encoding: 'utf8' },
+    );
+
+    let stdout = '';
+    let stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    const code = await new Promise((resolve) => {
+      child.on('exit', (c) => resolve(c));
+    });
+    assert.equal(
+      code,
+      0,
+      'child process exited cleanly; stdout: ' + stdout + '; stderr: ' + stderr,
+    );
+  });
+
+  it('leaves a sticky-bit dir untouched (shared dirs are never PageHaul-owned)', () => {
+    if (process.platform === 'win32') return;
+    const dir = path.join(testDir, 'sticky-' + Date.now());
+    fs.mkdirSync(dir, { recursive: true });
+    try {
+      fs.chmodSync(dir, 0o1755);
+      assert.equal(fs.statSync(dir).mode & 0o7777, 0o1755, 'fixture should start at 0o1755');
+      _tightenDirPerms(dir);
+      assert.equal(
+        fs.statSync(dir).mode & 0o7777,
+        0o1755,
+        'sticky bit and group/other bits must be preserved',
+      );
+    } finally {
+      try {
+        fs.rmSync(dir, { recursive: true, force: true });
+      } catch (err) {
+        if (err.code !== 'ENOENT') throw err;
+      }
+    }
+  });
+
+  it('skips tightening on win32 (no TypeError from getuid-style platform assumptions)', () => {
+    const realPlatform = process.platform;
+    try {
+      Object.defineProperty(process, 'platform', { value: 'win32', configurable: true });
+      const dir = path.join(testDir, 'win32-' + Date.now());
+      fs.mkdirSync(dir, { recursive: true });
+      try {
+        // On real Windows NTFS stat().mode & 0o777 returns 0o666, not 0o755,
+        // so capture the actual pre-call mode and assert _tightenDirPerms
+        // left it unchanged (win32 skip branch). Chmod itself is not asserted
+        // because NTFS ignores Unix permission bits.
+        const modeBefore = chmodDir(dir, 0o755);
+        // should not throw and should not tighten on win32
+        assert.doesNotThrow(() => _tightenDirPerms(dir));
+        assert.equal(fs.statSync(dir).mode & 0o777, modeBefore, 'win32 must skip tightening');
+      } finally {
+        try {
+          fs.rmSync(dir, { recursive: true, force: true });
+        } catch (err) {
+          if (err.code !== 'ENOENT') throw err;
+        }
+      }
+    } finally {
+      Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true });
+    }
+  });
+});
+
 // ─── sweepSessions ──────────────────────────────────────────────────────────
 describe('sweepSessions', () => {
   // why: use isolated temp dirs for every sweep test — never touch real sessions
@@ -382,11 +622,31 @@ describe('sweepSessions', () => {
   after(() => {
     try {
       fs.rmSync(sweepDir, { recursive: true, force: true });
-    } catch {}
+    } catch (err) {
+      if (err.code !== 'ENOENT') throw err;
+    }
+  });
+
+  it('sweepSessions proceeds regardless of ALLOW_ROOT (non-root)', () => {
+    // Non-root: _isRoot is false, so SESSION_SWEEP_ALLOW_ROOT is never a
+    // precondition failure — sweep proceeds for every env value.
+    const saved = process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT;
+    try {
+      for (const val of [undefined, '0', '1', 'true', 'TRUE', ' 1 ', 'yes']) {
+        if (val === undefined) delete process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT;
+        else process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT = val;
+        const r = sweepSessions({ dir: sweepDir, dryRun: true });
+        assert.equal(r.errors, 0, `errors should be 0 for ALLOW_ROOT=${JSON.stringify(val)}`);
+        assert.equal(r.swept, 0, 'dryRun sweeps nothing');
+      }
+    } finally {
+      if (saved !== undefined) process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT = saved;
+      else delete process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT;
+    }
   });
 
   it('returns empty result for nonexistent dir', () => {
-    const r = sweepSessions({ dir: `/tmp/nonexistent-sweep-${now}` });
+    const r = sweepSessions({ dir: path.join(testDir, 'nonexistent-sweep-' + now) });
     assert.deepEqual(r, { swept: 0, kept: 0, errors: 0 });
   });
 

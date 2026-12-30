@@ -55,6 +55,16 @@ export function _getSweepDisabled() {
 }
 
 /**
+ * Whether root user is allowed to run sweep. Reads env lazily per call so tests
+ * can override it without re-importing the module (module-level values are ESM-cached).
+ * Strict equality only — never truthy coercion, matching _getSweepDisabled().
+ * @returns {boolean}
+ */
+export function _getSweepAllowRoot() {
+  return process.env.PAGEHAUL_SESSION_SWEEP_ALLOW_ROOT === '1';
+}
+
+/**
  * Whether server sweep is enabled (opt-in). PAGEHAUL_SESSION_SWEEP_ENABLE=1.
  * Default OFF to prevent accidental deletion of CLI-held sessions.
  * @returns {boolean}
@@ -133,6 +143,84 @@ export function _ensureParentDirs() {
       console.warn(`[session] cannot ensure parent dir perms: ${redactUrlsInText(err.message)}`);
     } else {
       throw err;
+    }
+  }
+  _tightenDirPerms(SESSIONS_DIR);
+}
+
+/**
+ * Tighten a PageHaul-owned directory to 0o700 when group/world accessible.
+ * mkdirSync(mode) does not tighten pre-existing dirs, so this closes the gap
+ * for session dirs created under older umasks or by a previous version.
+ * Opens the dir with O_DIRECTORY|O_NOFOLLOW and fstats/fchmods the fd, so a
+ * symlink-swap between stat and chmod cannot tighten the wrong inode.
+ * Never touches symlinks, non-directories, sticky/shared dirs (e.g. /tmp) or
+ * dirs owned by another user (silent skip — avoids EPERM spam on Docker tmpfs
+ * where UID 10001 owns root:root 1777 mounts). Clears only group/other bits,
+ * preserving owner bits and setuid/setgid/sticky. Warns on unexpected chmod
+ * failures (EROFS/EACCES on an owned dir); never crashes.
+ * @param {string} dir - PageHaul-owned leaf dir only (SESSIONS_DIR or a session dir)
+ * @returns {void}
+ */
+export function _tightenDirPerms(dir) {
+  if (process.platform === 'win32' || !fs.constants.O_DIRECTORY || !fs.constants.O_NOFOLLOW) return;
+  // Open the directory itself: O_NOFOLLOW rejects symlinks (ELOOP),
+  // O_DIRECTORY rejects non-directories (ENOTDIR). fchmod on the fd then
+  // touches only this inode — no lstat→chmod path race.
+  const oflags =
+    fs.constants.O_RDONLY |
+    (Number(fs.constants.O_DIRECTORY) || 0) |
+    (Number(fs.constants.O_NOFOLLOW) || 0);
+  let fd;
+  try {
+    fd = fs.openSync(dir, oflags);
+  } catch (err) {
+    // Silent skips: missing, inaccessible, symlink, not a dir, unsupported.
+    if (
+      err.code === 'ENOENT' ||
+      err.code === 'EACCES' ||
+      err.code === 'EPERM' ||
+      err.code === 'EROFS' ||
+      err.code === 'ELOOP' ||
+      err.code === 'ENOTDIR' ||
+      err.code === 'EISDIR' ||
+      err.code === 'ENOTSUP' ||
+      err.code === 'EOPNOTSUPP'
+    )
+      return;
+    throw err;
+  }
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isDirectory()) return;
+    // Not owned by us (and not root): not PageHaul-owned — skip silently to
+    // avoid EPERM spam on dirs created by another UID.
+    if (process.geteuid() !== 0 && st.uid !== process.geteuid()) return;
+    // Sticky/shared dirs are never PageHaul-owned — leave untouched.
+    if ((st.mode & 0o1000) !== 0) return;
+    if ((st.mode & 0o077) === 0) return; // already owner-only
+    // Clear group/other only — preserve owner bits and special bits.
+    fs.fchmodSync(fd, (st.mode & 0o7700) | 0o0700);
+  } catch (err) {
+    if (
+      err.code === 'EACCES' ||
+      err.code === 'EPERM' ||
+      err.code === 'EROFS' ||
+      err.code === 'ENOENT' ||
+      err.code === 'ENOTSUP' ||
+      err.code === 'EOPNOTSUPP'
+    ) {
+      console.warn(`[session] cannot tighten dir perms: ${redactUrlsInText(err.message)}`);
+      return;
+    }
+    throw err;
+  } finally {
+    if (fd !== undefined) {
+      try {
+        fs.closeSync(fd);
+      } catch {
+        /* ignore close error */
+      }
     }
   }
 }
@@ -236,7 +324,7 @@ export function sweepSessions(opts = {}) {
   // Precondition checks — throw on failure (consistent error contract)
   if (_getSweepDisabled())
     throw new PagehaulError(SESSION_SWEEP_DISABLED, 'Session sweep is disabled');
-  if (_isRoot && !SESSION_SWEEP_ALLOW_ROOT)
+  if (_isRoot && !_getSweepAllowRoot())
     throw new PagehaulError(SESSION_SWEEP_ROOT, 'Session sweep not allowed as root');
 
   // ENOENT-safe readdir
@@ -478,6 +566,7 @@ export function getSessionDir(name) {
   }
 
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  _tightenDirPerms(dir);
   return dir;
 }
 

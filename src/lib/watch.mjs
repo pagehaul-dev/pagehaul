@@ -231,45 +231,75 @@ export async function watchUrl(url, opts = {}) {
  */
 export async function watchLoop(url, opts = {}) {
   const { interval = WATCH_INTERVAL_DEFAULT, format, selector, timeout, tier, proxy } = opts;
-  logError(`[watch] monitoring ${redactUrl(url)} every ${interval / 1000}s (Ctrl+C to stop)`);
-  const check = async () => {
-    try {
-      const result = await watchUrl(url, { format, selector, timeout, tier, proxy });
-      const status = result.changed ? 'CHANGED' : 'unchanged';
-      logError(`[watch] ${result.timestamp} — ${status} (${result.hash.slice(0, 8)})`);
-      if (result.changed) {
-        console.log(JSON.stringify(result, null, 2));
-      }
-    } catch (err) {
-      logError(`[watch] error: ${redactUrlsInText(err.message)}`);
-    }
-  };
-  const timer = setInterval(check, interval);
-  // Install signal handlers synchronously before any potentially slow I/O
-  // (check() does a network fetch) so they are active for the entire wait
-  // window — prevents exit=null under startup-timing load where the kill
-  // window expires before process.once() handlers are registered.
+
   let resolveSignal;
   const signalPromise = new Promise((resolve) => {
     resolveSignal = resolve;
   });
+  let cleaned = false;
+  let installedHere = false;
   const cleanup = () => {
+    if (cleaned) return; // idempotent — safe to run twice (try/finally + signal)
+    cleaned = true;
     clearInterval(timer);
-    logError('[watch] stopped');
-    resolveSignal();
     process.off('SIGINT', cleanup);
     process.off('SIGTERM', cleanup);
     process.off('SIGHUP', cleanup);
-    _watchSignalInstalled = false;
+    if (installedHere) _watchSignalInstalled = false; // don't clear another call's flag
+    try {
+      logError('[watch] stopped');
+    } catch {
+      /* logger must never block cleanup */
+    }
+    resolveSignal(); // always runs, even if the logger throws
   };
+
+  const check = async () => {
+    try {
+      const result = await watchUrl(url, { format, selector, timeout, tier, proxy });
+      const status = result.changed ? 'CHANGED' : 'unchanged';
+      try {
+        logError(`[watch] ${result.timestamp} — ${status} (${result.hash.slice(0, 8)})`);
+      } catch {
+        /* logger failure must not break the loop */
+      }
+      if (result.changed) {
+        console.log(JSON.stringify(result, null, 2));
+      }
+    } catch (err) {
+      try {
+        logError(`[watch] error: ${redactUrlsInText(err.message)}`);
+      } catch {
+        /* logger failure must not break the loop */
+      }
+    }
+  };
+  const timer = setInterval(check, interval);
+
+  // Register signal handlers before we log "monitoring" and become observable,
+  // so a signal arriving during startup is caught and cleaned up instead of
+  // killing the process with the default action (exit code null, no CLEAN_EXIT).
   if (!_watchSignalInstalled) {
     process.once('SIGINT', cleanup);
     process.once('SIGTERM', cleanup);
     process.once('SIGHUP', cleanup);
+    installedHere = true;
     _watchSignalInstalled = true;
   }
-  await check();
-  await signalPromise;
+
+  // The logger must never prevent the loop from starting.
+  try {
+    logError(`[watch] monitoring ${redactUrl(url)} every ${interval / 1000}s (Ctrl+C to stop)`);
+  } catch {
+    /* logger failure must not block startup */
+  }
+
+  try {
+    await check();
+    await signalPromise;
+  } finally {
+    cleanup();
+  }
 }
 
 export { WATCH_INTERVAL_DEFAULT, computeDiff, saveHash, watchHashDir };
