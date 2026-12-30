@@ -9,6 +9,7 @@ import {
   _truncateJsonFields,
   _structuralTruncateJson,
 } from '../lib/mcp.mjs';
+import { _sliceByUtf8Bytes, _truncateJsonlLines } from '../lib/mcp-tool-defs.mjs';
 
 // ─── tools/list ───────────────────────────────────────────────────────────────
 
@@ -453,5 +454,54 @@ describe('MCP content framing', () => {
     assert.ok(output.includes('--END-'), 'must have END delimiter');
     assert.ok(output.endsWith('--'), 'must end with -- after nonce');
     assert.ok(output.includes('[TRUNCATED:'), 'must include truncation notice');
+  });
+});
+
+describe('MCP output-size gate — UTF-8 byte budget (not UTF-16 code units)', () => {
+  const cap = 500 * 1024;
+
+  it('_sliceByUtf8Bytes cuts at a UTF-8 byte boundary, never mid multi-byte char', () => {
+    const s = 'é'.repeat(20); // 40 UTF-8 bytes, 20 UTF-16 units
+    const cut = _sliceByUtf8Bytes(s, 10); // 10 bytes = 5 chars
+    assert.equal(Buffer.byteLength(cut, 'utf8'), 10, 'must not exceed the byte budget');
+    assert.equal(cut, 'é'.repeat(5), 'must cut on a code-unit boundary');
+    assert.equal(
+      Buffer.byteLength(s.slice(0, 10), 'utf8'),
+      20,
+      'a raw UTF-16 slice would double the budget — that was the bug',
+    );
+  });
+
+  it('_sliceByUtf8Bytes returns the whole string when already under budget', () => {
+    const s = 'héllo wörld';
+    assert.equal(_sliceByUtf8Bytes(s, 1000), s);
+  });
+
+  it('_truncateJsonlLines keeps whole lines within the byte budget', () => {
+    const jsonl = ['{"a":1}', '{"b":2}', '{"c":3}'].join('\n'); // each line 7 bytes + \n
+    const out = _truncateJsonlLines(jsonl, 16); // fits '{"a":1}\n{"b":2}' = 15 bytes
+    assert.equal(out, '{"a":1}\n{"b":2}', 'keeps whole lines only');
+    assert.ok(Buffer.byteLength(out, 'utf8') <= 16, 'under the byte budget');
+    // every kept line is independently parseable
+    for (const line of out.split('\n')) JSON.parse(line);
+  });
+
+  it('_truncateJsonlLines never returns "" for an oversized single line', () => {
+    const bigLine = JSON.stringify({ content: 'X'.repeat(600_000) }); // ~600KB > 512KB cap
+    assert.ok(Buffer.byteLength(bigLine, 'utf8') > cap, 'fixture must exceed budget');
+    const out = _truncateJsonlLines(bigLine, cap);
+    assert.ok(out.length > 0, 'oversized single line must not collapse to empty');
+    JSON.parse(out); // must remain valid JSON
+  });
+
+  it('_structuralTruncateJson measures in UTF-8 bytes (multi-byte content cuts earlier)', () => {
+    const multi = '€'.repeat(600_000); // 1.8M UTF-8 bytes, 600_000 UTF-16 units
+    const input = JSON.stringify({ url: 'https://e.x/', content: multi }, null, 2);
+    assert.ok(input.length > cap, 'UTF-16 length exceeds cap');
+    assert.ok(Buffer.byteLength(input, 'utf8') > cap, 'UTF-8 byte length exceeds cap');
+    const out = _structuralTruncateJson(input, cap);
+    const parsed = JSON.parse(out);
+    assert.ok(Buffer.byteLength(out, 'utf8') <= cap + 50, 'lands at or near the byte cap');
+    assert.equal(parsed._truncated, true);
   });
 });

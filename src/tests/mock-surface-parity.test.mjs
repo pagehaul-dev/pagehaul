@@ -145,7 +145,10 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // 130 at 2026-12-30: +1 from PR-D2 (sanitize/extract/format fixes) — extract.test.mjs
 // adds mockLib('fetch.mjs', ...) for the fetchAndExtract terminal-error pin; fetch.mjs
 // was already a census target, so only the factory site count moves.
-const EXPECTED_FACTORY = 130;
+// 131 at 2026-12-30: +1 from sitemap-sanitize.test.mjs (mockLib robots.mjs for the
+// runSitemap URL-sanitization pin) — robots.mjs already a census target, so only the
+// factory site count moves.
+const EXPECTED_FACTORY = 131;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.

@@ -237,4 +237,35 @@ describe('batch --out writes one file per URL (silent data-loss regression)', ()
       'an output directory appeared without --out being passed',
     );
   });
+
+  it('maps --format=jsonl to .jsonl instead of .txt', async () => {
+    const urlFile = join(tmp, 'urls5.txt');
+    const outDir = join(tmp, 'out-jsonl');
+    writeFileSync(urlFile, `http://127.0.0.1:${_port}/zeta`);
+
+    await runCli(['scrape', '--batch', urlFile, '--out', outDir, '--format=jsonl']);
+
+    const files = readdirSync(outDir).sort();
+    assert.equal(files.length, 1, `expected one jsonl file, got ${JSON.stringify(files)}`);
+    assert.match(files[0], /\.jsonl$/, `jsonl format must use .jsonl extension, got ${files[0]}`);
+  });
+
+  it('writes \n---\n only between succeeded results and a trailing newline', async () => {
+    const urlFile = join(tmp, 'urls6.txt');
+    writeFileSync(
+      urlFile,
+      [`http://127.0.0.1:${_port}/alpha`, `http://127.0.0.1:${_port}/beta`].join('\n'),
+    );
+
+    const { stdout } = await runCli(['scrape', '--batch', urlFile]);
+
+    // no leading separator, exactly one separator between the two results
+    assert.ok(!stdout.startsWith('\n---'), 'no leading separator before the first result');
+    const parts = stdout.split('\n---\n');
+    assert.equal(parts.length, 2, `expected exactly two results split by one separator`);
+    assert.ok(parts[0].includes('/alpha'), 'first part holds URL 1 content');
+    assert.ok(parts[1].includes('/beta'), 'second part holds URL 2 content');
+    // trailing newline terminates the final stdout chunk
+    assert.ok(stdout.endsWith('\n'), 'final batch stdout chunk is newline-terminated');
+  });
 });

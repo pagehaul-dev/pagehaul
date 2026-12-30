@@ -58,7 +58,7 @@ export function _truncateJsonFields(jsonStr) {
 export function _structuralTruncateJson(jsonStr, maxBytes) {
   const parsed = JSON.parse(jsonStr);
   parsed._truncated = true;
-  const over = () => JSON.stringify(parsed, null, 2).length > maxBytes;
+  const over = () => Buffer.byteLength(JSON.stringify(parsed, null, 2), 'utf8') > maxBytes;
 
   // Widest duplicate fields first — they carry no data `content` does not already have.
   if (over()) {
@@ -81,6 +81,50 @@ export function _structuralTruncateJson(jsonStr, maxBytes) {
   // A metadata-dominated envelope may still exceed the cap. Returning valid-but-large
   // JSON is strictly better than invalid JSON: never fall back to a string slice.
   return JSON.stringify(parsed, null, 2);
+}
+
+/**
+ * Truncate a JSONL document (one JSON object per line, each independently parseable)
+ * to a UTF-8 byte budget, keeping whole lines. Never splits a line mid-object.
+ * If even the first line alone exceeds the budget, truncate that line structurally
+ * (it is valid JSON) so we never return an empty string.
+ * @param {string} jsonlStr - one JSON object per line
+ * @param {number} maxBytes - UTF-8 byte budget
+ * @returns {string} truncated JSONL under (or as close to) the byte budget
+ */
+export function _truncateJsonlLines(jsonlStr, maxBytes) {
+  const lines = jsonlStr.split('\n');
+  let kept = '';
+  for (const line of lines) {
+    const added = kept.length === 0 ? line : '\n' + line;
+    if (Buffer.byteLength(kept + added, 'utf8') > maxBytes) {
+      if (kept.length === 0) {
+        // a single line alone exceeds the budget — truncate it structurally, never ''
+        return _structuralTruncateJson(line, maxBytes);
+      }
+      return kept;
+    }
+    kept = kept + added;
+  }
+  return kept;
+}
+
+/**
+ * Slice `str` to the longest prefix whose UTF-8 byte length is <= maxBytes,
+ * cutting on a code-unit boundary so a multi-byte sequence is never split.
+ * @param {string} str
+ * @param {number} maxBytes - UTF-8 byte budget
+ * @returns {string}
+ */
+export function _sliceByUtf8Bytes(str, maxBytes) {
+  let lo = 0;
+  let hi = str.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (Buffer.byteLength(str.slice(0, mid), 'utf8') > maxBytes) hi = mid - 1;
+    else lo = mid;
+  }
+  return str.slice(0, lo);
 }
 
 // SEC-AUDIT (FUZZ-3/MCP-1): request ID must not be echoed verbatim — JSON-RPC

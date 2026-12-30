@@ -5,7 +5,13 @@
 // serve.mjs, robots.mjs, proxy.mjs are loaded lazily inside handlers.
 
 import { formatCliError, log, sanitizeControlChars } from './cli-utils.mjs';
-import { validateUrl, redactUrl, assertUrlSafe, stripBidiFromResult } from './ssrf.mjs';
+import {
+  validateUrl,
+  redactUrl,
+  assertUrlSafe,
+  stripBidiFromResult,
+  stripBidiChars,
+} from './ssrf.mjs';
 import { fetchAndExtract } from './extract.mjs';
 import { PagehaulError, SSRF_BLOCKED, MISSING_FIELD } from './errors.mjs';
 import { normalizeTimeout } from './constants.mjs';
@@ -111,15 +117,17 @@ async function runSitemap(merged, write = process.stdout.write.bind(process.stdo
   // codes or control characters in <loc> elements, causing terminal escape injection.
   for (const u of urls)
     write(
-      u
-        /* eslint-disable no-control-regex -- comprehensive ANSI strip */
-        .replace(
-          /\x1B(?:[\x40-\x5a\x5c-\x5f]|\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[P\\^_].*?(?:\x1b\\|\x07))/g,
-          '',
-        )
-        /* eslint-enable no-control-regex */
-        .replace(/[\x00-\x1f\x7f-\x9f]/g, '') + // eslint-disable-line no-control-regex
-        '\n',
+      stripBidiChars(
+        u
+          /* eslint-disable no-control-regex -- comprehensive ANSI strip */
+          .replace(
+            /\x1B(?:[\x40-\x5a\x5c-\x5f]|\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[P\\^_].*?(?:\x1b\\|\x07))/g,
+            '',
+          )
+          /* eslint-enable no-control-regex */
+          .replace(/[\x00-\x1f\x7f-\x9f]/g, '') + // eslint-disable-line no-control-regex
+          '\n',
+      ),
     );
 }
 
@@ -142,8 +150,14 @@ async function runExtract(merged, write = process.stdout.write.bind(process.stdo
   log(`[extract] fetching ${redactUrl(merged.url)}`);
   const startTime = Date.now();
   const spec = merged.preset || merged.extract;
+  // Resolve the env proxy for this URL's host (HTTP_PROXY → HTTPS_PROXY → ALL_PROXY,
+  // honoring NO_PROXY) and forward it down to both fetchLight and fetchUltraLight so
+  // --extract honors the same proxy as every other entry point.
+  const { getEnvProxy } = await import('./proxy.mjs');
+  const proxy = getEnvProxy(new URL(merged.url).hostname);
   const result = await fetchAndExtract(merged.url, spec, {
     timeout: normalizeTimeout(merged.timeout),
+    proxy,
   });
   log(`[extract] done in ${((Date.now() - startTime) / 1000).toFixed(1)}s`);
   // SEC: strip bidi override chars AND neutralize ANSI/C1 control chars from

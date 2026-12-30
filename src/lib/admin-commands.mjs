@@ -328,7 +328,7 @@ export async function handleInit(options = {}) {
   if (!options.yes && !process.stdin.isTTY) {
     console.log('Skipping MCP client wiring (non-interactive; pass --yes to write).');
     console.log('Add to your MCP client config:');
-    console.log(JSON.stringify({ command: 'npx', args: ['-y', 'pagehaul-mcp'] }));
+    console.log(JSON.stringify({ command: 'npx', args: ['-y', '-p', 'pagehaul', 'pagehaul-mcp'] }));
     return;
   }
   await _wireMcpClients();
@@ -347,7 +347,7 @@ async function _wireMcpClients() {
   const home = os.homedir();
   const mcpEntry = {
     command: 'npx',
-    args: ['-y', 'pagehaul-mcp'],
+    args: ['-y', '-p', 'pagehaul', 'pagehaul-mcp'],
   };
 
   // Known MCP client config locations and their JSON structure
