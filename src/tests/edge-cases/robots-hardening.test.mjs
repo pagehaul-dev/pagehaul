@@ -14,6 +14,14 @@ afterEach(() => {
   globalThis.fetch = fetchMock;
 });
 
+// SEC-AUDIT: validateUrl does a REAL DNS lookup before the mocked transport is
+// reached (ssrf.mjs:380). Fake domains (disallowed.example.com, ...) fail DNS
+// there and never reach the pin, so bypass SSRF for this offline test file —
+// the same pattern as tests/robots-fetch-path.test.mjs. NODE_ENV=test keeps the
+// bypass allowed (ssrf.mjs:390).
+process.env.NODE_ENV = 'test';
+process.env.PAGEHAUL_SSRF_BYPASS = '1';
+
 let fetchAiTxt, checkRobotsAndAiTxt, isAllowed;
 {
   const mod = await import('../../lib/robots.mjs');
@@ -58,6 +66,39 @@ describe('getState 3-way contract via checkRobotsAndAiTxt', () => {
     const res = await checkRobotsAndAiTxt('https://example.com/page', 'pagehaul');
     assert.equal(res.robotsState, 'allowed');
     assert.equal(res.allowed, true); // /page not disallowed
+  });
+
+  it('200 OK with parsed groups that disallow the path -> robotsState disallowed (not allowed)', async () => {
+    globalThis.fetch = async () => ({
+      ok: true,
+      headers: { get: () => null },
+      text: async () => 'User-agent: pagehaul\nDisallow: /blocked\n',
+    });
+    // unique domain to avoid _robotsCache hits from earlier tests
+    const res = await checkRobotsAndAiTxt('https://disallowed.example.com/blocked', 'pagehaul');
+    assert.equal(res.robotsState, 'disallowed', 'disallowed path must report disallowed');
+    assert.equal(res.allowed, false);
+  });
+
+  it('200 OK with parsed groups that disallow ai.txt path -> aiTxtState disallowed', async () => {
+    globalThis.fetch = async (url) => {
+      if (url.endsWith('/ai.txt')) {
+        return {
+          ok: true,
+          headers: { get: () => null },
+          text: async () => 'User-agent: pagehaul\nDisallow: /train\n',
+        };
+      }
+      return {
+        ok: true,
+        headers: { get: () => null },
+        text: async () => 'User-agent: *\nDisallow: /secret\n',
+      };
+    };
+    // unique domain to avoid _aiTxtCache hits from earlier tests
+    const res = await checkRobotsAndAiTxt('https://disallowed-ai.example.com/train', 'pagehaul');
+    assert.equal(res.aiTxtState, 'disallowed', 'disallowed ai.txt path must report disallowed');
+    assert.equal(res.allowed, false);
   });
 });
 

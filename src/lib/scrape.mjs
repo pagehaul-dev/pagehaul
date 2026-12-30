@@ -77,9 +77,24 @@ async function scrapeUrl(
       `Invalid format '${validFormat}' — use: ${VALID_FORMATS.join(', ')}`,
     );
 
-  // Compliance check: robots.txt + ai.txt — default on, opt-out via checkRobots: false
+  // Proxy privacy: resolve + validate proxy BEFORE any robots/ai.txt fetch so a
+  // configured proxy is never bypassed (leaking the real IP on compliance checks).
+  const proxyUrl = proxy || getEnvProxy(new URL(url).hostname);
+  await assertProxyUrlSafe(proxyUrl);
+  // why: normalize at the shared chokepoint — all 3 entry points route through
+  // scrapeUrl, so the 100ms floor/120s clamp applies even where callers skip it
+  // (MCP had no timeout param at all before this). Idempotent for the already-
+  // normalized CLI/HTTP values. undefined stays undefined → per-tier defaults.
+  const normalizedTimeout = timeout === undefined ? undefined : normalizeTimeout(timeout);
+
+  // Compliance check: robots.txt + ai.txt — default on, opt-out via checkRobots: false.
+  // Forwarded { proxy, timeout } so compliance fetches respect the same proxy and
+  // timeout as the scrape itself (no real-IP leak, no dropped timeout).
   if (checkRobots !== false) {
-    const result = await checkRobotsAndAiTxt(url);
+    const result = await checkRobotsAndAiTxt(url, undefined, {
+      proxy: proxyUrl,
+      timeout: normalizedTimeout,
+    });
     if (!result.allowed) {
       throw new PagehaulError(
         ROBOTS_BLOCKED,
@@ -88,22 +103,16 @@ async function scrapeUrl(
     }
   }
 
-  const proxyUrl = proxy || getEnvProxy(new URL(url).hostname);
-  await assertProxyUrlSafe(proxyUrl);
   let html;
   // ponytail: XHR accumulator — populated by extractFromContext when captureXhr is set
   const xhrResults = captureXhr ? [] : undefined;
-  // why: normalize at the shared chokepoint — all 3 entry points route through
-  // scrapeUrl, so the 100ms floor/120s clamp applies even where callers skip it
-  // (MCP had no timeout param at all before this). Idempotent for the already-
-  // normalized CLI/HTTP values. undefined stays undefined → per-tier defaults.
   const fetchOpts = {
     proxy: proxyUrl,
     captureXhr,
     xhrResults,
     _jar,
     skipThrottle,
-    timeout: timeout === undefined ? undefined : normalizeTimeout(timeout),
+    timeout: normalizedTimeout,
     signal,
     tlsProfile,
     customHeaders,

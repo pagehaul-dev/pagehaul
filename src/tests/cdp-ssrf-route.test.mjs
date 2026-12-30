@@ -55,4 +55,44 @@ describe('CDP SSRF route import contract (F23)', () => {
       'the future-context handler must call _setupSsrfRoute on the new context',
     );
   });
+
+  it('cdp.mjs fails closed on context route failure — closes the context, never the browser', () => {
+    const src = readFileSync(new URL('../lib/cdp.mjs', import.meta.url), 'utf8');
+    // The catch handler must attempt to close the unprotected context (fail closed)
+    assert.ok(
+      src.includes('newCtx.close()'),
+      'cdp.mjs must close the unprotected context when _setupSsrfRoute fails (fail closed)',
+    );
+    // The future-context handler must not close the externally-owned browser.
+    // Scope the check to the handler body: connectCdp's own CDP-connection
+    // cleanup (outer catch) and the public close() method legitimately call
+    // browser.close() outside this handler. Extract the handler body by brace
+    // matching so the pin cannot match code outside the handler.
+    const onCtx = src.indexOf("browser.on('context'");
+    assert.ok(onCtx !== -1, 'cdp.mjs must register the SSRF route on future contexts');
+    const bodyStart = src.indexOf('=> {', onCtx) + 4;
+    let depth = 1;
+    let bodyEnd = bodyStart;
+    for (let i = bodyStart; i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      else if (src[i] === '}') {
+        depth--;
+        if (depth === 0) {
+          bodyEnd = i;
+          break;
+        }
+      }
+    }
+    assert.ok(depth === 0, 'cdp.mjs future-context handler braces must balance');
+    const handlerBody = src.slice(bodyStart, bodyEnd);
+    assert.ok(
+      !handlerBody.includes('browser.close()'),
+      'cdp.mjs must not close the externally-owned browser in the context handler',
+    );
+    // The catch handler must have .catch() on the close to prevent unhandled rejection
+    assert.ok(
+      src.includes('newCtx.close().catch'),
+      'cdp.mjs must guard newCtx.close() with .catch() to avoid unhandled rejection',
+    );
+  });
 });
