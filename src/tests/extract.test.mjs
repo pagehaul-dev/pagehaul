@@ -61,19 +61,18 @@ describe('fetchAndExtract — terminal errors do not fall back (PR-D2)', () => {
     ],
     ['ABORT_ERR code', Object.assign(new Error('aborted'), { code: 'ABORT_ERR' })],
   ])
-    (`throwing ${label} rejects without falling back`,
-      async () => {
-        fetchLight.mock.mockImplementation(() => {
-          throw err;
-        });
-        fetchUltraLight.mock.mockImplementation(never);
-        await assert.rejects(
-          () => fetchAndExtract('http://example.invalid/page', SPEC, {}),
-          (thrown) => thrown === err,
-          'the terminal error must propagate unchanged',
-        );
-        assert.equal(fetchUltraLight.mock.callCount(), 0, 'ultralight must not be tried');
+    it(`throwing ${label} rejects without falling back`, async () => {
+      fetchLight.mock.mockImplementation(() => {
+        throw err;
       });
+      fetchUltraLight.mock.mockImplementation(never);
+      await assert.rejects(
+        () => fetchAndExtract('http://example.invalid/page', SPEC, {}),
+        (thrown) => thrown === err,
+        'the terminal error must propagate unchanged',
+      );
+      assert.equal(fetchUltraLight.mock.callCount(), 0, 'ultralight must not be tried');
+    });
 
   it('fetch PagehaulError(EXTRACTION_FAILED) is NOT terminal — falls back to ultralight', async () => {
     const failHtml = new PagehaulError(EXTRACTION_FAILED, 'light-level extraction failure');
