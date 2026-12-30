@@ -69,6 +69,17 @@ describe('V4+V5: robots.mjs fetches route through the shared machinery', () => {
       },
       streamBody: true,
     },
+    {
+      label: 'fetchAiTxt',
+      run: (opts) =>
+        import('../lib/robots.mjs').then((m) => m.fetchAiTxt('https://example.com/page', opts)),
+      body: 'User-agent: *\nDisallow: /tmp\n',
+      check: (result, calls) => {
+        assert.ok(Array.isArray(result.disallow), 'ai.txt parse must succeed');
+        assert.ok(result.disallow.includes('/tmp'));
+        assert.equal(calls.length, 1);
+      },
+    },
   ];
 
   for (const { label, run, body, check, streamBody } of CASES) {

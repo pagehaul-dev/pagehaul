@@ -266,7 +266,7 @@ export async function checkRobotsAndAiTxt(url, userAgent, options = {}) {
           return allowed ? 'allowed' : 'disallowed';
         return 'not-found';
       }
-      return rules.groups.length >= 1 ? 'allowed' : 'not-found';
+      return rules.groups.length >= 1 ? (allowed ? 'allowed' : 'disallowed') : 'not-found';
     };
 
     return {

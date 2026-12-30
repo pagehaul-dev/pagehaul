@@ -102,6 +102,11 @@ export async function connectCdp(endpoint, _opts = {}) {
         _cdpLog.error(
           `SSRF route setup failed on new CDP context: ${redactUrlsInText(routeErr.message)}`,
         );
+        // Fail closed: close the unprotected context if we can; never close the
+        // externally-owned browser itself (CDP browsers are not PageHaul-owned).
+        newCtx.close().catch(() => {
+          /* context may not be closable from CDP — route already failed */
+        });
       });
     });
   } catch (routeErr) {

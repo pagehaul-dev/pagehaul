@@ -27,6 +27,8 @@ import {
   INVALID_TIER,
   TIER_EXCEEDED,
   ROBOTS_BLOCKED,
+  WAF_BLOCKED,
+  INVALID_PROXY_URL,
 } from './errors.mjs';
 import { getStrategy, recordScrapeResult, recordFetchOutcome } from './strategy-advisor.mjs';
 import { checkRobotsAndAiTxt } from './robots.mjs';
@@ -256,12 +258,16 @@ export function resolveTier(url, tierHint = {}) {
  * @param {string} url - URL to check
  * @param {boolean} checkRobots - Whether to perform the check
  * @param {Function} log - Logger function
- * @throws {PagehaulError} ROBOTS_BLOCKED if disallowed
+ * @param {Object} [options] - { proxy, timeout } forwarded to checkRobotsAndAiTxt
+ * @throws {PagehaulError} ROBOTS_BLOCKED if disallowed; INVALID_PROXY_URL / WAF_BLOCKED rethrown
  */
-async function _runComplianceCheck(url, checkRobots, log) {
+async function _runComplianceCheck(url, checkRobots, log, options = {}) {
   if (!checkRobots) return;
   try {
-    const compliance = await checkRobotsAndAiTxt(url);
+    const compliance = await checkRobotsAndAiTxt(url, undefined, {
+      proxy: options.proxy,
+      timeout: options.timeout,
+    });
     if (!compliance.allowed) {
       log(
         `[auto] ${compliance.robotsState || compliance.aiTxtState || 'compliance'} blocked: ${redactUrl(url)}`,
@@ -274,6 +280,12 @@ async function _runComplianceCheck(url, checkRobots, log) {
     }
   } catch (err) {
     if (err?.code === ROBOTS_BLOCKED) throw err;
+    // INVALID_PROXY_URL / WAF_BLOCKED are blocking errors — rethrow, never swallow
+    if (
+      err instanceof PagehaulError &&
+      (err.code === WAF_BLOCKED || err.code === INVALID_PROXY_URL)
+    )
+      throw err;
     // Compliance check failure is non-fatal — log and continue (ponytail: fail-open for compliance)
     log?.(
       `[auto] compliance check failed for ${redactUrl(url)}: ${redactUrlsInText(err.message)}, continuing`,
@@ -591,7 +603,7 @@ export async function autoEscalate(
   const tiers = TIER_ORDER.slice(0, maxTierIdx + 1);
 
   // ─── Compliance check: robots.txt + ai.txt (default-on, opt-out via checkRobots=false) ──────
-  await _runComplianceCheck(url, checkRobots, log);
+  await _runComplianceCheck(url, checkRobots, log, options);
 
   // ─── Strategy Advisor ───────────────────────────────────────────────────
   // why: domain-intel learns the working tier per domain — skip HTTP tiers the
