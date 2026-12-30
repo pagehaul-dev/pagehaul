@@ -1,8 +1,108 @@
 // SPDX-License-Identifier: MIT
-import { describe, it } from 'node:test';
+import { describe, it, mock, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { parseExtractSpec, extractStructured } from '../lib/extract.mjs';
-import { EXTRACTION_FAILED } from '../lib/errors.mjs';
+import {
+  EXTRACTION_FAILED,
+  PagehaulError,
+  TIMEOUT_ERROR,
+  SSRF_BLOCKED,
+  DNS_LOOKUP_FAILED,
+  INVALID_URL,
+  MAX_HOPS_EXCEEDED,
+  MAX_BODY_EXCEEDED,
+} from '../lib/errors.mjs';
+import { hasMockModule } from './helpers/skip-no-mock-module.mjs';
+import { mockLib } from './helpers/module-mock.mjs';
+import { clearCache } from '../lib/cache.mjs';
+
+let fetchAndExtract;
+const fetchLight = mock.fn();
+const fetchUltraLight = mock.fn();
+if (hasMockModule) {
+  // mock.module must run before the dynamic import of extract.mjs — fetchAndExtract
+  // resolves fetchLight/fetchUltraLight from fetch.mjs at call time.
+  await mockLib('fetch.mjs', { fetchLight, fetchUltraLight });
+  fetchAndExtract = (await import('../lib/extract.mjs')).fetchAndExtract;
+}
+
+const SPEC = 'title=h1|text';
+
+// Terminal fetch errors must never fall back to ultralight: an abort, a timeout,
+// the body cap, redirect exhaustion, an invalid URL/protocol, or an SSRF/IP
+// block means retrying on another tier cannot help — and on proxy paths a
+// proxy-less retry would expose the real IP.
+describe('fetchAndExtract — terminal errors do not fall back (PR-D2)', () => {
+  beforeEach(() => {
+    clearCache();
+    fetchLight.mock.resetCalls();
+    fetchUltraLight.mock.resetCalls();
+  });
+
+  const ULTRA_HTML = '<html><body><h1>Ultra title</h1></body></html>';
+  const never = () => {
+    throw new Error('ultralight must not be called');
+  };
+
+  for (const [label, err] of [
+    ['raw AbortError', Object.assign(new Error('aborted'), { name: 'AbortError' })],
+    ['raw TimeoutError', new DOMException('timeout', 'TimeoutError')],
+    ['fetch PagehaulError(TIMEOUT_ERROR)', new PagehaulError(TIMEOUT_ERROR, 'timed out')],
+    ['fetch PagehaulError(SSRF_BLOCKED)', new PagehaulError(SSRF_BLOCKED, 'ssrf blocked')],
+    ['fetch PagehaulError(DNS_LOOKUP_FAILED)', new PagehaulError(DNS_LOOKUP_FAILED, 'dns failed')],
+    ['fetch PagehaulError(INVALID_URL)', new PagehaulError(INVALID_URL, 'invalid url')],
+    [
+      'fetch PagehaulError(MAX_HOPS_EXCEEDED)',
+      new PagehaulError(MAX_HOPS_EXCEEDED, 'too many hops'),
+    ],
+    [
+      'fetch PagehaulError(MAX_BODY_EXCEEDED)',
+      new PagehaulError(MAX_BODY_EXCEEDED, 'body too big'),
+    ],
+    ['ABORT_ERR code', Object.assign(new Error('aborted'), { code: 'ABORT_ERR' })],
+  ])
+    (`throwing ${label} rejects without falling back`,
+      async () => {
+        fetchLight.mock.mockImplementation(() => {
+          throw err;
+        });
+        fetchUltraLight.mock.mockImplementation(never);
+        await assert.rejects(
+          () => fetchAndExtract('http://example.invalid/page', SPEC, {}),
+          (thrown) => thrown === err,
+          'the terminal error must propagate unchanged',
+        );
+        assert.equal(fetchUltraLight.mock.callCount(), 0, 'ultralight must not be tried');
+      });
+
+  it('fetch PagehaulError(EXTRACTION_FAILED) is NOT terminal — falls back to ultralight', async () => {
+    const failHtml = new PagehaulError(EXTRACTION_FAILED, 'light-level extraction failure');
+    let lightCalls = 0;
+    fetchLight.mock.mockImplementation(() => {
+      lightCalls++;
+      if (lightCalls === 1) throw failHtml;
+      return '<html><body><h1>Light title</h1></body></html>';
+    });
+    fetchUltraLight.mock.mockImplementation(() => ULTRA_HTML);
+    const result = await fetchAndExtract('http://example.invalid/page', SPEC, {});
+    assert.equal(
+      result.fields.title.value,
+      'Ultra title',
+      'must fall back to ultralight on non-terminal failure',
+    );
+    assert.equal(fetchUltraLight.mock.callCount(), 1, 'ultralight fallback must run');
+  });
+
+  it('a transient light failure falls back to ultralight (control case)', async () => {
+    fetchLight.mock.mockImplementation(() => {
+      throw new Error('socket hang up');
+    });
+    fetchUltraLight.mock.mockImplementation(() => ULTRA_HTML);
+    const result = await fetchAndExtract('http://example.invalid/page', SPEC, {});
+    assert.equal(result.fields.title.value, 'Ultra title');
+    assert.equal(fetchUltraLight.mock.callCount(), 1, 'ultralight fallback must run');
+  });
+});
 
 // SEC-AUDIT: selector length cap (MED-6)
 describe('parseExtractSpec — security', () => {

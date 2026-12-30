@@ -51,6 +51,70 @@ describe('F26: extractStructured caps field values (F26 pin)', () => {
     assert.ok(val.length > 100, 'small field must have content');
   });
 
+  it('field at exactly the cap passes uncapped', () => {
+    // why: the gate is `>` the cap — exactly MAX_EXTRACT_VALUE_BYTES bytes must survive.
+    const html = `<!DOCTYPE html><html><body>
+      <div class="container">${'x'.repeat(MAX_EXTRACT_VALUE_BYTES)}</div>
+    </body></html>`;
+    const result = extractStructured(html, 'bigfield=div.container|text', 'http://example.com');
+    const val = result.fields.bigfield?.value;
+    assert.strictEqual(
+      val,
+      'x'.repeat(MAX_EXTRACT_VALUE_BYTES),
+      'exactly-at-cap value must be untouched',
+    );
+    assert.ok(!val.includes('[truncated]'));
+  });
+
+  it('truncates at a UTF-8 byte boundary without splitting a surrogate pair', () => {
+    // why: 262,145 emojis = 262,145 UTF-16 units (under the 1,048,576-unit .length check)
+    // but 1,048,580 UTF-8 bytes (over the 1,048,576-byte cap). The OLD code compared
+    // .length and sliced by units — so it neither truncated nor could it slice safely:
+    // the new code must cap at whole code points and never leave a lone surrogate.
+    const html = `<!DOCTYPE html><html><body>
+      <div class="container">${'😀'.repeat(262_145)}</div>
+    </body></html>`;
+    const result = extractStructured(html, 'bigfield=div.container|text', 'http://example.com');
+    const val = result.fields.bigfield?.value;
+    assert.ok(typeof val === 'string', 'field must be a string');
+    assert.ok(
+      val.endsWith('[truncated]'),
+      `over-cap multibyte value must be truncated, got tail: "${val.slice(-30)}"`,
+    );
+    const core = val.slice(0, -' [truncated]'.length);
+    assert.strictEqual(
+      core.length,
+      524_288,
+      `cut must land on whole emojis (no split surrogate pair): 262_144 emojis × 2 units = 524_288 units, got ${core.length}`,
+    );
+    assert.strictEqual(
+      Buffer.byteLength(core),
+      MAX_EXTRACT_VALUE_BYTES,
+      'core must be exactly at the byte cap',
+    );
+    assert.ok(
+      Buffer.byteLength(val) <= MAX_EXTRACT_VALUE_BYTES + Buffer.byteLength(' [truncated]'),
+      `total ${Buffer.byteLength(val)} bytes must be at most cap + suffix`,
+    );
+    // no UNPAIRED surrogate: every high surrogate must be followed by its low half
+    let unpaired = false;
+    for (let i = 0; i < core.length; i++) {
+      const c = core.charCodeAt(i);
+      if (c >= 0xd800 && c <= 0xdbff) {
+        const lo = core.charCodeAt(i + 1);
+        if (lo < 0xdc00 || lo > 0xdfff) {
+          unpaired = true;
+          break;
+        }
+        i++; // skip the low half of this valid pair
+      } else if (c >= 0xdc00 && c <= 0xdfff) {
+        unpaired = true;
+        break; // low surrogate without a high half
+      }
+    }
+    assert.ok(!unpaired, 'truncated core must contain no unpaired surrogate');
+  });
+
   it('MAX_EXTRACT_VALUE_BYTES constant is 1MB by default', () => {
     assert.strictEqual(MAX_EXTRACT_VALUE_BYTES, 1_048_576);
   });

@@ -7,7 +7,19 @@
 
 import { loadHtml } from './lazy-deps.mjs';
 import { sanitizeHtml$ } from './sanitize-html.mjs';
-import { PagehaulError, EXTRACTION_FAILED, CONTENT_BLOCKED } from './errors.mjs';
+import {
+  PagehaulError,
+  EXTRACTION_FAILED,
+  CONTENT_BLOCKED,
+  MAX_HOPS_EXCEEDED,
+  MAX_BODY_EXCEEDED,
+  SSRF_BLOCKED,
+  DNS_LOOKUP_FAILED,
+  INVALID_URL,
+  TIMEOUT_ERROR,
+  isPagehaulError,
+  errorCode,
+} from './errors.mjs';
 import { detectWaf } from './waf.mjs';
 import {
   MAX_EXTRACT_VALUE_BYTES,
@@ -25,6 +37,22 @@ import {
 } from './format-pipeline.mjs';
 
 const MAX_FIELDS = 37;
+
+// Truncate `value` at a UTF-8 byte boundary without splitting surrogate pairs
+// or multi-byte code points. Iterating by code point keeps each UTF-8 sequence
+// whole: a plain `.slice(0, max)` on UTF-16 units undercounts multibyte text
+// (silently bypassing the cap) and can split a surrogate pair at the boundary.
+function _truncateToByteLength(value, maxBytes) {
+  let bytes = 0;
+  let end = 0;
+  for (const ch of value) {
+    const byteLen = Buffer.byteLength(ch);
+    if (bytes + byteLen > maxBytes) break;
+    bytes += byteLen;
+    end += ch.length;
+  }
+  return value.slice(0, end);
+}
 
 // ponytail: shared XSS sanitization — used by extractStructured.
 // Routes through sanitize-html.mjs:sanitizeHtml$ — the single load-bearing XSS control.
@@ -225,6 +253,20 @@ function resolvePreset(specOrPreset) {
   return specOrPreset;
 }
 
+// Terminal fetch errors: never fall back to ultralight. An abort (including an
+// externally-aborted signal), a timeout, the body cap, redirect exhaustion, an
+// invalid URL/protocol, or an SSRF/IP block means retrying on another tier
+// cannot help — and on proxy paths a proxy-less retry would expose the real IP.
+// Broader HTTP-status classification (403/429/5xx) is deferred to PR-B/C.
+const _NON_FALLBACK_CODES = new Set([
+  TIMEOUT_ERROR,
+  MAX_BODY_EXCEEDED,
+  SSRF_BLOCKED,
+  DNS_LOOKUP_FAILED,
+  INVALID_URL,
+  MAX_HOPS_EXCEEDED,
+]);
+
 /**
  * Fetch a URL via HTTP tiers (light → ultralight fallback) and extract structured data.
  * Deduplicates the identical fetch+extract pattern across CLI, HTTP, and MCP entry points.
@@ -252,7 +294,20 @@ export async function fetchAndExtract(url, spec, { timeout, _jar, signal, skipTh
       signal,
       skipThrottle,
     });
-  } catch {
+  } catch (err) {
+    // PR-D2: never fall back on terminal errors — abort (including an externally
+    // aborted signal), timeout, body cap, redirect exhaustion, invalid URL /
+    // protocol, or SSRF/IP block. Retrying on another tier cannot help, and on
+    // proxy paths a proxy-less retry would expose the real IP. Broader HTTP
+    // status classification (403/429/5xx) is deferred to PR-B/C.
+    if (
+      err?.name === 'AbortError' ||
+      err?.name === 'TimeoutError' ||
+      err?.code === 'ABORT_ERR' ||
+      (isPagehaulError(err) && _NON_FALLBACK_CODES.has(errorCode(err)))
+    ) {
+      throw err;
+    }
     // ponytail: fallback to ultralight if light fails (e.g. anti-bot pages)
     html = await fetchUltraLight(url, {
       timeout: timeout || 15000,
@@ -412,8 +467,8 @@ export function extractStructured(html, spec, url) {
 
     // why F26: cap field values to prevent container-matched selectors from exploding output
     const capped =
-      typeof value === 'string' && value.length > MAX_EXTRACT_VALUE_BYTES
-        ? value.slice(0, MAX_EXTRACT_VALUE_BYTES) + ' [truncated]'
+      typeof value === 'string' && Buffer.byteLength(value) > MAX_EXTRACT_VALUE_BYTES
+        ? _truncateToByteLength(value, MAX_EXTRACT_VALUE_BYTES) + ' [truncated]'
         : value;
     fields[field] = { value: capped, selector, offset };
   }

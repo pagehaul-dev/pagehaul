@@ -84,3 +84,39 @@ describe('extractTables — normal parity', () => {
     ]);
   });
 });
+
+describe('extractTables — <th> row-header cells', () => {
+  it('keeps th cells in data rows when the table has a tbody', () => {
+    const tables = extractTables(
+      '<table><tbody><tr><th>Header</th><td>Value</td></tr><tr><th>Row 2</th><td>Value 2</td></tr></tbody></table>',
+    );
+    assert.equal(tables.length, 1);
+    // first row's th cells become the header (pre-existing behavior); only the
+    // data-row reading changed: th cells in data rows must no longer be dropped.
+    assert.deepEqual(tables[0].headers, ['Header']);
+    assert.deepEqual(tables[0].rows, [['Row 2', 'Value 2']]);
+    assert.equal(
+      tables[0].csv,
+      '"Header"\n"Row 2","Value 2"',
+      'data-row th cell must survive into rows and csv',
+    );
+  });
+
+  it('keeps th cells when thead exists too', () => {
+    const tables = extractTables(
+      '<table><thead><tr><th>Col 1</th></tr></thead><tbody><tr><th>Row 1</th><td>v1</td></tr></tbody></table>',
+    );
+    assert.equal(tables.length, 1);
+    assert.deepEqual(tables[0].headers, ['Col 1']);
+    assert.deepEqual(tables[0].rows, [['Row 1', 'v1']]);
+  });
+
+  it('does not emit a leading blank line in csv when headers are empty', () => {
+    const tables = extractTables(
+      '<table><tr><td>A</td><td>B</td></tr><tr><td>1</td><td>2</td></tr></table>',
+    );
+    assert.deepEqual(tables[0].headers, []);
+    assert.ok(!tables[0].csv.startsWith('\n'), 'csv must not start with a blank line');
+    assert.equal(tables[0].csv, '"A","B"\n"1","2"');
+  });
+});
