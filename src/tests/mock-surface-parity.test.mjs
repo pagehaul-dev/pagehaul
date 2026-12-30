@@ -142,7 +142,10 @@ const EXPECTED_HANDWRITTEN_FILES = [];
 // checks at line 67) and +8 from new tier-walk-compliance.test.mjs (mockLib robots,
 // strategy-advisor, quality, captcha, waf, retry, ssrf, fetch at lines 12, 13, 18,
 // 21, 22, 23, 27, 31).
-const EXPECTED_FACTORY = 129;
+// 130 at 2026-12-30: +1 from PR-D2 (sanitize/extract/format fixes) — extract.test.mjs
+// adds mockLib('fetch.mjs', ...) for the fetchAndExtract terminal-error pin; fetch.mjs
+// was already a census target, so only the factory site count moves.
+const EXPECTED_FACTORY = 130;
 
 /**
  * Walk tests/ and count the mock call sites that actually exist.

@@ -3,7 +3,7 @@
 // Mocks node:worker_threads BEFORE importing format.mjs so the Readability
 // Worker is a controllable fake. Timers fire deterministically — no real thread,
 // no 10s waits. Pins the _failPending contract: one ref per dispatch, one
-// unref per settled entry, terminal handlers fail only the owner's pending
+// unref when nothing is in flight (boolean ref/unref), terminal handlers fail only the owner's pending
 // entries, and a crashed worker is replaced.
 import { describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
@@ -54,16 +54,25 @@ if (hasMockModule) {
       await assert.rejects(guarded(p2), /Readability worker timeout/);
     });
 
-    it('takes one ref per dispatch and one unref per settled entry', async () => {
+    it('takes one ref per dispatch and one unref when the last in-flight settles', async () => {
       const worker = _getWorker();
       worker.ref.mock.resetCalls();
       worker.unref.mock.resetCalls();
       const p1 = _dispatchWorker(HTML, 'https://example.invalid/c', 50);
       const p2 = _dispatchWorker(HTML, 'https://example.invalid/d', 50);
       assert.equal(worker.ref.mock.callCount(), 2, 'one ref per dispatch');
+      assert.equal(
+        worker.unref.mock.callCount(),
+        0,
+        'no unref while another request is still in flight',
+      );
       await assert.rejects(guarded(p1), /Readability worker timeout/);
       await assert.rejects(guarded(p2), /Readability worker timeout/);
-      assert.equal(worker.unref.mock.callCount(), 2, 'one unref per settled entry');
+      assert.equal(
+        worker.unref.mock.callCount(),
+        1,
+        'one unref after _pending is cleared (boolean ref/unref, not a counter)',
+      );
     });
 
     it('an erroring worker rejects its pending entry and is replaced', async () => {

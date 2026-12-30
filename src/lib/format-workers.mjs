@@ -27,10 +27,12 @@ function _failPending(worker, reason) {
   if (_worker !== worker) return;
   for (const { reject, timer } of _pending.values()) {
     clearTimeout(timer);
-    worker.unref(); // balance the ref() taken when this entry was dispatched
     reject(reason);
   }
   _pending.clear();
+  // worker.ref()/unref() is a boolean, not a counter: only unref once nothing
+  // is in flight, else an in-flight request's worker could be released.
+  if (_pending.size === 0) worker.unref();
   _worker = null;
 }
 
@@ -53,11 +55,10 @@ function _getWorker() {
     if (!p) return;
     clearTimeout(p.timer);
     _pending.delete(id);
-    // V1: postMessage() refs the Worker's MessagePort, which keeps the process
-    // alive even after the response is handled. One unref per settled entry
-    // balances the ref() taken at dispatch — the idle worker must not keep the
-    // process alive (see worker-exit pin in src/tests/readability-worker.test.mjs).
-    worker.unref();
+    // worker.ref()/unref() is a boolean, not a counter: only unref once no
+    // request is still in flight (size === 0), else the worker can be released
+    // while another request is still pending.
+    if (_pending.size === 0) worker.unref();
     if (error) {
       const err = new Error(error.message);
       if (error.code) err.code = error.code;
