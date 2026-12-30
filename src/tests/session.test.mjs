@@ -587,10 +587,14 @@ try {
       const dir = path.join(testDir, 'win32-' + Date.now());
       fs.mkdirSync(dir, { recursive: true });
       try {
-        assert.equal(chmodDir(dir, 0o755), 0o755);
+        // On real Windows NTFS stat().mode & 0o777 returns 0o666, not 0o755,
+        // so capture the actual pre-call mode and assert _tightenDirPerms
+        // left it unchanged (win32 skip branch). Chmod itself is not asserted
+        // because NTFS ignores Unix permission bits.
+        const modeBefore = chmodDir(dir, 0o755);
         // should not throw and should not tighten on win32
         assert.doesNotThrow(() => _tightenDirPerms(dir));
-        assert.equal(fs.statSync(dir).mode & 0o777, 0o755, 'win32 must skip tightening');
+        assert.equal(fs.statSync(dir).mode & 0o777, modeBefore, 'win32 must skip tightening');
       } finally {
         try {
           fs.rmSync(dir, { recursive: true, force: true });
