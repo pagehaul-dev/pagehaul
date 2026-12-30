@@ -86,7 +86,7 @@ export function extractTablesFrom$({ $ }) {
         if (i === 0 && skipFirst) return;
         const cells = [];
         $(row)
-          .children('td')
+          .children('td, th')
           .each((_, cell) => {
             cells.push(_safeCell($(cell).text()));
           });
@@ -106,7 +106,7 @@ export function extractTablesFrom$({ $ }) {
       });
     }
 
-    const csvRows = [headers, ...rows].map((r) =>
+    const csvRows = (headers.length ? [headers, ...rows] : rows).map((r) =>
       r.map((c) => `"${c.replace(/"/g, '""')}"`).join(','),
     );
     tables.push({ headers, rows, csv: csvRows.join('\n') });

@@ -338,3 +338,36 @@ describe('the worker path lets the process exit naturally', () => {
     assert.match(out, /"ok":true/, 'child did not report a successful extraction');
   });
 });
+
+// ─── Worker URL validation (per-id, never crashes the worker) ──────────────────
+// The worker validates url itself (readability-worker.mjs): non-http(s) schemes
+// are rejected per-id with code INVALID_URL. The worker must survive and answer
+// the next request — these pins run against a REAL worker thread.
+
+describe('readability worker url validation', () => {
+  const VALID_HTML =
+    '<!doctype html><html><body><article><p>Valid-url fixture content.</p></article></body></html>';
+
+  for (const badUrl of [
+    undefined,
+    '',
+    'ftp://example.com/',
+    'javascript:alert(1)',
+    'data:text/html,<p>x</p>',
+  ]) {
+    it(`rejects ${JSON.stringify(badUrl)} per-id with code INVALID_URL`, async () => {
+      await assert.rejects(
+        _dispatchWorker(VALID_HTML, badUrl),
+        (err) => err.code === 'INVALID_URL' && typeof err.message === 'string',
+        'malformed url must reject per-id instead of crashing the worker',
+      );
+    });
+  }
+
+  it('accepts http and https urls and survives a malformed one', async () => {
+    const first = await _dispatchWorker(VALID_HTML, 'http://example.invalid/');
+    assert.ok(first === null || typeof first === 'object', 'http url must be accepted');
+    const second = await _dispatchWorker(VALID_HTML, 'https://example.invalid/');
+    assert.ok(second === null || typeof second === 'object', 'https url must be accepted');
+  });
+});

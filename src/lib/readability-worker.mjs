@@ -11,8 +11,15 @@ const { Window } = require('happy-dom');
 // ponytail: reuse Window across messages — saves 10-30ms per page
 const _sharedWindow = new Window();
 
-parentPort.on('message', ({ html, id }) => {
+parentPort.on('message', ({ html, id, url }) => {
   try {
+    // Reject malformed schemes per-id instead of parsing with a bogus URL:
+    // the worker never fetches, so a bad url is a caller error, not a crash.
+    if (typeof url !== 'string' || !/^https?:\/\//i.test(url)) {
+      const err = new Error('invalid url: must be http:// or https://');
+      err.code = 'INVALID_URL';
+      throw err;
+    }
     // Use DOMParser.parseFromString — matches format.mjs:90 exactly
     const w = _sharedWindow;
     const doc = new w.DOMParser().parseFromString(html, 'text/html');
