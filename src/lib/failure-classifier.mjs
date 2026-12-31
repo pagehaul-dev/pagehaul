@@ -57,6 +57,11 @@ const _MSG_PATTERNS = [
 ];
 
 export function classifyError(err, context) {
+  // Null / primitive inputs carry no .code / .name / .message — classify as
+  // unknown instead of throwing TypeError on member access.
+  if (err == null || typeof err !== 'object') {
+    return { type: 'unknown', retryable: false, raw: String(err) };
+  }
   // 1. PagehaulError.code
   if (err.code && _CODE_MAP.has(err.code)) {
     const { type, retryable } = _CODE_MAP.get(err.code);

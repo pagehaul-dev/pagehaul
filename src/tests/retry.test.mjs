@@ -10,6 +10,15 @@ import {
   MEMORY_LIMIT,
   NOT_FOUND,
   ERROR_CODES,
+  INVALID_URL,
+  INVALID_PROXY_URL,
+  ROBOTS_BLOCKED,
+  MAX_BODY_EXCEEDED,
+  MAX_HOPS_EXCEEDED,
+  SESSION_INVALID_NAME,
+  CRAWL_ABORTED,
+  PROXY_UNKNOWN_STRATEGY,
+  BROWSER_NOT_FOUND,
 } from '../lib/errors.mjs';
 
 // CRAWL_ABORTED is not referenced by these pins; ABORTED (ERROR_CODES.ABORTED)
@@ -232,6 +241,57 @@ describe('withRetry', () => {
     });
     await assert.rejects(() => withRetry(fn, 't', 2), { code: ERROR_CODES.ABORTED });
     assert.equal(fn.mock.callCount(), 1);
+  });
+
+  it('permanent error codes stop after 1 attempt (no retry)', async () => {
+    const codes = [
+      INVALID_URL,
+      INVALID_PROXY_URL,
+      ROBOTS_BLOCKED,
+      MAX_BODY_EXCEEDED,
+      MAX_HOPS_EXCEEDED,
+      SESSION_INVALID_NAME,
+      CRAWL_ABORTED,
+      PROXY_UNKNOWN_STRATEGY,
+      BROWSER_NOT_FOUND,
+    ];
+    for (const code of codes) {
+      const fn = mock.fn(async () => {
+        throw new PagehaulError(code, `terminal: ${code}`);
+      });
+      await assert.rejects(() => withRetry(fn, 't', 2), { code });
+      assert.equal(fn.mock.callCount(), 1, `${code} must not be retried`);
+    }
+  });
+
+  it('retries "boom" and "skilled" (OOM substring false positives)', async () => {
+    for (const msg of ['boom', 'vroom', 'skilled', 'room', 'unskilled']) {
+      const fn = mock.fn(async () => {
+        throw new Error(msg);
+      });
+      await assert.rejects(() => withRetry(fn, 't', 1), { message: msg });
+      assert.equal(fn.mock.callCount(), 2, `${msg} must be retried, not treated as OOM`);
+    }
+  });
+
+  it('OOM signals bail after 1 attempt (callCount === 1)', async () => {
+    for (const msg of [
+      'OOM',
+      'SIGKILL',
+      'ENOMEM',
+      'heap out of memory',
+      'OOM_KILL',
+      'err_oom',
+      'ERR_ENOMEM',
+      'ERR_SIGKILL',
+      'OOMKilled',
+    ]) {
+      const fn = mock.fn(async () => {
+        throw new Error(msg);
+      });
+      await assert.rejects(() => withRetry(fn, 't', 2), { message: msg });
+      assert.equal(fn.mock.callCount(), 1, `${msg} must bail immediately as OOM`);
+    }
   });
 
   it('FETCH_FAILED carrying 429 backs off exponentially (2s, not linear 1s)', async () => {

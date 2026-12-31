@@ -23,15 +23,44 @@ import { withRetry } from './retry.mjs';
 import { redactUrl, redactUrlsInText } from './ssrf.mjs';
 import {
   PagehaulError,
+  ERROR_CODES,
   CONTENT_BLOCKED,
   INVALID_TIER,
   TIER_EXCEEDED,
   ROBOTS_BLOCKED,
   WAF_BLOCKED,
   INVALID_PROXY_URL,
+  SSRF_BLOCKED,
+  INVALID_URL,
+  MAX_BODY_EXCEEDED,
+  MAX_HOPS_EXCEEDED,
+  BROWSER_NOT_FOUND,
+  CRAWL_ABORTED,
+  PROXY_UNKNOWN_STRATEGY,
+  SESSION_INVALID_NAME,
 } from './errors.mjs';
 import { getStrategy, recordScrapeResult, recordFetchOutcome } from './strategy-advisor.mjs';
 import { checkRobotsAndAiTxt } from './robots.mjs';
+
+// Terminal tier errors are verdicts, not retryable tier failures: rethrow them
+// immediately so the caller sees the real code instead of it being swallowed
+// into tierErrors, escalated into Chromium tiers, and masked as TIER_EXCEEDED.
+// WAF_BLOCKED and TIMEOUT_ERROR are excluded — they keep escalating by design.
+// ERROR_CODES.ABORTED (not a raw string literal) keeps this in sync with errors.mjs.
+const TERMINAL_TIER_CODES = new Set([
+  CONTENT_BLOCKED,
+  SSRF_BLOCKED,
+  INVALID_URL,
+  INVALID_PROXY_URL,
+  ROBOTS_BLOCKED,
+  PROXY_UNKNOWN_STRATEGY,
+  SESSION_INVALID_NAME,
+  MAX_BODY_EXCEEDED,
+  MAX_HOPS_EXCEEDED,
+  BROWSER_NOT_FOUND,
+  CRAWL_ABORTED,
+  ERROR_CODES.ABORTED,
+]);
 
 // Lazy-import browser.mjs — avoids loading patchright-core on HTTP tiers
 let _browserMod = null;
@@ -470,7 +499,14 @@ async function _handleTierError(err, tier, idx, url, elapsed, tiers, fetchOpts, 
   // branch already decided escalation is pointless. Rethrow so the caller sees
   // [CONTENT_BLOCKED] instead of the refusal being masked by TIER_EXCEEDED
   // ("all tiers failed" would itself be a dishonest code for "challenge served").
-  if (err?.code === CONTENT_BLOCKED) throw err;
+  // A caller-aborted signal (fetchOpts.signal.aborted) is a genuine abort; an
+  // internal per-tier AbortController timeout is not — it must keep escalating.
+  if (
+    TERMINAL_TIER_CODES.has(err?.code) ||
+    (err?.name === 'AbortError' && fetchOpts?.signal?.aborted)
+  ) {
+    throw err;
+  }
 
   // Record tier error
   // tierErrors is handled by the caller
