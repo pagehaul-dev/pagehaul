@@ -292,7 +292,7 @@ describe('the runner carries the page count back into the pool', () => {
   it('seeds warmPages from the handout, and defaults to 0 on a cold launch', () => {
     assert.match(
       SRC,
-      /let browser, context, warmPages = 0;/,
+      /let browser, context, warmPages = 0[,;]/,
       'warmPages must default to 0 so a freshly launched browser starts its count clean',
     );
     assert.match(
