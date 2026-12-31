@@ -150,27 +150,52 @@ describe(
       }, ROBOTS_BLOCKED);
     });
 
-    it('AbortError thrown by ultralight fetch is rethrown, walk aborted', async () => {
+    it('AbortError with aborted caller signal is rethrown, walk aborted', async () => {
       checkRobotsImpl = async () => ({ allowed: true });
       checkRobotsAndAiTxt.mock.resetCalls();
       fetchUltraLight.mock.resetCalls();
       fetchLight.mock.resetCalls();
       const abort = new Error('aborted');
       abort.name = 'AbortError';
+      const fetchOpts = { signal: { aborted: true } };
       fetchUltraLight.mock.mockImplementation(async () => {
         throw abort;
       });
 
       let caught;
       try {
-        await autoEscalate('https://example.com/page', {}, { checkRobots: true });
+        await autoEscalate('https://example.com/page', fetchOpts, { checkRobots: true });
         throw new Error('did not reject');
       } catch (e) {
         caught = e;
       }
-      assert.equal(caught.name, 'AbortError', 'AbortError rethrown, not masked as TIER_EXCEEDED');
+      assert.equal(caught.name, 'AbortError', 'AbortError rethrown when caller signal is aborted');
       assert.equal(fetchUltraLight.mock.callCount(), 1, 'ultralight tried once');
       assert.equal(fetchLight.mock.callCount(), 0, 'no escalation to light');
+    });
+
+    it('AbortError without aborted caller signal escalates to light', async () => {
+      checkRobotsImpl = async () => ({ allowed: true });
+      checkRobotsAndAiTxt.mock.resetCalls();
+      fetchUltraLight.mock.resetCalls();
+      fetchLight.mock.resetCalls();
+      const abort = new Error('aborted');
+      abort.name = 'AbortError';
+      const fetchOpts = { signal: { aborted: false } };
+      fetchUltraLight.mock.mockImplementation(async () => {
+        throw abort;
+      });
+
+      const result = await autoEscalate('https://example.com/page', fetchOpts, {
+        checkRobots: true,
+      });
+      assert.equal(
+        result,
+        '<html><body>ok</body></html>',
+        'AbortError escalates to light when caller signal not aborted',
+      );
+      assert.equal(fetchUltraLight.mock.callCount(), 1, 'ultralight tried once');
+      assert.equal(fetchLight.mock.callCount(), 1, 'escalated to light');
     });
 
     it('WAF_BLOCKED thrown by ultralight fetch escalates to light instead of rethrowing', async () => {

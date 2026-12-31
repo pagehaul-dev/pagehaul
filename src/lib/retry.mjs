@@ -15,7 +15,7 @@ const NON_RETRYABLE_RE =
 const RATE_LIMIT_RE = /429|rate.?limit|too many requests/i;
 const CLIENT_ERROR_RE = /^HTTP\s+4[0-9]{2}/;
 const OOM_RE =
-  /out of memory|\bOOM\b|\bOOMKilled\b|heap\s+(size|limit|exceed|out|overflow)|\bSIGKILL\b|\bkilled\b|\bENOMEM\b/i;
+  /out of memory|(?<![a-z0-9])OOM(?![a-z0-9])|(?<![a-z0-9])OOMKilled(?![a-z0-9])|heap\s+(size|limit|exceed|out|overflow)|(?<![a-z0-9])SIGKILL(?![a-z0-9])|(?<![a-z0-9])killed(?![a-z0-9])|(?<![a-z0-9])ENOMEM(?![a-z0-9])/i;
 
 /**
  * Create an isolated rate limiter with its own state.

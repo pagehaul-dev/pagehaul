@@ -265,7 +265,7 @@ describe('withRetry', () => {
   });
 
   it('retries "boom" and "skilled" (OOM substring false positives)', async () => {
-    for (const msg of ['boom', 'skilled']) {
+    for (const msg of ['boom', 'vroom', 'skilled', 'room', 'unskilled']) {
       const fn = mock.fn(async () => {
         throw new Error(msg);
       });
@@ -275,7 +275,17 @@ describe('withRetry', () => {
   });
 
   it('OOM signals bail after 1 attempt (callCount === 1)', async () => {
-    for (const msg of ['OOM', 'SIGKILL', 'ENOMEM', 'heap out of memory']) {
+    for (const msg of [
+      'OOM',
+      'SIGKILL',
+      'ENOMEM',
+      'heap out of memory',
+      'OOM_KILL',
+      'err_oom',
+      'ERR_ENOMEM',
+      'ERR_SIGKILL',
+      'OOMKilled',
+    ]) {
       const fn = mock.fn(async () => {
         throw new Error(msg);
       });
