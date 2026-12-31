@@ -17,8 +17,10 @@ import { PagehaulError } from './errors.mjs';
 import { scrapeSemaphore } from './serve-helpers.mjs';
 import {
   _frameContent,
-  _truncateJsonFields,
+  _sliceByUtf8Bytes,
   _structuralTruncateJson,
+  _truncateJsonFields,
+  _truncateJsonlLines,
   rpcResult,
   config,
 } from './mcp-tool-defs.mjs';
@@ -106,17 +108,30 @@ export const TOOL_HANDLERS = {
             checkRobots,
           },
         );
+        // `truncated` from scrapeUrl is the per-fetch cut signal; `isTruncated` is
+        // mutable because the output-size gate below may set it too.
+        let isTruncated = Boolean(truncated);
         let output = content;
         if (format === 'json') {
           output = _truncateJsonFields(output);
         }
         // why: truncate BEFORE framing — slicing after _frameContent orphans the END delimiter
+        // Compare in UTF-8 bytes (Buffer.byteLength), not UTF-16 .length, so a multi-byte
+        // character can't push the real byte size over budget invisibly.
         const MAX_OUTPUT_BYTES = 500 * 1024;
-        if (output.length > MAX_OUTPUT_BYTES) {
-          output =
-            format === 'json' || format === 'jsonl'
-              ? _structuralTruncateJson(output, MAX_OUTPUT_BYTES)
-              : output.slice(0, MAX_OUTPUT_BYTES) + '\n\n[TRUNCATED: output exceeded 500KB]';
+        if (Buffer.byteLength(output, 'utf8') > MAX_OUTPUT_BYTES) {
+          isTruncated = true;
+          if (format === 'json') {
+            output = _structuralTruncateJson(output, MAX_OUTPUT_BYTES);
+          } else if (format === 'jsonl') {
+            // jsonl is one JSON object per line, each independently parseable: keep
+            // whole lines within the byte budget, never split a line mid-object.
+            output = _truncateJsonlLines(output, MAX_OUTPUT_BYTES);
+          } else {
+            output =
+              _sliceByUtf8Bytes(output, MAX_OUTPUT_BYTES) +
+              '\n\n[TRUNCATED: output exceeded 500KB]';
+          }
         }
         output = _frameContent(output);
         return rpcResult(id, {
@@ -129,7 +144,7 @@ export const TOOL_HANDLERS = {
             format,
             waf,
             ...(degraded ? { degraded: true } : {}),
-            ...(truncated ? { truncated: true } : {}),
+            ...(isTruncated ? { truncated: true } : {}),
           },
         });
       } catch (err) {

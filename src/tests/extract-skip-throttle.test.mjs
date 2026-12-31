@@ -107,4 +107,32 @@ describe('INC-29: fetchAndExtract forwards skipThrottle to fetch tier', () => {
       'skipThrottle: true must be forwarded to fetchUltraLight on fallback',
     );
   });
+
+  it('proxy is forwarded to fetchLight', async () => {
+    if (!hasMockModule) return;
+    const proxy = 'http://proxy.example.com:3128';
+    await fetchAndExtract(URL, 'title=h1', { timeout: 5000, proxy });
+    assert.equal(_capturedLightOpts.proxy, proxy, 'proxy must be forwarded to fetchLight');
+  });
+
+  it('proxy is forwarded to fetchUltraLight on light-tier fallback', async () => {
+    if (!hasMockModule) return;
+    const proxy = 'http://proxy.example.com:3128';
+    _fetchLightImpl = async () => {
+      _lightCallCount++;
+      throw new Error('light tier down');
+    };
+    await fetchAndExtract(URL, 'title=h1', { timeout: 5000, proxy });
+    assert.equal(
+      _capturedUltraOpts.proxy,
+      proxy,
+      'proxy must be forwarded to fetchUltraLight on fallback',
+    );
+  });
+
+  it('proxy is undefined when not set in opts', async () => {
+    if (!hasMockModule) return;
+    await fetchAndExtract(URL, 'title=h1', { timeout: 5000 });
+    assert.equal(_capturedLightOpts.proxy, undefined, 'proxy must be undefined when not set');
+  });
 });

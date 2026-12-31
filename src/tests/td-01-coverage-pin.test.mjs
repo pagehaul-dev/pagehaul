@@ -55,6 +55,7 @@ await mockLib('ssrf.mjs', {
   redactUrl: (u) => u,
   assertUrlSafe: async () => undefined,
   stripBidiFromResult: () => undefined,
+  stripBidiChars: (s) => s,
   redactUrlsInText: (t) => t,
 });
 await mockLib('browser.mjs', { getAbortSignal: () => null });

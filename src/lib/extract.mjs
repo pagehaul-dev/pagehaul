@@ -277,7 +277,11 @@ const _NON_FALLBACK_CODES = new Set([
  * @param {AbortSignal} [opts.signal] - AbortSignal for cancellation
  * @returns {Promise<Object>} Extracted data with source attribution
  */
-export async function fetchAndExtract(url, spec, { timeout, _jar, signal, skipThrottle } = {}) {
+export async function fetchAndExtract(
+  url,
+  spec,
+  { timeout, _jar, signal, skipThrottle, proxy } = {},
+) {
   const { fetchLight, fetchUltraLight } = await import('./fetch.mjs');
   const resolved = resolvePreset(spec);
   // FL-09: validate extraction spec BEFORE network fetch — fail fast on invalid specs
@@ -293,6 +297,7 @@ export async function fetchAndExtract(url, spec, { timeout, _jar, signal, skipTh
       _jar,
       signal,
       skipThrottle,
+      proxy,
     });
   } catch (err) {
     // PR-D2: never fall back on terminal errors — abort (including an externally
@@ -313,6 +318,7 @@ export async function fetchAndExtract(url, spec, { timeout, _jar, signal, skipTh
       timeout: timeout || 15000,
       signal,
       skipThrottle,
+      proxy,
     });
   }
   // Outcome gate: detectWaf + short HTML → challenge page, don't extract null fields.

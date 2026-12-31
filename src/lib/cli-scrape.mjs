@@ -383,6 +383,7 @@ async function runBatch(
 
   const batchStart = Date.now();
   let doneCount = 0;
+  let wroteAny = false;
 
   try {
     for (let i = 0; i < urls.length; i += maxConcurrent) {
@@ -470,9 +471,10 @@ async function runBatch(
           continue;
         }
 
-        // why: index check preserves \n separator between outputs (no leading separator)
-        const isFirst = i === 0 && j === 0;
-        process.stdout.write(isFirst ? r.value : '\n---\n' + r.value);
+        // Separator goes before every successful write except the first one, so a
+        // failed/blocked URL never leaves a leading "\n---\n" on stdout.
+        process.stdout.write(wroteAny ? '\n---\n' + r.value : r.value);
+        wroteAny = true;
 
         // why: --out in batch mode was silently DROPPED — `out` was never destructured
         // from the options, so every URL's output went to stdout and no file was ever
@@ -484,7 +486,14 @@ async function runBatch(
         // warning described — losing N-1 results silently is the same bug wearing a hat.
         if (out) {
           const slug = _outSlug(urls[i + j]);
-          const ext = format === 'json' ? 'json' : format === 'html' ? 'html' : 'txt';
+          const ext =
+            format === 'json'
+              ? 'json'
+              : format === 'html'
+                ? 'html'
+                : format === 'jsonl'
+                  ? 'jsonl'
+                  : 'txt';
           const target = validatePath(join(outDir, `${doneCount}-${slug}.${ext}`));
           fs.writeFileSync(target, r.value, 'utf8');
           log(`[saved to: ${target}]`);
@@ -503,6 +512,9 @@ async function runBatch(
       // already share the rate limit window
       if (i + maxConcurrent < urls.length) await new Promise((r) => setTimeout(r, 1000));
     }
+
+    // trailing newline so the final batch stdout chunk is newline-terminated
+    if (wroteAny) process.stdout.write('\n');
   } finally {
     if (pool) await pool.close();
   }

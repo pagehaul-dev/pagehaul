@@ -217,7 +217,7 @@ export interface ExtractResult {
 export function fetchAndExtract(
   url: string,
   spec: string,
-  opts?: { timeout?: number; _jar?: Map<string, string>; signal?: AbortSignal },
+  opts?: { timeout?: number; _jar?: Map<string, string>; signal?: AbortSignal; proxy?: string },
 ): Promise<ExtractResult>;
 
 /**

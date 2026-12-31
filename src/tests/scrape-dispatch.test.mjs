@@ -80,6 +80,7 @@ if (hasMockModule) {
     validateRedirectUrl: mock.fn(async () => true),
     stripUrlCredentials: mock.fn((u) => u),
     redactUrl: _mockRedactUrl,
+    stripBidiChars: (s) => s,
     clearDnsCache: mock.fn(),
     validatePath: _mockValidatePath,
     validateHeader: mock.fn(() => true),
