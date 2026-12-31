@@ -297,6 +297,83 @@ describe('browser-pool', () => {
         globalThis.setTimeout = originalSetTimeout;
       }
     });
+
+    // GAP-7: backstop timeout marks _pagehaul_closed and sweeps the context,
+    // so pool.close() finds no active contexts and does not double-close.
+    it('backstop timeout marks _pagehaul_closed and sweeps the context (GAP-7)', async () => {
+      if (!hasMockModule) return;
+      mock.timers.enable({ apis: ['setTimeout'] });
+      try {
+        const pool = await createBrowserPool();
+        const ctx = await pool.borrow();
+
+        assert.equal(ctx._pagehaul_closed, false, 'context starts not-closed');
+
+        // Do not return ctx — let the backstop timer fire
+        mock.timers.tick(POOL_CONTEXT_TIMEOUT_MS);
+        await Promise.resolve();
+
+        assert.equal(ctx._pagehaul_closed, true, 'backstop timeout must mark _pagehaul_closed');
+        assert.equal(ctx.close.mock.callCount(), 1, 'backstop timeout must close the context');
+
+        // pool.close() sweep finds no active contexts — no double close
+        await pool.close();
+        assert.equal(
+          ctx.close.mock.callCount(),
+          1,
+          'pool.close must not close an already-reaped context',
+        );
+
+        await closeBrowserPool();
+      } finally {
+        mock.timers.reset();
+      }
+    });
+  });
+  it('stale disconnected event does not null the replaced browser', async () => {
+    if (!hasMockModule) return;
+    const originalMockBrowser = _mockBrowser;
+    try {
+      // Pool 1 launches browser A (the current _mockBrowser)
+      const pool1 = await createBrowserPool();
+      await pool1.borrow();
+
+      // Capture browser A's disconnected handler before replacing _mockBrowser
+      const handlerA = _mockBrowser.on.mock.calls
+        .filter((c) => c.arguments[0] === 'disconnected')
+        .map((c) => c.arguments[1])
+        .pop();
+      assert.ok(handlerA, 'disconnected handler should be registered on browser A');
+
+      // Replace browser A with B by reassigning the variable engine.launch closes over
+      _mockBrowser = createMockBrowser();
+
+      // Close pool 1 (kills A, nulls _poolBrowser, resets _poolInterface)
+      await closeBrowserPool();
+
+      // Pool 2 launches browser B (the new _mockBrowser)
+      const pool2 = await createBrowserPool();
+      const launchesAfter = _mockLaunchCount;
+      assert.ok(launchesAfter > 0, 'pool 2 must launch browser B');
+
+      await pool2.borrow();
+
+      // Fire browser A's STALE disconnected handler — A is no longer pooled
+      handlerA();
+
+      // Borrow again: if _poolBrowser was wrongly nulled, this relaunches (count++).
+      // If the identity guard works, _poolBrowser is still B and no relaunch happens.
+      await pool2.borrow();
+      assert.equal(
+        _mockLaunchCount,
+        launchesAfter,
+        'stale disconnected event must not null the replacement browser',
+      );
+
+      await closeBrowserPool();
+    } finally {
+      _mockBrowser = originalMockBrowser;
+    }
   });
 });
 

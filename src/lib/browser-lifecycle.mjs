@@ -18,6 +18,7 @@ import { _untrackBrowser } from './browser-admission.mjs';
  * @param {number} [timeoutMs=5000] — ms before fallback kill
  */
 export async function forceKillChromium(browser, timeoutMs = 5000) {
+  if (!browser) return;
   const pid = browser.process?.()?.pid;
   // Second-close fast path: skip graceful, kill immediately
   if (forceKillChromium._gracefullyClosing?.has(browser)) {

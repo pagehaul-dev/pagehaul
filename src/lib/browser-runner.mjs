@@ -17,6 +17,7 @@ import {
   returnToPool as _returnToPool,
   _WARM_MAX_PAGES,
   _clearPool,
+  _getWarmPool,
 } from './browser-pool.mjs';
 import {
   forceKillChromium,
@@ -84,12 +85,18 @@ export async function launchScrape(url, _opts) {
     const engine = engines[idx];
     let browser,
       context,
-      warmPages = 0;
+      warmPages = 0,
+      probeAcquired = false,
+      scratchBound = false;
     try {
       if (!checkCircuitBreaker(engine.name)) {
         _browserLog.warn(`${engine.name} circuit breaker OPEN — skipping`);
         continue;
       }
+      // checkCircuitBreaker returned true: either CLOSED (no latch taken) or this
+      // call admitted a HALF_OPEN probe (took the latch). Only this call may
+      // release it — a rejected concurrent caller must never clear another's latch.
+      probeAcquired = true;
       if (session) {
         // Persistent context — preserves cookies/localStorage across scrapes
         const { getSessionDir, markSessionActive } = await import('./session.mjs');
@@ -122,6 +129,7 @@ export async function launchScrape(url, _opts) {
               throw new PagehaulError(TIER_EXCEEDED, 'Memory pressure — cannot admit browser');
             _incrementPendingLaunches();
           });
+          let launchErr;
           try {
             browser = await engine.launch();
             _trackBrowser(browser);
@@ -129,9 +137,15 @@ export async function launchScrape(url, _opts) {
             // parks this browser in the warm pool and it keeps writing to
             // this TMPDIR until forceKillChromium reaps it.
             _bindSessionScratch(browser, scratchDir);
-          } finally {
-            _decrementPendingLaunches();
+            scratchBound = true;
+          } catch (err) {
+            launchErr = err;
           }
+          // Decrement exactly once, even if launch threw (the old catch + bare
+          // call double-decremented on error). Throws after decrementing so the
+          // counter stays balanced and the caller sees the original error.
+          _decrementPendingLaunches();
+          if (launchErr) throw launchErr;
         }
         // Incognito context isolates cookies/localStorage between scrapes
         context = await browser.newContext({ serviceWorkers: 'block' });
@@ -162,19 +176,36 @@ export async function launchScrape(url, _opts) {
       if (browser && !session) {
         _returnToPool(engine.name, browser, warmPages);
       }
+      // Warm-pool reuse never bound this scrape's scratchDir to a browser, so nothing
+      // else will reap it. Fresh launches bind scratch (kept alive by the pooled
+      // browser); session browsers are reaped in the finally below.
+      if (!scratchBound && !session) _cleanupSessionScratch(scratchDir);
       return content;
     } catch (err) {
       // SEC: only check raceSignal.aborted (set by tier race cancel) and AbortError.
       // Removed bare /Target closed/ — memory-pressure kills produce this error too,
       // and those ARE infrastructure failures that must trip the circuit breaker.
-      const isAbort = raceSignal?.aborted || err.name === 'AbortError';
-      if (!isAbort) {
-        _browserLog.error(`${engine.name} failed: ${redactUrlsInText(err.message)}`, {
-          url: redactUrl(url),
-        });
-        // SEC: only trip circuit breaker on infrastructure failures (OOM, crash, timeout)
-        if (isInfrastructureError(err)) recordBrowserFailure(engine.name);
+      const isAbort = signal?.aborted || raceSignal?.aborted || err?.name === 'AbortError';
+      // Abort (incl. shutdown signal) and TIER_EXCEEDED are not engine faults —
+      // failing over would launch Chromium needlessly. Teardown what we own first,
+      // then rethrow so the caller sees the original error code.
+      if (isAbort || err?.code === TIER_EXCEEDED) {
+        if (browser && !session) {
+          const pooled = _getWarmPool().get(engine.name);
+          if (pooled && pooled.browser === browser) {
+            _clearPool(engine.name);
+          }
+          _untrackBrowser(browser);
+          await forceKillChromium(browser).catch(() => {});
+        }
+        if (!scratchBound && !session) _cleanupSessionScratch(scratchDir);
+        throw err;
       }
+      _browserLog.error(`${engine.name} failed: ${redactUrlsInText(err.message)}`, {
+        url: redactUrl(url),
+      });
+      // SEC: only trip circuit breaker on infrastructure failures (OOM, crash, timeout)
+      if (isInfrastructureError(err)) recordBrowserFailure(engine.name);
       // CONTENT_BLOCKED (captcha refusal) is a verdict, not an infrastructure failure.
       // Propagate immediately — don't fall back to next engine or retry.
       if (err?.code === 'CONTENT_BLOCKED') throw err;
@@ -183,14 +214,23 @@ export async function launchScrape(url, _opts) {
       // healthy warm browser belonging to a different engine (e.g. a Chromium
       // crash evicting a warm Firefox) — the pool is keyed by engine name.
       if (browser && !session) {
-        _clearPool(engine.name);
+        const pooled = _getWarmPool().get(engine.name);
+        if (pooled && pooled.browser === browser) {
+          _clearPool(engine.name);
+        }
         _untrackBrowser(browser);
         await forceKillChromium(browser).catch(() => {});
       }
       if (idx < engines.length - 1) {
         _browserLog.warn(`${engine.name} failed, trying ${engines[idx + 1].name} fallback...`);
       }
-      if (idx === engines.length - 1) throw wrapBrowserError(err);
+      if (idx === engines.length - 1) {
+        // Last engine failed: this scratchDir was never bound (warm path)
+        // or its browser is dead (fresh path, already reaped by forceKillChromium).
+        // Reap it only when nothing else owns it.
+        if (!scratchBound && !session) _cleanupSessionScratch(scratchDir);
+        throw wrapBrowserError(err);
+      }
     } finally {
       // Close context always; browser is either in pool (success) or already killed (error)
       if (context) {
@@ -219,7 +259,7 @@ export async function launchScrape(url, _opts) {
       // an early `continue` records neither, and the latch stayed set, so
       // checkCircuitBreaker returned false forever and this healthy engine was
       // reported as BROWSER_UNAVAILABLE / "No browser installed".
-      releaseHalfOpenProbe(engine.name);
+      if (probeAcquired) releaseHalfOpenProbe(engine.name);
       // Scratch is NOT reaped here. scratchDir/sessionEnv are built once before
       // the loop, so every engine shares one TMPDIR — cleaning it in this
       // per-iteration finally deleted the dir a LATER engine was about to

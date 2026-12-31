@@ -73,10 +73,12 @@ export async function triggerShutdown(logFn = (msg) => console.error(msg)) {
   if (_activeBrowsers.size > 0) {
     logFn(`[pagehaul] closing ${_activeBrowsers.size} active browser(s)...`);
     const forceKillChromium = await _getForceKillChromium();
-    for (const b of _activeBrowsers) {
-      forceKillChromium(b).catch(() => {});
-    }
-    _activeBrowsers.clear();
+    // Snapshot so a late registration during the loop can't be skipped, then await
+    // every kill (allSettled so one failure doesn't orphan the rest) before clearing
+    // the set — a browser stays tracked until its kill has finished.
+    const browsers = [..._activeBrowsers];
+    await Promise.allSettled(browsers.map(async (b) => forceKillChromium(b)));
+    for (const b of browsers) _activeBrowsers.delete(b);
   }
 }
 

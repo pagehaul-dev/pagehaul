@@ -193,9 +193,17 @@ describe('the runner must not reap a scratch its pooled browser is still using',
     // The reap therefore does not belong in the loop at all. A launched
     // browser's scratch is reaped by forceKillChromium (the one kill
     // chokepoint); the unlaunched case is reaped once after the loop.
-    const finallyIdx = src.indexOf('} finally {');
+    // Anchor the finally on launchScrape's for loop (the first `} finally {`
+    // after the `for (let idx` header), not on _closePoolBrowser's earlier one.
+    const forIdx = src.indexOf('for (let idx = 0; idx < engines.length; idx++)');
+    assert.ok(forIdx > -1, 'the for loop not found — pin needs updating');
+    const finallyIdx = src.indexOf('} finally {', forIdx);
     assert.ok(finallyIdx > -1, 'the per-iteration finally not found — pin needs updating');
-    const finallyBlock = src.slice(finallyIdx, src.indexOf('\n    }\n', finallyIdx));
+    // The finally block runs to the end of the `for` loop, marked by the
+    // '// No engine ran to completion' comment right after the loop closes.
+    const loopEnd = src.indexOf('// No engine ran to completion', finallyIdx);
+    assert.ok(loopEnd > -1, 'the loop end marker not found — pin needs updating');
+    const finallyBlock = src.slice(finallyIdx, loopEnd);
     assert.doesNotMatch(
       finallyBlock,
       /_cleanupSessionScratch/,
@@ -204,23 +212,18 @@ describe('the runner must not reap a scratch its pooled browser is still using',
   });
 
   it('reaps the unlaunched scratch exactly once, after the engine loop', () => {
-    const reaps = [...src.matchAll(/_cleanupSessionScratch\(scratchDir\)/g)];
+    // The unlaunched-case reap sits after the loop closes ('// No engine ran to
+    // completion') and before the BROWSER_UNAVAILABLE throw. Two additional reaps
+    // are gated on `!scratchBound && !session` inside the try/catch (warm-pool
+    // reuse / early return) — those are not the unlaunched-case reap.
+    const loopEnd = src.indexOf('// No engine ran to completion');
+    assert.ok(loopEnd > -1, 'the loop end marker not found — pin needs updating');
+    const tail = src.slice(loopEnd);
+    const trailingReaps = [...tail.matchAll(/_cleanupSessionScratch\(scratchDir\)/g)];
     assert.equal(
-      reaps.length,
+      trailingReaps.length,
       1,
-      `scratchDir must be reaped at exactly one site, found ${reaps.length} — a second reap ` +
-        'is either a per-iteration reap (the SIGILL bug) or a double-unlink',
-    );
-    // The single reap must sit AFTER the per-iteration finally block closes, which
-    // is the last thing in the loop body. Anchoring on the loop's start would pass
-    // for a reap anywhere in the body, so anchor on the end of the finally instead.
-    const finallyIdx = src.indexOf('} finally {');
-    assert.ok(finallyIdx > -1, 'the per-iteration finally not found — pin needs updating');
-    const finallyEnd = src.indexOf('\n    }\n', finallyIdx);
-    assert.ok(finallyEnd > -1, 'the finally block is unterminated — pin needs updating');
-    assert.ok(
-      reaps[0].index > finallyEnd,
-      'the reap must sit after the per-iteration finally, not inside the loop body',
+      `the unlaunched scratch must be reaped exactly once after the loop, found ${trailingReaps.length}`,
     );
     // And before the loop-exit throw, so it still runs when no engine is available.
     // Anchored on the throw site, not the bare identifier: BROWSER_UNAVAILABLE also
@@ -228,8 +231,9 @@ describe('the runner must not reap a scratch its pooled browser is still using',
     // match that instead.
     const throwIdx = src.indexOf('throw new PagehaulError(\n    BROWSER_UNAVAILABLE');
     assert.ok(throwIdx > -1, 'the loop-exit throw not found — pin needs updating');
+    const reapIdx = loopEnd + trailingReaps[0].index;
     assert.ok(
-      reaps[0].index < throwIdx,
+      reapIdx < throwIdx,
       'the reap must run before the loop-exit throw, or the no-engine path leaks a dir',
     );
   });
