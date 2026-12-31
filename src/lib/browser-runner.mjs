@@ -208,7 +208,12 @@ export async function launchScrape(url, _opts) {
       if (isInfrastructureError(err)) recordBrowserFailure(engine.name);
       // CONTENT_BLOCKED (captcha refusal) is a verdict, not an infrastructure failure.
       // Propagate immediately — don't fall back to next engine or retry.
-      if (err?.code === 'CONTENT_BLOCKED') throw err;
+      // Reap the scratch dir when nothing else owns it (warm path: scratchBound=false;
+      // session browsers are reaped in the finally block).
+      if (err?.code === 'CONTENT_BLOCKED') {
+        if (!scratchBound && !session) _cleanupSessionScratch(scratchDir);
+        throw err;
+      }
       // On error, evict warm browser for this engine (it's broken).
       // why per-engine: clearing the whole pool here would also discard a
       // healthy warm browser belonging to a different engine (e.g. a Chromium

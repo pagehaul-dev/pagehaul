@@ -101,4 +101,32 @@ describe("fetchAndExtract is the cache's only caller", () => {
       "a different URL must not hit the first URL's entry",
     );
   });
+
+  // PR-E2: cache is skipped when a cookie jar is set — a shared cache would leak
+  // user state across multi-user isolation boundaries.
+  it('skips cache read and write when _jar is set', async () => {
+    if (!hasMockModule) return;
+    clearCache();
+    assert.equal(getCached(URL_A), null, 'starts empty');
+    const jar = new Map();
+    await fetchAndExtract(URL_A, 'title=h1', { timeout: 5000, _jar: jar });
+    assert.equal(_fetchLight.mock.callCount(), 1, 'must fetch with _jar set (no cache read)');
+    // second call with same jar must refetch — no cache write happened
+    await fetchAndExtract(URL_A, 'title=h1', { timeout: 5000, _jar: jar });
+    assert.equal(_fetchLight.mock.callCount(), 2, 'must refetch with _jar set (no cache write)');
+    assert.equal(getCached(URL_A), null, 'nothing was written to cache with _jar');
+  });
+
+  // PR-E2: cache is skipped when a proxy is set — proxied content must not be
+  // served from a shared cache (exposing one user's proxied content to another).
+  it('skips cache read and write when proxy is set', async () => {
+    if (!hasMockModule) return;
+    clearCache();
+    assert.equal(getCached(URL_A), null, 'starts empty');
+    await fetchAndExtract(URL_A, 'title=h1', { timeout: 5000, proxy: 'http://proxy.example:8080' });
+    assert.equal(_fetchLight.mock.callCount(), 1, 'must fetch with proxy set (no cache read)');
+    await fetchAndExtract(URL_A, 'title=h1', { timeout: 5000, proxy: 'http://proxy.example:8080' });
+    assert.equal(_fetchLight.mock.callCount(), 2, 'must refetch with proxy set (no cache write)');
+    assert.equal(getCached(URL_A), null, 'nothing was written to cache with proxy');
+  });
 });

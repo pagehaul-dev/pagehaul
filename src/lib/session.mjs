@@ -29,21 +29,30 @@ export const SESSION_NAME_RE = /^[a-zA-Z0-9_-]+$/;
 /**
  * Session TTL in milliseconds. PAGEHAUL_SESSION_TTL_HOURS * 3600_000.
  * Default: 24h. Set to 0 to disable age-based sweep (LRU only).
+ * Undefined, empty, NaN, or negative → default 24h (a negative TTL is
+ * meaningless, not "disabled" — only 0 disables age-based sweep).
  * @returns {number}
  */
 export function _getTtlMs() {
-  const hours = Number(process.env.PAGEHAUL_SESSION_TTL_HOURS ?? 24);
-  return Math.max(0, hours) * 3_600_000;
+  const raw = process.env.PAGEHAUL_SESSION_TTL_HOURS;
+  if (raw === undefined || raw === '') return 24 * 3_600_000;
+  const hours = Number(raw);
+  if (!Number.isFinite(hours) || hours < 0) return 24 * 3_600_000;
+  return hours * 3_600_000 || 0; // normalize -0 to 0 (disabled), same as '0'
 }
 
 /**
  * Max sessions before LRU eviction kicks in. PAGEHAUL_SESSION_MAX.
  * Default: 10, minimum 1.
+ * Undefined, empty, NaN, or negative → default 10.
  * @returns {number}
  */
 export function _getMaxSessions() {
-  const raw = Number(process.env.PAGEHAUL_SESSION_MAX ?? 10);
-  return Math.max(1, Math.floor(raw));
+  const raw = process.env.PAGEHAUL_SESSION_MAX;
+  if (raw === undefined || raw === '') return 10;
+  const n = Number(raw);
+  if (!Number.isFinite(n) || n < 0) return 10;
+  return Math.max(1, Math.floor(n));
 }
 
 /**
@@ -102,20 +111,35 @@ export function _validateSessionName(name) {
 /** @type {Set<string>} Active session names (test-accessible via export) */
 export const _activeSessions = new Set();
 
+/** @type {Map<string, number>} Active-session refcount (test-accessible via export) */
+export const _activeSessionCounts = new Map();
+
 /**
  * Register session as active (held by Chromium or other consumer).
+ * Refcounted: a session held by multiple consumers stays active until every
+ * consumer has called markSessionInactive.
  * @param {string} name - Session name
  */
 export function markSessionActive(name) {
+  const n = (_activeSessionCounts.get(name) ?? 0) + 1;
+  _activeSessionCounts.set(name, n);
   _activeSessions.add(name);
 }
 
 /**
  * Unregister session as active. Idempotent — safe to call even if not active.
+ * Decrements the refcount; the session drops out of `_activeSessions` only when
+ * the refcount reaches zero.
  * @param {string} name - Session name
  */
 export function markSessionInactive(name) {
-  _activeSessions.delete(name);
+  const n = (_activeSessionCounts.get(name) ?? 0) - 1;
+  if (n <= 0) {
+    _activeSessionCounts.delete(name);
+    _activeSessions.delete(name);
+  } else {
+    _activeSessionCounts.set(name, n);
+  }
 }
 
 /**

@@ -188,10 +188,37 @@ export function loadConfig(startDir = process.cwd()) {
           parsed.concurrency = DEFAULTS.concurrency;
         }
       }
+      // SEC: validate headers — array of strings, each without CR/LF/NUL (header injection)
+      if (parsed.headers != null) {
+        if (!Array.isArray(parsed.headers)) {
+          console.warn(`[config] WARNING: headers must be an array — ignoring`);
+          parsed.headers = [...DEFAULTS.headers];
+        } else {
+          const filtered = [];
+          let dropped = 0;
+          for (const h of parsed.headers) {
+            if (typeof h === 'string' && !/[\r\n\0]/.test(h)) {
+              filtered.push(h);
+            } else {
+              dropped++;
+            }
+          }
+          if (dropped > 0) {
+            console.warn(
+              `[config] WARNING: dropped ${dropped} header(s) containing CR/LF/NUL — ignoring`,
+            );
+          }
+          parsed.headers = filtered;
+        }
+      }
+
       // SEC: validate tierCap (null or valid tier name)
       if (parsed.tierCap != null) {
         if (typeof parsed.tierCap !== 'string' || !TIER_ORDER.includes(parsed.tierCap)) {
-          delete parsed.tierCap;
+          console.warn(
+            `[config] WARNING: invalid tierCap '${sanitizeForLog(parsed.tierCap)}' in config — ignoring`,
+          );
+          parsed.tierCap = DEFAULTS.tierCap;
         }
       }
       // SEC: validate browser (must be enum value, absolute path, or default)
@@ -207,6 +234,12 @@ export function loadConfig(startDir = process.cwd()) {
           );
           parsed.browser = DEFAULTS.browser;
         }
+      }
+      // SEC: delete prototype-polluting keys before merge (belt and suspenders —
+      // the JSON reviver already strips them, but Object.assign or future refactors
+      // may not).
+      for (const key of ['__proto__', 'constructor', 'prototype']) {
+        if (Object.hasOwn(parsed, key)) delete parsed[key];
       }
       return { ...DEFAULTS, ...parsed };
     } catch (err) {

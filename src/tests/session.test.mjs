@@ -18,6 +18,7 @@ import {
   _getSweepDisabled,
   SESSION_SWEEP_INTERVAL_MS,
   _activeSessions,
+  _activeSessionCounts,
   markSessionActive,
   markSessionInactive,
   isSessionActive,
@@ -202,6 +203,66 @@ describe('in-use registry', () => {
   });
 });
 
+// ─── Refcount registry ────────────────────────────────────────────────────────
+// markSessionActive/markSessionInactive are refcounted: a session held by
+// multiple consumers stays active until every consumer releases it.
+describe('refcount registry', () => {
+  after(() => {
+    markSessionInactive('ref-a');
+    markSessionInactive('ref-b');
+    markSessionInactive('ref-c');
+  });
+
+  it('refcount increments/decrements, session active until count reaches zero', () => {
+    assert.equal(_activeSessionCounts.get('ref-a'), undefined);
+    assert.equal(isSessionActive('ref-a'), false);
+
+    markSessionActive('ref-a');
+    assert.equal(_activeSessionCounts.get('ref-a'), 1);
+    assert.equal(isSessionActive('ref-a'), true);
+
+    markSessionActive('ref-a');
+    assert.equal(_activeSessionCounts.get('ref-a'), 2);
+    assert.equal(isSessionActive('ref-a'), true);
+
+    // First release does NOT deactivate — second consumer still holds it
+    markSessionInactive('ref-a');
+    assert.equal(_activeSessionCounts.get('ref-a'), 1);
+    assert.equal(isSessionActive('ref-a'), true);
+
+    // Second release deactivates
+    markSessionInactive('ref-a');
+    assert.equal(_activeSessionCounts.get('ref-a'), undefined);
+    assert.equal(isSessionActive('ref-a'), false);
+  });
+
+  it('markSessionInactive is idempotent below zero', () => {
+    markSessionActive('ref-b');
+    assert.equal(_activeSessionCounts.get('ref-b'), 1);
+    markSessionInactive('ref-b');
+    assert.equal(_activeSessionCounts.get('ref-b'), undefined);
+    // extra release must not throw or go negative
+    markSessionInactive('ref-b');
+    assert.equal(_activeSessionCounts.get('ref-b'), undefined);
+    assert.equal(isSessionActive('ref-b'), false);
+  });
+
+  it('independent sessions tracked independently', () => {
+    markSessionActive('ref-c');
+    markSessionActive('ref-c');
+    markSessionActive('ref-a'); // different session, count stays 1
+    assert.equal(_activeSessionCounts.get('ref-c'), 2);
+    assert.equal(_activeSessionCounts.get('ref-a'), 1);
+    markSessionInactive('ref-c');
+    assert.equal(_activeSessionCounts.get('ref-c'), 1);
+    assert.equal(_activeSessionCounts.get('ref-a'), 1);
+    markSessionInactive('ref-c');
+    markSessionInactive('ref-a');
+    assert.equal(_activeSessionCounts.get('ref-c'), undefined);
+    assert.equal(_activeSessionCounts.get('ref-a'), undefined);
+  });
+});
+
 // ─── Constants ──────────────────────────────────────────────────────────────
 describe('constants', () => {
   it('SESSIONS_DIR is a valid path', () => {
@@ -242,6 +303,33 @@ describe('constants', () => {
     }
   });
 
+  it('_getTtlMs: empty string → default 24h', () => {
+    const saved = process.env.PAGEHAUL_SESSION_TTL_HOURS;
+    try {
+      process.env.PAGEHAUL_SESSION_TTL_HOURS = '';
+      assert.equal(_getTtlMs(), 24 * 3_600_000, 'empty string → default');
+    } finally {
+      if (saved !== undefined) process.env.PAGEHAUL_SESSION_TTL_HOURS = saved;
+      else delete process.env.PAGEHAUL_SESSION_TTL_HOURS;
+    }
+  });
+
+  it('_getTtlMs: NaN and negative → default 24h (0 disables, negative does not)', () => {
+    const saved = process.env.PAGEHAUL_SESSION_TTL_HOURS;
+    try {
+      process.env.PAGEHAUL_SESSION_TTL_HOURS = 'not-a-number';
+      assert.equal(_getTtlMs(), 24 * 3_600_000, 'NaN → default');
+      process.env.PAGEHAUL_SESSION_TTL_HOURS = '-5';
+      assert.equal(_getTtlMs(), 24 * 3_600_000, 'negative → default, not 0');
+      // -0 parses to 0 (disabled), same as '0'
+      process.env.PAGEHAUL_SESSION_TTL_HOURS = '-0';
+      assert.equal(_getTtlMs(), 0, '-0 → 0 (disabled), same as "0"');
+    } finally {
+      if (saved !== undefined) process.env.PAGEHAUL_SESSION_TTL_HOURS = saved;
+      else delete process.env.PAGEHAUL_SESSION_TTL_HOURS;
+    }
+  });
+
   it('_getMaxSessions reads env var with default 10, min 1', () => {
     const saved = process.env.PAGEHAUL_SESSION_MAX;
     try {
@@ -251,6 +339,32 @@ describe('constants', () => {
       assert.equal(_getMaxSessions(), 1); // min 1
       process.env.PAGEHAUL_SESSION_MAX = '5';
       assert.equal(_getMaxSessions(), 5);
+    } finally {
+      if (saved !== undefined) process.env.PAGEHAUL_SESSION_MAX = saved;
+      else delete process.env.PAGEHAUL_SESSION_MAX;
+    }
+  });
+
+  it('_getMaxSessions: empty string → default 10', () => {
+    const saved = process.env.PAGEHAUL_SESSION_MAX;
+    try {
+      process.env.PAGEHAUL_SESSION_MAX = '';
+      assert.equal(_getMaxSessions(), 10, 'empty string → default');
+    } finally {
+      if (saved !== undefined) process.env.PAGEHAUL_SESSION_MAX = saved;
+      else delete process.env.PAGEHAUL_SESSION_MAX;
+    }
+  });
+
+  it('_getMaxSessions: NaN and negative → default 10', () => {
+    const saved = process.env.PAGEHAUL_SESSION_MAX;
+    try {
+      process.env.PAGEHAUL_SESSION_MAX = 'not-a-number';
+      assert.equal(_getMaxSessions(), 10, 'NaN → default');
+      process.env.PAGEHAUL_SESSION_MAX = '-5';
+      assert.equal(_getMaxSessions(), 10, 'negative → default');
+      process.env.PAGEHAUL_SESSION_MAX = '3.7';
+      assert.equal(_getMaxSessions(), 3, 'Math.floor(3.7) = 3');
     } finally {
       if (saved !== undefined) process.env.PAGEHAUL_SESSION_MAX = saved;
       else delete process.env.PAGEHAUL_SESSION_MAX;
