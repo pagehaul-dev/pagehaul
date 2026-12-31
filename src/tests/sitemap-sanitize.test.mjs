@@ -36,15 +36,12 @@ describe('runSitemap sanitizes URLs before stdout', () => {
     assert.ok(!out.includes('\u202A'), 'bidi override must be stripped');
     assert.ok(!out.includes('\u202C'), 'PDF bidi override must be stripped');
     assert.ok(!out.includes('\x1b'), 'ANSI escape must be stripped');
-    assert.ok(out.includes('http://example.com/normal'), 'normal URL preserved');
-    assert.ok(
-      out.includes('http://example.com/zero-width'),
-      'zero-width URL content preserved sans control char',
-    );
-    assert.ok(out.includes('http://example.com/ansi'), 'ANSI URL content preserved sans escapes');
-    assert.ok(
-      out.includes('http://example.com/bidi-override'),
-      'bidi URL content preserved sans override',
-    );
+    const lines = out.split(/\r?\n/).filter(Boolean);
+    assert.deepEqual(lines, [
+      'http://example.com/normal',
+      'http://example.com/zero-width',
+      'http://example.com/ansi',
+      'http://example.com/bidi-override',
+    ]);
   });
 });
