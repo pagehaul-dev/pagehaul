@@ -14,7 +14,8 @@ const NON_RETRYABLE_RE =
   /SSL|CERT|ENOTFOUND|ECONNREFUSED|self[- ]signed|certificate|BROWSER_UNAVAILABLE|MEMORY_LIMIT/i;
 const RATE_LIMIT_RE = /429|rate.?limit|too many requests/i;
 const CLIENT_ERROR_RE = /^HTTP\s+4[0-9]{2}/;
-const OOM_RE = /out of memory|OOM|heap\s+(size|limit|exceed|out|overflow)|killed|ENOMEM/i;
+const OOM_RE =
+  /out of memory|\bOOM\b|\bOOMKilled\b|heap\s+(size|limit|exceed|out|overflow)|\bSIGKILL\b|\bkilled\b|\bENOMEM\b/i;
 
 /**
  * Create an isolated rate limiter with its own state.
@@ -255,7 +256,16 @@ export async function withRetry(fn, label, maxRetries = 2) {
         code === 'ABORTED' ||
         code === 'DNS_LOOKUP_FAILED' ||
         code === 'MEMORY_LIMIT' ||
-        code === 'BROWSER_UNAVAILABLE'
+        code === 'BROWSER_UNAVAILABLE' ||
+        code === 'INVALID_URL' ||
+        code === 'INVALID_PROXY_URL' ||
+        code === 'ROBOTS_BLOCKED' ||
+        code === 'MAX_BODY_EXCEEDED' ||
+        code === 'MAX_HOPS_EXCEEDED' ||
+        code === 'SESSION_INVALID_NAME' ||
+        code === 'CRAWL_ABORTED' ||
+        code === 'PROXY_UNKNOWN_STRATEGY' ||
+        code === 'BROWSER_NOT_FOUND'
       ) {
         console.error(`[retry] ${label} non-retryable (${code}): ${redactUrlsInText(err.message)}`);
         throw err;

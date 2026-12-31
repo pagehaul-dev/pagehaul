@@ -115,6 +115,24 @@ describe('classifyError', () => {
     }
   });
 
+  it('classifyError(null) returns unknown without throwing', () => {
+    const result = classifyError(null);
+    assert.equal(result.type, 'unknown');
+    assert.equal(result.retryable, false);
+  });
+
+  it('classifyError(undefined) returns unknown without throwing', () => {
+    const result = classifyError(undefined);
+    assert.equal(result.type, 'unknown');
+    assert.equal(result.retryable, false);
+  });
+
+  it('classifyError("boom") string input returns unknown without throwing', () => {
+    const result = classifyError('boom');
+    assert.equal(result.type, 'unknown');
+    assert.equal(result.retryable, false);
+  });
+
   it('every _CODE_MAP entry exists in ERROR_CODES (no orphan map entries)', async () => {
     const { ERROR_CODES } = await import('../lib/errors.mjs');
     for (const [code] of _CODE_MAP) {

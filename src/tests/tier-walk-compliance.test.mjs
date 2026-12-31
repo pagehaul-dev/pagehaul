@@ -11,14 +11,22 @@ const checkRobotsAndAiTxt = mock.fn(async (url, ua, opts) => checkRobotsImpl(url
 
 await mockLib('robots.mjs', { checkRobotsAndAiTxt });
 await mockLib('strategy-advisor.mjs', {
-  getStrategy: mock.fn(() => ({ startIdx: 0, delayMs: 0, tlsProfile: 'default' })),
+  getStrategy: mock.fn(() => ({ startTierIdx: 0, delayMs: 0, profile: 'default' })),
   recordScrapeResult: mock.fn(() => {}),
   recordFetchOutcome: mock.fn(() => {}),
 });
 await mockLib('quality.mjs', {
-  assessContentQuality: mock.fn(() => ({ score: 100, passed: true })),
+  assessContentQuality: mock.fn(() => ({
+    score: 100,
+    passed: true,
+    qualityPassed: true,
+    contentScore: 100,
+    captchaDetected: false,
+    likelySPA: false,
+    loginWall: false,
+  })),
 });
-await mockLib('captcha.mjs', { detectCaptcha: mock.fn(() => null) });
+await mockLib('captcha.mjs', { detectCaptcha: mock.fn(() => ({ detected: false })) });
 await mockLib('waf.mjs', { detectWaf: mock.fn(() => null) });
 await mockLib('retry.mjs', {
   withRetry: mock.fn(async (fn) => fn()),
@@ -28,10 +36,11 @@ await mockLib('ssrf.mjs', {
   redactUrl: mock.fn((u) => u),
   redactUrlsInText: mock.fn((t) => t),
 });
-await mockLib('fetch.mjs', {
+const fetchSurface = await mockLib('fetch.mjs', {
   fetchUltraLight: mock.fn(async () => '<html><body>ok</body></html>'),
   fetchLight: mock.fn(async () => '<html><body>ok</body></html>'),
 });
+const { fetchUltraLight, fetchLight } = fetchSurface;
 
 const { autoEscalate } = await import('../lib/tier-walk.mjs');
 
@@ -96,6 +105,91 @@ describe(
         autoEscalate('https://example.com/page', {}, { checkRobots: true }),
         ROBOTS_BLOCKED,
       );
+    });
+
+    // expectTerminalRethrow: compliance passes, the ultralight fetch throws a
+    // terminal error, autoEscalate rethrows it with the same code and never
+    // escalates to the light tier.
+    async function expectTerminalRethrow(impl, code) {
+      checkRobotsImpl = async () => ({ allowed: true });
+      checkRobotsAndAiTxt.mock.resetCalls();
+      fetchUltraLight.mock.resetCalls();
+      fetchLight.mock.resetCalls();
+      fetchUltraLight.mock.mockImplementation(impl);
+
+      let caught;
+      try {
+        await autoEscalate('https://example.com/page', {}, { checkRobots: true });
+        throw new Error('did not reject');
+      } catch (e) {
+        caught = e;
+      }
+      assert.equal(caught.code, code, `${code} rethrown, not masked as TIER_EXCEEDED`);
+      assert.equal(fetchUltraLight.mock.callCount(), 1, 'ultralight tried once');
+      assert.equal(fetchLight.mock.callCount(), 0, 'no escalation to light');
+    }
+
+    it('SSRF_BLOCKED thrown by ultralight fetch is rethrown, walk aborted', async () => {
+      const { PagehaulError, SSRF_BLOCKED } = await import('../lib/errors.mjs');
+      await expectTerminalRethrow(async () => {
+        throw new PagehaulError(SSRF_BLOCKED, 'blocked by SSRF policy');
+      }, SSRF_BLOCKED);
+    });
+
+    it('INVALID_PROXY_URL thrown by ultralight fetch is rethrown, walk aborted', async () => {
+      const { PagehaulError, INVALID_PROXY_URL } = await import('../lib/errors.mjs');
+      await expectTerminalRethrow(async () => {
+        throw new PagehaulError(INVALID_PROXY_URL, 'proxy URL is unsafe');
+      }, INVALID_PROXY_URL);
+    });
+
+    it('ROBOTS_BLOCKED thrown by ultralight fetch is rethrown, walk aborted', async () => {
+      const { PagehaulError, ROBOTS_BLOCKED } = await import('../lib/errors.mjs');
+      await expectTerminalRethrow(async () => {
+        throw new PagehaulError(ROBOTS_BLOCKED, 'blocked by robots.txt');
+      }, ROBOTS_BLOCKED);
+    });
+
+    it('AbortError thrown by ultralight fetch is rethrown, walk aborted', async () => {
+      checkRobotsImpl = async () => ({ allowed: true });
+      checkRobotsAndAiTxt.mock.resetCalls();
+      fetchUltraLight.mock.resetCalls();
+      fetchLight.mock.resetCalls();
+      const abort = new Error('aborted');
+      abort.name = 'AbortError';
+      fetchUltraLight.mock.mockImplementation(async () => {
+        throw abort;
+      });
+
+      let caught;
+      try {
+        await autoEscalate('https://example.com/page', {}, { checkRobots: true });
+        throw new Error('did not reject');
+      } catch (e) {
+        caught = e;
+      }
+      assert.equal(caught.name, 'AbortError', 'AbortError rethrown, not masked as TIER_EXCEEDED');
+      assert.equal(fetchUltraLight.mock.callCount(), 1, 'ultralight tried once');
+      assert.equal(fetchLight.mock.callCount(), 0, 'no escalation to light');
+    });
+
+    it('WAF_BLOCKED thrown by ultralight fetch escalates to light instead of rethrowing', async () => {
+      const { PagehaulError, WAF_BLOCKED } = await import('../lib/errors.mjs');
+      checkRobotsImpl = async () => ({ allowed: true });
+      checkRobotsAndAiTxt.mock.resetCalls();
+      fetchUltraLight.mock.resetCalls();
+      fetchLight.mock.resetCalls();
+      fetchUltraLight.mock.mockImplementation(async () => {
+        throw new PagehaulError(WAF_BLOCKED, 'WAF challenge detected');
+      });
+      const result = await autoEscalate('https://example.com/page', {}, { checkRobots: true });
+      assert.equal(
+        result,
+        '<html><body>ok</body></html>',
+        'WAF_BLOCKED escalates and light tier produced content',
+      );
+      assert.equal(fetchUltraLight.mock.callCount(), 1, 'ultralight tried once');
+      assert.equal(fetchLight.mock.callCount(), 1, 'escalated to light');
     });
   },
 );
