@@ -88,6 +88,20 @@ describe('forceKillChromium must not leave the close timeout armed', () => {
       `a hanging close did not fall through to the timeout — the race is broken (took ${elapsed.toFixed(1)}ms)`,
     );
   });
+
+  it('forceKillChromium(null/undefined) is a no-op before reading browser.process', async () => {
+    // Regression pin for the null guard: pool.close() and triggerShutdown() may call
+    // forceKillChromium with a null browser in race windows. It must return immediately
+    // instead of throwing on `browser.process?.()`.
+    const before = pendingTimers();
+    await forceKillChromium(null);
+    await forceKillChromium(undefined);
+    assert.equal(
+      pendingTimers(),
+      before,
+      'forceKillChromium with no browser must not arm a timer or throw',
+    );
+  });
 });
 
 describe('the close timer is cleared, not merely fired', () => {

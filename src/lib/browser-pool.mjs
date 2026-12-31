@@ -265,10 +265,13 @@ export async function createBrowserPool(opts = {}) {
         _trackBrowser(browserInstance);
         _poolBrowser = browserInstance;
 
-        // why: crash detection — sets _poolBrowser to null so borrow() fails fast
+        // why: crash detection — sets _poolBrowser to null so borrow() fails fast.
+        // Only null the pool reference when THIS browser is the pooled one — an old
+        // browser's late 'disconnected' event must never clobber a newly launched
+        // healthy browser that took its place.
         browserInstance.on('disconnected', () => {
           _untrackBrowser(browserInstance);
-          _poolBrowser = null;
+          if (_poolBrowser === browserInstance) _poolBrowser = null;
         });
 
         return true;
@@ -313,7 +316,12 @@ export async function createBrowserPool(opts = {}) {
         // A disconnected browser is treated as absent so we relaunch rather than
         // handing out contexts on a dead browser (liveness before borrow).
         await mutex.run(async () => {
-          if (!_poolBrowser) {
+          // Re-check liveness under the lock: another borrow may have already
+          // relaunched, or this browser disconnected after the outer check.
+          if (
+            !_poolBrowser ||
+            (typeof _poolBrowser.isConnected === 'function' && !_poolBrowser.isConnected())
+          ) {
             // ponytail: cooldown prevents tight restart loop when Chromium consistently fails
             if (Date.now() - _lastRestartAttempt < RESTART_COOLDOWN_MS) {
               throw new PagehaulError(
@@ -331,6 +339,12 @@ export async function createBrowserPool(opts = {}) {
           }
         });
       }
+      // Guard before handing out a context: the mutex block relaunches when
+      // _poolBrowser is absent or disconnected, but defend the contract in case
+      // a future edit leaves _poolBrowser null here.
+      if (!_poolBrowser) {
+        throw new PagehaulError(BROWSER_POOL_EXHAUSTED, 'Browser pool has no browser');
+      }
       _urlCount++;
       const context = await _poolBrowser.newContext({ serviceWorkers: 'block' });
       // GAP-7 backstop: unref'd so it does not hold the Node event loop for an
@@ -341,6 +355,8 @@ export async function createBrowserPool(opts = {}) {
       context._pagehaul_closed = false;
       const timeout = setTimeout(() => {
         if (context._pagehaul_closed) return;
+        context._pagehaul_closed = true;
+        _activeContexts.delete(context);
         context.close().catch(() => {});
       }, POOL_CONTEXT_TIMEOUT_MS);
       timeout.unref();
@@ -366,48 +382,52 @@ export async function createBrowserPool(opts = {}) {
 
     /** Close the pool browser and clear interface. */
     close: async () => {
-      // Sweep borrowed-but-unreturned contexts with a bounded timeout, escalating
-      // to an orphan Chromium kill if any close hangs (GAP-7 shutdown cleanup).
-      const active = [..._activeContexts];
-      _activeContexts.clear();
-      await Promise.allSettled(
-        active.map(async (ctx) => {
-          ctx._pagehaul_closed = true;
-          if (ctx._pagehaul_timeout) clearTimeout(ctx._pagehaul_timeout);
-          let closed;
-          let sweepTimer;
-          try {
-            closed = await Promise.race([
-              ctx
-                .close()
-                .then(() => true)
-                .catch(() => false),
-              new Promise((r) => {
-                sweepTimer = setTimeout(() => {
+      await mutex.run(async () => {
+        // Sweep borrowed-but-unreturned contexts with a bounded timeout, escalating
+        // to an orphan Chromium kill if any close hangs (GAP-7 shutdown cleanup).
+        // Serialized with mutex so a concurrent borrow() cannot launch a new
+        // browser while we are closing the old one.
+        const active = [..._activeContexts];
+        _activeContexts.clear();
+        await Promise.allSettled(
+          active.map(async (ctx) => {
+            ctx._pagehaul_closed = true;
+            if (ctx._pagehaul_timeout) clearTimeout(ctx._pagehaul_timeout);
+            let closed;
+            let sweepTimer;
+            try {
+              closed = await Promise.race([
+                ctx
+                  .close()
+                  .then(() => true)
+                  .catch(() => false),
+                new Promise((r) => {
+                  sweepTimer = setTimeout(() => {
+                    sweepTimer.unref?.();
+                    r(false);
+                  }, POOL_CLOSE_TIMEOUT_MS);
                   sweepTimer.unref?.();
-                  r(false);
-                }, POOL_CLOSE_TIMEOUT_MS);
-                sweepTimer.unref?.();
-              }),
-            ]);
-          } catch {
-            closed = false;
-          } finally {
-            // Clear the sweep timer on both resolve and reject paths so it
-            // cannot fire after the race is decided or hold the event loop.
-            if (sweepTimer) clearTimeout(sweepTimer);
-          }
-          if (!closed) {
-            await forceKillChromium(_poolBrowser, POOL_KILL_GRACE_MS).catch(() => {});
-          }
-        }),
-      );
-      if (_poolBrowser) {
-        _untrackBrowser(_poolBrowser);
-        await _closePoolBrowser(_poolBrowser, closeTimeoutMs);
-        _poolBrowser = null;
-      }
-      _poolInterface = null;
+                }),
+              ]);
+            } catch {
+              closed = false;
+            } finally {
+              // Clear the sweep timer on both resolve and reject paths so it
+              // cannot fire after the race is decided or hold the event loop.
+              if (sweepTimer) clearTimeout(sweepTimer);
+            }
+            if (!closed && _poolBrowser) {
+              await forceKillChromium(_poolBrowser, POOL_KILL_GRACE_MS).catch(() => {});
+            }
+          }),
+        );
+        if (_poolBrowser) {
+          _untrackBrowser(_poolBrowser);
+          await _closePoolBrowser(_poolBrowser, closeTimeoutMs);
+          _poolBrowser = null;
+        }
+        _poolInterface = null;
+      });
     },
   };
 
