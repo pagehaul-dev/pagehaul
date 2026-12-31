@@ -129,6 +129,7 @@ export async function launchScrape(url, _opts) {
               throw new PagehaulError(TIER_EXCEEDED, 'Memory pressure — cannot admit browser');
             _incrementPendingLaunches();
           });
+          let launchErr;
           try {
             browser = await engine.launch();
             _trackBrowser(browser);
@@ -138,10 +139,13 @@ export async function launchScrape(url, _opts) {
             _bindSessionScratch(browser, scratchDir);
             scratchBound = true;
           } catch (err) {
-            _decrementPendingLaunches();
-            throw err;
+            launchErr = err;
           }
+          // Decrement exactly once, even if launch threw (the old catch + bare
+          // call double-decremented on error). Throws after decrementing so the
+          // counter stays balanced and the caller sees the original error.
           _decrementPendingLaunches();
+          if (launchErr) throw launchErr;
         }
         // Incognito context isolates cookies/localStorage between scrapes
         context = await browser.newContext({ serviceWorkers: 'block' });
@@ -181,18 +185,27 @@ export async function launchScrape(url, _opts) {
       // SEC: only check raceSignal.aborted (set by tier race cancel) and AbortError.
       // Removed bare /Target closed/ — memory-pressure kills produce this error too,
       // and those ARE infrastructure failures that must trip the circuit breaker.
-      const isAbort = signal.aborted || raceSignal?.aborted || err.name === 'AbortError';
-      // Rethrow immediately on abort (incl. the shutdown signal) and on
-      // TIER_EXCEEDED instead of falling through to the next engine — neither is
-      // an engine fault, so failing over would launch Chromium needlessly.
-      if (isAbort || err?.code === TIER_EXCEEDED) throw err;
-      if (!isAbort) {
-        _browserLog.error(`${engine.name} failed: ${redactUrlsInText(err.message)}`, {
-          url: redactUrl(url),
-        });
-        // SEC: only trip circuit breaker on infrastructure failures (OOM, crash, timeout)
-        if (isInfrastructureError(err)) recordBrowserFailure(engine.name);
+      const isAbort = signal?.aborted || raceSignal?.aborted || err?.name === 'AbortError';
+      // Abort (incl. shutdown signal) and TIER_EXCEEDED are not engine faults —
+      // failing over would launch Chromium needlessly. Teardown what we own first,
+      // then rethrow so the caller sees the original error code.
+      if (isAbort || err?.code === TIER_EXCEEDED) {
+        if (browser && !session) {
+          const pooled = _getWarmPool().get(engine.name);
+          if (pooled && pooled.browser === browser) {
+            _clearPool(engine.name);
+          }
+          _untrackBrowser(browser);
+          await forceKillChromium(browser).catch(() => {});
+        }
+        if (!scratchBound && !session) _cleanupSessionScratch(scratchDir);
+        throw err;
       }
+      _browserLog.error(`${engine.name} failed: ${redactUrlsInText(err.message)}`, {
+        url: redactUrl(url),
+      });
+      // SEC: only trip circuit breaker on infrastructure failures (OOM, crash, timeout)
+      if (isInfrastructureError(err)) recordBrowserFailure(engine.name);
       // CONTENT_BLOCKED (captcha refusal) is a verdict, not an infrastructure failure.
       // Propagate immediately — don't fall back to next engine or retry.
       if (err?.code === 'CONTENT_BLOCKED') throw err;
@@ -201,9 +214,6 @@ export async function launchScrape(url, _opts) {
       // healthy warm browser belonging to a different engine (e.g. a Chromium
       // crash evicting a warm Firefox) — the pool is keyed by engine name.
       if (browser && !session) {
-        // Only evict the pooled entry if it is THIS browser — a concurrent scrape may
-        // have returned a healthy browser to this engine's pool, and blanket-clearing
-        // would orphan it (warm-pool error cleanup, not blanket eviction).
         const pooled = _getWarmPool().get(engine.name);
         if (pooled && pooled.browser === browser) {
           _clearPool(engine.name);
@@ -215,7 +225,7 @@ export async function launchScrape(url, _opts) {
         _browserLog.warn(`${engine.name} failed, trying ${engines[idx + 1].name} fallback...`);
       }
       if (idx === engines.length - 1) {
-        // Last engine failed: this scrape's scratchDir was never bound (warm path)
+        // Last engine failed: this scratchDir was never bound (warm path)
         // or its browser is dead (fresh path, already reaped by forceKillChromium).
         // Reap it only when nothing else owns it.
         if (!scratchBound && !session) _cleanupSessionScratch(scratchDir);

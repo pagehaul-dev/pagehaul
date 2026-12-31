@@ -77,8 +77,8 @@ export async function triggerShutdown(logFn = (msg) => console.error(msg)) {
     // every kill (allSettled so one failure doesn't orphan the rest) before clearing
     // the set — a browser stays tracked until its kill has finished.
     const browsers = [..._activeBrowsers];
-    await Promise.allSettled(browsers.map((b) => forceKillChromium(b)));
-    _activeBrowsers.clear();
+    await Promise.allSettled(browsers.map(async (b) => forceKillChromium(b)));
+    for (const b of browsers) _activeBrowsers.delete(b);
   }
 }
 

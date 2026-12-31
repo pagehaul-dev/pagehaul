@@ -16,7 +16,9 @@ let withBrowserAdmission,
   _setPendingLaunches,
   canAdmitBrowser,
   _trackBrowser,
-  _untrackBrowser;
+  _untrackBrowser,
+  triggerShutdown,
+  _getActiveBrowserCount;
 if (hasMockModule) {
   process.env.PAGEHAUL_AD_BLOCK_DISABLE = '1';
 
@@ -68,6 +70,9 @@ if (hasMockModule) {
   canAdmitBrowser = mod.canAdmitBrowser;
   _trackBrowser = mod._trackBrowser;
   _untrackBrowser = mod._untrackBrowser;
+  const admissionMod = await import('../lib/browser-admission.mjs');
+  triggerShutdown = admissionMod.triggerShutdown;
+  _getActiveBrowserCount = admissionMod._getActiveBrowserCount;
 }
 
 describe(
@@ -461,6 +466,51 @@ describe(
       _untrackBrowser(b);
       _untrackBrowser(b2);
       canAdmitBrowser(1_000_000);
+    });
+  },
+);
+
+// ─── triggerShutdown — awaits forceKillChromium, preserves tracking during kill ──
+describe(
+  'triggerShutdown — awaits forceKillChromium, preserves tracking during kill',
+  { skip: !hasMockModule && 'requires --experimental-test-module-mocks' },
+  () => {
+    it('awaits forceKillChromium; browser stays tracked while kill is in flight', async () => {
+      let closeResolve;
+      const closePromise = new Promise((resolve) => {
+        closeResolve = resolve;
+      });
+
+      const mockBrowser = {
+        close: () => closePromise,
+        process: () => ({ pid: 12345 }),
+      };
+
+      _trackBrowser(mockBrowser);
+      assert.strictEqual(_getActiveBrowserCount(), 1, 'browser is tracked');
+
+      const shutdownPromise = triggerShutdown(() => {});
+
+      // Yield to the microtask queue so triggerShutdown enters forceKillChromium
+      // and awaits browser.close() — but closePromise is still pending.
+      await Promise.resolve();
+
+      // While the kill promise is in flight, the browser must remain tracked.
+      assert.strictEqual(
+        _getActiveBrowserCount(),
+        1,
+        'browser stays tracked while forceKillChromium is in flight',
+      );
+
+      // Resolve the close — forceKillChromium's finally untracks the browser.
+      closeResolve();
+      await shutdownPromise;
+
+      assert.strictEqual(
+        _getActiveBrowserCount(),
+        0,
+        'browser is untracked after triggerShutdown completes',
+      );
     });
   },
 );

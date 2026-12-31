@@ -342,11 +342,12 @@ export async function createBrowserPool(opts = {}) {
       // Guard before handing out a context: the mutex block relaunches when
       // _poolBrowser is absent or disconnected, but defend the contract in case
       // a future edit leaves _poolBrowser null here.
-      if (!_poolBrowser) {
+      const browser = _poolBrowser;
+      if (!browser) {
         throw new PagehaulError(BROWSER_POOL_EXHAUSTED, 'Browser pool has no browser');
       }
       _urlCount++;
-      const context = await _poolBrowser.newContext({ serviceWorkers: 'block' });
+      const context = await browser.newContext({ serviceWorkers: 'block' });
       // GAP-7 backstop: unref'd so it does not hold the Node event loop for an
       // unreaped context, but still closes it after POOL_CONTEXT_TIMEOUT_MS.
       // The _pagehaul_closed flag makes the callback idempotent — return() sets it,
@@ -403,7 +404,6 @@ export async function createBrowserPool(opts = {}) {
                   .catch(() => false),
                 new Promise((r) => {
                   sweepTimer = setTimeout(() => {
-                    sweepTimer.unref?.();
                     r(false);
                   }, POOL_CLOSE_TIMEOUT_MS);
                   sweepTimer.unref?.();
@@ -421,12 +421,15 @@ export async function createBrowserPool(opts = {}) {
             }
           }),
         );
-        if (_poolBrowser) {
-          _untrackBrowser(_poolBrowser);
-          await _closePoolBrowser(_poolBrowser, closeTimeoutMs);
+        try {
+          if (_poolBrowser) {
+            _untrackBrowser(_poolBrowser);
+            await _closePoolBrowser(_poolBrowser, closeTimeoutMs);
+          }
+        } finally {
           _poolBrowser = null;
+          _poolInterface = null;
         }
-        _poolInterface = null;
       });
     },
   };
