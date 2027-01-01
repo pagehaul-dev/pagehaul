@@ -139,7 +139,7 @@ pagehaul crawl https://example.com --crawl-depth=2 --crawl-max-pages=10
 |---------|---------|
 | **Block and challenge detection** | Detects block pages and challenge pages. Informational, no false-positive escalation. |
 | **Quality scoring** | Content quality score 0–100, SPA detection, login wall detection, challenge-page detection. |
-| **Challenge detection** | Cookie-gate and client-challenge detection. Challenge pages are refused and reported rather than returned as content. |
+| **Challenge detection** | Cookie-gate and client-challenge detection. Challenge pages are refused and reported rather than silently returned as empty success. |
 | **XHR capture** | `--capture-xhr` — captures XHR/fetch responses during browser scraping. 50-response cap, 1MB body limit. |
 | **Browser-consistent handshake** | Standard browser TLS settings across major browser families, chosen by the strategy advisor for coherent self-presentation within a session. |
 | **Browser-version-matched User-Agent** | Keeps User-Agent, client hints, and TLS settings mutually consistent so sites see a coherent browser profile. |
@@ -425,7 +425,7 @@ pagehaul is built for untrusted URLs. **Every request passes through SSRF protec
 | **Session retirement**                         | Sessions auto-retire on error threshold (default: 3 failures)                                    |
 | **Env-only secrets**                           | All secrets via env vars only — never written to disk, never logged, never in config files       |
 
-**Privacy & Trust boundary.** pagehaul has no cloud of its own, but requests go straight to the target sites and to any proxy or LLM endpoint you configure, carrying URLs, headers, and any configured session data. Challenge pages are refused and reported rather than returned as empty success. Local session and checkpoint state is not encrypted at rest. Fetched content is nonce-framed as untrusted external data: that framing does not block, scrub, or prevent prompt injection. If robots.txt or ai.txt fails URL validation or hits a non-blocking network error, pagehaul fails open with an empty ruleset; blocking proxy or policy errors throw instead. Checking those files is not legal clearance, and you remain responsible for applicable laws and site terms.
+**Privacy & Trust boundary.** pagehaul has no cloud of its own, but requests go straight to the target sites and to any proxy or LLM endpoint you configure, carrying URLs, headers, and any configured session data. Local session and checkpoint state is not encrypted at rest. Fetched content is nonce-framed as untrusted external data: that framing does not block, scrub, or prevent prompt injection. If robots.txt or ai.txt fails URL validation or hits a non-blocking network error, pagehaul fails open with an empty ruleset; blocking proxy or policy errors throw instead. Checking those files is not legal clearance, and you remain responsible for applicable laws and site terms.
 
 ---
 
