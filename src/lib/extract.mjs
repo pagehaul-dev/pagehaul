@@ -286,7 +286,12 @@ export async function fetchAndExtract(
   const resolved = resolvePreset(spec);
   // FL-09: validate extraction spec BEFORE network fetch — fail fast on invalid specs
   parseExtractSpec(resolved);
-  const cached = getCached(url);
+  // Cache gating: never cache when a cookie jar or proxy is set — a cookie jar
+  // implies multi-user isolation (shared cache would leak user state), and a
+  // proxy path must not store content fetched through it (exposing the real IP
+  // or serving one user's proxied content to another).
+  const useCache = !_jar && !proxy;
+  const cached = useCache ? getCached(url) : null;
   if (cached !== null) {
     return extractStructured(cached, resolved, url);
   }
@@ -316,6 +321,7 @@ export async function fetchAndExtract(
     // ponytail: fallback to ultralight if light fails (e.g. anti-bot pages)
     html = await fetchUltraLight(url, {
       timeout: timeout || 15000,
+      _jar,
       signal,
       skipThrottle,
       proxy,
@@ -327,7 +333,7 @@ export async function fetchAndExtract(
   if (waf?.detected && html.length < 1000) {
     throw new PagehaulError(CONTENT_BLOCKED, `Outcome gate: waf-challenge (extract)`);
   }
-  setCache(url, html);
+  if (useCache) setCache(url, html);
   return extractStructured(html, resolved, url);
 }
 

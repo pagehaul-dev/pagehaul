@@ -1073,6 +1073,31 @@ describe('_wrapBrowserError', () => {
     assert.equal(err.code, 'BROWSER_CRASH');
   });
 
+  // PR-E2: ERR_TIMED_OUT moved from BROWSER_CRASH to BROWSER_TIMEOUT —
+  // timeout is not an infrastructure crash.
+  it('maps ERR_TIMED_OUT to BROWSER_TIMEOUT (not BROWSER_CRASH)', () => {
+    if (!hasMockModule) return;
+    const err = _wrapBrowserError(new Error('net::ERR_TIMED_OUT'));
+    assert.equal(err.code, 'BROWSER_TIMEOUT', 'ERR_TIMED_OUT must classify as BROWSER_TIMEOUT');
+  });
+
+  it('fallback redacts URLs in the message without mutating the original', () => {
+    if (!hasMockModule) return;
+    const orig = new Error('fetch failed for https://secret.token@example.com/path');
+    orig.code = 'ECONNRESET';
+    const result = _wrapBrowserError(orig);
+    assert.notEqual(result, orig, 'redacted errors return a new instance');
+    assert.ok(
+      !String(result.message).includes('secret.token'),
+      `redacted message must not leak the URL, got: ${result.message}`,
+    );
+    assert.equal(result.name, orig.name, 'redacted error copies the original name');
+    assert.equal(result.code, 'ECONNRESET', 'redacted error copies the original code');
+    assert.equal(result.cause, orig, 'redacted error chains the original as cause');
+    // original must be untouched
+    assert.ok(String(orig.message).includes('secret.token'), 'original error must not be mutated');
+  });
+
   it('maps launch errors to BROWSER_UNAVAILABLE', () => {
     if (!hasMockModule) return;
     const err = _wrapBrowserError(new Error('Failed to launch browser'));

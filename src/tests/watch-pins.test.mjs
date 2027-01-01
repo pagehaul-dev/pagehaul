@@ -10,7 +10,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
-import { saveHash } from '../lib/watch.mjs';
+import { saveHash, watchLoop } from '../lib/watch.mjs';
 
 const SRC_DIR = dirname(dirname(fileURLToPath(import.meta.url)));
 
@@ -64,6 +64,125 @@ describe('PR4 watch pins (INC-04, INC-21)', () => {
     assert.ok(
       ['h-a', 'h-b', 'h-c'].includes(parsed.hash),
       'final content is one of the concurrent writes',
+    );
+  });
+
+  it('saveHash creates dir with 0o700 and temp file with 0o600 (PR-E2)', async () => {
+    if (process.platform === 'win32') return; // NTFS has no POSIX permission bits
+    const url = 'https://example.com/page';
+    await saveHash(url, 'h1', 'content');
+    const stat = await import('node:fs/promises').then((fs) => fs.stat(dir));
+    assert.equal(
+      stat.mode & 0o777,
+      0o700,
+      `hash dir must be 0o700, got ${(stat.mode & 0o777).toString(8)}`,
+    );
+    const files = await readdir(dir);
+    const jsonFile = files.find((f) => f.endsWith('.json'));
+    assert.ok(jsonFile, 'a .json hash file must exist');
+    const fileStat = await import('node:fs/promises').then((fs) => fs.stat(join(dir, jsonFile)));
+    assert.equal(
+      fileStat.mode & 0o777,
+      0o600,
+      `hash file must be 0o600, got ${(fileStat.mode & 0o777).toString(8)}`,
+    );
+  });
+
+  it('inFlight guard: overlapping check() calls do not run concurrently (PR-E2)', async () => {
+    const { createServer } = await import('node:http');
+    const prevBypass = process.env.PAGEHAUL_SSRF_BYPASS;
+    process.env.PAGEHAUL_SSRF_BYPASS = '1';
+    const html = '<html><body><h1>Hello</h1><p>watch content</p></body></html>';
+    let active = 0;
+    let maxActive = 0;
+    let totalCalls = 0;
+    const ac = new AbortController();
+    // ~30ms response delay + 10ms interval: without the guard the interval
+    // fires while check() is in flight and a second request overlaps.
+    // Count only the watched path — one check also fetches /robots.txt and
+    // /ai.txt concurrently, which is not check-vs-check overlap.
+    const server = createServer((req, res) => {
+      if (req.url !== '/') {
+        res.writeHead(404);
+        res.end('not found');
+        return;
+      }
+      active++;
+      maxActive = Math.max(maxActive, active);
+      totalCalls++;
+      req.on('error', () => {});
+      res.on('error', () => {});
+      setTimeout(() => {
+        active--;
+        try {
+          res.writeHead(200, { 'content-type': 'text/html' });
+          res.end(html);
+        } catch {
+          /* client aborted — ignore */
+        }
+        if (totalCalls >= 2) setImmediate(() => ac.abort());
+      }, 30);
+    });
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const port = server.address().port;
+    let safety;
+    try {
+      const loopDone = watchLoop(`http://127.0.0.1:${port}/`, {
+        interval: 10,
+        tier: 'light',
+        signal: ac.signal,
+      });
+      await Promise.race([
+        loopDone,
+        new Promise((_, reject) => {
+          safety = setTimeout(() => {
+            ac.abort();
+            reject(new Error('watchLoop inFlight test hit safety timeout'));
+          }, 5000);
+        }),
+      ]);
+      assert.equal(maxActive, 1, `overlapping checks detected: maxActive=${maxActive}`);
+      assert.ok(totalCalls >= 2, `expected >=2 calls, got ${totalCalls}`);
+    } finally {
+      clearTimeout(safety);
+      await new Promise((resolve) => server.close(resolve));
+      if (prevBypass === undefined) delete process.env.PAGEHAUL_SSRF_BYPASS;
+      else process.env.PAGEHAUL_SSRF_BYPASS = prevBypass;
+    }
+  });
+
+  it('watchLoop honors an externally-aborted AbortSignal (PR-E2)', async () => {
+    const watchPath = 'file://' + join(SRC_DIR, 'lib/watch.mjs');
+    const child = spawn(
+      process.execPath,
+      [
+        '--input-type=module',
+        '-e',
+        `
+          import { watchLoop } from ${JSON.stringify(watchPath)};
+          // AbortController/AbortSignal are globals in Node >= 15 — no 'node:abort-controller' builtin
+          const ac = new AbortController();
+          ac.abort(); // already aborted
+          await watchLoop('http://127.0.0.1:1/', { interval: 50, signal: ac.signal });
+          console.log('ABORTED_CLEAN_EXIT');
+          process.exit(0);
+        `,
+      ],
+      { cwd: SRC_DIR, encoding: 'utf8' },
+    );
+    let stdout = '',
+      stderr = '';
+    child.stdout.on('data', (d) => (stdout += d));
+    child.stderr.on('data', (d) => (stderr += d));
+    const { code } = await new Promise((resolve) => {
+      child.on('exit', (c) => resolve({ code: c }));
+      setTimeout(() => child.kill('SIGKILL'), 10000);
+    });
+    assert.equal(code, 0, `child exited cleanly, code=${code}, stderr: ${stderr}`);
+    assert.match(
+      stdout,
+      /ABORTED_CLEAN_EXIT/,
+      'watchLoop must return immediately on aborted signal',
     );
   });
 

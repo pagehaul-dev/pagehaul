@@ -99,6 +99,7 @@ export async function captureScreenshot(page, url, screenshot) {
  */
 export async function cleanupServiceWorkers(page, session) {
   if (!session) return;
+  let swTimer;
   try {
     await Promise.race([
       page.evaluate(async () => {
@@ -107,10 +108,14 @@ export async function cleanupServiceWorkers(page, session) {
         for (const reg of regs) await reg.unregister();
         return regs.length;
       }),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('SW cleanup timeout')), 3000)),
+      new Promise((_, rej) => {
+        swTimer = setTimeout(() => rej(new Error('SW cleanup timeout')), 3000);
+      }),
     ]);
   } catch {
     /* non-fatal — page.close() tears down context regardless */
+  } finally {
+    if (swTimer) clearTimeout(swTimer);
   }
 }
 
@@ -229,12 +234,15 @@ export async function extractFromContext(context, url, opts = {}) {
         throw err;
       }
       // For other errors (e.g., network errors), attempt to recover partial content
+      let contentTimer;
       const content = await Promise.race([
         page.content(),
-        new Promise((_, reject) =>
-          setTimeout(() => reject(new Error('page.content() timeout')), 8000),
-        ),
-      ]).catch(() => null);
+        new Promise((_, reject) => {
+          contentTimer = setTimeout(() => reject(new Error('page.content() timeout')), 8000);
+        }),
+      ])
+        .catch(() => null)
+        .finally(() => clearTimeout(contentTimer));
       if (content && content.length > 100) {
         if (content.length > MAX_BODY_SIZE) {
           throw new PagehaulError(
@@ -399,11 +407,11 @@ import { DEFAULT_VIEWPORT } from './browser-launch.mjs';
  */
 export function wrapBrowserError(err) {
   const msg = err?.message || '';
-  if (/timeout|Navigation timeout/i.test(msg)) {
+  if (/timeout|Navigation timeout|ERR_TIMED_OUT/i.test(msg)) {
     return new PagehaulError(BROWSER_TIMEOUT, redactUrlsInText(err.message), { cause: err });
   }
   if (
-    /crashed|has been closed|Target (?:page|context)|target closed|Session closed|out of memory|ERR_TIMED_OUT/i.test(
+    /crashed|has been closed|Target (?:page|context)|target closed|Session closed|out of memory/i.test(
       msg,
     )
   ) {
@@ -421,6 +429,13 @@ export function wrapBrowserError(err) {
         cause: err,
       },
     );
+  }
+  const redacted = redactUrlsInText(msg);
+  if (redacted !== msg) {
+    const re = new Error(redacted, { cause: err });
+    if (err?.name) re.name = err.name;
+    if (err?.code !== undefined) re.code = err.code;
+    return re;
   }
   return err;
 }

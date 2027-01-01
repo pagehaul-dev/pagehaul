@@ -476,13 +476,20 @@ describe(
   { skip: !hasMockModule && 'requires --experimental-test-module-mocks' },
   () => {
     it('awaits forceKillChromium; browser stays tracked while kill is in flight', async () => {
+      let closeStartedResolve;
+      const closeStarted = new Promise((resolve) => {
+        closeStartedResolve = resolve;
+      });
       let closeResolve;
       const closePromise = new Promise((resolve) => {
         closeResolve = resolve;
       });
 
       const mockBrowser = {
-        close: () => closePromise,
+        close: () => {
+          closeStartedResolve(); // signal that close() has been entered synchronously
+          return closePromise;
+        },
         process: () => ({ pid: 12345 }),
       };
 
@@ -491,9 +498,10 @@ describe(
 
       const shutdownPromise = triggerShutdown(() => {});
 
-      // Yield to the microtask queue so triggerShutdown enters forceKillChromium
-      // and awaits browser.close() — but closePromise is still pending.
-      await Promise.resolve();
+      // Wait until forceKillChromium has actually entered browser.close() (close()
+      // resolves closeStarted synchronously before returning closePromise), so the
+      // "in flight" assertion below is deterministic, not a microtask gamble.
+      await closeStarted;
 
       // While the kill promise is in flight, the browser must remain tracked.
       assert.strictEqual(

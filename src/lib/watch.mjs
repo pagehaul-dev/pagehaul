@@ -140,14 +140,14 @@ async function loadPreviousHash(url, opts = {}) {
  */
 async function saveHash(url, hash, content, opts = {}) {
   const dir = watchHashDir(); // already validatePath'd by watchHashDir
-  await mkdir(dir, { recursive: true });
+  await mkdir(dir, { recursive: true, mode: 0o700 });
   const target = _hashFilePath(url, opts);
   validatePath(target);
   // Unique temp file per write so concurrent saveHash calls never share a
   // `.tmp` path (rename race / interleaved writes corrupt the target).
   const tmp = target + `.${process.pid}.${Date.now()}.${randomBytes(6).toString('hex')}.tmp`;
   try {
-    await writeFile(tmp, JSON.stringify({ hash, content }), 'utf-8');
+    await writeFile(tmp, JSON.stringify({ hash, content }), { mode: 0o600 });
     await renameWithRetry(tmp, target);
   } catch (err) {
     // Clean up the orphaned temp file before rethrowing so a failed write
@@ -230,7 +230,18 @@ export async function watchUrl(url, opts = {}) {
  * @param {object} opts - { interval, format, selector, timeout }
  */
 export async function watchLoop(url, opts = {}) {
-  const { interval = WATCH_INTERVAL_DEFAULT, format, selector, timeout, tier, proxy } = opts;
+  const {
+    interval = WATCH_INTERVAL_DEFAULT,
+    format,
+    selector,
+    timeout,
+    tier,
+    proxy,
+    signal,
+  } = opts;
+
+  // An already-aborted signal means stop before any work.
+  if (signal?.aborted) return;
 
   let resolveSignal;
   const signalPromise = new Promise((resolve) => {
@@ -245,6 +256,7 @@ export async function watchLoop(url, opts = {}) {
     process.off('SIGINT', cleanup);
     process.off('SIGTERM', cleanup);
     process.off('SIGHUP', cleanup);
+    if (signal) signal.removeEventListener('abort', cleanup);
     if (installedHere) _watchSignalInstalled = false; // don't clear another call's flag
     try {
       logError('[watch] stopped');
@@ -254,9 +266,13 @@ export async function watchLoop(url, opts = {}) {
     resolveSignal(); // always runs, even if the logger throws
   };
 
+  let inFlight = false;
   const check = async () => {
+    if (inFlight) return; // guard against concurrent checks from a short interval
+    inFlight = true;
     try {
-      const result = await watchUrl(url, { format, selector, timeout, tier, proxy });
+      if (signal?.aborted) return;
+      const result = await watchUrl(url, { format, selector, timeout, tier, proxy, signal });
       const status = result.changed ? 'CHANGED' : 'unchanged';
       try {
         logError(`[watch] ${result.timestamp} — ${status} (${result.hash.slice(0, 8)})`);
@@ -272,6 +288,8 @@ export async function watchLoop(url, opts = {}) {
       } catch {
         /* logger failure must not break the loop */
       }
+    } finally {
+      inFlight = false;
     }
   };
   const timer = setInterval(check, interval);
@@ -286,6 +304,7 @@ export async function watchLoop(url, opts = {}) {
     installedHere = true;
     _watchSignalInstalled = true;
   }
+  if (signal) signal.addEventListener('abort', cleanup, { once: true });
 
   // The logger must never prevent the loop from starting.
   try {

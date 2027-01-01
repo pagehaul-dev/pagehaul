@@ -91,6 +91,63 @@ describe('a malformed config file fails closed', () => {
     assert.deepEqual(loadConfig(dir), { ...DEFAULTS });
   });
 
+  // PR-E2: headers must be an array of strings without CR/LF/NUL (header injection)
+  it('rejects non-array headers — replaced with empty array', () => {
+    const cfg = withConfig('{"headers":"not-an-array"}')();
+    assert.deepEqual(cfg.headers, []);
+  });
+
+  it('warns and resets headers when explicitly null', () => {
+    const origWarn = console.warn;
+    const warns = [];
+    console.warn = (m) => warns.push(m);
+    try {
+      const cfg = withConfig('{"headers":null}')();
+      assert.deepEqual(cfg.headers, []);
+      assert.ok(
+        warns.some((w) => w.includes('headers must be an array')),
+        'warning emitted for null headers',
+      );
+    } finally {
+      console.warn = origWarn;
+    }
+  });
+
+  it('drops headers containing CR/LF/NUL — warns and keeps clean ones', () => {
+    const origWarn = console.warn;
+    const warns = [];
+    console.warn = (m) => warns.push(m);
+    try {
+      const cfg = withConfig(
+        JSON.stringify({
+          headers: [
+            'Accept: text/html',
+            'Bad-Header\r\nInjected: evil',
+            'Nul-Header\0x',
+            42,
+            'X-Custom: ok',
+          ],
+        }),
+      )();
+      assert.deepEqual(
+        cfg.headers,
+        ['Accept: text/html', 'X-Custom: ok'],
+        'clean headers kept, CR/LF/NUL/non-string dropped',
+      );
+      assert.ok(
+        warns.some((w) => w.includes('dropped')),
+        'warning emitted for dropped headers',
+      );
+    } finally {
+      console.warn = origWarn;
+    }
+  });
+
+  it('headers default to empty array when absent', () => {
+    const cfg = withConfig('{"tier":"light"}')();
+    assert.deepEqual(cfg.headers, []);
+  });
+
   it('still strips prototype-polluting keys from a valid object', () => {
     const cfg = withConfig('{"tier":"light","__proto__":{"polluted":true}}')();
     assert.equal(cfg.tier, 'light');
