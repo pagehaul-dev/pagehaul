@@ -1084,6 +1084,7 @@ describe('_wrapBrowserError', () => {
   it('fallback redacts URLs in the message without mutating the original', () => {
     if (!hasMockModule) return;
     const orig = new Error('fetch failed for https://secret.token@example.com/path');
+    orig.code = 'ECONNRESET';
     const result = _wrapBrowserError(orig);
     assert.notEqual(result, orig, 'redacted errors return a new instance');
     assert.ok(
@@ -1091,6 +1092,7 @@ describe('_wrapBrowserError', () => {
       `redacted message must not leak the URL, got: ${result.message}`,
     );
     assert.equal(result.name, orig.name, 'redacted error copies the original name');
+    assert.equal(result.code, 'ECONNRESET', 'redacted error copies the original code');
     assert.equal(result.cause, orig, 'redacted error chains the original as cause');
     // original must be untouched
     assert.ok(String(orig.message).includes('secret.token'), 'original error must not be mutated');

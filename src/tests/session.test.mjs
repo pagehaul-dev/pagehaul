@@ -308,6 +308,10 @@ describe('constants', () => {
     try {
       process.env.PAGEHAUL_SESSION_TTL_HOURS = '';
       assert.equal(_getTtlMs(), 24 * 3_600_000, 'empty string → default');
+      process.env.PAGEHAUL_SESSION_TTL_HOURS = '   ';
+      assert.equal(_getTtlMs(), 24 * 3_600_000, 'whitespace → default');
+      process.env.PAGEHAUL_SESSION_TTL_HOURS = '1e305';
+      assert.equal(_getTtlMs(), 24 * 3_600_000, 'overflow (ms not finite) → default');
     } finally {
       if (saved !== undefined) process.env.PAGEHAUL_SESSION_TTL_HOURS = saved;
       else delete process.env.PAGEHAUL_SESSION_TTL_HOURS;
@@ -350,6 +354,8 @@ describe('constants', () => {
     try {
       process.env.PAGEHAUL_SESSION_MAX = '';
       assert.equal(_getMaxSessions(), 10, 'empty string → default');
+      process.env.PAGEHAUL_SESSION_MAX = '   ';
+      assert.equal(_getMaxSessions(), 10, 'whitespace → default');
     } finally {
       if (saved !== undefined) process.env.PAGEHAUL_SESSION_MAX = saved;
       else delete process.env.PAGEHAUL_SESSION_MAX;

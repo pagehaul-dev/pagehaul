@@ -35,10 +35,12 @@ export const SESSION_NAME_RE = /^[a-zA-Z0-9_-]+$/;
  */
 export function _getTtlMs() {
   const raw = process.env.PAGEHAUL_SESSION_TTL_HOURS;
-  if (raw === undefined || raw === '') return 24 * 3_600_000;
-  const hours = Number(raw);
-  if (!Number.isFinite(hours) || hours < 0) return 24 * 3_600_000;
-  return hours * 3_600_000 || 0; // normalize -0 to 0 (disabled), same as '0'
+  const trimmed = raw == null ? '' : String(raw).trim();
+  if (trimmed === '') return 24 * 3_600_000;
+  const hours = Number(trimmed);
+  const ms = hours * 3_600_000;
+  if (!Number.isFinite(hours) || hours < 0 || !Number.isFinite(ms)) return 24 * 3_600_000;
+  return ms || 0; // normalize -0 to 0 (disabled), same as '0'
 }
 
 /**
@@ -49,8 +51,9 @@ export function _getTtlMs() {
  */
 export function _getMaxSessions() {
   const raw = process.env.PAGEHAUL_SESSION_MAX;
-  if (raw === undefined || raw === '') return 10;
-  const n = Number(raw);
+  const trimmed = raw == null ? '' : String(raw).trim();
+  if (trimmed === '') return 10;
+  const n = Number(trimmed);
   if (!Number.isFinite(n) || n < 0) return 10;
   return Math.max(1, Math.floor(n));
 }

@@ -288,6 +288,8 @@ export async function watchLoop(url, opts = {}) {
       } catch {
         /* logger failure must not break the loop */
       }
+    } finally {
+      inFlight = false;
     }
   };
   const timer = setInterval(check, interval);

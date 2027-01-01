@@ -97,6 +97,22 @@ describe('a malformed config file fails closed', () => {
     assert.deepEqual(cfg.headers, []);
   });
 
+  it('warns and resets headers when explicitly null', () => {
+    const origWarn = console.warn;
+    const warns = [];
+    console.warn = (m) => warns.push(m);
+    try {
+      const cfg = withConfig('{"headers":null}')();
+      assert.deepEqual(cfg.headers, []);
+      assert.ok(
+        warns.some((w) => w.includes('headers must be an array')),
+        'warning emitted for null headers',
+      );
+    } finally {
+      console.warn = origWarn;
+    }
+  });
+
   it('drops headers containing CR/LF/NUL — warns and keeps clean ones', () => {
     const origWarn = console.warn;
     const warns = [];

@@ -240,8 +240,9 @@ export async function extractFromContext(context, url, opts = {}) {
         new Promise((_, reject) => {
           contentTimer = setTimeout(() => reject(new Error('page.content() timeout')), 8000);
         }),
-      ]).catch(() => null);
-      clearTimeout(contentTimer);
+      ])
+        .catch(() => null)
+        .finally(() => clearTimeout(contentTimer));
       if (content && content.length > 100) {
         if (content.length > MAX_BODY_SIZE) {
           throw new PagehaulError(
@@ -432,7 +433,8 @@ export function wrapBrowserError(err) {
   const redacted = redactUrlsInText(msg);
   if (redacted !== msg) {
     const re = new Error(redacted, { cause: err });
-    re.name = err.name;
+    if (err?.name) re.name = err.name;
+    if (err?.code !== undefined) re.code = err.code;
     return re;
   }
   return err;

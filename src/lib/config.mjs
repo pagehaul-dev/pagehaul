@@ -189,7 +189,7 @@ export function loadConfig(startDir = process.cwd()) {
         }
       }
       // SEC: validate headers — array of strings, each without CR/LF/NUL (header injection)
-      if (parsed.headers != null) {
+      if (parsed.headers !== undefined) {
         if (!Array.isArray(parsed.headers)) {
           console.warn(`[config] WARNING: headers must be an array — ignoring`);
           parsed.headers = [...DEFAULTS.headers];
