@@ -7,12 +7,12 @@
     "url": "https://github.com/pagehaul-dev/pagehaul",
     "source": "github"
   },
-  "version": "0.2.11",
+  "version": "0.2.12",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "pagehaul",
-      "version": "0.2.11",
+      "version": "0.2.12",
       "transport": {
         "type": "stdio"
       }

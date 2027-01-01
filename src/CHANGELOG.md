@@ -8,6 +8,26 @@ All notable changes to pagehaul are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.12](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.11...pagehaul-v0.2.12) (2027-01-01)
+
+
+### Bug Fixes
+
+* **browser:** harden pool lifecycle, shutdown, latch ([#93](https://github.com/pagehaul-dev/pagehaul/issues/93)) ([12b927d](https://github.com/pagehaul-dev/pagehaul/commit/12b927d13387c169d4e963d3d9dc01c64ae49ce2))
+* **cli,mcp:** restore CLI/MCP parity for batch output, proxy, sitemap, init, MCP output gate ([#90](https://github.com/pagehaul-dev/pagehaul/issues/90)) ([d16d014](https://github.com/pagehaul-dev/pagehaul/commit/d16d014d338d01ed6d7092b34b9e1a497ca7564a))
+* **config,doctor:** harden config and engine checks ([#83](https://github.com/pagehaul-dev/pagehaul/issues/83)) ([2c4cd3e](https://github.com/pagehaul-dev/pagehaul/commit/2c4cd3e02ef4fcefa676cc2cbd27b21845347034))
+* **crawl,domain-intel,serve:** harden bounds, cancellation, and startup load ([#84](https://github.com/pagehaul-dev/pagehaul/issues/84)) ([dc73759](https://github.com/pagehaul-dev/pagehaul/commit/dc73759e1b9fd5b880a1bf336d11e27202428bc4))
+* **deps:** update ws to 8.23.4 and glob to 15.0.14 ([#91](https://github.com/pagehaul-dev/pagehaul/issues/91)) ([76a9787](https://github.com/pagehaul-dev/pagehaul/commit/76a97876c44a3c9d415479615e6e0e900231fbe3))
+* **extract,format:** harden fallback, caps, tables, and workers ([#89](https://github.com/pagehaul-dev/pagehaul/issues/89)) ([41306d8](https://github.com/pagehaul-dev/pagehaul/commit/41306d83228b51163de37cf6971500a701a81906))
+* **extract,format:** resolve presets, block prototype-shadowing fields, and fix pruning fallback ([#82](https://github.com/pagehaul-dev/pagehaul/issues/82)) ([310b1a1](https://github.com/pagehaul-dev/pagehaul/commit/310b1a19d29b6978314d8ff5b48b71843064d736))
+* **fetch:** harden redirect header stripping, body caps, and pre-abort handling ([#88](https://github.com/pagehaul-dev/pagehaul/issues/88)) ([bf2e37e](https://github.com/pagehaul-dev/pagehaul/commit/bf2e37e8c3281448b42449a288159bcd683946cd))
+* harden cache, session, config, watch, browser paths ([#94](https://github.com/pagehaul-dev/pagehaul/issues/94)) ([33f5065](https://github.com/pagehaul-dev/pagehaul/commit/33f5065ddcc826e734cae883a571bc88199570b5))
+* harden session dir tightening and watch cleanup ([#85](https://github.com/pagehaul-dev/pagehaul/issues/85)) ([22faf06](https://github.com/pagehaul-dev/pagehaul/commit/22faf062f8e24b5dde7c645adcc935d7409aa8e1))
+* **quality,tier-walk:** tighten SPA, soft-block, HTML, and tier guards ([#78](https://github.com/pagehaul-dev/pagehaul/issues/78)) ([310f2ed](https://github.com/pagehaul-dev/pagehaul/commit/310f2ed2330e327af450c1e41b033dcc29d031d1))
+* **retry,tier-walk:** fail fast on terminal errors ([#92](https://github.com/pagehaul-dev/pagehaul/issues/92)) ([cec498c](https://github.com/pagehaul-dev/pagehaul/commit/cec498c3dfeed05212381d72276adfe64bb43263))
+* **robots,proxy,cdp:** harden compliance, proxy privacy, and route failures ([#87](https://github.com/pagehaul-dev/pagehaul/issues/87)) ([5b2b5ee](https://github.com/pagehaul-dev/pagehaul/commit/5b2b5eeac8501479a2307753a3c33159345e7eab))
+* **test:** pass t in benchmark and fix pack-bin-smoke ([#95](https://github.com/pagehaul-dev/pagehaul/issues/95)) ([8544799](https://github.com/pagehaul-dev/pagehaul/commit/85447996fb4edd1baae2a9b6fdf5bc113f988d2a))
+
 ## [0.2.11](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.10...pagehaul-v0.2.11) (2026-12-28)
 
 
