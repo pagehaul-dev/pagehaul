@@ -76,7 +76,6 @@ Add to your Claude Code or Cursor config:
 ```
 
 [![VS Code — Install MCP](https://img.shields.io/badge/VS%20Code-Install%20MCP-0969da?style=flat-square&labelColor=2b3137)](https://insiders.vscode.dev/redirect/mcp/install?name=pagehaul&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22-p%22%2C%22pagehaul%22%2C%22pagehaul-mcp%22%5D%7D)
-
 [![Cursor — Install MCP](https://img.shields.io/badge/Cursor-Install%20MCP-444d56?style=flat-square&labelColor=2b3137)](https://cursor.com/en-US/install-mcp?name=pagehaul&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIi1wIiwicGFnZWhhdWwiLCJwYWdlaGF1bC1tY3AiXX0=)
 
 > <sub>If a markdown renderer blocks IDE redirect links, copy the `mcpServers` JSON from [Install](#install) into `.cursor/mcp.json` or VS Code MCP settings.</sub>
@@ -246,11 +245,15 @@ Note: Competitor capabilities and benchmark figures reflect the specific tested 
 | Tool | Mode | Median wall time | Peak RSS (tree) | JS rendering | MCP |
 |------|------|-----------------|-----------------|--------------|-----|
 | [pagehaul](https://github.com/pagehaul-dev/pagehaul) (ultralight) | HTTP | 556ms | 94MB | escalates to browser only when the quality gate fails | ✅ 6 tools |
-| Firecrawl Local | HTTP | 107ms | 75MB | ❌ returns empty shell on JS pages | ❌ |
+| Firecrawl Local | HTTP | 107ms | 75MB | ❌ returns empty shell on JS pages | Yes* |
 | Scrapy | HTTP | 950ms | 87MB | ❌ HTTP only | ❌ |
 | Crawlee | HTTP | 2,585ms | 188MB | ❌ HTTP only | ❌ |
 | [pagehaul](https://github.com/pagehaul-dev/pagehaul) (balanced) | browser | 1,728ms | 586MB | ✅ headless Chromium | ✅ 6 tools |
-| Crawl4AI | browser | 3,147ms | 1.1GB | ✅ always browser | ❌ |
+| Crawl4AI | browser | 3,147ms | 1.1GB | ✅ always browser | Cloud* |
+
+*Firecrawl ships an official MCP server (`firecrawl-mcp`, supports self-hosted `FIRECRAWL_API_URL`), not enabled in the tested benchmark configuration.
+
+*Crawl4AI ships an official hosted MCP server (`api.crawl4ai.com/mcp`, account/credits required); not bundled in the local OSS package tested above.
 
 Crawl4AI is Python and browser-only (~1.1GB peak RSS here, no zero-Docker Node setup).
 Crawlee is Node-based but HTTP-only in this comparison (188MB peak RSS).
@@ -306,7 +309,7 @@ Deeper head-to-heads: [pagehaul vs Firecrawl](https://github.com/pagehaul-dev/pa
 
 pagehaul is the opposite trade: you run it, the data stays on your machine, and there is no account.
 
-Looking for a Firecrawl or Crawl4AI alternative? pagehaul is self-hosted, MIT-licensed, SSRF-safe by default, and runs on a $5 VPS.
+Looking for a Firecrawl or Crawl4AI alternative? pagehaul is self-hosted, MIT-licensed, SSRF-protected by default, and runs on a $5 VPS.
 
 **[Get started →](#install)** · **[See how it compares →](#how-pagehaul-compares)**
 
@@ -321,10 +324,6 @@ Looking for a Firecrawl or Crawl4AI alternative? pagehaul is self-hosted, MIT-li
 | Local CLI or MCP tool use on modest VPS hardware | You need hosted proxies or login-gated sites |
 | Predictable extraction with structured exit codes and metadata | You want a visual no-code scraper builder |
 
-```text
-URL -> Lightweight HTTP -> Content quality gate -> (pass: Extract | fail: Browser tier) -> Markdown / HTML / JSON -> CLI / MCP
-```
-
 ```
 ultralight ──→ light ──→ balanced ──→ heavy
    HTTP          HTTP      headless     full browser
@@ -338,7 +337,7 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 | Tier         | RAM        | Latency  | Best For                            |
 | ------------ | ---------- | -------- | ----------------------------------- |
-| `ultralight` | ~94MB      | ~0.6s*   | HTTP transport via impit (no DNS pin, no AbortSignal) |
+| `ultralight` | ~94MB      | ~0.6s*   | Opt-in HTTP transport via impit (no DNS pin, no native AbortSignal) |
 | `light`      | ~92MB      | ~0.5s*   | Most pages — static + many JS-heavy (undici; DNS-pinned, abortable) |
 | `balanced`   | ~586MB     | ~1.7s*   | Standard headless rendering for JavaScript-heavy and complex sites |
 | `heavy`      | ~598MB     | ~2.2s*   | Full browser rendering for dynamic web apps and multi-step pages |
@@ -352,7 +351,6 @@ See [SKILL.md](SKILL.md) for full agent onboarding guide.
 **MCP server (Claude Code / Cursor):** Use the `npx` config in [Install](#install), or run from source for development:
 
 [![VS Code — Install MCP](https://img.shields.io/badge/VS%20Code-Install%20MCP-0969da?style=flat-square&labelColor=2b3137)](https://insiders.vscode.dev/redirect/mcp/install?name=pagehaul&config=%7B%22command%22%3A%22npx%22%2C%22args%22%3A%5B%22-y%22%2C%22-p%22%2C%22pagehaul%22%2C%22pagehaul-mcp%22%5D%7D)
-
 [![Cursor — Install MCP](https://img.shields.io/badge/Cursor-Install%20MCP-444d56?style=flat-square&labelColor=2b3137)](https://cursor.com/en-US/install-mcp?name=pagehaul&config=eyJjb21tYW5kIjoibnB4IiwiYXJncyI6WyIteSIsIi1wIiwicGFnZWhhdWwiLCJwYWdlaGF1bC1tY3AiXX0=)
 
 > <sub>If a markdown renderer blocks IDE redirect links, copy the `mcpServers` JSON from [Install](#install) into `.cursor/mcp.json` or VS Code MCP settings.</sub>
@@ -727,5 +725,5 @@ Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions
   <a href="https://github.com/pagehaul-dev/pagehaul/graphs/contributors">Contributors</a> ·
   <a href="TRADEMARKS.md">Brand &amp; trademarks</a> ·
   <a href="#web-scraper-for-ai-agents">MCP server</a> ·
-  <a href="#top">Back to Top</a>
+  <a href="#readme">Back to Top</a>
 </p>
