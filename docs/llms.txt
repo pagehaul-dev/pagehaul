@@ -1,6 +1,6 @@
 # pagehaul
 
-> Lightweight, SSRF-safe web scraper & crawler CLI with a built-in MCP server for AI agents. 8 runtime dependencies, ~92-94MB for the HTTP tiers, ~587MB peak with a browser tier (2.7GB RAM recommended). 4-tier auto-escalation: starts at plain HTTP and escalates to headless Chromium only when a page's content fails a quality gate. Crawl whole sites with depth/page caps, same-domain scoping, checkpoint/resume, streaming JSONL. Structured extraction via CSS selectors (`--extract`). Outputs clean Markdown, HTML, JSON, JSONL, or citation format. MIT licensed. Runs on a $5 VPS, laptop, or Android/Termux. No cloud, no API keys.
+> Lightweight, SSRF-safe web scraper & crawler CLI with a built-in MCP server for AI agents. 8 runtime dependencies, ~92-94MB for the HTTP tiers, ~587MB peak with a browser tier (2.7GB RAM recommended). Node.js >=24.24.0 <25 || >=26.0.0. 14 CLI subcommands. 4-tier auto-escalation: starts at plain HTTP and escalates to headless Chromium only when a page's content fails a quality gate. Crawl whole sites with depth/page caps, same-domain scoping, checkpoint/resume, streaming JSONL. Structured extraction via CSS selectors (`--extract`). Outputs clean Markdown, HTML, JSON, JSONL, or citation format. MIT licensed. Runs on a $5 VPS, laptop, or Android/Termux. No cloud, no API key. No telemetry: pagehaul collects no telemetry and sends outbound HTTP requests only to the URLs you provide (and their robots.txt/ai.txt); the maintainer has no access to your scraped data.
 
 ## Docs
 
@@ -9,10 +9,12 @@
 - [docs/ADVANCED-USAGE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ADVANCED-USAGE.md): Crawling (depth/page caps, checkpoint/resume, NDJSON), proxy, caching, cron, agent integration.
 - [docs/recipes/crawl-sitemap.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/recipes/crawl-sitemap.md): Crawl a site and walk its sitemap.
 - [docs/MCP.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP.md): MCP server setup for Claude Code, Cursor, and custom clients. Tool schemas for all 6 tools (scrape, crawl, extract, map, watch, bulk_scrape). JSON-RPC 2.0 protocol over stdio. Prompt-injection framing.
-- [docs/MCP-AGENT.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP-AGENT.md): Agent onboarding guide — tool selection, parameter cheat sheet, error handling, token-budget guidance.
+- [docs/MCP-AGENT.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/MCP-AGENT.md): Agent onboarding guide: tool selection, parameter cheat sheet, error handling, token-budget guidance.
 - [docs/API.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/API.md): `scrapeUrl()` function signature, options, return shape, exit codes.
 - [docs/ERROR-CODES.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ERROR-CODES.md): All `[CODE]` values, messages, suggestions, and programmatic handling for agents.
 - [docs/comparisons/pagehaul-vs-firecrawl.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/comparisons/pagehaul-vs-firecrawl.md): Honest head-to-head vs Firecrawl (local/MIT/SSRF-default vs cloud/AGPL).
 - [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/FAQ.md): Answers to the questions new users actually ask (legality, RAM, browser choice, comparisons).
 - [SECURITY.md](https://github.com/pagehaul-dev/pagehaul/blob/main/SECURITY.md): Threat model, SSRF protection (DNS + CIDR + per-hop redirect validation, OWASP May 2025), XSS sanitization (cheerio cleanHtml), no eval, server bind 127.0.0.1.
 - [CONTRIBUTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/CONTRIBUTING.md): Fork workflow, dev setup, PR checklist, release process.
+
+pagehaul (pagehaul-dev/pagehaul) is an independent open-source MIT project and is not affiliated with, endorsed by, or connected to the unrelated commercial service at pagehaul.app.
