@@ -3,9 +3,11 @@
 
 <div align="center">
 
-<h1>pagehaul: SSRF-safe web scraper &amp; MCP server</h1>
+<h1>pagehaul: SSRF-protected web scraper &amp; MCP server</h1>
 
-<p><strong>Self-hosted Node.js web crawler &amp; MCP server for AI agents &mdash; HTTP-first, SSRF-safe, zero API keys.</strong></p>
+<a id="readme"></a>
+
+<p><strong>Self-hosted Node.js web scraper &amp; MCP server for AI agents &mdash; HTTP-first, SSRF protections by default, zero API keys.</strong></p>
 
 <p>MIT-licensed CLI &amp; MCP server outputting Markdown, HTML, or JSON with no cloud, API key, or per-page bill. Uses 4-tier auto-escalation (~92&ndash;94 MB HTTP RAM): plain HTTP first, headless browser only when a quality gate fails, bounded crawls with checkpoint/resume, and nonce-framed untrusted content. Runs on a laptop, $5 VPS, or Android/Termux.</p>
 
@@ -28,10 +30,6 @@
 </p>
 
 </div>
-
----
-
-**No hosted cloud:** requests go straight to target sites and any proxy or LLM endpoint you configure; challenge pages are refused and reported rather than returned as empty success. See [Security &amp; SSRF Protection](#security--ssrf-protection), [SECURITY.md](SECURITY.md), and [OpenSSF Best Practices (passing)](https://www.bestpractices.dev/projects/18371).
 
 ## Install
 
@@ -243,6 +241,8 @@ heavy SPA, redirect chain, 2MB page), 5 runs per page, median reported. `tree_pe
 of the full process tree including browser subprocesses — the fairest memory comparison across
 Node/Python/Rust runtimes. Measured 2026-11-23 on WSL2 (3-core/6-thread, 3 GB available).
 
+Note: Competitor capabilities and benchmark figures reflect the specific tested configurations and versions at the time of measurement; upstream tools (including Firecrawl and Crawl4AI) continue to add self-hosted, MCP, and HTTP-first options, and a full re-test against current releases is planned.
+
 | Tool | Mode | Median wall time | Peak RSS (tree) | JS rendering | MCP |
 |------|------|-----------------|-----------------|--------------|-----|
 | [pagehaul](https://github.com/pagehaul-dev/pagehaul) (ultralight) | HTTP | 556ms | 94MB | escalates to browser only when the quality gate fails | ✅ 6 tools |
@@ -338,10 +338,10 @@ ultralight ──→ light ──→ balanced ──→ heavy
 
 | Tier         | RAM        | Latency  | Best For                            |
 | ------------ | ---------- | -------- | ----------------------------------- |
-| `ultralight` | ~94MB      | ~0.6s*   | Optional HTTP transport via impit (no DNS pin, no AbortSignal — opt-in) |
+| `ultralight` | ~94MB      | ~0.6s*   | HTTP transport via impit (no DNS pin, no AbortSignal) |
 | `light`      | ~92MB      | ~0.5s*   | Most pages — static + many JS-heavy (undici; DNS-pinned, abortable) |
-| `balanced`   | ~586MB     | ~1.7s*   | JS-rendered pages, Cloudflare sites |
-| `heavy`      | ~598MB     | ~2.2s*   | Complex SPAs, auth pages            |
+| `balanced`   | ~586MB     | ~1.7s*   | Standard headless rendering for JavaScript-heavy and complex sites |
+| `heavy`      | ~598MB     | ~2.2s*   | Full browser rendering for dynamic web apps and multi-step pages |
 
 ---
 
@@ -426,7 +426,7 @@ pagehaul is built for untrusted URLs. **Every request passes through SSRF protec
 | **Session retirement**                         | Sessions auto-retire on error threshold (default: 3 failures)                                    |
 | **Env-only secrets**                           | All secrets via env vars only — never written to disk, never logged, never in config files       |
 
-**Privacy & Trust boundary.** pagehaul has no cloud of its own, but requests still go to the target sites and to any proxy or LLM endpoint you configure, carrying URLs, headers, and any configured session data. Local session and checkpoint state is not encrypted at rest. Fetched content is nonce-framed as untrusted external data: that framing does not block, scrub, or prevent prompt injection. If robots.txt or ai.txt fails URL validation or hits a non-blocking network error, pagehaul fails open with an empty ruleset; blocking proxy or policy errors throw instead. Checking those files is not legal clearance, and you remain responsible for applicable laws and site terms. See [SECURITY.md](SECURITY.md) for the threat model and the [OpenSSF Best Practices (passing)](https://www.bestpractices.dev/projects/18371) project for baseline compliance.
+**Privacy & Trust boundary.** pagehaul has no cloud of its own, but requests go straight to the target sites and to any proxy or LLM endpoint you configure, carrying URLs, headers, and any configured session data. Challenge pages are refused and reported rather than returned as empty success. Local session and checkpoint state is not encrypted at rest. Fetched content is nonce-framed as untrusted external data: that framing does not block, scrub, or prevent prompt injection. If robots.txt or ai.txt fails URL validation or hits a non-blocking network error, pagehaul fails open with an empty ruleset; blocking proxy or policy errors throw instead. Checking those files is not legal clearance, and you remain responsible for applicable laws and site terms.
 
 ---
 
@@ -638,7 +638,7 @@ Or use Podman Compose: `podman compose up pagehaul-lite` (maps host 7718) or `po
 
 ---
 
-## Roadmap
+## Recently Shipped
 
 - [x] Session persistence for multi-turn crawl state
 - [x] Session lifecycle management (TTL, LRU, sweep, list)
@@ -691,7 +691,7 @@ This tool fetches URLs you provide. You are responsible for complying with websi
 
 ## Privacy & Legal
 
-pagehaul collects no telemetry, runs locally on your machine, and sends outbound HTTP requests only to the URLs you provide (and their robots.txt/ai.txt). The maintainer has no access to your scraped data.
+pagehaul collects no telemetry, runs locally on your machine, and sends outbound HTTP requests to the URLs you provide (and their robots.txt/ai.txt, redirects, and crawled links when crawling), plus any configured proxy, DNS-over-HTTPS, or LLM endpoints. The maintainer has no access to your scraped data.
 
 > **Note (non-affiliation):** pagehaul (`pagehaul-dev/pagehaul`) is an independent open-source MIT project and is not affiliated with, endorsed by, or connected to the unrelated commercial service at `pagehaul.app`. See [TRADEMARKS.md](TRADEMARKS.md).
 
@@ -702,7 +702,7 @@ pagehaul ships with safeguards against common misuse, enabled by default and con
 - **Robots.txt compliance** — honored by default (`--no-check-robots` opts out); robots.txt and sitemap discovery follow RFC 9309; ai.txt is read as an additional opt-out signal. If robots.txt/ai.txt cannot be fetched (network or server error), pagehaul logs a warning and proceeds without robots restrictions; a fetch blocked by access rules reports back as an error instead of silently skipping the check; SSRF-blocked robots/ai.txt URLs fail open to empty restrictions.
 - **No access-control bypass** — pagehaul detects and reports back login walls and bot-verification challenges; it never attempts to bypass them.
 - **No dynamic code execution** — no `eval`, `Function` or similar anywhere in the codebase.
-- **Prompt-injection defense** — scraped content is framed as untrusted external data in MCP results to help keep it from steering agent behavior.
+- **Untrusted-content framing** — scraped content is nonce-framed as untrusted external data in MCP results to reduce steering risk; treat it as data, not instructions (not a hard boundary).
 
 Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions (`0o600` files / `0o700` directories on POSIX) and are not encrypted at rest — treated as an accepted risk since v0.2.0 assuming trusted host infrastructure. Watch mode additionally stores per-URL content hashes under `~/.pagehaul/watch/` (no automatic expiry), and optional self-healing stores per-domain outcomes under `~/.pagehaul/domain-intel.json` (enable with `PAGEHAUL_DOMAIN_INTEL_PERSIST=1`).
 
@@ -727,5 +727,5 @@ Session and checkpoint data written to `~/.pagehaul/` use owner-only permissions
   <a href="https://github.com/pagehaul-dev/pagehaul/graphs/contributors">Contributors</a> ·
   <a href="TRADEMARKS.md">Brand &amp; trademarks</a> ·
   <a href="#web-scraper-for-ai-agents">MCP server</a> ·
-  <a id="readme"></a><a href="#readme">Back to Top</a>
+  <a href="#top">Back to Top</a>
 </p>
