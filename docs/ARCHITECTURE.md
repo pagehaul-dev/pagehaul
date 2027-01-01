@@ -190,11 +190,13 @@ User runs: pagehaul scrape https://example.com --tier=auto --format=markdown
 
 | Package | Version | Purpose | License |
 |---------|---------|---------|---------|
-| impit | 0.14.9 | TLS-compatible HTTP client | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
-| patchright-core | 1.61.1 | Playwright fork with built-in Chromium fingerprint coherence | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
+| impit | 0.14.12 | TLS-compatible HTTP client | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
+| patchright-core | 1.66.1 | Playwright fork with built-in Chromium fingerprint coherence | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
 | cheerio | ^1.2.0 | HTML parsing for content extraction | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
 | @mozilla/readability | ^0.6.0 | Article content extraction | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
 | turndown | ^7.2.4 | HTML-to-Markdown conversion | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
-| patchright | 1.64.1 | Browser automation with built-in fingerprint coherence (Chromium + Firefox) | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
-| happy-dom | 20.14.0 | DOM implementation (no longer used for XSS sanitization) | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
-| undici | 7.30.2 | HTTP client (DNS resolution in light tier) | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
+| patchright | 1.66.1 | Browser automation with built-in fingerprint coherence (Chromium + Firefox) | ![Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue?style=flat) |
+| happy-dom | 21.0.4 | DOM implementation (no longer used for XSS sanitization) | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
+| undici | 7.30.5 | HTTP client (DNS resolution in light tier) | ![MIT](https://img.shields.io/badge/license-MIT-green?style=flat) |
+
+`src/package.json` is the single source of truth for these versions.

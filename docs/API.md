@@ -174,7 +174,7 @@ Normalize and clamp crawl parameters with NaN/negative guards. Used internally b
 const waf = detectWaf(html)
 ```
 
-Detect WAF/anti-bot responses from HTML body content. Returns `{ detected: boolean, vendor: string|null, confidence: number, evidence: string[] }` or `null` if no WAF detected. Used internally by `autoEscalate` and `scrapeUrl` to skip browser tiers on known WAF-blocked pages.
+Detect challenge or block responses from HTML body content. Returns `{ detected: boolean, vendor: string|null, confidence: number, evidence: string[] }` or `null` if no WAF detected. Used internally by `autoEscalate` and `scrapeUrl` to skip browser tiers on known WAF-blocked pages.
 
 ## getRetryCount / VERSION
 
