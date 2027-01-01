@@ -5,15 +5,17 @@
 
 <h1>pagehaul: SSRF-safe web scraper &amp; MCP server</h1>
 
-<p><strong>Lightweight Node.js crawler &amp; CLI for AI agents — clean Markdown on an illustrative $5 VPS.</strong></p>
+<p><strong>Self-hosted Node.js web crawler &amp; MCP server for AI agents &mdash; HTTP-first, SSRF-safe, zero API keys.</strong></p>
+
+<p>MIT-licensed CLI &amp; MCP server outputting Markdown, HTML, or JSON with no cloud, API key, or per-page bill. Uses 4-tier auto-escalation (~92&ndash;94 MB HTTP RAM): plain HTTP first, headless browser only when a quality gate fails, bounded crawls with checkpoint/resume, and nonce-framed untrusted content. Runs on a laptop, $5 VPS, or Android/Termux.</p>
 
 <p align="center">
-  <a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/pagehaul-dev/pagehaul/ci.yml?label=CI&labelColor=2b3137&style=flat-square" alt="CI status"></a>
-  <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/v/pagehaul?label=npm&color=0969da&labelColor=2b3137&style=flat-square" alt="npm version"></a>
-  <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/dm/pagehaul?label=downloads&color=0969da&labelColor=2b3137&style=flat-square" alt="npm monthly downloads"></a>
-  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node.js-24.24%2B%20(%3C25)%20%7C%2026%2B-444d56?labelColor=2b3137&style=flat-square" alt="Node.js 24.24+ or 26+"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/pagehaul-dev/pagehaul/ci.yml?label=CI&labelColor=2b3137&style=flat-square" alt="CI"></a>
+  <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/v/pagehaul?label=npm&color=0969da&labelColor=2b3137&style=flat-square" alt="npm"></a>
+  <a href="https://www.npmjs.com/package/pagehaul"><img src="https://img.shields.io/npm/dm/pagehaul?label=downloads&color=0969da&labelColor=2b3137&style=flat-square" alt="downloads"></a>
+  <a href="https://nodejs.org"><img src="https://img.shields.io/badge/Node.js-24.24%2B%20(%3C25)%20%7C%2026%2B-444d56?labelColor=2b3137&style=flat-square" alt="Node.js 24.24+ (<25) | 26+"></a>
   <a href="https://securityscorecards.dev/viewer/?uri=github.com/pagehaul-dev/pagehaul"><img src="https://img.shields.io/ossf-scorecard/github.com/pagehaul-dev/pagehaul?label=OpenSSF%20Scorecard&labelColor=2b3137&style=flat-square" alt="OpenSSF Scorecard"></a>
-  <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-444d56?labelColor=2b3137&style=flat-square" alt="MIT License"></a>
+  <a href="https://github.com/pagehaul-dev/pagehaul/blob/main/LICENSE"><img src="https://img.shields.io/badge/License-MIT-444d56?labelColor=2b3137&style=flat-square" alt="MIT"></a>
 </p>
 
 <p align="center">
@@ -27,11 +29,9 @@
 
 </div>
 
-pagehaul is a lightweight Node.js CLI and MCP server for scraping and crawling on an illustrative $5 VPS, laptop, or Android/Termux phone. It starts with plain HTTP and escalates to a headless browser only when content fails a quality gate; crawl with depth and page limits, output Markdown, HTML, or JSON, and run watch checks for docs and research. Challenge pages are refused and reported rather than silently returned as success. Published as pagehaul on npm; source at github.com/pagehaul-dev/pagehaul.
-
-**Privacy & Trust boundary.** pagehaul has no cloud of its own, but requests still go to the target sites and to any proxy or LLM endpoint you configure, carrying URLs, headers, and any configured session data. Local session and checkpoint state is not encrypted at rest. Fetched content is nonce-framed as untrusted external data: that framing does not block, scrub, or prevent prompt injection. When robots.txt or ai.txt cannot be fetched because of a network error, pagehaul fails open, distinct from SSRF blocks and explicit policy denials; checking those files is not legal clearance, and you remain responsible for applicable laws and site terms. See [SECURITY.md](SECURITY.md) for the threat model and the [OpenSSF Best Practices (passing)](https://www.bestpractices.dev/projects/18371) project for baseline compliance.
-
 ---
+
+**No hosted cloud:** requests go straight to target sites and any proxy or LLM endpoint you configure; challenge pages are refused and reported rather than returned as empty success. See [Security &amp; SSRF Protection](#security--ssrf-protection), [SECURITY.md](SECURITY.md), and [OpenSSF Best Practices (passing)](https://www.bestpractices.dev/projects/18371).
 
 ## Install
 
@@ -391,7 +391,7 @@ curl "http://localhost:7717/scrape?url=https://example.com"
 
 ## Performance
 
-Measured on WSL2 (3-core/6-thread, 3 GB available), median of 5 runs with mock server. Idle RAM sampled 2026-11-24 on the same host using three methods: cold import, post-scrape Node-only, and server warm with parked Chromium.
+Measured on WSL2 (3-core/6-thread, 3 GB available), median of 5 runs with mock server. Idle RAM sampled 2026-11-24 on the same host using three methods: cold import, post-scrape Node-only, and server warm with parked Chromium. `$5 VPS` is an illustrative low-cost example, not a measured price.
 
 | Metric                   | Value                                                                   |
 | ------------------------ | ----------------------------------------------------------------------- |
@@ -425,6 +425,8 @@ pagehaul is built for untrusted URLs. **Every request passes through SSRF protec
 | **Session isolation**                          | `PAGEHAUL_COOKIE_JAR_ENABLE=0` prevents cross-user cookie leakage                                |
 | **Session retirement**                         | Sessions auto-retire on error threshold (default: 3 failures)                                    |
 | **Env-only secrets**                           | All secrets via env vars only — never written to disk, never logged, never in config files       |
+
+**Privacy & Trust boundary.** pagehaul has no cloud of its own, but requests still go to the target sites and to any proxy or LLM endpoint you configure, carrying URLs, headers, and any configured session data. Local session and checkpoint state is not encrypted at rest. Fetched content is nonce-framed as untrusted external data: that framing does not block, scrub, or prevent prompt injection. If robots.txt or ai.txt fails URL validation or hits a non-blocking network error, pagehaul fails open with an empty ruleset; blocking proxy or policy errors throw instead. Checking those files is not legal clearance, and you remain responsible for applicable laws and site terms. See [SECURITY.md](SECURITY.md) for the threat model and the [OpenSSF Best Practices (passing)](https://www.bestpractices.dev/projects/18371) project for baseline compliance.
 
 ---
 
@@ -580,8 +582,8 @@ More questions? See [docs/FAQ.md](https://github.com/pagehaul-dev/pagehaul/blob/
 | [docs/ERROR-CODES.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ERROR-CODES.md)                         | 🔢 Error code reference                                          |
 | [docs/INCIDENT-CHECKLIST.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/INCIDENT-CHECKLIST.md)           | 🚨 Incident response checklist                                   |
 | [SKILL.md](SKILL.md)                                               | 🤖 MCP agent onboarding guide                                    |
-| [llms.txt](https://github.com/pagehaul-dev/pagehaul/blob/main/llms.txt) | 🤖 LLM-facing site index |
-| [llms-install.md](https://github.com/pagehaul-dev/pagehaul/blob/main/llms-install.md) | 📦 Install guide for MCP server and CLI |
+| [llms.txt](https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/llms.txt) | 🤖 LLM-facing site index |
+| [llms-install.md](https://raw.githubusercontent.com/pagehaul-dev/pagehaul/main/llms-install.md) | 📦 Install guide for MCP server and CLI |
 | [TESTING.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/TESTING.md)                                      | 🏗️ Test matrix and procedures                                    |
 | [docs/ARCHITECTURE.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/ARCHITECTURE.md)                       | 📐 Architecture overview and module map                          |
 | [docs/BENCHMARK-REPORT.md](https://github.com/pagehaul-dev/pagehaul/blob/main/docs/BENCHMARK-REPORT.md)               | 📊 Benchmark methodology and per-tier results                    |
