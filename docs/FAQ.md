@@ -3,7 +3,7 @@
 ## General
 
 ### What is pagehaul?
-A 4-tier web scraper & crawler CLI with built-in MCP server for AI agents. It runs anywhere — Linux, macOS, Android/Termux. It fetches any URL, renders JavaScript if needed, and outputs clean Markdown, HTML, or JSON. 8 runtime dependencies. Zero infrastructure. Free and open source (MIT).
+A 4-tier web scraper & crawler CLI with built-in MCP server for AI agents. It runs anywhere — Linux, macOS, Android/Termux, and Windows. Windows is CI-tested, best-effort — not official 1.0 support. It fetches any URL, renders JavaScript if needed, and outputs clean Markdown, HTML, or JSON. 8 runtime dependencies. Zero infrastructure. Free and open source (MIT).
 
 ### Why not just use curl or wget?
 `curl` and `wget` don't render JavaScript. Over 60% of modern websites require JS execution to display content. Our scraper automatically escalates from HTTP to full browser rendering as needed.

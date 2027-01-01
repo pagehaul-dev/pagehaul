@@ -154,7 +154,7 @@ Sessions are isolated by session ID. However, if two requests share a session ID
 ### Version Pinning Strategy
 
 Dependencies use two pinning levels based on execution risk:
-- **Exact-pin** (no caret/tilde): `impit` (0.14.10) — exec'd at runtime, supply-chain compromise = full process RCE. `patchright-core` (1.66.1) — Playwright fork with built-in fingerprint coherence, exact-pinned to prevent silent behavioral changes. `happy-dom` (21.0.4) — pinned for sanitizer compatibility stability (migration from jsdom). happy-dom upgraded to 21.0.4 (2026-12-07) to fix GHSA-834v-8h66-3h79 (CWE-94, via import-alias resolution on untrusted HTML), GHSA-c8p4-j97h-3vg8 (SSRF via iframe/link stylesheet fetch at parse), GHSA-5fpq-26gf-qwcr.
+- **Exact-pin** (no caret/tilde): `impit` (0.14.12) — exec'd at runtime, supply-chain compromise = full process RCE. `patchright-core` (1.66.1) — Playwright fork with built-in fingerprint coherence, exact-pinned to prevent silent behavioral changes. `happy-dom` (21.0.4) — pinned for sanitizer compatibility stability (migration from jsdom). happy-dom upgraded to 21.0.4 (2026-12-07) to fix GHSA-834v-8h66-3h79 (CWE-94, via import-alias resolution on untrusted HTML), GHSA-c8p4-j97h-3vg8 (SSRF via iframe/link stylesheet fetch at parse), GHSA-5fpq-26gf-qwcr.
 - **Caret-pin** (`^`): packages whose code is imported as a library — `cheerio`, `@mozilla/readability`, `turndown`. These run in-memory with no system exec. Caret allows patch updates within semver range.
 
 This is a deliberate tradeoff: exact-pinning what you exec minimizes attack surface; caret-pinning what you import allows security patches without manual intervention.
@@ -301,7 +301,7 @@ IP pinning (validate-and-pin via undici custom `Agent` lookup) covers the **undi
 | Path | Status | Note |
 |------|--------|------|
 | undici light tier (`_fetchLightImpl`) | **Pinned** | `resolveAndPin` + custom Agent `lookup` consume the validated IP |
-| `impit` tier-0 fetches | Unpinned | impit v0.14.10 has no custom-resolver API; post-fetch `validateFinalUrl` is defense-in-depth only (fires after connect) |
+| `impit` tier-0 fetches | Unpinned | impit v0.14.12 has no custom-resolver API; post-fetch `validateFinalUrl` is defense-in-depth only (fires after connect) |
 | Browser-tier Chromium DNS | Unpinned | Mitigated in-flight by `context.route()` re-validation; Chromium resolves DNS per-context |
 | robots.txt / sitemap.xml fetchers (`robots.mjs`) | Unpinned | `redirect: 'manual'` + per-hop `validateRedirectUrl` on every hop, but connections are not IP-pinned |
 | Proxy path | Unpinned by design | ProxyAgent handles DNS at the proxy — pinning the direct IP would bypass the proxy |

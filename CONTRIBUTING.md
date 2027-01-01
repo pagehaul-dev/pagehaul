@@ -2,7 +2,7 @@
 
 ## 🔧 Prerequisites
 
-- **Node.js >= 24.0.0** (Current; `mock.module()` tests are gated via `test-runner.mjs` — automatically enabled on Node 24.17+)
+- **Node.js >= 24.24.0 <25 || >=26.0.0** (Node 24 LTS; `mock.module()` tests are gated via `test-runner.mjs` — automatically enabled on Node 24.17+)
 - **npm** (comes with Node)
 - **Chromium or Firefox** (for browser tier testing — `pagehaul` auto-detects installed browsers)
 - **Git**
@@ -389,7 +389,7 @@ to catch a bad `NPM_TOKEN` before a version is burned.
 
 ### What CI Already Covers (Not Duplicated in Gate)
 
-The CI workflow runs on every push to main and covers: full test suite (Node 24/25 on Linux + macOS 24 + two Windows legs), ESLint, Prettier, npm audit, Docker build + Trivy CVE scan, CodeQL SAST, Gitleaks secret scan, shell script lint, and dependency review. The release gate adds release-specific checks only.
+The CI workflow runs on every push to main and covers: full test suite (Node 24/26 on Linux + macOS 24 + two Windows legs), ESLint, Prettier, npm audit, Docker build + Trivy CVE scan, CodeQL SAST, Gitleaks secret scan, shell script lint, and dependency review. The release gate adds release-specific checks only.
 
 ### Automated release gate (`.github/workflows/release-gate.yml`)
 

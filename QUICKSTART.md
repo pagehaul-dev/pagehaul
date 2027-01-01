@@ -1,6 +1,6 @@
 # Quick Start — pagehaul
 
-9 steps from zero to your first scrape with pagehaul, a self-hosted web scraper & crawler CLI with a built-in MCP server for AI agents. Works on Linux, macOS, and Android/Termux.
+10 steps from zero to your first scrape with pagehaul, a self-hosted web scraper & crawler CLI with a built-in MCP server for AI agents. Works on Linux, macOS, Android/Termux, and Windows (CI-tested, best-effort).
 
 ## Step 1: Install the runtime
 
@@ -147,7 +147,7 @@ pagehaul includes a built-in MCP server that runs over stdio — no HTTP port ne
 }
 ```
 
-Your agent can now scrape any website through the `pagehaul_mcp` tool — no command-line knowledge needed.
+Your agent can now scrape any website through the 6 MCP tools (scrape, crawl, extract, map, watch, bulk_scrape) — no command-line knowledge needed.
 
 ---
 

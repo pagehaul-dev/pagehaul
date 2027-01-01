@@ -267,7 +267,7 @@ the quality gate, so its composition drifts between corpora. The pooled all-tier
 
 </details>
 
-Reproduction: see `benchmark/corpus/README.md` · raw data: `benchmark/.fresh-audit/2026-11-23/raw/`.
+Reproduction: see `benchmark/corpus/README.md`.
 
 Deeper head-to-heads: [pagehaul vs Firecrawl](docs/comparisons/pagehaul-vs-firecrawl.md) · [pagehaul vs Crawl4AI](docs/comparisons/pagehaul-vs-crawl4ai.md).
 
@@ -285,16 +285,16 @@ Looking for a Firecrawl or Crawl4AI alternative? pagehaul is self-hosted, MIT-li
 ultralight ──→ light ──→ balanced ──→ heavy
    HTTP          HTTP      headless     full browser
 ~94MB        ~92MB      ~586MB       ~598MB
-   ~0.6s*       ~0.5s*     8-15s        15-45s
+   ~0.6s*       ~0.5s*        (see table below)
 ```
 
 `auto` mode starts at `ultralight` (impit TLS profile, the lightest tier) and escalates only when the quality gate fails. Most pages resolve at the HTTP tier — no browser needed. `light` (native fetch, DNS-pinned) is the next tier; both HTTP tiers are also selectable explicitly via `--tier`.
 
-> *Measured end-to-end (Node.js startup + fetch + formatting) against the local mock server — excludes network RTT; live latency varies by target, geography, and connection. RAM = peak tree RSS incl. Chromium subprocesses for browser tiers. Measured 2026-11-23, WSL2, Node v25.0.0: ultralight ~94MB/556ms, light ~92MB/518ms, balanced ~586MB/1,728ms, heavy ~598MB/2,173ms. Firecrawl's 75MB is a static-pages-only figure — it returns empty shells on JS pages, so it never pays browser-tier RAM.
+> *Measured end-to-end (Node.js startup + fetch + formatting) against the local mock server — excludes network RTT; live latency varies by target, geography, and connection. RAM = peak tree RSS incl. Chromium subprocesses for browser tiers. Measured 2026-11-23, WSL2, Node v25.0.0 (historical; current engines: >=24.24.0 <25 || >=26.0.0): ultralight ~94MB/556ms, light ~92MB/518ms, balanced ~586MB/1,728ms, heavy ~598MB/2,173ms. Firecrawl's 75MB is a static-pages-only figure — it returns empty shells on JS pages, so it never pays browser-tier RAM.
 
 | Tier         | RAM        | Latency  | Best For                            |
 | ------------ | ---------- | -------- | ----------------------------------- |
-| `ultralight` | ~94MB      | ~0.6s*   | Fingerprint-coherent TLS targets via impit (impit; no DNS pin, no AbortSignal — opt-in) |
+| `ultralight` | ~94MB      | ~0.6s*   | Optional HTTP transport via impit (no DNS pin, no AbortSignal — opt-in) |
 | `light`      | ~92MB      | ~0.5s*   | Most pages — static + many JS-heavy (undici; DNS-pinned, abortable) |
 | `balanced`   | ~586MB     | ~1.7s*   | JS-rendered pages, Cloudflare sites |
 | `heavy`      | ~598MB     | ~2.2s*   | Complex SPAs, auth pages            |
@@ -350,7 +350,7 @@ Measured on WSL2 (3-core/6-thread, 3 GB available), median of 5 runs with mock s
 | **Idle RAM (post-scrape)** | 58.5MB (single HTTP-tier scrape, Node-only)                           |
 | **Idle RAM (server warm)** | 65.7MB (flat T+5/30/60s, Node-only)                                    |
 | **Minimum RAM**          | ~57MB Node-only idle for HTTP tiers (~94MB peak tree RSS); 2.7GB (including OS) minimum for browser tiers |
-| **Tests**                | ~2,520 executed / 285 test files                                        |
+| **Tests**                | ~2,520 executed / 317 test files                                        |
 | **Token savings**        | 65-82% vs raw HTML, median 73% (citation + Readability, 5-page corpus) |
 | **License**              | MIT                                                                     |
 
