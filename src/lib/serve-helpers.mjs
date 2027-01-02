@@ -2,7 +2,7 @@
 // Serve helpers — auth, rate limiting, response utilities, semaphore factory.
 // why: extracted from serve.mjs to keep entry point under 200 lines.
 
-import { timingSafeEqual } from 'node:crypto';
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { PagehaulError, HEADER_INVALID, ERROR_CODES } from './errors.mjs';
 import { redactUrlsInText } from './ssrf.mjs';
 
@@ -19,16 +19,17 @@ function checkAuth(req) {
   if (!_authRequired) return true;
   const key = process.env.PAGEHAUL_API_KEY;
   if (!key) return false;
-  const auth = req.headers.authorization || '';
+  // why: headers.authorization can be an array (duplicate headers) or non-string in
+  // some servers — a non-string would throw in digest(). Treat it as absent (fail
+  // closed) instead of crashing the request.
+  const auth = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
   const expected = `Bearer ${key}`;
-  // SEC-042: timing-safe comparison prevents character-by-character oracle attacks.
-  const bufAuth = Buffer.from(auth);
-  const bufExpected = Buffer.from(expected);
-  if (bufAuth.length !== bufExpected.length) {
-    timingSafeEqual(bufAuth, bufAuth); // self-compare to avoid length oracle
-    return false;
-  }
-  return timingSafeEqual(bufAuth, bufExpected);
+  // SEC-042: timing-safe comparison prevents character-by-character oracle
+  // attacks. why: SHA-256 both sides to fixed 32-byte digests so timingSafeEqual
+  // never sees a length branch — the old length check was itself an oracle
+  // signal (timing/shape differed by token length).
+  const digest = (s) => createHash('sha256').update(s).digest();
+  return timingSafeEqual(digest(auth), digest(expected));
 }
 
 // ─── RESPONSE HELPERS ──────────────────────────────────────────────────────
@@ -321,18 +322,25 @@ export const scrapeSemaphore = createSemaphore(
  * @returns {string} tenantId
  */
 function resolveTenantId(req) {
-  // If auth is required, derive tenant from API key (simple hash for isolation)
-  const auth = req.headers.authorization || '';
+  // If auth is required, derive tenant from API key (SHA-256 prefix for isolation)
+  // why: non-string/duplicate authorization header must not throw — treat as absent.
+  const auth = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
   if (auth.startsWith('Bearer ')) {
     const key = auth.slice(7);
-    // Simple deterministic hash for tenant isolation
-    let hash = 0;
-    for (let i = 0; i < key.length; i++) hash = ((hash << 5) - hash + key.charCodeAt(i)) | 0;
-    return `key-${Math.abs(hash).toString(36)}`;
+    // why: truncated SHA-256 instead of a 32-bit shift hash — the old hash
+    // collided easily and its low bits leaked key structure. Deterministic per
+    // key, not reversible to the key; never returns/stores the raw key.
+    const digest = createHash('sha256').update(key).digest();
+    return `key-${digest.subarray(0, 8).toString('hex')}`;
   }
   // Fallback: IP-based tenant (loopback gets 'default')
   const ip = req.socket?.remoteAddress || 'unknown';
-  if (ip === '127.0.0.1' || ip === '::1' || ip === 'localhost') {
+  // why: normalizeIp collapses the IPv4-mapped form (any case) and /64-normalizes
+  // IPv6, so the loopback check catches the mapped/uppercase spellings the old
+  // inline list missed; other loopback spellings (hex-tail, translated,
+  // uncompressed ::1) get a per-IP tenant — never a false 'default'.
+  const normalizedIp = normalizeIp(ip);
+  if (normalizedIp === '127.0.0.1' || normalizedIp === '::1' || normalizedIp === 'localhost') {
     return 'default';
   }
   return `ip-${ip.replace(/[^a-z0-9.-]/gi, '_')}`;

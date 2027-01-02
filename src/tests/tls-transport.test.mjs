@@ -115,18 +115,14 @@ describe('tls-fingerprint transports — family-parametrized pin test', () => {
       await assert.rejects(fetchLight(`${base}/not-found`), (err) => err?.code === NOT_FOUND);
     });
 
-    it('fetchLight routes proxy failures to coded FETCH_FAILED/TIMEOUT_ERROR', async () => {
-      // Same proxy-fallback contract as impit family
-      try {
-        const result = await fetchLight(`${base}/ok`, { proxy: 'http://127.0.0.1:9' });
-        assert.ok(typeof result === 'string');
-      } catch (err) {
-        assert.ok(err?.code, `expected coded error, got: ${err?.message}`);
-        assert.ok(
-          err.code === 'FETCH_FAILED' || err.code === 'TIMEOUT_ERROR',
-          `expected FETCH_FAILED or TIMEOUT_ERROR, got ${err.code}`,
-        );
-      }
+    it('fetchLight fails closed on a dead proxy (no silent direct fallback)', async () => {
+      // A dead proxy must throw a coded transport error. Returning a string here
+      // would mean the proxy was bypassed and the request went DIRECT (real IP
+      // leak) — so rejection is now required, not optional.
+      await assert.rejects(
+        () => fetchLight(`${base}/ok`, { proxy: 'http://127.0.0.1:9' }),
+        (err) => err?.code === 'FETCH_FAILED' || err?.code === 'TIMEOUT_ERROR',
+      );
     });
   });
 

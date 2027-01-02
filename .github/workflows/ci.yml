@@ -182,15 +182,21 @@ jobs:
           fi
           echo "OK: no SEC- references in AGENTS.md"
       - name: Scan commit messages for secrets/entropy
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BEFORE_SHA: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
         run: |
-          if [ "${{ github.event_name }}" = "pull_request" ]; then
-            git log --format='%B' "${{ github.event.pull_request.base.sha }}..${{ github.event.pull_request.head.sha }}" > /tmp/msg.txt
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            git log --format='%B' "$BASE_SHA..$HEAD_SHA" > /tmp/msg.txt
           else
-            before="${{ github.event.before }}"
+            before="$BEFORE_SHA"
             if [ "$before" = "0000000000000000000000000000000000000000" ]; then
-              git log -1 --format='%B' "${{ github.sha }}" > /tmp/msg.txt
+              git log -1 --format='%B' "$SHA" > /tmp/msg.txt
             else
-              git log --format='%B' "${before}..${{ github.sha }}" > /tmp/msg.txt
+              git log --format='%B' "$before..$SHA" > /tmp/msg.txt
             fi
           fi
           node -e "

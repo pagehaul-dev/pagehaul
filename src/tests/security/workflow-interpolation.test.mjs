@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: MIT
 // Pins the shell-quoting hazard in the CI workflows: a GitHub Actions `${{ }}`
-// expression interpolated into a `run:` line is substituted into the command
-// text BEFORE bash sees it, so it lands unquoted and is subject to word
-// splitting (IFS) and pathname expansion (glob).
+// expression is substituted into the command text BEFORE bash sees it, so it
+// lands in the command regardless of the quotes around it and is then subject
+// to word splitting (IFS) and pathname expansion (glob). The scanner is
+// quote-blind on purpose: quoting cannot mitigate a substitution that happened
+// before bash parsed the line.
 //
 // why this is a pin and not a code path: the release workflow cannot be
 // exercised by the test suite — there is no `podman login`, no GHCR token, and
@@ -37,33 +39,22 @@ const WORKFLOW_DIR = fileURLToPath(new URL('../../../.github/workflows/', import
 // `github.event.*` covers every branch of the event payload, including
 // PR-title and head-ref fields that a repository visitor fully controls.
 const HAZARDOUS =
-  /\$\{\{\s*(github\.actor|github\.triggering_actor|github\.head_ref|github\.event\.)/;
+  /\$\{\{\s*(github\.(?:base_ref|ref_name|ref|head_ref|actor|triggering_actor)(?!\w)|github\.event\.)/;
 
-// Indices of every `${{ ... }}` occurrence on `line` that sit OUTSIDE a quoted
-// region. Quote parity is tracked across the whole run: block, not per line,
-// because a block may open a quote on one line (e.g. `python3 -c "`) and close
-// it several lines later — per-line parity would mis-read the continuation.
-function unquotedPositions(lines) {
+// Quote-blind: GitHub substitutes `${{ }}` into the command text BEFORE bash
+// sees it, so a quote does not protect the value — `bash -c "${{ github.actor }}"`
+// and `bash -c '...${{ github.actor }}...'` are both substituted first, and the
+// substituted value is then word-split/globbed by bash. Every occurrence is
+// therefore reported regardless of surrounding quotes; the fix is to route the
+// value through env: and reference "$VAR" in the shell.
+function interpolationPositions(lines) {
   const out = [];
-  let quote = null; // "'" | '"' | null
   for (const line of lines) {
     let i = 0;
     while (i < line.length) {
-      const ch = line[i];
-      if (quote) {
-        if (ch === '\\')
-          i += 2; // skip the escaped char inside the quoted region
-        else if (ch === quote) quote = null;
-        i += 1;
-        continue;
-      }
-      if (ch === "'" || ch === '"') {
-        quote = ch;
-        i += 1;
-        continue;
-      }
-      if (ch === '$' && line.startsWith('${{', i)) {
+      if (line.startsWith('${{', i)) {
         const end = line.indexOf('}}', i);
+        if (end === -1) break;
         out.push({ line, expr: line.slice(i, end + 2) });
         i = end + 2;
         continue;
@@ -86,7 +77,7 @@ function extractRunBodies(src) {
     const m = /^(\s*)run:(.*)$/.exec(lines[i]);
     if (!m) continue;
     const [, indent, rest] = m;
-    if (rest.trim() === '|' || rest.trim() === '>') {
+    if (/^[|>][+-]?$/.test(rest.trim())) {
       const body = [];
       for (let j = i + 1; j < lines.length; j += 1) {
         const l = lines[j];
@@ -109,7 +100,7 @@ const workflows = readdirSync(WORKFLOW_DIR).filter(
   (f) => f.endsWith('.yml') || f.endsWith('.yaml'),
 );
 
-describe('SEC-310: GitHub interpolation is quoted in run: shell lines', () => {
+describe('SEC-310: no hazardous GitHub interpolation in run: bodies (quote-blind)', () => {
   it('the workflow directory is actually being scanned', () => {
     // Guards the silent-skip class: an empty/mis-pathed glob makes every
     // assertion below vacuously true.
@@ -117,11 +108,11 @@ describe('SEC-310: GitHub interpolation is quoted in run: shell lines', () => {
   });
 
   for (const file of workflows) {
-    it(`${file} interpolates no hazardous expression unquoted`, () => {
+    it(`${file} contains no hazardous GitHub interpolation in a run: body`, () => {
       const src = readFileSync(`${WORKFLOW_DIR}/${file}`, 'utf8');
       const offenders = [];
       for (const body of extractRunBodies(src)) {
-        for (const { line, expr } of unquotedPositions(body)) {
+        for (const { line, expr } of interpolationPositions(body)) {
           if (HAZARDOUS.test(expr)) {
             offenders.push(`${line.trim().slice(0, 90)}   [interp: ${expr}]`);
           }
@@ -130,30 +121,33 @@ describe('SEC-310: GitHub interpolation is quoted in run: shell lines', () => {
       assert.deepEqual(
         offenders,
         [],
-        `${file} interpolates an expression bash will word-split or glob ` +
-          `unquoted. Route it through env: and reference "$VAR", or quote the ` +
-          `interpolation in place:\n  ${offenders.join('\n  ')}`,
+        `${file} contains a hazardous GitHub interpolation in a run: body. ` +
+          `GitHub substitutes expressions into the command text before bash parses it, ` +
+          `so quoting does not mitigate; route the value through env: and reference ` +
+          `"$VAR" in the shell:\n  ${offenders.join('\n  ')}`,
       );
     });
   }
 
-  it('unquotedPositions detects a bare interpolation (control arm)', () => {
+  it('interpolationPositions reports every interpolation regardless of quotes (control arm)', () => {
     // The control's label is part of its evidence: if the extractor silently
     // returned [] for everything, every test above would pass for the wrong
-    // reason. These two cases are what make the extractor trustworthy.
-    assert.equal(unquotedPositions(['podman login -u ${{ github.actor }} --pw']).length, 1);
-    assert.equal(unquotedPositions(['podman login -u "${{ github.actor }}" --pw']).length, 0);
-    // Quote parity carries across lines within one block: `python3 -c "` opens a
-    // quoted region on the first line and the interpolation on the next sits
-    // inside it, so it is reported as quoted.
-    assert.equal(unquotedPositions(['python3 -c "', '${{ github.actor }}']).length, 0);
-    assert.equal(unquotedPositions(['python3 -c "', '${{ github.actor }}', '"']).length, 0);
-    // ...and once parity returns to unquoted, the next line is flagged again.
-    assert.equal(unquotedPositions(['python3 -c "', '"', '${{ github.actor }}']).length, 1);
+    // reason. GitHub substitutes expressions into the command text BEFORE bash
+    // sees it, so quoting does not mitigate — every occurrence is reported,
+    // quoted or not, and quote parity across lines no longer matters.
+    assert.equal(interpolationPositions(['podman login -u ${{ github.actor }} --pw']).length, 1);
+    assert.equal(interpolationPositions(['podman login -u "${{ github.actor }}" --pw']).length, 1);
+    // A quote opened on one line and closed on another: still 1 on the
+    // interpolation line — the old quote-parity model reported 0 here and is
+    // deliberately gone.
+    assert.equal(interpolationPositions(['python3 -c "', '${{ github.actor }}']).length, 1);
+    assert.equal(interpolationPositions(['python3 -c "', '${{ github.actor }}', '"']).length, 1);
+    // ...and a quote that closes early does not un-report a later interpolation.
+    assert.equal(interpolationPositions(['python3 -c "', '"', '${{ github.actor }}']).length, 1);
     // Bash closes a single-quoted region at the NEXT quote even mid-word, so
-    // `echo 'it's` is `'it'` + bare `s` — unquoted after it. The scanner models
-    // bash here rather than counting quotes naively.
-    assert.equal(unquotedPositions(["echo 'it's", '${{ github.actor }}']).length, 1);
+    // `echo 'it's` is `'it'` + bare `s`; quote-blind, this is flagged on the
+    // interpolation line regardless of the quote juggling.
+    assert.equal(interpolationPositions(["echo 'it's", '${{ github.actor }}']).length, 1);
   });
 
   it('HAZARDOUS matches the unconstrained expressions only', () => {
@@ -161,6 +155,9 @@ describe('SEC-310: GitHub interpolation is quoted in run: shell lines', () => {
       '${{ github.actor }}',
       '${{ github.triggering_actor }}',
       '${{ github.head_ref }}',
+      '${{ github.base_ref }}',
+      '${{ github.ref_name }}',
+      '${{ github.ref }}',
       '${{ github.event.pull_request.title }}',
     ]) {
       assert.ok(HAZARDOUS.test(bad), `${bad} must be treated as hazardous`);

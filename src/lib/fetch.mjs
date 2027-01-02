@@ -12,6 +12,11 @@ import {
   TLS_PROFILES,
   TLS_PROFILE_KEYS,
 } from './tls-fingerprint.mjs';
+import { assertProxyUrlSafe, resolveAndPin, redactUrl } from './ssrf.mjs';
+import { _getUndiciAgent } from './fetch-agents.mjs';
+import { getUndiciAgent } from './lazy-deps.mjs';
+import { PagehaulError, SSRF_BLOCKED } from './errors.mjs';
+import * as net from 'node:net';
 
 // ─── Re-export from fetch-agents.mjs (agent/pool management) ────────────────────
 export {
@@ -131,6 +136,50 @@ export async function _runTransport(url, options, oneHopFn, defaultTimeout = 200
   }
 }
 
+// ─── PINNING HELPERS (mirror fetchLight/fetchRaw) ───────────────────────────────
+function _closePinnedDispatcher(d) {
+  const sharedAgent = _getUndiciAgent();
+  if (
+    d &&
+    typeof d.close === 'function' &&
+    d.constructor?.name !== 'ProxyAgent' &&
+    d !== sharedAgent
+  ) {
+    d.close();
+  }
+}
+
+/**
+ * Dispatcher for one fetch.mjs hop when unproxied: pinned-IP Agent (closes the
+ * DNS-rebinding TOCTOU window the bare fetch() left open), LRU shared agent when
+ * there is no pin, IP literal → undefined (no DNS, no TOCTOU). Mirrors
+ * fetchLight's _buildDispatcher. The caller keeps the ProxyAgent when proxied —
+ * the proxy owns DNS and a direct pin would bypass it.
+ */
+async function _buildUndiciDispatcher(u) {
+  const urlObj = new URL(u);
+  // why: URL.hostname keeps brackets for IPv6 literals ("[::1]"), so strip them
+  // before net.isIP — the bracket-free form is what net.isIP parses.
+  const ipHost = urlObj.hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(ipHost) !== 0) return undefined; // IP literal — no DNS, no TOCTOU
+  const pin = await resolveAndPin(u);
+  if (!pin.ok) throw new PagehaulError(SSRF_BLOCKED, `URL blocked by SSRF — ${redactUrl(u)}`);
+  if (!pin.ip) return _getUndiciAgent(); // no pin needed — shared agent for connection reuse
+  const ip = pin.ip;
+  const family = pin.family || 4; // default to IPv4 if family not provided
+  const Agent = getUndiciAgent();
+  return new Agent({
+    connections: 50,
+    keepAliveTimeout: 30_000,
+    keepAliveMaxTimeout: 60_000,
+    connect: {
+      lookup: (hostname, opts, cb) => {
+        cb(null, [{ address: ip, family }]);
+      },
+    },
+  });
+}
+
 // ─── IMPIT TRANSPORT ───────────────────────────────────────────────────────────
 export const ImpitTransport = {
   name: 'impit',
@@ -144,6 +193,11 @@ export const ImpitTransport = {
     }
     const headers = buildCoherentHeaders(profileKey, options.headers);
     const timeout = Number(options.timeout) || 20000;
+    if (options.proxy) {
+      // why: validate the proxy before _getImpitClient creates/caches the client in
+      // the LRU — an invalid/blocked proxy must not poison the cache for later requests.
+      await assertProxyUrlSafe(options.proxy);
+    }
     const { _getImpitClient } = await import('./fetch.mjs');
     const client = await _getImpitClient({
       browser: profile.impitProfile,
@@ -158,10 +212,12 @@ export const ImpitTransport = {
         'impit transport unavailable: native bindings not installed',
       );
     }
-    return _runTransport(url, options, (u) =>
+    // why: coherent headers are the base; per-hop hopHeaders are their sanitized
+    // copies (see followRedirects) so cross-origin redirects drop credentials.
+    return _runTransport(url, { ...options, headers }, (u, hopHeaders) =>
       client.fetch(u, {
         method: options.method || 'GET',
-        headers,
+        headers: hopHeaders,
         body: options.body,
         signal: options.signal,
       }),
@@ -180,6 +236,11 @@ export const UndiciTransport = {
     const profileKey = options.tlsProfile || 'chrome131';
     const headers = buildCoherentHeaders(profileKey, options.headers);
     const timeout = Number(options.timeout) || 20000;
+    if (options.proxy) {
+      // why: validate the proxy before _getProxyAgent creates/caches the ProxyAgent
+      // in the LRU — an invalid/blocked proxy must not poison the cache for later requests.
+      await assertProxyUrlSafe(options.proxy);
+    }
     const { _getProxyAgent } = await import('./fetch.mjs');
     const fetchOpts = {
       method: options.method || 'GET',
@@ -191,7 +252,32 @@ export const UndiciTransport = {
         : AbortSignal.timeout(timeout),
     };
     if (options.proxy) fetchOpts.dispatcher = _getProxyAgent(options.proxy);
-    return _runTransport(url, options, (u) => fetch(u, fetchOpts));
+    // why: per-hop pinning mirrors fetchLight — the bare fetch() left the
+    // DNS-rebinding TOCTOU window open. The ProxyAgent owns DNS when proxied;
+    // a direct pin would bypass it.
+    const oneHopFn = async (u, hopHeaders) => {
+      const prev = fetchOpts.dispatcher;
+      const isProxy = prev?.constructor?.name === 'ProxyAgent';
+      _closePinnedDispatcher(prev);
+      if (isProxy) {
+        fetchOpts.dispatcher = prev;
+      } else {
+        fetchOpts.dispatcher = undefined;
+        fetchOpts.dispatcher = await _buildUndiciDispatcher(u);
+      }
+      // hopHeaders carries per-hop sanitized coherent headers (see followRedirects).
+      fetchOpts.headers = { ...hopHeaders };
+      return fetch(u, fetchOpts);
+    };
+    try {
+      return await _runTransport(url, { ...options, headers }, oneHopFn);
+    } finally {
+      // why: close the last hop's pinned Agent after the body read completes —
+      // keep-alive sockets would otherwise outlive the request. ProxyAgent/shared
+      // are LRU-owned and excluded from the close.
+      _closePinnedDispatcher(fetchOpts.dispatcher);
+      fetchOpts.dispatcher = undefined;
+    }
   },
 
   async close() {},
@@ -229,20 +315,27 @@ export const TlsClientTransport = {
     const profileKey = options.tlsProfile || 'chrome131';
     const headers = buildCoherentHeaders(profileKey, options.headers);
     const timeout = Number(options.timeout) || 30000;
+    if (options.proxy) {
+      // why: validate the proxy before client.setProxy — an invalid/blocked proxy
+      // must fail before the client is created.
+      await assertProxyUrlSafe(options.proxy);
+    }
     const client = _TlsClient.createClient({
       clientProfile: profileKey,
       followRedirects: false,
       timeoutSeconds: Math.ceil(timeout / 1000),
     });
     if (options.proxy) client.setProxy(options.proxy);
+    // why: coherent headers are the base; per-hop hopHeaders are their sanitized
+    // copies (see followRedirects) so cross-origin redirects drop credentials.
     return _runTransport(
       url,
-      options,
-      async (u) => {
+      { ...options, headers },
+      async (u, hopHeaders) => {
         const raw = await client.request({
           url: u,
           method: options.method || 'GET',
-          headers,
+          headers: hopHeaders,
           body: options.body,
           signal: options.signal,
         });

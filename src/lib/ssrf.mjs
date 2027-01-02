@@ -97,6 +97,14 @@ function expandIPv6(ip) {
     const m = ip.match(/(\d{1,3}(?:\.\d{1,3}){3})$/);
     if (m) {
       v4Tail = m[1];
+      // why: reject leading zeros in dotted-quad octets (0177.0.0.1, 0012.0.0.1) —
+      // ambiguous with octal/inet_aton parsing, and a crafted spelling that the
+      // block list's canonical parser would read differently. Fail closed.
+      if (v4Tail.split('.').some((o) => o.length > 1 && o[0] === '0')) return null;
+      // why: the dotted quad must be preceded by ':' — a trailing bare IPv4
+      // ("1.2.3.4") is not an IPv6 address and must fail closed, not be sliced
+      // into a mangled group list.
+      if (ip[ip.length - v4Tail.length - 1] !== ':') return null;
       ip = ip.slice(0, ip.length - v4Tail.length - 1);
       const qs = v4Tail.split('.').map(Number);
       if (qs.some((q) => Number.isNaN(q) || q < 0 || q > 255)) return null;
@@ -104,6 +112,15 @@ function expandIPv6(ip) {
       const lo = (qs[2] << 8) | qs[3];
       ip = ip + ':' + hi.toString(16) + ':' + lo.toString(16);
     }
+    // why: a second '::' gap is malformed IPv6; the old code silently collapsed
+    // it into a plausible address, letting `1::2::3` vouch for itself.
+    if (ip.split('::').length > 2) return null;
+    // why: three consecutive colons (`:::`) and a leading/trailing SINGLE colon
+    // (`:1:…`, `…:1`) are malformed — a single leading/trailing colon is not the
+    // `::` compression, so accepting it would re-interpret the address wrongly.
+    if (ip.includes(':::')) return null;
+    if (ip.startsWith(':') && !ip.startsWith('::')) return null;
+    if (ip.endsWith(':') && !ip.endsWith('::')) return null;
     const parts = ip.split(':');
     const validHex = (g) => /^[0-9a-f]{1,4}$/.test(g);
     if (!parts.includes('')) {
@@ -137,6 +154,20 @@ function isIPv4Mapped(ip) {
 }
 
 /**
+ * True when `ip` is an RFC 2765 IPv4-translated IPv6 address
+ * (prefix 0:0:0:0:ffff:0::/96, expanded 0000:0000:0000:0000:ffff:0000:xxxx:yyyy).
+ * why: this is a DIFFERENT prefix from IPv4-mapped (::ffff:0:0/96) and net.BlockList
+ * covers neither — an unhandled translated address embeds a private IPv4 in its
+ * last 32 bits and would otherwise pass as a public IPv6.
+ * @param {string} ip - IPv6 address string
+ * @returns {boolean}
+ */
+function isIPv4Translated(ip) {
+  const expanded = expandIPv6(ip);
+  return expanded !== null && expanded.startsWith('0000:0000:0000:0000:ffff:0000');
+}
+
+/**
  * Extract the embedded IPv4 dotted-quad from an IPv4-mapped IPv6 address.
  * @param {string} ip - IPv6 address string (must be ::ffff:/96 mapped)
  * @returns {string|null} Dotted quad, or null if unparseable
@@ -158,6 +189,12 @@ function embeddedV4FromIPv6(ip) {
  * @returns {boolean} True if blocked
  */
 export function isBlocked(ip, family) {
+  // why: RFC 4007 zone IDs (%eth0) are scope suffixes, not part of the address —
+  // strip before parsing so a scoped address cannot bypass the block list.
+  const bare = typeof ip === 'string' && ip.includes('%') ? ip.split('%')[0] : ip;
+  // why: a non-string (null/undefined/number) is not an address we can vouch for —
+  // fail closed instead of relying on a downstream throw or a String() coercion.
+  if (typeof bare !== 'string') return true;
   // IPv4-mapped IPv6: extract embedded IPv4 and check against IPv4 list.
   // why: net.BlockList with ::ffff:0.0.0.0/96 incorrectly blocks ALL IPv4
   // SocketAddresses, so we extract the embedded address and check explicitly.
@@ -165,26 +202,45 @@ export function isBlocked(ip, family) {
   // `startsWith('::ffff:')` missed uppercase (`::FFFF:`) and uncompressed
   // (`0:0:0:0:0:ffff:`) spellings, both of which bypassed the check (INC-02).
   if (family === 6) {
-    const lower = ip.toLowerCase();
-    if (lower.startsWith('::ffff:')) {
-      // ::ffff:/96 mapped — validate it's a real mapped address; any malformed tail
-      // fails CLOSED (an address we cannot parse is an address we cannot vouch for).
-      if (!isIPv4Mapped(ip)) return true;
-      const embeddedV4 = embeddedV4FromIPv6(ip);
+    // IPv4-translated (RFC 2765, 0:0:0:0:ffff:0::/96) — handled explicitly because
+    // it shares no prefix with IPv4-mapped and net.BlockList has no rule for it.
+    if (isIPv4Translated(bare)) {
+      const embeddedV4 = embeddedV4FromIPv6(bare);
       if (!embeddedV4) return true;
       return BLOCK_LIST_V4.check(new net.SocketAddress({ address: embeddedV4, family: 'ipv4' }));
     }
-    if (isIPv4Mapped(ip)) {
+    if (bare.toLowerCase().startsWith('::ffff:')) {
+      // ::ffff:/96 mapped — validate it's a real mapped address; any malformed tail
+      // fails CLOSED (an address we cannot parse is an address we cannot vouch for).
+      if (!isIPv4Mapped(bare)) return true;
+      const embeddedV4 = embeddedV4FromIPv6(bare);
+      if (!embeddedV4) return true;
+      return BLOCK_LIST_V4.check(new net.SocketAddress({ address: embeddedV4, family: 'ipv4' }));
+    }
+    if (isIPv4Mapped(bare)) {
       // Other mapped spellings (uncompressed 0:0:0:0:0:ffff:..., uppercase ::FFFF:…).
-      const embeddedV4 = embeddedV4FromIPv6(ip);
+      const embeddedV4 = embeddedV4FromIPv6(bare);
       if (!embeddedV4) return true;
       return BLOCK_LIST_V4.check(new net.SocketAddress({ address: embeddedV4, family: 'ipv4' }));
     }
   }
   if (family === 4) {
-    return BLOCK_LIST_V4.check(new net.SocketAddress({ address: ip, family: 'ipv4' }));
+    try {
+      return BLOCK_LIST_V4.check(new net.SocketAddress({ address: bare, family: 'ipv4' }));
+    } catch {
+      // why: net.BlockList throws ERR_INVALID_ADDRESS on malformed IPv4 (zone IDs,
+      // port suffixes, whitespace) — fail closed instead of propagating a throw.
+      return true;
+    }
   }
-  return BLOCK_LIST_V6.check(new net.SocketAddress({ address: ip, family: 'ipv6' }));
+  try {
+    return BLOCK_LIST_V6.check(new net.SocketAddress({ address: bare, family: 'ipv6' }));
+  } catch {
+    // why: net.BlockList throws ERR_INVALID_ADDRESS on malformed input (whitespace,
+    // excess groups) — fail closed instead of propagating a throw that callers may
+    // not wrap. An address we cannot parse is one we cannot vouch for.
+    return true;
+  }
 }
 
 // ─── DNS RESULT CACHE ────────────────────────────────────────────────────────
@@ -582,8 +638,20 @@ export const validateFinalUrl = (url) => validateUrl(url, { checkProtocol: false
  * @returns {Promise<boolean>} True if safe and http/https, false otherwise
  */
 export const validateRedirectUrl = async (url) => {
-  if (!url.startsWith('http://') && !url.startsWith('https://')) return false;
-  return validateUrl(url, { checkProtocol: false });
+  if (typeof url !== 'string') return false; // why: non-string (null/number/object) is not a redirect target
+  let parsed;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  // why: URL parsing, not a case-sensitive string prefix — schemes are
+  // case-insensitive (RFC 3986 §3.1), so "HTTP://…" was rejected as a non-http(s)
+  // scheme and then treated as a same-origin/safe redirect. Compare .protocol.
+  if (!['http:', 'https:'].includes(parsed.protocol)) return false;
+  // why: validate the NORMALIZED href (what the request will actually use), not
+  // the raw input — avoids re-parsing divergences between the two calls.
+  return validateUrl(parsed.href, { checkProtocol: false });
 };
 
 // ponytail: exported for test isolation — clears DNS cache between test cases

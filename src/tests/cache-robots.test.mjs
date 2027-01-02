@@ -15,6 +15,8 @@ if (hasMockModule) {
     validateUrl: async () => true,
     validateFinalUrl: async () => true,
     redactUrl: (url) => url,
+    resolveAndPin: async () => ({ ok: true, ip: null }),
+    assertProxyUrlSafe: async () => undefined,
   });
 
   {
