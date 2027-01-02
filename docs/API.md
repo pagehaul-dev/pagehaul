@@ -180,7 +180,7 @@ Detect challenge or block responses from HTML body content. Returns `{ detected:
 
 ```js
 const retries = getRetryCount("balanced"); // Returns 1 for browser tiers, 2 for HTTP
-console.log(VERSION); // '0.2.12' // x-release-please-version
+console.log(VERSION); // '0.2.13' // x-release-please-version
 ```
 
 ## Error Handling
