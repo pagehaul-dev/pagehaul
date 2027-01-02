@@ -211,6 +211,23 @@ describe('format pipeline — JSON-LD normalization in front matter', () => {
     assert.strictEqual(typeLines, 50, 'front matter must cap at 50 entries');
     assert.ok(elapsed < 5000, `should finish quickly (took ${elapsed}ms)`);
   });
+
+  it('_normalizeLdHeadline keeps the 500-char cut surrogate-safe (no lone high surrogate)', async () => {
+    // 499 'a' + a surrogate pair = 501 UTF-16 code units; the pair straddles the
+    // 500-code-unit boundary. .slice(0,500) would leave a lone high surrogate;
+    // _safeSlice must step back so the emitted headline is well-formed.
+    const headline = 'a'.repeat(499) + PAIR;
+    const out = await formatOutput(
+      ldHtml(JSON.stringify([{ '@type': 'Article', headline }])),
+      'https://example.com',
+      'markdown',
+      { showMetadata: true },
+    );
+    const m = out.match(/headline: "([^"]*)"/);
+    assert.ok(m, 'structured_data headline should be emitted');
+    assert.ok(m[1].isWellFormed(), 'emitted headline must not contain a lone surrogate');
+    assert.strictEqual(m[1].length, 499, 'pair dropped at the 500-code-unit boundary');
+  });
 });
 
 describe('format pipeline — \x00MD: markdown passthrough guards', () => {
@@ -313,6 +330,16 @@ describe('format pipeline — \x00JS: dynamic fence for triple backticks', () =>
     assert.ok(/^`{4,}json\n/.test(out), 'outer fence must be longer than the payload backtick run');
     assert.ok(out.endsWith('````'), 'closing fence must match the outer fence');
     assert.ok(out.includes('```inner```'), 'payload triple backticks must be preserved inside');
+  });
+
+  it('computes the fence from ANSI-stripped content so backticks cannot coalesce to close it early', async () => {
+    // ESC[0m between backticks: stripped by _stripAnsi, the three backticks become
+    // contiguous and would close a fence sized from the raw (escaped) payload.
+    const raw = '`' + ESC + '[0m' + '`' + ESC + '[0m' + '`\nINJECTED';
+    const out = await formatOutput('\x00JS:' + raw, 'https://example.com', 'markdown');
+    assert.ok(/^`{4,}json\n/.test(out), 'outer fence must be >= 4 after ANSI strip');
+    assert.ok(out.includes('```\nINJECTED'), 'sanitized content (coalesced backticks) preserved');
+    assert.ok(out.endsWith('````'), 'closing fence matches the longer outer fence');
   });
 });
 

@@ -502,13 +502,21 @@ function _normalizeJsonLdEntries(jsonLd) {
     seen.add(value);
     if (depth > MAX_JSONLD_DEPTH) continue;
     if (Array.isArray(value)) {
-      for (const item of value) queue.push({ value: item, depth: depth + 1 });
+      for (const item of value) {
+        if (queue.length >= MAX_JSONLD_SCAN) break;
+        if (item !== null && typeof item === 'object')
+          queue.push({ value: item, depth: depth + 1 });
+      }
       continue;
     }
-    const graph = value['@graph'];
+    const graph = Object.hasOwn(value, '@graph') ? value['@graph'] : undefined;
     if (Array.isArray(graph)) {
       if (Object.hasOwn(value, '@type') || Object.hasOwn(value, 'headline')) entries.push(value);
-      for (const item of graph) queue.push({ value: item, depth: depth + 1 });
+      for (const item of graph) {
+        if (queue.length >= MAX_JSONLD_SCAN) break;
+        if (item !== null && typeof item === 'object')
+          queue.push({ value: item, depth: depth + 1 });
+      }
       continue;
     }
     entries.push(value);
@@ -529,14 +537,14 @@ function _normalizeLdType(ld) {
       .slice(0, 10)
       .join(', ');
   }
-  return (type || 'unknown').slice(0, 100);
+  return _safeSlice(type || 'unknown', 100);
 }
 
 // headline: a trimmed string, or a plain object with a string @value (trimmed).
 // Caps at 500 chars; empty means the caller omits the key.
 function _normalizeLdHeadline(ld) {
   const raw = Object.hasOwn(ld, 'headline') ? ld.headline : undefined;
-  if (typeof raw === 'string') return raw.trim().slice(0, 500);
+  if (typeof raw === 'string') return _safeSlice(raw.trim(), 500);
   if (
     raw !== null &&
     typeof raw === 'object' &&
@@ -544,7 +552,7 @@ function _normalizeLdHeadline(ld) {
     Object.hasOwn(raw, '@value') &&
     typeof raw['@value'] === 'string'
   ) {
-    return raw['@value'].trim().slice(0, 500);
+    return _safeSlice(raw['@value'].trim(), 500);
   }
   return '';
 }
@@ -904,8 +912,9 @@ export async function formatOutput(
     const raw = html.slice(4);
     const gated = raw.length > 500_000 ? _safeSlice(raw, 500_000) : raw;
     const machine = format === 'json' || format === 'jsonl';
-    let output;
+    const marker = machine ? '' : raw.length > 500_000 ? _TRUNCATION_MARKER : '';
     if (machine) {
+      let output;
       if (format === 'jsonl' && raw.length <= 500_000) {
         try {
           output = JSON.stringify(JSON.parse(raw));
@@ -915,16 +924,17 @@ export async function formatOutput(
       } else {
         output = gated;
       }
-    } else {
-      // Dynamic fence: longer than any backtick run in the payload so literal
-      // triple backticks cannot close the outer fence and break out of the block.
-      let longest = 0;
-      for (const run of gated.match(/`+/g) ?? []) longest = Math.max(longest, run.length);
-      const fence = '`'.repeat(Math.max(3, longest + 1));
-      output = fence + 'json\n' + gated + '\n' + fence;
+      // machine formats: always strip (never skip) so control/ANSI cannot smuggle
+      // bytes past the fence or corrupt the JSON envelope
+      return _stripControlChars(_stripAnsi(output)) + marker;
     }
-    const marker = machine ? '' : raw.length > 500_000 ? _TRUNCATION_MARKER : '';
-    return _stripControlChars(_stripAnsi(output)) + marker;
+    // markdown: sanitize BEFORE fence computation so escapes stripped by _stripAnsi
+    // cannot coalesce backticks into a run that closes the fence early.
+    const clean = _stripControlChars(_stripAnsi(gated));
+    let longest = 0;
+    for (const run of clean.match(/`+/g) ?? []) longest = Math.max(longest, run.length);
+    const fence = '`'.repeat(Math.max(3, longest + 1));
+    return fence + 'json\n' + clean + '\n' + fence + marker;
   }
   // why: CSS selector scoping — extracts only matching element's HTML before processing
   // SEC-053: reject overly long selectors (DoS via ReDoS or catastrophic backtracking)
