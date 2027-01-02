@@ -126,7 +126,7 @@ describe('family: light-tier UA comes from the shared UAS pool', () => {
     const src = readFileSync(new URL('../lib/fetch-light.mjs', import.meta.url), 'utf8');
     const start = src.indexOf('async function _fetchLightImpl');
     assert.ok(start !== -1, '_fetchLightImpl not found — the scan target moved');
-    const end = src.indexOf('\n}\n', src.indexOf('const hostname', start));
+    const end = src.indexOf('\n}\n', src.indexOf('const ipHost', start));
     const body = src.slice(start, end);
 
     assert.match(body, /UAS\.filter\(\(u\) => \/Firefox\/i\.test\(u\)\)/, 'firefox pool not used');
