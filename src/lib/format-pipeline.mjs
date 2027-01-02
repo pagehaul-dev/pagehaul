@@ -255,6 +255,8 @@ const _shouldWarnDegraded = () => {
 // when the cap lands between a UTF-16 pair. Gate checks .length (UTF-16 code units),
 // not Buffer.byteLength, matching prior 1_000_000 literal for the $5 VPS budget.
 function _safeSlice(html, cap) {
+  if (!html || cap <= 0) return '';
+  if (html.length <= cap) return html;
   let end = cap;
   const c = html.charCodeAt(end - 1);
   if (c >= 0xd800 && c <= 0xdbff) end -= 1;
@@ -439,13 +441,19 @@ function extractMetadataFrom$({ $ }) {
 
 // ponytail: escape for YAML double-quoted strings — quotes, backslashes, newlines
 // why: \x85=NEL, U+2028=LINE SEPARATOR, U+2029=PARAGRAPH SEPARATOR — all break YAML double-quoted strings
-const _escapeYamlValue = (s) =>
-  s
+const _escapeYamlValue = (s) => {
+  if (typeof s !== 'string') return '';
+  // ponytail: strip ANSI first so an ESC can't neutralize the escapes we add
+  return _stripAnsi(s)
     .replace(/\\/g, '\\\\')
     .replace(/"/g, '\\"')
-    // eslint-disable-next-line no-control-regex -- SEC-AUDIT: intentional control char strip (MED-11, VULN-2)
-    .replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x85]+/g, ' ')
+    .replace(
+      // eslint-disable-next-line no-control-regex -- SEC-AUDIT: intentional control char strip (MED-11, VULN-2)
+      /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u0085\u2028\u2029\u202a-\u202e\u2066-\u2069]+/g,
+      ' ',
+    )
     .replace(/[\r\n]+/g, ' ');
+};
 
 // ponytail: percent-encode chars that break markdown [text](url) syntax
 // encodeURIComponent doesn't encode ( ) — they're valid URI chars — but they break markdown link syntax
@@ -470,6 +478,85 @@ const _stripControlChars = (s) =>
 // why: first alt matched ] (0x5d) as single-char, but ] after ESC starts OSC — must exclude ] from first alt
 const _stripAnsi = (s) => s.replace(_ANSI_RE, '');
 
+// JSON-LD front-matter caps: bound output size and traversal on hostile pages.
+const MAX_JSONLD_DEPTH = 5;
+const MAX_JSONLD_SCAN = 500;
+const MAX_JSONLD_ITEMS = 50;
+
+// Iteratively flattens metadata.jsonLd into object entries: root arrays, nested
+// arrays, and Schema.org @graph arrays. No recursion, no spread pushes; a
+// WeakSet breaks cycles and the caps bound pathological input. Non-objects are
+// skipped; a bare @graph container with no own @type/headline is omitted so its
+// children become the entries.
+function _normalizeJsonLdEntries(jsonLd) {
+  const seen = new WeakSet();
+  const entries = [];
+  const queue = [{ value: jsonLd, depth: 0 }];
+  let scanned = 0;
+  for (let i = 0; i < queue.length; i++) {
+    if (entries.length >= MAX_JSONLD_ITEMS || scanned >= MAX_JSONLD_SCAN) break;
+    const { value, depth } = queue[i];
+    scanned++;
+    if (value === null || typeof value !== 'object') continue;
+    if (seen.has(value)) continue;
+    seen.add(value);
+    if (depth > MAX_JSONLD_DEPTH) continue;
+    if (Array.isArray(value)) {
+      for (const item of value) {
+        if (queue.length >= MAX_JSONLD_SCAN) break;
+        if (item !== null && typeof item === 'object')
+          queue.push({ value: item, depth: depth + 1 });
+      }
+      continue;
+    }
+    const graph = Object.hasOwn(value, '@graph') ? value['@graph'] : undefined;
+    if (Array.isArray(graph)) {
+      if (Object.hasOwn(value, '@type') || Object.hasOwn(value, 'headline')) entries.push(value);
+      for (const item of graph) {
+        if (queue.length >= MAX_JSONLD_SCAN) break;
+        if (item !== null && typeof item === 'object')
+          queue.push({ value: item, depth: depth + 1 });
+      }
+      continue;
+    }
+    entries.push(value);
+  }
+  return entries;
+}
+
+// Schema.org @type: a trimmed string or an array of strings (up to 10, joined).
+// Falls back to 'unknown' and caps the result at 100 chars.
+function _normalizeLdType(ld) {
+  const raw = Object.hasOwn(ld, '@type') ? ld['@type'] : undefined;
+  let type = '';
+  if (typeof raw === 'string') type = raw.trim();
+  else if (Array.isArray(raw)) {
+    type = raw
+      .filter((t) => typeof t === 'string' && t.trim())
+      .map((t) => t.trim())
+      .slice(0, 10)
+      .join(', ');
+  }
+  return _safeSlice(type || 'unknown', 100);
+}
+
+// headline: a trimmed string, or a plain object with a string @value (trimmed).
+// Caps at 500 chars; empty means the caller omits the key.
+function _normalizeLdHeadline(ld) {
+  const raw = Object.hasOwn(ld, 'headline') ? ld.headline : undefined;
+  if (typeof raw === 'string') return _safeSlice(raw.trim(), 500);
+  if (
+    raw !== null &&
+    typeof raw === 'object' &&
+    !Array.isArray(raw) &&
+    Object.hasOwn(raw, '@value') &&
+    typeof raw['@value'] === 'string'
+  ) {
+    return _safeSlice(raw['@value'].trim(), 500);
+  }
+  return '';
+}
+
 function buildFrontMatter(article, metadata) {
   const MAX_TITLE_LEN = 500;
   const MAX_DESC_LEN = 1000;
@@ -491,12 +578,15 @@ function buildFrontMatter(article, metadata) {
     lines.push(`image: "${_escapeYamlValue(metadata.openGraph.image)}"`);
   if (metadata.twitterCard.card)
     lines.push(`twitter_card: "${_escapeYamlValue(metadata.twitterCard.card)}"`);
-  if (metadata.jsonLd.length > 0) {
+
+  const entries = _normalizeJsonLdEntries(metadata.jsonLd);
+  if (entries.length > 0) {
     lines.push('structured_data:');
-    metadata.jsonLd.forEach((ld) => {
-      lines.push(`  - type: "${_escapeYamlValue(ld['@type'] || 'unknown')}"`);
-      if (ld.headline) lines.push(`    headline: "${_escapeYamlValue(ld.headline)}"`);
-    });
+    for (const ld of entries) {
+      lines.push(`  - type: "${_escapeYamlValue(_normalizeLdType(ld))}"`);
+      const headline = _normalizeLdHeadline(ld);
+      if (headline) lines.push(`    headline: "${_escapeYamlValue(headline)}"`);
+    }
   }
   lines.push('---');
   return lines.join('\n');
@@ -795,27 +885,56 @@ export async function formatOutput(
   // sentinel for markdown content-type, but no consumer exists to short-circuit the pipeline.
   // NOTE: _stripControlChars replaces \x00 with SPACE, so \0MD: becomes " MD:" — not stripped.
   // We must strip BEFORE _stripControlChars runs (i.e., at formatOutput entry).
+  // The sentinels are an else-if chain: a \x00MD: payload must not re-detect a nested
+  // \x00TX:/\x00JS: in its stripped body (sentinel smuggling). Non-markdown MD falls
+  // through with the sentinel stripped so the normal pipeline handles the real content.
   if (html.startsWith('\x00MD:')) {
-    html = html.slice(4); // strip null + "MD:" — full prefix removal
-  }
-  // ponytail: text/plain passthrough — llms.txt, robots.txt, etc. pass untouched.
-  // Turndown corrupts underscores in URLs and aggressively wraps text into <p>/<ul>.
-  // 500K gate applies before return so oversized text is truncated like any other payload.
-  if (html.startsWith('\x00TX:')) {
+    const raw = html.slice(4); // strip null + "MD:" — full prefix removal
+    if (format === 'markdown' || !format) {
+      // ponytail: markdown passthrough — content already carries its own YAML front matter;
+      // never prepend one (would duplicate the leading --- block).
+      const gated = raw.length > 500_000 ? _safeSlice(raw, 500_000) : raw;
+      const marker = raw.length > 500_000 ? _TRUNCATION_MARKER : '';
+      return _stripControlChars(_stripAnsi(gated)) + marker;
+    }
+    html = raw; // non-markdown: strip sentinel, fall through to the normal pipeline
+  } else if (html.startsWith('\x00TX:')) {
+    // ponytail: text/plain passthrough — llms.txt, robots.txt, etc. pass untouched.
+    // Turndown corrupts underscores in URLs and aggressively wraps text into <p>/<ul>.
+    // 500K gate applies before return so oversized text is truncated like any other payload.
     const raw = html.slice(4);
-    const gated = raw.length > 500_000 ? raw.slice(0, 500_000) : raw;
+    const gated = raw.length > 500_000 ? _safeSlice(raw, 500_000) : raw;
     const marker = raw.length > 500_000 ? _TRUNCATION_MARKER : '';
-    return _stripControlChars(gated) + marker;
-  }
-  // ponytail: application/json fence — JSON is not HTML, don't run Readability on it.
-  // 500K gate applies before return; machine formats get no prose marker (would corrupt JSON).
-  if (html.startsWith('\x00JS:')) {
+    return _stripControlChars(_stripAnsi(gated)) + marker;
+  } else if (html.startsWith('\x00JS:')) {
+    // ponytail: application/json fence — JSON is not HTML, don't run Readability on it.
+    // 500K gate applies before return; machine formats get no prose marker (would corrupt JSON).
     const raw = html.slice(4);
-    const gated = raw.length > 500_000 ? raw.slice(0, 500_000) : raw;
-    const marker =
-      format === 'json' || format === 'jsonl' ? '' : raw.length > 500_000 ? _TRUNCATION_MARKER : '';
-    const output = format === 'json' ? gated : '```json\n' + gated + '\n```';
-    return _stripControlChars(output) + marker;
+    const gated = raw.length > 500_000 ? _safeSlice(raw, 500_000) : raw;
+    const machine = format === 'json' || format === 'jsonl';
+    const marker = machine ? '' : raw.length > 500_000 ? _TRUNCATION_MARKER : '';
+    if (machine) {
+      let output;
+      if (format === 'jsonl' && raw.length <= 500_000) {
+        try {
+          output = JSON.stringify(JSON.parse(raw));
+        } catch {
+          output = gated; // invalid JSON: passthrough unchanged
+        }
+      } else {
+        output = gated;
+      }
+      // machine formats: always strip (never skip) so control/ANSI cannot smuggle
+      // bytes past the fence or corrupt the JSON envelope
+      return _stripControlChars(_stripAnsi(output)) + marker;
+    }
+    // markdown: sanitize BEFORE fence computation so escapes stripped by _stripAnsi
+    // cannot coalesce backticks into a run that closes the fence early.
+    const clean = _stripControlChars(_stripAnsi(gated));
+    let longest = 0;
+    for (const run of clean.match(/`+/g) ?? []) longest = Math.max(longest, run.length);
+    const fence = '`'.repeat(Math.max(3, longest + 1));
+    return fence + 'json\n' + clean + '\n' + fence + marker;
   }
   // why: CSS selector scoping — extracts only matching element's HTML before processing
   // SEC-053: reject overly long selectors (DoS via ReDoS or catastrophic backtracking)
@@ -857,7 +976,7 @@ export async function formatOutput(
   // the previous 5MB gate OOMed on adversarial pages (e.g. wiki-infobox-light, 998K).
   let _sizeGateFired = false;
   if (html.length > 500_000) {
-    html = html.slice(0, 500_000);
+    html = _safeSlice(html, 500_000);
     _sizeGateFired = true;
   }
 
