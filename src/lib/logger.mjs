@@ -24,21 +24,56 @@ import { redactUrlsInText } from './ssrf.mjs';
 import packageJson from '../package.json' with { type: 'json' };
 
 export function sanitizeForLog(msg) {
-  if (typeof msg !== 'string') return String(msg);
-  return redactUrlsInText(msg)
+  // why: non-strings (Error, number, object) previously returned String(msg)
+  // untouched, skipping URL redaction + ANSI/control stripping — an Error's
+  // message or a stringified object could carry a credential-bearing URL or
+  // escape sequences into logs. Coerce then run the identical pipeline; the
+  // string path is unchanged, so string output is byte-identical.
+  const str = typeof msg === 'string' ? msg : String(msg);
+  return redactUrlsInText(str)
     .replace(_ANSI_RE, '')
     .replace(_LOG_SANITIZE_RE, ' ')
     .replace(/[\r\n]+/g, ' ');
 }
 
-function redactAllUrls(obj) {
+function redactAllUrls(obj, seen = new WeakSet()) {
   if (typeof obj === 'string') return redactUrlsInText(obj);
   if (obj === null || typeof obj !== 'object') return obj;
-  if (Array.isArray(obj)) return obj.map(redactAllUrls);
-  const out = {};
-  for (const [k, v] of Object.entries(obj)) {
-    out[k] = redactAllUrls(v);
+  // why: Error message/stack/cause are own but NON-enumerable, so the generic
+  // object branch would serialize an Error as {} — losing the redacted error
+  // from log extras. Serialize it explicitly: redacted name/message/stack,
+  // recursive cause, plus own enumerable custom fields.
+  if (obj instanceof Error) {
+    if (seen.has(obj)) return '[Circular]';
+    seen.add(obj);
+    const out = {
+      name: redactUrlsInText(obj.name),
+      message: redactUrlsInText(obj.message),
+      stack: redactUrlsInText(obj.stack || ''),
+    };
+    if (obj.cause !== undefined) out.cause = redactAllUrls(obj.cause, seen);
+    // why: own enumerable custom fields survive; skip the ones set above.
+    for (const k of Object.keys(obj)) {
+      if (k === 'name' || k === 'message' || k === 'stack' || k === 'cause') continue;
+      out[k] = redactAllUrls(obj[k], seen);
+    }
+    seen.delete(obj);
+    return out;
   }
+  if (seen.has(obj)) return '[Circular]';
+  seen.add(obj);
+  let out;
+  if (Array.isArray(obj)) {
+    out = obj.map((v) => redactAllUrls(v, seen));
+  } else {
+    out = {};
+    for (const [k, v] of Object.entries(obj)) {
+      out[k] = redactAllUrls(v, seen);
+    }
+  }
+  // why: delete on exit so shared DAG refs (same object, not a cycle) still
+  // serialize normally instead of being misreported as circular.
+  seen.delete(obj);
   return out;
 }
 

@@ -6,9 +6,11 @@
 // throttling are all wrong for one-shot metadata fetches).
 // Extracted from fetch.mjs per Ponytail decomposition (Task 9).
 
-import { validateUrl, redactUrl } from './ssrf.mjs';
+import { assertProxyUrlSafe, resolveAndPin, validateUrl, redactUrl } from './ssrf.mjs';
 import { followRedirects } from './fetch-redirects.mjs';
-import { buildProxyFetchOpts } from './fetch-agents.mjs';
+import { _getUndiciAgent, buildProxyFetchOpts } from './fetch-agents.mjs';
+import { getUndiciAgent } from './lazy-deps.mjs';
+import * as net from 'node:net';
 import {
   PagehaulError,
   TIMEOUT_ERROR,
@@ -18,6 +20,54 @@ import {
 } from './errors.mjs';
 import { withRetry } from './retry.mjs';
 import { _wrapTransportError } from './fetch-transport.mjs';
+
+/**
+ * Close a per-hop dispatcher we created. ProxyAgent and the shared undici Agent
+ * are LRU-owned and must never be closed here (mirrors fetchLight's guards).
+ */
+function _closePinnedDispatcher(d) {
+  const sharedAgent = _getUndiciAgent();
+  if (
+    d &&
+    typeof d.close === 'function' &&
+    d.constructor?.name !== 'ProxyAgent' &&
+    d !== sharedAgent
+  ) {
+    d.close();
+  }
+}
+
+/**
+ * Dispatcher for one fetchRaw hop: pinned-IP Agent when unproxied (closes the
+ * DNS-rebinding TOCTOU window the bare fetch() left open), LRU shared agent when
+ * there is no pin, IP literal → undefined (no DNS, no TOCTOU). Mirrors fetchLight's
+ * _buildDispatcher. The caller keeps the ProxyAgent when proxied — the proxy owns
+ * DNS and a direct pin would bypass it.
+ */
+async function _buildRawDispatcher(u) {
+  const urlObj = new URL(u);
+  // why: URL.hostname keeps brackets for IPv6 literals ("[::1]"), so strip them
+  // before net.isIP — the bracket-free form is what net.isIP parses, and IPv6
+  // literals keep the no-DNS fast path. A single-label hex hostname is not an IP.
+  const ipHost = urlObj.hostname.replace(/^\[|\]$/g, '');
+  if (net.isIP(ipHost) !== 0) return undefined; // IP literal — no DNS, no TOCTOU
+  const pin = await resolveAndPin(u);
+  if (!pin.ok) throw new PagehaulError(SSRF_BLOCKED, `URL blocked by SSRF — ${redactUrl(u)}`);
+  if (!pin.ip) return _getUndiciAgent(); // no pin needed — shared agent for connection reuse
+  const ip = pin.ip;
+  const family = pin.family || 4; // default to IPv4 if family not provided
+  const Agent = getUndiciAgent();
+  return new Agent({
+    connections: 50,
+    keepAliveTimeout: 30_000,
+    keepAliveMaxTimeout: 60_000,
+    connect: {
+      lookup: (hostname, opts, cb) => {
+        cb(null, [{ address: ip, family }]);
+      },
+    },
+  });
+}
 
 /**
  * Fetch a non-HTML resource (robots.txt, sitemap.xml) through the same
@@ -55,15 +105,39 @@ export async function fetchRaw(url, options = {}) {
   // programmatically; raw AbortError from slow robots.txt targets breaks the
   // [CODE] message. Suggestion: contract.
   const _oneAttempt = async () => {
+    if (options.proxy) {
+      // why: validate the proxy before the ProxyAgent is created/cached in the LRU —
+      // an invalid/blocked proxy must not poison _proxyAgents for later requests.
+      await assertProxyUrlSafe(options.proxy);
+    }
     const fetchOpts = buildProxyFetchOpts(options.proxy, timeout);
     let response;
     try {
       response = await followRedirects(
         url,
-        (u, hopHeaders) => fetch(u, { ...fetchOpts, headers: hopHeaders }),
+        async (u, hopHeaders) => {
+          // why: hopHeaders carries per-hop sanitized credentials (see followRedirects) —
+          // use it as the authoritative header set so cross-origin redirects drop
+          // Authorization/Cookie/Proxy-Authorization and https→http drops Referer.
+          const prev = fetchOpts.dispatcher;
+          const isProxy = prev?.constructor?.name === 'ProxyAgent';
+          _closePinnedDispatcher(prev);
+          if (isProxy) {
+            // The proxy owns DNS for every hop — a direct pin would bypass it.
+            fetchOpts.dispatcher = prev;
+          } else {
+            fetchOpts.dispatcher = await _buildRawDispatcher(u);
+          }
+          return fetch(u, { ...fetchOpts, headers: hopHeaders });
+        },
         fetchOpts.headers,
       );
     } catch (err) {
+      // why: close the per-hop dispatcher assigned by the last hop — the body-read
+      // finally never runs when followRedirects throws (SSRF block, DNS failure,
+      // redirect loop). ProxyAgent/shared are LRU-owned and excluded from the close.
+      _closePinnedDispatcher(fetchOpts.dispatcher);
+      fetchOpts.dispatcher = undefined;
       if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
         throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
           cause: err,
@@ -82,60 +156,74 @@ export async function fetchRaw(url, options = {}) {
       }
       throw _wrapTransportError(err) ?? err; // why F8: coded, never raw (same as body read)
     }
-    // why NOT fetchLight's _readBodyWithLimit: robots/sitemap bodies are metadata,
-    // not page content — the caller's cap (2MB robots cap, 256B probe snippet)
-    // is the security boundary. Streaming reader caps mid-read, before buffering.
-    const contentLength = Number(response.headers.get('content-length') || 0);
-    if (contentLength > maxBytes) {
-      // Absorb a rejecting cancel() so an async-canceling stream can't crash the
-      // process with an unhandled rejection (same class of bug pinned in
-      // fetch-redirects: body.cancel() must be awaited + caught).
-      try {
-        await response.body?.cancel?.();
-      } catch {
-        /* best-effort — stream may already be errored/closed */
-      }
-      throw new PagehaulError(
-        FETCH_FAILED,
-        `Response too large: ${contentLength}B (max ${maxBytes}B)`,
-      );
-    }
-    const reader = response.body?.getReader?.();
-    if (!reader) return await response.text(); // non-ReadableStream (test mocks)
-    const chunks = [];
-    let totalBytes = 0;
-    // why body read inside the SAME wrap: a server that flushes headers + a
-    // partial chunk then stalls fires the abort mid-reader — the connect-phase
-    // try/catch above doesn't cover it (found by the taxonomy pin, V1 residue).
     try {
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        totalBytes += value.length;
-        if (totalBytes > maxBytes) {
-          // await + catch cancel() so an async-rejecting cancel can't surface as an
-          // unhandled rejection (same class of bug pinned in fetch-redirects).
-          try {
-            await reader.cancel();
-          } catch {
-            /* best-effort — stream may already be errored/closed */
-          }
-          throw new PagehaulError(FETCH_FAILED, `Response body exceeded ${maxBytes}B during read`);
+      // why NOT fetchLight's _readBodyWithLimit: robots/sitemap bodies are metadata,
+      // not page content — the caller's cap (2MB robots cap, 256B probe snippet)
+      // is the security boundary. Streaming reader caps mid-read, before buffering.
+      const contentLength = Number(response.headers.get('content-length') || 0);
+      if (contentLength > maxBytes) {
+        // Absorb a rejecting cancel() so an async-canceling stream can't crash the
+        // process with an unhandled rejection (same class of bug pinned in
+        // fetch-redirects: body.cancel() must be awaited + caught).
+        try {
+          await response.body?.cancel?.();
+        } catch {
+          /* best-effort — stream may already be errored/closed */
         }
-        chunks.push(value);
+        throw new PagehaulError(
+          FETCH_FAILED,
+          `Response too large: ${contentLength}B (max ${maxBytes}B)`,
+        );
       }
-    } catch (err) {
-      if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {
-        throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
-          cause: err,
-        });
+      const reader = response.body?.getReader?.();
+      if (!reader) return await response.text(); // non-ReadableStream (test mocks)
+      const chunks = [];
+      let totalBytes = 0;
+      // why body read inside the SAME wrap: a server that flushes headers + a
+      // partial chunk then stalls fires the abort mid-reader — the connect-phase
+      // try/catch above doesn't cover it (found by the taxonomy pin, V1 residue).
+      try {
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          totalBytes += value.length;
+          if (totalBytes > maxBytes) {
+            // await + catch cancel() so an async-rejecting cancel can't surface as an
+            // unhandled rejection (same class of bug pinned in fetch-redirects).
+            try {
+              await reader.cancel();
+            } catch {
+              /* best-effort — stream may already be errored/closed */
+            }
+            throw new PagehaulError(
+              FETCH_FAILED,
+              `Response body exceeded ${maxBytes}B during read`,
+            );
+          }
+          chunks.push(value);
+        }
+      } catch (err) {
+        if (
+          err?.name === 'AbortError' ||
+          err?.name === 'TimeoutError' ||
+          err?.code === 'ABORT_ERR'
+        ) {
+          throw new PagehaulError(TIMEOUT_ERROR, `Request timed out after ${timeout}ms`, {
+            cause: err,
+          });
+        }
+        // why F8: the mid-read PagehaulError(oversize) above must pass through
+        // UNWRAPPED — it classifies non-transport (PagehaulError codes), so the
+        // helper rethrows it untouched instead of double-wrapping.
+        throw _wrapTransportError(err) ?? err;
       }
-      // why F8: the mid-read PagehaulError(oversize) above must pass through
-      // UNWRAPPED — it classifies non-transport (PagehaulError codes), so the
-      // helper rethrows it untouched instead of double-wrapping.
-      throw _wrapTransportError(err) ?? err;
+      return new TextDecoder().decode(Buffer.concat(chunks));
+    } finally {
+      // why: close the last hop's pinned Agent after the body is fully read — a
+      // keep-alive socket would otherwise outlive the attempt and leak on retry.
+      _closePinnedDispatcher(fetchOpts.dispatcher);
+      fetchOpts.dispatcher = undefined;
     }
-    return new TextDecoder().decode(Buffer.concat(chunks));
   };
   return withRetry(_oneAttempt, 'light', retries);
 }

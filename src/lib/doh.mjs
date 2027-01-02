@@ -48,21 +48,50 @@ export async function resolveViaDoH(hostname, provider = 'cloudflare') {
   ]);
 
   const addresses = new Set();
+  let hardFailure = false;
   for (const resp of [respA, respAAAA]) {
-    if (!resp || !resp.ok) continue; // transport/HTTP failure — skip this record type
+    if (!resp || !resp.ok) {
+      // HTTP 5xx / transport failure / timeout — hard failure for this query type.
+      hardFailure = true;
+      continue;
+    }
+    let data;
     try {
-      const data = await resp.json();
-      if (data.Status !== 0 || !data.Answer) continue;
-      for (const a of data.Answer) {
-        if (a.type === 1 || a.type === 28) addresses.add(a.data); // A or AAAA
-      }
+      data = await resp.json();
     } catch {
-      continue; // malformed JSON — skip this record type
+      // malformed JSON — hard failure for this query type
+      hardFailure = true;
+      continue;
+    }
+    // why: Status 2 (SERVFAIL) is a hard failure for this query type; Status 3
+    // (NXDOMAIN) is a normal, non-fatal "no such name" answer. Treating either as
+    // a fatal error would fail closed on an AAAA NXDOMAIN even when A returned
+    // valid addresses — breaking IPv4-only hosts. Status 2 only logs/serves as a
+    // hard failure when no type produced answers; a valid answer from the other
+    // type is still usable.
+    if (data.Status === 2) {
+      hardFailure = true;
+      continue;
+    }
+    if (data.Status === 3) continue; // NXDOMAIN — not fatal on its own
+    if (data.Status !== 0) {
+      hardFailure = true; // unknown status — do not trust it
+      continue;
+    }
+    for (const a of data.Answer ?? []) {
+      if (a.type === 1 || a.type === 28) addresses.add(a.data); // A or AAAA
     }
   }
 
   if (addresses.size === 0) {
-    _dohLog.warn(`DoH returned no answers for ${hostname}`);
+    // why: both log branches return null — the contract (no usable addresses).
+    // The distinction keeps SERVFAIL/transport/malformed visible in logs while
+    // an NXDOMAIN-only failure stays the ordinary "name does not exist".
+    _dohLog.warn(
+      hardFailure
+        ? `DoH hard failure (SERVFAIL/transport/malformed) for ${hostname} with no answers`
+        : `DoH returned no answers for ${hostname}`,
+    );
     return null;
   }
 

@@ -26,6 +26,7 @@ import {
 } from './fetch-cookies.mjs';
 import { HTTP_LIGHT_TIMEOUT_MS } from './constants.mjs';
 import { _getUndiciAgent, buildProxyFetchOpts } from './fetch-agents.mjs';
+import * as net from 'node:net';
 
 /** Tier 1: native fetch(), ~57-108MB RAM. Fastest for static HTML. @returns {Promise<string>} Raw HTML */
 export function fetchLight(url, options = {}) {
@@ -139,10 +140,14 @@ async function _fetchLightImpl(url, options = {}) {
     // This also avoids SSRF bypass issues in test environments where NODE_ENV=test.
     // Return undefined to use undici's default global dispatcher (same as fetchRaw).
     const urlObj = new URL(u);
-    const hostname = urlObj.hostname;
-    const isIpAddress =
-      /^\d+\.\d+\.\d+\.\d+$/.test(hostname) || /^\[?[0-9a-f:]+\]?$/i.test(hostname);
-    if (isIpAddress) {
+    // why: URL.hostname keeps brackets for IPv6 literals ("[::1]"), so strip
+    // them before net.isIP — the bracket-free form is what net.isIP parses, and
+    // IPv6 literals keep the no-DNS fast path. A single-label hex hostname
+    // (dead, cafe, beef, deadbeef) is NOT an IP and must fall through to
+    // resolveAndPin — the old hex regex misclassified it and skipped pinning,
+    // leaving a DNS-rebinding TOCTOU window.
+    const ipHost = urlObj.hostname.replace(/^\[|\]$/g, '');
+    if (net.isIP(ipHost) !== 0) {
       return undefined;
     }
     const pin = await resolveAndPin(u);
@@ -200,6 +205,21 @@ async function _fetchLightImpl(url, options = {}) {
       fetchOpts.headers,
     );
   } catch (err) {
+    // why: the per-hop dispatcher assigned by the last _buildDispatcher would leak
+    // keep-alive sockets when followRedirects throws (SSRF block, DNS failure,
+    // redirect loop) — the body-read finally never runs on this path. Close only
+    // non-shared, non-ProxyAgent dispatchers (the LRU-owned ones).
+    const hopDispatcher = fetchOpts.dispatcher;
+    const sharedAgent = _getUndiciAgent();
+    if (
+      hopDispatcher &&
+      typeof hopDispatcher.close === 'function' &&
+      hopDispatcher.constructor?.name !== 'ProxyAgent' &&
+      hopDispatcher !== sharedAgent
+    ) {
+      hopDispatcher.close();
+    }
+    fetchOpts.dispatcher = undefined;
     // why: match fetchRaw's simpler timeout detection — direct properties only.
     // Undici surfaces AbortError/TimeoutError directly on the error, not nested in cause.
     if (err?.name === 'AbortError' || err?.name === 'TimeoutError' || err?.code === 'ABORT_ERR') {

@@ -208,7 +208,8 @@ export async function handleScrape(req, res) {
       trackInflight(dedupKey, {
         traceId,
         spanId,
-        url: params.url,
+        url: redactUrl(params.url),
+        tenantId,
         tier: params.tier,
         format: params.format,
         startedAt: Date.now(),

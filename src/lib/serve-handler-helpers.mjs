@@ -3,7 +3,7 @@
 // concurrency semaphore, in-flight tracking, and /metrics. Imported by
 // serve-route-handlers.mjs; re-exported intact via serve-handlers.mjs so no
 // consumer surface changes.
-import { jsonRes, scrapeSemaphore } from './serve-helpers.mjs';
+import { jsonRes, resolveTenantId, scrapeSemaphore } from './serve-helpers.mjs';
 import { validateUrl, redactUrl, ssrfBlockedError } from './ssrf.mjs';
 import { VALID_TIERS, VALID_FORMATS, normalizeTimeout, TLS_PROFILES } from './constants.mjs';
 import {
@@ -169,12 +169,19 @@ export async function handleMetrics(req, res) {
   const url = new URL(req.url, req.baseUrl);
   const format = url.searchParams.get('format') || 'prometheus';
 
-  const inflight = getInflightScrapes();
+  const tenantId = resolveTenantId(req);
+  const inflight = getInflightScrapes(tenantId);
 
   if (format === 'json') {
     const snapshot = getCombinedMetricsSnapshot(getActiveCount());
-    // Add in-flight scrape details with trace context
-    snapshot.json.inflight = inflight;
+    // Add in-flight scrape details with trace context.
+    // why: omit the raw dedupKey (it embeds the unredacted URL) and redact the
+    // URL so /metrics JSON never leaks a credential-bearing query string.
+    snapshot.json.inflight = inflight.map((entry) => {
+      const out = { ...entry, url: redactUrl(entry.url) };
+      delete out.dedupKey;
+      return out;
+    });
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(snapshot.json, null, 2));
     return;
@@ -186,13 +193,19 @@ export async function handleMetrics(req, res) {
 
 // ─── IN-FLIGHT TRACKING WITH TRACE IDs ──────────────────────────────────────
 // why: expose in-flight scrape details (traceId, url, tier) for /metrics and debugging
-// Each entry stores: { promise, traceId, spanId, url, tier, format, startedAt }
+// Each entry stores: { promise, traceId, spanId, url, tier, format, tenantId, startedAt }
 const _inflightMeta = new Map();
 
-export function getInflightScrapes() {
+// why: optional tenantId filter so /metrics only shows the caller's own
+// in-flight scrapes — multi-tenant isolation for the diagnostics view. The
+// no-arg call stays backward-compatible (returns everything with the full
+// dedupKey) for the coverage pin and existing callers; handleMetrics JSON is
+// where the url is redacted and dedupKey omitted, not here.
+export function getInflightScrapes(tenantId) {
   const now = Date.now();
   const result = [];
   for (const [key, meta] of _inflightMeta.entries()) {
+    if (tenantId !== undefined && meta.tenantId !== tenantId) continue;
     result.push({
       dedupKey: key,
       traceId: meta.traceId,
