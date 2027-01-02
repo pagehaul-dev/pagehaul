@@ -115,6 +115,12 @@ function expandIPv6(ip) {
     // why: a second '::' gap is malformed IPv6; the old code silently collapsed
     // it into a plausible address, letting `1::2::3` vouch for itself.
     if (ip.split('::').length > 2) return null;
+    // why: three consecutive colons (`:::`) and a leading/trailing SINGLE colon
+    // (`:1:…`, `…:1`) are malformed — a single leading/trailing colon is not the
+    // `::` compression, so accepting it would re-interpret the address wrongly.
+    if (ip.includes(':::')) return null;
+    if (ip.startsWith(':') && !ip.startsWith('::')) return null;
+    if (ip.endsWith(':') && !ip.endsWith('::')) return null;
     const parts = ip.split(':');
     const validHex = (g) => /^[0-9a-f]{1,4}$/.test(g);
     if (!parts.includes('')) {
@@ -186,6 +192,9 @@ export function isBlocked(ip, family) {
   // why: RFC 4007 zone IDs (%eth0) are scope suffixes, not part of the address —
   // strip before parsing so a scoped address cannot bypass the block list.
   const bare = typeof ip === 'string' && ip.includes('%') ? ip.split('%')[0] : ip;
+  // why: a non-string (null/undefined/number) is not an address we can vouch for —
+  // fail closed instead of relying on a downstream throw or a String() coercion.
+  if (typeof bare !== 'string') return true;
   // IPv4-mapped IPv6: extract embedded IPv4 and check against IPv4 list.
   // why: net.BlockList with ::ffff:0.0.0.0/96 incorrectly blocks ALL IPv4
   // SocketAddresses, so we extract the embedded address and check explicitly.
@@ -216,7 +225,13 @@ export function isBlocked(ip, family) {
     }
   }
   if (family === 4) {
-    return BLOCK_LIST_V4.check(new net.SocketAddress({ address: bare, family: 'ipv4' }));
+    try {
+      return BLOCK_LIST_V4.check(new net.SocketAddress({ address: bare, family: 'ipv4' }));
+    } catch {
+      // why: net.BlockList throws ERR_INVALID_ADDRESS on malformed IPv4 (zone IDs,
+      // port suffixes, whitespace) — fail closed instead of propagating a throw.
+      return true;
+    }
   }
   try {
     return BLOCK_LIST_V6.check(new net.SocketAddress({ address: bare, family: 'ipv6' }));
@@ -623,6 +638,7 @@ export const validateFinalUrl = (url) => validateUrl(url, { checkProtocol: false
  * @returns {Promise<boolean>} True if safe and http/https, false otherwise
  */
 export const validateRedirectUrl = async (url) => {
+  if (typeof url !== 'string') return false; // why: non-string (null/number/object) is not a redirect target
   let parsed;
   try {
     parsed = new URL(url);
@@ -633,7 +649,9 @@ export const validateRedirectUrl = async (url) => {
   // case-insensitive (RFC 3986 §3.1), so "HTTP://…" was rejected as a non-http(s)
   // scheme and then treated as a same-origin/safe redirect. Compare .protocol.
   if (!['http:', 'https:'].includes(parsed.protocol)) return false;
-  return validateUrl(url, { checkProtocol: false });
+  // why: validate the NORMALIZED href (what the request will actually use), not
+  // the raw input — avoids re-parsing divergences between the two calls.
+  return validateUrl(parsed.href, { checkProtocol: false });
 };
 
 // ponytail: exported for test isolation — clears DNS cache between test cases

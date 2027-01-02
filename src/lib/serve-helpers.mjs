@@ -19,7 +19,10 @@ function checkAuth(req) {
   if (!_authRequired) return true;
   const key = process.env.PAGEHAUL_API_KEY;
   if (!key) return false;
-  const auth = req.headers.authorization || '';
+  // why: headers.authorization can be an array (duplicate headers) or non-string in
+  // some servers — a non-string would throw in digest(). Treat it as absent (fail
+  // closed) instead of crashing the request.
+  const auth = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
   const expected = `Bearer ${key}`;
   // SEC-042: timing-safe comparison prevents character-by-character oracle
   // attacks. why: SHA-256 both sides to fixed 32-byte digests so timingSafeEqual
@@ -320,7 +323,8 @@ export const scrapeSemaphore = createSemaphore(
  */
 function resolveTenantId(req) {
   // If auth is required, derive tenant from API key (SHA-256 prefix for isolation)
-  const auth = req.headers.authorization || '';
+  // why: non-string/duplicate authorization header must not throw — treat as absent.
+  const auth = typeof req.headers.authorization === 'string' ? req.headers.authorization : '';
   if (auth.startsWith('Bearer ')) {
     const key = auth.slice(7);
     // why: truncated SHA-256 instead of a 32-bit shift hash — the old hash
@@ -331,7 +335,12 @@ function resolveTenantId(req) {
   }
   // Fallback: IP-based tenant (loopback gets 'default')
   const ip = req.socket?.remoteAddress || 'unknown';
-  if (ip === '127.0.0.1' || ip === '::1' || ip === 'localhost' || ip === '::ffff:127.0.0.1') {
+  // why: normalizeIp collapses the IPv4-mapped form (any case) and /64-normalizes
+  // IPv6, so the loopback check catches the mapped/uppercase spellings the old
+  // inline list missed; other loopback spellings (hex-tail, translated,
+  // uncompressed ::1) get a per-IP tenant — never a false 'default'.
+  const normalizedIp = normalizeIp(ip);
+  if (normalizedIp === '127.0.0.1' || normalizedIp === '::1' || normalizedIp === 'localhost') {
     return 'default';
   }
   return `ip-${ip.replace(/[^a-z0-9.-]/gi, '_')}`;

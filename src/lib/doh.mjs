@@ -63,6 +63,13 @@ export async function resolveViaDoH(hostname, provider = 'cloudflare') {
       hardFailure = true;
       continue;
     }
+    // why: a JSON body that is null / a primitive / not an object (e.g. the literal
+    // "null", a number, or an array) has no usable Status/Answer — fail closed for
+    // this query type rather than reading undefined fields.
+    if (!data || typeof data !== 'object') {
+      hardFailure = true;
+      continue;
+    }
     // why: Status 2 (SERVFAIL) is a hard failure for this query type; Status 3
     // (NXDOMAIN) is a normal, non-fatal "no such name" answer. Treating either as
     // a fatal error would fail closed on an AAAA NXDOMAIN even when A returned
@@ -78,8 +85,15 @@ export async function resolveViaDoH(hostname, provider = 'cloudflare') {
       hardFailure = true; // unknown status — do not trust it
       continue;
     }
-    for (const a of data.Answer ?? []) {
-      if (a.type === 1 || a.type === 28) addresses.add(a.data); // A or AAAA
+    if (!Array.isArray(data.Answer)) {
+      if (data.Answer != null) hardFailure = true; // malformed Answer — not a usable record set
+      continue;
+    }
+    for (const a of data.Answer) {
+      // why: skip malformed entries (null / non-A/AAAA / non-string data) per-record
+      // instead of trusting them or throwing — one bad record must not poison the set.
+      if (!a || (a.type !== 1 && a.type !== 28) || typeof a.data !== 'string') continue;
+      addresses.add(a.data); // A or AAAA
     }
   }
 

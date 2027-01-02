@@ -189,11 +189,15 @@ async function _fetchLightImpl(url, options = {}) {
         ) {
           prev.close();
         }
-        // Always reassign (even to undefined) so an IP-literal redirect target —
-        // which _buildDispatcher skips pinning for (no DNS, returns undefined) —
-        // never leaves fetchOpts.dispatcher pointing at an Agent already closed on
-        // the previous hop (UND_ERR_CLOSED on the next fetch).
-        fetchOpts.dispatcher = undefined;
+        // why: a ProxyAgent must SURVIVE the hop reassignment — _buildDispatcher
+        // recognises it by constructor name and returns it as-is, so a proxied
+        // redirect keeps using the proxy. Wiping it here would silently reconnect
+        // DIRECT and leak the real client IP (P0). Non-ProxyAgent dispatchers are
+        // still reset so an IP-literal target can never leave a closed pinned Agent
+        // behind (UND_ERR_CLOSED).
+        if (prev?.constructor?.name !== 'ProxyAgent') {
+          fetchOpts.dispatcher = undefined;
+        }
         const dispatcher = await _buildDispatcher(u);
         fetchOpts.dispatcher = dispatcher;
         // hopHeaders carries per-hop sanitized credentials (see followRedirects) —
