@@ -7,6 +7,13 @@ All notable changes to pagehaul are documented here.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.13](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.12...pagehaul-v0.2.13) (2027-01-02)
+
+
+### Bug Fixes
+
+* add crash and sentinel guards in format-pipeline.mjs ([#99](https://github.com/pagehaul-dev/pagehaul/issues/99)) ([8ad4a15](https://github.com/pagehaul-dev/pagehaul/commit/8ad4a1529e7ff21e5c7e320f946427e394e60482))
+
 ## [0.2.12](https://github.com/pagehaul-dev/pagehaul/compare/pagehaul-v0.2.11...pagehaul-v0.2.12) (2027-01-01)
 
 
